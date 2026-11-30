@@ -179,6 +179,8 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     const crossoverBtn = screen.getByTestId('add-crossover-after-scene-1');
     expect(crossoverBtn).toHaveTextContent('Add Crossover');
     expect(crossoverBtn).toHaveTextContent('Connect Madball & Radiohead');
+    expect(crossoverBtn.getAttribute('data-crossover-tier')).toBe('elevated');
+    expect(crossoverBtn.className).toContain('border-primary/45');
     fireEvent.click(crossoverBtn);
     expect(onInsertCrossoverScene).toHaveBeenCalledWith('scene-1', 'scene-2');
 
@@ -214,11 +216,13 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
   it('renders Add artist input and seed row button locked to h-10 (40px)', () => {
     render(<GraphPage {...baseProps} />);
 
-    // 1. Add artist input
+    // 1. Add root artist input
     const seedInput = screen.getByTestId('seed-input');
     expect(seedInput).toBeInTheDocument();
+    expect(seedInput).toHaveAttribute('placeholder', 'Add root artist');
     expect(seedInput.className).toContain('h-10');
     expect(seedInput.className).toContain('rounded-xl');
+    expect(seedInput.className).toContain('pr-12');
 
     // 2. Curate + button inside Add artist
     const curateBtn = screen.getByTestId('curate-button');

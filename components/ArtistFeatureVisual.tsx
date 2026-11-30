@@ -86,7 +86,7 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                                     type="search"
                                     value="The Get Up Kids"
                                     readOnly
-                                    placeholder="Add artist"
+                                    placeholder="Add root artist"
                                     className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
                                 />
                                 <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">

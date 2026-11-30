@@ -2623,7 +2623,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const rootA = cleanArtistDisplayName(seedsA[0], data?.nodes);
     const rootB = cleanArtistDisplayName(seedsB[0], data?.nodes);
     return {
-      tier: 'standard',
+      tier: 'elevated',
       subline: `Connect ${rootA} & ${rootB}`,
       sharedCount: null,
     };
@@ -2905,7 +2905,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   }}
                                   onKeyDown={handleSeedInputKeyDown}
                                   type="search"
-                                  placeholder="Add artist"
+                                  placeholder="Add root artist"
                                   value={searchTerm}
                                   onChange={(e) => {
                                     setSearchTerm(e.target.value);
@@ -2916,7 +2916,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   aria-autocomplete="list"
                                   aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
                                   aria-controls="seed-autocomplete-list"
-                                  className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                                  className={`w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-12'} text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
                                 />
                                 <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                                   {searchTerm && (
@@ -2938,7 +2938,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                     type="submit"
                                     disabled={!searchTerm.trim()}
                                     className={`flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 transition-all duration-300 disabled:cursor-not-allowed leading-none ${!searchTerm.trim() ? 'bg-zinc-800 text-zinc-600' : 'bg-white text-brand-black hover:scale-105 active:scale-95'}`}
-                                    aria-label="Add artist"
+                                    aria-label="Add root artist"
                                   >
                                     <span className="material-symbols-outlined !text-lg">add</span>
                                   </button>

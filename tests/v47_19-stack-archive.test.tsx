@@ -1287,6 +1287,82 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     );
     expect(screen.getByTestId('profile-topup-badge')).toHaveTextContent('9999T');
 
+    // Mobile view="graph" Header ellipsis + inline focus/edit + guest truncation
+    const onProjectNameChange = vi.fn();
+    rerender(
+      <Header
+        user={{ uid: 'u-1', email: 'simon.lavin1@gmail.com' } as any}
+        onLogoClick={vi.fn()}
+        view="graph"
+        projectName="Madball + Radiohead (Mix 2)"
+        onProjectNameChange={onProjectNameChange}
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        tokenBalance={129}
+      />
+    );
+    const titleDisplay = screen.getByTestId('header-project-title-display');
+    const titleInput = screen.getByLabelText('Rename Project') as HTMLInputElement;
+    expect(titleDisplay).toHaveTextContent('Madball + Radiohead (Mix 2)');
+    expect(titleDisplay.className).toContain('truncate');
+    expect(titleDisplay.className).toContain('text-white');
+    expect(titleInput).toHaveAttribute('title', 'Madball + Radiohead (Mix 2)');
+    expect(titleInput.className).toContain('truncate');
+    expect(titleInput.className).toContain('text-transparent');
+
+    // Focusing switches to editable input; editing & blurring commits rename and restores ellipsis overlay
+    fireEvent.focus(titleInput);
+    expect(titleDisplay.className).toContain('invisible');
+    expect(titleInput.className).toContain('text-white');
+    fireEvent.change(titleInput, { target: { value: 'NYCHC + Brit Indie' } });
+    fireEvent.blur(titleInput);
+    expect(onProjectNameChange).toHaveBeenCalledWith('NYCHC + Brit Indie');
+    expect(titleDisplay.className).toContain('text-white');
+    expect(titleDisplay.className).toContain('truncate');
+
+    // Guest read-only branch also preserves min-w-0 truncate
+    rerender(
+      <Header
+        user={null}
+        onLogoClick={vi.fn()}
+        view="graph"
+        projectName="Madball + Radiohead (Mix 2)"
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        isGuest={true}
+      />
+    );
+    const guestTitle = screen.getByRole('heading', { name: 'Madball + Radiohead (Mix 2)' });
+    expect(guestTitle.className).toContain('min-w-0');
+    expect(guestTitle.className).toContain('truncate');
+    expect(guestTitle).toHaveAttribute('title', 'Madball + Radiohead (Mix 2)');
+
     // HomePage profile dropdown parity & DesignSystem living spec parity
     const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
     expect(homeSrc).toContain('data-testid="homepage-profile-dropdown"');

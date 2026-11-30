@@ -401,8 +401,8 @@ async function waitForSync<T>(fn: () => T, maxSteps = 15): Promise<T> {
 }
 
 async function addSeedArtist(name: string) {
-  const inputs = screen.getAllByPlaceholderText(/Add artist/i).filter(isInActiveView);
-  const artistInput = inputs[0] || screen.getAllByPlaceholderText(/Add artist/i)[0];
+  const inputs = screen.getAllByPlaceholderText(/Add root artist/i).filter(isInActiveView);
+  const artistInput = inputs[0] || screen.getAllByPlaceholderText(/Add root artist/i)[0];
   fireEvent.change(artistInput, { target: { value: name } });
   await flushMicrotasks(2);
   const addBtns = screen.getAllByTestId('curate-button').filter(isInActiveView);
@@ -961,7 +961,7 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     await flushMicrotasks(8);
 
     // 4. Enter "The Jealous Sound" and trigger curation
-    await waitForSync(() => screen.getAllByPlaceholderText(/Add artist/i)[0]);
+    await waitForSync(() => screen.getAllByPlaceholderText(/Add root artist/i)[0]);
     await addSeedArtist('The Jealous Sound');
 
     fireEvent.click(await waitForSync(() => getButtonByText(/Create Zcene/i, true)));

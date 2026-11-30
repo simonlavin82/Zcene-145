@@ -693,6 +693,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     };
     const [demoCardMenuId, setDemoCardMenuId] = useState<string | null>(null);
     const [demoCrateCardMenuId, setDemoCrateCardMenuId] = useState<string | null>(null);
+    const [demoRouteMenuOpen, setDemoRouteMenuOpen] = useState<boolean>(false);
     const [demoFilterCountry, setDemoFilterCountry] = useState<string>('United Kingdom');
     const [demoSelectedCandidateId, setDemoSelectedCandidateId] = useState<string>('spaced-us-buffalo');
     const [demoVerifyEscapeOpen, setDemoVerifyEscapeOpen] = useState<boolean>(false);
@@ -3140,8 +3141,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
 
                                     <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Route / Stops Scene Cards &amp; Action Menu</h3>
-                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 flex flex-col sm:flex-row items-start gap-6 w-full">
-                                        <div className="w-full sm:flex-1 space-y-3">
+                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 w-full relative">
+                                        <div className="w-full max-w-sm mx-auto space-y-3">
                                             {/* Global Top Strip: Scenes + Single Global Library Utility Button */}
                                             <div className="pb-2.5 border-b border-zinc-800/80 flex items-center justify-between">
                                                 <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Scenes</h4>
@@ -3154,8 +3155,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                             {/* Vertical Route / Stops Stack */}
                                             <div className="flex flex-col">
-                                                {/* Stop 1: Compact Curated Scene Card */}
-                                                <div className="rounded-xl border border-zinc-700 bg-zinc-800/60 ring-1 ring-primary/30 px-3 py-2.5 flex items-center justify-between gap-2">
+                                                {/* Stop 1: Compact Curated Scene Card with Interactive Kebab Menu */}
+                                                <div className={`relative rounded-xl border border-zinc-700 bg-zinc-800/60 ring-1 ring-primary/30 px-3 py-2.5 flex items-center justify-between gap-2 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
                                                     <div className="flex items-center gap-2.5 min-w-0">
                                                         <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                                                         <div className="min-w-0">
@@ -3170,9 +3171,56 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         <span className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400">
                                                             <span className="material-symbols-outlined !text-[16px]">expand_more</span>
                                                         </span>
-                                                        <span className="w-6 h-6 rounded-lg flex items-center justify-center text-white bg-zinc-800">
-                                                            <span className="material-symbols-outlined !text-[16px]">more_vert</span>
-                                                        </span>
+                                                        <div className="relative z-20">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setDemoRouteMenuOpen(prev => !prev)}
+                                                                aria-expanded={demoRouteMenuOpen}
+                                                                aria-label="Options for NYCHC"
+                                                                className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                                                    demoRouteMenuOpen
+                                                                        ? 'text-white bg-zinc-800'
+                                                                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                                                                }`}
+                                                            >
+                                                                <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                            </button>
+                                                            {demoRouteMenuOpen && (
+                                                                <>
+                                                                    <div
+                                                                        className="fixed inset-0 z-10"
+                                                                        onClick={() => setDemoRouteMenuOpen(false)}
+                                                                    />
+                                                                    <div className="absolute right-0 top-full mt-1.5 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
+                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
+                                                                            Edit Roots
+                                                                        </button>
+                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
+                                                                            Rename
+                                                                        </button>
+                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
+                                                                            Dim on Canvas
+                                                                        </button>
+                                                                        <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
+                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
+                                                                            Move Up
+                                                                        </button>
+                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
+                                                                            Move Down
+                                                                        </button>
+                                                                        <div className="my-2 border-t border-zinc-800/80" />
+                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-red-500/10 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                            <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete</span>
+                                                                            Remove
+                                                                        </button>
+                                                                    </div>
+                                                                </>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 </div>
 
@@ -3207,8 +3255,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             <input
                                                                 readOnly
                                                                 value=""
-                                                                placeholder="Add artist"
-                                                                className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
+                                                                placeholder="Add root artist"
+                                                                className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-12 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
                                                             />
                                                             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                                                                 <div className="flex items-center justify-center rounded-xl bg-white text-brand-black w-8 h-8">
@@ -3231,34 +3279,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <span className="material-symbols-outlined !text-[14px]">add</span>
                                                 <span>Add Scene</span>
                                             </button>
-                                        </div>
-
-                                        <div className="w-48 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
-                                                Edit Roots
-                                            </div>
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
-                                                Rename
-                                            </div>
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
-                                                Dim on Canvas
-                                            </div>
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
-                                                Move Up
-                                            </div>
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
-                                                Move Down
-                                            </div>
-                                            <div className="my-2 border-t border-zinc-800/80" />
-                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete</span>
-                                                Remove
-                                            </div>
                                         </div>
                                     </div>
 
@@ -3626,7 +3646,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 <div className="p-6 bg-zinc-900/30 rounded-2xl border border-zinc-800 space-y-4">
                                     <p className="text-sm text-zinc-300 leading-relaxed max-w-3xl">
-                                        The ROOTS <strong>Add artist</strong> autocomplete seamlessly blends a user&apos;s uploaded personal music library (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">libraryArtists</code>) with the global Firestore catalog (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">/artists</code>) in a unified dropdown.
+                                        The ROOTS <strong>Add root artist</strong> autocomplete seamlessly blends a user&apos;s uploaded personal music library (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">libraryArtists</code>) with the global Firestore catalog (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">/artists</code>) in a unified dropdown.
                                     </p>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
                                         <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">

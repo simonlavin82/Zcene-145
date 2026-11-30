@@ -173,7 +173,7 @@ const Header: React.FC<HeaderProps> = ({
     <>
       <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-all duration-300 print:hidden ${isMagazineViewOpen ? 'hidden md:block h-0 opacity-0 overflow-hidden' : `${LayoutSizes.topHeader} ${isSmallScreen ? 'border-b border-zinc-700/50' : ''} px-4 sm:px-6 lg:px-8`} ${isMagazineViewOpen ? 'opacity-0 h-0 overflow-hidden' : 'opacity-100'}`}>
         <div className="flex items-center w-full h-full">
-            <div className="flex items-center flex-grow transition-all gap-2">
+            <div className="flex items-center flex-grow min-w-0 transition-all gap-2">
                 <button 
                   onClick={onLogoClick} 
                   title={isDashboard ? "Back to landing" : "Back to dashboard"} 
@@ -183,7 +183,7 @@ const Header: React.FC<HeaderProps> = ({
                     <FaviconLogo className="h-full w-full text-primary pointer-events-none" />
                 </button>
                 
-                <div className="flex items-center pointer-events-auto flex-1 min-w-0 mr-4 lg:mr-8">
+                <div className="flex items-center pointer-events-auto flex-1 min-w-0 mr-2 sm:mr-4 lg:mr-8">
                   {isDashboard ? (
                     <h1 
                       onClick={onLogoClick}
@@ -193,14 +193,23 @@ const Header: React.FC<HeaderProps> = ({
                     </h1>
                   ) : (
                     isGuest ? (
-                      <h1 className={`text-white font-medium ${isSmallScreen ? 'text-base' : 'text-lg'} truncate tracking-tight`}>
+                      <h1
+                        title={projectName || 'Untitled Project'}
+                        className={`text-white font-medium ${isSmallScreen ? 'text-base' : 'text-lg'} min-w-0 truncate tracking-tight`}
+                      >
                         {projectName || 'Untitled Project'}
                       </h1>
                     ) : (
-                      <div className="relative inline-grid grid-cols-1 items-center max-w-full">
-                        <span className={`invisible col-start-1 row-start-1 px-2 py-1 border border-transparent ${
-                          isSmallScreen ? 'text-base' : 'text-lg'
-                        } font-medium tracking-tight whitespace-pre`}>
+                      <div className="relative inline-grid grid-cols-1 items-center max-w-full min-w-0">
+                        <span
+                          aria-hidden="true"
+                          data-testid="header-project-title-display"
+                          className={`col-start-1 row-start-1 block min-w-0 px-2 py-1 border border-transparent ${
+                            isSmallScreen ? 'text-base' : 'text-lg'
+                          } font-medium tracking-tight truncate ${
+                            !isFocused && localName ? 'text-white pointer-events-none' : 'invisible whitespace-pre'
+                          }`}
+                        >
                           {localName || "Untitled Project"}
                         </span>
                         <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
@@ -210,10 +219,13 @@ const Header: React.FC<HeaderProps> = ({
                           onBlur={handleCommit}
                           onKeyDown={handleKeyDown}
                           placeholder="Untitled Project"
-                          className={`col-start-1 row-start-1 w-full bg-transparent text-white font-medium ${
+                          aria-label="Rename Project"
+                          className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent font-medium ${
                             isSmallScreen ? 'text-base' : 'text-lg'
-                          } border border-transparent focus:ring-1 focus:ring-primary focus:bg-zinc-900/40 rounded-xl px-2 py-1 placeholder:text-zinc-500 tracking-tight transition-all duration-200 focus:outline-none cursor-text`}
-                          title="Rename Project"
+                          } border border-transparent focus:ring-1 focus:ring-primary focus:bg-zinc-900/40 rounded-xl px-2 py-1 placeholder:text-zinc-500 tracking-tight transition-all duration-200 focus:outline-none cursor-text ${
+                            !isFocused && localName ? 'text-transparent caret-transparent truncate' : 'text-white'
+                          }`}
+                          title={localName || "Rename Project"}
                         />
                       </div>
                     )
