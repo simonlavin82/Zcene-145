@@ -145,8 +145,8 @@ const ArtistManagementMock = () => (
                         <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect NYCHC &amp; Brit Indie</p>
                     </div>
                 </div>
-                <span className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-primary/80">
-                    <span className="material-symbols-outlined !text-[16px]">add</span>
+                <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
+                    <span className="material-symbols-outlined !text-lg">add</span>
                 </span>
             </div>
             <div className="pl-[13px]">

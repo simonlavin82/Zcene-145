@@ -1974,7 +1974,16 @@ describe('DetailsPanel', () => {
             fireEvent.change(screen.getByTestId('zine-intro-input-overarching'), {
                 target: { value: 'For the 1999 Champaign & Pompano Beach basement tape circle.' },
             });
-            fireEvent.click(screen.getByTestId('zine-intro-save-overarching'));
+            const introSaveBtn = screen.getByTestId('zine-intro-save-overarching');
+            expect(introSaveBtn).toHaveTextContent('Save');
+            expect(introSaveBtn).toHaveAttribute('aria-label', "Save overarching curator's note");
+            expect(introSaveBtn.className).toContain('h-8');
+            expect(introSaveBtn.className).toContain('rounded-xl');
+            expect(screen.getByTestId('zine-intro-cancel-overarching')).toHaveAttribute(
+                'aria-label',
+                "Cancel editing overarching curator's note"
+            );
+            fireEvent.click(introSaveBtn);
 
             expect(onUpdateZineIntro).toHaveBeenCalledWith(
                 'overarching',
@@ -2497,8 +2506,12 @@ describe('DetailsPanel', () => {
             expect(heading).toHaveTextContent('Dashboard Confessional + Rocking Horse Winner + American Football');
             expect(screen.queryByTestId('zine-heading-edit-btn-overarching')).not.toBeInTheDocument();
 
-            // Owner enters Edit Mode
-            fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+            // Owner enters Edit Mode (Done toggle uses canonical Button variant="accent")
+            const toggleBtn = screen.getByTestId('zine-edit-toggle-btn');
+            fireEvent.click(toggleBtn);
+            expect(toggleBtn.className).toContain('border-primary/70');
+            expect(toggleBtn.className).toContain('bg-primary/10');
+            expect(toggleBtn.className).toContain('text-primary');
             const editBtn = screen.getByTestId('zine-heading-edit-btn-overarching');
             expect(editBtn).toBeInTheDocument();
 
@@ -2511,7 +2524,16 @@ describe('DetailsPanel', () => {
             fireEvent.change(input, {
                 target: { value: '90s Emo Crossover: From Midwest Math Rock to Bedroom Acoustics' },
             });
-            fireEvent.click(screen.getByTestId('zine-heading-save-btn-overarching'));
+            const headingSaveBtn = screen.getByTestId('zine-heading-save-btn-overarching');
+            expect(headingSaveBtn).toHaveTextContent('Save');
+            expect(headingSaveBtn).toHaveAttribute('aria-label', 'Save overarching headline');
+            expect(headingSaveBtn.className).toContain('h-8');
+            expect(headingSaveBtn.className).toContain('rounded-xl');
+            expect(screen.getByTestId('zine-heading-cancel-btn-overarching')).toHaveAttribute(
+                'aria-label',
+                'Cancel editing overarching headline'
+            );
+            fireEvent.click(headingSaveBtn);
 
             expect(onUpdateZineTitle).toHaveBeenCalledWith(
                 'overarching',
@@ -3622,7 +3644,11 @@ describe('DetailsPanel', () => {
                     expect(chatBox.value).toBe('What is the name of');
                     expect(screen.getByLabelText('Stop dictation')).toBeInTheDocument();
                     expect(screen.getByLabelText('Clear message')).toBeInTheDocument();
-                    expect(screen.getByTitle('Send')).not.toBeDisabled();
+                    const sendBtn = screen.getByTitle('Send');
+                    expect(sendBtn).not.toBeDisabled();
+                    expect(sendBtn.className).toContain('bg-white');
+                    expect(sendBtn.className).toContain('text-brand-black');
+                    expect(sendBtn.className).not.toContain('bg-primary');
 
                     // Live interim phrase 2 renders inline -> clicking Send flushes & stops cleanly
                     act(() => {

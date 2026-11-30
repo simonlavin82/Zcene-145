@@ -1,4 +1,6 @@
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
@@ -193,6 +195,11 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(crossoverBtn).toHaveTextContent('join_inner');
     expect(crossoverBtn.getAttribute('data-crossover-tier')).toBe('elevated');
     expect(crossoverBtn.className).toContain('border-primary/45');
+    const crossoverAction = screen.getByTestId('add-crossover-action-scene-1');
+    expect(crossoverAction.className).toContain('w-8 h-8');
+    expect(crossoverAction.className).toContain('rounded-xl');
+    expect(crossoverAction.className).toContain('border-primary/50');
+    expect(crossoverAction.className).toContain('bg-primary/15');
     fireEvent.click(crossoverBtn);
     expect(onInsertCrossoverScene).toHaveBeenCalledWith('scene-1', 'scene-2');
 
@@ -220,6 +227,14 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(screen.getByTestId('scene-roots-subtitle-scene-1').className).toContain('line-clamp-3');
     expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('2 Anchors');
     expect(screen.queryByTestId('scene-anchors-summary-scene-3')).not.toBeInTheDocument();
+
+    // DesignSystem.tsx documents formal 3-tier Accent / Active button variant and omits stale + Add Scene utility-pill mention
+    const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+    expect(dsSrc).toContain("variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'ghost'");
+    expect(dsSrc).toContain('Accent / Active Buttons');
+    expect(dsSrc).toContain('Button variant="accent"');
+    const utilityPillSlice = dsSrc.slice(dsSrc.indexOf('Utility Pill Controls'), dsSrc.indexOf('Scene Tags (Interactive)'));
+    expect(utilityPillSlice).not.toContain('+ Add Scene');
   });
 
   it('renders Import Library button with h-7 when libraryArtists is empty', () => {

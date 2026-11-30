@@ -3170,13 +3170,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             </div>
                           </div>
                           <span
-                            className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                            data-testid={`add-crossover-action-${sceneKey}`}
+                            className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-all leading-none ${
                               crossoverSlot.tier === 'elevated'
-                                ? 'text-primary/80 group-hover:text-primary'
-                                : 'text-zinc-500 group-hover:text-primary'
+                                ? 'border-primary/50 bg-primary/15 text-primary group-hover:bg-primary/25 group-hover:border-primary group-hover:scale-105 group-active:scale-95'
+                                : 'border-zinc-700/80 bg-zinc-900 text-zinc-400 group-hover:bg-primary/15 group-hover:border-primary/60 group-hover:text-primary group-hover:scale-105 group-active:scale-95'
                             }`}
                           >
-                            <span className="material-symbols-outlined !text-[16px]">add</span>
+                            <span className="material-symbols-outlined !text-lg">add</span>
                           </span>
                         </button>
                         <div className="pl-[13px]">

@@ -120,7 +120,7 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
 Checkbox.displayName = 'Checkbox';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost';
+  variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'ghost';
   size?: 'sm' | 'md' | 'toolbar' | 'pill';
   /** Applies -4px optical edge trim on the icon side to offset glyph side-bearings (default: 'none'). */
   iconPosition?: 'none' | 'left' | 'right';
@@ -132,9 +132,9 @@ export const ButtonOpticalPadding: Record<
   Record<NonNullable<ButtonProps['iconPosition']>, string>
 > = {
   sm: {
-    none: 'px-3 gap-1.5',
-    left: 'pl-2.5 pr-3 gap-1.5',
-    right: 'pl-3 pr-2.5 gap-1.5',
+    none: 'px-3.5 gap-1.5',
+    left: 'pl-2.5 pr-3.5 gap-1.5',
+    right: 'pl-3.5 pr-2.5 gap-1.5',
   },
   md: {
     none: 'px-6 gap-2',
@@ -164,13 +164,14 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   const base = 'font-medium transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 active:scale-95 shrink-0 leading-none';
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
-    sm: 'py-1.5 text-xs rounded-xl',
+    sm: 'h-8 text-xs rounded-xl',
     md: 'py-2 text-sm rounded-xl',
     toolbar: 'h-10 text-sm rounded-xl',
     pill: 'py-1.5 text-xs rounded-full',
   };
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary: 'bg-white text-brand-black hover:opacity-90',
+    accent: 'border border-primary/70 text-primary bg-primary/10 hover:bg-primary/20 hover:border-primary',
     secondary: 'border border-zinc-700 text-zinc-400 bg-zinc-900 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
     outline: 'border border-white bg-transparent text-white hover:bg-white/10',
     ghost: 'bg-transparent hover:bg-zinc-800/50 text-zinc-400 hover:text-white',
@@ -1759,12 +1760,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                     <div className="space-y-4">
                                         <div className="h-16 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
-                                            <button className="bg-zinc-800 text-zinc-200 px-3 py-1 text-xs rounded-xl font-medium border border-zinc-700">Small Utility</button>
+                                            <Button variant="secondary" size="sm">Small Utility</Button>
                                         </div>
                                         <div>
                                             <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Small (Utility)</h4>
-                                            <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-3</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">py-1</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-xs</code> (28px height) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
-                                            <p className="text-xs text-zinc-400 mt-2">Used for tight UI areas, metadata actions, or secondary panel controls.</p>
+                                            <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">h-8</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-3.5</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-xs</code> (32px height) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
+                                            <p className="text-xs text-zinc-400 mt-2">Used for inline Save / Cancel pairs, tight metadata actions, and secondary panel controls without pill-like collapse.</p>
                                         </div>
                                     </div>
 
@@ -1820,7 +1821,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <span className="material-symbols-outlined !text-[18px] -ml-0.5">edit</span>
                                         <span>Edit</span>
                                     </Button>
-                                    <Button variant="secondary" size="toolbar" iconPosition="left" className="min-w-[88px] !border-primary/70 !text-primary !bg-primary/10">
+                                    <Button variant="accent" size="toolbar" iconPosition="left" className="min-w-[88px]">
                                         <span className="material-symbols-outlined !text-[18px] -ml-0.5">check</span>
                                         <span>Done</span>
                                     </Button>
@@ -1887,6 +1888,76 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
                                                 disabled:opacity-50
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Accent / Active Buttons (Tier 2: Active Modes & Signature Actions) */}
+                            <div>
+                                <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
+                                    <h3 className="text-xl font-medium text-zinc-200">Accent / Active Buttons</h3>
+                                    <div className="flex flex-wrap gap-2">
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Tier 2: Accent / Active</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Surface: bg-primary/10</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Border: border-primary/70</span>
+                                    </div>
+                                </div>
+                                <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
+                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery actions (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, <strong>Added</strong> tags, and the 32x32 <strong>Add Crossover</strong> <code className="text-xs text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">+</code> action).
+                                </p>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Active Mode (Toolbar)</p>
+                                        <div className="flex items-center gap-2.5">
+                                            <Button variant="accent" size="toolbar" iconPosition="left" className="min-w-[88px]">
+                                                <span className="material-symbols-outlined !text-[18px] -ml-0.5">check</span>
+                                                <span>Done</span>
+                                            </Button>
+                                            <Button variant="accent" size="toolbar" iconPosition="left">
+                                                <span className="material-symbols-outlined !text-[18px]">tune</span>
+                                                <span>Filter</span>
+                                            </Button>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                                <span className="w-2 h-2 rounded-sm bg-primary/15 border border-primary/70"></span>
+                                                Button variant="accent"
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Signature Icon Action (32x32)</p>
+                                        <div className="flex items-center gap-3">
+                                            <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
+                                                <span className="material-symbols-outlined !text-lg">add</span>
+                                            </span>
+                                            <span className="w-8 h-8 rounded-xl border border-primary bg-primary/25 text-primary flex items-center justify-center shrink-0 leading-none scale-105">
+                                                <span className="material-symbols-outlined !text-lg">add</span>
+                                            </span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
+                                                w-8 h-8 rounded-xl
+                                            </span>
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
+                                                hover:bg-primary/25
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
+                                        <div className="w-fit">
+                                            <Button variant="accent" size="toolbar" iconPosition="left" disabled className="min-w-[88px]">
+                                                <span className="material-symbols-outlined !text-[18px] -ml-0.5">check</span>
+                                                <span>Done</span>
+                                            </Button>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
+                                                Button variant="accent" disabled
                                             </span>
                                         </div>
                                     </div>
@@ -2139,7 +2210,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Pill-shaped utility buttons used for lightweight secondary filters and non-destructive chips. Panel header utility buttons (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Scene</code>, <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code>, and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code>) standardize on the compact <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl text-[11px]</code> Header Utility Button pattern.
+                                    Pill-shaped utility buttons used for lightweight secondary filters and non-destructive chips. Panel header utility buttons (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code>) standardize on the compact <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl text-[11px]</code> Header Utility Button pattern.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                      <div className="space-y-4">
@@ -3231,7 +3302,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             <div className="w-px h-2.5 bg-zinc-700/80" />
                                                         </div>
                                                     </div>
-                                                    <div className="px-3 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
+                                                    <div className="px-3 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70 flex items-center justify-between gap-2 text-left transition-all group">
                                                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                                             <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
                                                                 <span className="material-symbols-outlined !text-[14px]">join_inner</span>
@@ -3241,8 +3312,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect NYCHC &amp; Brit Indie</p>
                                                             </div>
                                                         </div>
-                                                        <span className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-primary/80">
-                                                            <span className="material-symbols-outlined !text-[16px]">add</span>
+                                                        <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary group-hover:bg-primary/25 group-hover:border-primary group-hover:scale-105 flex items-center justify-center shrink-0 transition-all leading-none">
+                                                            <span className="material-symbols-outlined !text-lg">add</span>
                                                         </span>
                                                     </div>
                                                     <div className="pl-[13px]">

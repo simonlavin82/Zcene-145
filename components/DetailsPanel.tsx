@@ -2277,7 +2277,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                                 disabled={!displayedChatInput.trim() || isChatLoading}
                                                                                 className={`w-8 h-8 flex flex-shrink-0 items-center justify-center transition-all duration-300 rounded-xl ${!displayedChatInput.trim() || isChatLoading
                                                                                     ? 'bg-zinc-800 text-zinc-600'
-                                                                                    : 'bg-primary text-brand-black active:scale-95 cursor-pointer'
+                                                                                    : 'bg-white text-brand-black hover:scale-105 active:scale-95 cursor-pointer'
                                                                                     }`}
                                                                                 title="Send"
                                                                             >
@@ -2736,33 +2736,40 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         Default: <strong className="text-zinc-400">{defaultTitle}</strong>
                     </span>
                     <div className="flex items-center gap-2">
-                        <button
+                        <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-testid={`zine-heading-cancel-btn-${sectionKey}`}
+                            aria-label={`Cancel editing ${sectionKey} headline`}
                             onClick={() => {
                                 setIsEditorOpen(false);
                                 setDraftTitle(cleanCustom || defaultTitle);
                             }}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer"
                         >
                             Cancel
-                        </button>
+                        </Button>
                         {cleanCustom && (
-                            <button
+                            <Button
                                 type="button"
+                                variant="secondary"
+                                size="sm"
                                 data-testid={`zine-heading-reset-btn-${sectionKey}`}
                                 onClick={handleReset}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-amber-300 hover:text-amber-200 border border-amber-500/30 hover:border-amber-500/60 bg-amber-500/10 transition-colors cursor-pointer"
+                                className="!text-amber-300 hover:!text-amber-200 !border-amber-500/30 hover:!border-amber-500/60 !bg-amber-500/10"
                             >
                                 Reset to Default
-                            </button>
+                            </Button>
                         )}
-                        <button
+                        <Button
                             type="submit"
+                            variant="primary"
+                            size="sm"
                             data-testid={`zine-heading-save-btn-${sectionKey}`}
-                            className="px-4 py-1.5 rounded-lg text-xs font-medium bg-white text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer font-semibold"
+                            aria-label={`Save ${sectionKey} headline`}
                         >
-                            Save Headline
-                        </button>
+                            Save
+                        </Button>
                     </div>
                 </div>
             </form>
@@ -2970,6 +2977,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         variant="ghost"
                         size="sm"
                         data-testid={`zine-intro-cancel-${sectionKey}`}
+                        aria-label={`Cancel editing ${sectionKey} curator's note`}
                         onClick={() => {
                             noteDictation.stop({ flushInterim: false });
                             setIsEditorOpen(false);
@@ -3000,8 +3008,9 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         variant="primary"
                         size="sm"
                         data-testid={`zine-intro-save-${sectionKey}`}
+                        aria-label={`Save ${sectionKey} curator's note`}
                     >
-                        Save Note
+                        Save
                     </Button>
                     </div>
                 </div>
@@ -3289,6 +3298,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         variant="ghost"
                         size="sm"
                         data-testid={`zine-slot-cancel-${sectionKey}-${slotIndex}`}
+                        aria-label={`Cancel editing ${sectionKey} image ${slotIndex + 1}`}
                         onClick={() => {
                             setIsInputOpen(false);
                             setValidationError(null);
@@ -3319,6 +3329,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         variant="primary"
                         size="sm"
                         data-testid={`zine-slot-save-${sectionKey}-${slotIndex}`}
+                        aria-label={`Save ${sectionKey} image ${slotIndex + 1}`}
                     >
                         Save
                     </Button>
@@ -4946,13 +4957,13 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                             </Button>
                             {canEditZine && (
                                 <Button
-                                    variant="secondary"
+                                    variant={isEditingZine ? 'accent' : 'secondary'}
                                     size="toolbar"
                                     iconPosition="left"
                                     type="button"
                                     data-testid="zine-edit-toggle-btn-mobile"
                                     onClick={() => setIsEditingZine((prev) => !prev)}
-                                    className={`w-[88px] ${isEditingZine ? '!border-primary/70 !text-primary !bg-primary/10' : ''}`}
+                                    className="w-[88px]"
                                     title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                 >
                                     <span className="material-symbols-outlined !text-[18px] -ml-0.5">
@@ -5015,13 +5026,13 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     </Button>
                                     {canEditZine && (
                                         <Button
-                                            variant="secondary"
+                                            variant={isEditingZine ? 'accent' : 'secondary'}
                                             size="toolbar"
                                             iconPosition="left"
                                             type="button"
                                             data-testid="zine-edit-toggle-btn"
                                             onClick={() => setIsEditingZine((prev) => !prev)}
-                                            className={`min-w-[88px] ${isEditingZine ? '!border-primary/70 !text-primary !bg-primary/10' : ''}`}
+                                            className="min-w-[88px]"
                                             title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                         >
                                             <span className="material-symbols-outlined !text-[18px] -ml-0.5">
