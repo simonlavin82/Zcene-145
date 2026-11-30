@@ -203,7 +203,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
         seedArtists="Madball::Radiohead"
         onInsertCrossoverScene={onInsertCrossoverScene}
         scenes={[
-          { sceneId: 'scene-1', title: 'Scene 1', seedArtists: 'Madball', graphData: { nodes: [], links: [] } },
+          { sceneId: 'scene-1', title: 'Scene 1', seedArtists: 'Madball', discoveryFilters: { includeOrigins: ['United States'], includeGenres: ['Hardcore'] }, graphData: { nodes: [], links: [] } },
           { sceneId: 'scene-2', title: 'Crossover', customName: 'Crossover', seedArtists: 'Madball::Radiohead', graphData: { nodes: [], links: [] } },
           { sceneId: 'scene-3', title: 'Scene 3', seedArtists: 'Radiohead', graphData: { nodes: [], links: [] } },
         ]}
@@ -216,6 +216,10 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(screen.getByTestId('scene-root-count-scene-2')).toHaveTextContent('2');
     expect(screen.queryByTestId('scene-root-count-scene-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('scene-root-count-scene-3')).not.toBeInTheDocument();
+    // Collapsed Scene 1 wraps artists with 3-line clamp and renders quiet 2 Anchors micro-line; 0-anchor Scene 3 renders none
+    expect(screen.getByTestId('scene-roots-subtitle-scene-1').className).toContain('line-clamp-3');
+    expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('2 Anchors');
+    expect(screen.queryByTestId('scene-anchors-summary-scene-3')).not.toBeInTheDocument();
   });
 
   it('renders Import Library button with h-7 when libraryArtists is empty', () => {
@@ -235,6 +239,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     render(
       <GraphPage
         {...baseProps}
+        discoveryFilters={{ includeOrigins: ['United Kingdom'] }}
         onUpdateSeedArtists={onUpdateSeedArtists}
         onUpdateDiscoveryFilters={onUpdateDiscoveryFilters}
       />
@@ -265,8 +270,15 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(seedRow).not.toHaveTextContent('check_circle');
     expect(seedRow).not.toHaveTextContent('remove_circle');
 
-    // 4. Expanded ANCHORS omits Apply Style, unlocks 194-country portaled Origins, creatable custom Genres, and clear (×) controls
-    fireEvent.click(screen.getByRole('button', { name: /Anchors/i }));
+    // 4. Expanded ANCHORS omits Apply Style & pulsing dot, uses canonical square contextual indicator, unlocks 194-country portaled Origins, creatable custom Genres (without ENTER hint), and clear (×) controls
+    const anchorsToggleBtn = screen.getByRole('button', { name: /Anchors/i });
+    const anchorsIndicator = screen.getByTestId('anchors-count-indicator');
+    expect(anchorsIndicator).toHaveTextContent('1');
+    expect(anchorsIndicator.className).toContain('h-5');
+    expect(anchorsIndicator.className).toContain('w-5');
+    expect(anchorsIndicator.className).toContain('rounded-lg');
+    expect(anchorsToggleBtn.querySelector('.animate-pulse')).toBeNull();
+    fireEvent.click(anchorsToggleBtn);
     expect(screen.queryByRole('button', { name: /Apply Style/i })).not.toBeInTheDocument();
 
     const originInput = screen.getByPlaceholderText('Select origins...');
@@ -276,7 +288,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     const originPopover = screen.getByTestId('anchor-popover-origin');
     expect(originPopover).toHaveTextContent('Iceland');
     fireEvent.click(screen.getByRole('button', { name: /Iceland/i }));
-    expect(onUpdateDiscoveryFilters).toHaveBeenCalledWith(expect.objectContaining({ includeOrigins: ['Iceland'] }));
+    expect(onUpdateDiscoveryFilters).toHaveBeenCalledWith(expect.objectContaining({ includeOrigins: ['United Kingdom', 'Iceland'] }));
 
     const genreInput = screen.getByPlaceholderText('Search genres...');
     fireEvent.focus(genreInput);
@@ -284,6 +296,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(screen.getByLabelText('Clear genre search')).toBeInTheDocument();
     const genrePopover = screen.getByTestId('anchor-popover-genre');
     expect(genrePopover).toHaveTextContent('Use custom genre');
+    expect(genrePopover).not.toHaveTextContent('Enter');
     fireEvent.keyDown(genreInput, { key: 'Enter' });
     expect(onUpdateDiscoveryFilters).toHaveBeenCalledWith(expect.objectContaining({ includeGenres: ['Math Rock'] }));
 
@@ -291,6 +304,9 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     fireEvent.focus(labelInput);
     fireEvent.change(labelInput, { target: { value: 'Dischord' } });
     expect(screen.getByLabelText('Clear label search')).toBeInTheDocument();
+    const labelPopover = screen.getByTestId('anchor-popover-label');
+    expect(labelPopover).toHaveTextContent('Use custom label');
+    expect(labelPopover).not.toHaveTextContent('Enter');
     fireEvent.click(screen.getByLabelText('Clear label search'));
     expect((labelInput as HTMLInputElement).value).toBe('');
 

@@ -171,6 +171,22 @@ const MIN_GRAPH_WIDTH = 400;
 
 // --- Components ---
 
+const countActiveAnchors = (f?: DiscoveryFilters): number => {
+  if (!f) return 0;
+  const eraActive =
+    (f.foundedAfter !== undefined && Number(f.foundedAfter) > ERA_MIN_BOUND) ||
+    (f.foundedBefore !== undefined && Number(f.foundedBefore) < ERA_MAX_BOUND);
+  const originCount =
+    Array.isArray(f.includeOrigins) && f.includeOrigins.length > 0
+      ? f.includeOrigins.length
+      : Array.isArray(f.excludeOrigins)
+        ? f.excludeOrigins.length
+        : 0;
+  const genreCount = Array.isArray(f.includeGenres) ? f.includeGenres.length : 0;
+  const labelCount = Array.isArray(f.anchorLabels) ? f.anchorLabels.length : 0;
+  return (eraActive ? 1 : 0) + originCount + genreCount + labelCount;
+};
+
 const ALL_ORIGIN_COUNTRIES: readonly string[] = (() => {
   const seen = new Set<string>();
   const ordered: string[] = [];
@@ -522,11 +538,7 @@ const DiscoveryFiltersPanel: React.FC<{
     !allLabelSuggestions.some(s => normalizeLabelId(s) === normalizeLabelId(cleanedTypedLabel) || s.toLowerCase() === cleanedTypedLabel.toLowerCase());
 
   const hasActiveFilters = hasActiveDiscoveryFilters(filters);
-  const activeAnchorCount =
-    (isEraActive ? 1 : 0) +
-    selectedOrigins.length +
-    selectedGenres.length +
-    selectedLabels.length;
+  const activeAnchorCount = countActiveAnchors(filters);
 
   return (
     <div className={compact ? 'pt-2.5' : 'px-4 mb-2'}>
@@ -540,12 +552,12 @@ const DiscoveryFiltersPanel: React.FC<{
         </span>
         <span>Anchors</span>
         {hasActiveFilters && (
-          <span className="px-1.5 py-0.5 text-[9px] font-mono bg-primary/15 text-primary border border-primary/30 rounded-md leading-none">
+          <span
+            data-testid="anchors-count-indicator"
+            className="h-5 w-5 rounded-lg flex items-center justify-center text-[9px] font-semibold border bg-zinc-900 text-white border-white/20 leading-none shrink-0"
+          >
             {activeAnchorCount}
           </span>
-        )}
-        {hasActiveFilters && !isExpanded && (
-          <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
         )}
       </button>
 
@@ -923,10 +935,9 @@ const DiscoveryFiltersPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleAddGenre(trimmedGenreQuery)}
-                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors flex items-center justify-between border-b border-zinc-800/80 cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors border-b border-zinc-800/80 cursor-pointer"
                 >
                   <span>Use custom genre &ldquo;{trimmedGenreQuery}&rdquo;</span>
-                  <span className="text-[10px] font-mono uppercase">Enter</span>
                 </button>
               )}
               {matchedGenreCategories.map(({ category, matches }) => (
@@ -958,10 +969,9 @@ const DiscoveryFiltersPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleAddLabel(cleanedTypedLabel)}
-                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors flex items-center justify-between border-b border-zinc-800/80 cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors border-b border-zinc-800/80 cursor-pointer"
                 >
                   <span>Use custom label &ldquo;{cleanedTypedLabel}&rdquo;</span>
-                  <span className="text-[10px] font-mono uppercase">Enter</span>
                 </button>
               )}
               {filteredLabelSuggestions.map(label => (
@@ -2816,6 +2826,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const collapsedRootsSubtitle = seedCount > 0
               ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
               : 'Add a root artist';
+            const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
+            const sceneActiveAnchorCount = countActiveAnchors(sceneFiltersForSummary);
 
             return (
               <React.Fragment key={sceneKey}>
@@ -2846,21 +2858,21 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
-                  {/* Card Header Row */}
-                  <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <span
-                        data-testid={`scene-stop-badge-${sceneKey}`}
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
-                          isCurrent
-                            ? 'bg-primary/15 border-primary/40 text-primary'
-                            : 'bg-zinc-900 border-zinc-800 text-zinc-500'
-                        } ${isSceneDimmed ? 'opacity-60' : ''}`}
-                      >
-                        {stopNumber}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                  {/* Card Header Row — locked to top rail so expand/collapse and multi-line wrapping never shift badges or actions */}
+                  <div className="px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span
+                          data-testid={`scene-stop-badge-${sceneKey}`}
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
+                            isCurrent
+                              ? 'bg-primary/15 border-primary/40 text-primary'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                          } ${isSceneDimmed ? 'opacity-60' : ''}`}
+                        >
+                          {stopNumber}
+                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
                           <span
                             className={`text-xs font-medium truncate ${
                               isSceneDimmed
@@ -2885,101 +2897,115 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             </span>
                           )}
                         </div>
-                        {/* Collapsed-only compact root subtitle (hidden while expanded to prevent duplicate text & visual clutter) */}
-                        {!isCardExpanded && (
-                          <p
-                            className={`text-[11px] truncate mt-0.5 ${
-                              seedCount > 0 ? 'text-zinc-400' : 'text-zinc-600 italic'
-                            } ${isSceneDimmed ? 'opacity-60' : ''}`}
+                      </div>
+
+                      {/* Right-side compact actions pinned to top header rail */}
+                      <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {isSceneDimmed && (
+                          <button
+                            type="button"
+                            data-testid={`scene-undim-button-${sceneKey}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleDimScene(sceneKey);
+                            }}
+                            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            title={`${displayName} is dimmed on canvas — click to show`}
+                            aria-label={`Show ${displayName} on Canvas`}
                           >
-                            {collapsedRootsSubtitle}
-                          </p>
+                            <span className="material-symbols-outlined !text-[15px]">visibility_off</span>
+                          </button>
+                        )}
+
+                        {!isGuest && isCurrentMapped && (
+                          <button
+                            type="button"
+                            data-testid={`scene-expand-toggle-${sceneKey}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!isCurrent) {
+                                onSelectScene?.(sceneKey);
+                                setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                                setExpandedSceneId(sceneKey);
+                              } else {
+                                setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
+                              }
+                            }}
+                            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            title={isCardExpanded ? `Collapse ${displayName} roots` : `Edit ${displayName} roots & anchors`}
+                            aria-label={isCardExpanded ? `Collapse ${displayName}` : `Expand ${displayName}`}
+                            aria-expanded={isCardExpanded}
+                          >
+                            <span
+                              className={`material-symbols-outlined !text-[16px] transition-transform duration-200 ${
+                                isCardExpanded ? 'rotate-180 text-primary' : ''
+                              }`}
+                            >
+                              expand_more
+                            </span>
+                          </button>
+                        )}
+
+                        {scenes.length > 0 && (
+                          <button
+                            type="button"
+                            data-testid={`scene-menu-trigger-${sceneKey}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isMenuOpen) {
+                                setActiveSceneMenuId(null);
+                                setSceneMenuPortalStyle(null);
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+                                const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+                                const menuWidth = 192;
+                                const left = Math.max(8, Math.min(rect.right - menuWidth, viewportW - menuWidth - 8));
+                                const shouldFlipUp = viewportH - rect.bottom < 230 && rect.top > 230;
+                                setSceneMenuPortalStyle({
+                                  position: 'fixed',
+                                  left: `${left}px`,
+                                  ...(shouldFlipUp
+                                    ? { bottom: `${Math.max(8, viewportH - rect.top + 6)}px` }
+                                    : { top: `${rect.bottom + 6}px` }),
+                                  zIndex: 90,
+                                });
+                                setActiveSceneMenuId(sceneKey);
+                              }
+                            }}
+                            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            title={`Options for ${displayName}`}
+                            aria-label={`Options for ${displayName}`}
+                          >
+                            <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                          </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Right-side compact actions: 1-click dim restore, inline expand chevron (curated owner), kebab menu */}
-                    <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      {isSceneDimmed && (
-                        <button
-                          type="button"
-                          data-testid={`scene-undim-button-${sceneKey}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleDimScene(sceneKey);
-                          }}
-                          className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                          title={`${displayName} is dimmed on canvas — click to show`}
-                          aria-label={`Show ${displayName} on Canvas`}
+                    {/* Collapsed-only wrapping artist list (3-line clamp) + quiet N ANCHORS micro-line */}
+                    {!isCardExpanded && (
+                      <div className="pl-[30px] mt-1 space-y-1">
+                        <p
+                          data-testid={`scene-roots-subtitle-${sceneKey}`}
+                          className={`text-[11px] leading-snug line-clamp-3 break-words ${
+                            seedCount > 0 ? 'text-zinc-400' : 'text-zinc-600 italic'
+                          } ${isSceneDimmed ? 'opacity-60' : ''}`}
                         >
-                          <span className="material-symbols-outlined !text-[15px]">visibility_off</span>
-                        </button>
-                      )}
-
-                      {!isGuest && isCurrentMapped && (
-                        <button
-                          type="button"
-                          data-testid={`scene-expand-toggle-${sceneKey}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!isCurrent) {
-                              onSelectScene?.(sceneKey);
-                              setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
-                              setExpandedSceneId(sceneKey);
-                            } else {
-                              setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
-                            }
-                          }}
-                          className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                          title={isCardExpanded ? `Collapse ${displayName} roots` : `Edit ${displayName} roots & anchors`}
-                          aria-label={isCardExpanded ? `Collapse ${displayName}` : `Expand ${displayName}`}
-                          aria-expanded={isCardExpanded}
-                        >
-                          <span
-                            className={`material-symbols-outlined !text-[16px] transition-transform duration-200 ${
-                              isCardExpanded ? 'rotate-180 text-primary' : ''
+                          {collapsedRootsSubtitle}
+                        </p>
+                        {sceneActiveAnchorCount > 0 && (
+                          <p
+                            data-testid={`scene-anchors-summary-${sceneKey}`}
+                            className={`text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none ${
+                              isSceneDimmed ? 'opacity-60' : ''
                             }`}
                           >
-                            expand_more
-                          </span>
-                        </button>
-                      )}
-
-                      {scenes.length > 0 && (
-                        <button
-                          type="button"
-                          data-testid={`scene-menu-trigger-${sceneKey}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isMenuOpen) {
-                              setActiveSceneMenuId(null);
-                              setSceneMenuPortalStyle(null);
-                            } else {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
-                              const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-                              const menuWidth = 192;
-                              const left = Math.max(8, Math.min(rect.right - menuWidth, viewportW - menuWidth - 8));
-                              const shouldFlipUp = viewportH - rect.bottom < 230 && rect.top > 230;
-                              setSceneMenuPortalStyle({
-                                position: 'fixed',
-                                left: `${left}px`,
-                                ...(shouldFlipUp
-                                  ? { bottom: `${Math.max(8, viewportH - rect.top + 6)}px` }
-                                  : { top: `${rect.bottom + 6}px` }),
-                                zIndex: 90,
-                              });
-                              setActiveSceneMenuId(sceneKey);
-                            }
-                          }}
-                          className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                          title={`Options for ${displayName}`}
-                          aria-label={`Options for ${displayName}`}
-                        >
-                          <span className="material-symbols-outlined !text-[16px]">more_vert</span>
-                        </button>
-                      )}
-                    </div>
+                            {sceneActiveAnchorCount} {sceneActiveAnchorCount === 1 ? 'Anchor' : 'Anchors'}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Smooth CSS Grid-Row Inline Accordion Body (clears overflow-hidden once open for Anchors dropdowns) */}

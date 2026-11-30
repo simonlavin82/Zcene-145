@@ -3156,70 +3156,71 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             {/* Vertical Route / Stops Stack */}
                                             <div className="flex flex-col">
                                                 {/* Stop 1: Compact Curated Scene Card with Interactive Kebab Menu */}
-                                                <div className={`relative rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 flex items-center justify-between gap-2 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
-                                                    <div className="flex items-center gap-2.5 min-w-0">
-                                                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
-                                                        <div className="min-w-0">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <span className="text-xs font-medium text-primary truncate">NYCHC</span>
+                                                <div className={`relative rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
+                                                    <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
+                                                            <span className="text-xs font-medium text-primary truncate">NYCHC</span>
+                                                        </div>
+                                                        <div className="flex items-center gap-0.5 shrink-0">
+                                                            <span className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400">
+                                                                <span className="material-symbols-outlined !text-[16px]">expand_more</span>
+                                                            </span>
+                                                            <div className="relative z-20">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setDemoRouteMenuOpen(prev => !prev)}
+                                                                    aria-expanded={demoRouteMenuOpen}
+                                                                    aria-label="Options for NYCHC"
+                                                                    className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                                                        demoRouteMenuOpen
+                                                                            ? 'text-white bg-zinc-800'
+                                                                            : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                                                                    }`}
+                                                                >
+                                                                    <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                                </button>
+                                                                {demoRouteMenuOpen && (
+                                                                    <>
+                                                                        <div
+                                                                            className="fixed inset-0 z-10"
+                                                                            onClick={() => setDemoRouteMenuOpen(false)}
+                                                                        />
+                                                                        <div className="absolute right-0 top-full mt-1.5 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
+                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
+                                                                                Edit Roots
+                                                                            </button>
+                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
+                                                                                Rename
+                                                                            </button>
+                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
+                                                                                Dim on Canvas
+                                                                            </button>
+                                                                            <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
+                                                                                Move Up
+                                                                            </button>
+                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
+                                                                                Move Down
+                                                                            </button>
+                                                                            <div className="my-2 border-t border-zinc-800/80" />
+                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-red-500/10 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete</span>
+                                                                                Remove
+                                                                            </button>
+                                                                        </div>
+                                                                    </>
+                                                                )}
                                                             </div>
-                                                            <p className="text-[11px] text-zinc-400 truncate mt-0.5">Madball</p>
                                                         </div>
                                                     </div>
-                                                    <div className="flex items-center gap-0.5 shrink-0">
-                                                        <span className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400">
-                                                            <span className="material-symbols-outlined !text-[16px]">expand_more</span>
-                                                        </span>
-                                                        <div className="relative z-20">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setDemoRouteMenuOpen(prev => !prev)}
-                                                                aria-expanded={demoRouteMenuOpen}
-                                                                aria-label="Options for NYCHC"
-                                                                className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                                                                    demoRouteMenuOpen
-                                                                        ? 'text-white bg-zinc-800'
-                                                                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
-                                                                }`}
-                                                            >
-                                                                <span className="material-symbols-outlined !text-[16px]">more_vert</span>
-                                                            </button>
-                                                            {demoRouteMenuOpen && (
-                                                                <>
-                                                                    <div
-                                                                        className="fixed inset-0 z-10"
-                                                                        onClick={() => setDemoRouteMenuOpen(false)}
-                                                                    />
-                                                                    <div className="absolute right-0 top-full mt-1.5 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
-                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
-                                                                            Edit Roots
-                                                                        </button>
-                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
-                                                                            Rename
-                                                                        </button>
-                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
-                                                                            Dim on Canvas
-                                                                        </button>
-                                                                        <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
-                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
-                                                                            Move Up
-                                                                        </button>
-                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
-                                                                            Move Down
-                                                                        </button>
-                                                                        <div className="my-2 border-t border-zinc-800/80" />
-                                                                        <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-red-500/10 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                            <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete</span>
-                                                                            Remove
-                                                                        </button>
-                                                                    </div>
-                                                                </>
-                                                            )}
-                                                        </div>
+                                                    <div className="pl-[30px] mt-1 space-y-1">
+                                                        <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball</p>
+                                                        <p className="text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none">2 Anchors</p>
                                                     </div>
                                                 </div>
 
@@ -3382,7 +3383,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Route / Stops Scene Cards &amp; Portaled Kebab Menu</h4>
-                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as circular numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-full 1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Crossover</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Square root-count pills appear only on multi-root scenes (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">&gt;= 2</code>). Expanded cards render full-width <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> root rows with an internal <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">close</code> button aligned beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">+</code> and a borderless hairline-separated <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Anchors</code> drawer. Draft scenes auto-expand while curated cards default compact (click body to pan canvas; click chevron or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Edit Roots</code> to expand inline). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
+                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as circular numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-full 1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Crossover</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Card headers lock badges, titles, chevrons, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> actions to a top rail so collapsed cards can wrap root artists up to 3 lines (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">line-clamp-3</code>) with a quiet borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">N ANCHORS</code> micro-line without vertical jump on expand/collapse. Square root-count pills appear only on multi-root scenes (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">&gt;= 2</code>). Expanded cards render full-width <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> root rows with an internal <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">close</code> button aligned beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">+</code> and a borderless hairline-separated <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Anchors</code> drawer using the canonical square Contextual Indicator (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-5 w-5 rounded-lg</code>). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header Utility Button Parity</h4>
