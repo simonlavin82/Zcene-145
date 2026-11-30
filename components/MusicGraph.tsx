@@ -2266,7 +2266,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
                     return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
                 }
-                const activeNode = selectedNode || peekedNode || activeHoveredNodeRef.current;
+                const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
+                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) ? rawSelectionNode : null) || (!isPassiveSelection ? activeHoveredNodeRef.current : null);
                 if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2298,7 +2299,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return (isMatchS && isMatchT) ? 0.6 : 0.05;
                 }
 
-                const activeNode = selectedNode || peekedNode || activeHoveredNodeRef.current;
+                const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
+                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) ? rawSelectionNode : null) || (!isPassiveSelection ? activeHoveredNodeRef.current : null);
                 if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet) && (isSameNodeId(s, activeNode.id) || isSameNodeId(t, activeNode.id))) {
                     return 0.9;
                 }

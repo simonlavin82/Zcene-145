@@ -584,6 +584,28 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
       fireEvent.click(labelFilterBtns[0]);
     }
 
+    // Drag FOUNDED slider inside Scene 1 ANCHORS on a settled curated board:
+    // - Update Zcene must activate immediately
+    // - Uncommitted draft ANCHORS must trigger 0 Firestore autosave writes
+    const expandScene1Btns = screen.queryAllByTestId('scene-expand-toggle-scene-1').filter(isInActiveView);
+    expect(expandScene1Btns.length).toBeGreaterThan(0);
+    if (expandScene1Btns[0].getAttribute('aria-expanded') !== 'true') {
+      fireEvent.click(expandScene1Btns[0]);
+      await flushMicrotasks(4);
+    }
+
+    const anchorsToggleBtn = getButtonByText(/^.*Anchors/i);
+    fireEvent.click(anchorsToggleBtn);
+    await flushMicrotasks(4);
+
+    const minEraInputs = screen.getAllByLabelText('Minimum Founded Year').filter((el) => !el.parentElement || isInActiveView(el.parentElement));
+    expect(minEraInputs.length).toBeGreaterThan(0);
+    fireEvent.change(minEraInputs[0], { target: { value: '1990' } });
+    await flushMicrotasks(4);
+
+    const updateBtn = getButtonByText(/Update Zcene/i, true);
+    expect(updateBtn.disabled).toBe(false);
+
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
@@ -592,10 +614,11 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     expect(harness.writeCountByDoc.get(projPath) || 0).toBe(0);
     expect(harness.snapshotDeliveriesByDoc.get(projPath) || 0).toBeLessThanOrEqual(3);
 
-    // Verify both scene roots retained isSceneSeed integrity in stored doc
+    // Verify both scene roots retained isSceneSeed integrity and committed empty discoveryFilters in stored doc
     const stored = harness.getRawDoc(projPath)!;
     const storedScenes = parseProjectScenes(stored.scenes);
     expect(storedScenes).toHaveLength(2);
+    expect(storedScenes[0].discoveryFilters || {}).toEqual({});
     expect(storedScenes[0].graphData?.nodes.find((n: any) => n.id.includes('spare-snare'))?.isSceneSeed).toBe(true);
     expect(storedScenes[1].graphData?.nodes.find((n: any) => n.id.includes('mogwai'))?.isSceneSeed).toBe(true);
   });

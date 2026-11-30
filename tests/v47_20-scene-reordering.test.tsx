@@ -1130,6 +1130,16 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     const layoutSigLine = mgSrc.split('\n').find(l => l.includes('const layoutSignature =')) || '';
     expect(layoutSigLine).toContain('activeFilters');
     expect(layoutSigLine).not.toContain('dimmedSceneIds');
+
+    // .join("line") stroke & stroke-opacity MUST guard passive selection identically to highlight transitions (no yellow flicker)
+    expect(mgSrc).not.toContain('const activeNode = selectedNode || peekedNode || activeHoveredNodeRef.current;');
+    const passiveLineGuards = mgSrc.match(/const rawSelectionNode = !isPassiveSelection \? \(selectedNode \|\| peekedNode\) : \(peekedNode \|\| null\);/g) || [];
+    expect(passiveLineGuards.length).toBeGreaterThanOrEqual(2);
+
+    // App.tsx formattedGraphData MUST depend on stable allSceneSeedsKey rather than raw scenes array
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('const allSceneSeedsKey = useMemo(');
+    expect(appSrc).toContain('}, [graphData, seedArtists, allSceneSeedsKey, detailsCache]);');
   });
 
   it('22. keeps DesignSystem.tsx Dim on Canvas preview in lockstep and keeps App.tsx 100% free of dimmedSceneIds persistence', () => {

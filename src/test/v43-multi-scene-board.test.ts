@@ -5090,7 +5090,9 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
     it('V45.6 Fix 4: background autosave preserves only curated scenes so draft Scene 2 never pollutes original project', () => {
       const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
       expect(appSrc).toContain('buildBaseProjectPayload({ preserveCuratedScenesOnly: projectStatus !== \'curating\' })');
-      expect(appSrc).toContain('(options?.preserveCuratedScenesOnly && curatedScenes.length > 0) ? curatedScenes : scenesRef.current');
+      expect(appSrc).toContain('const preserveCommittedCuratedState = Boolean(options?.preserveCuratedScenesOnly && curatedScenes.length > 0);');
+      expect(appSrc).toContain('const committedFilters = scene.curatedDiscoveryFilters ?? scene.discoveryFilters ?? {};');
+      expect(appSrc).toContain('scenes: JSON.stringify(persistedScenes)');
     });
 
     it('V47.16 P1.1: getEntityDocWithRedirect enforces origin/target compatibility gate on bare-ID fallbacks and honors allowBareFallback: false', async () => {

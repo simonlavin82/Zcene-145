@@ -4957,6 +4957,20 @@ const App: React.FC = () => {
       ? getAllProjectSeedIds(curatedScenes)
       : normalizedIds;
 
+    // Protect curated autosave payloads from uncommitted draft ANCHORS edits while preserving live filters for uncurated drafts, curation runs, shares, and clones.
+    const preserveCommittedCuratedState = Boolean(options?.preserveCuratedScenesOnly && curatedScenes.length > 0);
+    const persistedScenes = preserveCommittedCuratedState
+      ? curatedScenes.map(scene => {
+          const committedFilters = scene.curatedDiscoveryFilters ?? scene.discoveryFilters ?? {};
+          return areFiltersEqual(scene.discoveryFilters, committedFilters)
+            ? scene
+            : { ...scene, discoveryFilters: committedFilters };
+        })
+      : scenesRef.current;
+    const persistedDiscoveryFilters = preserveCommittedCuratedState
+      ? (persistedScenes[0]?.discoveryFilters ?? lastAppliedFiltersRef.current ?? {})
+      : (discoveryFiltersRef.current || discoveryFilters);
+
     // Rule 29 & 43 & 44: Server-owned telemetry and billing fields (generationType, apiUsage, deepWebApiUsage, anchorResolution, tokensSpent)
     // are intentionally omitted from client auto-saves and shared clones to preserve backend authority.
     const basePayload: Record<string, any> = {
@@ -4968,13 +4982,13 @@ const App: React.FC = () => {
       activeNodes: hoistedSaveActiveNodes.map(id => stripSceneNamespace(id)),
       pinnedNodes: Array.from(pinnedNodes),
       chatHistories: JSON.stringify(Array.from(chatHistories.entries())),
-      discoveryFilters: JSON.stringify(discoveryFiltersRef.current || discoveryFilters),
+      discoveryFilters: JSON.stringify(persistedDiscoveryFilters),
       lastViewedStackCount,
       isMagazineViewOpen: false,
       authorId: user?.uid || 'guest',
       schemaVersion: 43,
       supportsLabelDeepCuts: true,
-      scenes: JSON.stringify((options?.preserveCuratedScenesOnly && curatedScenes.length > 0) ? curatedScenes : scenesRef.current),
+      scenes: JSON.stringify(persistedScenes),
       activeSceneId: (projectStatus === 'curating' && activeSceneIdRef.current) ? activeSceneIdRef.current : 'scene-1',
       overarchingRationale: overarchingRationaleRef.current || '',
       overarchingZineTitle: normalizeZineTitle(overarchingZineTitleRef.current) || '',
@@ -4984,7 +4998,7 @@ const App: React.FC = () => {
       ...(overarchingHistoryRef.current && Object.keys(overarchingHistoryRef.current).length > 0
         ? { overarchingHistory: JSON.stringify(overarchingHistoryRef.current) }
         : {}),
-      sceneCount: Math.max(1, ((options?.preserveCuratedScenesOnly && curatedScenes.length > 0) ? curatedScenes : scenesRef.current).length),
+      sceneCount: Math.max(1, persistedScenes.length),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       artistIds: artistEntityIds.length > 0 ? artistEntityIds : normalizedIds,
@@ -8036,6 +8050,7 @@ const App: React.FC = () => {
               seedIds: resolvedSeedIds,
               seedArtistIds: resolvedSeedIds,
               discoveryFilters: activeDiscoveryFilters,
+              curatedDiscoveryFilters: activeDiscoveryFilters,
               status: 'curating'
             }, idx);
           }
@@ -8381,6 +8396,7 @@ const App: React.FC = () => {
         }
       }
 
+      lastAppliedFiltersRef.current = activeDiscoveryFilters;
       setLastAppliedFilters(activeDiscoveryFilters);
 
       const targetProjId = activeProjId || currentProjectIdRef.current || currentProjectId;
@@ -8394,8 +8410,11 @@ const App: React.FC = () => {
           sceneId: targetSceneIdForGuard,
           sceneIndex: sIdx,
           seedArtists: resolvedArtists,
+          curatedSeedArtists: resolvedArtists,
           seedIds: resolvedArtistList.map(a => normalizeArtistId(a)),
           seedArtistIds: resolvedArtistList.map(a => normalizeArtistId(a)),
+          discoveryFilters: activeDiscoveryFilters,
+          curatedDiscoveryFilters: activeDiscoveryFilters,
           graphData: final,
           synthesisRationale: final.synthesisRationale || updatedScenes[sIdx]?.synthesisRationale || '',
           status: activeJobId ? 'curating' : 'ready'
@@ -9416,6 +9435,7 @@ const App: React.FC = () => {
               setDiscoveryFilters((prev: any) => JSON.stringify(prev) === JSON.stringify(targetScene.discoveryFilters) ? prev : targetScene.discoveryFilters);
               const isTargetCurated = (targetScene.graphData?.nodes?.length ?? 0) > 0;
               const targetCuratedFilters = targetScene.curatedDiscoveryFilters || (isTargetCurated ? targetScene.discoveryFilters : {});
+              lastAppliedFiltersRef.current = targetCuratedFilters || {};
               setLastAppliedFilters(targetCuratedFilters || {});
             }
           }
@@ -12044,11 +12064,20 @@ const App: React.FC = () => {
     setActiveJobId(null);
   }, []);
 
+  // Stable seed-only key so uncommitted draft ANCHORS edits on `scenes` never bust `formattedGraphData` or trigger MusicGraph re-joins.
+  const allSceneSeedsKey = useMemo(
+    () => scenes.map(s => toSeedArtistsArray(s.seedArtists).join('::')).join('||'),
+    [scenes]
+  );
+
   const formattedGraphData = useMemo(() => {
     if (!graphData) return null;
-    const seedList = scenes.length > 0
+    const allSceneSeeds = allSceneSeedsKey
+      ? allSceneSeedsKey.split('||').flatMap(part => toSeedArtistsArray(part))
+      : [];
+    const seedList = allSceneSeeds.length > 0
       ? Array.from(new Set([
-          ...scenes.flatMap(s => toSeedArtistsArray(s.seedArtists)),
+          ...allSceneSeeds,
           ...toSeedArtistsArray(seedArtists)
         ]))
       : toSeedArtistsArray(seedArtists);
@@ -12062,7 +12091,7 @@ const App: React.FC = () => {
         };
       })
     };
-  }, [graphData, seedArtists, scenes, detailsCache]);
+  }, [graphData, seedArtists, allSceneSeedsKey, detailsCache]);
 
   const formattedSelectedNode = useMemo(() => {
     if (!selectedNode || !formattedGraphData) return selectedNode;
