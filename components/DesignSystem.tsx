@@ -3156,7 +3156,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             {/* Vertical Route / Stops Stack */}
                                             <div className="flex flex-col">
                                                 {/* Stop 1: Compact Curated Scene Card with Interactive Kebab Menu */}
-                                                <div className={`relative rounded-xl border border-zinc-700 bg-zinc-800/60 ring-1 ring-primary/30 px-3 py-2.5 flex items-center justify-between gap-2 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
+                                                <div className={`relative rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 flex items-center justify-between gap-2 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
                                                     <div className="flex items-center gap-2.5 min-w-0">
                                                         <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                                                         <div className="min-w-0">
@@ -3287,10 +3287,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </div>
                                             </div>
 
-                                            <button type="button" className="w-full h-7 flex items-center justify-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer">
-                                                <span className="material-symbols-outlined !text-[14px]">add</span>
+                                            <Button type="button" variant="secondary" iconPosition="left" fullWidth className="cursor-pointer">
+                                                <span className="material-symbols-outlined !text-[18px]">add</span>
                                                 <span>Add Scene</span>
-                                            </button>
+                                            </Button>
                                         </div>
                                     </div>
 
@@ -3389,7 +3389,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header Utility Button Parity</h4>
-                                            <p className="text-sm text-zinc-400">Header utility action buttons (such as <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Scene</code>, <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code>, and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code>) share identical button architecture (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white text-[11px] font-medium leading-none</code>) with compact monospace count badges (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400</code>) for consistent visual weight across panels.</p>
+                                            <p className="text-sm text-zinc-400">Compact top-strip utility buttons (such as <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code>) share identical compact button architecture (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white text-[11px] font-medium leading-none</code>) with monospace count badges (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400</code>). Stack-level actions like <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">+ Add Scene</code> below the Route stack use the canonical full-width Secondary Button (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;Button variant="secondary" fullWidth /&gt;</code>).</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Zine Sectioned Popover &amp; Audio-Safe Mobile Sheet</h4>

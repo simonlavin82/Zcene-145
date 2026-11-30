@@ -118,7 +118,7 @@ const ArtistManagementMock = () => (
         {/* Vertical Route / Stops Stack */}
         <div className="flex flex-col">
             {/* Stop 1 */}
-            <div className="rounded-xl border border-zinc-700 bg-zinc-800/60 ring-1 ring-primary/30 px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                     <div className="min-w-0">
@@ -199,8 +199,8 @@ const ArtistManagementMock = () => (
             </div>
         </div>
 
-        <div className="h-7 flex items-center justify-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 text-[11px] font-medium leading-none">
-            <span className="material-symbols-outlined !text-[14px]">add</span>
+        <div className="w-full py-2 pl-5 pr-6 flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 text-sm font-medium leading-none">
+            <span className="material-symbols-outlined !text-[18px]">add</span>
             Add Scene (up to 5)
         </div>
 

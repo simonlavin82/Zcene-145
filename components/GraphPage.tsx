@@ -26,7 +26,7 @@ import { LoadingSpinner, ZceneAbbreviatedLogo, FaviconLogo, SortControls, Legend
 import { analyticsService } from '../services/analyticsService';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './DesignSystem';
+import { Button, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './DesignSystem';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
 
@@ -481,7 +481,7 @@ const DiscoveryFiltersPanel: React.FC<{
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
-        className="flex items-center gap-2 text-[10px] font-medium text-zinc-500 hover:text-zinc-300 transition-colors uppercase tracking-widest group"
+        className="flex items-center gap-2 text-[10px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors uppercase tracking-widest group"
       >
         <span className={`material-symbols-outlined !text-sm transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}>
           expand_more
@@ -2732,10 +2732,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   className={`relative rounded-xl border transition-all select-none cursor-pointer ${
                     isSceneDimmed
                       ? isCurrent
-                        ? 'bg-zinc-800/70 border-dashed border-zinc-700/80 ring-1 ring-primary/20 shadow-sm'
+                        ? 'bg-zinc-950/70 border-dashed border-primary/50 shadow-sm'
                         : 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
                       : isCurrent
-                        ? 'bg-zinc-800/60 border-zinc-700 ring-1 ring-primary/30 shadow-sm'
+                        ? 'bg-zinc-950 border-primary shadow-sm'
                         : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
@@ -3066,8 +3066,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
         {/* + Add Scene directly below the vertical card stack in the user's downward reading path */}
         {!isGuest && onAddScene && (
           <div className="pt-3 flex items-center justify-center">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              iconPosition="left"
+              fullWidth
               data-testid="add-scene-button"
               onClick={() => {
                 onAddScene();
@@ -3076,18 +3079,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 });
               }}
               disabled={isAddSceneDisabled}
-              className={`w-full h-7 flex items-center justify-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-medium transition-all leading-none ${
-                scenes.length >= MAX_SCENES_PER_PROJECT || hasSceneWithoutSeeds
-                  ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed opacity-60'
-                  : 'border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed group'
-              }`}
+              className="cursor-pointer"
               title={addSceneTooltip}
             >
-              <span className="material-symbols-outlined !text-[14px]">
+              <span className="material-symbols-outlined !text-[18px]">
                 {scenes.length >= MAX_SCENES_PER_PROJECT ? 'check' : 'add'}
               </span>
               <span>{scenes.length >= MAX_SCENES_PER_PROJECT ? 'Max Scenes (5/5)' : 'Add Scene'}</span>
-            </button>
+            </Button>
           </div>
         )}
 

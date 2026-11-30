@@ -138,17 +138,26 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     onAddScene: vi.fn(),
   };
 
-  it('renders + Add Scene and Library buttons with exact h-7 Header Utility Button styling', () => {
+  it('renders + Add Scene with canonical Secondary Button styling, crisp active Scene card contrast, and h-7 Library header utility styling', () => {
     const onInsertCrossoverScene = vi.fn();
     const { rerender } = render(<GraphPage {...baseProps} onInsertCrossoverScene={onInsertCrossoverScene} />);
 
-    // 1. + Add Scene button
+    // 1. + Add Scene uses canonical full-width Secondary Button (<Button variant="secondary" fullWidth />)
     const addSceneBtn = screen.getByTestId('add-scene-button');
     expect(addSceneBtn).toBeInTheDocument();
-    expect(addSceneBtn.className).toContain('h-7');
+    expect(addSceneBtn.className).toContain('w-full');
     expect(addSceneBtn.className).toContain('rounded-xl');
-    expect(addSceneBtn.className).toContain('text-[11px]');
+    expect(addSceneBtn.className).toContain('text-sm');
+    expect(addSceneBtn.className).toContain('border-zinc-700');
+    expect(addSceneBtn.className).toContain('bg-zinc-900');
     expect(addSceneBtn.className).toContain('leading-none');
+    expect(addSceneBtn.className).not.toContain('h-7');
+
+    // 1b. Active Scene card stays on true-black bg-zinc-950 with crisp solid border-primary outline
+    const activeSceneCard = screen.getByTestId('scene-pill-scene-1');
+    expect(activeSceneCard.className).toContain('bg-zinc-950');
+    expect(activeSceneCard.className).toContain('border-primary');
+    expect(activeSceneCard.className).not.toContain('bg-zinc-800/60');
 
     // 2. Single global Library button in the pinned SCENES top bar
     const libraryBtn = screen.getByTitle('Open Music Library');
