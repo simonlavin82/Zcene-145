@@ -14,7 +14,8 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
-import { Select, Input, InputSizes, LayoutSizes, Button, ToolbarSearch } from './DesignSystem';
+import { Input, InputSizes, LayoutSizes, Button, ToolbarSearch } from './DesignSystem';
+import { ZineViewMenu, ZineSortBy, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Flame, Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
@@ -3713,11 +3714,12 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
     const [chatLoadingMap, setChatLoadingMap] = useState<Map<string, boolean>>(new Map());
-    const [magazineSortBy, setMagazineSortBy] = useState<'none' | 'artist' | 'label'>('none');
+    const [magazineSortBy, setMagazineSortBy] = useState<ZineSortBy>('none');
     const [magazineSearchQuery, setMagazineSearchQuery] = useState('');
     const [isMagazineSearchOpen, setIsMagazineSearchOpen] = useState(false);
     const [selectedZineSceneId, setSelectedZineSceneId] = useState<'all' | string>('all');
-    const [isSceneFilterMenuOpen, setIsSceneFilterMenuOpen] = useState(false);
+    const [uniqueToSceneOnly, setUniqueToSceneOnly] = useState(false);
+    const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
     const [hasSeenMagazineView, setHasSeenMagazineView] = useState(false);
     const [jitLoadingIds, setJitLoadingIds] = useState<Set<string>>(new Set());
 
@@ -3741,10 +3743,121 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             .filter(({ scene }) => (scene.graphData?.nodes?.length ?? 0) > 0);
     }, [scenes]);
 
+    const {
+        nodeSceneMemberships,
+        zineSceneOptions,
+        zineOverlapOptions,
+        zineBridgesCount,
+    } = useMemo(() => {
+        const memberships = new Map<string, string[]>();
+        const inclusiveCounts = new Map<string, number>();
+        const exclusiveCounts = new Map<string, number>();
+        const overlapBuckets = new Map<string, { sceneKeys: string[]; labels: string[]; count: number }>();
+        let bridges = 0;
+
+        if (populatedZineScenes.length >= 2) {
+            for (const node of activeNodes) {
+                const matchedKeys: string[] = [];
+                const matchedLabels: string[] = [];
+                for (const entry of populatedZineScenes) {
+                    if (isNodeInPopulatedScene(node, entry.scene)) {
+                        matchedKeys.push(entry.sceneKey);
+                        matchedLabels.push(entry.label);
+                    }
+                }
+                memberships.set(node.id, matchedKeys);
+                for (const key of matchedKeys) {
+                    inclusiveCounts.set(key, (inclusiveCounts.get(key) || 0) + 1);
+                }
+                if (matchedKeys.length === 1) {
+                    const soleKey = matchedKeys[0];
+                    exclusiveCounts.set(soleKey, (exclusiveCounts.get(soleKey) || 0) + 1);
+                } else if (matchedKeys.length >= 2) {
+                    bridges += 1;
+                    const overlapKey = `overlap:${matchedKeys.join('+')}`;
+                    const existing = overlapBuckets.get(overlapKey);
+                    if (existing) {
+                        existing.count += 1;
+                    } else {
+                        overlapBuckets.set(overlapKey, {
+                            sceneKeys: matchedKeys,
+                            labels: matchedLabels,
+                            count: 1,
+                        });
+                    }
+                }
+            }
+        }
+
+        const formatOverlapLabel = (labels: string[]) => {
+            if (labels.length <= 1) return labels[0] || '';
+            if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
+            return `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
+        };
+
+        const sceneOptions: ZineSceneOption[] = populatedZineScenes.map((entry) => ({
+            sceneKey: entry.sceneKey,
+            label: entry.label,
+            inclusiveCount: inclusiveCounts.get(entry.sceneKey) || 0,
+            exclusiveCount: exclusiveCounts.get(entry.sceneKey) || 0,
+        }));
+
+        const sceneIndexByKey = new Map<string, number>(
+            populatedZineScenes.map((e, i): [string, number] => [e.sceneKey, i])
+        );
+        const overlapOptions: ZineOverlapOption[] = Array.from(overlapBuckets.entries())
+            .map(([overlapKey, bucket]) => ({
+                overlapKey,
+                sceneKeys: bucket.sceneKeys,
+                label: formatOverlapLabel(bucket.labels),
+                count: bucket.count,
+            }))
+            .sort((a, b) => {
+                const minLen = Math.min(a.sceneKeys.length, b.sceneKeys.length);
+                for (let i = 0; i < minLen; i++) {
+                    const diff = (sceneIndexByKey.get(a.sceneKeys[i]) ?? 99) - (sceneIndexByKey.get(b.sceneKeys[i]) ?? 99);
+                    if (diff !== 0) return diff;
+                }
+                return a.sceneKeys.length - b.sceneKeys.length;
+            });
+
+        return {
+            nodeSceneMemberships: memberships,
+            zineSceneOptions: sceneOptions,
+            zineOverlapOptions: overlapOptions,
+            zineBridgesCount: bridges,
+        };
+    }, [activeNodes, populatedZineScenes]);
+
     const activeSceneFilterEntry = useMemo(() => {
-        if (selectedZineSceneId === 'all') return null;
+        if (selectedZineSceneId === 'all' || selectedZineSceneId === 'bridges:all' || selectedZineSceneId.startsWith('overlap:')) {
+            return null;
+        }
         return populatedZineScenes.find(s => s.sceneKey === selectedZineSceneId) || null;
     }, [populatedZineScenes, selectedZineSceneId]);
+
+    const activeOverlapFilterEntry = useMemo(() => {
+        if (!selectedZineSceneId.startsWith('overlap:')) return null;
+        return zineOverlapOptions.find(o => o.overlapKey === selectedZineSceneId) || null;
+    }, [zineOverlapOptions, selectedZineSceneId]);
+
+    const isAllBridgesFilterActive = selectedZineSceneId === 'bridges:all' && zineOverlapOptions.length >= 2;
+    const isZineScopeFiltered = Boolean(activeSceneFilterEntry || activeOverlapFilterEntry || isAllBridgesFilterActive);
+    const activeScopeLabel = activeSceneFilterEntry
+        ? activeSceneFilterEntry.label
+        : activeOverlapFilterEntry
+            ? activeOverlapFilterEntry.label
+            : isAllBridgesFilterActive
+                ? 'All Bridges'
+                : 'All Scenes';
+    const activeSingleSceneOption = activeSceneFilterEntry
+        ? zineSceneOptions.find(s => s.sceneKey === activeSceneFilterEntry.sceneKey) || null
+        : null;
+    const isEffectiveUniqueOnly = Boolean(
+        activeSingleSceneOption &&
+        uniqueToSceneOnly &&
+        activeSingleSceneOption.inclusiveCount > activeSingleSceneOption.exclusiveCount
+    );
 
     const zineBoardResetKey = useMemo(
         () => projectId || `share::${projectName || ''}::${(scenes || []).map(s => s.seedArtists || '').join('|')}`,
@@ -3760,40 +3873,67 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     useEffect(() => {
         if (!isMagazineViewOpen) {
             setSelectedZineSceneId('all');
-            setIsSceneFilterMenuOpen(false);
+            setUniqueToSceneOnly(false);
+            setIsViewMenuOpen(false);
         }
     }, [isMagazineViewOpen]);
 
     useEffect(() => {
         setSelectedZineSceneId('all');
-        setIsSceneFilterMenuOpen(false);
+        setUniqueToSceneOnly(false);
+        setIsViewMenuOpen(false);
     }, [zineBoardResetKey]);
 
     useEffect(() => {
-        if (populatedZineScenes.length < 2) {
-            setSelectedZineSceneId('all');
-            setIsSceneFilterMenuOpen(false);
-        } else if (
-            selectedZineSceneId !== 'all' &&
-            !populatedZineScenes.some(s => s.sceneKey === selectedZineSceneId)
-        ) {
-            setSelectedZineSceneId('all');
-            setIsSceneFilterMenuOpen(false);
+        if (isMagazineSearchOpen) {
+            setIsViewMenuOpen(false);
         }
-    }, [populatedZineScenes, selectedZineSceneId]);
+    }, [isMagazineSearchOpen]);
 
     useEffect(() => {
-        if (!isSceneFilterMenuOpen) return;
-        const handleEsc = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setIsSceneFilterMenuOpen(false);
-        };
-        window.addEventListener('keydown', handleEsc);
-        return () => window.removeEventListener('keydown', handleEsc);
-    }, [isSceneFilterMenuOpen]);
+        if (populatedZineScenes.length < 2) {
+            if (selectedZineSceneId !== 'all') setSelectedZineSceneId('all');
+            if (uniqueToSceneOnly) setUniqueToSceneOnly(false);
+            return;
+        }
+        if (selectedZineSceneId === 'all') return;
+        if (selectedZineSceneId === 'bridges:all') {
+            if (zineOverlapOptions.length < 2) {
+                setSelectedZineSceneId('all');
+                setUniqueToSceneOnly(false);
+            }
+            return;
+        }
+        if (selectedZineSceneId.startsWith('overlap:')) {
+            if (!zineOverlapOptions.some(o => o.overlapKey === selectedZineSceneId)) {
+                setSelectedZineSceneId('all');
+                setUniqueToSceneOnly(false);
+            }
+            return;
+        }
+        if (!populatedZineScenes.some(s => s.sceneKey === selectedZineSceneId)) {
+            setSelectedZineSceneId('all');
+            setUniqueToSceneOnly(false);
+        }
+    }, [populatedZineScenes, zineOverlapOptions, selectedZineSceneId, uniqueToSceneOnly]);
 
     const handleSelectZineSceneFilter = useCallback((nextSceneId: 'all' | string) => {
         setSelectedZineSceneId(nextSceneId);
-        setIsSceneFilterMenuOpen(false);
+        if (nextSceneId === 'all' || nextSceneId === 'bridges:all' || nextSceneId.startsWith('overlap:')) {
+            setUniqueToSceneOnly(false);
+        }
+        setIsViewMenuOpen(false);
+        const container = magazineScrollContainerRef.current || (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
+        if (container) {
+            container.scrollTop = 0;
+        }
+    }, []);
+
+    const handleResetZineView = useCallback(() => {
+        setSelectedZineSceneId('all');
+        setUniqueToSceneOnly(false);
+        setMagazineSortBy('none');
+        setIsViewMenuOpen(false);
         const container = magazineScrollContainerRef.current || (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
         if (container) {
             container.scrollTop = 0;
@@ -4042,8 +4182,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 
         const selectedCanon = selectedNodeCanonId;
         if (selectedNodeRawId && selectedNodeCanonRaw) {
-            // If the target artist is currently filtered out by a Zine search query or Scene Filter, clear the blocking filter so the card renders
-            if (magazineSearchQuery.trim() || selectedZineSceneId !== 'all') {
+            // If the target artist is currently filtered out by a Zine search query or Scene/Overlap Filter, clear the blocking filter so the card renders
+            if (magazineSearchQuery.trim() || selectedZineSceneId !== 'all' || uniqueToSceneOnly) {
                 const isPresent = filteredAndSortedNodes.some(n => {
                     const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
                     return nCanon === selectedCanon || normalizeArtistId(nCanon) === normalizeArtistId(selectedCanon || '');
@@ -4053,9 +4193,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                         setMagazineSearchQuery('');
                         setIsMagazineSearchOpen(false);
                     }
-                    if (selectedZineSceneId !== 'all') {
+                    if (selectedZineSceneId !== 'all' || uniqueToSceneOnly) {
                         setSelectedZineSceneId('all');
-                        setIsSceneFilterMenuOpen(false);
+                        setUniqueToSceneOnly(false);
+                        setIsViewMenuOpen(false);
                     }
                 }
             }
@@ -4298,9 +4439,26 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             }
         }
 
-        // Filter by active Zine Scene Filter (shared multi-scene entities appear under every scene they belong to)
-        if (isMagazineViewOpen && activeSceneFilterEntry) {
-            result = result.filter(node => isNodeInPopulatedScene(node, activeSceneFilterEntry.scene));
+        // Filter by active Zine Scene / Cross-Scene Bridge Filter
+        if (isMagazineViewOpen && isZineScopeFiltered) {
+            result = result.filter(node => {
+                const memberKeys = nodeSceneMemberships.get(node.id)
+                    ?? populatedZineScenes.filter(e => isNodeInPopulatedScene(node, e.scene)).map(e => e.sceneKey);
+                if (activeSceneFilterEntry) {
+                    if (isEffectiveUniqueOnly) {
+                        return memberKeys.length === 1 && memberKeys[0] === activeSceneFilterEntry.sceneKey;
+                    }
+                    return memberKeys.includes(activeSceneFilterEntry.sceneKey);
+                }
+                if (activeOverlapFilterEntry) {
+                    return memberKeys.length === activeOverlapFilterEntry.sceneKeys.length &&
+                        `overlap:${memberKeys.join('+')}` === activeOverlapFilterEntry.overlapKey;
+                }
+                if (isAllBridgesFilterActive) {
+                    return memberKeys.length >= 2;
+                }
+                return true;
+            });
         }
 
         // Filter
@@ -4367,7 +4525,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         });
 
         return result;
-    }, [activeNodes, isMagazineViewOpen, activeSceneFilterEntry, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes]);
+    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, isEffectiveUniqueOnly, activeOverlapFilterEntry, isAllBridgesFilterActive, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes]);
 
     useEffect(() => {
         if (!trackRef.current || !activeDotRef.current) return;
@@ -4601,16 +4759,27 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                 label;
             return formatZinePrintDocumentTitle(sceneCustomTitle || fallbackChapterTitle);
         }
+        if (activeOverlapFilterEntry) {
+            return formatZinePrintDocumentTitle(activeOverlapFilterEntry.label);
+        }
         const customEditorialTitle = scenes.length >= 2
             ? normalizeZineTitle(overarchingZineTitle)
             : normalizeZineTitle(scenes[0]?.zineTitle || overarchingZineTitle);
         const fallbackTitle = projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(', ') : '');
-        return formatZinePrintDocumentTitle(customEditorialTitle || fallbackTitle);
-    }, [activeSceneFilterEntry, scenes, overarchingZineTitle, projectName, allScenesSeedArtists]);
+        const baseTitle = customEditorialTitle || fallbackTitle;
+        if (isAllBridgesFilterActive) {
+            const isUntitled = !baseTitle || /^untitled zcene$/i.test(baseTitle.trim());
+            return formatZinePrintDocumentTitle(
+                isUntitled ? 'Cross-Scene Bridges' : `${baseTitle} - Cross-Scene Bridges`
+            );
+        }
+        return formatZinePrintDocumentTitle(baseTitle);
+    }, [activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, scenes, overarchingZineTitle, projectName, allScenesSeedArtists]);
 
     const handleSaveAsPdf = useCallback(() => {
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
         stopGlobalAudio();
+        setIsViewMenuOpen(false);
 
         const runPrint = () => {
             const prevTitle = document.title;
@@ -4648,93 +4817,6 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         }
     }, [isEditingZine, resolvedZinePrintTitle]);
 
-    const renderSceneFilterDropdown = (isMobileLayout: boolean) => {
-        if (populatedZineScenes.length < 2) return null;
-        const activeLabel = activeSceneFilterEntry ? activeSceneFilterEntry.label : 'All Scenes';
-        const isFiltered = Boolean(activeSceneFilterEntry);
-        return (
-            <div className={`relative ${isMobileLayout ? 'flex-1 min-w-[78px] max-w-[120px]' : 'shrink-0'} ${isSceneFilterMenuOpen ? 'z-[70]' : 'z-10'}`}>
-                <button
-                    type="button"
-                    data-testid={isMobileLayout ? 'zine-scene-filter-trigger-mobile' : 'zine-scene-filter-trigger'}
-                    onClick={() => setIsSceneFilterMenuOpen(prev => !prev)}
-                    aria-haspopup="listbox"
-                    aria-expanded={isSceneFilterMenuOpen}
-                    title={isFiltered ? `Filtered to ${activeLabel}` : 'Filter Zine by scene'}
-                    className={`h-10 rounded-xl border bg-zinc-950 text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
-                        isMobileLayout ? 'w-full' : 'max-w-[180px]'
-                    } ${
-                        isFiltered
-                            ? 'border-primary/60 text-primary'
-                            : 'border-zinc-700 text-zinc-300 hover:border-zinc-600'
-                    }`}
-                >
-                    <span className="truncate">{activeLabel}</span>
-                    <span className={`material-symbols-outlined !text-[18px] shrink-0 ${isFiltered ? 'text-primary' : 'text-zinc-400'}`}>
-                        arrow_drop_down
-                    </span>
-                </button>
-                {isSceneFilterMenuOpen && (
-                    <>
-                        <div
-                            className="fixed inset-0 z-10"
-                            onClick={() => setIsSceneFilterMenuOpen(false)}
-                        />
-                        <div
-                            role="listbox"
-                            aria-label="Filter Zine by scene"
-                            data-testid={isMobileLayout ? 'zine-scene-filter-menu-mobile' : 'zine-scene-filter-menu'}
-                            className="absolute left-0 top-full mt-1.5 w-48 z-[70] overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased space-y-0.5"
-                        >
-                            <button
-                                type="button"
-                                role="option"
-                                aria-selected={selectedZineSceneId === 'all'}
-                                data-testid="zine-scene-filter-option-all"
-                                onClick={() => handleSelectZineSceneFilter('all')}
-                                className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center justify-between gap-2 whitespace-nowrap transition-all cursor-pointer ${
-                                    selectedZineSceneId === 'all'
-                                        ? 'bg-primary/10 text-primary'
-                                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-                                }`}
-                            >
-                                <span className="truncate">All Scenes</span>
-                                {selectedZineSceneId === 'all' && (
-                                    <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">check</span>
-                                )}
-                            </button>
-                            <div className="my-1.5 border-t border-zinc-800/80" />
-                            {populatedZineScenes.map((entry) => {
-                                const isSelected = selectedZineSceneId === entry.sceneKey;
-                                return (
-                                    <button
-                                        key={entry.sceneKey}
-                                        type="button"
-                                        role="option"
-                                        aria-selected={isSelected}
-                                        data-testid={`zine-scene-filter-option-${entry.sceneKey}`}
-                                        title={entry.label}
-                                        onClick={() => handleSelectZineSceneFilter(entry.sceneKey)}
-                                        className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center justify-between gap-2 whitespace-nowrap transition-all cursor-pointer ${
-                                            isSelected
-                                                ? 'bg-primary/10 text-primary'
-                                                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-                                        }`}
-                                    >
-                                        <span className="truncate">{entry.label}</span>
-                                        {isSelected && (
-                                            <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">check</span>
-                                        )}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </>
-                )}
-            </div>
-        );
-    };
-
     return (
         <div
             className={`w-full ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-hidden'} flex flex-col bg-zinc-900 relative min-h-0 outline-none transition-colors duration-700 zine-print-unlock zine-print-root`}
@@ -4752,8 +4834,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                     data-testid="zine-toolbar-mobile"
                     className={`relative flex-shrink-0 z-[60] transition-all duration-300 print:hidden ${isMagazineViewOpen ? `bg-transparent ${LayoutSizes.topHeader} border-b border-zinc-700/50` : 'bg-zinc-900 h-0 overflow-hidden border-transparent'}`}
                 >
-                    <div className={`${populatedZineScenes.length >= 2 ? 'px-3 gap-1.5' : 'px-4 gap-2'} flex items-center justify-between h-full`}>
-                        <div className={`flex items-center ${populatedZineScenes.length >= 2 ? 'gap-1.5 flex-1 min-w-0' : 'gap-2'}`}>
+                    <div className="px-4 gap-2 flex items-center justify-between h-full">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
                             <ToolbarSearch
                                 value={magazineSearchQuery}
                                 onChange={setMagazineSearchQuery}
@@ -4768,22 +4850,37 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 overlayTestId="zine-search-overlay-mobile"
                             />
 
-                            {renderSceneFilterDropdown(true)}
-
-                            <div className={`relative shrink-0 ${populatedZineScenes.length >= 2 ? 'w-[74px]' : 'w-[90px]'}`}>
-                                <Select
-                                    variant="md"
-                                    value={magazineSortBy}
-                                    onChange={(e) => setMagazineSortBy(e.target.value as any)}
-                                >
-                                    <option value="none">Sort</option>
-                                    <option value="artist">Artist</option>
-                                    <option value="label">Label</option>
-                                </Select>
+                            <div
+                                className={`flex items-center min-w-0 transition-opacity duration-150 ${isMagazineSearchOpen ? 'opacity-0 pointer-events-none' : ''}`}
+                                aria-hidden={isMagazineSearchOpen ? true : undefined}
+                                inert={isMagazineSearchOpen}
+                            >
+                                <ZineViewMenu
+                                    scenes={zineSceneOptions}
+                                    overlaps={zineOverlapOptions}
+                                    totalCount={activeNodes.length}
+                                    bridgesCount={zineBridgesCount}
+                                    selectedScope={selectedZineSceneId}
+                                    onSelectScope={handleSelectZineSceneFilter}
+                                    uniqueToSceneOnly={uniqueToSceneOnly}
+                                    onToggleUniqueToSceneOnly={setUniqueToSceneOnly}
+                                    sortBy={magazineSortBy}
+                                    onSelectSort={setMagazineSortBy}
+                                    onReset={handleResetZineView}
+                                    isMobile={true}
+                                    isOpen={isViewMenuOpen}
+                                    onOpenChange={setIsViewMenuOpen}
+                                    triggerTestId="zine-view-menu-trigger-mobile"
+                                    menuTestId="zine-view-menu-sheet"
+                                />
                             </div>
                         </div>
 
-                        <div className={`flex items-center ${populatedZineScenes.length >= 2 ? 'gap-1.5' : 'gap-2'} shrink-0`}>
+                        <div
+                            className={`flex items-center gap-2 shrink-0 transition-opacity duration-150 ${isMagazineSearchOpen ? 'opacity-0 pointer-events-none' : ''}`}
+                            aria-hidden={isMagazineSearchOpen ? true : undefined}
+                            inert={isMagazineSearchOpen}
+                        >
                             <Button
                                 variant="secondary"
                                 size="toolbar"
@@ -4805,7 +4902,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     type="button"
                                     data-testid="zine-edit-toggle-btn-mobile"
                                     onClick={() => setIsEditingZine((prev) => !prev)}
-                                    className={`${populatedZineScenes.length >= 2 ? 'w-[76px] !px-2' : 'w-[88px]'} ${isEditingZine ? '!border-primary/70 !text-primary !bg-primary/10' : ''}`}
+                                    className={`w-[88px] ${isEditingZine ? '!border-primary/70 !text-primary !bg-primary/10' : ''}`}
                                     title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                 >
                                     <span className="material-symbols-outlined !text-[18px] -ml-0.5">
@@ -4830,18 +4927,24 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     size="toolbar"
                                     inputTestId="zine-search-input"
                                 />
-                                {renderSceneFilterDropdown(false)}
-                                <div className="flex items-center gap-2 shrink-0">
-                                    <Select
-                                        variant="md"
-                                        value={magazineSortBy}
-                                        onChange={(e) => setMagazineSortBy(e.target.value as any)}
-                                    >
-                                        <option value="none">Default</option>
-                                        <option value="artist">Artist</option>
-                                        <option value="label">Label</option>
-                                    </Select>
-                                </div>
+                                <ZineViewMenu
+                                    scenes={zineSceneOptions}
+                                    overlaps={zineOverlapOptions}
+                                    totalCount={activeNodes.length}
+                                    bridgesCount={zineBridgesCount}
+                                    selectedScope={selectedZineSceneId}
+                                    onSelectScope={handleSelectZineSceneFilter}
+                                    uniqueToSceneOnly={uniqueToSceneOnly}
+                                    onToggleUniqueToSceneOnly={setUniqueToSceneOnly}
+                                    sortBy={magazineSortBy}
+                                    onSelectSort={setMagazineSortBy}
+                                    onReset={handleResetZineView}
+                                    isMobile={false}
+                                    isOpen={isViewMenuOpen}
+                                    onOpenChange={setIsViewMenuOpen}
+                                    triggerTestId="zine-view-menu-trigger"
+                                    menuTestId="zine-view-menu-popover"
+                                />
                             </div>
                             {!isSmallScreen && (
                                 <div className="flex items-center gap-2 ml-4 shrink-0">
@@ -5015,14 +5118,21 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 </span>
                             </div>
                         )}
-                        {isMagazineViewOpen && scenes.length >= 2 && (
+                        {isMagazineViewOpen && scenes.length >= 2 && (() => {
+                            const showOverarchingEditorial = !activeSceneFilterEntry && !activeOverlapFilterEntry;
+                            const showSceneEditorialsStack = !isAllBridgesFilterActive;
+                            const isSingleChapterView = Boolean(activeSceneFilterEntry);
+                            return (
                             <div
-                                className={`max-w-[1400px] mx-auto ${activeSceneFilterEntry ? 'pt-8 md:pt-12' : 'pt-12 md:pt-16'} pb-8 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
+                                className={`max-w-[1400px] mx-auto ${showOverarchingEditorial ? 'pt-12 md:pt-16' : 'pt-8 md:pt-12'} pb-8 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                                 data-testid="zine-multi-scene-editorial"
                             >
-                                {/* 1) TOP LAYER: OVERARCHING ZINE H1 (hidden in single-scene Chapter View) */}
-                                {!activeSceneFilterEntry && (
-                                <div className="pb-12 mb-12 border-b border-zinc-800/60" data-testid="overarching-zine-section">
+                                {/* 1) TOP LAYER: OVERARCHING ZINE H1 (shown on All Scenes and All Bridges; hidden in Single-Scene Chapter & Specific Overlap views) */}
+                                {showOverarchingEditorial && (
+                                <div
+                                    className={showSceneEditorialsStack ? 'pb-12 mb-12 border-b border-zinc-800/60' : 'pb-2'}
+                                    data-testid="overarching-zine-section"
+                                >
                                     <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
                                         <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
                                             OVERARCHING ZINE • {scenes.length} SCENES
@@ -5041,6 +5151,14 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                         <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
                                             DEEP CUTS: {deepCutsCount}
                                         </span>
+                                        {isAllBridgesFilterActive && (
+                                            <span
+                                                data-testid="zine-overarching-bridges-pill"
+                                                className="text-[10px] uppercase tracking-widest text-primary font-bold px-2.5 py-0.5 bg-primary/10 rounded-full border border-primary/25 font-mono whitespace-nowrap"
+                                            >
+                                                CROSS-SCENE BRIDGES: {zineBridgesCount}
+                                            </span>
+                                        )}
                                     </div>
                                     <ZineEditorialHeading
                                         level="h1"
@@ -5080,11 +5198,15 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 </div>
                                 )}
 
-                                {/* 2) MIDDLE LAYER: INDIVIDUAL SCENE EDITORIALS (H2, or H1 when isolated in Chapter View) */}
-                                <div className={activeSceneFilterEntry ? '' : 'space-y-12'} data-testid="scene-editorials-stack">
+                                {/* 2) MIDDLE LAYER: INDIVIDUAL SCENE EDITORIALS (H1 when isolated in Single-Scene Chapter View; peer H2s on All Scenes & Specific Overlaps; hidden on All Bridges) */}
+                                {showSceneEditorialsStack && (
+                                <div className={isSingleChapterView ? '' : 'space-y-12'} data-testid="scene-editorials-stack">
                                     {scenes.map((scene, idx) => {
                                         const sceneKey = scene.sceneId || scene.id || `scene-${idx + 1}`;
                                         if (activeSceneFilterEntry && activeSceneFilterEntry.sceneKey !== sceneKey) {
+                                            return null;
+                                        }
+                                        if (activeOverlapFilterEntry && !activeOverlapFilterEntry.sceneKeys.includes(sceneKey)) {
                                             return null;
                                         }
                                         const rawSeeds = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
@@ -5104,7 +5226,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                             <div
                                                 key={sceneKey}
                                                 data-testid={`zine-scene-section-${sceneKey}`}
-                                                className={activeSceneFilterEntry ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
+                                                className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
                                                 <div className="flex items-center flex-wrap gap-2 mb-4">
                                                     <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
@@ -5117,7 +5239,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     )}
                                                 </div>
                                                 <ZineEditorialHeading
-                                                    level={activeSceneFilterEntry ? 'h1' : 'h2'}
+                                                    level={isSingleChapterView ? 'h1' : 'h2'}
                                                     sectionKey={sceneKey}
                                                     customTitle={scene.zineTitle}
                                                     defaultTitle={sceneSeeds.length > 0 ? sceneSeeds.join(', ') : (cleanArtistDisplayName(scene.title || scene.name, scene.graphData?.nodes) || `Scene ${idx + 1}`)}
@@ -5151,8 +5273,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                         );
                                     })}
                                 </div>
+                                )}
                             </div>
-                        )}
+                            );
+                        })()}
                         {isMagazineViewOpen && scenes.length < 2 && sanitizedRationaleText && (
                             <div className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0">
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -5233,7 +5357,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 </div>
                             ) : filteredAndSortedNodes.length === 0 || systemError ? (
                                 <div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none">
-                                    {!magazineSearchQuery.trim() && !activeSceneFilterEntry && (isReconciliationPending || (Boolean(graphData?.nodes && graphData.nodes.length > 0) && seedArtists && seedArtists.length > 0)) && !systemError ? (
+                                    {!magazineSearchQuery.trim() && !isZineScopeFiltered && (isReconciliationPending || (Boolean(graphData?.nodes && graphData.nodes.length > 0) && seedArtists && seedArtists.length > 0)) && !systemError ? (
                                         <div className="flex flex-col items-center justify-center gap-6">
                                             <LoadingSpinner
                                                 steps={DETAIL_THINKING_STEPS}
@@ -5243,14 +5367,16 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     ) : (
                                         <div className="flex flex-col items-center gap-4">
                                             <ZceneEmptyState onNavigate={onNavigate} />
-                                            {(magazineSearchQuery || activeSceneFilterEntry) && (
+                                            {(magazineSearchQuery || isZineScopeFiltered) && (
                                                 <div className="flex flex-col items-center gap-3 pointer-events-auto">
                                                     <p className="text-zinc-500 text-sm">
-                                                        {magazineSearchQuery && activeSceneFilterEntry
-                                                            ? `No results matching "${magazineSearchQuery}" in ${activeSceneFilterEntry.label}`
+                                                        {magazineSearchQuery && isZineScopeFiltered
+                                                            ? `No results matching "${magazineSearchQuery}" in ${activeScopeLabel}`
                                                             : magazineSearchQuery
                                                                 ? `No results matching "${magazineSearchQuery}"`
-                                                                : `No Deep Cuts found in ${activeSceneFilterEntry?.label}`}
+                                                                : isEffectiveUniqueOnly && activeSceneFilterEntry
+                                                                    ? `No unique Deep Cuts in ${activeSceneFilterEntry.label}`
+                                                                    : `No Deep Cuts found in ${activeScopeLabel}`}
                                                     </p>
                                                     <div className="flex items-center flex-wrap justify-center gap-2">
                                                         {magazineSearchQuery && (
@@ -5267,7 +5393,18 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                                 Clear Search
                                                             </button>
                                                         )}
-                                                        {activeSceneFilterEntry && (
+                                                        {isEffectiveUniqueOnly && (
+                                                            <button
+                                                                type="button"
+                                                                data-testid="zine-empty-include-shared-btn"
+                                                                onClick={() => setUniqueToSceneOnly(false)}
+                                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
+                                                            >
+                                                                <span className="material-symbols-outlined !text-[16px]">hub</span>
+                                                                Include shared bridges
+                                                            </button>
+                                                        )}
+                                                        {isZineScopeFiltered && (
                                                             <button
                                                                 type="button"
                                                                 data-testid="zine-empty-show-all-scenes-btn"

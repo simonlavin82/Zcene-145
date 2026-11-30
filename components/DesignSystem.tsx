@@ -27,6 +27,9 @@ import {
 import { ToolbarSearch } from './ui/ToolbarSearch';
 export { ToolbarSearch } from './ui/ToolbarSearch';
 export type { ToolbarSearchProps } from './ui/ToolbarSearch';
+import { ZineViewMenu, ZineSortBy, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
+export { ZineViewMenu } from './ui/ZineViewMenu';
+export type { ZineViewMenuProps, ZineSortBy, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Flame, Check, ArrowLeft, Pin } from 'lucide-react';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio } from './SharedModals';
@@ -653,6 +656,32 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileSearchOpen, setDemoMobileSearchOpen] = useState(false);
     const [demoMobileActiveQuery, setDemoMobileActiveQuery] = useState('Fugazi');
     const [demoMobileActiveOpen, setDemoMobileActiveOpen] = useState(false);
+    const [demoZineMenuOpen, setDemoZineMenuOpen] = useState(false);
+    const [demoZineScope, setDemoZineScope] = useState<string>('all');
+    const [demoZineUniqueOnly, setDemoZineUniqueOnly] = useState<boolean>(false);
+    const [demoZineSort, setDemoZineSort] = useState<ZineSortBy>('none');
+    const [demoSingleZineMenuOpen, setDemoSingleZineMenuOpen] = useState(false);
+    const [demoSingleZineSort, setDemoSingleZineSort] = useState<ZineSortBy>('none');
+    const [demoMobileZineMenuOpen, setDemoMobileZineMenuOpen] = useState(false);
+    const [demoMobileZineScope, setDemoMobileZineScope] = useState<string>('all');
+    const [demoMobileZineUniqueOnly, setDemoMobileZineUniqueOnly] = useState<boolean>(false);
+    const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('none');
+
+    const demoZineScenes: ZineSceneOption[] = useMemo(
+        () => [
+            { sceneKey: 'scene-1', label: 'NYCHC', inclusiveCount: 22, exclusiveCount: 19 },
+            { sceneKey: 'scene-2', label: 'Crossover', inclusiveCount: 18, exclusiveCount: 12 },
+            { sceneKey: 'scene-3', label: 'Brit Indie', inclusiveCount: 20, exclusiveCount: 17 },
+        ],
+        []
+    );
+    const demoZineOverlaps: ZineOverlapOption[] = useMemo(
+        () => [
+            { overlapKey: 'overlap:scene-1+scene-2', sceneKeys: ['scene-1', 'scene-2'], label: 'NYCHC & Crossover', count: 3 },
+            { overlapKey: 'overlap:scene-2+scene-3', sceneKeys: ['scene-2', 'scene-3'], label: 'Crossover & Brit Indie', count: 3 },
+        ],
+        []
+    );
     const [demoCardMenuId, setDemoCardMenuId] = useState<string | null>(null);
     const [demoCrateCardMenuId, setDemoCrateCardMenuId] = useState<string | null>(null);
     const [demoFilterCountry, setDemoFilterCountry] = useState<string>('United Kingdom');
@@ -3183,6 +3212,66 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </div>
                                         </div>
                                     </div>
+
+                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Sectioned Toolbar Popover &amp; Audio-Safe Sheet</h3>
+                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-5 w-full max-w-md overflow-visible">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: ZineViewMenu</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">h-10 · w-72 · z-[10050]</span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-3">
+                                            <ZineViewMenu
+                                                scenes={demoZineScenes}
+                                                overlaps={demoZineOverlaps}
+                                                totalCount={54}
+                                                bridgesCount={6}
+                                                selectedScope={demoZineScope}
+                                                onSelectScope={(next) => {
+                                                    setDemoZineScope(next);
+                                                    if (next === 'all' || next === 'bridges:all' || next.startsWith('overlap:')) {
+                                                        setDemoZineUniqueOnly(false);
+                                                    }
+                                                }}
+                                                uniqueToSceneOnly={demoZineUniqueOnly}
+                                                onToggleUniqueToSceneOnly={setDemoZineUniqueOnly}
+                                                sortBy={demoZineSort}
+                                                onSelectSort={setDemoZineSort}
+                                                onReset={() => {
+                                                    setDemoZineScope('all');
+                                                    setDemoZineUniqueOnly(false);
+                                                    setDemoZineSort('none');
+                                                }}
+                                                isMobile={false}
+                                                isOpen={demoZineMenuOpen}
+                                                onOpenChange={(open) => {
+                                                    setDemoZineMenuOpen(open);
+                                                    if (open) setDemoSingleZineMenuOpen(false);
+                                                }}
+                                            />
+                                            <ZineViewMenu
+                                                scenes={[demoZineScenes[0]]}
+                                                overlaps={[]}
+                                                totalCount={22}
+                                                bridgesCount={0}
+                                                selectedScope="all"
+                                                onSelectScope={() => {}}
+                                                uniqueToSceneOnly={false}
+                                                onToggleUniqueToSceneOnly={() => {}}
+                                                sortBy={demoSingleZineSort}
+                                                onSelectSort={setDemoSingleZineSort}
+                                                onReset={() => setDemoSingleZineSort('none')}
+                                                isMobile={false}
+                                                isOpen={demoSingleZineMenuOpen}
+                                                onOpenChange={(open) => {
+                                                    setDemoSingleZineMenuOpen(open);
+                                                    if (open) setDemoZineMenuOpen(false);
+                                                }}
+                                            />
+                                        </div>
+                                        <p className="text-xs text-zinc-500 leading-relaxed">
+                                            Left: Multi-scene <strong className="text-zinc-300">Filter &amp; Sort</strong> with dynamic Cross-Scene Bridges, inline <strong className="text-zinc-300">Unique to scene only</strong> switch (appears on single scenes with shared bridges), <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">whitespace-nowrap shrink-0</code> count pills, and <strong className="text-zinc-300">Reset</strong>. Right: Single-scene automatic <strong className="text-zinc-300">Sort</strong> adaptation.
+                                        </p>
+                                    </div>
                                 </div>
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Design Guidelines</h3>
@@ -3226,6 +3315,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header Utility Button Parity</h4>
                                             <p className="text-sm text-zinc-400">Header utility action buttons (such as <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Scene</code>, <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code>, and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code>) share identical button architecture (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white text-[11px] font-medium leading-none</code>) with compact monospace count badges (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400</code>) for consistent visual weight across panels.</p>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Zine Sectioned Popover &amp; Audio-Safe Mobile Sheet</h4>
+                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> trigger matching <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">ToolbarSearch</code>). On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-56</code> single-scene) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code>, single-line rows with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> count pills, an inline <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Unique to scene only</code> switch, and a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> button. Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), it collapses to a compact <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">View</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> trigger that portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch targets, zero <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">zcene:stop-audio</code> dispatch).</p>
                                         </div>
                                     </div>
                                 </div>
@@ -3393,26 +3486,57 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="space-y-3">
                                             <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Mobile In-Place Takeover (375px Interactive Preview)</p>
                                             <div className="relative h-16 max-w-[375px] rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 flex items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 flex-1 min-w-0">
                                                     <ToolbarSearch
                                                         value={demoMobileSearchQuery}
                                                         onChange={setDemoMobileSearchQuery}
                                                         placeholder="Find in zine..."
                                                         isMobile={true}
                                                         isMobileOpen={demoMobileSearchOpen}
-                                                        onMobileOpenChange={setDemoMobileSearchOpen}
+                                                        onMobileOpenChange={(open) => {
+                                                            setDemoMobileSearchOpen(open);
+                                                            if (open) setDemoMobileZineMenuOpen(false);
+                                                        }}
                                                         size="toolbar"
                                                         overlayClassName="z-20 px-4 rounded-xl bg-zinc-950/95 backdrop-blur-md"
                                                     />
-                                                    <div className="w-[90px] shrink-0">
-                                                        <Select variant="md" defaultValue="none" aria-label="Demo sort">
-                                                            <option value="none">Sort</option>
-                                                            <option value="artist">Artist</option>
-                                                            <option value="label">Label</option>
-                                                        </Select>
+                                                    <div
+                                                        className={`flex items-center min-w-0 transition-opacity duration-150 ${demoMobileSearchOpen ? 'opacity-0 pointer-events-none' : ''}`}
+                                                        aria-hidden={demoMobileSearchOpen ? true : undefined}
+                                                        inert={demoMobileSearchOpen}
+                                                    >
+                                                        <ZineViewMenu
+                                                            scenes={demoZineScenes}
+                                                            overlaps={demoZineOverlaps}
+                                                            totalCount={54}
+                                                            bridgesCount={6}
+                                                            selectedScope={demoMobileZineScope}
+                                                            onSelectScope={(next) => {
+                                                                setDemoMobileZineScope(next);
+                                                                if (next === 'all' || next === 'bridges:all' || next.startsWith('overlap:')) {
+                                                                    setDemoMobileZineUniqueOnly(false);
+                                                                }
+                                                            }}
+                                                            uniqueToSceneOnly={demoMobileZineUniqueOnly}
+                                                            onToggleUniqueToSceneOnly={setDemoMobileZineUniqueOnly}
+                                                            sortBy={demoMobileZineSort}
+                                                            onSelectSort={setDemoMobileZineSort}
+                                                            onReset={() => {
+                                                                setDemoMobileZineScope('all');
+                                                                setDemoMobileZineUniqueOnly(false);
+                                                                setDemoMobileZineSort('none');
+                                                            }}
+                                                            isMobile={true}
+                                                            isOpen={demoMobileZineMenuOpen}
+                                                            onOpenChange={setDemoMobileZineMenuOpen}
+                                                        />
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2 shrink-0">
+                                                <div
+                                                    className={`flex items-center gap-2 shrink-0 transition-opacity duration-150 ${demoMobileSearchOpen ? 'opacity-0 pointer-events-none' : ''}`}
+                                                    aria-hidden={demoMobileSearchOpen ? true : undefined}
+                                                    inert={demoMobileSearchOpen}
+                                                >
                                                     <Button variant="secondary" size="toolbar" type="button" className="w-10 !px-0 justify-center" aria-label="Demo Save as PDF">
                                                         <span className="material-symbols-outlined !text-[18px]">picture_as_pdf</span>
                                                     </Button>
@@ -3422,7 +3546,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </Button>
                                                 </div>
                                             </div>
-                                            <p className="text-xs text-zinc-500">Tap the search icon to trigger the synchronous <code className="text-zinc-300 font-mono">absolute inset-0</code> takeover. Blurring while empty collapses automatically; blurring with an active query stays open.</p>
+                                            <p className="text-xs text-zinc-500">Tap the search icon for the synchronous <code className="text-zinc-300 font-mono">absolute inset-0</code> takeover (marks sibling <code className="text-zinc-300 font-mono">View</code>, <code className="text-zinc-300 font-mono">PDF</code>, and <code className="text-zinc-300 font-mono">Edit</code> controls <code className="text-zinc-300 font-mono">inert</code>), or tap <strong className="text-zinc-300">View</strong> to open the audio-safe <code className="text-zinc-300 font-mono">z-[10050]</code> bottom sheet.</p>
                                         </div>
 
                                         <div className="space-y-3">
@@ -3494,7 +3618,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 bg-zinc-900/30 p-8 rounded-2xl border border-zinc-800">
                                     <div className="space-y-4">
-                                        <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Standard Select</p>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Standard Select</p>
+                                            <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Legacy · Non-Toolbar</span>
+                                        </div>
                                         <div className="relative">
                                             <select className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 py-2 px-4 text-sm focus:ring-1 focus:ring-primary focus:outline-none cursor-pointer">
                                                 <option>Sort by Relevance</option>
@@ -3504,24 +3631,49 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="material-symbols-outlined pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 !text-[18px]">arrow_drop_down</span>
                                         </div>
                                         <p className="text-xs text-zinc-500 leading-relaxed">
-                                            Native select input styled with a custom <strong>arrow_drop_down</strong> icon for browser-native dropdown menus.
+                                            Legacy native select wrapper (<code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Select</code> / <code className="text-[11px] bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">InputSizes</code> retained for backwards compatibility). Production dark-theme toolbars must use custom popovers and sheets (<code className="text-[11px] bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">&lt;ZineViewMenu /&gt;</code>) rather than native OS dropdown menus.
                                         </p>
                                     </div>
 
                                     <InteractiveFilterableSelectDemo />
                                 </div>
                                 <div className="mt-8 border border-zinc-800 bg-zinc-900/30 p-8 rounded-2xl">
-                                    <div className="space-y-4 max-w-sm">
-                                        <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Toolbar Dropdown Trigger</p>
-                                        <button className={`flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-200 px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors`}>
-                                            <span className="material-symbols-outlined !text-[14px]">filter_list</span>
-                                            Filter List
-                                            <span className="material-symbols-outlined !text-[14px]">expand_more</span>
-                                        </button>
-                                        <p className="text-xs text-zinc-500 leading-relaxed">
-                                            Custom popover triggers used in toolbars (like the "All Genres" filter). 
-                                            Must explicitly use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">{LayoutSizes.controlBar}</code> for the height to guarantee perfect vertical alignment alongside segmented toggles.
-                                        </p>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                        <div className="space-y-4">
+                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Control Bar Trigger (38px · Library &amp; Dashboard)</p>
+                                            <button type="button" className={`flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-200 px-3 ${LayoutSizes.controlBar} text-xs font-medium transition-colors`}>
+                                                <span className="material-symbols-outlined !text-[14px]">filter_list</span>
+                                                Filter List
+                                                <span className="material-symbols-outlined !text-[14px]">expand_more</span>
+                                            </button>
+                                            <p className="text-xs text-zinc-500 leading-relaxed">
+                                                Compact popover triggers used alongside segmented toggles (such as the &ldquo;All Genres&rdquo; filter) explicitly use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">{LayoutSizes.controlBar}</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">38px</code>) for vertical parity.
+                                            </p>
+                                        </div>
+                                        <div className="space-y-4">
+                                            <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">Zine Toolbar Trigger (40px · Desktop Popover + Mobile Sheet)</p>
+                                            <div className="flex flex-wrap items-center gap-2.5">
+                                                <span className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 text-sm pl-3 pr-2 inline-flex items-center gap-1.5 font-medium">
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-400">tune</span>
+                                                    Filter &amp; Sort
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-400">arrow_drop_down</span>
+                                                </span>
+                                                <span className="h-10 rounded-xl border border-primary/60 bg-primary/10 text-primary text-sm pl-3 pr-2 inline-flex items-center gap-1.5 font-medium">
+                                                    <span className="material-symbols-outlined !text-[18px] text-primary">tune</span>
+                                                    Crossover
+                                                    <span className="text-[10px] font-mono bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded leading-none">2</span>
+                                                    <span className="material-symbols-outlined !text-[18px] text-primary">arrow_drop_down</span>
+                                                </span>
+                                                <span className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 text-sm pl-3 pr-2 inline-flex items-center gap-1.5 font-medium">
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-400">swap_vert</span>
+                                                    Sort
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-400">arrow_drop_down</span>
+                                                </span>
+                                            </div>
+                                            <p className="text-xs text-zinc-500 leading-relaxed">
+                                                Powered by <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> at <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">h-10</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">size=&quot;toolbar&quot;</code>) to align flush with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">ToolbarSearch</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">Save as PDF</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">Edit</code>. Adapts automatically to <strong className="text-zinc-300">Sort</strong> on single-scene Zines and opens a <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">z-[10050]</code> audio-safe sheet on mobile.
+                                            </p>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

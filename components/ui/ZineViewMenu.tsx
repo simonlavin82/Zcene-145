@@ -1,0 +1,493 @@
+import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+
+export type ZineSortBy = 'none' | 'artist' | 'label';
+
+export interface ZineSceneOption {
+  sceneKey: string;
+  label: string;
+  inclusiveCount: number;
+  exclusiveCount: number;
+}
+
+export interface ZineOverlapOption {
+  overlapKey: string;
+  sceneKeys: string[];
+  label: string;
+  count: number;
+}
+
+export interface ZineViewMenuProps {
+  scenes: ZineSceneOption[];
+  overlaps: ZineOverlapOption[];
+  totalCount: number;
+  bridgesCount: number;
+  selectedScope: string;
+  onSelectScope: (nextScope: string) => void;
+  uniqueToSceneOnly: boolean;
+  onToggleUniqueToSceneOnly: (next: boolean) => void;
+  sortBy: ZineSortBy;
+  onSelectSort: (nextSort: ZineSortBy) => void;
+  onReset: () => void;
+  isMobile: boolean;
+  isOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  triggerTestId?: string;
+  menuTestId?: string;
+}
+
+const SORT_OPTIONS: Array<{ value: ZineSortBy; label: string; shortLabel: string }> = [
+  { value: 'none', label: 'Default', shortLabel: 'Default' },
+  { value: 'artist', label: 'Artists A–Z', shortLabel: 'Artist' },
+  { value: 'label', label: 'Labels First', shortLabel: 'Label' },
+];
+
+export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
+  scenes,
+  overlaps,
+  totalCount,
+  bridgesCount,
+  selectedScope,
+  onSelectScope,
+  uniqueToSceneOnly,
+  onToggleUniqueToSceneOnly,
+  sortBy,
+  onSelectSort,
+  onReset,
+  isMobile,
+  isOpen,
+  onOpenChange,
+  triggerTestId,
+  menuTestId,
+}) => {
+  const isMultiScene = scenes.length >= 2;
+  const activeSingleScene = isMultiScene
+    ? scenes.find((s) => s.sceneKey === selectedScope) || null
+    : null;
+  const activeOverlap = isMultiScene
+    ? overlaps.find((o) => o.overlapKey === selectedScope) || null
+    : null;
+  const isAllBridges = isMultiScene && selectedScope === 'bridges:all' && overlaps.length >= 2;
+  const isScopeFiltered = Boolean(activeSingleScene || activeOverlap || isAllBridges);
+  const showUniqueToggle = Boolean(
+    activeSingleScene && activeSingleScene.inclusiveCount > activeSingleScene.exclusiveCount
+  );
+  const isUniqueActive = Boolean(showUniqueToggle && uniqueToSceneOnly);
+  const isSorted = sortBy !== 'none';
+  const activeSortOption = SORT_OPTIONS.find((opt) => opt.value === sortBy) || SORT_OPTIONS[0];
+  const activeCount = (isScopeFiltered ? 1 : 0) + (isUniqueActive ? 1 : 0) + (isSorted ? 1 : 0);
+  const hasAnyActive = activeCount > 0;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onOpenChange(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onOpenChange]);
+
+  const leadingIcon = isMultiScene ? 'tune' : 'swap_vert';
+
+  let triggerLabel: string;
+  if (!isMultiScene) {
+    triggerLabel = isSorted
+      ? isMobile
+        ? activeSortOption.shortLabel
+        : activeSortOption.label
+      : 'Sort';
+  } else if (isScopeFiltered) {
+    triggerLabel = activeSingleScene
+      ? activeSingleScene.label
+      : activeOverlap
+        ? activeOverlap.label
+        : 'All Bridges';
+  } else if (isSorted) {
+    triggerLabel = isMobile
+      ? activeSortOption.shortLabel
+      : `Sort: ${activeSortOption.shortLabel}`;
+  } else {
+    triggerLabel = isMobile ? 'View' : 'Filter & Sort';
+  }
+
+  const triggerTitle = !isMultiScene
+    ? isSorted
+      ? `Sorted by ${activeSortOption.label}`
+      : 'Sort Deep Cuts'
+    : hasAnyActive
+      ? `Filtered view: ${triggerLabel}${isUniqueActive ? ' (unique only)' : ''}${isSorted && isScopeFiltered ? ` · ${activeSortOption.label}` : ''}`
+      : 'Filter & Sort Zine';
+
+  const resolvedTriggerTestId =
+    triggerTestId || (isMobile ? 'zine-view-menu-trigger-mobile' : 'zine-view-menu-trigger');
+  const resolvedMenuTestId =
+    menuTestId || (isMobile ? 'zine-view-menu-sheet' : 'zine-view-menu-popover');
+
+  const rowClassName = (isSelected: boolean) =>
+    isMobile
+      ? `w-full min-h-[44px] text-left px-3.5 py-2.5 text-sm font-medium rounded-xl flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer border ${
+          isSelected
+            ? 'bg-primary/10 text-primary border-primary/25'
+            : 'text-zinc-300 border-transparent hover:bg-zinc-800/70 hover:text-white'
+        }`
+      : `w-full text-left px-3 py-2 text-sm font-medium rounded-lg flex items-center justify-between gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+          isSelected
+            ? 'bg-primary/10 text-primary'
+            : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+        }`;
+
+  const countPillClassName = (isSelected: boolean) =>
+    `text-[10px] font-mono px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 border ${
+      isSelected
+        ? 'bg-primary/15 border-primary/30 text-primary'
+        : 'bg-zinc-800/80 border-zinc-700/60 text-zinc-400'
+    }`;
+
+  const handleSelectScopeAndClose = (nextScope: string) => {
+    onSelectScope(nextScope);
+    onOpenChange(false);
+  };
+
+  const handleSelectSortAndClose = (nextSort: ZineSortBy) => {
+    onSelectSort(nextSort);
+    onOpenChange(false);
+  };
+
+  const handleResetAndClose = () => {
+    onReset();
+    onOpenChange(false);
+  };
+
+  const renderMenuSections = () => (
+    <>
+      {isMultiScene && (
+        <div className="space-y-0.5">
+          <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            Scenes
+          </p>
+          <button
+            type="button"
+            role="option"
+            aria-selected={selectedScope === 'all'}
+            data-testid="zine-scene-filter-option-all"
+            onClick={() => handleSelectScopeAndClose('all')}
+            className={rowClassName(selectedScope === 'all')}
+          >
+            <span className="min-w-0 truncate">All Scenes</span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className={countPillClassName(selectedScope === 'all')}>{totalCount}</span>
+              {selectedScope === 'all' && (
+                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                  check
+                </span>
+              )}
+            </span>
+          </button>
+
+          {scenes.map((scene) => {
+            const isSelected = selectedScope === scene.sceneKey;
+            const displayedCount =
+              uniqueToSceneOnly && activeSingleScene ? scene.exclusiveCount : scene.inclusiveCount;
+            return (
+              <button
+                key={scene.sceneKey}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                data-testid={`zine-scene-filter-option-${scene.sceneKey}`}
+                title={scene.label}
+                onClick={() => handleSelectScopeAndClose(scene.sceneKey)}
+                className={rowClassName(isSelected)}
+              >
+                <span className="min-w-0 truncate">{scene.label}</span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className={countPillClassName(isSelected)}>{displayedCount}</span>
+                  {isSelected && (
+                    <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                      check
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+
+          {showUniqueToggle && activeSingleScene && (
+            <div className="pt-1.5 px-1">
+              <div className="px-2.5 py-2 rounded-lg bg-zinc-900/75 border border-zinc-800/80 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-zinc-200 truncate">Unique to scene only</p>
+                  <p className="text-[10px] font-mono text-zinc-500">
+                    {activeSingleScene.exclusiveCount} of {activeSingleScene.inclusiveCount} unique
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={uniqueToSceneOnly}
+                  aria-label="Unique to scene only"
+                  data-testid="zine-unique-only-toggle"
+                  onClick={() => onToggleUniqueToSceneOnly(!uniqueToSceneOnly)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                    uniqueToSceneOnly
+                      ? 'bg-primary border-primary'
+                      : 'bg-zinc-800 border-zinc-700 hover:border-zinc-600'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                      uniqueToSceneOnly
+                        ? 'translate-x-4 bg-brand-black'
+                        : 'translate-x-0.5 bg-zinc-400'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {isMultiScene && overlaps.length > 0 && (
+        <>
+          <div className="my-2 border-t border-zinc-800/80" />
+          <div className="space-y-0.5">
+            <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+              Cross-Scene Bridges
+            </p>
+            {overlaps.length >= 2 && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={selectedScope === 'bridges:all'}
+                data-testid="zine-scene-filter-option-bridges-all"
+                onClick={() => handleSelectScopeAndClose('bridges:all')}
+                className={rowClassName(selectedScope === 'bridges:all')}
+              >
+                <span className="min-w-0 truncate">All Bridges</span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className={countPillClassName(selectedScope === 'bridges:all')}>
+                    {bridgesCount}
+                  </span>
+                  {selectedScope === 'bridges:all' && (
+                    <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                      check
+                    </span>
+                  )}
+                </span>
+              </button>
+            )}
+            {overlaps.map((overlap) => {
+              const isSelected = selectedScope === overlap.overlapKey;
+              return (
+                <button
+                  key={overlap.overlapKey}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-testid={`zine-scene-filter-option-${overlap.overlapKey}`}
+                  title={overlap.label}
+                  onClick={() => handleSelectScopeAndClose(overlap.overlapKey)}
+                  className={rowClassName(isSelected)}
+                >
+                  <span className="min-w-0 truncate">{overlap.label}</span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className={countPillClassName(isSelected)}>{overlap.count}</span>
+                    {isSelected && (
+                      <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                        check
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {isMultiScene && <div className="my-2 border-t border-zinc-800/80" />}
+
+      <div className="space-y-0.5">
+        <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+          Sort Order
+        </p>
+        {SORT_OPTIONS.map((option) => {
+          const isSelected = sortBy === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              data-testid={`zine-sort-option-${option.value}`}
+              onClick={() => handleSelectSortAndClose(option.value)}
+              className={rowClassName(isSelected)}
+            >
+              <span className="min-w-0 truncate">{option.label}</span>
+              {isSelected && (
+                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                  check
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+
+  return (
+    <div
+      className={`relative ${isMobile ? 'min-w-0 max-w-[151px]' : 'shrink-0'} ${
+        isOpen && !isMobile ? 'z-[70]' : 'z-10'
+      }`}
+    >
+      <button
+        type="button"
+        data-testid={resolvedTriggerTestId}
+        onClick={() => onOpenChange(!isOpen)}
+        aria-haspopup={isMobile ? 'dialog' : 'listbox'}
+        aria-expanded={isOpen}
+        title={triggerTitle}
+        aria-label={triggerTitle}
+        className={`relative h-10 rounded-xl border text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
+          isMobile ? 'w-full min-w-0' : 'max-w-[220px]'
+        } ${
+          hasAnyActive
+            ? 'border-primary/60 text-primary bg-primary/10 hover:bg-primary/15'
+            : 'border-zinc-700 text-zinc-300 bg-zinc-950 hover:border-zinc-600 hover:text-white'
+        }`}
+      >
+        <span className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`material-symbols-outlined !text-[18px] shrink-0 ${
+              hasAnyActive ? 'text-primary' : 'text-zinc-400'
+            }`}
+          >
+            {leadingIcon}
+          </span>
+          <span className="truncate font-medium">{triggerLabel}</span>
+        </span>
+        <span className="flex items-center gap-1 shrink-0">
+          {!isMobile && activeCount >= 2 && (
+            <span
+              data-testid="zine-view-menu-active-badge"
+              className="text-[10px] font-mono bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded whitespace-nowrap shrink-0 leading-none"
+            >
+              {activeCount}
+            </span>
+          )}
+          <span
+            className={`material-symbols-outlined !text-[18px] shrink-0 transition-transform duration-200 ${
+              isOpen ? 'rotate-180' : ''
+            } ${hasAnyActive ? 'text-primary' : 'text-zinc-400'}`}
+          >
+            arrow_drop_down
+          </span>
+        </span>
+        {isMobile && hasAnyActive && (
+          <span
+            data-testid="zine-view-menu-active-dot"
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-zinc-950"
+          />
+        )}
+      </button>
+
+      {/* Desktop Dark Popover (WebKit GPU-safe: zero overflow-hidden on absolute wrapper) */}
+      {isOpen && !isMobile && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => onOpenChange(false)} />
+          <div
+            role="listbox"
+            aria-label={isMultiScene ? 'Filter & Sort Zine' : 'Sort Zine'}
+            data-testid={resolvedMenuTestId}
+            className={`absolute left-0 top-full mt-1.5 ${
+              isMultiScene ? 'w-72' : 'w-56'
+            } z-[70] rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left antialiased flex flex-col`}
+          >
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-zinc-800/80 rounded-t-xl bg-brand-black">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 whitespace-nowrap">
+                {isMultiScene ? 'Filter & Sort' : 'Sort Order'}
+              </span>
+              {hasAnyActive && (
+                <button
+                  type="button"
+                  data-testid="zine-view-menu-reset"
+                  onClick={handleResetAndClose}
+                  className="text-[10px] font-semibold uppercase tracking-widest text-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <div className="rounded-b-xl max-h-[min(70vh,440px)] overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-zinc-800">
+              {renderMenuSections()}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Mobile Audio-Safe Dark Bottom Sheet (portaled to document.body at z-[10050]; never dispatches zcene:stop-audio) */}
+      {isOpen &&
+        isMobile &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 bg-black/60 z-[10050] flex items-end justify-center p-0 pointer-events-auto print:hidden"
+            onClick={() => onOpenChange(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={isMultiScene ? 'Filter & Sort Zine' : 'Sort Zine'}
+              data-testid={resolvedMenuTestId}
+              className="bg-background-dark border-t border-x-0 border-zinc-600 rounded-t-2xl w-full max-w-lg max-h-[80dvh] shadow-2xl flex flex-col overflow-hidden animate-slide-up-sheet"
+              style={{ animationDuration: '200ms' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <header className="p-3 bg-zinc-900 border-b border-zinc-700 flex items-center justify-between gap-2 rounded-t-2xl">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined !text-[18px] text-primary shrink-0">
+                    {leadingIcon}
+                  </span>
+                  <h3 className="text-sm font-medium text-white truncate">
+                    {isMultiScene ? 'Filter & Sort' : 'Sort Order'}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {hasAnyActive && (
+                    <button
+                      type="button"
+                      data-testid="zine-view-menu-reset"
+                      onClick={handleResetAndClose}
+                      className="text-xs font-medium text-primary hover:text-white px-2 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Reset
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenChange(false)}
+                    aria-label="Close filter and sort menu"
+                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                  </button>
+                </div>
+              </header>
+              <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-1 scrollbar-thin scrollbar-thumb-zinc-800">
+                {renderMenuSections()}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
+
+export default ZineViewMenu;
