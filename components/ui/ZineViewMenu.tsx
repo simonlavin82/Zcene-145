@@ -40,6 +40,7 @@ export interface ZineViewMenuProps {
   isMobile: boolean;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  inlinePreview?: boolean;
   triggerTestId?: string;
   menuTestId?: string;
 }
@@ -73,6 +74,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   isMobile,
   isOpen,
   onOpenChange,
+  inlinePreview = false,
   triggerTestId,
   menuTestId,
 }) => {
@@ -96,7 +98,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   const hasAnyActive = activeCount > 0;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || inlinePreview) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onOpenChange(false);
@@ -104,7 +106,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [isOpen, onOpenChange]);
+  }, [isOpen, inlinePreview, onOpenChange]);
 
   const leadingIcon = hasAnyFilterSection ? 'tune' : 'swap_vert';
 
@@ -114,7 +116,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
       ? activeSingleScene.label
       : activeOverlap
         ? activeOverlap.label
-        : 'All Bridges';
+        : 'All Cross-Scenes';
   } else if (isTypeFiltered) {
     triggerLabel = activeTypeOption.label;
   } else if (isSorted) {
@@ -126,7 +128,11 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   const activeSummaryParts: string[] = [];
   if (isScopeFiltered) {
     activeSummaryParts.push(
-      activeSingleScene ? activeSingleScene.label : activeOverlap ? activeOverlap.label : 'All Bridges'
+      activeSingleScene
+        ? activeSingleScene.label
+        : activeOverlap
+          ? activeOverlap.label
+          : 'All Cross-Scenes'
     );
   }
   if (isTypeFiltered) activeSummaryParts.push(activeTypeOption.label);
@@ -167,22 +173,22 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
 
   const handleSelectScopeAndClose = (nextScope: string) => {
     onSelectScope(nextScope);
-    onOpenChange(false);
+    if (!inlinePreview) onOpenChange(false);
   };
 
   const handleSelectTypeAndClose = (nextType: ZineTypeFilter) => {
     onSelectTypeFilter(nextType);
-    onOpenChange(false);
+    if (!inlinePreview) onOpenChange(false);
   };
 
   const handleSelectSortAndClose = (nextSort: ZineSortBy) => {
     onSelectSort(nextSort);
-    onOpenChange(false);
+    if (!inlinePreview) onOpenChange(false);
   };
 
   const handleResetAndClose = () => {
     onReset();
-    onOpenChange(false);
+    if (!inlinePreview) onOpenChange(false);
   };
 
   const renderMenuSections = () => (
@@ -244,7 +250,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
           <div className="my-2 border-t border-zinc-800/80" />
           <div className="space-y-0.5">
             <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-              Cross-Scene Bridges
+              Cross-Scenes
             </p>
             {overlaps.length >= 2 && (
               <button
@@ -255,7 +261,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
                 onClick={() => handleSelectScopeAndClose('bridges:all')}
                 className={rowClassName(selectedScope === 'bridges:all')}
               >
-                <span className="min-w-0 truncate">All Bridges</span>
+                <span className="min-w-0 truncate">All Cross-Scenes</span>
                 <span className="flex items-center gap-1.5 shrink-0">
                   <span className={countPillClassName(selectedScope === 'bridges:all')}>
                     {bridgesCount}
@@ -366,10 +372,49 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
     </div>
   );
 
+  const renderDesktopPanel = () => (
+    <div
+      role="dialog"
+      aria-label={hasAnyFilterSection ? 'Filter & Sort Zine' : 'Sort Zine'}
+      data-testid={resolvedMenuTestId}
+      className={`${
+        inlinePreview ? 'mt-2' : 'absolute left-0 top-full mt-1.5 z-[70]'
+      } ${
+        hasAnyFilterSection ? 'w-72' : 'w-60'
+      } rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left antialiased flex flex-col`}
+    >
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-zinc-800/80 rounded-t-xl bg-brand-black shrink-0">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 whitespace-nowrap">
+          {hasAnyFilterSection ? 'Filter & Sort' : 'Sort Order'}
+        </span>
+        {hasAnyActive && (
+          <button
+            type="button"
+            data-testid="zine-view-menu-reset"
+            onClick={handleResetAndClose}
+            className="text-[10px] font-semibold uppercase tracking-widest text-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+
+      <div
+        className={
+          inlinePreview
+            ? 'rounded-b-xl p-1.5'
+            : 'rounded-b-xl max-h-[min(75vh,520px)] overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-zinc-800'
+        }
+      >
+        {renderMenuSections()}
+      </div>
+    </div>
+  );
+
   return (
     <div
       className={`relative ${isMobile ? 'min-w-0 max-w-[151px]' : 'shrink-0'} ${
-        isOpen && !isMobile ? 'z-[70]' : 'z-10'
+        isOpen && !isMobile && !inlinePreview ? 'z-[70]' : 'z-10'
       }`}
     >
       <button
@@ -424,38 +469,13 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         )}
       </button>
 
-      {/* Desktop Dark Popover (WebKit GPU-safe: zero overflow-hidden on absolute wrapper; single unified scrollable container) */}
+      {/* Desktop Dark Popover (WebKit GPU-safe: zero overflow-hidden on absolute wrapper; single unified scrollable container; renders inline in flow when inlinePreview=true) */}
       {isOpen && !isMobile && (
         <>
-          <div className="fixed inset-0 z-10" onClick={() => onOpenChange(false)} />
-          <div
-            role="dialog"
-            aria-label={hasAnyFilterSection ? 'Filter & Sort Zine' : 'Sort Zine'}
-            data-testid={resolvedMenuTestId}
-            className={`absolute left-0 top-full mt-1.5 ${
-              hasAnyFilterSection ? 'w-72' : 'w-60'
-            } z-[70] rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left antialiased flex flex-col`}
-          >
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-zinc-800/80 rounded-t-xl bg-brand-black shrink-0">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 whitespace-nowrap">
-                {hasAnyFilterSection ? 'Filter & Sort' : 'Sort Order'}
-              </span>
-              {hasAnyActive && (
-                <button
-                  type="button"
-                  data-testid="zine-view-menu-reset"
-                  onClick={handleResetAndClose}
-                  className="text-[10px] font-semibold uppercase tracking-widest text-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-
-            <div className="rounded-b-xl max-h-[min(75vh,520px)] overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-zinc-800">
-              {renderMenuSections()}
-            </div>
-          </div>
+          {!inlinePreview && (
+            <div className="fixed inset-0 z-10" onClick={() => onOpenChange(false)} />
+          )}
+          {renderDesktopPanel()}
         </>
       )}
 

@@ -3843,7 +3843,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         : activeOverlapFilterEntry
             ? activeOverlapFilterEntry.label
             : isAllBridgesFilterActive
-                ? 'All Bridges'
+                ? 'All Cross-Scenes'
                 : 'All Scenes';
 
     const activeSceneBridgesTarget = useMemo(() => {
@@ -4818,7 +4818,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         if (isAllBridgesFilterActive) {
             const isUntitled = !baseTitle || /^untitled zcene$/i.test(baseTitle.trim());
             return formatZinePrintDocumentTitle(
-                isUntitled ? 'Cross-Scene Bridges' : `${baseTitle} - Cross-Scene Bridges`
+                isUntitled ? 'Cross-Scenes' : `${baseTitle} - Cross-Scenes`
             );
         }
         return formatZinePrintDocumentTitle(baseTitle);
@@ -5208,7 +5208,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                 data-testid="zine-overarching-bridges-pill"
                                                 className="text-[10px] uppercase tracking-widest text-primary font-bold px-2.5 py-0.5 bg-primary/10 rounded-full border border-primary/25 font-mono whitespace-nowrap"
                                             >
-                                                CROSS-SCENE BRIDGES: {zineBridgesCount}
+                                                CROSS-SCENES: {zineBridgesCount}
                                             </span>
                                         )}
                                     </div>
@@ -5466,7 +5466,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                                 className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
                                                             >
                                                                 <span className="material-symbols-outlined !text-[16px]">hub</span>
-                                                                Show Cross-Scene Bridges
+                                                                Show Cross-Scenes
                                                             </button>
                                                         )}
                                                         {isZineScopeFiltered && (

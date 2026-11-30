@@ -2185,20 +2185,20 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-scene-filter-option-scene-2')).toHaveTextContent('Crossover0');
                 expect(screen.getByTestId('zine-scene-filter-option-scene-3')).toHaveTextContent('Brit Indie1');
                 expect(screen.queryByTestId('zine-scene-filter-option-scene-4')).not.toBeInTheDocument();
-                expect(screen.getByTestId('zine-scene-filter-option-bridges-all')).toHaveTextContent('All Bridges2');
+                expect(screen.getByTestId('zine-scene-filter-option-bridges-all')).toHaveTextContent('All Cross-Scenes2');
                 expect(screen.getByTestId('zine-scene-filter-option-overlap:scene-1+scene-2')).toHaveTextContent('NYCHC & Crossover1');
                 expect(screen.getByTestId('zine-scene-filter-option-overlap:scene-2+scene-3')).toHaveTextContent('Crossover & Brit Indie1');
                 expect(screen.getByTestId('zine-type-filter-option-all')).toHaveTextContent('All5');
                 expect(screen.getByTestId('zine-type-filter-option-artist')).toHaveTextContent('Artists4');
                 expect(screen.getByTestId('zine-type-filter-option-label')).toHaveTextContent('Labels1');
 
-                // (c2) Only 1 overlap combo hides redundant All Bridges; disjoint scenes omit Cross-Scene Bridges
+                // (c2) Only 1 overlap combo hides redundant All Cross-Scenes; disjoint scenes omit Cross-Scenes
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: [threeScenes[0], threeScenes[1]] })} />);
                 expect(screen.queryByTestId('zine-scene-filter-option-bridges-all')).not.toBeInTheDocument();
                 expect(screen.getByTestId('zine-scene-filter-option-overlap:scene-1+scene-2')).toBeInTheDocument();
 
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: [threeScenes[0], threeScenes[2]] })} />);
-                expect(screen.queryByText('Cross-Scene Bridges')).not.toBeInTheDocument();
+                expect(screen.queryByText('Cross-Scenes')).not.toBeInTheDocument();
 
                 // (d) Shared /z/:id guest viewer ALSO gets interactive Filter popover
                 rerender(<DetailsPanel {...buildFilterProps({ isGuest: true, user: null })} />);
@@ -2230,7 +2230,7 @@ describe('DetailsPanel', () => {
                 }
             });
 
-            it('renders real authored editorials across strict exclusive Chapter View, Specific Overlap peer h2s, All Bridges, TYPE filter (excluding pinned artists on Labels), and tiered A–Z / Z–A Sort preserving original pinSequence badges (V47.20)', () => {
+            it('renders real authored editorials across strict exclusive Chapter View, Specific Overlap peer h2s, All Cross-Scenes, TYPE filter (excluding pinned artists on Labels), and tiered A–Z / Z–A Sort preserving original pinSequence badges (V47.20)', () => {
                 // Pulp is pin #1, Agnostic Front is pin #2
                 render(<DetailsPanel {...buildFilterProps({ pinnedNodes: new Set(['pulp-gb', 'agnostic-front-us']) })} />);
 
@@ -2313,14 +2313,14 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-2').tagName).toBe('H2');
                 expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
 
-                // 4) All Bridges -> keeps Overarching Zine (stripped double border + CROSS-SCENE BRIDGES: 2 accent pill), hides individual scene chapters, shows strictly bridge cards
+                // 4) All Cross-Scenes -> keeps Overarching Zine (stripped double border + CROSS-SCENES: 2 accent pill), hides individual scene chapters, shows strictly shared cards
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-scene-filter-option-bridges-all'));
 
                 const overarching = screen.getByTestId('overarching-zine-section');
                 expect(overarching).toBeInTheDocument();
                 expect(overarching.className).not.toContain('border-b');
-                expect(screen.getByTestId('zine-overarching-bridges-pill')).toHaveTextContent('CROSS-SCENE BRIDGES: 2');
+                expect(screen.getByTestId('zine-overarching-bridges-pill')).toHaveTextContent('CROSS-SCENES: 2');
                 expect(screen.queryByTestId('scene-editorials-stack')).not.toBeInTheDocument();
                 expect(getCardOrder()).toEqual(['madball-us', 'blur-gb']);
 
@@ -2351,7 +2351,7 @@ describe('DetailsPanel', () => {
                 expect(getCardOrder()).toEqual(['pulp-gb', 'agnostic-front-us', 'madball-us', 'blur-gb', 'revelation-records']);
             });
 
-            it('composes strict Scene/Overlap/Type filters with Find in zine... cleanly, suppresses LoadingSpinner on zero matches, and offers Show All Types & smart Cross-Scene Bridges recovery (V47.20)', () => {
+            it('composes strict Scene/Overlap/Type filters with Find in zine... cleanly, suppresses LoadingSpinner on zero matches, and offers Show All Types & smart Cross-Scenes recovery (V47.20)', () => {
                 const { rerender } = render(<DetailsPanel {...buildFilterProps()} />);
 
                 // (a) Filter to Brit Indie, then search for Agnostic Front (belongs to NYCHC)
@@ -2383,19 +2383,21 @@ describe('DetailsPanel', () => {
                 fireEvent.click(screen.getByTestId('zine-empty-show-all-types-btn'));
                 expect(document.querySelector('[data-node-id="pulp-gb"]')).toBeInTheDocument();
 
-                // (c) Select Crossover (0 exclusive cards — all nodes shared across 2 bridges) -> keeps h1 chapter, suppresses spinner, Show Cross-Scene Bridges routes to All Bridges
+                // (c) Select Crossover (0 exclusive cards — all nodes shared across 2 overlaps) -> keeps h1 chapter, suppresses spinner, Show Cross-Scenes routes to All Cross-Scenes
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-scene-filter-option-scene-2'));
 
                 expect(screen.getByTestId('zine-heading-scene-2').tagName).toBe('H1');
                 expect(screen.queryByText(/Typically takes 20–30 seconds/i)).not.toBeInTheDocument();
                 expect(screen.getByText('All Deep Cuts in Crossover are shared across scenes.')).toBeInTheDocument();
-                fireEvent.click(screen.getByTestId('zine-empty-show-bridges-btn'));
-                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('All Bridges');
+                const showCrossScenesBtn = screen.getByTestId('zine-empty-show-bridges-btn');
+                expect(showCrossScenesBtn).toHaveTextContent('Show Cross-Scenes');
+                fireEvent.click(showCrossScenesBtn);
+                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('All Cross-Scenes');
                 expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="blur-gb"]')).toBeInTheDocument();
 
-                // (d) On a 2-scene board where only 1 overlap exists, selecting Crossover (only Madball, shared with NYCHC) routes Show Cross-Scene Bridges directly to NYCHC & Crossover
+                // (d) On a 2-scene board where only 1 overlap exists, selecting Crossover (only Madball, shared with NYCHC) routes Show Cross-Scenes directly to NYCHC & Crossover
                 const twoScenes = buildThreeSceneList().slice(0, 2);
                 twoScenes[1].graphData.nodes = [twoScenes[1].graphData.nodes[0]];
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: twoScenes, activeNodes: [madballNode, agnosticFrontNode, revLabelNode] })} />);
@@ -2407,7 +2409,7 @@ describe('DetailsPanel', () => {
                 expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
             });
 
-            it('preserves active Scene/Overlap/Bridges filters in Edit Mode, prints WYSIWYG PDF titles, and resets cleanly on Zine close or scene removal (V47.20)', () => {
+            it('preserves active Scene/Overlap/Cross-Scenes filters in Edit Mode, prints WYSIWYG PDF titles, and resets cleanly on Zine close or scene removal (V47.20)', () => {
                 const origTitle = document.title;
                 let printedTitle = '';
                 const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
@@ -2446,14 +2448,14 @@ describe('DetailsPanel', () => {
                     expect(printedTitle).toBe('Zcene - NYCHC & Crossover');
                     window.dispatchEvent(new Event('afterprint'));
 
-                    // 3) All Bridges: Overarching Zine stays editable & PDF title appends Cross-Scene Bridges
+                    // 3) All Cross-Scenes: Overarching Zine stays editable & PDF title appends Cross-Scenes
                     fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                     fireEvent.click(screen.getByTestId('zine-scene-filter-option-bridges-all'));
                     fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
                     expect(screen.getByTestId('zine-heading-edit-btn-overarching')).toBeInTheDocument();
                     fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
                     fireEvent.click(screen.getByTestId('zine-save-pdf-btn'));
-                    expect(printedTitle).toBe('Zcene - Master Multi-Scene Zine - Cross-Scene Bridges');
+                    expect(printedTitle).toBe('Zcene - Master Multi-Scene Zine - Cross-Scenes');
                     window.dispatchEvent(new Event('afterprint'));
 
                     // 4) Closing & reopening Zine resets filter cleanly to All Scenes

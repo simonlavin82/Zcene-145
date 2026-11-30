@@ -1577,14 +1577,24 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('picture_as_pdf');
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('<ZineViewMenu');
+    expect(dsSrc).toContain('inlinePreview={true}');
+    expect(dsSrc).toContain('Cross-Scenes');
     expect(dsSrc).toContain('z-[10050]');
     expect(dsSrc).toContain('Default / A–Z / Z–A');
     expect(dsSrc).toContain('All / Artists / Labels');
     expect(dsSrc).toContain('focus-visible:ring-inset');
     expect(dsSrc).toContain('Legacy · Non-Toolbar');
+    expect(dsSrc).not.toContain('Cross-Scene Bridges');
     expect(dsSrc).not.toContain('Default | Artists | Labels');
     expect(dsSrc).not.toContain('Unique to scene only');
     expect(dsSrc).not.toContain('aria-label="Demo sort"');
+
+    // ZineViewMenu retires "Bridges" copy cleanly in favor of plain-English Cross-Scenes
+    const zineMenuSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/ZineViewMenu.tsx'), 'utf-8');
+    expect(zineMenuSrc).toContain('Cross-Scenes');
+    expect(zineMenuSrc).toContain('All Cross-Scenes');
+    expect(zineMenuSrc).not.toContain('Cross-Scene Bridges');
+    expect(zineMenuSrc).not.toContain('All Bridges');
 
     // DocsSidebarNav focus-ring safety across /design, /help, and /engine
     const docsNavSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/DocsSidebarNav.tsx'), 'utf-8');
