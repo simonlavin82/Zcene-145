@@ -2609,13 +2609,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
       if (sharedCount <= 1) {
         return {
           tier: 'elevated',
-          subline: `Disconnected worlds — connect ${labelA} & ${labelB}`,
+          subline: `Connect ${labelA} & ${labelB}`,
           sharedCount,
         };
       }
       return {
         tier: 'standard',
-        subline: `Connect ${labelA} & ${labelB} · ${sharedCount} shared`,
+        subline: `Connect ${labelA} & ${labelB}`,
         sharedCount,
       };
     }
@@ -2693,7 +2693,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       >
         <div className="flex flex-col" role="tablist" aria-label="Project Scenes">
           {orderedSceneEntries.map((entry, visualIdx) => {
-            const { scene, sceneKey, stopNumber, isPendingMiddleDraft } = entry;
+            const { scene, sceneKey, stopNumber } = entry;
             const isCurrent = sceneKey === activeSceneKeyResolved;
             const isCurrentMapped = (scene.graphData?.nodes?.length ?? 0) > 0;
             const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
@@ -2773,11 +2773,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
                               } ${isSceneDimmed ? 'opacity-60' : ''}`}
                             >
                               {seedCount}
-                            </span>
-                          )}
-                          {isPendingMiddleDraft && (
-                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/15 border border-primary/30 text-primary shrink-0 leading-none">
-                              Draft
                             </span>
                           )}
                         </div>
@@ -2994,8 +2989,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 {/* Vertical Route Spine + Contextual Dashed "+ Add Crossover" ("Via") Slot between adjacent stops */}
                 {nextEntry && (
                   <div className="flex flex-col items-stretch">
-                    <div className="flex justify-start pl-[21px]">
-                      <div className="w-px h-2 bg-zinc-800" />
+                    <div className="pl-[13px]">
+                      <div className="w-5 flex justify-center">
+                        <div className="w-px h-2.5 bg-zinc-700/80" />
+                      </div>
                     </div>
                     {crossoverSlot ? (
                       <>
@@ -3005,38 +3002,58 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           data-crossover-tier={crossoverSlot.tier}
                           disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
                           onClick={() => onInsertCrossoverScene?.(sceneKey, nextEntry.sceneKey)}
-                          className={`w-full text-left px-3 py-2 rounded-xl border border-dashed transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
+                          className={`w-full px-3 py-2.5 rounded-xl border border-dashed flex items-center justify-between gap-2 text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
                             crossoverSlot.tier === 'elevated'
                               ? 'border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70'
                               : 'border-zinc-700/80 bg-zinc-950/60 hover:border-primary/40 hover:bg-primary/[0.04]'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
-                              crossoverSlot.tier === 'elevated'
-                                ? 'text-primary'
-                                : 'text-zinc-300 group-hover:text-primary'
-                            }`}>
-                              <span className="material-symbols-outlined !text-[14px]">hub</span>
-                              <span>Add Crossover</span>
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span
+                              className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                                crossoverSlot.tier === 'elevated'
+                                  ? 'bg-primary/15 border-primary/35 text-primary'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 group-hover:text-primary group-hover:border-primary/35'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                             </span>
-                            <span className={`material-symbols-outlined !text-[14px] ${
-                              crossoverSlot.tier === 'elevated' ? 'text-primary/80' : 'text-zinc-500 group-hover:text-primary'
-                            }`}>
-                              add
-                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div
+                                className={`text-xs font-medium truncate ${
+                                  crossoverSlot.tier === 'elevated'
+                                    ? 'text-primary'
+                                    : 'text-zinc-300 group-hover:text-primary'
+                                }`}
+                              >
+                                Add Crossover
+                              </div>
+                              <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                                {crossoverSlot.subline}
+                              </p>
+                            </div>
                           </div>
-                          <p className="text-[11px] text-zinc-400 truncate mt-0.5">
-                            {crossoverSlot.subline}
-                          </p>
+                          <span
+                            className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                              crossoverSlot.tier === 'elevated'
+                                ? 'text-primary/80 group-hover:text-primary'
+                                : 'text-zinc-500 group-hover:text-primary'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined !text-[16px]">add</span>
+                          </span>
                         </button>
-                        <div className="flex justify-start pl-[21px]">
-                          <div className="w-px h-2 bg-zinc-800" />
+                        <div className="pl-[13px]">
+                          <div className="w-5 flex justify-center">
+                            <div className="w-px h-2.5 bg-zinc-700/80" />
+                          </div>
                         </div>
                       </>
                     ) : (
-                      <div className="flex justify-start pl-[21px]">
-                        <div className="w-px h-1 bg-zinc-800" />
+                      <div className="pl-[13px]">
+                        <div className="w-5 flex justify-center">
+                          <div className="w-px h-1.5 bg-zinc-700/80" />
+                        </div>
                       </div>
                     )}
                   </div>

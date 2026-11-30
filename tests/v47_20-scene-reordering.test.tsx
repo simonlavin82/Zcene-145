@@ -941,7 +941,9 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     // Smart + Add Crossover connector appears elevated between disconnected NYC Hardcore (scene-1) & Brit Indie (scene-2)
     const elevatedCrossover = screen.getByTestId('add-crossover-after-scene-1');
     expect(elevatedCrossover.getAttribute('data-crossover-tier')).toBe('elevated');
-    expect(elevatedCrossover).toHaveTextContent('Disconnected worlds — connect NYC Hardcore & Brit Indie');
+    expect(elevatedCrossover).toHaveTextContent('Connect NYC Hardcore & Brit Indie');
+    expect(elevatedCrossover).toHaveTextContent('join_inner');
+    expect(elevatedCrossover).not.toHaveTextContent('Disconnected worlds');
 
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
     expect(screen.getByTestId('move-scene-left-scene-3')).toHaveTextContent('Move Up');

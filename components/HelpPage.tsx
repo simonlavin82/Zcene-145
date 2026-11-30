@@ -130,18 +130,30 @@ const ArtistManagementMock = () => (
             </div>
 
             {/* Dashed + Add Crossover Connector */}
-            <div className="pl-[21px]"><div className="w-px h-2 bg-zinc-800" /></div>
-            <div className="px-3 py-2 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05]">
-                <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
-                        <span className="material-symbols-outlined !text-[14px]">hub</span>
-                        Add Crossover
-                    </span>
-                    <span className="material-symbols-outlined !text-[14px] text-primary/80">add</span>
+            <div className="pl-[13px]">
+                <div className="w-5 flex justify-center">
+                    <div className="w-px h-2.5 bg-zinc-700/80" />
                 </div>
-                <p className="text-[11px] text-zinc-400 truncate mt-0.5">Disconnected worlds · connect NYCHC &amp; Brit Indie</p>
             </div>
-            <div className="pl-[21px]"><div className="w-px h-2 bg-zinc-800" /></div>
+            <div className="px-3 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
+                        <span className="material-symbols-outlined !text-[14px]">join_inner</span>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-primary truncate">Add Crossover</div>
+                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect NYCHC &amp; Brit Indie</p>
+                    </div>
+                </div>
+                <span className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-primary/80">
+                    <span className="material-symbols-outlined !text-[16px]">add</span>
+                </span>
+            </div>
+            <div className="pl-[13px]">
+                <div className="w-5 flex justify-center">
+                    <div className="w-px h-2.5 bg-zinc-700/80" />
+                </div>
+            </div>
 
             {/* Stop 2 (Expanded) */}
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 space-y-2.5">

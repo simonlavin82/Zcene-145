@@ -179,6 +179,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     const crossoverBtn = screen.getByTestId('add-crossover-after-scene-1');
     expect(crossoverBtn).toHaveTextContent('Add Crossover');
     expect(crossoverBtn).toHaveTextContent('Connect Madball & Radiohead');
+    expect(crossoverBtn).toHaveTextContent('join_inner');
     expect(crossoverBtn.getAttribute('data-crossover-tier')).toBe('elevated');
     expect(crossoverBtn.className).toContain('border-primary/45');
     fireEvent.click(crossoverBtn);
