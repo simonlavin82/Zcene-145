@@ -1578,10 +1578,18 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('<ZineViewMenu');
     expect(dsSrc).toContain('z-[10050]');
-    expect(dsSrc).toContain('Default | Artists | Labels');
+    expect(dsSrc).toContain('Default / A–Z / Z–A');
+    expect(dsSrc).toContain('All / Artists / Labels');
+    expect(dsSrc).toContain('focus-visible:ring-inset');
     expect(dsSrc).toContain('Legacy · Non-Toolbar');
+    expect(dsSrc).not.toContain('Default | Artists | Labels');
     expect(dsSrc).not.toContain('Unique to scene only');
     expect(dsSrc).not.toContain('aria-label="Demo sort"');
+
+    // DocsSidebarNav focus-ring safety across /design, /help, and /engine
+    const docsNavSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/DocsSidebarNav.tsx'), 'utf-8');
+    expect(docsNavSrc).toContain('px-1 -mx-1');
+    expect(docsNavSrc).toContain('focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/70');
     expect(dsSrc).not.toContain('id="styleguide-nav"');
     expect(dsSrc).not.toContain('<div className="lg:hidden pt-4 pb-2">');
     expect(dsSrc).not.toContain('#aaff00');

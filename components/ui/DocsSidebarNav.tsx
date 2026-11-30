@@ -263,7 +263,7 @@ export const DocsDesktopSidebar: React.FC<DocsDesktopSidebarProps> = ({
 
       <nav
         ref={navRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-2 space-y-5 pb-4 scrollbar-thin scrollbar-thumb-zinc-800"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 -mx-1 pr-2 space-y-5 pb-4 scrollbar-thin scrollbar-thumb-zinc-800"
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label || `group-${groupIndex}`} className="space-y-1">
@@ -284,7 +284,7 @@ export const DocsDesktopSidebar: React.FC<DocsDesktopSidebarProps> = ({
                     e.preventDefault();
                     onSelectSection(section.id);
                   }}
-                  className={`flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl transition-colors text-sm ${
+                  className={`flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/70 ${
                     isCurrent
                       ? 'text-primary bg-zinc-800/60 font-medium'
                       : 'text-zinc-400 hover:text-primary hover:bg-zinc-800/40'
@@ -447,7 +447,7 @@ export const DocsSectionSheet: React.FC<DocsSectionSheetProps> = ({
                       onClose();
                       onSelectSection(section.id);
                     }}
-                    className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors text-left cursor-pointer border ${
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors text-left cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/70 ${
                       isCurrent
                         ? 'bg-primary/10 text-primary border-primary/25 font-medium'
                         : 'text-zinc-300 border-transparent hover:bg-zinc-800/70 hover:text-white'

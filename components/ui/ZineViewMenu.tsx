@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
-export type ZineSortBy = 'none' | 'artist' | 'label';
+export type ZineSortBy = 'default' | 'az' | 'za';
+export type ZineTypeFilter = 'all' | 'artist' | 'label';
+
+export interface ZineTypeCounts {
+  all: number;
+  artists: number;
+  labels: number;
+}
 
 export interface ZineSceneOption {
   sceneKey: string;
@@ -23,6 +30,10 @@ export interface ZineViewMenuProps {
   bridgesCount: number;
   selectedScope: string;
   onSelectScope: (nextScope: string) => void;
+  typeFilter: ZineTypeFilter;
+  onSelectTypeFilter: (nextType: ZineTypeFilter) => void;
+  typeCounts: ZineTypeCounts;
+  showTypeFilter: boolean;
   sortBy: ZineSortBy;
   onSelectSort: (nextSort: ZineSortBy) => void;
   onReset: () => void;
@@ -33,10 +44,16 @@ export interface ZineViewMenuProps {
   menuTestId?: string;
 }
 
+const TYPE_OPTIONS: Array<{ value: ZineTypeFilter; label: string; countKey: keyof ZineTypeCounts }> = [
+  { value: 'all', label: 'All', countKey: 'all' },
+  { value: 'artist', label: 'Artists', countKey: 'artists' },
+  { value: 'label', label: 'Labels', countKey: 'labels' },
+];
+
 const SORT_OPTIONS: Array<{ value: ZineSortBy; label: string }> = [
-  { value: 'none', label: 'Default' },
-  { value: 'artist', label: 'Artists' },
-  { value: 'label', label: 'Labels' },
+  { value: 'default', label: 'Default' },
+  { value: 'az', label: 'A–Z' },
+  { value: 'za', label: 'Z–A' },
 ];
 
 export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
@@ -46,6 +63,10 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   bridgesCount,
   selectedScope,
   onSelectScope,
+  typeFilter,
+  onSelectTypeFilter,
+  typeCounts,
+  showTypeFilter,
   sortBy,
   onSelectSort,
   onReset,
@@ -56,6 +77,8 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   menuTestId,
 }) => {
   const isMultiScene = scenes.length >= 2;
+  const hasAnyFilterSection = isMultiScene || showTypeFilter;
+
   const activeSingleScene = isMultiScene
     ? scenes.find((s) => s.sceneKey === selectedScope) || null
     : null;
@@ -64,9 +87,12 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
     : null;
   const isAllBridges = isMultiScene && selectedScope === 'bridges:all' && overlaps.length >= 2;
   const isScopeFiltered = Boolean(activeSingleScene || activeOverlap || isAllBridges);
-  const isSorted = sortBy !== 'none';
+  const isTypeFiltered = showTypeFilter && typeFilter !== 'all';
+  const isSorted = sortBy !== 'default';
+
+  const activeTypeOption = TYPE_OPTIONS.find((opt) => opt.value === typeFilter) || TYPE_OPTIONS[0];
   const activeSortOption = SORT_OPTIONS.find((opt) => opt.value === sortBy) || SORT_OPTIONS[0];
-  const activeCount = (isScopeFiltered ? 1 : 0) + (isSorted ? 1 : 0);
+  const activeCount = (isScopeFiltered ? 1 : 0) + (isTypeFiltered ? 1 : 0) + (isSorted ? 1 : 0);
   const hasAnyActive = activeCount > 0;
 
   useEffect(() => {
@@ -80,29 +106,38 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isOpen, onOpenChange]);
 
-  const leadingIcon = isMultiScene ? 'tune' : 'swap_vert';
+  const leadingIcon = hasAnyFilterSection ? 'tune' : 'swap_vert';
 
   let triggerLabel: string;
-  if (!isMultiScene) {
-    triggerLabel = isSorted ? activeSortOption.label : 'Sort';
-  } else if (isScopeFiltered) {
+  if (isScopeFiltered) {
     triggerLabel = activeSingleScene
       ? activeSingleScene.label
       : activeOverlap
         ? activeOverlap.label
         : 'All Bridges';
+  } else if (isTypeFiltered) {
+    triggerLabel = activeTypeOption.label;
   } else if (isSorted) {
     triggerLabel = activeSortOption.label;
   } else {
-    triggerLabel = 'Filter';
+    triggerLabel = hasAnyFilterSection ? 'Filter' : 'Sort';
   }
 
-  const triggerTitle = !isMultiScene
+  const activeSummaryParts: string[] = [];
+  if (isScopeFiltered) {
+    activeSummaryParts.push(
+      activeSingleScene ? activeSingleScene.label : activeOverlap ? activeOverlap.label : 'All Bridges'
+    );
+  }
+  if (isTypeFiltered) activeSummaryParts.push(activeTypeOption.label);
+  if (isSorted) activeSummaryParts.push(activeSortOption.label);
+
+  const triggerTitle = !hasAnyFilterSection
     ? isSorted
-      ? `Sorted by ${activeSortOption.label}`
+      ? `Sorted ${activeSortOption.label}`
       : 'Sort Deep Cuts'
     : hasAnyActive
-      ? `Filtered view: ${triggerLabel}${isSorted && isScopeFiltered ? ` · ${activeSortOption.label}` : ''}`
+      ? `Filtered view: ${activeSummaryParts.join(' · ')}`
       : 'Filter & Sort Zine';
 
   const resolvedTriggerTestId =
@@ -135,6 +170,11 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
     onOpenChange(false);
   };
 
+  const handleSelectTypeAndClose = (nextType: ZineTypeFilter) => {
+    onSelectTypeFilter(nextType);
+    onOpenChange(false);
+  };
+
   const handleSelectSortAndClose = (nextSort: ZineSortBy) => {
     onSelectSort(nextSort);
     onOpenChange(false);
@@ -145,59 +185,61 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
     onOpenChange(false);
   };
 
-  const renderScopeSections = () => (
-    <div role="listbox" aria-label="Filter Zine by scene or bridge">
-      <div className="space-y-0.5">
-        <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-          Scenes
-        </p>
-        <button
-          type="button"
-          role="option"
-          aria-selected={selectedScope === 'all'}
-          data-testid="zine-scene-filter-option-all"
-          onClick={() => handleSelectScopeAndClose('all')}
-          className={rowClassName(selectedScope === 'all')}
-        >
-          <span className="min-w-0 truncate">All Scenes</span>
-          <span className="flex items-center gap-1.5 shrink-0">
-            <span className={countPillClassName(selectedScope === 'all')}>{totalCount}</span>
-            {selectedScope === 'all' && (
-              <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
-                check
-              </span>
-            )}
-          </span>
-        </button>
+  const renderMenuSections = () => (
+    <div role="listbox" aria-label={hasAnyFilterSection ? 'Filter & Sort Zine' : 'Sort Zine'}>
+      {isMultiScene && (
+        <div className="space-y-0.5">
+          <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            Scenes
+          </p>
+          <button
+            type="button"
+            role="option"
+            aria-selected={selectedScope === 'all'}
+            data-testid="zine-scene-filter-option-all"
+            onClick={() => handleSelectScopeAndClose('all')}
+            className={rowClassName(selectedScope === 'all')}
+          >
+            <span className="min-w-0 truncate">All Scenes</span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <span className={countPillClassName(selectedScope === 'all')}>{totalCount}</span>
+              {selectedScope === 'all' && (
+                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                  check
+                </span>
+              )}
+            </span>
+          </button>
 
-        {scenes.map((scene) => {
-          const isSelected = selectedScope === scene.sceneKey;
-          return (
-            <button
-              key={scene.sceneKey}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              data-testid={`zine-scene-filter-option-${scene.sceneKey}`}
-              title={scene.label}
-              onClick={() => handleSelectScopeAndClose(scene.sceneKey)}
-              className={rowClassName(isSelected)}
-            >
-              <span className="min-w-0 truncate">{scene.label}</span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span className={countPillClassName(isSelected)}>{scene.count}</span>
-                {isSelected && (
-                  <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
-                    check
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+          {scenes.map((scene) => {
+            const isSelected = selectedScope === scene.sceneKey;
+            return (
+              <button
+                key={scene.sceneKey}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                data-testid={`zine-scene-filter-option-${scene.sceneKey}`}
+                title={scene.label}
+                onClick={() => handleSelectScopeAndClose(scene.sceneKey)}
+                className={rowClassName(isSelected)}
+              >
+                <span className="min-w-0 truncate">{scene.label}</span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span className={countPillClassName(isSelected)}>{scene.count}</span>
+                  {isSelected && (
+                    <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                      check
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {overlaps.length > 0 && (
+      {isMultiScene && overlaps.length > 0 && (
         <>
           <div className="my-2 border-t border-zinc-800/80" />
           <div className="space-y-0.5">
@@ -254,43 +296,69 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
           </div>
         </>
       )}
-    </div>
-  );
 
-  const renderSortSegmentedControl = () => (
-    <div className="space-y-1.5">
-      {isMultiScene && (
-        <p className="px-0.5 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-          Sort Order
-        </p>
+      {showTypeFilter && (
+        <>
+          {isMultiScene && <div className="my-2 border-t border-zinc-800/80" />}
+          <div className="space-y-0.5">
+            <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+              Type
+            </p>
+            {TYPE_OPTIONS.map((option) => {
+              const isSelected = typeFilter === option.value;
+              const optionCount = typeCounts[option.countKey];
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-testid={`zine-type-filter-option-${option.value}`}
+                  onClick={() => handleSelectTypeAndClose(option.value)}
+                  className={rowClassName(isSelected)}
+                >
+                  <span className="min-w-0 truncate">{option.label}</span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className={countPillClassName(isSelected)}>{optionCount}</span>
+                    {isSelected && (
+                      <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                        check
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
       )}
-      <div
-        role="radiogroup"
-        aria-label="Sort Order"
-        data-testid="zine-sort-segmented-control"
-        className={`grid grid-cols-3 bg-zinc-950 border border-zinc-700/80 rounded-xl p-0.5 select-none ${
-          isMobile ? '' : 'h-9'
-        }`}
-      >
+
+      {hasAnyFilterSection && <div className="my-2 border-t border-zinc-800/80" />}
+
+      <div className="space-y-0.5">
+        {hasAnyFilterSection && (
+          <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            Sort Order
+          </p>
+        )}
         {SORT_OPTIONS.map((option) => {
           const isSelected = sortBy === option.value;
           return (
             <button
               key={option.value}
               type="button"
-              role="radio"
-              aria-checked={isSelected}
+              role="option"
+              aria-selected={isSelected}
               data-testid={`zine-sort-option-${option.value}`}
               onClick={() => handleSelectSortAndClose(option.value)}
-              className={`flex items-center justify-center rounded-[10px] font-medium whitespace-nowrap transition-colors cursor-pointer active:scale-95 ${
-                isMobile ? 'min-h-[44px] text-sm px-2' : 'h-full text-xs px-1.5'
-              } ${
-                isSelected
-                  ? 'bg-zinc-800 text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
+              className={rowClassName(isSelected)}
             >
-              {option.label}
+              <span className="min-w-0 truncate">{option.label}</span>
+              {isSelected && (
+                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                  check
+                </span>
+              )}
             </button>
           );
         })}
@@ -308,7 +376,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         type="button"
         data-testid={resolvedTriggerTestId}
         onClick={() => onOpenChange(!isOpen)}
-        aria-haspopup="dialog"
+        aria-haspopup={isMobile ? 'dialog' : 'listbox'}
         aria-expanded={isOpen}
         title={triggerTitle}
         aria-label={triggerTitle}
@@ -347,7 +415,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
             arrow_drop_down
           </span>
         </span>
-        {isMobile && hasAnyActive && (
+        {isMobile && activeCount >= 2 && (
           <span
             data-testid="zine-view-menu-active-dot"
             aria-hidden="true"
@@ -356,21 +424,21 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         )}
       </button>
 
-      {/* Desktop Dark Popover (WebKit GPU-safe: zero overflow-hidden on absolute wrapper; pinned Sort Order footer never clips) */}
+      {/* Desktop Dark Popover (WebKit GPU-safe: zero overflow-hidden on absolute wrapper; single unified scrollable container) */}
       {isOpen && !isMobile && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => onOpenChange(false)} />
           <div
             role="dialog"
-            aria-label={isMultiScene ? 'Filter & Sort Zine' : 'Sort Zine'}
+            aria-label={hasAnyFilterSection ? 'Filter & Sort Zine' : 'Sort Zine'}
             data-testid={resolvedMenuTestId}
             className={`absolute left-0 top-full mt-1.5 ${
-              isMultiScene ? 'w-72' : 'w-60'
+              hasAnyFilterSection ? 'w-72' : 'w-60'
             } z-[70] rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left antialiased flex flex-col`}
           >
             <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-zinc-800/80 rounded-t-xl bg-brand-black shrink-0">
               <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 whitespace-nowrap">
-                {isMultiScene ? 'Filter & Sort' : 'Sort Order'}
+                {hasAnyFilterSection ? 'Filter & Sort' : 'Sort Order'}
               </span>
               {hasAnyActive && (
                 <button
@@ -384,24 +452,14 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
               )}
             </div>
 
-            {isMultiScene && (
-              <div className="max-h-[min(55vh,340px)] overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-zinc-800">
-                {renderScopeSections()}
-              </div>
-            )}
-
-            <div
-              className={`px-2.5 py-2.5 rounded-b-xl bg-brand-black shrink-0 ${
-                isMultiScene ? 'border-t border-zinc-800/80' : ''
-              }`}
-            >
-              {renderSortSegmentedControl()}
+            <div className="rounded-b-xl max-h-[min(75vh,520px)] overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-zinc-800">
+              {renderMenuSections()}
             </div>
           </div>
         </>
       )}
 
-      {/* Mobile Audio-Safe Dark Bottom Sheet (portaled to document.body at z-[10050]; never dispatches zcene:stop-audio) */}
+      {/* Mobile Audio-Safe Dark Bottom Sheet (portaled to document.body at z-[10050]; single unified scroll container; never dispatches zcene:stop-audio) */}
       {isOpen &&
         isMobile &&
         typeof document !== 'undefined' &&
@@ -413,7 +471,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label={isMultiScene ? 'Filter & Sort Zine' : 'Sort Zine'}
+              aria-label={hasAnyFilterSection ? 'Filter & Sort Zine' : 'Sort Zine'}
               data-testid={resolvedMenuTestId}
               className="bg-background-dark border-t border-x-0 border-zinc-600 rounded-t-2xl w-full max-w-lg max-h-[80dvh] shadow-2xl flex flex-col overflow-hidden animate-slide-up-sheet"
               style={{ animationDuration: '200ms' }}
@@ -425,7 +483,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
                     {leadingIcon}
                   </span>
                   <h3 className="text-sm font-medium text-white truncate">
-                    {isMultiScene ? 'Filter & Sort' : 'Sort Order'}
+                    {hasAnyFilterSection ? 'Filter & Sort' : 'Sort Order'}
                   </h3>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -450,20 +508,8 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
                 </div>
               </header>
 
-              {isMultiScene && (
-                <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-1 scrollbar-thin scrollbar-thumb-zinc-800">
-                  {renderScopeSections()}
-                </div>
-              )}
-
-              <div
-                className={`shrink-0 px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] ${
-                  isMultiScene
-                    ? 'border-t border-zinc-800/80 bg-zinc-900/60 pt-2.5'
-                    : 'pt-3'
-                }`}
-              >
-                {renderSortSegmentedControl()}
+              <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-1 scrollbar-thin scrollbar-thumb-zinc-800">
+                {renderMenuSections()}
               </div>
             </div>
           </div>,

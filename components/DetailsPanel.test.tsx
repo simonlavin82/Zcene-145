@@ -2130,43 +2130,56 @@ describe('DetailsPanel', () => {
                 }),
             });
 
-            it('hides Scene Filter on single-scene or 1-curated+draft boards and renders unified Filter/Sort ZineViewMenu popover & audio-safe mobile sheet with pinned segmented sort and zero native selects (V47.20)', () => {
+            it('adapts Filter/Sort triggers across single-scene & multi-scene boards and renders unified checkmark-row ZineViewMenu popover & audio-safe mobile sheet with zero native selects or segmented tabs (V47.20)', () => {
                 const threeScenes = buildThreeSceneList(true);
 
-                // (a) Single-scene board adapts unified trigger to Sort-only (w-60, omits Scenes & Bridges, no redundant divider, 3-way segmented radio group, zero native <select>)
-                const { rerender, container } = render(<DetailsPanel {...buildFilterProps({ scenes: [threeScenes[0]] })} />);
+                // (a) Single-scene artist-only board (nothing to filter) adapts trigger to Sort-only (w-60, unified checkmark rows, zero radiogroup, zero native <select>)
+                const { rerender, container } = render(
+                    <DetailsPanel
+                        {...buildFilterProps({
+                            scenes: [threeScenes[0]],
+                            activeNodes: [madballNode, agnosticFrontNode],
+                        })}
+                    />
+                );
                 expect(container.querySelector('select')).toBeNull();
-                const singleTrigger = screen.getByTestId('zine-view-menu-trigger');
-                expect(singleTrigger).toHaveTextContent('Sort');
-                fireEvent.click(singleTrigger);
-                const singlePopover = screen.getByTestId('zine-view-menu-popover');
-                expect(singlePopover.className).toContain('w-60');
+                const singleSortTrigger = screen.getByTestId('zine-view-menu-trigger');
+                expect(singleSortTrigger).toHaveTextContent('Sort');
+                fireEvent.click(singleSortTrigger);
+                const singleSortPopover = screen.getByTestId('zine-view-menu-popover');
+                expect(singleSortPopover.className).toContain('w-60');
+                expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
                 expect(screen.queryByTestId('zine-scene-filter-option-all')).not.toBeInTheDocument();
-                const desktopSegmented = screen.getByTestId('zine-sort-segmented-control');
-                expect(desktopSegmented).toHaveAttribute('role', 'radiogroup');
-                expect(desktopSegmented.className).toContain('h-9');
-                expect(screen.getByTestId('zine-sort-option-none')).toHaveAttribute('role', 'radio');
-                expect(screen.getByTestId('zine-sort-option-none')).toHaveTextContent('Default');
-                expect(screen.getByTestId('zine-sort-option-artist')).toHaveTextContent('Artists');
-                expect(screen.getByTestId('zine-sort-option-label')).toHaveTextContent('Labels');
-                fireEvent.click(singleTrigger);
+                expect(screen.queryByTestId('zine-type-filter-option-all')).not.toBeInTheDocument();
+                expect(screen.getByTestId('zine-sort-option-default')).toHaveAttribute('role', 'option');
+                expect(screen.getByTestId('zine-sort-option-default')).toHaveTextContent('Default');
+                expect(screen.getByTestId('zine-sort-option-az')).toHaveTextContent('A–Z');
+                expect(screen.getByTestId('zine-sort-option-za')).toHaveTextContent('Z–A');
+                fireEvent.click(singleSortTrigger);
 
-                // (b) 1 curated + 1 uncurated draft also stays Sort-only
+                // (b) Single-scene board with BOTH Artists & Labels shows Filter (w-72) with TYPE + SORT ORDER (omits Scenes)
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: [threeScenes[0], threeScenes[3]] })} />);
-                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Sort');
+                const singleMixedTrigger = screen.getByTestId('zine-view-menu-trigger');
+                expect(singleMixedTrigger).toHaveTextContent('Filter');
+                fireEvent.click(singleMixedTrigger);
+                expect(screen.getByTestId('zine-view-menu-popover').className).toContain('w-72');
+                expect(screen.queryByTestId('zine-scene-filter-option-all')).not.toBeInTheDocument();
+                expect(screen.getByTestId('zine-type-filter-option-all')).toHaveTextContent('All5');
+                expect(screen.getByTestId('zine-type-filter-option-artist')).toHaveTextContent('Artists4');
+                expect(screen.getByTestId('zine-type-filter-option-label')).toHaveTextContent('Labels1');
+                fireEvent.click(singleMixedTrigger);
 
-                // (c) 3 curated + 1 draft on desktop owner: single-word Filter trigger + w-72 popover (zero outer overflow-hidden), mutually exclusive counts reconciling to All Scenes (2+0+1+1+1=5), zero Unique toggle
+                // (c) 3 curated + 1 draft on desktop owner: single-word Filter trigger + w-72 unified scrollable popover (zero outer overflow-hidden, zero radiogroup), mutually exclusive counts reconciling to All Scenes (2+0+1+1+1=5)
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: threeScenes })} />);
                 expect(container.querySelector('select')).toBeNull();
                 const trigger = screen.getByTestId('zine-view-menu-trigger');
                 expect(trigger).toHaveTextContent('Filter');
-                expect(trigger).not.toHaveTextContent('Filter & Sort');
                 fireEvent.click(trigger);
 
                 const menu = screen.getByTestId('zine-view-menu-popover');
                 expect(menu.className).toContain('w-72');
                 expect(menu.className).not.toContain('overflow-hidden');
-                expect(screen.queryByTestId('zine-unique-only-toggle')).not.toBeInTheDocument();
+                expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
                 expect(screen.getByTestId('zine-scene-filter-option-all')).toHaveTextContent('All Scenes5');
                 expect(screen.getByTestId('zine-scene-filter-option-scene-1')).toHaveTextContent('NYCHC2');
                 expect(screen.getByTestId('zine-scene-filter-option-scene-2')).toHaveTextContent('Crossover0');
@@ -2175,6 +2188,9 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-scene-filter-option-bridges-all')).toHaveTextContent('All Bridges2');
                 expect(screen.getByTestId('zine-scene-filter-option-overlap:scene-1+scene-2')).toHaveTextContent('NYCHC & Crossover1');
                 expect(screen.getByTestId('zine-scene-filter-option-overlap:scene-2+scene-3')).toHaveTextContent('Crossover & Brit Indie1');
+                expect(screen.getByTestId('zine-type-filter-option-all')).toHaveTextContent('All5');
+                expect(screen.getByTestId('zine-type-filter-option-artist')).toHaveTextContent('Artists4');
+                expect(screen.getByTestId('zine-type-filter-option-label')).toHaveTextContent('Labels1');
 
                 // (c2) Only 1 overlap combo hides redundant All Bridges; disjoint scenes omit Cross-Scene Bridges
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: [threeScenes[0], threeScenes[1]] })} />);
@@ -2190,7 +2206,7 @@ describe('DetailsPanel', () => {
                 expect(guestTrigger).toBeInTheDocument();
                 fireEvent.click(guestTrigger); // close open desktop popover before mobile test
 
-                // (e) Mobile (375px) renders identical single-word Filter trigger alongside Search, PDF, and standard Edit (px-4, zero native <select>) + opens z-[10050] audio-safe sheet with min-h-[44px] sort segments
+                // (e) Mobile (375px) renders identical single-word Filter trigger alongside Search, PDF, and standard Edit (px-4, zero native <select>) + opens z-[10050] audio-safe sheet with min-h-[44px] unified checkmark rows
                 const stopAudioSpy = vi.fn();
                 window.addEventListener('zcene:stop-audio', stopAudioSpy);
                 try {
@@ -2206,28 +2222,55 @@ describe('DetailsPanel', () => {
                     const sheet = screen.getByTestId('zine-view-menu-sheet');
                     expect(sheet).toHaveAttribute('role', 'dialog');
                     expect(sheet.parentElement?.className).toContain('z-[10050]');
-                    expect(screen.getByTestId('zine-sort-option-none').className).toContain('min-h-[44px]');
+                    expect(screen.getByTestId('zine-type-filter-option-label').className).toContain('min-h-[44px]');
+                    expect(screen.getByTestId('zine-sort-option-default').className).toContain('min-h-[44px]');
                     expect(stopAudioSpy).not.toHaveBeenCalled();
                 } finally {
                     window.removeEventListener('zcene:stop-audio', stopAudioSpy);
                 }
             });
 
-            it('renders real authored editorials across strict exclusive Chapter View, Specific Overlap peer h2s, All Bridges, and pinned segmented Sort Order (V47.20)', () => {
-                render(<DetailsPanel {...buildFilterProps({ pinnedNodes: new Set(['pulp-gb']) })} />);
+            it('renders real authored editorials across strict exclusive Chapter View, Specific Overlap peer h2s, All Bridges, TYPE filter (excluding pinned artists on Labels), and tiered A–Z / Z–A Sort preserving original pinSequence badges (V47.20)', () => {
+                // Pulp is pin #1, Agnostic Front is pin #2
+                render(<DetailsPanel {...buildFilterProps({ pinnedNodes: new Set(['pulp-gb', 'agnostic-front-us']) })} />);
 
-                // Default All Scenes renders Overarching + all 3 scenes + all 5 cards
+                const getCardOrder = () =>
+                    Array.from(screen.getByTestId('deep-cut-cards-container').querySelectorAll('[data-node-id]'))
+                        .map((el) => el.getAttribute('data-node-id'));
+
+                const getCardPinNumber = (nodeId: string) => {
+                    const card = document.querySelector(`[data-node-id="${nodeId}"]`);
+                    const pinBtn = card?.querySelector('button[title="Unpin Card"]');
+                    return pinBtn?.textContent?.trim();
+                };
+
+                // Default All Scenes renders Overarching + all 3 scenes + all 5 cards in default pinned (1, 2) -> unpinned order
                 expect(screen.getByTestId('overarching-zine-section')).toBeInTheDocument();
                 expect(screen.getByTestId('zine-scene-section-scene-1')).toBeInTheDocument();
                 expect(screen.getByTestId('zine-scene-section-scene-2')).toBeInTheDocument();
                 expect(screen.getByTestId('zine-scene-section-scene-3')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="agnostic-front-us"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="blur-gb"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="pulp-gb"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="revelation-records"]')).toBeInTheDocument();
+                expect(getCardOrder()).toEqual(['pulp-gb', 'agnostic-front-us', 'madball-us', 'blur-gb', 'revelation-records']);
+                expect(getCardPinNumber('pulp-gb')).toBe('1');
+                expect(getCardPinNumber('agnostic-front-us')).toBe('2');
 
-                // 1) Select NYCHC (scene-1) -> strict exclusive Chapter View (promoted h1), excludes shared Madball, shows NYCHC-only Agnostic Front & Revelation Records
+                // 1) TYPE filter: Labels filters out ALL artists (including pinned Pulp & Agnostic Front!) while keeping editorials intact
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-type-filter-option-label'));
+                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Labels');
+                expect(screen.getByTestId('overarching-zine-section')).toBeInTheDocument();
+                expect(getCardOrder()).toEqual(['revelation-records']);
+
+                // TYPE filter: Artists filters out Revelation Records
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-type-filter-option-artist'));
+                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Artists');
+                expect(getCardOrder()).toEqual(['pulp-gb', 'agnostic-front-us', 'madball-us', 'blur-gb']);
+
+                // Reset back to All
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-view-menu-reset'));
+
+                // 2) Select NYCHC (scene-1) -> strict exclusive Chapter View (promoted h1), excludes shared Madball, updates scoped TYPE counts (All 2, Artists 1, Labels 1)
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-scene-filter-option-scene-1'));
 
@@ -2240,17 +2283,23 @@ describe('DetailsPanel', () => {
                 expect(document.querySelector('[data-node-id="madball-us"]')).not.toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="agnostic-front-us"]')).toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="revelation-records"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="pulp-gb"]')).not.toBeInTheDocument();
 
-                // 2) Select Brit Indie (scene-3) -> strict exclusive Chapter View (h1), excludes shared Blur, shows Pulp only
+                // Verify scoped TYPE counts & multi-filter active badge (NYCHC + Labels + A-Z => count badge "3")
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
-                fireEvent.click(screen.getByTestId('zine-scene-filter-option-scene-3'));
+                expect(screen.getByTestId('zine-type-filter-option-all')).toHaveTextContent('All2');
+                expect(screen.getByTestId('zine-type-filter-option-artist')).toHaveTextContent('Artists1');
+                expect(screen.getByTestId('zine-type-filter-option-label')).toHaveTextContent('Labels1');
+                fireEvent.click(screen.getByTestId('zine-type-filter-option-label'));
+                expect(screen.getByTestId('zine-view-menu-active-badge')).toHaveTextContent('2');
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-sort-option-az'));
+                expect(screen.getByTestId('zine-view-menu-active-badge')).toHaveTextContent('3');
+                expect(getCardOrder()).toEqual(['revelation-records']);
 
-                expect(screen.queryByTestId('overarching-zine-section')).not.toBeInTheDocument();
-                expect(screen.getByTestId('zine-scene-section-scene-3')).toBeInTheDocument();
-                expect(screen.getByTestId('zine-heading-scene-3').tagName).toBe('H1');
-                expect(document.querySelector('[data-node-id="pulp-gb"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="blur-gb"]')).not.toBeInTheDocument();
+                // Reset restores All Scenes + All Types + Default Sort
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-view-menu-reset'));
+                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Filter');
 
                 // 3) Specific Overlap (NYCHC & Crossover) -> hides Overarching & Brit Indie; renders BOTH NYCHC + Crossover chapters as peer H2s above shared Madball only
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
@@ -2263,10 +2312,8 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-1').tagName).toBe('H2');
                 expect(screen.getByTestId('zine-heading-scene-2').tagName).toBe('H2');
                 expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="agnostic-front-us"]')).not.toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="blur-gb"]')).not.toBeInTheDocument();
 
-                // 4) All Bridges -> keeps Overarching Zine (stripped double border + CROSS-SCENE BRIDGES: 2 accent pill), hides individual scene chapters, shows strictly bridge cards (Madball + Blur)
+                // 4) All Bridges -> keeps Overarching Zine (stripped double border + CROSS-SCENE BRIDGES: 2 accent pill), hides individual scene chapters, shows strictly bridge cards
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-scene-filter-option-bridges-all'));
 
@@ -2275,39 +2322,36 @@ describe('DetailsPanel', () => {
                 expect(overarching.className).not.toContain('border-b');
                 expect(screen.getByTestId('zine-overarching-bridges-pill')).toHaveTextContent('CROSS-SCENE BRIDGES: 2');
                 expect(screen.queryByTestId('scene-editorials-stack')).not.toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="blur-gb"]')).toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="agnostic-front-us"]')).not.toBeInTheDocument();
-                expect(document.querySelector('[data-node-id="pulp-gb"]')).not.toBeInTheDocument();
+                expect(getCardOrder()).toEqual(['madball-us', 'blur-gb']);
 
-                // 5) Reset restores All Scenes, then 3-way segmented Sort Order (Artists & Labels) preserves pinned Pulp first and elevates trigger to single-word Artists/Labels
+                // 5) Reset restores All Scenes, then verify tiered A–Z and Z–A sorting strictly preserves original pinSequence badges (#2 before #1 on A–Z!)
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-view-menu-reset'));
-                expect(screen.getByTestId('scene-editorials-stack')).toBeInTheDocument();
 
-                const getCardOrder = () =>
-                    Array.from(screen.getByTestId('deep-cut-cards-container').querySelectorAll('[data-node-id]'))
-                        .map((el) => el.getAttribute('data-node-id'));
-
-                // Artists: pinned Pulp first, then Agnostic Front, Blur, Madball, then label Revelation Records
+                // A–Z: Pinned tier sorted A–Z [Agnostic Front (#2), Pulp (#1)], then unpinned tier sorted A–Z [Blur, Madball, Revelation Records]
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
-                fireEvent.click(screen.getByTestId('zine-sort-option-artist'));
-                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Artists');
-                expect(getCardOrder()).toEqual(['pulp-gb', 'agnostic-front-us', 'blur-gb', 'madball-us', 'revelation-records']);
+                fireEvent.click(screen.getByTestId('zine-sort-option-az'));
+                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('A–Z');
+                expect(getCardOrder()).toEqual(['agnostic-front-us', 'pulp-gb', 'blur-gb', 'madball-us', 'revelation-records']);
+                expect(getCardPinNumber('agnostic-front-us')).toBe('2');
+                expect(getCardPinNumber('pulp-gb')).toBe('1');
 
-                // Labels: pinned Pulp first, then label Revelation Records before A-Z artists
+                // Z–A: Pinned tier sorted Z–A [Pulp (#1), Agnostic Front (#2)], then unpinned tier sorted Z–A [Revelation Records, Madball, Blur]
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
-                fireEvent.click(screen.getByTestId('zine-sort-option-label'));
-                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Labels');
-                expect(getCardOrder()).toEqual(['pulp-gb', 'revelation-records', 'agnostic-front-us', 'blur-gb', 'madball-us']);
+                fireEvent.click(screen.getByTestId('zine-sort-option-za'));
+                expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Z–A');
+                expect(getCardOrder()).toEqual(['pulp-gb', 'agnostic-front-us', 'revelation-records', 'madball-us', 'blur-gb']);
+                expect(getCardPinNumber('pulp-gb')).toBe('1');
+                expect(getCardPinNumber('agnostic-front-us')).toBe('2');
 
                 // Reset clears sort back to Default and restores Filter trigger
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-view-menu-reset'));
                 expect(screen.getByTestId('zine-view-menu-trigger')).toHaveTextContent('Filter');
+                expect(getCardOrder()).toEqual(['pulp-gb', 'agnostic-front-us', 'madball-us', 'blur-gb', 'revelation-records']);
             });
 
-            it('composes strict Scene/Overlap filters with Find in zine... cleanly, suppresses LoadingSpinner on zero matches, and offers smart Cross-Scene Bridges recovery (V47.20)', () => {
+            it('composes strict Scene/Overlap/Type filters with Find in zine... cleanly, suppresses LoadingSpinner on zero matches, and offers Show All Types & smart Cross-Scene Bridges recovery (V47.20)', () => {
                 const { rerender } = render(<DetailsPanel {...buildFilterProps()} />);
 
                 // (a) Filter to Brit Indie, then search for Agnostic Front (belongs to NYCHC)
@@ -2327,8 +2371,19 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('overarching-zine-section')).toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="agnostic-front-us"]')).toBeInTheDocument();
 
-                // (b) Clear search, select Crossover (0 exclusive cards — all nodes shared across 2 bridges) -> keeps h1 chapter, suppresses spinner, Show Cross-Scene Bridges routes to All Bridges
+                // (b) Clear search, select Brit Indie (0 labels) + TYPE = Labels -> suppresses spinner + offers Show All Types recovery restoring Pulp
                 fireEvent.change(screen.getByTestId('zine-search-input'), { target: { value: '' } });
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-scene-filter-option-scene-3'));
+                fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
+                fireEvent.click(screen.getByTestId('zine-type-filter-option-label'));
+
+                expect(screen.queryByText(/Typically takes 20–30 seconds/i)).not.toBeInTheDocument();
+                expect(screen.getByText('No Labels found in Brit Indie')).toBeInTheDocument();
+                fireEvent.click(screen.getByTestId('zine-empty-show-all-types-btn'));
+                expect(document.querySelector('[data-node-id="pulp-gb"]')).toBeInTheDocument();
+
+                // (c) Select Crossover (0 exclusive cards — all nodes shared across 2 bridges) -> keeps h1 chapter, suppresses spinner, Show Cross-Scene Bridges routes to All Bridges
                 fireEvent.click(screen.getByTestId('zine-view-menu-trigger'));
                 fireEvent.click(screen.getByTestId('zine-scene-filter-option-scene-2'));
 
@@ -2340,7 +2395,7 @@ describe('DetailsPanel', () => {
                 expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
                 expect(document.querySelector('[data-node-id="blur-gb"]')).toBeInTheDocument();
 
-                // (c) On a 2-scene board where only 1 overlap exists, selecting Crossover (only Madball, shared with NYCHC) routes Show Cross-Scene Bridges directly to NYCHC & Crossover
+                // (d) On a 2-scene board where only 1 overlap exists, selecting Crossover (only Madball, shared with NYCHC) routes Show Cross-Scene Bridges directly to NYCHC & Crossover
                 const twoScenes = buildThreeSceneList().slice(0, 2);
                 twoScenes[1].graphData.nodes = [twoScenes[1].graphData.nodes[0]];
                 rerender(<DetailsPanel {...buildFilterProps({ scenes: twoScenes, activeNodes: [madballNode, agnosticFrontNode, revLabelNode] })} />);

@@ -15,7 +15,7 @@ import { httpsCallable } from 'firebase/functions';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { Input, InputSizes, LayoutSizes, Button, ToolbarSearch } from './DesignSystem';
-import { ZineViewMenu, ZineSortBy, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
+import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Flame, Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
@@ -3714,10 +3714,11 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
     const [chatLoadingMap, setChatLoadingMap] = useState<Map<string, boolean>>(new Map());
-    const [magazineSortBy, setMagazineSortBy] = useState<ZineSortBy>('none');
+    const [magazineSortBy, setMagazineSortBy] = useState<ZineSortBy>('default');
     const [magazineSearchQuery, setMagazineSearchQuery] = useState('');
     const [isMagazineSearchOpen, setIsMagazineSearchOpen] = useState(false);
     const [selectedZineSceneId, setSelectedZineSceneId] = useState<'all' | string>('all');
+    const [zineTypeFilter, setZineTypeFilter] = useState<ZineTypeFilter>('all');
     const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
     const [hasSeenMagazineView, setHasSeenMagazineView] = useState(false);
     const [jitLoadingIds, setJitLoadingIds] = useState<Set<string>>(new Set());
@@ -3855,6 +3856,53 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         return zineOverlapOptions.length >= 2 ? 'bridges:all' : matchingOverlaps[0].overlapKey;
     }, [activeSceneFilterEntry, zineOverlapOptions]);
 
+    const hasMultipleZineTypes = useMemo(() => {
+        let hasArtist = false;
+        let hasLabel = false;
+        for (const node of activeNodes) {
+            if (node.type === 'label') {
+                hasLabel = true;
+            } else {
+                hasArtist = true;
+            }
+            if (hasArtist && hasLabel) return true;
+        }
+        return false;
+    }, [activeNodes]);
+
+    const isZineTypeFiltered = hasMultipleZineTypes && zineTypeFilter !== 'all';
+
+    const zineTypeCounts: ZineTypeCounts = useMemo(() => {
+        let scopedNodes = activeNodes;
+        if (isZineScopeFiltered) {
+            scopedNodes = activeNodes.filter(node => {
+                const memberKeys = nodeSceneMemberships.get(node.id)
+                    ?? populatedZineScenes.filter(e => isNodeInPopulatedScene(node, e.scene)).map(e => e.sceneKey);
+                if (activeSceneFilterEntry) {
+                    return memberKeys.length === 1 && memberKeys[0] === activeSceneFilterEntry.sceneKey;
+                }
+                if (activeOverlapFilterEntry) {
+                    return memberKeys.length === activeOverlapFilterEntry.sceneKeys.length &&
+                        `overlap:${memberKeys.join('+')}` === activeOverlapFilterEntry.overlapKey;
+                }
+                if (isAllBridgesFilterActive) {
+                    return memberKeys.length >= 2;
+                }
+                return true;
+            });
+        }
+        let artists = 0;
+        let labels = 0;
+        for (const node of scopedNodes) {
+            if (node.type === 'label') {
+                labels += 1;
+            } else {
+                artists += 1;
+            }
+        }
+        return { all: scopedNodes.length, artists, labels };
+    }, [activeNodes, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive]);
+
     const zineBoardResetKey = useMemo(
         () => projectId || `share::${projectName || ''}::${(scenes || []).map(s => s.seedArtists || '').join('|')}`,
         [projectId, projectName, scenes]
@@ -3869,14 +3917,22 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     useEffect(() => {
         if (!isMagazineViewOpen) {
             setSelectedZineSceneId('all');
+            setZineTypeFilter('all');
             setIsViewMenuOpen(false);
         }
     }, [isMagazineViewOpen]);
 
     useEffect(() => {
         setSelectedZineSceneId('all');
+        setZineTypeFilter('all');
         setIsViewMenuOpen(false);
     }, [zineBoardResetKey]);
+
+    useEffect(() => {
+        if (!hasMultipleZineTypes && zineTypeFilter !== 'all') {
+            setZineTypeFilter('all');
+        }
+    }, [hasMultipleZineTypes, zineTypeFilter]);
 
     useEffect(() => {
         if (isMagazineSearchOpen) {
@@ -3918,7 +3974,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 
     const handleResetZineView = useCallback(() => {
         setSelectedZineSceneId('all');
-        setMagazineSortBy('none');
+        setZineTypeFilter('all');
+        setMagazineSortBy('default');
         setIsViewMenuOpen(false);
         const container = magazineScrollContainerRef.current || (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
         if (container) {
@@ -4168,8 +4225,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 
         const selectedCanon = selectedNodeCanonId;
         if (selectedNodeRawId && selectedNodeCanonRaw) {
-            // If the target artist is currently filtered out by a Zine search query or Scene/Overlap Filter, clear the blocking filter so the card renders
-            if (magazineSearchQuery.trim() || selectedZineSceneId !== 'all') {
+            // If the target artist is currently filtered out by a Zine search query, Type, or Scene/Overlap Filter, clear the blocking filter so the card renders
+            if (magazineSearchQuery.trim() || selectedZineSceneId !== 'all' || zineTypeFilter !== 'all') {
                 const isPresent = filteredAndSortedNodes.some(n => {
                     const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
                     return nCanon === selectedCanon || normalizeArtistId(nCanon) === normalizeArtistId(selectedCanon || '');
@@ -4179,8 +4236,9 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                         setMagazineSearchQuery('');
                         setIsMagazineSearchOpen(false);
                     }
-                    if (selectedZineSceneId !== 'all') {
+                    if (selectedZineSceneId !== 'all' || zineTypeFilter !== 'all') {
                         setSelectedZineSceneId('all');
+                        setZineTypeFilter('all');
                         setIsViewMenuOpen(false);
                     }
                 }
@@ -4443,6 +4501,13 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             });
         }
 
+        // Filter by active Zine TYPE Filter (Deep Cuts cards only; excludes pinned artists when Labels is selected)
+        if (isMagazineViewOpen && isZineTypeFiltered) {
+            result = result.filter(node =>
+                zineTypeFilter === 'label' ? node.type === 'label' : node.type !== 'label'
+            );
+        }
+
         // Filter
         if (isMagazineViewOpen && magazineSearchQuery.trim()) {
             const query = magazineSearchQuery.toLowerCase().trim();
@@ -4458,13 +4523,27 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             });
         }
 
-        // Sort
+        const getSortLabel = (node: Node) => {
+            const details = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normalizeArtistId(node.id));
+            return getArtistDisplayName(details, node) || node.label || node.id;
+        };
+
+        // Tiered Sort (Pinned tier ALWAYS stays elevated on top; original pinSequence numbers preserved from pinnedNodes)
         result.sort((a, b) => {
-            // 1. Sort by Pinned State first
+            // 1. Pinned State Tier
             const isAPinned = pinnedNodes.has(a.id) || pinnedNodes.has(a.id.toLowerCase());
             const isBPinned = pinnedNodes.has(b.id) || pinnedNodes.has(b.id.toLowerCase());
 
+            if (isAPinned && !isBPinned) return -1;
+            if (!isAPinned && isBPinned) return 1;
+
             if (isAPinned && isBPinned) {
+                if (isMagazineViewOpen && magazineSortBy === 'az') {
+                    return getSortLabel(a).localeCompare(getSortLabel(b), undefined, { sensitivity: 'base' });
+                }
+                if (isMagazineViewOpen && magazineSortBy === 'za') {
+                    return getSortLabel(b).localeCompare(getSortLabel(a), undefined, { sensitivity: 'base' });
+                }
                 let idxA = pinnedSequenceArr.indexOf(a.id);
                 if (idxA === -1) idxA = pinnedSequenceArr.indexOf(a.id.toLowerCase());
 
@@ -4473,29 +4552,16 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 
                 return idxA - idxB;
             }
-            if (isAPinned && !isBPinned) return -1;
-            if (!isAPinned && isBPinned) return 1;
 
-            // 2. Magazine Sort (if applicable)
-            if (isMagazineViewOpen && magazineSortBy !== 'none') {
-                if (magazineSortBy === 'artist') {
-                    const isArtistA = a.type !== 'label';
-                    const isArtistB = b.type !== 'label';
-                    if (isArtistA && !isArtistB) return -1;
-                    if (!isArtistA && isArtistB) return 1;
-                    return (a.label || a.id).localeCompare(b.label || b.id);
-                }
-
-                if (magazineSortBy === 'label') {
-                    const isLabelA = a.type === 'label';
-                    const isLabelB = b.type === 'label';
-                    if (isLabelA && !isLabelB) return -1;
-                    if (!isLabelA && isLabelB) return 1;
-                    return (a.label || a.id).localeCompare(b.label || b.id);
-                }
+            // 2. Unpinned Alphabetical Sort (Zine View A–Z / Z–A)
+            if (isMagazineViewOpen && magazineSortBy === 'az') {
+                return getSortLabel(a).localeCompare(getSortLabel(b), undefined, { sensitivity: 'base' });
+            }
+            if (isMagazineViewOpen && magazineSortBy === 'za') {
+                return getSortLabel(b).localeCompare(getSortLabel(a), undefined, { sensitivity: 'base' });
             }
 
-            // 3. Canonical Presentation Sort (Audio Flow):
+            // 3. Default Canonical Presentation Sort (Audio Flow):
             // Artists strictly precede Record Labels while preserving the original
             // traversal sequence (stable sort returning 0 for identical entity types).
             const isLabelA = a.type === 'label';
@@ -4507,7 +4573,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         });
 
         return result;
-    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes]);
+    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, isZineTypeFiltered, zineTypeFilter, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes]);
 
     useEffect(() => {
         if (!trackRef.current || !activeDotRef.current) return;
@@ -4844,6 +4910,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     bridgesCount={zineBridgesCount}
                                     selectedScope={selectedZineSceneId}
                                     onSelectScope={handleSelectZineSceneFilter}
+                                    typeFilter={zineTypeFilter}
+                                    onSelectTypeFilter={setZineTypeFilter}
+                                    typeCounts={zineTypeCounts}
+                                    showTypeFilter={hasMultipleZineTypes}
                                     sortBy={magazineSortBy}
                                     onSelectSort={setMagazineSortBy}
                                     onReset={handleResetZineView}
@@ -4914,6 +4984,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     bridgesCount={zineBridgesCount}
                                     selectedScope={selectedZineSceneId}
                                     onSelectScope={handleSelectZineSceneFilter}
+                                    typeFilter={zineTypeFilter}
+                                    onSelectTypeFilter={setZineTypeFilter}
+                                    typeCounts={zineTypeCounts}
+                                    showTypeFilter={hasMultipleZineTypes}
                                     sortBy={magazineSortBy}
                                     onSelectSort={setMagazineSortBy}
                                     onReset={handleResetZineView}
@@ -5335,7 +5409,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 </div>
                             ) : filteredAndSortedNodes.length === 0 || systemError ? (
                                 <div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none">
-                                    {!magazineSearchQuery.trim() && !isZineScopeFiltered && (isReconciliationPending || (Boolean(graphData?.nodes && graphData.nodes.length > 0) && seedArtists && seedArtists.length > 0)) && !systemError ? (
+                                    {!magazineSearchQuery.trim() && !isZineScopeFiltered && !isZineTypeFiltered && (isReconciliationPending || (Boolean(graphData?.nodes && graphData.nodes.length > 0) && seedArtists && seedArtists.length > 0)) && !systemError ? (
                                         <div className="flex flex-col items-center justify-center gap-6">
                                             <LoadingSpinner
                                                 steps={DETAIL_THINKING_STEPS}
@@ -5345,16 +5419,18 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     ) : (
                                         <div className="flex flex-col items-center gap-4">
                                             <ZceneEmptyState onNavigate={onNavigate} />
-                                            {(magazineSearchQuery || isZineScopeFiltered) && (
+                                            {(magazineSearchQuery || isZineScopeFiltered || isZineTypeFiltered) && (
                                                 <div className="flex flex-col items-center gap-3 pointer-events-auto">
                                                     <p className="text-zinc-500 text-sm">
                                                         {magazineSearchQuery && isZineScopeFiltered
                                                             ? `No results matching "${magazineSearchQuery}" in ${activeScopeLabel}`
                                                             : magazineSearchQuery
                                                                 ? `No results matching "${magazineSearchQuery}"`
-                                                                : activeSceneFilterEntry && activeSceneBridgesTarget
-                                                                    ? `All Deep Cuts in ${activeSceneFilterEntry.label} are shared across scenes.`
-                                                                    : `No Deep Cuts found in ${activeScopeLabel}`}
+                                                                : isZineTypeFiltered
+                                                                    ? `No ${zineTypeFilter === 'label' ? 'Labels' : 'Artists'} found${isZineScopeFiltered ? ` in ${activeScopeLabel}` : ''}`
+                                                                    : activeSceneFilterEntry && activeSceneBridgesTarget
+                                                                        ? `All Deep Cuts in ${activeSceneFilterEntry.label} are shared across scenes.`
+                                                                        : `No Deep Cuts found in ${activeScopeLabel}`}
                                                     </p>
                                                     <div className="flex items-center flex-wrap justify-center gap-2">
                                                         {magazineSearchQuery && (
@@ -5371,7 +5447,18 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                                 Clear Search
                                                             </button>
                                                         )}
-                                                        {!magazineSearchQuery && activeSceneFilterEntry && activeSceneBridgesTarget && (
+                                                        {isZineTypeFiltered && (
+                                                            <button
+                                                                type="button"
+                                                                data-testid="zine-empty-show-all-types-btn"
+                                                                onClick={() => setZineTypeFilter('all')}
+                                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
+                                                            >
+                                                                <span className="material-symbols-outlined !text-[16px]">filter_list_off</span>
+                                                                Show All Types
+                                                            </button>
+                                                        )}
+                                                        {!magazineSearchQuery && !isZineTypeFiltered && activeSceneFilterEntry && activeSceneBridgesTarget && (
                                                             <button
                                                                 type="button"
                                                                 data-testid="zine-empty-show-bridges-btn"

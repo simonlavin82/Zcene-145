@@ -27,9 +27,9 @@ import {
 import { ToolbarSearch } from './ui/ToolbarSearch';
 export { ToolbarSearch } from './ui/ToolbarSearch';
 export type { ToolbarSearchProps } from './ui/ToolbarSearch';
-import { ZineViewMenu, ZineSortBy, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
+import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 export { ZineViewMenu } from './ui/ZineViewMenu';
-export type { ZineViewMenuProps, ZineSortBy, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
+export type { ZineViewMenuProps, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Flame, Check, ArrowLeft, Pin } from 'lucide-react';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio } from './SharedModals';
@@ -658,12 +658,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileActiveOpen, setDemoMobileActiveOpen] = useState(false);
     const [demoZineMenuOpen, setDemoZineMenuOpen] = useState(false);
     const [demoZineScope, setDemoZineScope] = useState<string>('all');
-    const [demoZineSort, setDemoZineSort] = useState<ZineSortBy>('none');
+    const [demoZineType, setDemoZineType] = useState<ZineTypeFilter>('all');
+    const [demoZineSort, setDemoZineSort] = useState<ZineSortBy>('default');
     const [demoSingleZineMenuOpen, setDemoSingleZineMenuOpen] = useState(false);
-    const [demoSingleZineSort, setDemoSingleZineSort] = useState<ZineSortBy>('none');
+    const [demoSingleZineSort, setDemoSingleZineSort] = useState<ZineSortBy>('default');
     const [demoMobileZineMenuOpen, setDemoMobileZineMenuOpen] = useState(false);
     const [demoMobileZineScope, setDemoMobileZineScope] = useState<string>('all');
-    const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('none');
+    const [demoMobileZineType, setDemoMobileZineType] = useState<ZineTypeFilter>('all');
+    const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('default');
 
     const demoZineScenes: ZineSceneOption[] = useMemo(
         () => [
@@ -680,6 +682,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
         ],
         []
     );
+    const getDemoTypeCounts = (scope: string): ZineTypeCounts => {
+        if (scope === 'scene-1') return { all: 19, artists: 12, labels: 7 };
+        if (scope === 'scene-2') return { all: 12, artists: 8, labels: 4 };
+        if (scope === 'scene-3') return { all: 17, artists: 10, labels: 7 };
+        if (scope === 'bridges:all') return { all: 6, artists: 4, labels: 2 };
+        if (scope === 'overlap:scene-1+scene-2') return { all: 3, artists: 2, labels: 1 };
+        if (scope === 'overlap:scene-2+scene-3') return { all: 3, artists: 2, labels: 1 };
+        return { all: 54, artists: 34, labels: 20 };
+    };
     const [demoCardMenuId, setDemoCardMenuId] = useState<string | null>(null);
     const [demoCrateCardMenuId, setDemoCrateCardMenuId] = useState<string | null>(null);
     const [demoFilterCountry, setDemoFilterCountry] = useState<string>('United Kingdom');
@@ -3002,7 +3013,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">&ge; 1024px</span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Flex-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;aside&gt;</code> (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">sticky top-6 self-start</code>) keeps <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> permanently pinned while only the inner <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;nav&gt;</code> scrolls with container-scoped auto-follow.
+                                        Flex-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;aside&gt;</code> (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">sticky top-6 self-start</code>) keeps <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> permanently pinned while only the inner <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;nav&gt;</code> scrolls with container-scoped auto-follow, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">px-1 -mx-1</code> horizontal gutter, and <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">focus-visible:ring-inset</code> keyboard focus rings so outlines never crop against the left scroll edge.
                                     </p>
                                     <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center">
                                         <DocsDesktopSidebar
@@ -3225,11 +3236,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 bridgesCount={6}
                                                 selectedScope={demoZineScope}
                                                 onSelectScope={setDemoZineScope}
+                                                typeFilter={demoZineType}
+                                                onSelectTypeFilter={setDemoZineType}
+                                                typeCounts={getDemoTypeCounts(demoZineScope)}
+                                                showTypeFilter={true}
                                                 sortBy={demoZineSort}
                                                 onSelectSort={setDemoZineSort}
                                                 onReset={() => {
                                                     setDemoZineScope('all');
-                                                    setDemoZineSort('none');
+                                                    setDemoZineType('all');
+                                                    setDemoZineSort('default');
                                                 }}
                                                 isMobile={false}
                                                 isOpen={demoZineMenuOpen}
@@ -3245,9 +3261,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 bridgesCount={0}
                                                 selectedScope="all"
                                                 onSelectScope={() => {}}
+                                                typeFilter="all"
+                                                onSelectTypeFilter={() => {}}
+                                                typeCounts={{ all: 19, artists: 19, labels: 0 }}
+                                                showTypeFilter={false}
                                                 sortBy={demoSingleZineSort}
                                                 onSelectSort={setDemoSingleZineSort}
-                                                onReset={() => setDemoSingleZineSort('none')}
+                                                onReset={() => setDemoSingleZineSort('default')}
                                                 isMobile={false}
                                                 isOpen={demoSingleZineMenuOpen}
                                                 onOpenChange={(open) => {
@@ -3257,7 +3277,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             />
                                         </div>
                                         <p className="text-xs text-zinc-500 leading-relaxed">
-                                            Left: Multi-scene <strong className="text-zinc-300">Filter</strong> trigger with strict exclusive Scenes, dynamic Cross-Scene Bridges reconciling cleanly to <strong className="text-zinc-300">All Scenes</strong>, a pinned 3-way segmented <strong className="text-zinc-300">Sort Order</strong> control (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">Default | Artists | Labels</code>), and <strong className="text-zinc-300">Reset</strong>. Right: Single-scene automatic <strong className="text-zinc-300">Sort</strong> adaptation (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-60</code>).
+                                            Left: Unified <strong className="text-zinc-300">Filter</strong> popover (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-72</code>) rendering <strong className="text-zinc-300">Scenes</strong>, dynamic <strong className="text-zinc-300">Cross-Scene Bridges</strong>, scoped <strong className="text-zinc-300">Type</strong> (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">All / Artists / Labels</code>), and tiered <strong className="text-zinc-300">Sort Order</strong> (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">Default / A–Z / Z–A</code>) as consistent checkmark rows inside one scrollable container. Right: Automatic <strong className="text-zinc-300">Sort</strong> adaptation (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-60</code>) when no filter sections apply.
                                         </p>
                                     </div>
                                 </div>
@@ -3306,7 +3326,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Zine Sectioned Popover &amp; Audio-Safe Mobile Sheet</h4>
-                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> using a consistent single-word <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter</code> (multi-scene) or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> (single-scene) <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> trigger across both desktop and mobile. On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-60</code> single-scene) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code>, strict mutually exclusive scene &amp; bridge counts with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> pills, a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> button, and a pinned 3-way segmented <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Default | Artists | Labels</code> footer (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-9</code>) that never clips on compact laptop screens. Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), the same trigger portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch targets for rows &amp; sort segments, zero <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">zcene:stop-audio</code> dispatch).</p>
+                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> using a consistent single-word <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter</code> (when multi-scene or mixed Artists &amp; Labels exist) or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> (sort-only) <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> trigger across both desktop and mobile. On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-60</code> sort-only) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code> and one unified scrollable checkmark-row list covering strict exclusive <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Cross-Scene Bridges</code>, scoped <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Type</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">All / Artists / Labels</code>), and tiered <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Default / A–Z / Z–A</code> sorting (preserving pinned numbers from <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">pinnedNodes</code>), with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> count pills and a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> action. Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), the same trigger portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch rows, zero sticky footer, zero <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">zcene:stop-audio</code> dispatch).</p>
                                         </div>
                                     </div>
                                 </div>
@@ -3500,11 +3520,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             bridgesCount={6}
                                                             selectedScope={demoMobileZineScope}
                                                             onSelectScope={setDemoMobileZineScope}
+                                                            typeFilter={demoMobileZineType}
+                                                            onSelectTypeFilter={setDemoMobileZineType}
+                                                            typeCounts={getDemoTypeCounts(demoMobileZineScope)}
+                                                            showTypeFilter={true}
                                                             sortBy={demoMobileZineSort}
                                                             onSelectSort={setDemoMobileZineSort}
                                                             onReset={() => {
                                                                 setDemoMobileZineScope('all');
-                                                                setDemoMobileZineSort('none');
+                                                                setDemoMobileZineType('all');
+                                                                setDemoMobileZineSort('default');
                                                             }}
                                                             isMobile={true}
                                                             isOpen={demoMobileZineMenuOpen}
@@ -3651,7 +3676,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </span>
                                             </div>
                                             <p className="text-xs text-zinc-500 leading-relaxed">
-                                                Powered by <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> at <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">h-10</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">size=&quot;toolbar&quot;</code>) to align flush with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">ToolbarSearch</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">Save as PDF</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">Edit</code>. Adapts automatically to <strong className="text-zinc-300">Sort</strong> on single-scene Zines and opens a <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">z-[10050]</code> audio-safe sheet on mobile.
+                                                Powered by <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> at <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">h-10</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">size=&quot;toolbar&quot;</code>) to align flush with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">ToolbarSearch</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">Save as PDF</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">Edit</code>. Renders <strong className="text-zinc-300">Filter</strong> whenever Scenes or mixed <strong className="text-zinc-300">Type</strong> filters apply, falls back to <strong className="text-zinc-300">Sort</strong> on single-type single-scene Zines, and opens a <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 font-mono">z-[10050]</code> audio-safe sheet on mobile.
                                             </p>
                                         </div>
                                     </div>
