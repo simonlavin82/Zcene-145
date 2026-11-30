@@ -658,20 +658,18 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileActiveOpen, setDemoMobileActiveOpen] = useState(false);
     const [demoZineMenuOpen, setDemoZineMenuOpen] = useState(false);
     const [demoZineScope, setDemoZineScope] = useState<string>('all');
-    const [demoZineUniqueOnly, setDemoZineUniqueOnly] = useState<boolean>(false);
     const [demoZineSort, setDemoZineSort] = useState<ZineSortBy>('none');
     const [demoSingleZineMenuOpen, setDemoSingleZineMenuOpen] = useState(false);
     const [demoSingleZineSort, setDemoSingleZineSort] = useState<ZineSortBy>('none');
     const [demoMobileZineMenuOpen, setDemoMobileZineMenuOpen] = useState(false);
     const [demoMobileZineScope, setDemoMobileZineScope] = useState<string>('all');
-    const [demoMobileZineUniqueOnly, setDemoMobileZineUniqueOnly] = useState<boolean>(false);
     const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('none');
 
     const demoZineScenes: ZineSceneOption[] = useMemo(
         () => [
-            { sceneKey: 'scene-1', label: 'NYCHC', inclusiveCount: 22, exclusiveCount: 19 },
-            { sceneKey: 'scene-2', label: 'Crossover', inclusiveCount: 18, exclusiveCount: 12 },
-            { sceneKey: 'scene-3', label: 'Brit Indie', inclusiveCount: 20, exclusiveCount: 17 },
+            { sceneKey: 'scene-1', label: 'NYCHC', count: 19 },
+            { sceneKey: 'scene-2', label: 'Crossover', count: 12 },
+            { sceneKey: 'scene-3', label: 'Brit Indie', count: 17 },
         ],
         []
     );
@@ -3217,7 +3215,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-5 w-full max-w-md overflow-visible">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: ZineViewMenu</span>
-                                            <span className="text-[10px] font-mono text-zinc-500">h-10 · w-72 · z-[10050]</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">h-10 · w-72 / w-60 · z-[10050]</span>
                                         </div>
                                         <div className="flex flex-wrap items-center gap-3">
                                             <ZineViewMenu
@@ -3226,19 +3224,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 totalCount={54}
                                                 bridgesCount={6}
                                                 selectedScope={demoZineScope}
-                                                onSelectScope={(next) => {
-                                                    setDemoZineScope(next);
-                                                    if (next === 'all' || next === 'bridges:all' || next.startsWith('overlap:')) {
-                                                        setDemoZineUniqueOnly(false);
-                                                    }
-                                                }}
-                                                uniqueToSceneOnly={demoZineUniqueOnly}
-                                                onToggleUniqueToSceneOnly={setDemoZineUniqueOnly}
+                                                onSelectScope={setDemoZineScope}
                                                 sortBy={demoZineSort}
                                                 onSelectSort={setDemoZineSort}
                                                 onReset={() => {
                                                     setDemoZineScope('all');
-                                                    setDemoZineUniqueOnly(false);
                                                     setDemoZineSort('none');
                                                 }}
                                                 isMobile={false}
@@ -3251,12 +3241,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <ZineViewMenu
                                                 scenes={[demoZineScenes[0]]}
                                                 overlaps={[]}
-                                                totalCount={22}
+                                                totalCount={19}
                                                 bridgesCount={0}
                                                 selectedScope="all"
                                                 onSelectScope={() => {}}
-                                                uniqueToSceneOnly={false}
-                                                onToggleUniqueToSceneOnly={() => {}}
                                                 sortBy={demoSingleZineSort}
                                                 onSelectSort={setDemoSingleZineSort}
                                                 onReset={() => setDemoSingleZineSort('none')}
@@ -3269,7 +3257,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             />
                                         </div>
                                         <p className="text-xs text-zinc-500 leading-relaxed">
-                                            Left: Multi-scene <strong className="text-zinc-300">Filter &amp; Sort</strong> with dynamic Cross-Scene Bridges, inline <strong className="text-zinc-300">Unique to scene only</strong> switch (appears on single scenes with shared bridges), <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">whitespace-nowrap shrink-0</code> count pills, and <strong className="text-zinc-300">Reset</strong>. Right: Single-scene automatic <strong className="text-zinc-300">Sort</strong> adaptation.
+                                            Left: Multi-scene <strong className="text-zinc-300">Filter</strong> trigger with strict exclusive Scenes, dynamic Cross-Scene Bridges reconciling cleanly to <strong className="text-zinc-300">All Scenes</strong>, a pinned 3-way segmented <strong className="text-zinc-300">Sort Order</strong> control (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">Default | Artists | Labels</code>), and <strong className="text-zinc-300">Reset</strong>. Right: Single-scene automatic <strong className="text-zinc-300">Sort</strong> adaptation (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-60</code>).
                                         </p>
                                     </div>
                                 </div>
@@ -3318,7 +3306,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Zine Sectioned Popover &amp; Audio-Safe Mobile Sheet</h4>
-                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> trigger matching <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">ToolbarSearch</code>). On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-56</code> single-scene) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code>, single-line rows with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> count pills, an inline <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Unique to scene only</code> switch, and a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> button. Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), it collapses to a compact <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">View</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> trigger that portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch targets, zero <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">zcene:stop-audio</code> dispatch).</p>
+                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> using a consistent single-word <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter</code> (multi-scene) or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> (single-scene) <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> trigger across both desktop and mobile. On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-60</code> single-scene) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code>, strict mutually exclusive scene &amp; bridge counts with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> pills, a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> button, and a pinned 3-way segmented <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Default | Artists | Labels</code> footer (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-9</code>) that never clips on compact laptop screens. Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), the same trigger portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch targets for rows &amp; sort segments, zero <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">zcene:stop-audio</code> dispatch).</p>
                                         </div>
                                     </div>
                                 </div>
@@ -3511,19 +3499,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             totalCount={54}
                                                             bridgesCount={6}
                                                             selectedScope={demoMobileZineScope}
-                                                            onSelectScope={(next) => {
-                                                                setDemoMobileZineScope(next);
-                                                                if (next === 'all' || next === 'bridges:all' || next.startsWith('overlap:')) {
-                                                                    setDemoMobileZineUniqueOnly(false);
-                                                                }
-                                                            }}
-                                                            uniqueToSceneOnly={demoMobileZineUniqueOnly}
-                                                            onToggleUniqueToSceneOnly={setDemoMobileZineUniqueOnly}
+                                                            onSelectScope={setDemoMobileZineScope}
                                                             sortBy={demoMobileZineSort}
                                                             onSelectSort={setDemoMobileZineSort}
                                                             onReset={() => {
                                                                 setDemoMobileZineScope('all');
-                                                                setDemoMobileZineUniqueOnly(false);
                                                                 setDemoMobileZineSort('none');
                                                             }}
                                                             isMobile={true}
@@ -3546,7 +3526,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </Button>
                                                 </div>
                                             </div>
-                                            <p className="text-xs text-zinc-500">Tap the search icon for the synchronous <code className="text-zinc-300 font-mono">absolute inset-0</code> takeover (marks sibling <code className="text-zinc-300 font-mono">View</code>, <code className="text-zinc-300 font-mono">PDF</code>, and <code className="text-zinc-300 font-mono">Edit</code> controls <code className="text-zinc-300 font-mono">inert</code>), or tap <strong className="text-zinc-300">View</strong> to open the audio-safe <code className="text-zinc-300 font-mono">z-[10050]</code> bottom sheet.</p>
+                                            <p className="text-xs text-zinc-500">Tap the search icon for the synchronous <code className="text-zinc-300 font-mono">absolute inset-0</code> takeover (marks sibling <code className="text-zinc-300 font-mono">Filter</code>, <code className="text-zinc-300 font-mono">PDF</code>, and <code className="text-zinc-300 font-mono">Edit</code> controls <code className="text-zinc-300 font-mono">inert</code>), or tap <strong className="text-zinc-300">Filter</strong> to open the audio-safe <code className="text-zinc-300 font-mono">z-[10050]</code> bottom sheet.</p>
                                         </div>
 
                                         <div className="space-y-3">
@@ -3655,7 +3635,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="flex flex-wrap items-center gap-2.5">
                                                 <span className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 text-sm pl-3 pr-2 inline-flex items-center gap-1.5 font-medium">
                                                     <span className="material-symbols-outlined !text-[18px] text-zinc-400">tune</span>
-                                                    Filter &amp; Sort
+                                                    Filter
                                                     <span className="material-symbols-outlined !text-[18px] text-zinc-400">arrow_drop_down</span>
                                                 </span>
                                                 <span className="h-10 rounded-xl border border-primary/60 bg-primary/10 text-primary text-sm pl-3 pr-2 inline-flex items-center gap-1.5 font-medium">

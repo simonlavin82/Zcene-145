@@ -1578,8 +1578,9 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('<ZineViewMenu');
     expect(dsSrc).toContain('z-[10050]');
-    expect(dsSrc).toContain('Unique to scene only');
+    expect(dsSrc).toContain('Default | Artists | Labels');
     expect(dsSrc).toContain('Legacy · Non-Toolbar');
+    expect(dsSrc).not.toContain('Unique to scene only');
     expect(dsSrc).not.toContain('aria-label="Demo sort"');
     expect(dsSrc).not.toContain('id="styleguide-nav"');
     expect(dsSrc).not.toContain('<div className="lg:hidden pt-4 pb-2">');
