@@ -231,7 +231,14 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
 
   it('renders Add root artist input and full-width seed row locked to h-10 (40px) with internal close remove button', () => {
     const onUpdateSeedArtists = vi.fn();
-    render(<GraphPage {...baseProps} onUpdateSeedArtists={onUpdateSeedArtists} />);
+    const onUpdateDiscoveryFilters = vi.fn();
+    render(
+      <GraphPage
+        {...baseProps}
+        onUpdateSeedArtists={onUpdateSeedArtists}
+        onUpdateDiscoveryFilters={onUpdateDiscoveryFilters}
+      />
+    );
 
     // 1. Add root artist input
     const seedInput = screen.getByTestId('seed-input');
@@ -257,6 +264,35 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(seedRow).toHaveTextContent('Dashboard Confessional');
     expect(seedRow).not.toHaveTextContent('check_circle');
     expect(seedRow).not.toHaveTextContent('remove_circle');
+
+    // 4. Expanded ANCHORS omits Apply Style, unlocks 194-country portaled Origins, creatable custom Genres, and clear (×) controls
+    fireEvent.click(screen.getByRole('button', { name: /Anchors/i }));
+    expect(screen.queryByRole('button', { name: /Apply Style/i })).not.toBeInTheDocument();
+
+    const originInput = screen.getByPlaceholderText('Select origins...');
+    fireEvent.focus(originInput);
+    fireEvent.change(originInput, { target: { value: 'Ice' } });
+    expect(screen.getByLabelText('Clear origin search')).toBeInTheDocument();
+    const originPopover = screen.getByTestId('anchor-popover-origin');
+    expect(originPopover).toHaveTextContent('Iceland');
+    fireEvent.click(screen.getByRole('button', { name: /Iceland/i }));
+    expect(onUpdateDiscoveryFilters).toHaveBeenCalledWith(expect.objectContaining({ includeOrigins: ['Iceland'] }));
+
+    const genreInput = screen.getByPlaceholderText('Search genres...');
+    fireEvent.focus(genreInput);
+    fireEvent.change(genreInput, { target: { value: 'Math Rock' } });
+    expect(screen.getByLabelText('Clear genre search')).toBeInTheDocument();
+    const genrePopover = screen.getByTestId('anchor-popover-genre');
+    expect(genrePopover).toHaveTextContent('Use custom genre');
+    fireEvent.keyDown(genreInput, { key: 'Enter' });
+    expect(onUpdateDiscoveryFilters).toHaveBeenCalledWith(expect.objectContaining({ includeGenres: ['Math Rock'] }));
+
+    const labelInput = screen.getByPlaceholderText('Search or add label...');
+    fireEvent.focus(labelInput);
+    fireEvent.change(labelInput, { target: { value: 'Dischord' } });
+    expect(screen.getByLabelText('Clear label search')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Clear label search'));
+    expect((labelInput as HTMLInputElement).value).toBe('');
 
     const removeBtn = screen.getByLabelText('Remove Dashboard Confessional');
     expect(removeBtn.className).toContain('w-8');

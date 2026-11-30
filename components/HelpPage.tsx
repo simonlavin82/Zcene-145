@@ -173,10 +173,6 @@ const ArtistManagementMock = () => (
                 <div className="pt-2.5 border-t border-zinc-800/80 space-y-2">
                     <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-medium">
                         <span>Anchors</span>
-                        <span className="inline-flex items-center gap-1 text-primary normal-case tracking-normal font-medium">
-                            <Flame size={11} />
-                            Apply Style
-                        </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                         <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300 font-mono">
@@ -681,7 +677,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         <div className="w-8 h-8 rounded-md bg-primary/20 text-primary flex items-center justify-center flex-shrink-0 text-sm font-bold border border-primary/30">2</div>
                                         <div>
                                             <h5 className="font-medium text-zinc-200 text-base">Refine with Discovery Filters</h5>
-                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Narrow results using the Era range slider (1965 through the rolling recent-year horizon), 22 country origins (with <strong>Include</strong> or <strong>Exclude</strong> mode), canonical genres, and creatable record labels. Click <strong>Apply Style</strong> to pre-fill filters from your active Style profile in one click.</p>
+                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Narrow results using the Era range slider (1965 through the rolling recent-year horizon), full world country origins (with <strong>Include</strong> or <strong>Exclude</strong> mode), canonical or custom genres, and creatable record labels.</p>
                                         </div>
                                     </li>
                                     <li className="flex gap-5">
@@ -819,7 +815,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <ul className="space-y-5">
                                     <li className="flex items-start gap-4">
                                         <Flame size={20} className="text-primary flex-shrink-0 mt-0.5" />
-                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Style Profiles (up to 5):</strong> Open <strong>Style</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin, and Era. Active profiles score every artist in Deep Cuts and power the one-click <strong>Apply Style</strong> discovery filter.</p>
+                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Style Profiles (up to 5):</strong> Open <strong>Style</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin, and Era. Active profiles score every artist in Deep Cuts with instant compatibility hits.</p>
                                     </li>
                                     <li className="flex items-start gap-4">
                                         <StackIcon className="!text-[20px] text-primary flex-shrink-0 mt-0.5" />

@@ -27,6 +27,7 @@ import { analyticsService } from '../services/analyticsService';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
 import { Button, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './DesignSystem';
+import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
 
@@ -170,33 +171,49 @@ const MIN_GRAPH_WIDTH = 400;
 
 // --- Components ---
 
+const ALL_ORIGIN_COUNTRIES: readonly string[] = (() => {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const country of CANONICAL_COUNTRIES_22) {
+    const key = country.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      ordered.push(country);
+    }
+  }
+  const rest = COMMON_COUNTRIES
+    .filter(c => !seen.has(c.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b));
+  return [...ordered, ...rest];
+})();
+
 const DiscoveryFiltersPanel: React.FC<{
   filters: DiscoveryFilters;
   onUpdate: (filters: DiscoveryFilters) => void;
   isGuest?: boolean;
   onAuthRequest?: () => void;
-  userTaste?: UserTaste;
   graphNodes?: Node[];
   compact?: boolean;
-}> = ({ filters, onUpdate, isGuest, userTaste, graphNodes, compact = false }) => {
+}> = ({ filters, onUpdate, isGuest, graphNodes, compact = false }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [originMode, setOriginMode] = useState<'include' | 'exclude'>(() =>
     filters.excludeOrigins && filters.excludeOrigins.length > 0 ? 'exclude' : 'include'
   );
   const [originQuery, setOriginQuery] = useState('');
-  const [isOriginDropdownOpen, setIsOriginDropdownOpen] = useState(false);
-
   const [genreQuery, setGenreQuery] = useState('');
-  const [isGenreDropdownOpen, setIsGenreDropdownOpen] = useState(false);
-
   const [labelQuery, setLabelQuery] = useState('');
-  const [isLabelDropdownOpen, setIsLabelDropdownOpen] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<'origin' | 'genre' | 'label' | null>(null);
+  const [anchorDropdownStyle, setAnchorDropdownStyle] = useState<React.CSSProperties | null>(null);
   const [cachedLabelNames, setCachedLabelNames] = useState<string[]>([]);
   const hasLoadedLabelsRef = useRef(false);
 
   const originContainerRef = useRef<HTMLDivElement>(null);
   const genreContainerRef = useRef<HTMLDivElement>(null);
   const labelContainerRef = useRef<HTMLDivElement>(null);
+  const originInputWrapRef = useRef<HTMLDivElement>(null);
+  const genreInputWrapRef = useRef<HTMLDivElement>(null);
+  const labelInputWrapRef = useRef<HTMLDivElement>(null);
+  const anchorPopoverPortalRef = useRef<HTMLDivElement>(null);
 
   // Sync originMode if external filters change (e.g. project load or Reset)
   useEffect(() => {
@@ -206,6 +223,13 @@ const DiscoveryFiltersPanel: React.FC<{
       setOriginMode('include');
     }
   }, [filters.includeOrigins, filters.excludeOrigins]);
+
+  // Close open anchor popover if drawer collapses
+  useEffect(() => {
+    if (!isExpanded && activeDropdown) {
+      setActiveDropdown(null);
+    }
+  }, [isExpanded, activeDropdown]);
 
   // Load global cached labels strictly from live Firestore /labels collection once when the drawer opens
   useEffect(() => {
@@ -233,22 +257,67 @@ const DiscoveryFiltersPanel: React.FC<{
     fetchCachedLabels();
   }, [isExpanded]);
 
-  // Close dropdowns on outside click
+  // Portal-aware outside-click dismissal
   useEffect(() => {
+    if (!activeDropdown) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (originContainerRef.current && !originContainerRef.current.contains(e.target as globalThis.Node)) {
-        setIsOriginDropdownOpen(false);
-      }
-      if (genreContainerRef.current && !genreContainerRef.current.contains(e.target as globalThis.Node)) {
-        setIsGenreDropdownOpen(false);
-      }
-      if (labelContainerRef.current && !labelContainerRef.current.contains(e.target as globalThis.Node)) {
-        setIsLabelDropdownOpen(false);
-      }
+      const target = e.target as globalThis.Node;
+      if (anchorPopoverPortalRef.current?.contains(target)) return;
+      if (originContainerRef.current?.contains(target)) return;
+      if (genreContainerRef.current?.contains(target)) return;
+      if (labelContainerRef.current?.contains(target)) return;
+      setActiveDropdown(null);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [activeDropdown]);
+
+  // Viewport-aware portal positioning (auto flip-up above pinned CTA footer; stays synced or dismisses on ROOTS scroll / resize)
+  useEffect(() => {
+    if (!activeDropdown) {
+      setAnchorDropdownStyle(null);
+      return;
+    }
+    const updatePosition = () => {
+      const el =
+        activeDropdown === 'origin'
+          ? originInputWrapRef.current
+          : activeDropdown === 'genre'
+            ? genreInputWrapRef.current
+            : labelInputWrapRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+      // Dismiss cleanly if input scrolled out of visible sidebar / behind pinned footer
+      if (rect.height > 0 && (rect.bottom < 48 || rect.top > viewportH - 64)) {
+        setActiveDropdown(null);
+        return;
+      }
+      const spaceBelow = viewportH - rect.bottom;
+      const shouldFlipUp = spaceBelow < 240 && rect.top > 240;
+      setAnchorDropdownStyle({
+        position: 'fixed',
+        left: `${Math.max(8, rect.left)}px`,
+        width: `${Math.max(rect.width, 200)}px`,
+        ...(shouldFlipUp
+          ? { bottom: `${Math.max(8, viewportH - rect.top + 4)}px` }
+          : { top: `${rect.bottom + 4}px` }),
+        zIndex: 90,
+      });
+    };
+    const handleScroll = (e: Event) => {
+      const target = e.target as globalThis.Node | null;
+      if (target && anchorPopoverPortalRef.current?.contains(target)) return;
+      updatePosition();
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [activeDropdown, filters.includeOrigins, filters.excludeOrigins, filters.includeGenres, filters.anchorLabels]);
 
   const allLabelSuggestions = useMemo(() => {
     const byNormId = new Map<string, string>();
@@ -275,58 +344,6 @@ const DiscoveryFiltersPanel: React.FC<{
   if (isGuest) {
     return null;
   }
-
-  const activeProfiles = Array.isArray(userTaste) ? userTaste.filter(p => p.isActive) : [];
-  const hasTasteData = activeProfiles.length > 0 && activeProfiles.some(p =>
-    p.style?.trim() ||
-    p.favoriteGenre?.trim() ||
-    p.favoriteOrigin?.trim() ||
-    p.eraMin !== null ||
-    p.eraMax !== null
-  );
-
-  const handleApplyTaste = () => {
-    if (!userTaste || !Array.isArray(userTaste)) return;
-    const active = userTaste.filter(p => p.isActive);
-    if (active.length === 0) return;
-
-    let minEra: number | undefined = undefined;
-    let maxEra: number | undefined = undefined;
-    const genres = new Set<string>();
-    const origins = new Set<string>();
-
-    active.forEach(p => {
-      if (p.eraMin !== null && p.eraMin !== undefined) {
-        const clamped = Math.max(ERA_MIN_BOUND, Math.min(ERA_MAX_BOUND, p.eraMin));
-        minEra = minEra === undefined ? clamped : Math.min(minEra, clamped);
-      }
-      if (p.eraMax !== null && p.eraMax !== undefined) {
-        const clamped = Math.max(ERA_MIN_BOUND, Math.min(ERA_MAX_BOUND, p.eraMax));
-        maxEra = maxEra === undefined ? clamped : Math.max(maxEra, clamped);
-      }
-      if (p.favoriteGenre?.trim()) {
-        const match = CANONICAL_GENRES_FLAT.find(g => g.toLowerCase() === p.favoriteGenre!.trim().toLowerCase());
-        if (match) genres.add(match);
-      }
-      if (p.favoriteOrigin?.trim()) {
-        const match = CANONICAL_COUNTRIES_22.find(c => c.toLowerCase() === p.favoriteOrigin!.trim().toLowerCase());
-        if (match) origins.add(match);
-      }
-    });
-
-    const resolvedMin = minEra !== undefined && minEra > ERA_MIN_BOUND ? minEra : undefined;
-    const resolvedMax = maxEra !== undefined && maxEra < ERA_MAX_BOUND ? maxEra : undefined;
-
-    setOriginMode('include');
-    onUpdate({
-      ...filters,
-      foundedAfter: resolvedMin,
-      foundedBefore: resolvedMax,
-      includeGenres: genres.size > 0 ? Array.from(genres) : undefined,
-      includeOrigins: origins.size > 0 ? Array.from(origins) : undefined,
-      excludeOrigins: undefined,
-    });
-  };
 
   // --- Tier 2: Era Range (1965 – Dynamic Rolling Horizon ERA_MAX_BOUND) ---
   const isEraActive = (filters.foundedAfter !== undefined && Number(filters.foundedAfter) > ERA_MIN_BOUND) ||
@@ -367,7 +384,7 @@ const DiscoveryFiltersPanel: React.FC<{
   const minPercent = ((minEraVal - ERA_MIN_BOUND) / eraSpan) * 100;
   const maxPercent = ((maxEraVal - ERA_MIN_BOUND) / eraSpan) * 100;
 
-  // --- Tier 2: Country Origins (Include | Exclude Toggle + 22-Country Multi-Select) ---
+  // --- Tier 2: Country Origins (Include | Exclude Toggle + Full 194-Country Registry, 22 Hubs Prioritized) ---
   const selectedOrigins = originMode === 'include'
     ? (filters.includeOrigins || [])
     : (filters.excludeOrigins || []);
@@ -394,7 +411,7 @@ const DiscoveryFiltersPanel: React.FC<{
   };
 
   const handleAddOrigin = (country: string) => {
-    if (selectedOrigins.includes(country)) return;
+    if (selectedOrigins.some(c => c.toLowerCase() === country.toLowerCase())) return;
     const next = [...selectedOrigins, country];
     if (originMode === 'include') {
       onUpdate({ ...filters, includeOrigins: next, excludeOrigins: undefined });
@@ -413,17 +430,35 @@ const DiscoveryFiltersPanel: React.FC<{
     }
   };
 
-  const filteredCountries = CANONICAL_COUNTRIES_22.filter(c =>
-    !selectedOrigins.includes(c) &&
-    c.toLowerCase().includes(originQuery.trim().toLowerCase())
-  );
+  const trimmedOriginQuery = originQuery.trim().toLowerCase();
+  const filteredCountries = (() => {
+    const available = ALL_ORIGIN_COUNTRIES.filter(
+      c => !selectedOrigins.some(sel => sel.toLowerCase() === c.toLowerCase())
+    );
+    if (!trimmedOriginQuery) return available;
+    const startsWith: string[] = [];
+    const contains: string[] = [];
+    for (const c of available) {
+      const lower = c.toLowerCase();
+      if (lower.startsWith(trimmedOriginQuery)) startsWith.push(c);
+      else if (lower.includes(trimmedOriginQuery)) contains.push(c);
+    }
+    return [...startsWith, ...contains];
+  })();
 
-  // --- Tier 3: Canonical Genres (Searchable Multi-Select) ---
+  // --- Tier 3: Genres (Canonical 9-Category Taxonomy + Creatable Custom Genre) ---
   const selectedGenres = filters.includeGenres || [];
+  const trimmedGenreQuery = genreQuery.trim();
+  const lowerGenreQuery = trimmedGenreQuery.toLowerCase();
 
-  const handleAddGenre = (genre: string) => {
-    if (selectedGenres.includes(genre)) return;
-    onUpdate({ ...filters, includeGenres: [...selectedGenres, genre] });
+  const handleAddGenre = (rawGenre: string) => {
+    const clean = rawGenre.trim();
+    if (!clean) return;
+    if (selectedGenres.some(g => g.toLowerCase() === clean.toLowerCase())) {
+      setGenreQuery('');
+      return;
+    }
+    onUpdate({ ...filters, includeGenres: [...selectedGenres, clean] });
     setGenreQuery('');
   };
 
@@ -431,6 +466,23 @@ const DiscoveryFiltersPanel: React.FC<{
     const next = selectedGenres.filter(g => g !== genre);
     onUpdate({ ...filters, includeGenres: next.length > 0 ? next : undefined });
   };
+
+  const matchedGenreCategories = Object.entries(CANONICAL_GENRE_TAXONOMY)
+    .map(([category, genres]) => ({
+      category,
+      matches: genres.filter(
+        g =>
+          !selectedGenres.some(sel => sel.toLowerCase() === g.toLowerCase()) &&
+          (g.toLowerCase().includes(lowerGenreQuery) ||
+            category.toLowerCase().includes(lowerGenreQuery))
+      ),
+    }))
+    .filter(group => group.matches.length > 0);
+
+  const canCreateCustomGenre =
+    trimmedGenreQuery.length > 0 &&
+    !selectedGenres.some(sel => sel.toLowerCase() === lowerGenreQuery) &&
+    !CANONICAL_GENRES_FLAT.some(g => g.toLowerCase() === lowerGenreQuery);
 
   // --- Tier 3: Anchor Labels (Creatable Combobox) ---
   const selectedLabels = filters.anchorLabels || [];
@@ -448,7 +500,7 @@ const DiscoveryFiltersPanel: React.FC<{
     }
     onUpdate({ ...filters, anchorLabels: [...selectedLabels, clean] });
     setLabelQuery('');
-    setIsLabelDropdownOpen(false);
+    setActiveDropdown(null);
   };
 
   const handleRemoveLabel = (label: string) => {
@@ -481,7 +533,7 @@ const DiscoveryFiltersPanel: React.FC<{
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
-        className="flex items-center gap-2 text-[10px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors uppercase tracking-widest group"
+        className="flex items-center gap-2 text-[10px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors uppercase tracking-widest group cursor-pointer"
       >
         <span className={`material-symbols-outlined !text-sm transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}>
           expand_more
@@ -501,27 +553,15 @@ const DiscoveryFiltersPanel: React.FC<{
         <div
           className={
             compact
-              ? 'mt-3 pt-3 border-t border-zinc-800/80 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
+              ? 'mt-2.5 pt-3 border-t border-zinc-800/80 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
               : 'mt-3 p-4 rounded-xl bg-zinc-800/30 border border-zinc-700/50 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
           }
         >
-          {hasTasteData && (
-            <button
-              type="button"
-              onClick={handleApplyTaste}
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 border border-zinc-700/80 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:scale-95 transition-all text-xs font-medium leading-none cursor-pointer"
-            >
-              Apply Style
-            </button>
-          )}
-
           {/* ── TIER 2: SPATIAL & TEMPORAL GUARDRAILS ────────────────────── */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-1.5">
-              <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
-                Hard Guardrails
-              </span>
-            </div>
+            <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">
+              Hard Guardrails
+            </span>
 
             {/* 1. Dual-Thumb Era Range Slider (1965 – Dynamic Horizon) */}
             <div className="space-y-2">
@@ -591,7 +631,7 @@ const DiscoveryFiltersPanel: React.FC<{
               </div>
             </div>
 
-            {/* 2. Origins (Include | Exclude Toggle + 22-Country Multi-Select) */}
+            {/* 2. Origins (Include | Exclude Toggle + 194-Country Multi-Select) */}
             <div className="space-y-2" ref={originContainerRef}>
               <div className="flex items-center justify-between">
                 <label className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest">
@@ -649,7 +689,7 @@ const DiscoveryFiltersPanel: React.FC<{
                 </div>
               )}
 
-              <div className="relative">
+              <div className="relative" ref={originInputWrapRef}>
                 <input
                   autoComplete="off"
                   data-1p-ignore="true"
@@ -657,47 +697,43 @@ const DiscoveryFiltersPanel: React.FC<{
                   type="text"
                   placeholder="Select origins..."
                   value={originQuery}
-                  onFocus={() => setIsOriginDropdownOpen(true)}
+                  onFocus={() => setActiveDropdown('origin')}
                   onChange={(e) => {
                     setOriginQuery(e.target.value);
-                    setIsOriginDropdownOpen(true);
+                    setActiveDropdown('origin');
                   }}
-                  className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setActiveDropdown(null);
+                    } else if (e.key === 'Enter' && trimmedOriginQuery && filteredCountries.length > 0) {
+                      e.preventDefault();
+                      handleAddOrigin(filteredCountries[0]);
+                    }
+                  }}
+                  className={`w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl pl-4 ${originQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
                 />
-                {isOriginDropdownOpen && (
-                  <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
-                    {filteredCountries.length > 0 ? (
-                      filteredCountries.map(country => (
-                        <button
-                          key={country}
-                          type="button"
-                          onClick={() => handleAddOrigin(country)}
-                          className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors flex items-center justify-between"
-                        >
-                          <span>{country}</span>
-                          <span className="text-[10px] font-mono text-zinc-500">
-                            {originMode === 'include' ? '+ Include' : '− Exclude'}
-                          </span>
-                        </button>
-                      ))
-                    ) : (
-                      <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching canonical countries</div>
-                    )}
-                  </div>
+                {originQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setOriginQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white transition-colors leading-none cursor-pointer"
+                    aria-label="Clear origin search"
+                  >
+                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                  </button>
                 )}
               </div>
             </div>
           </div>
 
           {/* ── TIER 3: SOFT SCENE GRAVITY (Rule 41) ────────────────────── */}
-          <div className="space-y-4 pt-1">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-1.5">
-              <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-400">
-                Scene Gravity
-              </span>
-            </div>
+          <div className="space-y-4 pt-4 border-t border-zinc-800/60">
+            <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">
+              Scene Gravity
+            </span>
 
-            {/* 3. Genres (Searchable Multi-Select) */}
+            {/* 3. Genres (Canonical Taxonomy + Creatable Custom Genre) */}
             <div className="space-y-2" ref={genreContainerRef}>
               <label className="text-[10px] font-medium text-zinc-400 uppercase tracking-widest block">
                 Genres
@@ -724,7 +760,7 @@ const DiscoveryFiltersPanel: React.FC<{
                 </div>
               )}
 
-              <div className="relative">
+              <div className="relative" ref={genreInputWrapRef}>
                 <input
                   autoComplete="off"
                   data-1p-ignore="true"
@@ -732,47 +768,38 @@ const DiscoveryFiltersPanel: React.FC<{
                   type="text"
                   placeholder="Search genres..."
                   value={genreQuery}
-                  onFocus={() => setIsGenreDropdownOpen(true)}
+                  onFocus={() => setActiveDropdown('genre')}
                   onChange={(e) => {
                     setGenreQuery(e.target.value);
-                    setIsGenreDropdownOpen(true);
+                    setActiveDropdown('genre');
                   }}
-                  className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setActiveDropdown(null);
+                    } else if (e.key === 'Enter' && trimmedGenreQuery) {
+                      e.preventDefault();
+                      const exactMatch = CANONICAL_GENRES_FLAT.find(g => g.toLowerCase() === lowerGenreQuery);
+                      if (exactMatch) {
+                        handleAddGenre(exactMatch);
+                      } else if (canCreateCustomGenre) {
+                        handleAddGenre(trimmedGenreQuery);
+                      } else if (matchedGenreCategories[0]?.matches[0]) {
+                        handleAddGenre(matchedGenreCategories[0].matches[0]);
+                      }
+                    }
+                  }}
+                  className={`w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl pl-4 ${genreQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
                 />
-                {isGenreDropdownOpen && (
-                  <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
-                    {Object.entries(CANONICAL_GENRE_TAXONOMY).map(([category, genres]) => {
-                      const matches = genres.filter(g =>
-                        !selectedGenres.includes(g) &&
-                        (g.toLowerCase().includes(genreQuery.trim().toLowerCase()) ||
-                         category.toLowerCase().includes(genreQuery.trim().toLowerCase()))
-                      );
-                      if (matches.length === 0) return null;
-                      return (
-                        <div key={category} className="py-1">
-                          <div className="px-3.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-                            {category}
-                          </div>
-                          {matches.map(genre => (
-                            <button
-                              key={genre}
-                              type="button"
-                              onClick={() => handleAddGenre(genre)}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
-                            >
-                              {genre}
-                            </button>
-                          ))}
-                        </div>
-                      );
-                    })}
-                    {CANONICAL_GENRES_FLAT.filter(g =>
-                      !selectedGenres.includes(g) &&
-                      g.toLowerCase().includes(genreQuery.trim().toLowerCase())
-                    ).length === 0 && (
-                      <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching canonical genres</div>
-                    )}
-                  </div>
+                {genreQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setGenreQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white transition-colors leading-none cursor-pointer"
+                    aria-label="Clear genre search"
+                  >
+                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                  </button>
                 )}
               </div>
             </div>
@@ -804,7 +831,7 @@ const DiscoveryFiltersPanel: React.FC<{
                 </div>
               )}
 
-              <div className="relative">
+              <div className="relative" ref={labelInputWrapRef}>
                 <input
                   autoComplete="off"
                   data-1p-ignore="true"
@@ -812,42 +839,31 @@ const DiscoveryFiltersPanel: React.FC<{
                   type="text"
                   placeholder="Search or add label..."
                   value={labelQuery}
-                  onFocus={() => setIsLabelDropdownOpen(true)}
+                  onFocus={() => setActiveDropdown('label')}
                   onChange={(e) => {
                     setLabelQuery(e.target.value);
-                    setIsLabelDropdownOpen(true);
+                    setActiveDropdown('label');
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && cleanedTypedLabel) {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setActiveDropdown(null);
+                    } else if (e.key === 'Enter' && cleanedTypedLabel) {
                       e.preventDefault();
                       handleAddLabel(cleanedTypedLabel);
                     }
                   }}
-                  className="w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl px-4 py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                  className={`w-full h-10 bg-zinc-950 border border-zinc-700 rounded-xl pl-4 ${labelQuery ? 'pr-10' : 'pr-4'} py-2 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
                 />
-                {isLabelDropdownOpen && (filteredLabelSuggestions.length > 0 || canCreateCustomLabel) && (
-                  <div className="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-xl py-1.5 space-y-0.5">
-                    {canCreateCustomLabel && (
-                      <button
-                        type="button"
-                        onClick={() => handleAddLabel(cleanedTypedLabel)}
-                        className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors flex items-center justify-between border-b border-zinc-800/80"
-                      >
-                        <span>Use custom label &ldquo;{cleanedTypedLabel}&rdquo;</span>
-                        <span className="text-[10px] font-mono uppercase">Enter</span>
-                      </button>
-                    )}
-                    {filteredLabelSuggestions.map(label => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => handleAddLabel(label)}
-                        className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                {labelQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setLabelQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white transition-colors leading-none cursor-pointer"
+                    aria-label="Clear label search"
+                  >
+                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                  </button>
                 )}
               </div>
             </div>
@@ -860,13 +876,108 @@ const DiscoveryFiltersPanel: React.FC<{
                 setOriginMode('include');
                 onUpdate({});
               }}
-              className="text-[10px] font-bold text-primary/60 hover:text-primary uppercase tracking-wider transition-colors flex items-center gap-1 pt-1"
+              className="text-[10px] font-bold text-primary/60 hover:text-primary uppercase tracking-wider transition-colors flex items-center gap-1 pt-1 cursor-pointer"
             >
               <span className="material-symbols-outlined !text-xs">restart_alt</span>
               Reset Anchors
             </button>
           )}
         </div>
+      )}
+
+      {/* Portaled Anchor Suggestion Popover (z-[90], auto flip-up above pinned CTA footer) */}
+      {isExpanded && activeDropdown && anchorDropdownStyle && typeof document !== 'undefined' && (
+        activeDropdown === 'origin' ||
+        activeDropdown === 'genre' ||
+        (activeDropdown === 'label' && (filteredLabelSuggestions.length > 0 || canCreateCustomLabel))
+      ) && createPortal(
+        <div
+          ref={anchorPopoverPortalRef}
+          data-testid={`anchor-popover-${activeDropdown}`}
+          style={anchorDropdownStyle}
+          className="max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl shadow-black/80 py-1.5 space-y-0.5"
+        >
+          {activeDropdown === 'origin' && (
+            filteredCountries.length > 0 ? (
+              filteredCountries.map(country => (
+                <button
+                  key={country}
+                  type="button"
+                  onClick={() => handleAddOrigin(country)}
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span>{country}</span>
+                  <span className="text-[10px] font-mono text-zinc-500">
+                    {originMode === 'include' ? '+ Include' : '− Exclude'}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching countries</div>
+            )
+          )}
+
+          {activeDropdown === 'genre' && (
+            <>
+              {canCreateCustomGenre && (
+                <button
+                  type="button"
+                  onClick={() => handleAddGenre(trimmedGenreQuery)}
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors flex items-center justify-between border-b border-zinc-800/80 cursor-pointer"
+                >
+                  <span>Use custom genre &ldquo;{trimmedGenreQuery}&rdquo;</span>
+                  <span className="text-[10px] font-mono uppercase">Enter</span>
+                </button>
+              )}
+              {matchedGenreCategories.map(({ category, matches }) => (
+                <div key={category} className="py-1">
+                  <div className="px-3.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    {category}
+                  </div>
+                  {matches.map(genre => (
+                    <button
+                      key={genre}
+                      type="button"
+                      onClick={() => handleAddGenre(genre)}
+                      className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
+                    >
+                      {genre}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              {matchedGenreCategories.length === 0 && !canCreateCustomGenre && (
+                <div className="px-3.5 py-2.5 text-xs text-zinc-500">No matching genres</div>
+              )}
+            </>
+          )}
+
+          {activeDropdown === 'label' && (
+            <>
+              {canCreateCustomLabel && (
+                <button
+                  type="button"
+                  onClick={() => handleAddLabel(cleanedTypedLabel)}
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors flex items-center justify-between border-b border-zinc-800/80 cursor-pointer"
+                >
+                  <span>Use custom label &ldquo;{cleanedTypedLabel}&rdquo;</span>
+                  <span className="text-[10px] font-mono uppercase">Enter</span>
+                </button>
+              )}
+              {filteredLabelSuggestions.map(label => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => handleAddLabel(label)}
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
+                >
+                  {label}
+                </button>
+              ))}
+            </>
+          )}
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -2975,7 +3086,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
                               onUpdate={onUpdateDiscoveryFilters}
                               isGuest={isGuest}
                               onAuthRequest={() => { user ? onSaveToDashboard?.() : onLogin(); }}
-                              userTaste={profile?.taste}
                               graphNodes={data?.nodes}
                               compact={true}
                             />
