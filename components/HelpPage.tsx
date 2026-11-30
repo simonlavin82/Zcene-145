@@ -120,7 +120,7 @@ const ArtistManagementMock = () => (
             {/* Stop 1 */}
             <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                     <div className="min-w-0">
                         <div className="text-xs font-medium text-primary truncate">NYCHC</div>
                         <div className="text-[11px] text-zinc-400 truncate">Madball</div>
@@ -137,7 +137,7 @@ const ArtistManagementMock = () => (
             </div>
             <div className="px-3 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
                         <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                     </span>
                     <div className="min-w-0 flex-1">
@@ -159,25 +159,19 @@ const ArtistManagementMock = () => (
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
-                        <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500">2</span>
+                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500">2</span>
                         <span className="text-xs font-medium text-zinc-200">Brit Indie</span>
                     </div>
                     <span className="material-symbols-outlined !text-[16px] text-primary rotate-180">expand_more</span>
                 </div>
-                <div className="flex items-center justify-between p-2.5 bg-zinc-800/90 border border-zinc-700 rounded-xl">
-                    <div className="flex items-center gap-2 pl-1">
-                        <span
-                            className="material-symbols-outlined !text-base"
-                            style={{ color: nodeTypeColorMap.seed, fontVariationSettings: "'FILL' 1" }}
-                        >
-                            album
-                        </span>
-                        <span className="text-sm font-medium text-zinc-200">Radiohead</span>
-                    </div>
-                    <span className="material-symbols-outlined text-zinc-500 pr-1 !text-base">remove_circle</span>
+                <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-2 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
+                    <span className="text-sm font-normal select-none truncate">Radiohead</span>
+                    <span className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 shrink-0">
+                        <span className="material-symbols-outlined !text-[18px]">close</span>
+                    </span>
                 </div>
-                <div className="p-2.5 bg-zinc-900/70 border border-zinc-800 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-500 font-bold">
+                <div className="pt-2.5 border-t border-zinc-800/80 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-medium">
                         <span>Anchors</span>
                         <span className="inline-flex items-center gap-1 text-primary normal-case tracking-normal font-medium">
                             <Flame size={11} />

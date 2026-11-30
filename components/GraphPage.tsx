@@ -498,12 +498,18 @@ const DiscoveryFiltersPanel: React.FC<{
       </button>
 
       {isExpanded && (
-        <div className="mt-3 p-4 rounded-xl bg-zinc-800/30 border border-zinc-700/50 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300">
+        <div
+          className={
+            compact
+              ? 'mt-3 pt-3 border-t border-zinc-800/80 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
+              : 'mt-3 p-4 rounded-xl bg-zinc-800/30 border border-zinc-700/50 space-y-5 animate-in fade-in slide-in-from-top-2 duration-300'
+          }
+        >
           {hasTasteData && (
             <button
               type="button"
               onClick={handleApplyTaste}
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 border border-zinc-800/80 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:scale-95 transition-all text-xs font-medium leading-none cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 border border-zinc-700/80 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:scale-95 transition-all text-xs font-medium leading-none cursor-pointer"
             >
               Apply Style
             </button>
@@ -1293,16 +1299,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
       );
     }
   }, [seedArtists, activeSceneId]);
-  
-  const handleToggleArtist = (artistName: string) => {
-    setSelectedSeedArtists(prev => {
-      const next = prev.map(a => 
-        a.name === artistName ? { ...a, enabled: !a.enabled } : a
-      );
-      notifySeedArtistsChange(next);
-      return next;
-    });
-  };
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isSeedDropdownOpen, setIsSeedDropdownOpen] = useState(false);
@@ -1670,7 +1666,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         // Regular onboarding
         const hasAnyPendingSeed =
           selectedSeedArtists.some(a => a.enabled) ||
-          scenes.some(s => (s.seedArtists || '').trim().length > 0);
+          scenes.some(s => toSeedArtistsArray(s.seedArtists).length > 0);
         if (!onboardingProgress.step1) {
             if (isArtistsVisible) newVisibleTooltips.step1 = true;
         } else if (hasAnyPendingSeed && !onboardingProgress.step2 && !isLoading && !hasData) {
@@ -2743,7 +2739,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   <div className="px-3 py-2.5 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <span
-                        className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
+                        data-testid={`scene-stop-badge-${sceneKey}`}
+                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
                           isCurrent
                             ? 'bg-primary/15 border-primary/40 text-primary'
                             : 'bg-zinc-900 border-zinc-800 text-zinc-500'
@@ -2766,8 +2763,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           >
                             {displayName}
                           </span>
-                          {seedCount > 0 && (
+                          {seedCount > 1 && (
                             <span
+                              data-testid={`scene-root-count-${sceneKey}`}
                               className={`text-[10px] font-mono px-1 rounded shrink-0 ${
                                 isCurrent ? 'bg-primary/15 text-primary' : 'bg-zinc-900 text-zinc-500'
                               } ${isSceneDimmed ? 'opacity-60' : ''}`}
@@ -2942,31 +2940,33 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             </div>
 
                             {selectedSeedArtists.length > 0 && (
-                              <div className="space-y-1 pt-0.5">
-                                {selectedSeedArtists.map(artist => (
-                                  <div key={artist.name} className="flex items-center gap-1 group">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleArtist(artist.name)}
-                                      className={`h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl backdrop-blur-sm transition-all ${
-                                        artist.enabled ? 'bg-zinc-700/60 text-white' : 'bg-zinc-800/20 text-zinc-500'
-                                      }`}
+                              <div className="space-y-1.5 pt-0.5">
+                                {selectedSeedArtists.map(artist => {
+                                  const displayArtistName = cleanArtistDisplayName(artist.name, data?.nodes);
+                                  return (
+                                    <div
+                                      key={artist.name}
+                                      data-testid="seed-artist-row"
+                                      className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-2 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
                                     >
-                                      <span className={`material-symbols-outlined !text-[18px] transition-colors ${artist.enabled ? 'text-primary' : 'text-zinc-600'}`}>
-                                        {artist.enabled ? 'check_circle' : 'radio_button_unchecked'}
+                                      <span className="text-sm font-normal select-none truncate">
+                                        {displayArtistName}
                                       </span>
-                                      <span className="text-sm select-none truncate">{cleanArtistDisplayName(artist.name, data?.nodes)}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveArtist(artist.name)}
-                                      className="flex-shrink-0 text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl hover:text-red-400 transition-colors leading-none"
-                                      title={`Remove ${cleanArtistDisplayName(artist.name, data?.nodes)}`}
-                                    >
-                                      <span className="material-symbols-outlined !text-[18px]">remove_circle</span>
-                                    </button>
-                                  </div>
-                                ))}
+                                      {!isGuest && (
+                                        <button
+                                          type="button"
+                                          disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
+                                          onClick={() => handleRemoveArtist(artist.name)}
+                                          className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-700/70 transition-colors leading-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                          title={`Remove ${displayArtistName}`}
+                                          aria-label={`Remove ${displayArtistName}`}
+                                        >
+                                          <span className="material-symbols-outlined !text-[18px]">close</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
                               </div>
                             )}
 
@@ -3010,7 +3010,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <span
-                              className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 border ${
+                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
                                 crossoverSlot.tier === 'elevated'
                                   ? 'bg-primary/15 border-primary/35 text-primary'
                                   : 'bg-zinc-900 border-zinc-800 text-zinc-400 group-hover:text-primary group-hover:border-primary/35'

@@ -1055,7 +1055,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     Zcene uses two standardised icon sizes to ensure visual clarity and consistent touch targets across the interface. Standard UI icons are optimized at <strong>18px</strong> for a refined, modern aesthetic.
                                 </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-8">
-                                    <IconDisplay icon={<span className="material-symbols-outlined !text-[14px]">check_circle</span>} name="Metadata & Inline" pxSize="14px" description="Used for compact inline badges, root toggles, and quiet metadata cues." implementation="!text-[14px]" overrideIconClass="!text-[14px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined !text-[14px]">check_circle</span>} name="Metadata & Inline" pxSize="14px" description="Used for compact inline badges, Library selection checks, and quiet metadata cues." implementation="!text-[14px]" overrideIconClass="!text-[14px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">left_panel_open</span>} name="Standard UI" pxSize="18px" description="Primary interactive controls, sidebar toggles, and toolbar actions." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<InstagramIcon />} name="Interactive Social" pxSize="18px" description="Custom SVG platform links matched to our 18px stroke weight." implementation="w-4.5 h-4.5" overrideIconClass="!text-[18px]" />
                                 </div>
@@ -3158,11 +3158,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 {/* Stop 1: Compact Curated Scene Card with Interactive Kebab Menu */}
                                                 <div className={`relative rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 flex items-center justify-between gap-2 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
                                                     <div className="flex items-center gap-2.5 min-w-0">
-                                                        <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
+                                                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                                                         <div className="min-w-0">
                                                             <div className="flex items-center gap-1.5">
                                                                 <span className="text-xs font-medium text-primary truncate">NYCHC</span>
-                                                                <span className="text-[10px] font-mono px-1 rounded bg-primary/15 text-primary">1</span>
                                                             </div>
                                                             <p className="text-[11px] text-zinc-400 truncate mt-0.5">Madball</p>
                                                         </div>
@@ -3233,7 +3232,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                     <div className="px-3 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
                                                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                            <span className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
+                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
                                                                 <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                                                             </span>
                                                             <div className="min-w-0 flex-1">
@@ -3256,9 +3255,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <div className="rounded-xl border border-zinc-800 bg-zinc-950">
                                                     <div className="px-3 py-2.5 flex items-center justify-between gap-2">
                                                         <div className="flex items-center gap-2.5 min-w-0">
-                                                            <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
+                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
                                                             <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
-                                                            <span className="text-[10px] font-mono px-1 rounded bg-zinc-900 text-zinc-500">1</span>
                                                         </div>
                                                         <span className="material-symbols-outlined !text-[16px] text-primary rotate-180">expand_more</span>
                                                     </div>
@@ -3276,12 +3274,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <div className="flex items-center gap-1">
-                                                            <div className="h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl bg-zinc-700/60 text-white backdrop-blur-sm">
-                                                                <span className="material-symbols-outlined !text-[18px] text-primary">check_circle</span>
-                                                                <span className="text-sm select-none truncate">Radiohead</span>
+                                                        <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-2 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white">
+                                                            <span className="text-sm font-normal select-none truncate">Radiohead</span>
+                                                            <div className="text-zinc-400 w-8 h-8 flex items-center justify-center rounded-xl shrink-0">
+                                                                <span className="material-symbols-outlined !text-[18px]">close</span>
                                                             </div>
-                                                            <div className="text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl"><span className="material-symbols-outlined !text-[18px]">remove_circle</span></div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -3385,7 +3382,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Route / Stops Scene Cards &amp; Portaled Kebab Menu</h4>
-                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Crossover</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Draft scenes auto-expand while curated cards default compact (click body to pan canvas; click chevron or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Edit Roots</code> to expand inline). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
+                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as circular numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-full 1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Crossover</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Square root-count pills appear only on multi-root scenes (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">&gt;= 2</code>). Expanded cards render full-width <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> root rows with an internal <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">close</code> button aligned beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">+</code> and a borderless hairline-separated <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Anchors</code> drawer. Draft scenes auto-expand while curated cards default compact (click body to pan canvas; click chevron or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Edit Roots</code> to expand inline). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header Utility Button Parity</h4>
@@ -4825,7 +4822,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Visual Feedback</h4>
-                                            <p className="text-sm text-zinc-400">Active filters trigger a <strong>Discovery Mode Stability</strong> cycle, highlighting active bounds in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">bg-primary</code> so active constraints are always scannable before regenerating a Zcene.</p>
+                                            <p className="text-sm text-zinc-400">Active filters trigger a <strong>Discovery Mode Stability</strong> cycle, highlighting active bounds in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">bg-primary</code> so active constraints are always scannable before regenerating a Zcene. Inside expanded ROOTS Scene cards, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Anchors</code> flattens behind a subtle hairline divider (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">border-t border-zinc-800/80</code>) to avoid box-in-a-box nesting.</p>
                                         </div>
                                     </div>
                                 </div>

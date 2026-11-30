@@ -153,11 +153,13 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(addSceneBtn.className).toContain('leading-none');
     expect(addSceneBtn.className).not.toContain('h-7');
 
-    // 1b. Active Scene card stays on true-black bg-zinc-950 with crisp solid border-primary outline
+    // 1b. Active Scene card stays on true-black bg-zinc-950 with crisp solid border-primary outline, circular stop badge, and hides <=1 root count pill
     const activeSceneCard = screen.getByTestId('scene-pill-scene-1');
     expect(activeSceneCard.className).toContain('bg-zinc-950');
     expect(activeSceneCard.className).toContain('border-primary');
     expect(activeSceneCard.className).not.toContain('bg-zinc-800/60');
+    expect(screen.getByTestId('scene-stop-badge-scene-1').className).toContain('rounded-full');
+    expect(screen.queryByTestId('scene-root-count-scene-1')).not.toBeInTheDocument();
 
     // 2. Single global Library button in the pinned SCENES top bar
     const libraryBtn = screen.getByTitle('Open Music Library');
@@ -210,6 +212,10 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     );
     expect(screen.queryByTestId('add-crossover-after-scene-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-crossover-after-scene-2')).not.toBeInTheDocument();
+    // Multi-root scene (>=2) displays square root-count pill while single-root scenes stay clean
+    expect(screen.getByTestId('scene-root-count-scene-2')).toHaveTextContent('2');
+    expect(screen.queryByTestId('scene-root-count-scene-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('scene-root-count-scene-3')).not.toBeInTheDocument();
   });
 
   it('renders Import Library button with h-7 when libraryArtists is empty', () => {
@@ -223,8 +229,9 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(importBtn).toHaveTextContent('Import Library');
   });
 
-  it('renders Add artist input and seed row button locked to h-10 (40px)', () => {
-    render(<GraphPage {...baseProps} />);
+  it('renders Add root artist input and full-width seed row locked to h-10 (40px) with internal close remove button', () => {
+    const onUpdateSeedArtists = vi.fn();
+    render(<GraphPage {...baseProps} onUpdateSeedArtists={onUpdateSeedArtists} />);
 
     // 1. Add root artist input
     const seedInput = screen.getByTestId('seed-input');
@@ -234,18 +241,29 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(seedInput.className).toContain('rounded-xl');
     expect(seedInput.className).toContain('pr-12');
 
-    // 2. Curate + button inside Add artist
+    // 2. Curate + button inside Add root artist
     const curateBtn = screen.getByTestId('curate-button');
     expect(curateBtn).toBeInTheDocument();
     expect(curateBtn.className).toContain('w-8');
     expect(curateBtn.className).toContain('h-8');
     expect(curateBtn.className).toContain('rounded-xl');
 
-    // 3. Seed artist item button
-    const seedRowBtn = screen.getByText('Dashboard Confessional').closest('button');
-    expect(seedRowBtn).toBeInTheDocument();
-    expect(seedRowBtn?.className).toContain('h-10');
-    expect(seedRowBtn?.className).toContain('rounded-xl');
+    // 3. Full-width seed artist row (no inline mute toggle or yellow check_circle) with internal close remove button
+    const seedRow = screen.getByTestId('seed-artist-row');
+    expect(seedRow).toBeInTheDocument();
+    expect(seedRow.className).toContain('h-10');
+    expect(seedRow.className).toContain('w-full');
+    expect(seedRow.className).toContain('rounded-xl');
+    expect(seedRow).toHaveTextContent('Dashboard Confessional');
+    expect(seedRow).not.toHaveTextContent('check_circle');
+    expect(seedRow).not.toHaveTextContent('remove_circle');
+
+    const removeBtn = screen.getByLabelText('Remove Dashboard Confessional');
+    expect(removeBtn.className).toContain('w-8');
+    expect(removeBtn.className).toContain('h-8');
+    expect(removeBtn).toHaveTextContent('close');
+    fireEvent.click(removeBtn);
+    expect(onUpdateSeedArtists).toHaveBeenCalledWith('');
   });
 
   it('verifies InputSizes.md in DesignSystem.tsx includes h-10 in base, search, and magazineSearch', () => {
