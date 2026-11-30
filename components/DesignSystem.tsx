@@ -186,6 +186,38 @@ export const Button: React.FC<ButtonProps> = ({
   );
 };
 
+export interface ContextualIndicatorProps extends React.HTMLAttributes<HTMLSpanElement> {
+  size?: 'sm' | 'md' | 'lg';
+  state?: 'action' | 'passive' | 'on-light';
+}
+
+export const ContextualIndicator: React.FC<ContextualIndicatorProps> = ({
+  size = 'md',
+  state = 'action',
+  className = '',
+  children,
+  ...props
+}) => {
+  const sizes: Record<NonNullable<ContextualIndicatorProps['size']>, string> = {
+    sm: 'h-[18px] min-w-[18px] px-1 rounded-[5px] text-[9px] font-bold border',
+    md: 'h-5 min-w-5 px-1 rounded-md text-[9px] font-bold border',
+    lg: 'h-8 min-w-8 px-1.5 rounded-lg text-sm font-semibold border-2',
+  };
+  const states: Record<NonNullable<ContextualIndicatorProps['state']>, string> = {
+    action: 'bg-zinc-900 text-white border-white/20',
+    passive: 'bg-zinc-800 text-zinc-500 border-zinc-700',
+    'on-light': 'bg-transparent text-brand-black border-brand-black',
+  };
+  return (
+    <span
+      className={`inline-flex flex-shrink-0 items-center justify-center leading-none transition-all duration-300 ${sizes[size]} ${states[state]}${className ? ` ${className}` : ''}`}
+      {...props}
+    >
+      {children}
+    </span>
+  );
+};
+
 export interface BackButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   label?: string;
   onClose?: () => void;
@@ -1851,7 +1883,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
                                         <button className="w-full bg-white text-brand-black px-6 py-2 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-90">
                                             <span>Create Zcene</span>
-                                            <span className="h-5 w-5 rounded-[6px] flex items-center justify-center text-[9px] font-semibold border border-brand-black bg-transparent text-brand-black">0</span>
+                                            <ContextualIndicator size="md" state="on-light">0</ContextualIndicator>
                                         </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
@@ -1868,7 +1900,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover Status</p>
                                         <button className="w-full bg-white text-brand-black px-6 py-2 rounded-xl font-medium text-sm flex items-center justify-center gap-2 opacity-90 transition-opacity hover:opacity-90">
                                             <span>Create Zcene</span>
-                                            <span className="h-5 w-5 rounded-[6px] flex items-center justify-center text-[9px] font-semibold border border-brand-black bg-transparent text-brand-black">2</span>
+                                            <ContextualIndicator size="md" state="on-light">2</ContextualIndicator>
                                         </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
@@ -1883,7 +1915,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
                                         <button disabled className="w-full bg-white text-brand-black px-6 py-2 rounded-xl font-medium opacity-50 cursor-not-allowed text-sm flex items-center justify-center gap-2">
                                             <span>Create Zcene</span>
-                                            <span className="h-5 w-5 rounded-[6px] flex items-center justify-center text-[9px] font-semibold border border-brand-black bg-transparent text-brand-black">0</span>
+                                            <ContextualIndicator size="md" state="on-light">0</ContextualIndicator>
                                         </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
@@ -2751,28 +2783,28 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Contextual Indicators</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Standardized counters used in headers and utility bars to track unread content or list sizes. These follow an Action/Passive color logic and utilize a <strong className="text-zinc-200 font-semibold">rounded-lg (8px)</strong> "slight" radius to distinguish them from primary interactive elements.
+                                Standardized counters rendered via <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;ContextualIndicator /&gt;</code> in headers, utility bars, scene cards, and primary CTAs. All three sizes follow strict monochrome Action / Passive color logic with proportional rounded-square radii (~25% to 30% corner ratio) so Small, Medium, and Large share the same crisp silhouette instead of collapsing into circles.
                             </p>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                  <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-xl flex flex-col items-center gap-4">
-                                    <span className="h-8 w-8 rounded-lg flex items-center justify-center text-sm font-semibold border-2 bg-zinc-900 text-white border-white/20">12</span>
+                                    <ContextualIndicator size="lg" state="action">12</ContextualIndicator>
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-white">Large (32px)</p>
-                                        <p className="text-xs text-zinc-500 mt-1">Action State</p>
+                                        <p className="text-xs text-zinc-500 mt-1">Action State | rounded-lg (8px)</p>
                                     </div>
                                  </div>
                                  <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-xl flex flex-col items-center gap-4">
-                                    <span className="h-5 w-5 rounded-lg flex items-center justify-center text-[9px] font-semibold border bg-zinc-900 text-white border-white/20">8</span>
+                                    <ContextualIndicator size="md" state="action">8</ContextualIndicator>
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-white">Medium (20px)</p>
-                                        <p className="text-xs text-zinc-500 mt-1">Action State</p>
+                                        <p className="text-xs text-zinc-500 mt-1">Action State | rounded-md (6px)</p>
                                     </div>
                                  </div>
                                  <div className="p-6 bg-zinc-900 border border-zinc-700/50 rounded-xl flex flex-col items-center gap-4">
-                                    <span className="h-4.5 w-4.5 rounded-lg flex items-center justify-center text-[8px] font-semibold border bg-zinc-800 text-zinc-500 border-zinc-700">3</span>
+                                    <ContextualIndicator size="sm" state="passive">3</ContextualIndicator>
                                     <div className="text-center">
                                         <p className="text-sm font-medium text-white">Small (18px)</p>
-                                        <p className="text-xs text-zinc-500 mt-1">Passive State</p>
+                                        <p className="text-xs text-zinc-500 mt-1">Passive State | rounded-[5px] (5px)</p>
                                     </div>
                                  </div>
                             </div>
@@ -2782,17 +2814,17 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                     <div className="space-y-2">
                                         <p className="text-sm text-white font-semibold">Action State</p>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Used when new data is available or the user needs to take a primary action (e.g., Update Zcene, Unread Deep Cut cards, un-illustrated Zine sections on [ ✎ Edit (N) ]). Uses high-contrast monochrome tones.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Used when new data is available, a scene card is active, or the user needs to take a primary action (e.g., Update Zcene, Unread Deep Cut cards, active Scene root counts, active Anchors, new My Stack items). Always uses high-contrast monochrome tones.</p>
                                     </div>
                                     <div className="space-y-2">
                                         <p className="text-sm text-zinc-500 font-semibold">Passive State</p>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Used for static counts or previously viewed items (e.g., Read Deep Cut cards, Viewed Stack items). Uses subdued zinc tones.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Used for static counts, inactive scene cards, or previously viewed items (e.g., Read Deep Cut cards, Viewed Stack items). Uses subdued zinc tones.</p>
                                     </div>
                                 </div>
                                 <div className="mt-6 pt-5 border-t border-zinc-800/80 space-y-2">
                                     <p className="text-sm text-primary font-semibold">Brand-Accent Token Value Pills</p>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Distinct from monochrome count indicators, wallet balance pills inside navigation headers and profile dropdowns (<code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">font-mono text-[10px] bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded whitespace-nowrap shrink-0</code>) always lock to a single line so 3–4 digit balances (<code className="text-xs text-zinc-300 font-mono">149T</code>–<code className="text-xs text-zinc-300 font-mono">9,999T</code>) never compress or wrap sibling menu labels.
+                                        Distinct from monochrome count indicators, wallet balance pills inside navigation headers (compact <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">h-9 md:h-8</code> button with <code className="text-xs text-zinc-300 font-mono">bolt</code> icon and numeric balance) and profile dropdowns (<code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">font-mono text-[10px] bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded whitespace-nowrap shrink-0</code>) lock to a single line so 3 to 4 digit balances (<code className="text-xs text-zinc-300 font-mono">149</code> to <code className="text-xs text-zinc-300 font-mono">9999</code>) never compress or wrap sibling menu labels.
                                     </p>
                                 </div>
                             </div>

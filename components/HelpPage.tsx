@@ -3,7 +3,7 @@ import { Flame, Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon } from './Icons';
 import Header from './Header';
-import { BackButton } from './DesignSystem';
+import { BackButton, ContextualIndicator } from './DesignSystem';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { GlobalFooter } from './GlobalFooter';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -118,7 +118,7 @@ const ArtistManagementMock = () => (
         {/* Vertical Route / Stops Stack */}
         <div className="flex flex-col">
             {/* Stop 1 */}
-            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm pl-3 pr-4 py-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                     <div className="min-w-0">
@@ -126,7 +126,9 @@ const ArtistManagementMock = () => (
                         <div className="text-[11px] text-zinc-400 truncate">Madball</div>
                     </div>
                 </div>
-                <span className="material-symbols-outlined !text-[16px] text-zinc-400">more_vert</span>
+                <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                    <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                </span>
             </div>
 
             {/* Dashed + Add Crossover Connector */}
@@ -135,7 +137,7 @@ const ArtistManagementMock = () => (
                     <div className="w-px h-2.5 bg-zinc-700/80" />
                 </div>
             </div>
-            <div className="px-3 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
+            <div className="pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
                         <span className="material-symbols-outlined !text-[14px]">join_inner</span>
@@ -157,14 +159,16 @@ const ArtistManagementMock = () => (
 
             {/* Stop 2 (Expanded) */}
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between pr-1">
                     <div className="flex items-center gap-2.5">
                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500">2</span>
                         <span className="text-xs font-medium text-zinc-200">Brit Indie</span>
                     </div>
-                    <span className="material-symbols-outlined !text-[16px] text-primary rotate-180">expand_more</span>
+                    <span className="w-8 h-8 rounded-lg flex items-center justify-center text-primary shrink-0">
+                        <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
+                    </span>
                 </div>
-                <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-2 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
+                <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
                     <span className="text-sm font-normal select-none truncate">Radiohead</span>
                     <span className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 shrink-0">
                         <span className="material-symbols-outlined !text-[18px]">close</span>
@@ -198,9 +202,7 @@ const ArtistManagementMock = () => (
         <div className="pt-2 border-t border-zinc-800/80">
             <div className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2.5 text-sm rounded-xl font-medium text-brand-black">
                 <span>Create Zcene</span>
-                <span className="h-5 w-5 rounded-md flex items-center justify-center text-[10px] font-bold border border-brand-black text-brand-black">
-                    2
-                </span>
+                <ContextualIndicator size="md" state="on-light">2</ContextualIndicator>
             </div>
         </div>
     </div>

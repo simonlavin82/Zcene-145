@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaviconLogo, StackIcon, Spinner } from './Icons';
-import { LayoutSizes } from './DesignSystem';
+import { LayoutSizes, ContextualIndicator } from './DesignSystem';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
@@ -239,14 +239,12 @@ const Header: React.FC<HeaderProps> = ({
                 type="button"
                 data-testid="header-token-pill"
                 onClick={triggerTopUpModal}
-                className="h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary pl-2.5 pr-2 gap-1.5 cursor-pointer"
-                title="Token Balance — Click to Top Up"
+                className="h-9 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2.5 gap-1.5 cursor-pointer"
+                title="Top Up Tokens"
+                aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >
                 <span className="material-symbols-outlined text-primary !text-[15px]">bolt</span>
-                <span className="text-xs font-mono font-semibold text-white">{tokenBalance}T</span>
-                <span className="text-[10px] font-semibold bg-primary/20 text-primary px-1.5 py-0.5 rounded-md border border-primary/30 hidden sm:inline">
-                  + Top Up
-                </span>
+                <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">{tokenBalance}</span>
               </button>
             )}
 
@@ -264,9 +262,13 @@ const Header: React.FC<HeaderProps> = ({
                 <StackIcon className="!text-[18px]" />
                 <span className="text-xs font-medium">My Stack</span>
                 {stackCount > 0 && (
-                    <span className={`absolute -top-1 -right-1 h-4.5 w-4.5 rounded-lg flex items-center justify-center text-[9px] font-bold border shadow-sm transition-all duration-500 ${isStackNew ? 'bg-zinc-900 text-white border-white/20' : 'bg-zinc-800 text-zinc-500 border-zinc-700'}`}>
+                    <ContextualIndicator
+                        size="sm"
+                        state={isStackNew ? 'action' : 'passive'}
+                        className="absolute -top-1.5 -right-1.5 shadow-sm"
+                    >
                         {stackCount}
-                    </span>
+                    </ContextualIndicator>
                 )}
             </button>
 
@@ -357,9 +359,9 @@ const Header: React.FC<HeaderProps> = ({
                                 My Stack
                               </div>
                               {stackCount > 0 && (
-                                <span className="bg-zinc-800 text-zinc-500 border border-zinc-700 px-1.5 py-0.5 rounded-lg text-[9px] font-bold">
+                                <ContextualIndicator size="sm" state={isStackNew ? 'action' : 'passive'}>
                                   {stackCount}
-                                </span>
+                                </ContextualIndicator>
                               )}
                             </button>
                           </motion.div>
@@ -373,7 +375,7 @@ const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center gap-3 ml-1 relative">
                 <button 
                     onClick={() => setIsProfileOpen(!isProfileOpen)}
-                    className="group relative flex items-center justify-center pointer-events-auto p-1 rounded-full before:absolute before:inset-[-4px] before:content-['']"
+                    className="group relative flex items-center justify-center pointer-events-auto rounded-full before:absolute before:inset-[-4px] before:content-['']"
                     aria-label="Open profile menu"
                 >
                     {user ? (
@@ -381,15 +383,15 @@ const Header: React.FC<HeaderProps> = ({
                             <img 
                                 src={user.photoURL} 
                                 alt={user.displayName || 'User'} 
-                                className="w-8 h-8 rounded-full border border-primary/50 hover:scale-110 transition-transform"
+                                className="w-9 h-9 md:w-8 md:h-8 rounded-full border border-primary/50 hover:scale-110 transition-transform"
                             />
                         ) : (
-                            <div className="w-8 h-8 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
+                            <div className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
                                 {user.displayName?.charAt(0) || user.email?.charAt(0) || 'U'}
                             </div>
                         )
                     ) : (
-                        <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
+                        <div className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
                             <span className="material-symbols-outlined !text-[18px]">account_circle</span>
                         </div>
                     )}
@@ -445,7 +447,7 @@ const Header: React.FC<HeaderProps> = ({
                                 data-testid="profile-topup-badge"
                                 className="font-mono text-[10px] bg-primary/15 border border-primary/30 px-1.5 py-0.5 rounded text-primary whitespace-nowrap shrink-0"
                               >
-                                {tokenBalance}T
+                                {tokenBalance}
                               </span>
                             </button>
                           )}

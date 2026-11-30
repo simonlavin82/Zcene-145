@@ -26,7 +26,7 @@ import { LoadingSpinner, ZceneAbbreviatedLogo, FaviconLogo, SortControls, Legend
 import { analyticsService } from '../services/analyticsService';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Button, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './DesignSystem';
+import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './DesignSystem';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -552,12 +552,13 @@ const DiscoveryFiltersPanel: React.FC<{
         </span>
         <span>Anchors</span>
         {hasActiveFilters && (
-          <span
+          <ContextualIndicator
+            size="md"
+            state="action"
             data-testid="anchors-count-indicator"
-            className="h-5 w-5 rounded-lg flex items-center justify-center text-[9px] font-semibold border bg-zinc-900 text-white border-white/20 leading-none shrink-0"
           >
             {activeAnchorCount}
-          </span>
+          </ContextualIndicator>
         )}
       </button>
 
@@ -2859,7 +2860,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   }`}
                 >
                   {/* Card Header Row — locked to top rail so expand/collapse and multi-line wrapping never shift badges or actions */}
-                  <div className="px-3 py-2.5">
+                  <div className="pl-3 pr-4 py-2.5">
                     <div className="flex items-center justify-between gap-2 min-h-[24px]">
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span
@@ -2887,19 +2888,19 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             {displayName}
                           </span>
                           {seedCount > 1 && (
-                            <span
+                            <ContextualIndicator
+                              size="sm"
+                              state={isCurrent ? 'action' : 'passive'}
                               data-testid={`scene-root-count-${sceneKey}`}
-                              className={`text-[10px] font-mono px-1 rounded shrink-0 ${
-                                isCurrent ? 'bg-primary/15 text-primary' : 'bg-zinc-900 text-zinc-500'
-                              } ${isSceneDimmed ? 'opacity-60' : ''}`}
+                              className={isSceneDimmed ? 'opacity-60' : ''}
                             >
                               {seedCount}
-                            </span>
+                            </ContextualIndicator>
                           )}
                         </div>
                       </div>
 
-                      {/* Right-side compact actions pinned to top header rail */}
+                      {/* Right-side compact actions pinned to unified 16px-right / 32px-center vertical rail */}
                       <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                         {isSceneDimmed && (
                           <button
@@ -2909,8 +2910,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                               e.stopPropagation();
                               toggleDimScene(sceneKey);
                             }}
-                            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                            title={`${displayName} is dimmed on canvas — click to show`}
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            title={`${displayName} is dimmed on canvas - click to show`}
                             aria-label={`Show ${displayName} on Canvas`}
                           >
                             <span className="material-symbols-outlined !text-[15px]">visibility_off</span>
@@ -2931,7 +2932,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
                               }
                             }}
-                            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
                             title={isCardExpanded ? `Collapse ${displayName} roots` : `Edit ${displayName} roots & anchors`}
                             aria-label={isCardExpanded ? `Collapse ${displayName}` : `Expand ${displayName}`}
                             aria-expanded={isCardExpanded}
@@ -2973,7 +2974,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 setActiveSceneMenuId(sceneKey);
                               }
                             }}
-                            className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
                             title={`Options for ${displayName}`}
                             aria-label={`Options for ${displayName}`}
                           >
@@ -3046,9 +3047,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   aria-autocomplete="list"
                                   aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
                                   aria-controls="seed-autocomplete-list"
-                                  className={`w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-12'} text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
+                                  className={`w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-11'} text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
                                 />
-                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
                                   {searchTerm && (
                                     <button
                                       type="button"
@@ -3067,7 +3068,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                     data-testid="curate-button"
                                     type="submit"
                                     disabled={!searchTerm.trim()}
-                                    className={`flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 transition-all duration-300 disabled:cursor-not-allowed leading-none ${!searchTerm.trim() ? 'bg-zinc-800 text-zinc-600' : 'bg-white text-brand-black hover:scale-105 active:scale-95'}`}
+                                    className={`flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 transition-all duration-300 disabled:cursor-not-allowed leading-none ${!searchTerm.trim() ? 'bg-transparent text-zinc-500' : 'bg-white text-brand-black hover:scale-105 active:scale-95'}`}
                                     aria-label="Add root artist"
                                   >
                                     <span className="material-symbols-outlined !text-lg">add</span>
@@ -3084,7 +3085,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                     <div
                                       key={artist.name}
                                       data-testid="seed-artist-row"
-                                      className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-2 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
+                                      className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
                                     >
                                       <span className="text-sm font-normal select-none truncate">
                                         {displayArtistName}
@@ -3138,7 +3139,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           data-crossover-tier={crossoverSlot.tier}
                           disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
                           onClick={() => onInsertCrossoverScene?.(sceneKey, nextEntry.sceneKey)}
-                          className={`w-full px-3 py-2.5 rounded-xl border border-dashed flex items-center justify-between gap-2 text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
+                          className={`w-full pl-3 pr-4 py-2.5 rounded-xl border border-dashed flex items-center justify-between gap-2 text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
                             crossoverSlot.tier === 'elevated'
                               ? 'border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70'
                               : 'border-zinc-700/80 bg-zinc-950/60 hover:border-primary/40 hover:bg-primary/[0.04]'
@@ -3298,9 +3299,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
               <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
             )}
             <span>{createButtonLabel}</span>
-            <span className="h-5 w-5 rounded-md flex items-center justify-center text-[9px] font-bold border transition-all duration-500 bg-transparent border-brand-black text-brand-black">
+            <ContextualIndicator size="md" state="on-light">
               {totalPendingCount}
-            </span>
+            </ContextualIndicator>
           </button>
         </div>
       )}
@@ -3960,14 +3961,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 >
                                     <span className="truncate">{label}</span>
                                     {tab === 'artists' && (
-                                        <span className={`h-4.5 min-w-[18px] px-1 rounded-full flex items-center justify-center text-[9px] font-bold border shadow-sm transition-all duration-300 ${artistIndicatorStyles}`}>
+                                        <ContextualIndicator size="sm" state={isArtistPending ? 'action' : 'passive'} className="shadow-sm">
                                             {enabledArtistsCount}
-                                        </span>
+                                        </ContextualIndicator>
                                     )}
                                     {tab === 'details' && (
-                                        <span className={`h-4.5 min-w-[18px] px-1 rounded-full flex items-center justify-center text-[9px] font-bold border shadow-sm transition-all duration-300 ${unreadDetailsCount > 0 ? 'bg-zinc-900 text-white border-white/20' : 'bg-zinc-800 text-zinc-500 border-zinc-700'}`}>
+                                        <ContextualIndicator size="sm" state={unreadDetailsCount > 0 ? 'action' : 'passive'} className="shadow-sm">
                                             {totalDetails}
-                                        </span>
+                                        </ContextualIndicator>
                                     )}
                                 </button>
                             );
@@ -3979,8 +3980,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <main className={`flex-grow flex flex-row relative min-h-0 gap-4 ${isSmallScreen ? 'px-4' : 'px-6 lg:px-8'} pb-6 zine-print-unlock`}>
                 <aside style={{ width: `${leftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 transition-all duration-300 ease-in-out overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
-                    <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><span className={`h-5 w-5 rounded-md flex items-center justify-center text-[9px] font-bold border transition-all duration-500 shadow-sm ${artistIndicatorStyles}`}>{enabledArtistsCount}</span></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
-                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><span className={`h-8 w-8 rounded-md flex items-center justify-center text-sm font-bold border-2 transition-all duration-500 ${artistIndicatorStyles} ${enabledArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}`}>{enabledArtistsCount}</span></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
+                    <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} className="shadow-sm">{enabledArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
+                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} className={enabledArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{enabledArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
                 </aside>
 
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
