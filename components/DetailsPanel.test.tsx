@@ -7,61 +7,61 @@ import { streamNodeChat } from '../services/geminiService';
 import type { Node, NodeDetails, ProjectScene } from '../types';
 
 vi.mock('react-markdown', () => ({
-  default: (props: any) => <div data-testid="markdown">{props.children}</div>
+    default: (props: any) => <div data-testid="markdown">{props.children}</div>
 }));
 vi.mock('lucide-react', () => ({
-  Flame: () => <div data-testid="flame-icon" />,
-  Pin: () => <div data-testid="pin-icon" />
+    Flame: () => <div data-testid="flame-icon" />,
+    Pin: () => <div data-testid="pin-icon" />
 }));
 vi.mock('../services/geminiService', () => ({
-  streamNodeChat: vi.fn(),
-  streamLocalHeuristicChat: vi.fn(),
-  fetchNodeDetails: vi.fn(),
+    streamNodeChat: vi.fn(),
+    streamLocalHeuristicChat: vi.fn(),
+    fetchNodeDetails: vi.fn(),
 }));
 vi.mock('../services/artistCacheService', async (importOriginal) => {
-  const actual: any = await importOriginal();
-  return {
-    ...actual,
-    normalizeArtistId: (id: string) => id,
-    titleCaseArtistId: (id: string) => id,
-    cleanArtistDisplayName: (id: string) => id,
-    cleanLabelDisplayName: actual.cleanLabelDisplayName,
-    isNodeInSeedList: () => false,
-    getArtistDocWithRedirect: vi.fn(),
-    enforceArtistCacheSchema: vi.fn(),
-    isArtistIdMatch: () => false,
-  };
+    const actual: any = await importOriginal();
+    return {
+        ...actual,
+        normalizeArtistId: (id: string) => id,
+        titleCaseArtistId: (id: string) => id,
+        cleanArtistDisplayName: (id: string) => id,
+        cleanLabelDisplayName: actual.cleanLabelDisplayName,
+        isNodeInSeedList: () => false,
+        getArtistDocWithRedirect: vi.fn(),
+        enforceArtistCacheSchema: vi.fn(),
+        isArtistIdMatch: () => false,
+    };
 });
 vi.mock('../services/analyticsService', () => ({
-  analyticsService: { track: vi.fn() }
+    analyticsService: { track: vi.fn() }
 }));
 const mockHttpsCallable = vi.fn();
 vi.mock('firebase/functions', () => ({
-  httpsCallable: (...args: any[]) => mockHttpsCallable(...args),
+    httpsCallable: (...args: any[]) => mockHttpsCallable(...args),
 }));
 vi.mock('../services/firebase', () => ({
-  db: {},
-  auth: {
-    currentUser: {
-      getIdToken: vi.fn().mockResolvedValue('mock-firebase-id-token'),
+    db: {},
+    auth: {
+        currentUser: {
+            getIdToken: vi.fn().mockResolvedValue('mock-firebase-id-token'),
+        },
     },
-  },
-  functions: {},
-  doc: vi.fn(),
-  updateDoc: vi.fn(),
+    functions: {},
+    doc: vi.fn(),
+    updateDoc: vi.fn(),
 }));
 
 describe('DetailsPanel', () => {
     it('renders Bandcamp and Official Website links with human-readable artist display name', async () => {
         const mockNode = { id: 'static-dress-gb', type: 'artist', label: 'Static Dress' };
-        const mockDetails = { 
-            summary: 'A cool band.', 
+        const mockDetails = {
+            summary: 'A cool band.',
             details: { artist: 'Static Dress' },
             links: []
         };
 
         render(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetails as any}
                 isLoading={false}
@@ -69,19 +69,19 @@ describe('DetailsPanel', () => {
                 graphData={{ nodes: [], links: [] } as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onClose={() => {}}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onClose={() => { }}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
                 isInStack={false}
-                onToggleStack={() => {}}
+                onToggleStack={() => { }}
                 stack={[]}
             />
         );
@@ -145,19 +145,19 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onTogglePin={() => {}}
+                    onTogglePin={() => { }}
                     isPinned={false}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
-                    onAddToStack={() => {}}
+                    onAddToStack={() => { }}
                 />
             );
 
@@ -189,19 +189,19 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onTogglePin={() => {}}
+                    onTogglePin={() => { }}
                     isPinned={false}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
-                    onAddToStack={() => {}}
+                    onAddToStack={() => { }}
                 />
             );
 
@@ -212,10 +212,10 @@ describe('DetailsPanel', () => {
 
     it('renders a 2-row layout displaying Label, Genre, Style, Origin, and Founded for an artist node with an associated label', async () => {
         const mockNode = { id: 'tenth-avenue-north', type: 'artist', label: 'Tenth Avenue North' };
-        const mockDetails = { 
-            summary: 'Tenth Avenue North was an American contemporary Christian band formed in West Palm Beach.', 
-            details: { 
-                genre: 'Contemporary Christian Music, Christian Rock', 
+        const mockDetails = {
+            summary: 'Tenth Avenue North was an American contemporary Christian band formed in West Palm Beach.',
+            details: {
+                genre: 'Contemporary Christian Music, Christian Rock',
                 style: 'Melodic Hardcore',
                 origin: 'West Palm Beach, Florida, USA',
                 founded: '2000'
@@ -233,7 +233,7 @@ describe('DetailsPanel', () => {
         };
 
         render(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetails as any}
                 isLoading={false}
@@ -241,19 +241,19 @@ describe('DetailsPanel', () => {
                 graphData={mockGraphData as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onTogglePin={() => {}}
+                onTogglePin={() => { }}
                 isPinned={false}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
-                onAddToStack={() => {}}
+                onAddToStack={() => { }}
             />
         );
 
@@ -274,9 +274,9 @@ describe('DetailsPanel', () => {
 
     it('renders robust fallbacks (Unknown for LABEL, — for STYLE and FOUNDED) when an artist has no mapped label, style, or founded year', async () => {
         const mockNode = { id: 'indie-band', type: 'artist', label: 'Indie Band' };
-        const mockDetails = { 
-            summary: 'An independent DIY artist who released music independently without a record label.', 
-            details: { 
+        const mockDetails = {
+            summary: 'An independent DIY artist who released music independently without a record label.',
+            details: {
                 genre: 'Indie Rock',
                 origin: 'Brooklyn, NY'
             },
@@ -288,7 +288,7 @@ describe('DetailsPanel', () => {
         };
 
         render(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetails as any}
                 isLoading={false}
@@ -296,19 +296,19 @@ describe('DetailsPanel', () => {
                 graphData={mockGraphData as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onTogglePin={() => {}}
+                onTogglePin={() => { }}
                 isPinned={false}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
-                onAddToStack={() => {}}
+                onAddToStack={() => { }}
             />
         );
 
@@ -321,9 +321,9 @@ describe('DetailsPanel', () => {
 
     it('renders canonical STYLE from details.details.style (e.g. Aggressive) and from top-level style fallback', async () => {
         const mockNode = { id: 'spaced-us', type: 'artist', label: 'Spaced' };
-        const mockDetailsWithNestedStyle = { 
-            summary: 'Hardcore punk band from Buffalo, NY.', 
-            details: { 
+        const mockDetailsWithNestedStyle = {
+            summary: 'Hardcore punk band from Buffalo, NY.',
+            details: {
                 genre: 'Hardcore Punk',
                 style: 'Aggressive',
                 origin: 'Buffalo, NY',
@@ -337,7 +337,7 @@ describe('DetailsPanel', () => {
         };
 
         const { rerender } = render(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetailsWithNestedStyle as any}
                 isLoading={false}
@@ -345,19 +345,19 @@ describe('DetailsPanel', () => {
                 graphData={mockGraphData as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onTogglePin={() => {}}
+                onTogglePin={() => { }}
                 isPinned={false}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
-                onAddToStack={() => {}}
+                onAddToStack={() => { }}
             />
         );
 
@@ -377,7 +377,7 @@ describe('DetailsPanel', () => {
         };
 
         rerender(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetailsWithTopLevelStyle as any}
                 isLoading={false}
@@ -385,19 +385,19 @@ describe('DetailsPanel', () => {
                 graphData={mockGraphData as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onTogglePin={() => {}}
+                onTogglePin={() => { }}
                 isPinned={false}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
-                onAddToStack={() => {}}
+                onAddToStack={() => { }}
             />
         );
 
@@ -406,9 +406,9 @@ describe('DetailsPanel', () => {
 
     it('preserves the 3-column row layout and does NOT render LABEL or STYLE when the active node is a label', async () => {
         const mockNode = { id: 'essential-records', type: 'label', label: 'Essential Records' };
-        const mockDetails = { 
-            summary: 'Essential Records was an influential American Christian music record label founded in 1992.', 
-            details: { 
+        const mockDetails = {
+            summary: 'Essential Records was an influential American Christian music record label founded in 1992.',
+            details: {
                 genre: 'Christian Rock, Christian Pop, Alternative Rock',
                 origin: 'Franklin, Tennessee, USA',
                 founded: '1992'
@@ -421,7 +421,7 @@ describe('DetailsPanel', () => {
         };
 
         render(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetails as any}
                 isLoading={false}
@@ -429,19 +429,19 @@ describe('DetailsPanel', () => {
                 graphData={mockGraphData as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onTogglePin={() => {}}
+                onTogglePin={() => { }}
                 isPinned={false}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
-                onAddToStack={() => {}}
+                onAddToStack={() => { }}
             />
         );
 
@@ -460,9 +460,9 @@ describe('DetailsPanel', () => {
 
     it('renders multiple associated labels comma-separated without overflow', async () => {
         const mockNode = { id: 'multi-label-artist', type: 'artist', label: 'Multi Label Artist' };
-        const mockDetails = { 
-            summary: 'A prolific band released across multiple partner record labels over their career.', 
-            details: { 
+        const mockDetails = {
+            summary: 'A prolific band released across multiple partner record labels over their career.',
+            details: {
                 genre: 'Post-Hardcore',
                 origin: 'Chicago, USA',
                 founded: '2005'
@@ -482,7 +482,7 @@ describe('DetailsPanel', () => {
         };
 
         render(
-            <NodeDetailsCard 
+            <NodeDetailsCard
                 node={mockNode as any}
                 details={mockDetails as any}
                 isLoading={false}
@@ -490,19 +490,19 @@ describe('DetailsPanel', () => {
                 graphData={mockGraphData as any}
                 libraryArtists={[]}
                 seedArtists={[]}
-                onAddArtist={() => {}}
+                onAddArtist={() => { }}
                 isSmallScreen={false}
-                onTogglePin={() => {}}
+                onTogglePin={() => { }}
                 isPinned={false}
-                onNodeClick={() => {}}
-                onNavigate={() => {}}
+                onNodeClick={() => { }}
+                onNavigate={() => { }}
                 chatHistory={[]}
-                onSendMessage={() => {}}
+                onSendMessage={() => { }}
                 isChatLoading={false}
                 chatMode="instant"
-                onChatModeChange={() => {}}
+                onChatModeChange={() => { }}
                 liveMessageCount={0}
-                onAddToStack={() => {}}
+                onAddToStack={() => { }}
             />
         );
 
@@ -521,7 +521,7 @@ describe('DetailsPanel', () => {
         const onUpdateChatHistories = vi.fn();
 
         render(
-            <DetailsPanel 
+            <DetailsPanel
                 projectId="mock-proj-1"
                 selectedNode={mockNode}
                 activeNodes={[mockNode]}
@@ -598,7 +598,7 @@ describe('DetailsPanel', () => {
     });
 
     it('disables authorize button and shows Unlocking... spinner when confirming Deep Connections unlock', async () => {
-        let resolveUnlock: (val: any) => void = () => {};
+        let resolveUnlock: (val: any) => void = () => { };
         const pendingUnlockPromise = new Promise(resolve => { resolveUnlock = resolve; });
         const mockUnlockFn = vi.fn().mockReturnValue(pendingUnlockPromise);
         mockHttpsCallable.mockReturnValue(mockUnlockFn);
@@ -608,7 +608,7 @@ describe('DetailsPanel', () => {
         const detailsCache = new Map([['needtobreathe-us', mockDetails as any]]);
 
         render(
-            <DetailsPanel 
+            <DetailsPanel
                 projectId="mock-proj-1"
                 selectedNode={mockNode}
                 activeNodes={[mockNode]}
@@ -673,7 +673,7 @@ describe('DetailsPanel', () => {
         const onUpdateChatHistories = vi.fn();
 
         render(
-            <DetailsPanel 
+            <DetailsPanel
                 projectId="mock-proj-1"
                 selectedNode={mockNode}
                 activeNodes={[mockNode]}
@@ -746,7 +746,7 @@ describe('DetailsPanel', () => {
         const onUpdateChatHistories = vi.fn();
 
         render(
-            <DetailsPanel 
+            <DetailsPanel
                 projectId="mock-proj-1"
                 selectedNode={mockNode}
                 activeNodes={[mockNode]}
@@ -848,15 +848,15 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [mockNode], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={true}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     userTaste={mockUserTaste as any}
                 />
@@ -935,15 +935,15 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [mockNode], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     userTaste={mockUserTaste as any}
                 />
@@ -997,15 +997,15 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [mockLegacyNode], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     userTaste={mockUserTaste as any}
                 />
@@ -1441,19 +1441,19 @@ describe('DetailsPanel', () => {
                         graphData={{ nodes: [ptw], links: [] } as any}
                         libraryArtists={[]}
                         seedArtists={['Poison The Well']}
-                        onAddArtist={() => {}}
+                        onAddArtist={() => { }}
                         isSmallScreen={false}
-                        onClose={() => {}}
-                        onNodeClick={() => {}}
-                        onNavigate={() => {}}
+                        onClose={() => { }}
+                        onNodeClick={() => { }}
+                        onNavigate={() => { }}
                         chatHistory={[]}
-                        onSendMessage={() => {}}
+                        onSendMessage={() => { }}
                         isChatLoading={false}
                         chatMode="instant"
-                        onChatModeChange={() => {}}
+                        onChatModeChange={() => { }}
                         liveMessageCount={0}
                         isInStack={false}
-                        onToggleStack={() => {}}
+                        onToggleStack={() => { }}
                         stack={[]}
                         isFullScreenMode={true}
                     />
@@ -1514,29 +1514,29 @@ describe('DetailsPanel', () => {
             activeNodes: baseZineGraph.nodes,
             detailsCache: new Map(),
             loadingNodeIds: new Set<string>(),
-            onTogglePinNode: () => {},
+            onTogglePinNode: () => { },
             pinnedNodes: new Set<string>(),
-            onRefreshNode: () => {},
+            onRefreshNode: () => { },
             error: null,
             systemError: null,
             graphData: baseZineGraph,
             libraryArtists: [],
             seedArtists: ['Dashboard Confessional', 'American Football'],
-            onAddArtist: () => {},
+            onAddArtist: () => { },
             isCollapsed: false,
-            onToggleCollapse: () => {},
+            onToggleCollapse: () => { },
             isSmallScreen: false,
-            onNodeClick: () => {},
-            onNavigate: () => {},
+            onNodeClick: () => { },
+            onNavigate: () => { },
             isGlobalLoading: false,
-            onCancelGlobalLoading: () => {},
+            onCancelGlobalLoading: () => { },
             unreadCount: 0,
             isActive: true,
             isMagazineViewOpen: true,
-            onMagazineViewToggle: () => {},
+            onMagazineViewToggle: () => { },
             chatHistories: new Map(),
-            onUpdateChatHistories: () => {},
-            onAddToStack: () => {},
+            onUpdateChatHistories: () => { },
+            onAddToStack: () => { },
             scenes: baseZineScenes,
             overarchingRationale: threeParagraphMarkdown,
             user: { uid: 'owner-1' },
@@ -3044,19 +3044,19 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onClose={() => {}}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onClose={() => { }}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     isInStack={false}
-                    onToggleStack={() => {}}
+                    onToggleStack={() => { }}
                     stack={[]}
                 />
             );
@@ -3101,19 +3101,19 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onClose={() => {}}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onClose={() => { }}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     isInStack={false}
-                    onToggleStack={() => {}}
+                    onToggleStack={() => { }}
                     stack={[]}
                 />
             );
@@ -3145,19 +3145,19 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onClose={() => {}}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onClose={() => { }}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     isInStack={false}
-                    onToggleStack={() => {}}
+                    onToggleStack={() => { }}
                     stack={[]}
                 />
             );
@@ -3190,19 +3190,19 @@ describe('DetailsPanel', () => {
                     graphData={{ nodes: [], links: [] } as any}
                     libraryArtists={[]}
                     seedArtists={[]}
-                    onAddArtist={() => {}}
+                    onAddArtist={() => { }}
                     isSmallScreen={false}
-                    onClose={() => {}}
-                    onNodeClick={() => {}}
-                    onNavigate={() => {}}
+                    onClose={() => { }}
+                    onNodeClick={() => { }}
+                    onNavigate={() => { }}
                     chatHistory={[]}
-                    onSendMessage={() => {}}
+                    onSendMessage={() => { }}
                     isChatLoading={false}
                     chatMode="instant"
-                    onChatModeChange={() => {}}
+                    onChatModeChange={() => { }}
                     liveMessageCount={0}
                     isInStack={false}
-                    onToggleStack={() => {}}
+                    onToggleStack={() => { }}
                     stack={[]}
                 />
             );
@@ -3253,29 +3253,29 @@ describe('DetailsPanel', () => {
                 activeNodes: baseZineGraph.nodes,
                 detailsCache: new Map(),
                 loadingNodeIds: new Set<string>(),
-                onTogglePinNode: () => {},
+                onTogglePinNode: () => { },
                 pinnedNodes: new Set<string>(),
-                onRefreshNode: () => {},
+                onRefreshNode: () => { },
                 error: null,
                 systemError: null,
                 graphData: baseZineGraph,
                 libraryArtists: [],
                 seedArtists: ['Dashboard Confessional'],
-                onAddArtist: () => {},
+                onAddArtist: () => { },
                 isCollapsed: false,
-                onToggleCollapse: () => {},
+                onToggleCollapse: () => { },
                 isSmallScreen: false,
-                onNodeClick: () => {},
-                onNavigate: () => {},
+                onNodeClick: () => { },
+                onNavigate: () => { },
                 isGlobalLoading: false,
-                onCancelGlobalLoading: () => {},
+                onCancelGlobalLoading: () => { },
                 unreadCount: 0,
                 isActive: true,
                 isMagazineViewOpen: true,
-                onMagazineViewToggle: () => {},
+                onMagazineViewToggle: () => { },
                 chatHistories: new Map(),
-                onUpdateChatHistories: () => {},
-                onAddToStack: () => {},
+                onUpdateChatHistories: () => { },
+                onAddToStack: () => { },
                 scenes: baseZineScenes,
                 overarchingRationale: threeParagraphMarkdown,
                 user: { uid: 'owner-1' },
@@ -3373,8 +3373,8 @@ describe('DetailsPanel', () => {
                     stop = stopSpy;
                     lang = '';
                     set onresult(cb: any) { resultCallback = cb; }
-                    set onerror(cb: any) {}
-                    set onend(cb: any) {}
+                    set onerror(cb: any) { }
+                    set onend(cb: any) { }
                 }
                 (window as any).SpeechRecognition = MockSpeechRecognition;
 
@@ -3588,20 +3588,20 @@ describe('DetailsPanel', () => {
                             graphData={{ nodes: [], links: [] } as any}
                             libraryArtists={[]}
                             seedArtists={['Madball']}
-                            onAddArtist={() => {}}
+                            onAddArtist={() => { }}
                             isSmallScreen={false}
-                            onClose={() => {}}
-                            onNodeClick={() => {}}
-                            onNavigate={() => {}}
+                            onClose={() => { }}
+                            onNodeClick={() => { }}
+                            onNavigate={() => { }}
                             chatHistory={[]}
                             onSendMessage={onSendMessage}
                             isChatLoading={false}
                             chatMode="live"
-                            onChatModeChange={() => {}}
+                            onChatModeChange={() => { }}
                             liveMessageCount={1}
                             hasActiveDeepWebSession={true}
                             isInStack={false}
-                            onToggleStack={() => {}}
+                            onToggleStack={() => { }}
                             stack={[]}
                         />
                     );
@@ -3726,19 +3726,19 @@ describe('DetailsPanel', () => {
                 graphData: { nodes: [], links: [] } as any,
                 libraryArtists: [],
                 seedArtists: ['Korn'],
-                onAddArtist: () => {},
+                onAddArtist: () => { },
                 isSmallScreen: false,
-                onClose: () => {},
-                onNodeClick: () => {},
-                onNavigate: () => {},
+                onClose: () => { },
+                onNodeClick: () => { },
+                onNavigate: () => { },
                 chatHistory: [],
-                onSendMessage: () => {},
+                onSendMessage: () => { },
                 isChatLoading: false,
                 chatMode: 'instant' as const,
-                onChatModeChange: () => {},
+                onChatModeChange: () => { },
                 liveMessageCount: 0,
                 isInStack: false,
-                onToggleStack: () => {},
+                onToggleStack: () => { },
                 stack: [],
             });
 
@@ -3851,7 +3851,7 @@ describe('DetailsPanel', () => {
                 const originalFetch = global.fetch;
                 global.fetch = fetchMock as any;
 
-                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
                     Object.defineProperty(this, 'paused', { value: false, configurable: true });
                     this.dispatchEvent(new Event('play'));
                 });
@@ -3997,27 +3997,27 @@ describe('DetailsPanel', () => {
                 graphData: { nodes: [nodeA, nodeB, labelNode], links: [] } as any,
                 libraryArtists: [],
                 seedArtists: ['Bad Religion'],
-                onAddArtist: () => {},
+                onAddArtist: () => { },
                 isSmallScreen: false,
-                onClose: () => {},
-                onNodeClick: () => {},
-                onNavigate: () => {},
+                onClose: () => { },
+                onNodeClick: () => { },
+                onNavigate: () => { },
                 chatHistories: new Map(),
-                onUpdateChatHistories: () => {},
+                onUpdateChatHistories: () => { },
                 pinnedNodes: new Set<string>(),
-                onTogglePinNode: () => {},
+                onTogglePinNode: () => { },
                 isCollapsed: false,
-                onToggleCollapse: () => {},
+                onToggleCollapse: () => { },
                 isMagazineViewOpen: false,
-                onMagazineViewToggle: () => {},
-                onAddToStack: () => {},
+                onMagazineViewToggle: () => { },
+                onAddToStack: () => { },
                 stack: [],
                 ...overrides,
             });
 
             it('keeps active Hero and Essential Listening previews playing across Deep Cuts card flips and replaces cleanly on new selection', () => {
                 stopGlobalAudio();
-                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
                     Object.defineProperty(this, 'paused', { value: false, configurable: true });
                     this.dispatchEvent(new Event('play'));
                 });
@@ -4065,7 +4065,7 @@ describe('DetailsPanel', () => {
 
             it('stops active audio cleanly when collapsing Deep Cuts, closing Zine View, or unmounting DetailsPanel', () => {
                 stopGlobalAudio();
-                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function(this: any) {
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
                     Object.defineProperty(this, 'paused', { value: false, configurable: true });
                     this.dispatchEvent(new Event('play'));
                 });
@@ -4131,29 +4131,29 @@ describe('DetailsPanel', () => {
                 activeNodes: baseZineGraph.nodes,
                 detailsCache: new Map(),
                 loadingNodeIds: new Set<string>(),
-                onTogglePinNode: () => {},
+                onTogglePinNode: () => { },
                 pinnedNodes: new Set<string>(),
-                onRefreshNode: () => {},
+                onRefreshNode: () => { },
                 error: null,
                 systemError: null,
                 graphData: baseZineGraph,
                 libraryArtists: [],
                 seedArtists: ['Dashboard Confessional'],
-                onAddArtist: () => {},
+                onAddArtist: () => { },
                 isCollapsed: false,
-                onToggleCollapse: () => {},
+                onToggleCollapse: () => { },
                 isSmallScreen: true,
-                onNodeClick: () => {},
-                onNavigate: () => {},
+                onNodeClick: () => { },
+                onNavigate: () => { },
                 isGlobalLoading: false,
-                onCancelGlobalLoading: () => {},
+                onCancelGlobalLoading: () => { },
                 unreadCount: 0,
                 isActive: true,
                 isMagazineViewOpen: true,
-                onMagazineViewToggle: () => {},
+                onMagazineViewToggle: () => { },
                 chatHistories: new Map(),
-                onUpdateChatHistories: () => {},
-                onAddToStack: () => {},
+                onUpdateChatHistories: () => { },
+                onAddToStack: () => { },
                 scenes: baseZineScenes,
                 overarchingRationale: threeParagraphMarkdown,
                 user: { uid: 'owner-1' },
@@ -4194,19 +4194,19 @@ describe('DetailsPanel', () => {
                             graphData={{ nodes: [node], links: [] } as any}
                             libraryArtists={[]}
                             seedArtists={['Lung Leg']}
-                            onAddArtist={() => {}}
+                            onAddArtist={() => { }}
                             isSmallScreen={false}
-                            onClose={() => {}}
-                            onNodeClick={() => {}}
-                            onNavigate={() => {}}
+                            onClose={() => { }}
+                            onNodeClick={() => { }}
+                            onNavigate={() => { }}
                             chatHistory={[]}
-                            onSendMessage={() => {}}
+                            onSendMessage={() => { }}
                             isChatLoading={false}
                             chatMode="instant"
-                            onChatModeChange={() => {}}
+                            onChatModeChange={() => { }}
                             liveMessageCount={0}
                             isInStack={false}
-                            onToggleStack={() => {}}
+                            onToggleStack={() => { }}
                             stack={[]}
                             isFullScreenMode={true}
                         />
