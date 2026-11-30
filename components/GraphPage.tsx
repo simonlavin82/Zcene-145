@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { GraphData, Node, ParsedArtist, View, NodeDetails, Link, ChatMessage, StackItem, DiscoveryFilters, UserTaste, CanvasNodeRef, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ERA_MIN_BOUND, ERA_MAX_BOUND, CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT } from '../types';
 import { User, db } from '../services/firebase';
 import { collection, getDocs, limit, query } from 'firebase/firestore';
@@ -15,7 +16,7 @@ import {
   getPrimaryGenreLabel,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeClampedDropdownLeft, computeSceneSetSignature, parseOverarchingHistory } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory } from '../shared/multiSceneUtils';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
 import Header from './Header';
@@ -139,6 +140,8 @@ interface GraphPageProps {
   activeSceneId?: string;
   onSelectScene?: (sceneId: string) => void;
   onAddScene?: () => void;
+  onInsertCrossoverScene?: (afterSceneId: string, beforeSceneId: string) => void;
+  pendingMiddleInsert?: { draftSceneId: string; targetIndex: number } | null;
   onRemoveScene?: (sceneId: string, action?: 'overwrite' | 'fork') => void;
   onRenameScene?: (sceneId: string, customName: string) => void;
   onReorderScene?: (sceneId: string, direction: 'left' | 'right') => boolean | void;
@@ -174,7 +177,8 @@ const DiscoveryFiltersPanel: React.FC<{
   onAuthRequest?: () => void;
   userTaste?: UserTaste;
   graphNodes?: Node[];
-}> = ({ filters, onUpdate, isGuest, userTaste, graphNodes }) => {
+  compact?: boolean;
+}> = ({ filters, onUpdate, isGuest, userTaste, graphNodes, compact = false }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [originMode, setOriginMode] = useState<'include' | 'exclude'>(() =>
     filters.excludeOrigins && filters.excludeOrigins.length > 0 ? 'exclude' : 'include'
@@ -473,7 +477,7 @@ const DiscoveryFiltersPanel: React.FC<{
     selectedLabels.length;
 
   return (
-    <div className="px-4 mb-2">
+    <div className={compact ? 'pt-2.5' : 'px-4 mb-2'}>
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}
@@ -877,13 +881,13 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
       </button>
     </div>
     <div className="mt-3 text-zinc-400 text-xs space-y-4">
-      <p className="text-center px-4 leading-relaxed">Start with 1–5 root artists, and Zcene will map how their scenes connect across genres, labels, origins, and eras.</p>
+      <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Crossover between them to map how worlds connect across genres, labels, origins, and eras.</p>
       <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
         <p className="font-medium text-zinc-200 mb-2">How it works</p>
         <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
-          <li>Add 1–5 roots to build your first Scene (or import your library).</li>
-          <li>Create your Zcene to map the musical constellation.</li>
-          <li>Add up to 5 scenes to bridge connections and read the multi-scene Zine.</li>
+          <li>Add a root artist to build Scene 1 (or pick from your library).</li>
+          <li>Add another scene and click + Add Crossover to connect two worlds.</li>
+          <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
         </ol>
       </div>
     </div>
@@ -1208,6 +1212,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
   activeSceneId,
   onSelectScene,
   onAddScene,
+  onInsertCrossoverScene,
+  pendingMiddleInsert = null,
   onRemoveScene,
   onRenameScene,
   onReorderScene,
@@ -1302,6 +1308,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [isSeedDropdownOpen, setIsSeedDropdownOpen] = useState(false);
   const [highlightedSeedIndex, setHighlightedSeedIndex] = useState(-1);
   const seedInputContainerRef = useRef<HTMLDivElement>(null);
+  const seedDropdownPortalRef = useRef<HTMLDivElement>(null);
+  const [seedDropdownStyle, setSeedDropdownStyle] = useState<React.CSSProperties | null>(null);
   const [isCopied, setIsCopied] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [isSimulationSettling, setIsSimulationSettling] = useState(true);
@@ -1391,13 +1399,43 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [sceneToRename, setSceneToRename] = useState<{ sceneId: string; currentName: string; index: number } | null>(null);
   const [sceneRenameInput, setSceneRenameInput] = useState('');
   const [activeSceneMenuId, setActiveSceneMenuId] = useState<string | null>(null);
-  const [sceneMenuOffsetLeft, setSceneMenuOffsetLeft] = useState<number>(0);
+  const [sceneMenuPortalStyle, setSceneMenuPortalStyle] = useState<React.CSSProperties | null>(null);
+  const [expandedSceneId, setExpandedSceneId] = useState<string | null>(() => {
+    const initActive = scenes.find(s => (s.sceneId || s.id) === activeSceneId) || scenes[0] || null;
+    if (!initActive) return 'scene-1';
+    const isMapped = (initActive.graphData?.nodes?.length ?? 0) > 0;
+    return isMapped ? null : (initActive.sceneId || initActive.id || 'scene-1');
+  });
+  const [overflowVisibleSceneId, setOverflowVisibleSceneId] = useState<string | null>(() => {
+    const initActive = scenes.find(s => (s.sceneId || s.id) === activeSceneId) || scenes[0] || null;
+    if (!initActive) return 'scene-1';
+    const isMapped = (initActive.graphData?.nodes?.length ?? 0) > 0;
+    return isMapped ? null : (initActive.sceneId || initActive.id || 'scene-1');
+  });
+  const prevHasAnyMappedRef = useRef<boolean>(
+    data.nodes.length > 0 || scenes.some(s => (s.graphData?.nodes?.length ?? 0) > 0)
+  );
+
+  useEffect(() => {
+    if (!expandedSceneId) {
+      setOverflowVisibleSceneId(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setOverflowVisibleSceneId(expandedSceneId);
+    }, 210);
+    return () => clearTimeout(timer);
+  }, [expandedSceneId]);
 
   useEffect(() => {
     if (!activeSceneMenuId) return;
-    const handleResize = () => setActiveSceneMenuId(null);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const handleClose = () => setActiveSceneMenuId(null);
+    window.addEventListener('resize', handleClose);
+    window.addEventListener('scroll', handleClose, true);
+    return () => {
+      window.removeEventListener('resize', handleClose);
+      window.removeEventListener('scroll', handleClose, true);
+    };
   }, [activeSceneMenuId]);
   const [pendingUpdateSeed, setPendingUpdateSeed] = useState('');
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
@@ -1630,9 +1668,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
         }
     } else {
         // Regular onboarding
+        const hasAnyPendingSeed =
+          selectedSeedArtists.some(a => a.enabled) ||
+          scenes.some(s => (s.seedArtists || '').trim().length > 0);
         if (!onboardingProgress.step1) {
             if (isArtistsVisible) newVisibleTooltips.step1 = true;
-        } else if (selectedSeedArtists.length > 0 && !onboardingProgress.step2 && !isLoading && !hasData) {
+        } else if (hasAnyPendingSeed && !onboardingProgress.step2 && !isLoading && !hasData) {
             if (isArtistsVisible) newVisibleTooltips.step2 = true;
         } else if (hasData && !isLoading) {
             if (!onboardingProgress.step3 && isGraphVisible) newVisibleTooltips.step3 = true;
@@ -1640,7 +1681,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         }
     }
     setVisibleTooltips(newVisibleTooltips);
-  }, [isActive, data.nodes.length, onboardingProgress, isSmallScreen, activeTab, isLoading, selectedNode, selectedSeedArtists.length, isShareIdActive]);
+  }, [isActive, data.nodes.length, onboardingProgress, isSmallScreen, activeTab, isLoading, selectedNode, selectedSeedArtists, scenes, isShareIdActive]);
 
   useEffect(() => {
     if (isExpectingUpload && libraryArtists.length > 0) {
@@ -1669,11 +1710,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
     }
   }, []);
 
-  // Close seed autocomplete dropdown on outside click
+  // Close seed autocomplete dropdown on outside click (portal-aware)
   useEffect(() => {
     if (!isSeedDropdownOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (seedInputContainerRef.current && !seedInputContainerRef.current.contains(e.target as globalThis.Node)) {
+      const target = e.target as globalThis.Node;
+      const inInput = seedInputContainerRef.current?.contains(target);
+      const inPortal = seedDropdownPortalRef.current?.contains(target);
+      if (!inInput && !inPortal) {
         setIsSeedDropdownOpen(false);
         setHighlightedSeedIndex(-1);
       }
@@ -1681,6 +1725,38 @@ const GraphPage: React.FC<GraphPageProps> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isSeedDropdownOpen]);
+
+  // Compute viewport-aware portal position for #seed-autocomplete-list (auto flip-up near pinned CTA footer)
+  useEffect(() => {
+    if (!isSeedDropdownOpen || searchTerm.trim().length === 0) {
+      setSeedDropdownStyle(null);
+      return;
+    }
+    const updatePosition = () => {
+      const el = seedInputContainerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const spaceBelow = viewportH - rect.bottom;
+      const shouldFlipUp = spaceBelow < 240 && rect.top > 240;
+      setSeedDropdownStyle({
+        position: 'fixed',
+        left: `${Math.max(8, rect.left)}px`,
+        width: `${Math.max(rect.width, 240)}px`,
+        ...(shouldFlipUp
+          ? { bottom: `${Math.max(8, viewportH - rect.top + 4)}px` }
+          : { top: `${rect.bottom + 4}px` }),
+        zIndex: 90,
+      });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isSeedDropdownOpen, searchTerm, expandedSceneId, activeSceneId]);
 
   useEffect(() => {
     if (isLeftPanelCollapsed) {
@@ -2134,7 +2210,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
     if (!onboardingProgress.step1) updateOnboarding('step1');
-    artistInputRef.current?.focus();
+    // Stop locking focus inside Add artist after selecting a root so the user's eye naturally moves to + Add Scene / Create Zcene
+    artistInputRef.current?.blur();
   };
 
   const handleSelectGlobalArtist = (suggestion: GlobalArtistSuggestion) => {
@@ -2160,7 +2237,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
     if (!onboardingProgress.step1) updateOnboarding('step1');
-    artistInputRef.current?.focus();
+    artistInputRef.current?.blur();
   };
 
   const handleSeedInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -2400,637 +2477,1031 @@ const GraphPage: React.FC<GraphPageProps> = ({
     return hasAnyMappedScene ? 'Update Zcene' : 'Create Zcene';
   }, [searchTerm, hasAnyMappedScene, isPreFlightChecking]);
 
+  // Option 1 ("Draft-Expanded, Curated-Compact"): auto-expand newly activated draft scenes; collapse cleanly when curation settles
+  useEffect(() => {
+    const justCurated = !prevHasAnyMappedRef.current && hasAnyMappedScene;
+    prevHasAnyMappedRef.current = hasAnyMappedScene;
+
+    if (justCurated) {
+      setExpandedSceneId(null);
+      return;
+    }
+
+    if (scenes.length === 0) {
+      setExpandedSceneId('scene-1');
+      return;
+    }
+
+    const activeKey = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
+    const activeObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
+    const isActiveMapped = (activeObj?.graphData?.nodes?.length ?? 0) > 0;
+    if (!isActiveMapped) {
+      setExpandedSceneId(activeKey);
+    } else if (expandedSceneId && !scenes.some(s => (s.sceneId || s.id) === expandedSceneId)) {
+      setExpandedSceneId(null);
+    }
+  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene]);
+
+  const effectiveScenesForList: ProjectScene[] = useMemo(() => {
+    if (scenes.length > 0) return scenes;
+    return [
+      {
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'Scene 1',
+        name: 'Scene 1',
+        seedArtists,
+        seedIds: [],
+        discoveryFilters,
+        graphData: { nodes: [], links: [] },
+        synthesisRationale: '',
+        status: 'idle',
+        centerOffset: { x: 1000, y: 1000 },
+        activeNodes: [],
+        artistSnippets: {},
+      } as ProjectScene,
+    ];
+  }, [scenes, seedArtists, discoveryFilters]);
+
+  const orderedSceneEntries = useMemo(() => {
+    const base = effectiveScenesForList.map((scene, canonicalIdx) => ({
+      scene,
+      sceneKey: scene.sceneId || scene.id || `scene-${canonicalIdx + 1}`,
+      canonicalIdx,
+      isPendingMiddleDraft: Boolean(
+        pendingMiddleInsert &&
+        (scene.sceneId || scene.id) === pendingMiddleInsert.draftSceneId
+      ),
+    }));
+
+    if (pendingMiddleInsert) {
+      const draftIdx = base.findIndex(e => e.sceneKey === pendingMiddleInsert.draftSceneId);
+      if (draftIdx !== -1) {
+        const clampedTarget = Math.max(0, Math.min(pendingMiddleInsert.targetIndex, base.length - 1));
+        if (draftIdx !== clampedTarget) {
+          const [draftEntry] = base.splice(draftIdx, 1);
+          base.splice(clampedTarget, 0, draftEntry);
+        }
+      }
+    }
+
+    return base.map((entry, visualIdx) => ({
+      ...entry,
+      stopNumber: visualIdx + 1,
+    }));
+  }, [effectiveScenesForList, pendingMiddleInsert]);
+
+  const activeSceneKeyResolved = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
+
+  const getSceneSeedNames = useCallback((scene: ProjectScene, sceneKey: string): string[] => {
+    if (sceneKey === activeSceneKeyResolved) {
+      return selectedSeedArtists.filter(a => a.enabled).map(a => a.name);
+    }
+    return toSeedArtistsArray(scene.seedArtists);
+  }, [activeSceneKeyResolved, selectedSeedArtists]);
+
+  const computeAdjacentCrossoverSlot = useCallback((
+    entryA: typeof orderedSceneEntries[number],
+    entryB: typeof orderedSceneEntries[number]
+  ): { tier: 'elevated' | 'standard'; subline: string; sharedCount: number | null } | null => {
+    if (isGuest || !onInsertCrossoverScene) return null;
+    if (scenes.length >= MAX_SCENES_PER_PROJECT) return null;
+    if (pendingMiddleInsert) return null;
+
+    const seedsA = getSceneSeedNames(entryA.scene, entryA.sceneKey);
+    const seedsB = getSceneSeedNames(entryB.scene, entryB.sceneKey);
+    if (seedsA.length === 0 || seedsB.length === 0) return null;
+
+    // Suppress when adjacent scenes already share a root artist (keeps finished 3-scene triptychs completely uncluttered)
+    const slugSetA = new Set(seedsA.map(s => normalizeArtistId(stripCountrySlug(s))).filter(Boolean));
+    for (const s of seedsB) {
+      const slug = normalizeArtistId(stripCountrySlug(s));
+      if (slug && slugSetA.has(slug)) return null;
+    }
+
+    const isMappedA = (entryA.scene.graphData?.nodes?.length ?? 0) > 0;
+    const isMappedB = (entryB.scene.graphData?.nodes?.length ?? 0) > 0;
+    const labelA = entryA.scene.customName || `Scene ${entryA.stopNumber}`;
+    const labelB = entryB.scene.customName || `Scene ${entryB.stopNumber}`;
+
+    if (isMappedA && isMappedB) {
+      const extractEntityKeys = (sc: ProjectScene): Set<string> => {
+        const set = new Set<string>();
+        for (const n of (sc.graphData?.nodes || [])) {
+          if (!n || (n.type !== 'artist' && n.type !== 'label')) continue;
+          const bare = stripSceneNamespace(n.canonicalId || n.id || '');
+          const norm = n.type === 'label' ? normalizeLabelId(bare) : normalizeArtistId(stripCountrySlug(bare));
+          if (norm) set.add(`${n.type}:${norm}`);
+        }
+        return set;
+      };
+      const entitiesA = extractEntityKeys(entryA.scene);
+      const entitiesB = extractEntityKeys(entryB.scene);
+      let sharedCount = 0;
+      entitiesA.forEach((key) => {
+        if (entitiesB.has(key)) sharedCount += 1;
+      });
+
+      // Suppress when two curated scenes already share >= 4 artists/labels
+      if (sharedCount >= 4) return null;
+
+      if (sharedCount <= 1) {
+        return {
+          tier: 'elevated',
+          subline: `Disconnected worlds — connect ${labelA} & ${labelB}`,
+          sharedCount,
+        };
+      }
+      return {
+        tier: 'standard',
+        subline: `Connect ${labelA} & ${labelB} · ${sharedCount} shared`,
+        sharedCount,
+      };
+    }
+
+    const rootA = cleanArtistDisplayName(seedsA[0], data?.nodes);
+    const rootB = cleanArtistDisplayName(seedsB[0], data?.nodes);
+    return {
+      tier: 'standard',
+      subline: `Connect ${rootA} & ${rootB}`,
+      sharedCount: null,
+    };
+  }, [isGuest, onInsertCrossoverScene, scenes.length, pendingMiddleInsert, getSceneSeedNames, data?.nodes]);
+
+  const activeSceneMenuContext = useMemo(() => {
+    if (!activeSceneMenuId) return null;
+    const entry = orderedSceneEntries.find(e => e.sceneKey === activeSceneMenuId);
+    if (!entry) return null;
+    const curatedSceneKeys = scenes
+      .filter(s => (s.graphData?.nodes?.length ?? 0) > 0)
+      .map((s, i) => s.sceneId || s.id || `scene-${i + 1}`);
+    const curatedScenesCount = curatedSceneKeys.length;
+    const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
+    const isCurrentMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
+    const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
+    const displayName = entry.scene.customName || `Scene ${entry.stopNumber}`;
+    return {
+      ...entry,
+      displayName,
+      isCurrentMapped,
+      isSceneDimmed,
+      curatedScenesCount,
+      visibleCuratedCount,
+    };
+  }, [activeSceneMenuId, orderedSceneEntries, scenes, dimmedSceneIdSet]);
+
   const ArtistsPanelContent = (
-    <div className="flex flex-col flex-1 bg-zinc-900 overflow-hidden relative">
-        <div className="flex-grow overflow-y-auto" style={{ overscrollBehaviorY: 'contain', flexBasis: 0 }}>
-            {/* V43 Multi-Scene Switcher Strip */}
-            {(scenes.length > 0 || (!isGuest && onAddScene)) && (
-              <div className={`px-4 pt-4 pb-2 border-b border-zinc-800/80 relative ${activeSceneMenuId ? 'z-[70]' : 'z-20'}`}>
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">
-                    Scenes
-                  </h3>
-                  {!isGuest && onAddScene && (
-                    <button
-                      type="button"
-                      data-testid="add-scene-button"
-                      onClick={() => {
-                        onAddScene();
-                        // V45.1 (Phase B2.4): Auto-focus Add artist input immediately upon clicking + Add Scene
-                        requestAnimationFrame(() => {
-                          artistInputRef.current?.focus();
-                        });
-                      }}
-                      disabled={isAddSceneDisabled}
-                      className={`h-7 flex items-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-medium transition-all leading-none ${
-                        scenes.length >= MAX_SCENES_PER_PROJECT || hasSceneWithoutSeeds
-                          ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed opacity-60'
-                          : 'border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed group'
-                      }`}
-                      title={addSceneTooltip}
-                    >
-                      <span className="material-symbols-outlined !text-[14px]">
-                        {scenes.length >= MAX_SCENES_PER_PROJECT ? 'check' : 'add'}
+    <div className="flex flex-col flex-1 bg-zinc-900 overflow-hidden relative min-h-0">
+      {/* 1) Pinned Global Top Bar: SCENES header + Single Global Library / Import Library */}
+      <div className="shrink-0 px-4 py-2.5 border-b border-zinc-800/80 flex items-center justify-between gap-2 bg-zinc-900 z-20">
+        <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">
+          Scenes
+        </h3>
+        {!isGuest && (
+          libraryArtists.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
+              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
+              title="Open Music Library"
+            >
+              <span className="material-symbols-outlined !text-[14px]">queue_music</span>
+              <span>Library</span>
+              <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">
+                {libraryArtists.length}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
+              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95"
+              title="Import Music Library"
+            >
+              <span className="material-symbols-outlined !text-[14px]">upload</span>
+              <span>Import Library</span>
+            </button>
+          )
+        )}
+      </div>
+
+      {/* 2) Scrollable Vertical Route / Stops Scene Card Stack */}
+      <div
+        className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${isGuest ? 'pb-[calc(env(safe-area-inset-bottom)+5.5rem)] md:pb-4' : ''}`}
+        style={{ overscrollBehaviorY: 'contain' }}
+      >
+        <div className="flex flex-col" role="tablist" aria-label="Project Scenes">
+          {orderedSceneEntries.map((entry, visualIdx) => {
+            const { scene, sceneKey, stopNumber, isPendingMiddleDraft } = entry;
+            const isCurrent = sceneKey === activeSceneKeyResolved;
+            const isCurrentMapped = (scene.graphData?.nodes?.length ?? 0) > 0;
+            const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
+            const displayName = scene.customName || `Scene ${stopNumber}`;
+            const sceneSeeds = getSceneSeedNames(scene, sceneKey);
+            const seedCount = sceneSeeds.length;
+            const isCardExpanded = !isGuest && isCurrent && expandedSceneId === sceneKey;
+            const isOverflowOpen = overflowVisibleSceneId === sceneKey;
+            const isMenuOpen = activeSceneMenuId === sceneKey;
+            const nextEntry = visualIdx < orderedSceneEntries.length - 1 ? orderedSceneEntries[visualIdx + 1] : null;
+            const crossoverSlot = nextEntry ? computeAdjacentCrossoverSlot(entry, nextEntry) : null;
+
+            const collapsedRootsSubtitle = seedCount > 0
+              ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
+              : 'Add a root artist';
+
+            return (
+              <React.Fragment key={sceneKey}>
+                <div
+                  role="tab"
+                  aria-selected={isCurrent}
+                  data-testid={`scene-pill-${sceneKey}`}
+                  data-dimmed={isSceneDimmed ? 'true' : 'false'}
+                  data-expanded={isCardExpanded ? 'true' : 'false'}
+                  onClick={() => {
+                    onSelectScene?.(sceneKey);
+                    if (isCurrentMapped) {
+                      setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                      if (expandedSceneId && expandedSceneId !== sceneKey) {
+                        setExpandedSceneId(null);
+                      }
+                    } else if (!isGuest) {
+                      setExpandedSceneId(sceneKey);
+                    }
+                  }}
+                  className={`relative rounded-xl border transition-all select-none cursor-pointer ${
+                    isSceneDimmed
+                      ? isCurrent
+                        ? 'bg-zinc-800/70 border-dashed border-zinc-700/80 ring-1 ring-primary/20 shadow-sm'
+                        : 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
+                      : isCurrent
+                        ? 'bg-zinc-800/60 border-zinc-700 ring-1 ring-primary/30 shadow-sm'
+                        : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
+                  }`}
+                >
+                  {/* Card Header Row */}
+                  <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
+                          isCurrent
+                            ? 'bg-primary/15 border-primary/40 text-primary'
+                            : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                        } ${isSceneDimmed ? 'opacity-60' : ''}`}
+                      >
+                        {stopNumber}
                       </span>
-                      <span>{scenes.length >= MAX_SCENES_PER_PROJECT ? 'Max Scenes (5/5)' : 'Add Scene'}</span>
-                    </button>
-                  )}
-                </div>
-                {scenes.length > 0 && (
-                  <div className={`flex flex-wrap gap-1.5 relative ${activeSceneMenuId ? 'z-[70]' : ''}`} role="tablist" aria-label="Project Scenes">
-                    {(() => {
-                      const curatedSceneKeys = scenes
-                        .filter(s => (s.graphData?.nodes?.length ?? 0) > 0)
-                        .map((s, i) => s.sceneId || s.id || `scene-${i + 1}`);
-                      const curatedScenesCount = curatedSceneKeys.length;
-                      const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
-
-                      return scenes.map((scene, idx) => {
-                      const sceneKey = scene.sceneId || scene.id || `scene-${idx + 1}`;
-                      const activeSceneKey = activeScene?.sceneId || activeScene?.id || activeSceneId;
-                      const isCurrent = sceneKey === activeSceneKey;
-                      const seedCount = toSeedArtistsArray(scene.seedArtists).length;
-                      const isMenuOpen = activeSceneMenuId === sceneKey;
-                      const displayName = scene.customName || `Scene ${idx + 1}`;
-                      const isCurrentMapped = (scene.graphData?.nodes?.length ?? 0) > 0;
-                      const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
-
-                      return (
-                        <div
-                          key={sceneKey}
-                          role="tab"
-                          aria-selected={isCurrent}
-                          data-testid={`scene-pill-${sceneKey}`}
-                          data-dimmed={isSceneDimmed ? 'true' : 'false'}
-                          onClick={() => {
-                            onSelectScene?.(sceneKey);
-                            if (isCurrentMapped) {
-                              setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
-                            }
-                          }}
-                          className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer select-none ${
-                            isMenuOpen ? 'z-[70]' : ''
-                          } ${
-                            isSceneDimmed
-                              ? isCurrent
-                                ? 'bg-zinc-800/70 text-primary/70 border border-dashed border-zinc-700/80 ring-1 ring-primary/20 shadow-sm'
-                                : 'bg-zinc-950/60 text-zinc-500 border border-dashed border-zinc-800 hover:text-zinc-300 hover:border-zinc-700'
-                              : isCurrent
-                                ? 'bg-zinc-800 text-primary border border-zinc-700 ring-1 ring-primary/30 shadow-sm'
-                                : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
-                          }`}
-                        >
-                          <span className={isSceneDimmed ? 'opacity-70' : ''}>{displayName}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`text-xs font-medium truncate ${
+                              isSceneDimmed
+                                ? isCurrent
+                                  ? 'text-primary/70 opacity-70'
+                                  : 'text-zinc-500 opacity-70'
+                                : isCurrent
+                                  ? 'text-primary'
+                                  : 'text-zinc-200'
+                            }`}
+                          >
+                            {displayName}
+                          </span>
                           {seedCount > 0 && (
-                            <span className={`text-[10px] font-mono px-1 rounded ${isCurrent ? 'bg-primary/15 text-primary' : 'bg-zinc-900 text-zinc-500'} ${isSceneDimmed ? 'opacity-60' : ''}`}>
+                            <span
+                              className={`text-[10px] font-mono px-1 rounded shrink-0 ${
+                                isCurrent ? 'bg-primary/15 text-primary' : 'bg-zinc-900 text-zinc-500'
+                              } ${isSceneDimmed ? 'opacity-60' : ''}`}
+                            >
                               {seedCount}
                             </span>
                           )}
-
-                          {/* Compact 1-click restore button when scene is dimmed on canvas */}
-                          {isSceneDimmed && (
-                            <button
-                              type="button"
-                              data-testid={`scene-undim-button-${sceneKey}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleDimScene(sceneKey);
-                              }}
-                              className="w-4 h-4 rounded flex items-center justify-center text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer shrink-0"
-                              title={`${displayName} is dimmed on canvas — click to show`}
-                              aria-label={`Show ${displayName} on Canvas`}
-                            >
-                              <span className="material-symbols-outlined !text-[13px]">visibility_off</span>
-                            </button>
-                          )}
-
-                          {/* more_vert trigger button */}
-                          <div className="relative inline-flex items-center" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              data-testid={`scene-menu-trigger-${sceneKey}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (isMenuOpen) {
-                                  setActiveSceneMenuId(null);
-                                } else {
-                                  const pillEl = e.currentTarget.closest('[data-testid^="scene-pill-"]') as HTMLElement | null;
-                                  const containerEl = pillEl?.parentElement as HTMLElement | null;
-                                  if (pillEl && containerEl) {
-                                    const { offsetLeftRelativeToPill } = computeClampedDropdownLeft(
-                                      pillEl.offsetLeft,
-                                      containerEl.clientWidth,
-                                      192
-                                    );
-                                    setSceneMenuOffsetLeft(offsetLeftRelativeToPill);
-                                  } else {
-                                    setSceneMenuOffsetLeft(0);
-                                  }
-                                  setActiveSceneMenuId(sceneKey);
-                                }
-                              }}
-                              className="w-5 h-5 -mr-1 rounded flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-                              title={`Options for ${displayName}`}
-                              aria-label={`Options for ${displayName}`}
-                            >
-                              <span className="material-symbols-outlined !text-[15px]">more_vert</span>
-                            </button>
-                          </div>
-
-                          {isMenuOpen && (
-                            <>
-                              <div className="fixed inset-0 z-10" onClick={(e) => { e.stopPropagation(); setActiveSceneMenuId(null); }} />
-                              <div 
-                                style={{ left: `${sceneMenuOffsetLeft}px` }}
-                                className="absolute top-full mt-1.5 w-48 z-[70] overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left animate-fade-in-down antialiased space-y-0.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {/* Rename Action */}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setActiveSceneMenuId(null);
-                                    setSceneRenameInput(scene.customName || '');
-                                    setSceneToRename({ sceneId: sceneKey, currentName: displayName, index: idx + 1 });
-                                  }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group cursor-pointer"
-                                >
-                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
-                                  Rename
-                                </button>
-
-                                {/* V47.20: Ephemeral Scene Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests) */}
-                                {isCurrentMapped && curatedScenesCount >= 2 && (() => {
-                                  const isLastVisible = !isSceneDimmed && visibleCuratedCount <= 1;
-                                  return (
-                                    <button
-                                      type="button"
-                                      data-testid={`toggle-dim-scene-${sceneKey}`}
-                                      disabled={isLastVisible}
-                                      title={isLastVisible ? 'At least one scene must stay visible' : undefined}
-                                      onClick={() => {
-                                        if (isLastVisible) return;
-                                        setActiveSceneMenuId(null);
-                                        toggleDimScene(sceneKey);
-                                      }}
-                                      className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
-                                        isLastVisible
-                                          ? 'text-zinc-500 opacity-40 cursor-not-allowed'
-                                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
-                                      }`}
-                                    >
-                                      <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
-                                        {isSceneDimmed ? 'visibility' : 'visibility_off'}
-                                      </span>
-                                      {isSceneDimmed ? 'Show on Canvas' : 'Dim on Canvas'}
-                                    </button>
-                                  );
-                                })()}
-
-                                {/* V47.20: 0-Token Scene Reordering (curated scenes only, >= 2 curated scenes, non-guest) */}
-                                {(() => {
-                                  if (isGuest || !onReorderScene || !isCurrentMapped || curatedScenesCount < 2) {
-                                    return null;
-                                  }
-                                  const isReorderLocked = Boolean(isLoading || isHydrating || isPreFlightChecking || projectStatus === 'curating');
-                                  const leftNeighborMapped = idx > 0 && (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0;
-                                  const rightNeighborMapped = idx < scenes.length - 1 && (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0;
-                                  const isMoveLeftDisabled = isReorderLocked || !leftNeighborMapped;
-                                  const isMoveRightDisabled = isReorderLocked || !rightNeighborMapped;
-
-                                  const triggerReorder = (direction: 'left' | 'right') => {
-                                    setActiveSceneMenuId(null);
-                                    const didSwap = onReorderScene(sceneKey, direction);
-                                    if (didSwap === true) {
-                                      const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
-                                      const swappedKey = scenes[targetIdx]?.sceneId || scenes[targetIdx]?.id || `scene-${targetIdx + 1}`;
-                                      setDimmedSceneIds(prev =>
-                                        prev.map(id => (id === sceneKey ? swappedKey : id === swappedKey ? sceneKey : id))
-                                      );
-                                      reorderCameraNonceRef.current += 1;
-                                      setReorderCameraSignal({
-                                        nonce: reorderCameraNonceRef.current,
-                                        fitAll: !isSmallScreen,
-                                      });
-                                      const customLabel = scene.customName?.trim();
-                                      const toastMsg = customLabel
-                                        ? `Moved "${customLabel}" to Scene ${targetIdx + 1}`
-                                        : `Moved Scene ${idx + 1} to Scene ${targetIdx + 1}`;
-                                      onShowToast?.(toastMsg);
-                                    }
-                                  };
-
-                                  return (
-                                    <>
-                                      <button
-                                        type="button"
-                                        data-testid={`move-scene-left-${sceneKey}`}
-                                        disabled={isMoveLeftDisabled}
-                                        onClick={() => triggerReorder('left')}
-                                        className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
-                                          isMoveLeftDisabled
-                                            ? 'text-zinc-500 opacity-40 cursor-not-allowed'
-                                            : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
-                                        }`}
-                                      >
-                                        <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_back</span>
-                                        Move Left
-                                      </button>
-                                      <button
-                                        type="button"
-                                        data-testid={`move-scene-right-${sceneKey}`}
-                                        disabled={isMoveRightDisabled}
-                                        onClick={() => triggerReorder('right')}
-                                        className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
-                                          isMoveRightDisabled
-                                            ? 'text-zinc-500 opacity-40 cursor-not-allowed'
-                                            : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
-                                        }`}
-                                      >
-                                        <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_forward</span>
-                                        Move Right
-                                      </button>
-                                    </>
-                                  );
-                                })()}
-
-                                {/* Remove Action (shown when scenes.length > 1 and not guest) */}
-                                {!isGuest && scenes.length > 1 && onRemoveScene && (
-                                  <>
-                                    <div className="my-2 border-t border-zinc-800/80" />
-                                    <button
-                                      type="button"
-                                      data-testid={`remove-scene-${sceneKey}`}
-                                      onClick={() => {
-                                        setActiveSceneMenuId(null);
-                                        const targetScene = scenes.find(s => (s.sceneId || s.id) === sceneKey);
-                                        const isMapped = (targetScene?.graphData?.nodes?.length || 0) > 0;
-                                        if (!isMapped) {
-                                          // Guardrail 4: Uncurated draft scene stubs (nodes.length === 0) stay instant and free with no modal
-                                          onRemoveScene(sceneKey);
-                                          return;
-                                        }
-
-                                        const remainingCurated = scenes.filter(
-                                          s => (s.sceneId || s.id) !== sceneKey && (s.graphData?.nodes?.length || 0) > 0
-                                        );
-
-                                        let mode: 'case_a' | 'case_b' | 'case_c' = 'case_a';
-                                        if (remainingCurated.length <= 1) {
-                                          mode = 'case_a';
-                                        } else {
-                                          const sig = computeSceneSetSignature(remainingCurated);
-                                          const historyMap = parseOverarchingHistory(overarchingHistory);
-                                          if (sig && historyMap[sig]) {
-                                            mode = 'case_b';
-                                          } else {
-                                            mode = 'case_c';
-                                          }
-                                        }
-
-                                        setConfirmRemoveOverwrite(false);
-                                        setSceneRemovalIntercept({
-                                          sceneId: sceneKey,
-                                          title: targetScene?.customName || targetScene?.title || targetScene?.name || `Scene ${idx + 1}`,
-                                          index: idx + 1,
-                                          mode
-                                        });
-                                      }}
-                                      className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-[#ef4444]/10 transition-all rounded-lg flex items-center gap-2.5 group cursor-pointer"
-                                    >
-                                      <span className="material-symbols-outlined !text-[18px] text-[#ef4444]">delete</span>
-                                      Remove
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </>
+                          {isPendingMiddleDraft && (
+                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/15 border border-primary/30 text-primary shrink-0 leading-none">
+                              Draft
+                            </span>
                           )}
                         </div>
-                      );
-                    });
-                    })()}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="px-4 pt-4 pb-2">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">
-                  Artists
-                </h3>
-                {!isGuest && (
-                  libraryArtists.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
-                      className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
-                      title="Open Music Library"
-                    >
-                      <span className="material-symbols-outlined !text-[14px]">queue_music</span>
-                      <span>Library</span>
-                      <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">
-                        {libraryArtists.length}
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
-                      className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95"
-                      title="Import Music Library"
-                    >
-                      <span className="material-symbols-outlined !text-[14px]">upload</span>
-                      <span>Import Library</span>
-                    </button>
-                  )
-                )}
-              </div>
+                        {/* Collapsed-only compact root subtitle (hidden while expanded to prevent duplicate text & visual clutter) */}
+                        {!isCardExpanded && (
+                          <p
+                            className={`text-[11px] truncate mt-0.5 ${
+                              seedCount > 0 ? 'text-zinc-400' : 'text-zinc-600 italic'
+                            } ${isSceneDimmed ? 'opacity-60' : ''}`}
+                          >
+                            {collapsedRootsSubtitle}
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-              {!isGuest && (
-                <div ref={seedInputContainerRef} className="relative">
-                  <form onSubmit={handleAddFromSearch} className="relative">
-                    <input
-                      autoComplete="off"
-                      data-1p-ignore="true"
-                      data-lpignore="true"
-                      data-testid="seed-input"
-                      ref={artistInputRef}
-                      onFocus={() => {
-                        if (!onboardingProgress.step1) updateOnboarding('step1');
-                        if (searchTerm.trim().length > 0) {
-                          setIsSeedDropdownOpen(true);
-                        }
-                      }}
-                      onKeyDown={handleSeedInputKeyDown}
-                      type="search"
-                      placeholder="Add artist"
-                      value={searchTerm}
-                      onChange={(e) => {
-                        setSearchTerm(e.target.value);
-                        setIsSeedDropdownOpen(true);
-                        setHighlightedSeedIndex(-1);
-                      }}
-                      role="combobox"
-                      aria-autocomplete="list"
-                      aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
-                      aria-controls="seed-autocomplete-list"
-                      className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
-                    />
-                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                      {searchTerm && (
+                    {/* Right-side compact actions: 1-click dim restore, inline expand chevron (curated owner), kebab menu */}
+                    <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      {isSceneDimmed && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setSearchTerm('');
-                            setIsSeedDropdownOpen(false);
-                            setHighlightedSeedIndex(-1);
+                          data-testid={`scene-undim-button-${sceneKey}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleDimScene(sceneKey);
                           }}
-                          className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white transition-colors leading-none"
-                          aria-label="Clear search"
+                          className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                          title={`${displayName} is dimmed on canvas — click to show`}
+                          aria-label={`Show ${displayName} on Canvas`}
                         >
-                          <span className="material-symbols-outlined !text-[18px]">close</span>
+                          <span className="material-symbols-outlined !text-[15px]">visibility_off</span>
                         </button>
                       )}
-                      <button
-                        data-testid="curate-button"
-                        type="submit"
-                        disabled={!searchTerm.trim()}
-                        className={`flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 transition-all duration-300 disabled:cursor-not-allowed leading-none ${!searchTerm.trim() ? 'bg-zinc-800 text-zinc-600' : 'bg-white text-brand-black hover:scale-105 active:scale-95'}`}
-                        aria-label="Add artist"
-                      >
-                        <span className="material-symbols-outlined !text-lg">add</span>
-                      </button>
-                    </div>
-                  </form>
 
-                  {/* Blended Autocomplete Dropdown (From Your Library & Global Archive) */}
-                  {isSeedDropdownOpen && searchTerm.trim().length > 0 && (
-                    <div
-                      id="seed-autocomplete-list"
-                      role="listbox"
-                      className="absolute top-full left-0 right-0 z-40 mt-1 max-h-64 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl py-1 divide-y divide-zinc-800/40"
-                    >
-                      {combinedSuggestions.length > 0 ? (
-                        <>
-                          {/* Section 1: FROM YOUR LIBRARY */}
-                          {matchingLibraryArtists.length > 0 && (
-                            <div>
-                              <div className="px-3.5 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest bg-zinc-950 flex items-center justify-between sticky top-0 z-10 border-b border-zinc-800/60">
-                                <span>From Your Library</span>
-                                <span className="font-mono text-[9px] text-zinc-600">{matchingLibraryArtists.length}</span>
-                              </div>
-                              {matchingLibraryArtists.map((artist, idx) => {
-                                const isHighlighted = idx === highlightedSeedIndex;
-                                const normalizedId = normalizeArtistId(artist.name);
-                                const artistGenres = artistGenreMap.get(normalizedId) || artistGenreMap.get(artist.name) || artistGenreMap.get(artist.name.trim());
-                                const primaryGenreRaw = artistGenres && artistGenres.size > 0 ? Array.from(artistGenres)[0] : null;
-                                const primaryGenre = getPrimaryGenreLabel(typeof primaryGenreRaw === 'string' ? primaryGenreRaw : null);
+                      {!isGuest && isCurrentMapped && (
+                        <button
+                          type="button"
+                          data-testid={`scene-expand-toggle-${sceneKey}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!isCurrent) {
+                              onSelectScene?.(sceneKey);
+                              setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                              setExpandedSceneId(sceneKey);
+                            } else {
+                              setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
+                            }
+                          }}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                          title={isCardExpanded ? `Collapse ${displayName} roots` : `Edit ${displayName} roots & anchors`}
+                          aria-label={isCardExpanded ? `Collapse ${displayName}` : `Expand ${displayName}`}
+                          aria-expanded={isCardExpanded}
+                        >
+                          <span
+                            className={`material-symbols-outlined !text-[16px] transition-transform duration-200 ${
+                              isCardExpanded ? 'rotate-180 text-primary' : ''
+                            }`}
+                          >
+                            expand_more
+                          </span>
+                        </button>
+                      )}
 
-                                return (
-                                  <button
-                                    key={`lib-${artist.name}-${idx}`}
-                                    role="option"
-                                    aria-selected={isHighlighted}
-                                    type="button"
-                                    ref={(el) => {
-                                      if (isHighlighted && el) {
-                                        el.scrollIntoView({ block: 'nearest' });
-                                      }
-                                    }}
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onClick={() => handleSelectLibraryArtist(artist.name)}
-                                    onMouseEnter={() => setHighlightedSeedIndex(idx)}
-                                    className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
-                                      isHighlighted
-                                        ? 'bg-zinc-800 text-white'
-                                        : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
-                                    }`}
-                                  >
-                                    <span className="truncate font-medium text-zinc-200 group-hover:text-white">{artist.name}</span>
-                                    {primaryGenre && (
-                                      <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0 ml-2">
-                                        {primaryGenre}
-                                      </span>
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {/* Section 2: GLOBAL ARCHIVE */}
-                          {filteredGlobalSuggestions.length > 0 && (
-                            <div>
-                              <div className="px-3.5 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest bg-zinc-950 flex items-center justify-between sticky top-0 z-10 border-b border-zinc-800/60">
-                                <span>Global Archive</span>
-                                <div className="flex items-center gap-1.5">
-                                  {isSearchingGlobal && (
-                                    <span className="material-symbols-outlined !text-[12px] animate-spin text-zinc-500">progress_activity</span>
-                                  )}
-                                  <span className="font-mono text-[9px] text-zinc-600">{filteredGlobalSuggestions.length}</span>
-                                </div>
-                              </div>
-                              {filteredGlobalSuggestions.map((suggestion, gIdx) => {
-                                const globalOverallIdx = matchingLibraryArtists.length + gIdx;
-                                const isHighlighted = globalOverallIdx === highlightedSeedIndex;
-                                const primaryGenre = getPrimaryGenreLabel(suggestion.genre) || suggestion.genre;
-
-                                return (
-                                  <button
-                                    key={`glob-${suggestion.id}-${gIdx}`}
-                                    role="option"
-                                    aria-selected={isHighlighted}
-                                    type="button"
-                                    ref={(el) => {
-                                      if (isHighlighted && el) {
-                                        el.scrollIntoView({ block: 'nearest' });
-                                      }
-                                    }}
-                                    onMouseDown={(e) => e.preventDefault()}
-                                    onClick={() => handleSelectGlobalArtist(suggestion)}
-                                    onMouseEnter={() => setHighlightedSeedIndex(globalOverallIdx)}
-                                    className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
-                                      isHighlighted
-                                        ? 'bg-zinc-800 text-white'
-                                        : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
-                                    }`}
-                                  >
-                                    <span className="truncate font-medium text-zinc-200 group-hover:text-white">{suggestion.name}</span>
-                                    {primaryGenre && (
-                                      <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0 ml-2">
-                                        {primaryGenre}
-                                      </span>
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </>
-                      ) : isSearchingGlobal ? (
-                        <div className="px-3.5 py-3 text-xs text-zinc-400 flex items-center gap-2">
-                          <span className="material-symbols-outlined !text-[14px] animate-spin text-zinc-400">progress_activity</span>
-                          <span>Searching global archive...</span>
-                        </div>
-                      ) : (
-                        <div className="px-3 py-2.5 text-xs text-zinc-400 flex flex-col gap-1">
-                          <div className="text-[11px] text-zinc-400">
-                            No matching artists in your library or global archive.
-                          </div>
-                          <div className="text-[10px] text-zinc-500">
-                            Press <kbd className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px]">Enter</kbd> or click <span className="text-zinc-300 font-bold">+</span> to add as custom root.
-                          </div>
-                        </div>
+                      {scenes.length > 0 && (
+                        <button
+                          type="button"
+                          data-testid={`scene-menu-trigger-${sceneKey}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isMenuOpen) {
+                              setActiveSceneMenuId(null);
+                              setSceneMenuPortalStyle(null);
+                            } else {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+                              const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+                              const menuWidth = 192;
+                              const left = Math.max(8, Math.min(rect.right - menuWidth, viewportW - menuWidth - 8));
+                              const shouldFlipUp = viewportH - rect.bottom < 230 && rect.top > 230;
+                              setSceneMenuPortalStyle({
+                                position: 'fixed',
+                                left: `${left}px`,
+                                ...(shouldFlipUp
+                                  ? { bottom: `${Math.max(8, viewportH - rect.top + 6)}px` }
+                                  : { top: `${rect.bottom + 6}px` }),
+                                zIndex: 90,
+                              });
+                              setActiveSceneMenuId(sceneKey);
+                            }
+                          }}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                          title={`Options for ${displayName}`}
+                          aria-label={`Options for ${displayName}`}
+                        >
+                          <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                        </button>
                       )}
                     </div>
-                  )}
-                </div>
-              )}
+                  </div>
 
-              {selectedSeedArtists.length > 0 && (
-                <div className="space-y-1 pt-3">
-                  {selectedSeedArtists.map(artist => (
-                    <div key={artist.name} className="flex items-center gap-1 group">
-                      <button 
-                        onClick={() => handleToggleArtist(artist.name)}
-                        className={`h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl backdrop-blur-sm transition-all ${
-                          artist.enabled ? 'bg-zinc-700/60 text-white' : 'bg-zinc-800/20 text-zinc-500'
-                        }`}
-                      >
-                        <span className={`material-symbols-outlined !text-[18px] transition-colors ${artist.enabled ? 'text-primary' : 'text-zinc-600'}`}>
-                          {artist.enabled ? 'check_circle' : 'radio_button_unchecked'}
-                        </span>
-                        <span className="text-sm select-none truncate">{cleanArtistDisplayName(artist.name, data?.nodes)}</span>
-                      </button>
-                      <button onClick={() => handleRemoveArtist(artist.name)} className="flex-shrink-0 text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl hover:text-red-400 transition-colors leading-none" title={`Remove ${cleanArtistDisplayName(artist.name, data?.nodes)}`}><span className="material-symbols-outlined !text-[18px]">remove_circle</span></button>
+                  {/* Smooth CSS Grid-Row Inline Accordion Body (clears overflow-hidden once open for Anchors dropdowns) */}
+                  {!isGuest && (
+                    <div
+                      className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                        isCardExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                      }`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className={isCardExpanded && isOverflowOpen ? 'overflow-visible' : 'overflow-hidden'}>
+                        {isCardExpanded && (
+                          <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
+                            <div ref={seedInputContainerRef} className="relative pt-1.5">
+                              <form onSubmit={handleAddFromSearch} className="relative">
+                                <input
+                                  autoComplete="off"
+                                  data-1p-ignore="true"
+                                  data-lpignore="true"
+                                  data-testid="seed-input"
+                                  ref={artistInputRef}
+                                  onFocus={() => {
+                                    if (!onboardingProgress.step1) updateOnboarding('step1');
+                                    if (searchTerm.trim().length > 0) {
+                                      setIsSeedDropdownOpen(true);
+                                    }
+                                  }}
+                                  onKeyDown={handleSeedInputKeyDown}
+                                  type="search"
+                                  placeholder="Add artist"
+                                  value={searchTerm}
+                                  onChange={(e) => {
+                                    setSearchTerm(e.target.value);
+                                    setIsSeedDropdownOpen(true);
+                                    setHighlightedSeedIndex(-1);
+                                  }}
+                                  role="combobox"
+                                  aria-autocomplete="list"
+                                  aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
+                                  aria-controls="seed-autocomplete-list"
+                                  className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
+                                />
+                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                  {searchTerm && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSearchTerm('');
+                                        setIsSeedDropdownOpen(false);
+                                        setHighlightedSeedIndex(-1);
+                                      }}
+                                      className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white transition-colors leading-none"
+                                      aria-label="Clear search"
+                                    >
+                                      <span className="material-symbols-outlined !text-[18px]">close</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    data-testid="curate-button"
+                                    type="submit"
+                                    disabled={!searchTerm.trim()}
+                                    className={`flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 transition-all duration-300 disabled:cursor-not-allowed leading-none ${!searchTerm.trim() ? 'bg-zinc-800 text-zinc-600' : 'bg-white text-brand-black hover:scale-105 active:scale-95'}`}
+                                    aria-label="Add artist"
+                                  >
+                                    <span className="material-symbols-outlined !text-lg">add</span>
+                                  </button>
+                                </div>
+                              </form>
+                            </div>
+
+                            {selectedSeedArtists.length > 0 && (
+                              <div className="space-y-1 pt-0.5">
+                                {selectedSeedArtists.map(artist => (
+                                  <div key={artist.name} className="flex items-center gap-1 group">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleArtist(artist.name)}
+                                      className={`h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl backdrop-blur-sm transition-all ${
+                                        artist.enabled ? 'bg-zinc-700/60 text-white' : 'bg-zinc-800/20 text-zinc-500'
+                                      }`}
+                                    >
+                                      <span className={`material-symbols-outlined !text-[18px] transition-colors ${artist.enabled ? 'text-primary' : 'text-zinc-600'}`}>
+                                        {artist.enabled ? 'check_circle' : 'radio_button_unchecked'}
+                                      </span>
+                                      <span className="text-sm select-none truncate">{cleanArtistDisplayName(artist.name, data?.nodes)}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveArtist(artist.name)}
+                                      className="flex-shrink-0 text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl hover:text-red-400 transition-colors leading-none"
+                                      title={`Remove ${cleanArtistDisplayName(artist.name, data?.nodes)}`}
+                                    >
+                                      <span className="material-symbols-outlined !text-[18px]">remove_circle</span>
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <DiscoveryFiltersPanel
+                              filters={discoveryFilters}
+                              onUpdate={onUpdateDiscoveryFilters}
+                              isGuest={isGuest}
+                              onAuthRequest={() => { user ? onSaveToDashboard?.() : onLogin(); }}
+                              userTaste={profile?.taste}
+                              graphNodes={data?.nodes}
+                              compact={true}
+                            />
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-          <DiscoveryFiltersPanel 
-            filters={discoveryFilters} 
-            onUpdate={onUpdateDiscoveryFilters} 
-            isGuest={isGuest}
-            onAuthRequest={() => { user ? onSaveToDashboard?.() : onLogin(); }}
-            userTaste={profile?.taste}
-            graphNodes={data?.nodes}
-          />
-
-          {/* New Inline Action Button: Moving from absolute footer to inline flow */}
-          <div className="px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)]">
-
-
-            {!isGuest ? (
-              <button 
-                  ref={createZceneBtnRef} 
-                  onClick={handleApplyChanges} 
-                  disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} 
-                  className={`w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${visibleTooltips.step2 ? 'animate-pulse' : ''}`}
-              >
-                  {isPreFlightChecking && (
-                    <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
                   )}
-                  <span>{createButtonLabel}</span>
-                  <span className={`h-5 w-5 rounded-md flex items-center justify-center text-[9px] font-bold border transition-all duration-500 bg-transparent border-brand-black text-brand-black`}>
-                      {totalPendingCount}
-                  </span>
-              </button>
-            ) : (
-              <div className="flex flex-col gap-4 p-5 bg-zinc-900/50 border border-zinc-800/80 backdrop-blur-sm shadow-none rounded-xl">
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-[#f97316] animate-pulse-orange" />
-                  <p className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-bold">
-                    {user ? 'Shared Access' : 'Guest Mode'}
-                  </p>
                 </div>
-                <div>
-                  <p className="text-sm text-zinc-100 font-medium mb-1">Previewing Project</p>
-                  <p className="text-xs text-zinc-500 leading-relaxed">
-                    {user 
-                      ? 'You are viewing a shared Zcene. You can save a copy to your own dashboard to start editing.' 
-                      : 'You are viewing a shared Zcene. Creating and editing is restricted to your own projects.'}
-                  </p>
-                </div>
-                
-                <div className="pt-2 flex flex-col gap-2">
-                  {user ? (
-                    <button 
+
+                {/* Vertical Route Spine + Contextual Dashed "+ Add Crossover" ("Via") Slot between adjacent stops */}
+                {nextEntry && (
+                  <div className="flex flex-col items-stretch">
+                    <div className="flex justify-start pl-[21px]">
+                      <div className="w-px h-2 bg-zinc-800" />
+                    </div>
+                    {crossoverSlot ? (
+                      <>
+                        <button
+                          type="button"
+                          data-testid={`add-crossover-after-${sceneKey}`}
+                          data-crossover-tier={crossoverSlot.tier}
+                          disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
+                          onClick={() => onInsertCrossoverScene?.(sceneKey, nextEntry.sceneKey)}
+                          className={`w-full text-left px-3 py-2 rounded-xl border border-dashed transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
+                            crossoverSlot.tier === 'elevated'
+                              ? 'border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70'
+                              : 'border-zinc-700/80 bg-zinc-950/60 hover:border-primary/40 hover:bg-primary/[0.04]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                              crossoverSlot.tier === 'elevated'
+                                ? 'text-primary'
+                                : 'text-zinc-300 group-hover:text-primary'
+                            }`}>
+                              <span className="material-symbols-outlined !text-[14px]">hub</span>
+                              <span>Add Crossover</span>
+                            </span>
+                            <span className={`material-symbols-outlined !text-[14px] ${
+                              crossoverSlot.tier === 'elevated' ? 'text-primary/80' : 'text-zinc-500 group-hover:text-primary'
+                            }`}>
+                              add
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                            {crossoverSlot.subline}
+                          </p>
+                        </button>
+                        <div className="flex justify-start pl-[21px]">
+                          <div className="w-px h-2 bg-zinc-800" />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-start pl-[21px]">
+                        <div className="w-px h-1 bg-zinc-800" />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {/* + Add Scene directly below the vertical card stack in the user's downward reading path */}
+        {!isGuest && onAddScene && (
+          <div className="pt-3 flex items-center justify-center">
+            <button
+              type="button"
+              data-testid="add-scene-button"
+              onClick={() => {
+                onAddScene();
+                requestAnimationFrame(() => {
+                  artistInputRef.current?.focus();
+                });
+              }}
+              disabled={isAddSceneDisabled}
+              className={`w-full h-7 flex items-center justify-center gap-1.5 px-2.5 rounded-xl border text-[11px] font-medium transition-all leading-none ${
+                scenes.length >= MAX_SCENES_PER_PROJECT || hasSceneWithoutSeeds
+                  ? 'border-zinc-800 bg-zinc-900/40 text-zinc-600 cursor-not-allowed opacity-60'
+                  : 'border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed group'
+              }`}
+              title={addSceneTooltip}
+            >
+              <span className="material-symbols-outlined !text-[14px]">
+                {scenes.length >= MAX_SCENES_PER_PROJECT ? 'check' : 'add'}
+              </span>
+              <span>{scenes.length >= MAX_SCENES_PER_PROJECT ? 'Max Scenes (5/5)' : 'Add Scene'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Guest Mode Preview Card stays inside scroll flow so mobile 375x667 retains full card list height */}
+        {isGuest && (
+          <div className="pt-4">
+            <div className="flex flex-col gap-4 p-5 bg-zinc-900/50 border border-zinc-800/80 backdrop-blur-sm shadow-none rounded-xl">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-[#f97316] animate-pulse-orange" />
+                <p className="text-[10px] text-zinc-400 uppercase tracking-[0.2em] font-bold">
+                  {user ? 'Shared Access' : 'Guest Mode'}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-zinc-100 font-medium mb-1">Previewing Project</p>
+                <p className="text-xs text-zinc-500 leading-relaxed">
+                  {user
+                    ? 'You are viewing a shared Zcene. You can save a copy to your own dashboard to start editing.'
+                    : 'You are viewing a shared Zcene. Creating and editing is restricted to your own projects.'}
+                </p>
+              </div>
+              <div className="pt-2 flex flex-col gap-2">
+                {user ? (
+                  <button
+                    onClick={onSaveToDashboard}
+                    className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                      <line x1="12" y1="11" x2="12" y2="17" />
+                      <line x1="9" y1="14" x2="15" y2="14" />
+                    </svg>
+                    Save to my Zcenes
+                  </button>
+                ) : (
+                  <>
+                    <button
                       onClick={onSaveToDashboard}
                       className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                        <line x1="12" y1="11" x2="12" y2="17" />
-                        <line x1="9" y1="14" x2="15" y2="14" />
+                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                        <polyline points="10 17 15 12 10 7" />
+                        <line x1="15" y1="12" x2="3" y2="12" />
                       </svg>
-                      Save to my Zcenes
+                      Sign in to save
                     </button>
-                  ) : (
-                    <>
-                      <button 
-                        onClick={onSaveToDashboard}
-                        className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-                          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-                          <polyline points="10 17 15 12 10 7" />
-                          <line x1="15" y1="12" x2="3" y2="12" />
-                        </svg>
-                        Sign in to save
-                      </button>
-                      <p className="text-[10px] text-zinc-600 text-center px-2 leading-relaxed">
-                        Create an account and we will save this to your Zcene project dashboard, where you can access and edit it anytime.
-                      </p>
-                    </>
-                  )}
+                    <p className="text-[10px] text-zinc-600 text-center px-2 leading-relaxed">
+                      Create an account and we will save this to your Zcene project dashboard, where you can access and edit it anytime.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3) Permanently Pinned Create / Update Zcene CTA Footer (docked cleanly above mobile bottom nav bar) */}
+      {!isGuest && (
+        <div
+          data-testid="roots-pinned-cta-footer"
+          className="shrink-0 border-t border-zinc-800/80 bg-zinc-900 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-3 z-20"
+        >
+          <button
+            ref={createZceneBtnRef}
+            onClick={handleApplyChanges}
+            disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking}
+            className={`w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${visibleTooltips.step2 ? 'animate-pulse' : ''}`}
+          >
+            {isPreFlightChecking && (
+              <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
+            )}
+            <span>{createButtonLabel}</span>
+            <span className="h-5 w-5 rounded-md flex items-center justify-center text-[9px] font-bold border transition-all duration-500 bg-transparent border-brand-black text-brand-black">
+              {totalPendingCount}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Portaled Blended Autocomplete Dropdown (#seed-autocomplete-list -> document.body at z-[90], auto flip-up near pinned CTA footer) */}
+      {!isGuest &&
+        isSeedDropdownOpen &&
+        searchTerm.trim().length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={seedDropdownPortalRef}
+            id="seed-autocomplete-list"
+            role="listbox"
+            style={
+              seedDropdownStyle || {
+                position: 'fixed',
+                left: '16px',
+                top: '120px',
+                width: '280px',
+                zIndex: 90,
+              }
+            }
+            className="max-h-64 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl py-1 divide-y divide-zinc-800/40 pointer-events-auto"
+          >
+            {combinedSuggestions.length > 0 ? (
+              <>
+                {matchingLibraryArtists.length > 0 && (
+                  <div>
+                    <div className="px-3.5 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest bg-zinc-950 flex items-center justify-between sticky top-0 z-10 border-b border-zinc-800/60">
+                      <span>From Your Library</span>
+                      <span className="font-mono text-[9px] text-zinc-600">{matchingLibraryArtists.length}</span>
+                    </div>
+                    {matchingLibraryArtists.map((artist, idx) => {
+                      const isHighlighted = idx === highlightedSeedIndex;
+                      const normalizedId = normalizeArtistId(artist.name);
+                      const artistGenres = artistGenreMap.get(normalizedId) || artistGenreMap.get(artist.name) || artistGenreMap.get(artist.name.trim());
+                      const primaryGenreRaw = artistGenres && artistGenres.size > 0 ? Array.from(artistGenres)[0] : null;
+                      const primaryGenre = getPrimaryGenreLabel(typeof primaryGenreRaw === 'string' ? primaryGenreRaw : null);
+
+                      return (
+                        <button
+                          key={`lib-${artist.name}-${idx}`}
+                          role="option"
+                          aria-selected={isHighlighted}
+                          type="button"
+                          ref={(el) => {
+                            if (isHighlighted && el) {
+                              el.scrollIntoView({ block: 'nearest' });
+                            }
+                          }}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleSelectLibraryArtist(artist.name)}
+                          onMouseEnter={() => setHighlightedSeedIndex(idx)}
+                          className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
+                            isHighlighted
+                              ? 'bg-zinc-800 text-white'
+                              : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate font-medium text-zinc-200 group-hover:text-white">{artist.name}</span>
+                          {primaryGenre && (
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0 ml-2">
+                              {primaryGenre}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {filteredGlobalSuggestions.length > 0 && (
+                  <div>
+                    <div className="px-3.5 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest bg-zinc-950 flex items-center justify-between sticky top-0 z-10 border-b border-zinc-800/60">
+                      <span>Global Archive</span>
+                      <div className="flex items-center gap-1.5">
+                        {isSearchingGlobal && (
+                          <span className="material-symbols-outlined !text-[12px] animate-spin text-zinc-500">progress_activity</span>
+                        )}
+                        <span className="font-mono text-[9px] text-zinc-600">{filteredGlobalSuggestions.length}</span>
+                      </div>
+                    </div>
+                    {filteredGlobalSuggestions.map((suggestion, gIdx) => {
+                      const globalOverallIdx = matchingLibraryArtists.length + gIdx;
+                      const isHighlighted = globalOverallIdx === highlightedSeedIndex;
+                      const primaryGenre = getPrimaryGenreLabel(suggestion.genre) || suggestion.genre;
+
+                      return (
+                        <button
+                          key={`glob-${suggestion.id}-${gIdx}`}
+                          role="option"
+                          aria-selected={isHighlighted}
+                          type="button"
+                          ref={(el) => {
+                            if (isHighlighted && el) {
+                              el.scrollIntoView({ block: 'nearest' });
+                            }
+                          }}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => handleSelectGlobalArtist(suggestion)}
+                          onMouseEnter={() => setHighlightedSeedIndex(globalOverallIdx)}
+                          className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
+                            isHighlighted
+                              ? 'bg-zinc-800 text-white'
+                              : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate font-medium text-zinc-200 group-hover:text-white">{suggestion.name}</span>
+                          {primaryGenre && (
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0 ml-2">
+                              {primaryGenre}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            ) : isSearchingGlobal ? (
+              <div className="px-3.5 py-3 text-xs text-zinc-400 flex items-center gap-2">
+                <span className="material-symbols-outlined !text-[14px] animate-spin text-zinc-400">progress_activity</span>
+                <span>Searching global archive...</span>
+              </div>
+            ) : (
+              <div className="px-3 py-2.5 text-xs text-zinc-400 flex flex-col gap-1">
+                <div className="text-[11px] text-zinc-400">
+                  No matching artists in your library or global archive.
+                </div>
+                <div className="text-[10px] text-zinc-500">
+                  Press <kbd className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px]">Enter</kbd> or click <span className="text-zinc-300 font-bold">+</span> to add as custom root.
                 </div>
               </div>
             )}
-          </div>
-        </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Portaled Scene Card Kebab Menu (w-48 Option 2 dark surface -> document.body at z-[90], auto flip-up near pinned CTA footer) */}
+      {activeSceneMenuContext &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[89]"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveSceneMenuId(null);
+              }}
+            />
+            <div
+              style={
+                sceneMenuPortalStyle || {
+                  position: 'fixed',
+                  left: '16px',
+                  top: '120px',
+                  zIndex: 90,
+                }
+              }
+              className="w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased space-y-0.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Curated Owner: Inline Edit Roots toggle */}
+              {!isGuest && activeSceneMenuContext.isCurrentMapped && (
+                <button
+                  type="button"
+                  data-testid={`edit-roots-scene-${activeSceneMenuContext.sceneKey}`}
+                  onClick={() => {
+                    const targetKey = activeSceneMenuContext.sceneKey;
+                    setActiveSceneMenuId(null);
+                    if (targetKey !== activeSceneKeyResolved) {
+                      onSelectScene?.(targetKey);
+                      setFocusedSceneCluster({ sceneId: targetKey, timestamp: Date.now() });
+                      setExpandedSceneId(targetKey);
+                    } else {
+                      setExpandedSceneId(prev => (prev === targetKey ? null : targetKey));
+                    }
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+                >
+                  <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
+                  {expandedSceneId === activeSceneMenuContext.sceneKey ? 'Collapse Roots' : 'Edit Roots'}
+                </button>
+              )}
+
+              {/* Rename Action */}
+              <button
+                type="button"
+                onClick={() => {
+                  const ctx = activeSceneMenuContext;
+                  setActiveSceneMenuId(null);
+                  setSceneRenameInput(ctx.scene.customName || '');
+                  setSceneToRename({ sceneId: ctx.sceneKey, currentName: ctx.displayName, index: ctx.stopNumber });
+                }}
+                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group cursor-pointer"
+              >
+                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
+                Rename
+              </button>
+
+              {/* V47.20: Ephemeral Scene Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests) */}
+              {activeSceneMenuContext.isCurrentMapped && activeSceneMenuContext.curatedScenesCount >= 2 && (() => {
+                const isLastVisible = !activeSceneMenuContext.isSceneDimmed && activeSceneMenuContext.visibleCuratedCount <= 1;
+                return (
+                  <button
+                    type="button"
+                    data-testid={`toggle-dim-scene-${activeSceneMenuContext.sceneKey}`}
+                    disabled={isLastVisible}
+                    title={isLastVisible ? 'At least one scene must stay visible' : undefined}
+                    onClick={() => {
+                      if (isLastVisible) return;
+                      const key = activeSceneMenuContext.sceneKey;
+                      setActiveSceneMenuId(null);
+                      toggleDimScene(key);
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
+                      isLastVisible
+                        ? 'text-zinc-500 opacity-40 cursor-not-allowed'
+                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
+                      {activeSceneMenuContext.isSceneDimmed ? 'visibility' : 'visibility_off'}
+                    </span>
+                    {activeSceneMenuContext.isSceneDimmed ? 'Show on Canvas' : 'Dim on Canvas'}
+                  </button>
+                );
+              })()}
+
+              {/* V47.20: 0-Token Scene Reordering (Move Up / Move Down matching vertical card order & Zine chapters) */}
+              {(() => {
+                const ctx = activeSceneMenuContext;
+                if (isGuest || !onReorderScene || !ctx.isCurrentMapped || ctx.curatedScenesCount < 2) {
+                  return null;
+                }
+                const idx = ctx.canonicalIdx;
+                const isReorderLocked = Boolean(isLoading || isHydrating || isPreFlightChecking || projectStatus === 'curating');
+                const leftNeighborMapped = idx > 0 && (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0;
+                const rightNeighborMapped = idx < scenes.length - 1 && (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0;
+                const isMoveUpDisabled = isReorderLocked || !leftNeighborMapped;
+                const isMoveDownDisabled = isReorderLocked || !rightNeighborMapped;
+
+                const triggerReorder = (direction: 'left' | 'right') => {
+                  setActiveSceneMenuId(null);
+                  const didSwap = onReorderScene(ctx.sceneKey, direction);
+                  if (didSwap === true) {
+                    const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
+                    const swappedKey = scenes[targetIdx]?.sceneId || scenes[targetIdx]?.id || `scene-${targetIdx + 1}`;
+                    setDimmedSceneIds(prev =>
+                      prev.map(id => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id))
+                    );
+                    reorderCameraNonceRef.current += 1;
+                    setReorderCameraSignal({
+                      nonce: reorderCameraNonceRef.current,
+                      fitAll: !isSmallScreen,
+                    });
+                    const customLabel = ctx.scene.customName?.trim();
+                    const toastMsg = customLabel
+                      ? `Moved "${customLabel}" to Scene ${targetIdx + 1}`
+                      : `Moved Scene ${idx + 1} to Scene ${targetIdx + 1}`;
+                    onShowToast?.(toastMsg);
+                  }
+                };
+
+                return (
+                  <>
+                    <button
+                      type="button"
+                      data-testid={`move-scene-left-${ctx.sceneKey}`}
+                      disabled={isMoveUpDisabled}
+                      title="Move earlier (left on canvas)"
+                      onClick={() => triggerReorder('left')}
+                      className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
+                        isMoveUpDisabled
+                          ? 'text-zinc-500 opacity-40 cursor-not-allowed'
+                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
+                      Move Up
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`move-scene-right-${ctx.sceneKey}`}
+                      disabled={isMoveDownDisabled}
+                      title="Move later (right on canvas)"
+                      onClick={() => triggerReorder('right')}
+                      className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
+                        isMoveDownDisabled
+                          ? 'text-zinc-500 opacity-40 cursor-not-allowed'
+                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
+                      Move Down
+                    </button>
+                  </>
+                );
+              })()}
+
+              {/* Remove Action (shown when scenes.length > 1 and not guest) */}
+              {!isGuest && scenes.length > 1 && onRemoveScene && (
+                <>
+                  <div className="my-2 border-t border-zinc-800/80" />
+                  <button
+                    type="button"
+                    data-testid={`remove-scene-${activeSceneMenuContext.sceneKey}`}
+                    onClick={() => {
+                      const ctx = activeSceneMenuContext;
+                      setActiveSceneMenuId(null);
+                      const targetScene = scenes.find(s => (s.sceneId || s.id) === ctx.sceneKey);
+                      const isMapped = (targetScene?.graphData?.nodes?.length || 0) > 0;
+                      if (!isMapped) {
+                        onRemoveScene(ctx.sceneKey);
+                        return;
+                      }
+
+                      const remainingCurated = scenes.filter(
+                        s => (s.sceneId || s.id) !== ctx.sceneKey && (s.graphData?.nodes?.length || 0) > 0
+                      );
+
+                      let mode: 'case_a' | 'case_b' | 'case_c' = 'case_a';
+                      if (remainingCurated.length <= 1) {
+                        mode = 'case_a';
+                      } else {
+                        const sig = computeSceneSetSignature(remainingCurated);
+                        const historyMap = parseOverarchingHistory(overarchingHistory);
+                        if (sig && historyMap[sig]) {
+                          mode = 'case_b';
+                        } else {
+                          mode = 'case_c';
+                        }
+                      }
+
+                      setConfirmRemoveOverwrite(false);
+                      setSceneRemovalIntercept({
+                        sceneId: ctx.sceneKey,
+                        title: targetScene?.customName || targetScene?.title || targetScene?.name || `Scene ${ctx.stopNumber}`,
+                        index: ctx.stopNumber,
+                        mode,
+                      });
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-[#ef4444]/10 transition-all rounded-lg flex items-center gap-2.5 group cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined !text-[18px] text-[#ef4444]">delete</span>
+                    Remove
+                  </button>
+                </>
+              )}
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 
@@ -3145,7 +3616,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             backgroundPosition: 'center'
         }}
     >
-        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add your roots to start your Zcene. These are your starting points, you can type them or select from your library." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
+        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add a root artist to start Scene 1 — type a name or pick from your library. Add more scenes or a Crossover below to connect worlds." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
         <OnboardingTooltip isVisible={visibleTooltips.step2} content="Click here to create your Zcene from your selected artists and see the connections visually." position="top" anchorRef={createZceneBtnRef} onDismiss={() => updateOnboarding('step2')} />
         <OnboardingTooltip isVisible={visibleTooltips.step3} content="Pan, zoom and toggle node types to focus on what matters most: Roots, Artists, Genres, Labels, Origins, Founded." position={isSmallScreen ? "top" : "bottom"} anchorRef={isSmallScreen ? mobileLegendAreaRef : desktopLegendAreaRef} onDismiss={() => updateOnboarding('step3')} />
         <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />
@@ -3298,7 +3769,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             <div className="w-full flex-shrink-0 flex flex-col min-h-0 overflow-hidden relative">
                                 <div className="h-full flex flex-col overflow-hidden">
 
-                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={() => { if (!onboardingProgress.step3) updateOnboarding('step3'); }} onLegendInteraction={() => { if (!onboardingProgress.step3) updateOnboarding('step3'); }} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} onSimulationComplete={() => setIsSimulationSettling(false)} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={() => { if (!onboardingProgress.step3) updateOnboarding('step3'); }} onLegendInteraction={() => { if (!onboardingProgress.step3) updateOnboarding('step3'); }} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} onSimulationComplete={() => setIsSimulationSettling(false)} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                                 </div>
                             </div>
                             <div className={`w-full flex-shrink-0 h-full flex flex-col min-h-0 overflow-hidden relative`}>

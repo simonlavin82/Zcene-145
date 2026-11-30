@@ -863,10 +863,11 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
 
   it('16. keeps DesignSystem.tsx dropdown preview compliant and shared/functions multiSceneUtils.ts byte-for-byte identical', () => {
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
-    expect(dsSrc).toContain('Move Left');
-    expect(dsSrc).toContain('Move Right');
-    expect(dsSrc).toContain('arrow_back');
-    expect(dsSrc).toContain('arrow_forward');
+    expect(dsSrc).toContain('Move Up');
+    expect(dsSrc).toContain('Move Down');
+    expect(dsSrc).toContain('arrow_upward');
+    expect(dsSrc).toContain('arrow_downward');
+    expect(dsSrc).toContain('Add Crossover');
 
     const rootUtils = fs.readFileSync(path.resolve(__dirname, '../shared/multiSceneUtils.ts'), 'utf-8');
     const fnUtils = fs.readFileSync(path.resolve(__dirname, '../functions/src/shared/multiSceneUtils.ts'), 'utf-8');
@@ -908,6 +909,8 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
             data: composite,
             scenes,
             activeSceneId,
+            onSelectScene: setActiveSceneId,
+            onInsertCrossoverScene: vi.fn(),
             crossSceneLinks: bridges,
             activeNodes: buildCanonicalDeduplicatedNodesFromScenes(scenes),
             onReorderScene: handleReorder,
@@ -926,7 +929,23 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(getPillTexts()[1]).toContain('Brit Indie');
     expect(getPillTexts()[2]).toContain('Mix');
 
+    // Curated cards default compact (Option 1: Draft-Expanded, Curated-Compact) and chevron expands inline
+    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('false');
+    expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('scene-expand-toggle-scene-3'));
+    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('true');
+    expect(screen.getByTestId('seed-input')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('scene-expand-toggle-scene-3'));
+    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('false');
+
+    // Smart + Add Crossover connector appears elevated between disconnected NYC Hardcore (scene-1) & Brit Indie (scene-2)
+    const elevatedCrossover = screen.getByTestId('add-crossover-after-scene-1');
+    expect(elevatedCrossover.getAttribute('data-crossover-tier')).toBe('elevated');
+    expect(elevatedCrossover).toHaveTextContent('Disconnected worlds — connect NYC Hardcore & Brit Indie');
+
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
+    expect(screen.getByTestId('move-scene-left-scene-3')).toHaveTextContent('Move Up');
+    expect(screen.getByTestId('move-scene-right-scene-3')).toHaveTextContent('Move Down');
     fireEvent.click(screen.getByTestId('move-scene-left-scene-3'));
 
     expect(onShowToast).toHaveBeenCalledWith('Moved "Mix" to Scene 2');
@@ -936,7 +955,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(getPillTexts()[1]).toContain('Mix');
     expect(getPillTexts()[2]).toContain('Brit Indie');
 
-    // Re-opening Scene 2 ("Mix") now shows BOTH Move Left and Move Right enabled
+    // Re-opening Scene 2 ("Mix") now shows BOTH Move Up and Move Down enabled
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
     expect(screen.getByTestId('move-scene-left-scene-2')).not.toBeDisabled();
     expect(screen.getByTestId('move-scene-right-scene-2')).not.toBeDisabled();

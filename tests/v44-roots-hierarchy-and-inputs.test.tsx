@@ -139,7 +139,8 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
   };
 
   it('renders + Add Scene and Library buttons with exact h-7 Header Utility Button styling', () => {
-    render(<GraphPage {...baseProps} />);
+    const onInsertCrossoverScene = vi.fn();
+    const { rerender } = render(<GraphPage {...baseProps} onInsertCrossoverScene={onInsertCrossoverScene} />);
 
     // 1. + Add Scene button
     const addSceneBtn = screen.getByTestId('add-scene-button');
@@ -149,7 +150,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(addSceneBtn.className).toContain('text-[11px]');
     expect(addSceneBtn.className).toContain('leading-none');
 
-    // 2. Library button on the right of ARTISTS header row
+    // 2. Single global Library button in the pinned SCENES top bar
     const libraryBtn = screen.getByTitle('Open Music Library');
     expect(libraryBtn).toBeInTheDocument();
     expect(libraryBtn.className).toContain('h-7');
@@ -158,6 +159,45 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(libraryBtn.className).toContain('leading-none');
     expect(libraryBtn).toHaveTextContent('Library');
     expect(libraryBtn).toHaveTextContent('2'); // Badge count from libraryArtists.length
+
+    // 3. Permanently pinned Create Zcene CTA footer sits outside scroll stack
+    expect(screen.getByTestId('roots-pinned-cta-footer')).toBeInTheDocument();
+
+    // 4. Smart + Add Crossover connector appears between 2 disjoint draft scenes and suppresses once shared-root Crossover is spliced
+    rerender(
+      <GraphPage
+        {...baseProps}
+        seedArtists="Madball"
+        onInsertCrossoverScene={onInsertCrossoverScene}
+        scenes={[
+          { sceneId: 'scene-1', title: 'Scene 1', seedArtists: 'Madball', graphData: { nodes: [], links: [] } },
+          { sceneId: 'scene-2', title: 'Scene 2', seedArtists: 'Radiohead', graphData: { nodes: [], links: [] } },
+        ]}
+        activeSceneId="scene-1"
+      />
+    );
+    const crossoverBtn = screen.getByTestId('add-crossover-after-scene-1');
+    expect(crossoverBtn).toHaveTextContent('Add Crossover');
+    expect(crossoverBtn).toHaveTextContent('Connect Madball & Radiohead');
+    fireEvent.click(crossoverBtn);
+    expect(onInsertCrossoverScene).toHaveBeenCalledWith('scene-1', 'scene-2');
+
+    // Finished 3-scene triptych suppresses both redundant connectors around Crossover
+    rerender(
+      <GraphPage
+        {...baseProps}
+        seedArtists="Madball::Radiohead"
+        onInsertCrossoverScene={onInsertCrossoverScene}
+        scenes={[
+          { sceneId: 'scene-1', title: 'Scene 1', seedArtists: 'Madball', graphData: { nodes: [], links: [] } },
+          { sceneId: 'scene-2', title: 'Crossover', customName: 'Crossover', seedArtists: 'Madball::Radiohead', graphData: { nodes: [], links: [] } },
+          { sceneId: 'scene-3', title: 'Scene 3', seedArtists: 'Radiohead', graphData: { nodes: [], links: [] } },
+        ]}
+        activeSceneId="scene-2"
+      />
+    );
+    expect(screen.queryByTestId('add-crossover-after-scene-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-crossover-after-scene-2')).not.toBeInTheDocument();
   });
 
   it('renders Import Library button with h-7 when libraryArtists is empty', () => {

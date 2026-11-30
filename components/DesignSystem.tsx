@@ -1074,8 +1074,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">remove</span>} name="Zoom Out" pxSize="18px" description="Decreases graph magnification on the Connections canvas." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility_off</span>} name="Dim Scene on Canvas" pxSize="18px" description="Ephemerally dims a scene cluster on the canvas without mutating saved data." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility</span>} name="Restore / Inspect" pxSize="18px" description="Restores a dimmed scene or opens Admin read-only wallet inspection." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">arrow_back</span>} name="Scene Move Left" pxSize="18px" description="Reorders a multi-scene pill one slot left in the ROOTS header." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">arrow_forward</span>} name="Scene Move Right" pxSize="18px" description="Reorders a multi-scene pill one slot right in the ROOTS header." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Scene Move Up" pxSize="18px" description="Reorders a curated Scene card one stop earlier (left on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">arrow_downward</span>} name="Scene Move Down" pxSize="18px" description="Reorders a curated Scene card one stop later (right on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">filter_list</span>} name="Legend / Filter Toggle" pxSize="18px" description="Opens mobile Connections legend and discovery filter controls." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">grid_view</span>} name="Grid View" pxSize="18px" description="Switches Dashboard & Trash project lists to artwork Card View." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">list</span>} name="List View" pxSize="18px" description="Switches Dashboard & Trash to 9-col Table (desktop) or Compact List Cards (mobile)." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -3139,65 +3139,105 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
 
-                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Scene Switcher Pill Menu</h3>
-                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 flex flex-col items-center gap-6 w-full max-w-md">
-                                        <div className="w-full space-y-4">
-                                            {/* Section 1: Scenes Header & Pills */}
-                                            <div className="pb-3 border-b border-zinc-800/80 space-y-2">
-                                                <div className="flex items-center justify-between">
-                                                    <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Scenes</h4>
-                                                    <button className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer">
-                                                        <span className="material-symbols-outlined !text-[14px]">add</span>
-                                                        <span>Add Scene</span>
-                                                    </button>
+                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Route / Stops Scene Cards &amp; Action Menu</h3>
+                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 flex flex-col sm:flex-row items-start gap-6 w-full">
+                                        <div className="w-full sm:flex-1 space-y-3">
+                                            {/* Global Top Strip: Scenes + Single Global Library Utility Button */}
+                                            <div className="pb-2.5 border-b border-zinc-800/80 flex items-center justify-between">
+                                                <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Scenes</h4>
+                                                <button type="button" className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer group">
+                                                    <span className="material-symbols-outlined !text-[14px]">queue_music</span>
+                                                    <span>Library</span>
+                                                    <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">1084</span>
+                                                </button>
+                                            </div>
+
+                                            {/* Vertical Route / Stops Stack */}
+                                            <div className="flex flex-col">
+                                                {/* Stop 1: Compact Curated Scene Card */}
+                                                <div className="rounded-xl border border-zinc-700 bg-zinc-800/60 ring-1 ring-primary/30 px-3 py-2.5 flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className="text-xs font-medium text-primary truncate">NYCHC</span>
+                                                                <span className="text-[10px] font-mono px-1 rounded bg-primary/15 text-primary">1</span>
+                                                            </div>
+                                                            <p className="text-[11px] text-zinc-400 truncate mt-0.5">Madball</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-0.5 shrink-0">
+                                                        <span className="w-6 h-6 rounded-lg flex items-center justify-center text-zinc-400">
+                                                            <span className="material-symbols-outlined !text-[16px]">expand_more</span>
+                                                        </span>
+                                                        <span className="w-6 h-6 rounded-lg flex items-center justify-center text-white bg-zinc-800">
+                                                            <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                                <div className="flex items-center gap-2">
-                                                    <div className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 text-primary border border-zinc-700 ring-1 ring-primary/30 shadow-sm z-[70]">
-                                                        <span>Scene 1</span>
-                                                        <span className="text-[10px] font-mono px-1 rounded bg-primary/15 text-primary">1</span>
-                                                        <div className="relative inline-flex items-center">
-                                                            <div className="w-5 h-5 -mr-1 rounded flex items-center justify-center text-white bg-zinc-800">
-                                                                <span className="material-symbols-outlined !text-[15px]">more_vert</span>
+
+                                                {/* Elevated Dashed "+ Add Crossover" Via Slot */}
+                                                <div className="flex flex-col items-stretch">
+                                                    <div className="pl-[21px]"><div className="w-px h-2 bg-zinc-800" /></div>
+                                                    <div className="px-3 py-2 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05]">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                                                                <span className="material-symbols-outlined !text-[14px]">hub</span>
+                                                                <span>Add Crossover</span>
+                                                            </span>
+                                                            <span className="material-symbols-outlined !text-[14px] text-primary/80">add</span>
+                                                        </div>
+                                                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">Disconnected worlds — connect NYCHC &amp; Brit Indie</p>
+                                                    </div>
+                                                    <div className="pl-[21px]"><div className="w-px h-2 bg-zinc-800" /></div>
+                                                </div>
+
+                                                {/* Stop 2: Expanded Scene Card (Draft or Inline Edit) */}
+                                                <div className="rounded-xl border border-zinc-800 bg-zinc-950">
+                                                    <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                            <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
+                                                            <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
+                                                            <span className="text-[10px] font-mono px-1 rounded bg-zinc-900 text-zinc-500">1</span>
+                                                        </div>
+                                                        <span className="material-symbols-outlined !text-[16px] text-primary rotate-180">expand_more</span>
+                                                    </div>
+                                                    <div className="px-3 pb-3 pt-1.5 border-t border-zinc-800/70 space-y-2">
+                                                        <div className="relative">
+                                                            <input
+                                                                readOnly
+                                                                value=""
+                                                                placeholder="Add artist"
+                                                                className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
+                                                            />
+                                                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                                                <div className="flex items-center justify-center rounded-xl bg-white text-brand-black w-8 h-8">
+                                                                    <span className="material-symbols-outlined !text-lg">add</span>
+                                                                </div>
                                                             </div>
                                                         </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Section 2: Artists Header & Controls */}
-                                            <div className="space-y-3">
-                                                <div className="flex items-center justify-between">
-                                                    <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Artists</h4>
-                                                    <button className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer group">
-                                                        <span className="material-symbols-outlined !text-[14px]">queue_music</span>
-                                                        <span>Library</span>
-                                                        <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">1084</span>
-                                                    </button>
-                                                </div>
-                                                <div className="relative">
-                                                    <input
-                                                        readOnly
-                                                        value=""
-                                                        placeholder="Add artist"
-                                                        className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
-                                                    />
-                                                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                                                        <div className="flex items-center justify-center rounded-xl bg-white text-brand-black w-8 h-8">
-                                                            <span className="material-symbols-outlined !text-lg">add</span>
+                                                        <div className="flex items-center gap-1">
+                                                            <div className="h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl bg-zinc-700/60 text-white backdrop-blur-sm">
+                                                                <span className="material-symbols-outlined !text-[18px] text-primary">check_circle</span>
+                                                                <span className="text-sm select-none truncate">Radiohead</span>
+                                                            </div>
+                                                            <div className="text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl"><span className="material-symbols-outlined !text-[18px]">remove_circle</span></div>
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-1">
-                                                    <div className="h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl bg-zinc-700/60 text-white backdrop-blur-sm">
-                                                        <span className="material-symbols-outlined !text-[18px] text-primary">check_circle</span>
-                                                        <span className="text-sm select-none truncate">Rocking Horse Winner</span>
-                                                    </div>
-                                                    <div className="text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl"><span className="material-symbols-outlined !text-[18px]">remove_circle</span></div>
-                                                </div>
                                             </div>
+
+                                            <button type="button" className="w-full h-7 flex items-center justify-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer">
+                                                <span className="material-symbols-outlined !text-[14px]">add</span>
+                                                <span>Add Scene</span>
+                                            </button>
                                         </div>
 
-                                        <div className="w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
+                                        <div className="w-48 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
+                                            <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
+                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
+                                                Edit Roots
+                                            </div>
                                             <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
                                                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
                                                 Rename
@@ -3207,12 +3247,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 Dim on Canvas
                                             </div>
                                             <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_back</span>
-                                                Move Left
+                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
+                                                Move Up
                                             </div>
                                             <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
-                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_forward</span>
-                                                Move Right
+                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
+                                                Move Down
                                             </div>
                                             <div className="my-2 border-t border-zinc-800/80" />
                                             <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] rounded-lg flex items-center gap-2.5 whitespace-nowrap">
@@ -3312,8 +3352,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <p className="text-sm text-zinc-400">To prevent WebKit GPU clipping bugs, <strong>never use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">overflow-hidden</code> on an absolute container</strong> that holds a nested scrollable element. Instead, apply <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-t-xl</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-b-xl</code> explicitly to the top and bottom inner children. Always wrap the trigger in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">relative z-10</code> to elevate the stacking context safely above adjacent flex/scroll layers. <strong>Parent Container Elevation:</strong> When an absolute dropdown menu overflows its parent card, folder container, or table row, the parent wrapper must dynamically elevate its stacking context (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-50</code> when <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">activeMenuId</code> is active within it, pairing with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[70]</code> on the open menu container) to prevent later DOM siblings (such as subsequent folder tabs or table rows) from painting over the open menu.</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Scene Switcher Pill Menu &amp; Drawer Alignment</h4>
-                                            <p className="text-sm text-zinc-400">Scene switcher pills feature a compact 3-dot <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">more_vert</code> trigger (!text-[15px]) opening a standardized Option 2 dropdown (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48 p-1.5</code>, <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">px-3.5 py-2.5 text-sm</code>, and 18px icons). Within narrow drawer sidebars (e.g. ROOTS), pills dynamically align the menu (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">left-0</code> on initial pill, <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">right-0</code> on trailing pills) and elevate to <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[70]</code> to prevent horizontal clipping by drawer scroll containers.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Route / Stops Scene Cards &amp; Portaled Kebab Menu</h4>
+                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Crossover</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Draft scenes auto-expand while curated cards default compact (click body to pan canvas; click chevron or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Edit Roots</code> to expand inline). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header Utility Button Parity</h4>
@@ -5431,9 +5471,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         title: 'Add Artists',
                                         trigger: 'On Entry',
                                         position: 'bottom',
-                                        anchor: 'artistInputRef (Add Seeds Input)',
-                                        content: 'Add your seeds to start your Zcene. These are your starting points, you can type them or select from your library.',
-                                        description: 'Instructs the user where to enter seeds to start the visualization workflow.'
+                                        anchor: 'artistInputRef (Scene 1 Add Artist Input)',
+                                        content: 'Add a root artist to start Scene 1 — type a name or pick from your library. Add more scenes or a Crossover below to connect worlds.',
+                                        description: 'Instructs the user where to enter Scene 1 roots and surfaces the multi-scene Crossover workflow.'
                                     },
                                     {
                                         id: 'step2',

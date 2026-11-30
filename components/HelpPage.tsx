@@ -104,73 +104,100 @@ const InteractionVisual = () => (
 );
 
 const ArtistManagementMock = () => (
-    <div className="space-y-4 max-w-sm mx-auto">
-        {/* Multi-Scene Tabs */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/40 text-primary text-[11px] font-semibold">
-                Scene 1
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-zinc-800/80 border border-zinc-700 text-zinc-400 text-[11px] font-medium">
-                Scene 2
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 border border-dashed border-zinc-700 text-zinc-400 text-[11px] font-medium">
-                <span className="material-symbols-outlined !text-[13px]">add</span>
-                Add Scene (up to 5)
+    <div className="space-y-2.5 max-w-sm mx-auto">
+        {/* Global Top Strip */}
+        <div className="flex items-center justify-between pb-2 border-b border-zinc-800/80">
+            <span className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Scenes</span>
+            <span className="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 text-[11px] font-medium leading-none">
+                <span className="material-symbols-outlined !text-[14px]">queue_music</span>
+                Library
+                <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400">1084</span>
             </span>
         </div>
 
-        {/* Root Artist Input */}
-        <div className="w-full bg-zinc-900 border border-zinc-700 rounded-xl py-2.5 px-3.5 text-sm text-zinc-500 flex items-center justify-between">
-            <span>Add root artists (separate with ;)...</span>
-            <div className="w-6 h-6 rounded-lg bg-primary flex items-center justify-center text-brand-black">
-                <span className="material-symbols-outlined !text-sm font-bold">add</span>
-            </div>
-        </div>
-
-        {/* Active Root Chip */}
-        <div className="space-y-1.5">
-            <div className="flex items-center justify-between p-2.5 bg-zinc-800/90 border border-zinc-700 rounded-xl">
-                <div className="flex items-center gap-2 pl-1">
-                    <span
-                        className="material-symbols-outlined !text-base"
-                        style={{ color: nodeTypeColorMap.seed, fontVariationSettings: "'FILL' 1" }}
-                    >
-                        album
-                    </span>
-                    <span className="text-sm font-medium text-zinc-200">Radiohead</span>
+        {/* Vertical Route / Stops Stack */}
+        <div className="flex flex-col">
+            {/* Stop 1 */}
+            <div className="rounded-xl border border-zinc-700 bg-zinc-800/60 ring-1 ring-primary/30 px-3 py-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
+                    <div className="min-w-0">
+                        <div className="text-xs font-medium text-primary truncate">NYCHC</div>
+                        <div className="text-[11px] text-zinc-400 truncate">Madball</div>
+                    </div>
                 </div>
-                <span className="material-symbols-outlined text-zinc-500 pr-1 !text-base">close</span>
+                <span className="material-symbols-outlined !text-[16px] text-zinc-400">more_vert</span>
+            </div>
+
+            {/* Dashed + Add Crossover Connector */}
+            <div className="pl-[21px]"><div className="w-px h-2 bg-zinc-800" /></div>
+            <div className="px-3 py-2 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05]">
+                <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                        <span className="material-symbols-outlined !text-[14px]">hub</span>
+                        Add Crossover
+                    </span>
+                    <span className="material-symbols-outlined !text-[14px] text-primary/80">add</span>
+                </div>
+                <p className="text-[11px] text-zinc-400 truncate mt-0.5">Disconnected worlds · connect NYCHC &amp; Brit Indie</p>
+            </div>
+            <div className="pl-[21px]"><div className="w-px h-2 bg-zinc-800" /></div>
+
+            {/* Stop 2 (Expanded) */}
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                        <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500">2</span>
+                        <span className="text-xs font-medium text-zinc-200">Brit Indie</span>
+                    </div>
+                    <span className="material-symbols-outlined !text-[16px] text-primary rotate-180">expand_more</span>
+                </div>
+                <div className="flex items-center justify-between p-2.5 bg-zinc-800/90 border border-zinc-700 rounded-xl">
+                    <div className="flex items-center gap-2 pl-1">
+                        <span
+                            className="material-symbols-outlined !text-base"
+                            style={{ color: nodeTypeColorMap.seed, fontVariationSettings: "'FILL' 1" }}
+                        >
+                            album
+                        </span>
+                        <span className="text-sm font-medium text-zinc-200">Radiohead</span>
+                    </div>
+                    <span className="material-symbols-outlined text-zinc-500 pr-1 !text-base">remove_circle</span>
+                </div>
+                <div className="p-2.5 bg-zinc-900/70 border border-zinc-800 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-500 font-bold">
+                        <span>Anchors</span>
+                        <span className="inline-flex items-center gap-1 text-primary normal-case tracking-normal font-medium">
+                            <Flame size={11} />
+                            Apply Style
+                        </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300 font-mono">
+                            1990-2024
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
+                            Include: UK
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
+                            Label: XL
+                        </span>
+                    </div>
+                </div>
             </div>
         </div>
 
-        {/* Discovery Filters Summary Strip */}
-        <div className="p-2.5 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
-            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-500 font-bold">
-                <span>Discovery Filters</span>
-                <span className="inline-flex items-center gap-1 text-primary normal-case tracking-normal font-medium">
-                    <Flame size={11} />
-                    Apply Style
-                </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-                <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300 font-mono">
-                    1990-2024
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
-                    Include: UK
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
-                    Label: XL
-                </span>
-            </div>
+        <div className="h-7 flex items-center justify-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 text-[11px] font-medium leading-none">
+            <span className="material-symbols-outlined !text-[14px]">add</span>
+            Add Scene (up to 5)
         </div>
 
-        {/* Primary CTA */}
-        <div className="pt-1">
+        {/* Pinned Primary CTA */}
+        <div className="pt-2 border-t border-zinc-800/80">
             <div className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2.5 text-sm rounded-xl font-medium text-brand-black">
-                <span>Curate Zcene</span>
+                <span>Create Zcene</span>
                 <span className="h-5 w-5 rounded-md flex items-center justify-center text-[10px] font-bold border border-brand-black text-brand-black">
-                    1
+                    2
                 </span>
             </div>
         </div>
@@ -654,8 +681,8 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <li className="flex gap-5">
                                         <div className="w-8 h-8 rounded-md bg-primary/20 text-primary flex items-center justify-center flex-shrink-0 text-sm font-bold border border-primary/30">3</div>
                                         <div>
-                                            <h5 className="font-medium text-zinc-200 text-base">Multi-Scene Board (up to 5 Scenes)</h5>
-                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Click <strong>+ Add Scene</strong> to draft between 1 and 5 scenes upfront (or add new scenes to an existing Zcene later). Each scene keeps its own roots and filters, while Zcene maps cross-scene bridge lines and synthesizes an Overarching Zine connecting them.</p>
+                                            <h5 className="font-medium text-zinc-200 text-base">Multi-Scene Route &amp; Crossovers (up to 5 Scenes)</h5>
+                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Stack up to 5 scenes vertically with <strong>+ Add Scene</strong>, or click <strong>+ Add Crossover</strong> between two scenes to insert a middle bridge pre-filled with both roots. Reorder curated stops anytime via <strong>Move Up / Move Down</strong> and read the Overarching Zine connecting every chapter.</p>
                                         </div>
                                     </li>
                                 </ul>

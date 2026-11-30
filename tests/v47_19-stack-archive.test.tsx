@@ -1576,6 +1576,8 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('auto_stories');
     expect(dsSrc).toContain('picture_as_pdf');
     expect(dsSrc).toContain('visibility_off');
+    expect(dsSrc).toContain('Route / Stops Scene Cards');
+    expect(dsSrc).toContain('Add Crossover');
     expect(dsSrc).toContain('<ZineViewMenu');
     expect(dsSrc).toContain('inlinePreview={true}');
     expect(dsSrc).toContain('Cross-Scenes');
@@ -1626,6 +1628,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const analyticsSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf-8');
 
     expect(helpSrc).toContain('DocsPageShell');
+    expect(helpSrc).toContain('Add Crossover');
     expect(helpSrc).toContain('useSectionScrollSpy');
     expect(helpSrc).toContain('syncHash: true');
     expect(helpSrc).not.toContain('id="help-nav"');
