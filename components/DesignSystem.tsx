@@ -2829,7 +2829,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                     <div className="space-y-2">
                                         <p className="text-sm text-white font-semibold">Action State</p>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Used when new data is available, a scene card is active, or the user needs to take a primary action (e.g., Update Zcene, Unread Deep Cut cards, active Scene root counts, active Anchors, new My Stack items). Always uses high-contrast monochrome tones.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Used when new data is available, a scene card is active, or the user needs to take a primary action (e.g., Update Zcene, Unread Deep Cut cards, active Scene root counts, active Anchors, new My Stack items). Always uses high-contrast monochrome tones. The ROOTS header, collapsed left rail, mobile Roots tab, and Create / Update Zcene CTA reflect deduplicated board-wide unique root artists (matching Dashboard and Overarching Zine ROOT ARTISTS pills), while individual Scene cards display per-scene root counts.</p>
                                     </div>
                                     <div className="space-y-2">
                                         <p className="text-sm text-zinc-500 font-semibold">Passive State</p>

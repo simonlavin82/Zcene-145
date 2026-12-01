@@ -16,7 +16,7 @@ import {
   getPrimaryGenreLabel,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList } from '../shared/multiSceneUtils';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
 import Header from './Header';
@@ -2002,6 +2002,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
     [scenes, activeSceneId]
   );
 
+  const activeSceneKeyResolved = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
+
   const isSceneCurated = useMemo(() => {
     return (activeScene?.graphData?.nodes?.length ?? 0) > 0;
   }, [activeScene?.graphData?.nodes?.length]);
@@ -2550,7 +2552,39 @@ const GraphPage: React.FC<GraphPageProps> = ({
     </ModalBackdrop>
   );
 
-  const enabledArtistsCount = selectedSeedArtists.filter(a => a.enabled).length;
+  // 1-frame scene-switch guard: on the synchronous frame where activeSceneId changes before
+  // the sync effect refreshes selectedSeedArtists, read the incoming seedArtists prop so
+  // board-wide root counts never momentarily blink across scene switches.
+  const isSceneSwitchFrame = activeSceneId !== prevActiveSceneIdRef.current;
+
+  const effectiveScenesForRootCount = useMemo(() => {
+    const activeEnabledSeedString = isSceneSwitchFrame
+      ? toSeedArtistsArray(seedArtists).join('::')
+      : selectedSeedArtists
+          .filter(a => a.enabled)
+          .map(a => a.name.trim())
+          .filter(Boolean)
+          .join('::');
+
+    if (scenes.length === 0) {
+      return activeEnabledSeedString
+        ? ([{ sceneIndex: 0, seedArtists: activeEnabledSeedString }] as ProjectScene[])
+        : [];
+    }
+
+    return scenes.map((s, idx) => {
+      const sKey = s.sceneId || s.id || `scene-${idx + 1}`;
+      if (sKey === activeSceneKeyResolved) {
+        return { ...s, seedArtists: activeEnabledSeedString };
+      }
+      return s;
+    });
+  }, [isSceneSwitchFrame, seedArtists, selectedSeedArtists, scenes, activeSceneKeyResolved]);
+
+  const boardUniqueRootArtistsCount = useMemo(
+    () => getAllProjectSeedArtistsList(effectiveScenesForRootCount).length,
+    [effectiveScenesForRootCount]
+  );
 
   const loadingSubtext =
     expectedCurationSpeed === 'instant'
@@ -2564,25 +2598,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
       : "Mapping your Zcene connections... This usually takes 3–5 minutes to find the best musical paths.";
 
   const totalPendingCount = useMemo(() => {
-    let count = enabledArtistsCount;
-    if (searchTerm.trim()) {
-      const newArtists = searchTerm.split(',').map(a => a.trim()).filter(Boolean);
-      const uniqueNewCount = newArtists.filter(name => !selectedSeedArtists.some(s => normalizeArtistId(s.name) === normalizeArtistId(name))).length;
-      count += uniqueNewCount;
-    }
-    // Sum seeds across other uncurated scenes in the queue
-    if (scenes.length > 1) {
-      for (const s of scenes) {
-        const sId = s.sceneId || s.id;
-        if (sId === activeSceneId) continue;
-        const isCurated = (s.graphData?.nodes?.length ?? 0) > 0;
-        if (!isCurated && s.seedArtists) {
-          count += s.seedArtists.split('::').map(a => a.trim()).filter(Boolean).length;
-        }
-      }
-    }
-    return count;
-  }, [searchTerm, enabledArtistsCount, selectedSeedArtists, scenes, activeSceneId]);
+    const trimmedSearch = searchTerm.trim();
+    if (!trimmedSearch) return boardUniqueRootArtistsCount;
+    const pendingTyped = trimmedSearch.split(';').map(a => a.trim()).filter(Boolean);
+    if (pendingTyped.length === 0) return boardUniqueRootArtistsCount;
+    return getAllProjectSeedArtistsList([
+      ...effectiveScenesForRootCount,
+      { sceneIndex: effectiveScenesForRootCount.length, seedArtists: pendingTyped.join('::') } as ProjectScene,
+    ]).length;
+  }, [searchTerm, boardUniqueRootArtistsCount, effectiveScenesForRootCount]);
 
   const createButtonLabel = useMemo(() => {
     if (isPreFlightChecking) {
@@ -2669,8 +2693,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
       stopNumber: visualIdx + 1,
     }));
   }, [effectiveScenesForList, pendingMiddleInsert]);
-
-  const activeSceneKeyResolved = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
 
   const getSceneSeedNames = useCallback((scene: ProjectScene, sceneKey: string): string[] => {
     if (sceneKey === activeSceneKeyResolved) {
@@ -3299,7 +3321,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
               <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
             )}
             <span>{createButtonLabel}</span>
-            <ContextualIndicator size="md" state="on-light">
+            <ContextualIndicator size="md" state="on-light" data-testid="roots-cta-count">
               {totalPendingCount}
             </ContextualIndicator>
           </button>
@@ -3961,8 +3983,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 >
                                     <span className="truncate">{label}</span>
                                     {tab === 'artists' && (
-                                        <ContextualIndicator size="sm" state={isArtistPending ? 'action' : 'passive'} className="shadow-sm">
-                                            {enabledArtistsCount}
+                                        <ContextualIndicator size="sm" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-mobile-tab-count" className="shadow-sm">
+                                            {boardUniqueRootArtistsCount}
                                         </ContextualIndicator>
                                     )}
                                     {tab === 'details' && (
@@ -3980,8 +4002,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <main className={`flex-grow flex flex-row relative min-h-0 gap-4 ${isSmallScreen ? 'px-4' : 'px-6 lg:px-8'} pb-6 zine-print-unlock`}>
                 <aside style={{ width: `${leftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 transition-all duration-300 ease-in-out overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
-                    <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} className="shadow-sm">{enabledArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
-                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} className={enabledArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{enabledArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
+                    <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
+                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
                 </aside>
 
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>

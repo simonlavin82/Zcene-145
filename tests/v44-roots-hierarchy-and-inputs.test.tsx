@@ -204,16 +204,17 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(onInsertCrossoverScene).toHaveBeenCalledWith('scene-1', 'scene-2');
 
     // Finished 3-scene triptych suppresses both redundant connectors around Crossover
+    const triptychDraftScenes = [
+      { sceneId: 'scene-1', title: 'Scene 1', seedArtists: 'Madball', discoveryFilters: { includeOrigins: ['United States'], includeGenres: ['Hardcore'] }, graphData: { nodes: [], links: [] } },
+      { sceneId: 'scene-2', title: 'Crossover', customName: 'Crossover', seedArtists: 'Madball::Radiohead', graphData: { nodes: [], links: [] } },
+      { sceneId: 'scene-3', title: 'Scene 3', seedArtists: 'Radiohead', graphData: { nodes: [], links: [] } },
+    ];
     rerender(
       <GraphPage
         {...baseProps}
         seedArtists="Madball::Radiohead"
         onInsertCrossoverScene={onInsertCrossoverScene}
-        scenes={[
-          { sceneId: 'scene-1', title: 'Scene 1', seedArtists: 'Madball', discoveryFilters: { includeOrigins: ['United States'], includeGenres: ['Hardcore'] }, graphData: { nodes: [], links: [] } },
-          { sceneId: 'scene-2', title: 'Crossover', customName: 'Crossover', seedArtists: 'Madball::Radiohead', graphData: { nodes: [], links: [] } },
-          { sceneId: 'scene-3', title: 'Scene 3', seedArtists: 'Radiohead', graphData: { nodes: [], links: [] } },
-        ]}
+        scenes={triptychDraftScenes}
         activeSceneId="scene-2"
       />
     );
@@ -227,6 +228,50 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(screen.getByTestId('scene-roots-subtitle-scene-1').className).toContain('line-clamp-3');
     expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('2 Anchors');
     expect(screen.queryByTestId('scene-anchors-summary-scene-3')).not.toBeInTheDocument();
+
+    // Board-wide deduplicated root artist parity across mobile Roots tab and Create Zcene CTA (never 1->2->1 or 4)
+    expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+
+    rerender(
+      <GraphPage
+        {...baseProps}
+        seedArtists="Madball"
+        onInsertCrossoverScene={onInsertCrossoverScene}
+        scenes={triptychDraftScenes}
+        activeSceneId="scene-1"
+      />
+    );
+    expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+
+    rerender(
+      <GraphPage
+        {...baseProps}
+        seedArtists="Radiohead"
+        onInsertCrossoverScene={onInsertCrossoverScene}
+        scenes={triptychDraftScenes}
+        activeSceneId="scene-3"
+      />
+    );
+    expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+
+    // Typed uncommitted roots deduplicate case-insensitively against board roots and split on ';' (not ',')
+    const draftSeedInput = screen.getByTestId('seed-input');
+    fireEvent.change(draftSeedInput, { target: { value: 'madball' } });
+    expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+
+    fireEvent.change(draftSeedInput, { target: { value: 'Agnostic Front; Cro-Mags' } });
+    expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('4');
+
+    fireEvent.change(draftSeedInput, { target: { value: 'Tyler, The Creator' } });
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('3');
+
+    fireEvent.change(draftSeedInput, { target: { value: '' } });
+    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
 
     // DesignSystem.tsx documents formal 3-tier Accent / Active button variant and omits stale + Add Scene utility-pill mention
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
@@ -663,7 +708,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         },
       ];
 
-      render(
+      const { rerender } = render(
         <GraphPage
           {...baseProps}
           projectId="CNJLqzLsXvNv53xEC5xT"
@@ -680,10 +725,92 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
 
-      // Panel starts collapsed into the left rail
+      // Panel starts collapsed into the left rail with board-wide deduplicated root count (2, not 1)
       expect(screen.getByTitle('Expand Panel')).toBeInTheDocument();
       expect(screen.queryByTitle('Collapse Panel')).not.toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /^roots$/i })).not.toBeInTheDocument();
+      expect(screen.getByTestId('roots-collapsed-count')).toHaveTextContent('2');
+
+      // Expanding reveals board-wide ROOTS header & Update Zcene CTA parity across settled multi-scene switches
+      fireEvent.click(screen.getByTitle('Expand Panel'));
+      expect(screen.getByTestId('roots-header-count')).toHaveTextContent('2');
+      expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+
+      const curatedTriptychScenes: any = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          customName: 'NYCHC',
+          seedArtists: 'Madball',
+          curatedSeedArtists: 'Madball',
+          graphData: {
+            nodes: [
+              { id: 'scene-1::madball-us', label: 'Madball', type: 'artist', isSceneSeed: true },
+              { id: 'scene-1::agnostic-front-us', label: 'Agnostic Front', type: 'artist' },
+            ],
+            links: [],
+          },
+        },
+        {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          customName: 'Crossover',
+          seedArtists: 'Madball::Radiohead',
+          curatedSeedArtists: 'Madball::Radiohead',
+          graphData: {
+            nodes: [
+              { id: 'scene-2::madball-us', label: 'Madball', type: 'artist', isSceneSeed: true },
+              { id: 'scene-2::radiohead-gb', label: 'Radiohead', type: 'artist', isSceneSeed: true },
+            ],
+            links: [],
+          },
+        },
+        {
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          sceneIndex: 2,
+          customName: 'Brit Indie',
+          seedArtists: 'Radiohead',
+          curatedSeedArtists: 'Radiohead',
+          graphData: {
+            nodes: [
+              { id: 'scene-3::radiohead-gb', label: 'Radiohead', type: 'artist', isSceneSeed: true },
+              { id: 'scene-3::blur-gb', label: 'Blur', type: 'artist' },
+            ],
+            links: [],
+          },
+        },
+      ];
+      const curatedTriptychData = {
+        nodes: curatedTriptychScenes.flatMap((s: any) => s.graphData.nodes),
+        links: [],
+      };
+
+      for (const [sceneId, seeds] of [
+        ['scene-1', 'Madball'],
+        ['scene-2', 'Madball::Radiohead'],
+        ['scene-3', 'Radiohead'],
+      ] as const) {
+        rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="CNJLqzLsXvNv53xEC5xT"
+            projectStatus="completed"
+            scenes={curatedTriptychScenes}
+            activeSceneId={sceneId}
+            seedArtists={seeds}
+            data={curatedTriptychData}
+          />
+        );
+        expect(screen.getByTestId('roots-header-count')).toHaveTextContent('2');
+        expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+        expect(screen.getByTestId('scene-root-count-scene-2')).toHaveTextContent('2');
+      }
+
+      fireEvent.click(screen.getByTitle('Collapse Panel'));
+      expect(screen.getByTestId('roots-collapsed-count')).toHaveTextContent('2');
     });
 
     it('initializes with the ROOTS panel expanded for a blank new Zcene', () => {
