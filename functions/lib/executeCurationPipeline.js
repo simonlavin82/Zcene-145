@@ -6,6 +6,7 @@ const https_1 = require("firebase-functions/v2/https");
 const app_1 = require("firebase-admin/app");
 const firestore_1 = require("firebase-admin/firestore");
 const curatorService_1 = require("./services/curatorService");
+const genreNormalization_1 = require("./shared/genreNormalization");
 const cacheQualification_1 = require("./services/cacheQualification");
 const isoCountries_1 = require("./shared/isoCountries");
 Object.defineProperty(exports, "canonicalizeArtistSlugWithOrigin", { enumerable: true, get: function () { return isoCountries_1.canonicalizeArtistSlugWithOrigin; } });
@@ -349,6 +350,7 @@ async function resolveSceneTopologyBackend(params) {
     if (finalGraph.nodes) {
         (0, isoCountries_1.inferNodeOriginsFromCountryLinks)(finalGraph.nodes, finalGraph.links);
         const idRewriteMap = new Map();
+        const dedupedNodesById = new Map();
         for (const n of finalGraph.nodes) {
             if (n.type) {
                 n.type = n.type.toLowerCase();
@@ -356,43 +358,66 @@ async function resolveSceneTopologyBackend(params) {
             else {
                 n.type = 'artist';
             }
+            const originalId = n.id;
             const originalNormId = (0, curatorService_1.normalizeArtistId)(n.id);
             let newId = originalNormId;
-            const seedMatch = resolvedSeedArray.find(s => (0, isoCountries_1.isEntitySeedMatch)(s.id, originalNormId));
-            if (seedMatch) {
-                if (seedMatch.origin) {
-                    n.origin = seedMatch.origin;
-                }
-                if (seedMatch.genre && !n.genre) {
-                    n.genre = seedMatch.genre;
-                }
-                newId = seedMatch.id;
+            if (n.type === 'genre') {
+                newId = (0, genreNormalization_1.normalizeGenreId)(n.label || n.id) || originalNormId;
+                n.label = (0, genreNormalization_1.formatGenreDisplayLabel)(n.label || n.id, newId);
             }
-            else if (n.type === 'artist' && n.origin) {
-                newId = (0, isoCountries_1.canonicalizeArtistSlugWithOrigin)(originalNormId, n.origin);
+            else if (n.type === 'label') {
+                newId = (0, curatorService_1.normalizeLabelId)(n.label || n.id) || originalNormId;
             }
-            if (newId !== n.id) {
-                idRewriteMap.set(n.id, newId);
+            else {
+                const seedMatch = resolvedSeedArray.find(s => (0, isoCountries_1.isEntitySeedMatch)(s.id, originalNormId));
+                if (seedMatch) {
+                    if (seedMatch.origin) {
+                        n.origin = seedMatch.origin;
+                    }
+                    if (seedMatch.genre && !n.genre) {
+                        n.genre = seedMatch.genre;
+                    }
+                    newId = seedMatch.id;
+                }
+                else if (n.type === 'artist' && n.origin) {
+                    newId = (0, isoCountries_1.canonicalizeArtistSlugWithOrigin)(originalNormId, n.origin);
+                }
+            }
+            if (newId !== originalId) {
+                idRewriteMap.set(originalId, newId);
             }
             n.id = newId;
+            const existing = dedupedNodesById.get(newId);
+            if (!existing) {
+                dedupedNodesById.set(newId, n);
+            }
+            else {
+                if (!existing.narrativeSnippet && n.narrativeSnippet) {
+                    existing.narrativeSnippet = n.narrativeSnippet;
+                }
+                if (!existing.label && n.label) {
+                    existing.label = n.label;
+                }
+            }
         }
+        finalGraph.nodes = Array.from(dedupedNodesById.values());
         if (finalGraph.links) {
+            const seenLinkKeys = new Set();
+            const cleanedLinks = [];
             for (const link of finalGraph.links) {
                 const sId = typeof link.source === 'object' && link.source !== null ? link.source.id : link.source;
                 const tId = typeof link.target === 'object' && link.target !== null ? link.target.id : link.target;
-                if (idRewriteMap.size > 0 && idRewriteMap.has(sId)) {
-                    link.source = idRewriteMap.get(sId);
-                }
-                else {
-                    link.source = sId;
-                }
-                if (idRewriteMap.size > 0 && idRewriteMap.has(tId)) {
-                    link.target = idRewriteMap.get(tId);
-                }
-                else {
-                    link.target = tId;
-                }
+                link.source = (idRewriteMap.size > 0 && idRewriteMap.has(sId)) ? idRewriteMap.get(sId) : sId;
+                link.target = (idRewriteMap.size > 0 && idRewriteMap.has(tId)) ? idRewriteMap.get(tId) : tId;
+                if (!link.source || !link.target || link.source === link.target)
+                    continue;
+                const pairKey = [link.source, link.target].sort().join('--');
+                if (seenLinkKeys.has(pairKey))
+                    continue;
+                seenLinkKeys.add(pairKey);
+                cleanedLinks.push(link);
             }
+            finalGraph.links = cleanedLinks;
         }
         for (const seed of artistList) {
             const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);

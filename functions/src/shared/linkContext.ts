@@ -80,6 +80,8 @@ export const sanitizeDirectionalLinkContext = (
   if (!rawPhrase || typeof rawPhrase !== 'string') return '';
 
   let cleaned = stripMarkdownFormatting(rawPhrase)
+    .replace(/\s*[—]\s*/g, ', ')
+    .replace(/\s+[–]\s+/g, ', ')
     .replace(/^[\s•\-–—"'“”‘’]+/, '')
     .replace(/[\s.;,:!?"'“”‘’]+$/, '')
     .replace(/\s+/g, ' ')
@@ -245,10 +247,25 @@ export const resolveFallbackRelationContext = (params: {
 
   const sourceLabel = sourceNode.label || sourceNode.id;
   const targetLabel = targetNode.label || targetNode.id;
+  const srcType = (sourceNode.type || '').toLowerCase();
+  const tgtType = (targetNode.type || '').toLowerCase();
 
   // 1. Legacy single-string link.context if non-generic
   const fromLegacy = sanitizeDirectionalLinkContext(legacyLinkContext, sourceLabel, targetLabel);
   if (fromLegacy) return fromLegacy;
+
+  // V48.0: Label-aware directional fallbacks ([Law 49])
+  if (srcType === 'label' || tgtType === 'label') {
+    const fromLabelNarrative = extractNarrativeCoMentionContext(synthesisRationale, sourceLabel, targetLabel);
+    if (fromLabelNarrative) return fromLabelNarrative;
+    if (srcType === 'label' && tgtType === 'artist') {
+      return 'issued key releases for';
+    }
+    if (srcType === 'artist' && tgtType === 'label') {
+      return 'released catalog recordings via';
+    }
+    return 'shares roster lineage with';
+  }
 
   let sharedLabel: string | null = null;
   let sharedGenre: string | null = null;

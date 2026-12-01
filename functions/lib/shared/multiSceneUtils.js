@@ -11,6 +11,7 @@ exports.namespaceSceneNodeId = namespaceSceneNodeId;
 exports.stripSceneNamespace = stripSceneNamespace;
 exports.extractSceneIdFromNodeId = extractSceneIdFromNodeId;
 exports.normalizeCanonicalEntityId = normalizeCanonicalEntityId;
+exports.normalizeCanonicalLabelId = normalizeCanonicalLabelId;
 exports.toSeedArtistsArray = toSeedArtistsArray;
 exports.toSeedArtistsString = toSeedArtistsString;
 exports.isCanonicalSeedMatch = isCanonicalSeedMatch;
@@ -274,6 +275,18 @@ function normalizeCanonicalEntityId(id) {
         .replace(/[^a-z0-9-]+/g, '-')
         .replace(/-+/g, '-')
         .replace(/^-|-$/g, '');
+}
+/**
+ * Canonical label slug normalizer mirroring `normalizeLabelId` across backend & frontend ([Law 49]).
+ * Collapses structural label suffixes (`Records`, `Recordings`, `Music`, `Inc`, etc.) so
+ * `"Roadrunner Records"` and `"roadrunner"` resolve to one shared key.
+ */
+function normalizeCanonicalLabelId(name) {
+    let id = normalizeCanonicalEntityId(name);
+    id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
+    if (id === 'century')
+        id = 'century-media';
+    return id;
 }
 /**
  * Defensive universal normalizer that converts any `seedArtists` representation
@@ -869,13 +882,17 @@ function computeDeterministicIdentityBridges(scenes) {
                 if (nodeA.type !== 'artist' && nodeA.type !== 'label')
                     continue;
                 const canonA = stripSceneNamespace(nodeA.canonicalId || nodeA.id);
-                const normA = normalizeCanonicalEntityId(canonA);
+                const normA = nodeA.type === 'label'
+                    ? normalizeCanonicalLabelId(nodeA.label || canonA)
+                    : normalizeCanonicalEntityId(canonA);
                 const bareA = (0, isoCountries_1.stripCountrySlug)(normA);
                 const matchingNodeB = nodesB.find((nodeB) => {
                     if (nodeB.type !== nodeA.type)
                         return false;
                     const canonB = stripSceneNamespace(nodeB.canonicalId || nodeB.id);
-                    const normB = normalizeCanonicalEntityId(canonB);
+                    const normB = nodeB.type === 'label'
+                        ? normalizeCanonicalLabelId(nodeB.label || canonB)
+                        : normalizeCanonicalEntityId(canonB);
                     if (normA === normB)
                         return true;
                     const bareB = (0, isoCountries_1.stripCountrySlug)(normB);
@@ -1829,8 +1846,12 @@ function buildCompositeCanvasGraph(scenes, crossSceneLinks = [], savedLayout) {
             if ((hasSavedCoords && !isSavedInTerritory) || (hasRawCoords && !isRawInTerritory)) {
                 wasCompositeLayoutHealed = true;
             }
+            const labelSnippetKey = rawNode.type === 'label'
+                ? normalizeCanonicalLabelId(rawNode.label || canonicalId)
+                : '';
             const snippetFromScene = scene.artistSnippets?.[canonicalId] ||
                 scene.artistSnippets?.[canonicalId.toLowerCase()] ||
+                (labelSnippetKey ? scene.artistSnippets?.[labelSnippetKey] : undefined) ||
                 rawNode.narrativeSnippet;
             const nodeClone = {
                 ...rawNode,

@@ -10,6 +10,7 @@ const errorTranslationLayer_1 = require("./services/errorTranslationLayer");
 const curatorService_1 = require("./services/curatorService");
 const cacheQualification_1 = require("./services/cacheQualification");
 const isoCountries_1 = require("./shared/isoCountries");
+const genreNormalization_1 = require("./shared/genreNormalization");
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
 const routerStubService_1 = require("./services/routerStubService");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
@@ -160,7 +161,7 @@ function sanitizeLabelProfile(details) {
         notableArtists: (0, curatorService_1.sanitizeNotableArtists)(parsed.details?.notableArtists),
     };
     return {
-        summary: parsed.summary || parsed.bio || parsed.description || "",
+        summary: (0, genreNormalization_1.stripEmDashes)(parsed.summary || parsed.bio || parsed.description || ""),
         imageUrl: null,
         details: cleanDetails,
         discography: Array.isArray(parsed.discography)
@@ -170,7 +171,7 @@ function sanitizeLabelProfile(details) {
             }))
             : [],
         links: Array.isArray(parsed.links) ? parsed.links : [],
-        recommendationReason: parsed.recommendationReason || "",
+        recommendationReason: (0, genreNormalization_1.stripEmDashes)(parsed.recommendationReason || ""),
     };
 }
 /**
@@ -1549,27 +1550,70 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 let rootBreakdownStr = "";
                 const sceneArtistSnippetsMap = {};
                 try {
-                    // Step 3A (V10/V43): Native JSON Generation (Scene Root Breakdown + 1-Sentence Hooks)
-                    const rootBreakdownPayload = await (0, curatorService_1.generateRootsBreakdownBackend)(inputPayload.artists, detailsCacheEntries, usageCollector, inputPayload.filters);
+                    // V48.0 ([Law 49]): Build compact label-to-artist adjacency roster for Step 3 mandatory label hooks
+                    const labelRosterLines = [];
+                    if (Array.isArray(finalGraph.nodes) && Array.isArray(finalGraph.links)) {
+                        const nodeByIdForRoster = new Map(finalGraph.nodes.map((n) => [String(n.id), n]));
+                        const labelNodes = finalGraph.nodes.filter((n) => n.type === 'label');
+                        for (const lbl of labelNodes) {
+                            const connectedArtists = [];
+                            for (const l of finalGraph.links) {
+                                const sId = typeof l.source === 'string' ? l.source : l.source?.id;
+                                const tId = typeof l.target === 'string' ? l.target : l.target?.id;
+                                const otherId = sId === lbl.id ? tId : (tId === lbl.id ? sId : null);
+                                if (!otherId)
+                                    continue;
+                                const otherNode = nodeByIdForRoster.get(String(otherId));
+                                if (otherNode?.type === 'artist') {
+                                    const artistLabel = otherNode.label || (0, isoCountries_1.stripCountrySlug)(otherNode.id);
+                                    if (artistLabel && !connectedArtists.includes(artistLabel)) {
+                                        connectedArtists.push(artistLabel);
+                                    }
+                                }
+                            }
+                            const displayLbl = lbl.label || lbl.id;
+                            labelRosterLines.push(connectedArtists.length > 0
+                                ? `- ${displayLbl}: ${connectedArtists.join(', ')}`
+                                : `- ${displayLbl}`);
+                        }
+                    }
+                    // Step 3A (V10/V43/V48): Native JSON Generation (Scene Root Breakdown + Artist & Label 1-Sentence Hooks)
+                    const rootBreakdownPayload = await (0, curatorService_1.generateRootsBreakdownBackend)(inputPayload.artists, detailsCacheEntries, usageCollector, inputPayload.filters, labelRosterLines);
                     if (rootBreakdownPayload) {
                         rootBreakdownStr = rootBreakdownPayload.editorialMarkdown;
                         finalGraph.synthesisRationale = rootBreakdownStr;
-                        // Apply native 1-sentence hooks for tooltips (Rule 26)
+                        // Apply native 1-sentence hooks for tooltips ([Rule 26], [Law 49])
                         if (rootBreakdownPayload.artistSnippets && Array.isArray(rootBreakdownPayload.artistSnippets)) {
                             console.log(`[Curation Backend] Step 3: Natively extracted ${rootBreakdownPayload.artistSnippets.length} epicenter hooks.`);
                             rootBreakdownPayload.artistSnippets.forEach((s) => {
                                 if (s?.id && s?.snippet) {
-                                    sceneArtistSnippetsMap[s.id] = s.snippet;
-                                    sceneArtistSnippetsMap[(0, curatorService_1.normalizeArtistId)(s.id)] = s.snippet;
+                                    const cleanHook = (0, genreNormalization_1.stripEmDashes)(String(s.snippet));
+                                    sceneArtistSnippetsMap[s.id] = cleanHook;
+                                    sceneArtistSnippetsMap[(0, curatorService_1.normalizeArtistId)(s.id)] = cleanHook;
+                                    const lblKey = (0, curatorService_1.normalizeLabelId)(s.id);
+                                    if (lblKey)
+                                        sceneArtistSnippetsMap[lblKey] = cleanHook;
                                 }
                             });
                             finalGraph.nodes.forEach((n) => {
+                                if (n.type !== 'artist' && n.type !== 'label')
+                                    return;
                                 const nodeNorm = (0, curatorService_1.normalizeArtistId)(n.id);
                                 const nodeBare = (0, isoCountries_1.stripCountrySlug)(nodeNorm);
                                 const nodeBareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(nodeBare);
                                 const nodeLabelNorm = n.label ? (0, curatorService_1.normalizeArtistId)(n.label) : '';
                                 const nodeLabelNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(nodeLabelNorm);
+                                const nodeLabelCanonical = n.type === 'label' ? (0, curatorService_1.normalizeLabelId)(n.label || n.id) : '';
                                 const snippetObj = rootBreakdownPayload.artistSnippets.find((s) => {
+                                    if (!s?.id)
+                                        return false;
+                                    if (n.type === 'label') {
+                                        const sLblNorm = (0, curatorService_1.normalizeLabelId)(s.id);
+                                        return ((nodeLabelCanonical && sLblNorm === nodeLabelCanonical) ||
+                                            (0, curatorService_1.normalizeArtistId)(s.id) === nodeNorm ||
+                                            s.id.toLowerCase() === n.id.toLowerCase() ||
+                                            (n.label && s.id.toLowerCase() === String(n.label).toLowerCase()));
+                                    }
                                     const sNorm = (0, curatorService_1.normalizeArtistId)(s.id);
                                     const sBare = (0, isoCountries_1.stripCountrySlug)(sNorm);
                                     const sBareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(sBare);
@@ -1580,9 +1624,13 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         s.id.toLowerCase() === n.id.toLowerCase());
                                 });
                                 if (snippetObj && snippetObj.snippet) {
-                                    n.narrativeSnippet = snippetObj.snippet;
-                                    sceneArtistSnippetsMap[n.id] = snippetObj.snippet;
-                                    sceneArtistSnippetsMap[nodeNorm] = snippetObj.snippet;
+                                    const cleanHook = (0, genreNormalization_1.stripEmDashes)(String(snippetObj.snippet));
+                                    n.narrativeSnippet = cleanHook;
+                                    sceneArtistSnippetsMap[n.id] = cleanHook;
+                                    sceneArtistSnippetsMap[nodeNorm] = cleanHook;
+                                    if (nodeLabelCanonical) {
+                                        sceneArtistSnippetsMap[nodeLabelCanonical] = cleanHook;
+                                    }
                                 }
                             });
                         }
@@ -1964,13 +2012,14 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     console.log(`[Curation Backend] Step 4B: Pod Genre Affinity wired "${node.id}" to existing genre "${targetGenreNode.id}" (weight: 0.8)`);
                                 }
                                 else {
-                                    // Tier 2: Scene Divergence - mint new genre node for this pod
-                                    const newGenreId = (0, curatorService_1.normalizeArtistId)(candidateGenre);
+                                    // Tier 2: Scene Divergence - mint new canonical genre node for this pod ([Law 49])
+                                    const newGenreId = (0, genreNormalization_1.normalizeGenreId)(candidateGenre) || (0, curatorService_1.normalizeArtistId)(candidateGenre);
+                                    const formattedGenreLabel = (0, genreNormalization_1.formatGenreDisplayLabel)(candidateGenre, newGenreId);
                                     if (!existingNodeMap.has(newGenreId)) {
                                         const newGenreNode = {
                                             id: newGenreId,
                                             type: 'genre',
-                                            label: candidateGenre,
+                                            label: formattedGenreLabel,
                                             group: node.group || 1
                                         };
                                         finalGraph.nodes.push(newGenreNode);
@@ -1982,7 +2031,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         target: newGenreId,
                                         value: 1,
                                         weight: 0.8,
-                                        forwardContext: `Performs ${candidateGenre}`,
+                                        forwardContext: `Performs ${formattedGenreLabel}`,
                                         inverseContext: `Genre of ${node.label || node.id}`
                                     });
                                     existingLinkSet.add(`${node.id}--${newGenreId}`);
@@ -2115,6 +2164,144 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             console.log(`[Curation Backend] Degree-0 Cleanup Phase: Pruned ${prunedLinkCount} phantom edge(s).`);
                         }
                     }
+                    // --- Step 4D: Tier 1 /genres/{genreId} Batched Hydration (V48.0 / Law 49) ---
+                    // Non-fatal: canonicalizes surviving genre nodes, reads global /genres/{id} in a single batch,
+                    // hydrates cold or 365d soft-expired genres in one 3.6 Flash (low) call, persists to /genres/{id}
+                    // preserving immutable createdAt, and stamps narrativeSnippet directly onto finalGraph.nodes.
+                    if (Array.isArray(finalGraph.nodes) && finalGraph.nodes.length > 0) {
+                        try {
+                            const genreIdRemap = new Map();
+                            const dedupedByCanonGenre = new Map();
+                            const nonGenreNodes = [];
+                            for (const n of finalGraph.nodes) {
+                                if (n?.type !== 'genre') {
+                                    nonGenreNodes.push(n);
+                                    continue;
+                                }
+                                const canonGenreId = (0, genreNormalization_1.normalizeGenreId)(n.label || n.id) || (0, curatorService_1.normalizeArtistId)(n.id);
+                                if (!canonGenreId) {
+                                    nonGenreNodes.push(n);
+                                    continue;
+                                }
+                                const displayLabel = (0, genreNormalization_1.formatGenreDisplayLabel)(n.label || n.id, canonGenreId);
+                                if (n.id !== canonGenreId) {
+                                    genreIdRemap.set(String(n.id), canonGenreId);
+                                }
+                                n.id = canonGenreId;
+                                n.label = displayLabel;
+                                if (!dedupedByCanonGenre.has(canonGenreId)) {
+                                    dedupedByCanonGenre.set(canonGenreId, n);
+                                }
+                                else {
+                                    const existing = dedupedByCanonGenre.get(canonGenreId);
+                                    if (!existing.narrativeSnippet && n.narrativeSnippet) {
+                                        existing.narrativeSnippet = n.narrativeSnippet;
+                                    }
+                                }
+                            }
+                            if (genreIdRemap.size > 0 && Array.isArray(finalGraph.links)) {
+                                const seenAfterRemap = new Set();
+                                const remappedLinks = [];
+                                for (const l of finalGraph.links) {
+                                    const rawS = typeof l.source === 'string' ? l.source : l.source?.id;
+                                    const rawT = typeof l.target === 'string' ? l.target : l.target?.id;
+                                    const nextS = genreIdRemap.get(String(rawS)) || String(rawS);
+                                    const nextT = genreIdRemap.get(String(rawT)) || String(rawT);
+                                    if (!nextS || !nextT || nextS === nextT)
+                                        continue;
+                                    const pairKey = [nextS, nextT].sort().join('--');
+                                    if (seenAfterRemap.has(pairKey))
+                                        continue;
+                                    seenAfterRemap.add(pairKey);
+                                    l.source = nextS;
+                                    l.target = nextT;
+                                    remappedLinks.push(l);
+                                }
+                                finalGraph.links = remappedLinks;
+                            }
+                            const survivingGenreNodes = Array.from(dedupedByCanonGenre.values());
+                            finalGraph.nodes = [...nonGenreNodes, ...survivingGenreNodes];
+                            if (survivingGenreNodes.length > 0) {
+                                const genreRefs = survivingGenreNodes.map((g) => db.collection('genres').doc(g.id));
+                                const genreSnaps = await db.getAll(...genreRefs);
+                                const resolvedGenreDescriptions = new Map();
+                                const coldGenresToHydrate = [];
+                                genreSnaps.forEach((snap, idx) => {
+                                    const gNode = survivingGenreNodes[idx];
+                                    const gId = String(gNode.id);
+                                    const gName = String(gNode.label || (0, genreNormalization_1.formatGenreDisplayLabel)(gId, gId));
+                                    if (snap.exists) {
+                                        const docData = snap.data() || {};
+                                        const cleanCachedDesc = (0, genreNormalization_1.sanitizeGenreDescription)(docData.description);
+                                        const softExpired = (0, genreNormalization_1.isGenreDocSoftExpired)(docData);
+                                        if (cleanCachedDesc && !softExpired) {
+                                            resolvedGenreDescriptions.set(gId, cleanCachedDesc);
+                                            return;
+                                        }
+                                        // Keep stale description as safety fallback if batch refresh fails
+                                        if (cleanCachedDesc) {
+                                            resolvedGenreDescriptions.set(gId, cleanCachedDesc);
+                                        }
+                                        coldGenresToHydrate.push({ genreId: gId, name: gName, hadExistingDoc: true });
+                                    }
+                                    else {
+                                        coldGenresToHydrate.push({ genreId: gId, name: gName, hadExistingDoc: false });
+                                    }
+                                });
+                                const warmHits = survivingGenreNodes.length - coldGenresToHydrate.length;
+                                console.log(`[Curation Backend] Step 4D (/genres): ${survivingGenreNodes.length} genre(s) (${warmHits} warm cache hits, ${coldGenresToHydrate.length} cold/expired).`);
+                                if (coldGenresToHydrate.length > 0) {
+                                    const hydratedMap = await (0, curatorService_1.hydrateGenresBatchBackend)(coldGenresToHydrate.map(g => ({ genreId: g.genreId, name: g.name })), usageCollector);
+                                    if (hydratedMap.size > 0) {
+                                        const genreBatch = db.batch();
+                                        let writeCount = 0;
+                                        for (const reqItem of coldGenresToHydrate) {
+                                            const hydrated = hydratedMap.get(reqItem.genreId);
+                                            if (!hydrated || !hydrated.description)
+                                                continue;
+                                            resolvedGenreDescriptions.set(reqItem.genreId, hydrated.description);
+                                            const docRef = db.collection('genres').doc(reqItem.genreId);
+                                            if (reqItem.hadExistingDoc) {
+                                                // Preserve immutable createdAt on 365d soft-expired refresh ([Rule 28], [Law 49])
+                                                genreBatch.set(docRef, {
+                                                    genreId: reqItem.genreId,
+                                                    name: hydrated.name,
+                                                    description: hydrated.description,
+                                                    schemaVersion: 48,
+                                                    updatedAt: firestore_2.FieldValue.serverTimestamp(),
+                                                }, { merge: true });
+                                            }
+                                            else {
+                                                genreBatch.set(docRef, {
+                                                    genreId: reqItem.genreId,
+                                                    name: hydrated.name,
+                                                    description: hydrated.description,
+                                                    schemaVersion: 48,
+                                                    createdAt: firestore_2.FieldValue.serverTimestamp(),
+                                                    updatedAt: firestore_2.FieldValue.serverTimestamp(),
+                                                });
+                                            }
+                                            writeCount++;
+                                        }
+                                        if (writeCount > 0) {
+                                            await genreBatch.commit();
+                                            console.log(`[Curation Backend] Step 4D (/genres): Persisted ${writeCount} genre definition(s) to Tier 1 /genres.`);
+                                        }
+                                    }
+                                }
+                                // Stamp resolved descriptions directly onto finalGraph.nodes so Direct Hits & /z/:id require 0 extra reads
+                                for (const gNode of survivingGenreNodes) {
+                                    const desc = resolvedGenreDescriptions.get(String(gNode.id));
+                                    if (desc) {
+                                        gNode.narrativeSnippet = desc;
+                                    }
+                                }
+                            }
+                        }
+                        catch (genreHydrationErr) {
+                            console.warn(`[Curation Backend] Step 4D (/genres) non-fatal degradation: ${genreHydrationErr?.message || genreHydrationErr}`);
+                        }
+                    }
                     // --- Discovery Ledger Telemetry: Compute anchorResolution (Architecture V30.3 / Rule 41) ---
                     {
                         const activeFilters = inputPayload.filters;
@@ -2136,7 +2323,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     if (n.type !== 'genre')
                                         return false;
                                     const gLabel = String(n.label || n.id || '').toLowerCase();
-                                    return reqGenres.some((rg) => gLabel.includes(rg) || rg.includes(gLabel) || (0, curatorService_1.normalizeArtistId)(gLabel) === (0, curatorService_1.normalizeArtistId)(rg));
+                                    const gCanon = (0, genreNormalization_1.normalizeGenreId)(n.label || n.id || '');
+                                    return reqGenres.some((rg) => {
+                                        const rgCanon = (0, genreNormalization_1.normalizeGenreId)(rg);
+                                        return gLabel.includes(rg) || rg.includes(gLabel) || (gCanon && rgCanon && gCanon === rgCanon);
+                                    });
                                 });
                             }
                             let labelSurvived = true;

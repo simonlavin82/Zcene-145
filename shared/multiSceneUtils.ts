@@ -239,6 +239,18 @@ export function normalizeCanonicalEntityId(id: string): string {
 }
 
 /**
+ * Canonical label slug normalizer mirroring `normalizeLabelId` across backend & frontend ([Law 49]).
+ * Collapses structural label suffixes (`Records`, `Recordings`, `Music`, `Inc`, etc.) so
+ * `"Roadrunner Records"` and `"roadrunner"` resolve to one shared key.
+ */
+export function normalizeCanonicalLabelId(name: string): string {
+  let id = normalizeCanonicalEntityId(name);
+  id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
+  if (id === 'century') id = 'century-media';
+  return id;
+}
+
+/**
  * Defensive universal normalizer that converts any `seedArtists` representation
  * (`string[]`, `'::'`-delimited `string`, `null`, `undefined`, etc.) into a clean `string[]`.
  * Guarantees `.filter()`, `.map()`, `.forEach()`, and `.join()` never throw.
@@ -928,13 +940,17 @@ export function computeDeterministicIdentityBridges(scenes: ProjectScene[]): Cro
       for (const nodeA of nodesA) {
         if (nodeA.type !== 'artist' && nodeA.type !== 'label') continue;
         const canonA = stripSceneNamespace(nodeA.canonicalId || nodeA.id);
-        const normA = normalizeCanonicalEntityId(canonA);
+        const normA = nodeA.type === 'label'
+          ? normalizeCanonicalLabelId(nodeA.label || canonA)
+          : normalizeCanonicalEntityId(canonA);
         const bareA = stripCountrySlug(normA);
 
         const matchingNodeB = nodesB.find((nodeB) => {
           if (nodeB.type !== nodeA.type) return false;
           const canonB = stripSceneNamespace(nodeB.canonicalId || nodeB.id);
-          const normB = normalizeCanonicalEntityId(canonB);
+          const normB = nodeB.type === 'label'
+            ? normalizeCanonicalLabelId(nodeB.label || canonB)
+            : normalizeCanonicalEntityId(canonB);
           if (normA === normB) return true;
           const bareB = stripCountrySlug(normB);
           return Boolean(bareA && bareB && bareA === bareB && normA === normB);
@@ -1885,9 +1901,13 @@ export function buildCompositeCanvasGraph(
         wasCompositeLayoutHealed = true;
       }
 
+      const labelSnippetKey = rawNode.type === 'label'
+        ? normalizeCanonicalLabelId(rawNode.label || canonicalId)
+        : '';
       const snippetFromScene =
         scene.artistSnippets?.[canonicalId] ||
         scene.artistSnippets?.[canonicalId.toLowerCase()] ||
+        (labelSnippetKey ? scene.artistSnippets?.[labelSnippetKey] : undefined) ||
         rawNode.narrativeSnippet;
 
       const nodeClone: Node = {

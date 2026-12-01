@@ -322,7 +322,7 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
       ).toBe(false);
     });
 
-    it('Accepts valid label profiles without requiring discography or imageUrl while still blocking prose-fallback boilerplate', () => {
+    it('Accepts valid label profiles without requiring discography or imageUrl while requiring recommendationReason and blocking prose-fallback boilerplate', () => {
       const validLabel = {
         summary: 'Pure Noise Records is an American independent record label founded in 2009 by Jake Round in Berkeley, California.',
         details: {
@@ -332,9 +332,13 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
           notableArtists: ['Knuckle Puck', 'The Story So Far', 'Koyo', 'Drain']
         },
         discography: [],
-        imageUrl: null
+        imageUrl: null,
+        recommendationReason: 'Anchored the modern West Coast pop-punk and melodic hardcore revival with an influential roster.'
       };
       expect(isFullyQualifiedEntityProfile(validLabel, true)).toBe(true);
+
+      const missingReasonLabel = { ...validLabel, recommendationReason: '' };
+      expect(isFullyQualifiedEntityProfile(missingReasonLabel, true)).toBe(false);
 
       const prosePollutedLabel = {
         ...validLabel,

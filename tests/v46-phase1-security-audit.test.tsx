@@ -59,9 +59,17 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
 
       const labelsBlock = rulesSrc.slice(
         rulesSrc.indexOf('match /labels/{cacheKey}'),
-        rulesSrc.indexOf('match /curationJobs/{jobId}')
+        rulesSrc.indexOf('match /genres/{genreId}')
       );
       expect(labelsBlock).toMatch(/allow update:\s*if isSignedIn\(\) && \(\s*\(/);
+
+      const genresBlock = rulesSrc.slice(
+        rulesSrc.indexOf('match /genres/{genreId}'),
+        rulesSrc.indexOf('match /curationJobs/{jobId}')
+      );
+      expect(genresBlock).toContain('allow read: if true;');
+      expect(genresBlock).toContain('allow create, update: if false;');
+      expect(genresBlock).toContain('allow delete: if isAdmin();');
     });
 
     it('enforces client-writable allowlist and lastTopUpAt null guard on users/{userId}', () => {

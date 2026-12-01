@@ -395,6 +395,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // --- Global Tier 1 Genre Definitions Cache (V48.0 / Law 49) ---
+    // Server-write-only globally reusable 1-2 sentence genre definitions keyed by normalizeGenreId().
+    match /genres/{genreId} {
+      allow read: if true;
+      allow create, update: if false;
+      allow delete: if isAdmin();
+    }
+
     // --- Curation Jobs ---
     match /curationJobs/{jobId} {
       // Users can only read their own curation jobs, admins can read all

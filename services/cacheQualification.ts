@@ -162,7 +162,7 @@ export const isFullyQualifiedEntityProfile = (
   if (recReason.toLowerCase().includes('synthesised from live cultural archives')) {
     return false;
   }
-  if (!isLabel && recReason.length === 0) {
+  if (recReason.length < 10) {
     return false;
   }
 

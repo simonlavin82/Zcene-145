@@ -19,6 +19,12 @@ import {
 } from "../shared/isoCountries";
 import { sanitizeDirectionalLinkContext } from "../shared/linkContext";
 import {
+  normalizeGenreId,
+  formatGenreDisplayLabel,
+  sanitizeGenreDescription,
+  stripEmDashes,
+} from "../shared/genreNormalization";
+import {
   computeDeterministicIdentityBridges,
   mergeCrossSceneLinks,
   namespaceSceneNodeId,
@@ -263,27 +269,36 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
   if (!graph || !graph.nodes) return graph;
 
   const idMap = new Map<string, string>();
+  const dedupedNodesMap = new Map<string, Node>();
 
-  const normalizedNodes = graph.nodes.map(node => {
+  graph.nodes.forEach(node => {
     const originalId = applyCanonicalAlias(node.id);
     let normalizedId = originalId.trim();
-    
+
     if (node.type === 'label') {
       normalizedId = normalizeLabelId(node.label || originalId);
     } else if (node.type === 'artist') {
       normalizedId = normalizeArtistId(originalId);
+    } else if (node.type === 'genre') {
+      normalizedId = normalizeGenreId(node.label || originalId) || normalizeArtistId(originalId);
     } else {
       normalizedId = normalizedId.toLowerCase();
     }
-    
+
     idMap.set(node.id, normalizedId);
     idMap.set(originalId, normalizedId);
     idMap.set(originalId.toLowerCase(), normalizedId);
     idMap.set(normalizeArtistId(originalId), normalizedId);
+    if (node.type === 'genre') {
+      const normFromLabel = normalizeGenreId(node.label || originalId);
+      if (normFromLabel) idMap.set(normFromLabel, normalizedId);
+    }
 
     let label = '';
     if (node.type === 'label') {
       label = cleanLabelDisplayName(node.label || originalId);
+    } else if (node.type === 'genre') {
+      label = formatGenreDisplayLabel(node.label || originalId, normalizedId);
     } else {
       label = node.label ? cleanArtistDisplayName(applyCanonicalAlias(node.label)) : '';
       if (!label) {
@@ -293,17 +308,32 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
       }
     }
 
-    return {
-      ...node,
-      id: normalizedId,
-      label
-    };
+    const existing = dedupedNodesMap.get(normalizedId);
+    if (!existing) {
+      dedupedNodesMap.set(normalizedId, {
+        ...node,
+        id: normalizedId,
+        label,
+      });
+    } else {
+      dedupedNodesMap.set(normalizedId, {
+        ...existing,
+        ...node,
+        id: normalizedId,
+        label: existing.label || label,
+        narrativeSnippet: existing.narrativeSnippet || node.narrativeSnippet,
+      });
+    }
   });
 
-  const normalizedLinks = (graph.links || []).map(link => {
+  const normalizedNodes = Array.from(dedupedNodesMap.values());
+
+  const seenLinkKeys = new Set<string>();
+  const normalizedLinks: Link[] = [];
+  (graph.links || []).forEach(link => {
     const rawSourceId = typeof link.source === 'string' ? link.source : (link.source as Node).id;
     const rawTargetId = typeof link.target === 'string' ? link.target : (link.target as Node).id;
-    
+
     const sourceId = applyCanonicalAlias(rawSourceId);
     const targetId = applyCanonicalAlias(rawTargetId);
 
@@ -315,11 +345,16 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
     const newSource = idMap.get(sourceId) || idMap.get(sourceLower) || idMap.get(sourceNorm) || sourceLower;
     const newTarget = idMap.get(targetId) || idMap.get(targetLower) || idMap.get(targetNorm) || targetLower;
 
-    return {
+    if (!newSource || !newTarget || newSource === newTarget) return;
+    const linkKey = [newSource, newTarget].sort().join('--');
+    if (seenLinkKeys.has(linkKey)) return;
+    seenLinkKeys.add(linkKey);
+
+    normalizedLinks.push({
       ...link,
       source: newSource,
-      target: newTarget
-    };
+      target: newTarget,
+    });
   });
 
   return {
@@ -609,11 +644,11 @@ export const GRAPH_RESPONSE_SCHEMA = {
           },
           forwardContext: {
             type: Type.STRING,
-            description: "A concise 3-7 word directional predicate phrase in present/past tense from source to target OMITTING both endpoint names (e.g., 'discovers and champions', 'traded arena rock hooks with', 'influenced'). Never use generic 'is connected to'."
+            description: "A concise 3-7 word directional predicate phrase in US English from source to target OMITTING both endpoint names (e.g., 'traded arena rock hooks with', 'issued seminal 90s hardcore LPs on', 'championed the raw debut records of'). Never use generic 'is connected to', 'releases music on', 'released albums by', or em-dashes."
           },
           inverseContext: {
             type: Type.STRING,
-            description: "A concise 3-7 word directional predicate phrase from target to source reversing the semantics and OMITTING both endpoint names (e.g., 'discovered and championed by', 'traded arena rock hooks with', 'was influenced by'). Never use generic 'is connected to'."
+            description: "A concise 3-7 word directional predicate phrase in US English from target to source reversing the semantics and OMITTING both endpoint names (e.g., 'traded arena rock hooks with', 'championed the raw debut records of', 'issued seminal 90s hardcore LPs on'). Never use generic 'is connected to', 'releases music on', 'released albums by', or em-dashes."
           }
         },
         required: ["source", "target", "value", "forwardContext", "inverseContext"]
@@ -630,13 +665,13 @@ export const GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = `I have an existing m
         Your task is to generate ONLY the NEW nodes and links needed to integrate the seed artists ({{artists}}) into the existing graph. Follow these rules:
         1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes (especially the seed artists provided in "{{artists}}"), you MUST use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the user typed "radiohead", and use "blink-182" with a lowercase 'b' and hyphen if that is the correct format. Additionally, for EVERY 'artist' and 'label' node you create, you MUST populate its 'origin' property with its country of origin (e.g., "Thailand", "USA", "United Kingdom", "Japan") so international homonyms are never confused.
         2.  DO NOT duplicate any of the existing nodes listed above. When creating links, you MUST reference the existing node IDs if a connection is needed.
-        3.  For EACH seed artist in "{{artists}}", if they do not already exist as a node, you MUST add them as an 'artist' node to the 'nodes' array. This is a mandatory requirement. After adding the artist node, attempt to find its primary genre, record label, country of origin, and the year they were formed/founded (YYYY). If you find these details, create nodes for them (if they don't already exist) and link them back to the seed artist. The 'id' for the year node must be the 4-digit year (e.g., "1998") and its type must be 'founded'. If you cannot find some or all of these details, that is acceptable, but the seed artist node itself MUST still be included in the graph.
-        4.  In addition, identify and add 8-12 NEW related artists that are musically connected to the seed artists. For these NEW artists, you MUST also identify and create their respective genre, label, country, and especially their 'founded' year nodes (YYYY) to ensure the spiderweb is rich with chronological data. Assign them to the same 'group' as the seed artist they relate to, or a new group if they relate to multiple.
+        3.  For EACH seed artist in "{{artists}}", if they do not already exist as a node, you MUST add them as an 'artist' node to the 'nodes' array. This is a mandatory requirement. After adding the artist node, attempt to find its primary genre, record label, country of origin, and the year they were formed/founded (YYYY). ATOMIC GENRE RULE: Emit strictly ONE atomic genre per 'genre' node (e.g., "Hardcore Punk" or "Post-Hardcore", NEVER slash-compounds like "Emo / Post-Hardcore"). If you find these details, create nodes for them (if they don't already exist) and link them back to the seed artist. The 'id' for the year node must be the 4-digit year (e.g., "1998") and its type must be 'founded'. If you cannot find some or all of these details, that is acceptable, but the seed artist node itself MUST still be included in the graph.
+        4.  In addition, identify and add 8-12 NEW related artists that are musically connected to the seed artists. For these NEW artists, you MUST also identify and create their respective atomic genre, label, country, and especially their 'founded' year nodes (YYYY) to ensure the spiderweb is rich with chronological data. Assign them to the same 'group' as the seed artist they relate to, or a new group if they relate to multiple.
         5.  TEMPORAL ECOSYSTEM & SCENE AUTHENTICITY RULE (STRICT): You MUST reconstruct the true historical scene and temporal ecosystem of the seed artist(s). Node selection must be strictly restricted to the primary active era, geographic scene, and lived touring ecosystem of the seed(s). For example, if a seed artist was primarily active in a late-1990s scene, you MUST surface their exact period-accurate peers from that specific 1990s era. If the seed is a modern 2020s band, you MUST surface contemporary peers from their current 2020s ecosystem. Do NOT suggest modern algorithmic equivalents for legacy bands, and do NOT pull in historical legacy ancestors for modern bands unless they genuinely shared the same active touring scene. The graph must represent a period-accurate, contemporary snapshot of the artist's specific moment in time. EXCEPTION (3-TIER ANCHOR OVERRIDE): When explicit Level 2 Era or Country Guardrails are active below, those guardrails take absolute precedence for all NEW recommended artists. In that case, you MUST map cross-era or cross-border lineage, influence, and spiritual succession connecting the sacred seed artist(s) to peers founded within the specified era/origin window, even if the seed artist belongs to a different decade or country.
         6.  It is absolutely critical that each 'founded' node is linked ONLY to the correct artist node who was founded in that year.
-        7.  LINK RELATIONSHIP CONTEXT (Dual-Context): Each link in the 'links' array MUST natively output two concise 3-7 word predicate strings OMITTING both endpoint names (never use "is connected to"):
-            - 'forwardContext': Explains the connection from source to target (e.g. 'discovers and champions', 'traded stadium rock hooks with').
-            - 'inverseContext': Reverses the semantic direction from target to source (e.g. 'discovered and championed by', 'traded stadium rock hooks with').
+        7.  LINK RELATIONSHIP CONTEXT (Dual-Context, US English Curator Voice): Write like an authoritative, precise music curator with zero generic fluff and zero em-dashes. Each link in the 'links' array MUST natively output two concise 3-7 word predicate strings OMITTING both endpoint names (never use "is connected to", "releases music on", "released albums by", or "signed to"):
+            - 'forwardContext': Explains the exact cultural, touring, sonic, or catalog connection from source to target (e.g. 'traded stadium rock hooks with', 'issued seminal 90s hardcore LPs on', 'anchored the early NYHC roster of').
+            - 'inverseContext': Reverses the semantic direction from target to source (e.g. 'traded stadium rock hooks with', 'championed the raw debut records of', 'helped launch the global catalog of').
         8.  JSON SCHEMA: The output must be a single, valid JSON object with 'nodes' and 'links' arrays matching the schema.
         
         STRUCTURAL ONLY: You MUST NOT generate or include any biographies, summaries, member lists, discographies, or detailed profile metadata for the artists. The response must strictly contain only structural layout nodes (id, type, group, label, origin) and connection links (source, target, value, forwardContext, inverseContext).
@@ -653,7 +688,7 @@ Your task is to explore the genuine cultural, historical, and musical intersecti
 Follow these rules precisely:
 1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes, use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the seed provided was "radiohead", and "blink-182" with a lowercase 'b' and hyphen if that is its official name. For EVERY 'artist' and 'label' node, populate its 'origin' field with its country of origin (e.g., "Thailand", "USA", "United Kingdom", "Japan") so international homonyms are never confused.
 2.  MANDATORY SEED NODES (CO-EQUAL ROOTS): You MUST ensure an 'artist' node exists for EVERY seed artist listed in {{artists}}. Assign a unique 'group' number for each seed artist (e.g. 1 for seed 1, 2 for seed 2). Treat every seed as a co-equal foundational anchor. If any seed artist has active filters, do not label them as "[Indirect recommendation]" or isolate them.
-3.  For each seed artist, find and add nodes for their primary genre, record label, country of origin, and the year they were formed/founded (YYYY). The 'id' for the year node must be the 4-digit year (e.g. "1994") and its type must be 'founded'. For metadata nodes (genre, label, country, founded), use canonical IDs and types.
+3.  For each seed artist, find and add nodes for their primary genre, record label, country of origin, and the year they were formed/founded (YYYY). ATOMIC GENRE RULE: Emit strictly ONE atomic genre per 'genre' node (e.g., "Hardcore Punk", "Post-Hardcore", "Shoegaze"), NEVER slash-compounds like "Emo / Post-Hardcore" in a single node. The 'id' for the year node must be the 4-digit year (e.g. "1994") and its type must be 'founded'. For metadata nodes (genre, label, country, founded), use canonical IDs and types.
 4.  TARGET ENTITY DENSITY & DUAL-STRUCTURE TOPOLOGY (RULE 27 — CROSSOVER BRIDGE + NATIVE ECOSYSTEMS):
     In addition, find and add 10 to 16 NEW related artists total across the seeds (bringing the total artist count including seeds to 12 to 18 artists), structured into two complementary layers:
     A. THE CROSSOVER BRIDGE (5 to 6 artists + shared labels/genres): Identify authentic bands, imprints, and genres that legitimately connect multiple seeds through shared musical DNA, split releases, shared producers, record labels, or lived touring history.
@@ -664,7 +699,7 @@ Follow these rules precisely:
     STRICT ANTI-FILLER VALVE: Conversely, NEVER pad the graph with generic or tenuously connected artists just to hit numbers. If an artist belongs to a genuinely tiny or isolated micro-scene with few authentic peers, scaling down and stopping at 9 to 10 new artists if sparse is required; never pad. Quality, historical veracity, and shared scene reality always override numerical quantity.
     
     Labels are explicitly EXCLUDED from this artist cap; generate the natural amount of authentic Label nodes required to accurately connect the generated artists together based on historical reality (typically resulting in an organic overall density of roughly 18 to 26 total Deep Cuts). ONLY include artists that strictly meet any provided discovery filters.
-5.  For all artists (seed and related), create links connecting them to their respective genre, label, country, and founded year nodes. CRITICAL TOPOLOGY RULE: You MUST create direct links connecting each seed artist to their native ecosystem peers (sharing their 'group' number), and direct links connecting bridging artists to the seeds/peers they connect. Every new artist MUST be connected back to the central spiderweb, either directly to a seed artist or through a chain of artist-to-artist links. DO NOT leave any artist nodes floating or only connected to metadata nodes. Each link MUST include concise 3-7 word 'forwardContext' and 'inverseContext' predicate strings OMITTING both endpoint names (e.g., 'releases music on' / 'released albums by', 'toured the regional club circuit with' — never generic 'is connected to').
+5.  For all artists (seed and related), create links connecting them to their respective atomic genre, label, country, and founded year nodes. CRITICAL TOPOLOGY RULE: You MUST create direct links connecting each seed artist to their native ecosystem peers (sharing their 'group' number), and direct links connecting bridging artists to the seeds/peers they connect. Every new artist MUST be connected back to the central spiderweb, either directly to a seed artist or through a chain of artist-to-artist links. DO NOT leave any artist nodes floating or only connected to metadata nodes. Each link MUST include concise 3-7 word US English 'forwardContext' and 'inverseContext' predicate strings OMITTING both endpoint names in an authoritative, precise curator voice. For artist-to-label links, NEVER use generic filler like 'releases music on', 'released albums by', or 'signed to'; instead specify the exact catalog, era, or scene role (e.g., 'issued seminal 90s hardcore LPs on' / 'championed the raw debut records of', 'broke into alt-rock radio via' / 'backed the landmark studio run of'). Never output generic 'is connected to' or em-dashes.
 6.  TEMPORAL ECOSYSTEM & SCENE AUTHENTICITY RULE (STRICT): You MUST reconstruct the true historical scene and temporal ecosystem of the seed artist(s). Node selection must be strictly restricted to the primary active era, geographic scene, and lived touring ecosystem of the seed(s). For example, if a seed artist was primarily active in a late-1990s scene, you MUST surface their exact period-accurate peers from that specific 1990s era. If the seed is a modern 2020s band, you MUST surface contemporary peers from their current 2020s ecosystem. Do NOT suggest modern algorithmic equivalents for legacy bands, and do NOT pull in historical legacy ancestors for modern bands unless they genuinely shared the same active touring scene. The graph must represent a period-accurate, contemporary snapshot of the artist's specific moment in time. EXCEPTION (3-TIER ANCHOR OVERRIDE): When explicit Level 2 Era or Country Guardrails are active below, those guardrails take absolute precedence for all NEW recommended artists. In that case, you MUST map cross-era or cross-border lineage, influence, and spiritual succession connecting the sacred seed artist(s) to peers founded within the specified era/origin window, even if the seed artist belongs to a different decade or country.
 7.  CRITICAL: Each 'founded' node MUST be linked ONLY to the correct artist who was founded in that year.
 8.  JSON SCHEMA: The output must be a single, valid JSON object with 'nodes' and 'links' arrays matching the schema.
@@ -682,7 +717,7 @@ export const GENERATE_GRAPH_PROMPT_TEMPLATE = `Given the following list of seed 
 Follow these rules precisely:
 1.  CANONICAL NAMING & ORIGIN STAMPING: For ALL nodes, use the canonical, professional spelling and capitalization as recognized by the music industry. For example, use "Radiohead" even if the seed provided was "radiohead", and "blink-182" with a lowercase 'b' and hyphen if that is its official name. For EVERY 'artist' and 'label' node, populate its 'origin' field with its country of origin (e.g., "Thailand", "USA", "United Kingdom", "Japan") so international homonyms are never confused.
 2.  MANDATORY: You MUST create an 'artist' node for EVERY seed artist provided in the list: {{artists}}. Assign a unique 'group' number for each seed artist.
-3.  For each seed artist, find and add nodes for their primary genre, record label, country of origin, and the year they were formed/founded (YYYY). The 'id' for the year node must be the 4-digit year (e.g. "1994") and its type must be 'founded'.
+3.  For each seed artist, find and add nodes for their primary genre, record label, country of origin, and the year they were formed/founded (YYYY). ATOMIC GENRE RULE: Emit strictly ONE atomic genre per 'genre' node (e.g., "Hardcore Punk", "Post-Hardcore", "Shoegaze"), NEVER slash-compounds like "Emo / Post-Hardcore" in a single node. The 'id' for the year node must be the 4-digit year (e.g. "1994") and its type must be 'founded'.
 4.  TARGET ENTITY DENSITY (RULE 27 — 10 TO 16 NEW ARTISTS):
     In addition, find and add 10 to 16 NEW related artists that are musically connected to the seed artists. For these NEW artists, you MUST also identify and create their respective genre, label, country, and especially their 'founded' year nodes (YYYY) to ensure the spiderweb is rich with chronological data.
     
@@ -691,7 +726,7 @@ Follow these rules precisely:
     STRICT ANTI-FILLER VALVE: If the seed belongs to an isolated micro-niche, scale down, stopping at 9 to 10 new artists if sparse; never pad with irrelevant or generic artists just to hit a number. Quality, historical veracity, and shared scene reality always override numerical quantity.
     
     Labels are explicitly EXCLUDED from this cap; generate the natural amount of Label nodes required to accurately connect the generated artists together based on historical reality (resulting in an organic target density of roughly 18 to 26 total Deep Cuts). ONLY include artists that strictly meet any provided discovery filters.
-5.  For all artists (seed and related), create links connecting them to their respective genre, label, country, and founded year nodes. CRITICAL TOPOLOGY RULE: You MUST create direct links connecting the seed artist(s) to the NEW related artists you introduce. Every new artist MUST be connected back to the central spiderweb, either directly to the seed artist, or through a chain of artist-to-artist links. DO NOT leave any artist nodes floating or only connected to metadata nodes. All direct connections of a seed artist should share their 'group' number. Each link MUST include concise 3-7 word 'forwardContext' and 'inverseContext' predicate strings OMITTING both endpoint names (e.g., 'releases music on' / 'released albums by', 'toured the regional club circuit with' — never generic 'is connected to').
+5.  For all artists (seed and related), create links connecting them to their respective atomic genre, label, country, and founded year nodes. CRITICAL TOPOLOGY RULE: You MUST create direct links connecting the seed artist(s) to the NEW related artists you introduce. Every new artist MUST be connected back to the central spiderweb, either directly to the seed artist, or through a chain of artist-to-artist links. DO NOT leave any artist nodes floating or only connected to metadata nodes. All direct connections of a seed artist should share their 'group' number. Each link MUST include concise 3-7 word US English 'forwardContext' and 'inverseContext' predicate strings OMITTING both endpoint names in an authoritative, precise curator voice. For artist-to-label links, NEVER use generic filler like 'releases music on', 'released albums by', or 'signed to'; instead specify the exact catalog, era, or scene role (e.g., 'issued seminal 90s hardcore LPs on' / 'championed the raw debut records of', 'broke into alt-rock radio via' / 'backed the landmark studio run of'). Never output generic 'is connected to' or em-dashes.
 6.  TEMPORAL ECOSYSTEM & SCENE AUTHENTICITY RULE (STRICT): You MUST reconstruct the true historical scene and temporal ecosystem of the seed artist(s). Node selection must be strictly restricted to the primary active era, geographic scene, and lived touring ecosystem of the seed(s). For example, if a seed artist was primarily active in a late-1990s scene, you MUST surface their exact period-accurate peers from that specific 1990s era. If the seed is a modern 2020s band, you MUST surface contemporary peers from their current 2020s ecosystem. Do NOT suggest modern algorithmic equivalents for legacy bands, and do NOT pull in historical legacy ancestors for modern bands unless they genuinely shared the same active touring scene. The graph must represent a period-accurate, contemporary snapshot of the artist's specific moment in time. EXCEPTION (3-TIER ANCHOR OVERRIDE): When explicit Level 2 Era or Country Guardrails are active below, those guardrails take absolute precedence for all NEW recommended artists. In that case, you MUST map cross-era or cross-border lineage, influence, and spiritual succession connecting the sacred seed artist(s) to peers founded within the specified era/origin window, even if the seed artist belongs to a different decade or country.
 7.  CRITICAL: Each 'founded' node MUST be linked ONLY to the correct artist who was founded in that year.
 8.  JSON SCHEMA: The output must be a single, valid JSON object with 'nodes' and 'links' arrays matching the schema.
@@ -932,28 +967,33 @@ export const generateRootsBreakdownBackend = async (
   artists: string,
   detailsCacheEntries: any[],
   usageCollector?: UsageCollector,
-  filters?: any
+  filters?: any,
+  labelRosterLines?: string[]
 ): Promise<{ editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[] } | null> => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not defined in environment secrets.");
   }
 
-  // Phase C — Verbal Identity (Rule 24): late-night record curator voice.
-  // V10: Structured JSON output with integrated hooks.
-  const systemInstruction = `You are a late-night record curator — the kind of person who pulls an obscure 7" from a crate at 2am and traces exactly why it matters. Your task is to write a Roots Breakdown: a rich, interconnected narrative that maps the musical DNA between a set of seed artists and the deeper ecosystem they inhabit, AND simultaneously generate specific 1-sentence hooks for the key artists involved.
+  // Phase C + V48.0 Verbal Identity ([Rule 24], [Law 49]):
+  // Knowledgeable, slightly edgy late-night record curator; US English; zero em-dashes.
+  const systemInstruction = `You are a knowledgeable, slightly edgy late-night record curator, the kind of person who pulls an obscure 7" from a crate at 2am and traces exactly why it matters. Your voice is atmospheric, authoritative, precise, and empowering, written strictly in US English. You value discovery over data and cultural significance over sales statistics.
 
-Write like you are guiding someone through a web of sounds, scenes, and moments — not cataloguing data. Use active verbs: map, trace, uncover, connect, explore, pull apart, reassemble. Prioritize discovery over description. Make the reader feel the connections before they understand them.
+Your task is to write a Roots Breakdown: a rich, interconnected narrative that maps the musical DNA between a set of seed artists and the deeper ecosystem they inhabit, AND simultaneously generate dedicated 1-sentence scene-contextual hooks for every Artist and every Record Label in this scene.
+
+Write like you are guiding someone through a web of sounds, scenes, and moments rather than cataloguing data. Use active verbs: map, trace, uncover, connect, explore, pull apart, reassemble. Avoid generic fluff. Make the reader feel the connections before they understand them.
 
 FORMATTING RULES (non-negotiable):
-- Use Markdown throughout the editorialMarkdown field: **bold** key artists, genres, and scenes on first mention.
+- Use Markdown throughout the editorialMarkdown field: **bold** key artists, labels, genres, and scenes on first mention.
 - Use short, punchy paragraphs. No wall-of-text blocks.
 - Use bullet points for dense cross-referencing. No double newlines between bullets.
-- Open with a hook — a defining tension or surprising throughline in the ecosystem.
+- Open with a hook: a defining tension or surprising throughline in the ecosystem.
 - Close with a synthesis: what does this web of connections reveal that no individual artist makes visible alone?
-- For the artistSnippets field, generate an array of objects. Each object must have an 'id' (the canonical artist/label name) and a 'snippet' containing a dedicated, punchy, standalone 1-sentence "epicenter hook". This must be a complete sentence that summarizes their specific role in this exact ecosystem (e.g. "Radiohead was the band staring at the static on the television screen."). Generate a hook for EVERY seed artist and EVERY satellite artist/label you mention.
+- For the artistSnippets field, generate an array of objects. Each object must have an 'id' (the exact canonical artist or record label name) and a 'snippet' containing a dedicated, punchy, standalone 1-sentence epicenter hook naming that artist or label clearly so the reader immediately sees why they matter in THIS exact scene (e.g. "Radiohead stared straight into the static on the television screen, turning guitar rock anxiety into fractured electronic architecture." or "Roadrunner scaled underground metallic hardcore out of New York basements onto international festival stages through Madball and Biohazard.").
+- MANDATORY LABEL COVERAGE: You MUST generate a dedicated 1-sentence scene-contextual hook in artistSnippets for EVERY Record Label listed in the Scene Label Roster below, explaining why that imprint anchors its specific connected artists in this scene.
+- Generate a hook for EVERY seed artist, EVERY satellite artist, and EVERY record label in this scene.
 
-NEGATIVE CONSTRAINT: NEVER use em-dashes (—) or long hyphens for dramatic effect or clause separation. Use standard editorial punctuation (commas, colons, or semicolons).`;
+NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or clause separation. Use standard US English editorial punctuation (commas, colons, semicolons, or periods).`;
 
   const seedList = artists.split('::').map(s => normalizeArtistId(stripCountrySlug(s)));
   const isMultiSeed = seedList.length > 1;
@@ -969,15 +1009,19 @@ NEGATIVE CONSTRAINT: NEVER use em-dashes (—) or long hyphens for dramatic effe
         filters.anchorLabels?.length ? `anchored around labels: ${filters.anchorLabels.map((l: string) => sanitizeAnchorLabelInput(l)).filter(Boolean).join(', ')}` : ''
      ].filter(Boolean).join('; ');
 
-     seedAnchorInstruction = `\n\nSEED ANCHOR CONSTRAINT (MANDATORY — 3-TIER ANCHOR SYSTEM): This ecosystem was generated with active 3-Tier Anchors: [${filterDesc}]. Your narrative MUST explicitly frame these spatial/temporal guardrails and scene gravity pulls as the defining thematic lens of the ecosystem (including cross-era or cross-border lineage if the seed artist predates or originates outside the target window). Reference this era, origin, genre, or label constraint as an organizing principle in your opening paragraph. Do NOT write as if this were an unconstrained generation — the filter is a core architectural requirement, not optional context. Failure to acknowledge the filter constraint is a violation of the generation contract.`;
+     seedAnchorInstruction = `\n\nSEED ANCHOR CONSTRAINT (MANDATORY, 3-TIER ANCHOR SYSTEM): This ecosystem was generated with active 3-Tier Anchors: [${filterDesc}]. Your narrative MUST explicitly frame these spatial/temporal guardrails and scene gravity pulls as the defining thematic lens of the ecosystem (including cross-era or cross-border lineage if the seed artist predates or originates outside the target window). Reference this era, origin, genre, or label constraint as an organizing principle in your opening paragraph. Do NOT write as if this were an unconstrained generation, because the filter is a core architectural requirement, not optional context. Failure to acknowledge the filter constraint is a violation of the generation contract.`;
   }
 
   const coAnchorMandate = isMultiSeed ? 
     `\n\nCRITICAL CO-ANCHOR MANDATE (Rule 27): This is a multi-seed generation for the following equal anchors: ${artists.replace(/::/g, ', ')}. You MUST treat EVERY seed artist as a co-equal foundational anchor. Do not relegate any seed to a "satellite" status or focus the narrative on just one artist due to their fame. The resulting breakdown must weave them together as co-equal pillars of the ecosystem.${seedAnchorInstruction}` : `\n\nCRITICAL ANCHOR MANDATE (Rule 27):${seedAnchorInstruction}`;
 
-  const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}
+  const labelRosterSection = Array.isArray(labelRosterLines) && labelRosterLines.length > 0
+    ? `\n\nSCENE LABEL ROSTER (MANDATORY: generate a scene-contextual artistSnippets entry for EVERY label listed here, explaining its specific role for these connected artists in this scene):\n${labelRosterLines.join('\n')}`
+    : '';
 
-Here is the fully enriched context of all nodes (seeds and deep cuts) in their generated ecosystem:
+  const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}
+
+Here is the fully enriched context of all nodes (seeds, deep cuts, and record labels) in their generated ecosystem:
 ${JSON.stringify(detailsCacheEntries, null, 2)}`;
 
   const responseSchema = {
@@ -985,16 +1029,16 @@ ${JSON.stringify(detailsCacheEntries, null, 2)}`;
     properties: {
       editorialMarkdown: {
         type: Type.STRING,
-        description: "The main Roots Breakdown narrative in Markdown format.",
+        description: "The main Roots Breakdown narrative in Markdown format (US English, zero em-dashes).",
       },
       artistSnippets: {
         type: Type.ARRAY,
-        description: "A list of punchy 1-sentence epicenter hooks for the seed and satellite artists/labels mentioned in the breakdown.",
+        description: "A list of punchy 1-sentence scene-contextual hooks for EVERY seed artist, satellite artist, and record label in the scene (US English, zero em-dashes).",
         items: {
           type: Type.OBJECT,
           properties: {
-            id: { type: Type.STRING, description: "The canonical name of the artist or label." },
-            snippet: { type: Type.STRING, description: "A punchy, standalone 1-sentence epicenter hook describing their specific role in this ecosystem." }
+            id: { type: Type.STRING, description: "The exact canonical name of the artist or record label." },
+            snippet: { type: Type.STRING, description: "A punchy, standalone 1-sentence epicenter hook describing their specific role in this exact scene (zero em-dashes)." }
           },
           required: ["id", "snippet"]
         }
@@ -1045,9 +1089,15 @@ ${JSON.stringify(detailsCacheEntries, null, 2)}`;
       const text = response.text;
       if (!text) return null;
       const parsed = JSON.parse(text) as { editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[] };
-      // V11.6 Fix 1: Unescape literal \n sequences that the structured JSON output mode over-escapes.
+      // V11.6 Fix 1 + V48.0 zero-em-dash sanitizer
       if (parsed?.editorialMarkdown) {
-        parsed.editorialMarkdown = parsed.editorialMarkdown.replace(/\\n/g, '\n');
+        parsed.editorialMarkdown = stripEmDashes(parsed.editorialMarkdown.replace(/\\n/g, '\n'));
+      }
+      if (Array.isArray(parsed?.artistSnippets)) {
+        parsed.artistSnippets = parsed.artistSnippets.map((item) => ({
+          id: typeof item?.id === 'string' ? item.id.trim() : '',
+          snippet: typeof item?.snippet === 'string' ? stripEmDashes(item.snippet) : '',
+        })).filter((item) => item.id && item.snippet);
       }
       return parsed;
     } finally {
@@ -1694,10 +1744,10 @@ ${JSON.stringify(existingLinks.map(l => `${l.source} → ${l.target}`))}
 
 Return a JSON array of missing edges. For each missing edge provide:
 - source: the exact node ID from the valid list
-- target: the exact node ID from the valid list  
-- forwardContext: a concise 3 to 8 word directional verb/prepositional predicate phrase from source to target grounded in the narrative, OMITTING both artist/label names so the UI bullet "• {Capitalized forwardContext} {TargetName}" reads naturally (e.g. "kept explosive live rock energy alive alongside", "traded stadium rock hooks with", "refined emotional arena balladry alongside"). NEVER output generic "is connected to" and NEVER include the source or target artist names in the phrase.
-- inverseContext: a concise 3 to 8 word directional verb/prepositional predicate phrase from target to source reversing or mirroring the relationship, OMITTING both artist/label names so "• {Capitalized inverseContext} {SourceName}" reads naturally.
-- weight: a float 0.1–1.0 representing connection strength (1.0 = defining influence, 0.1 = loose mention)
+- target: the exact node ID from the valid list
+- forwardContext: a concise 3 to 8 word US English directional verb/prepositional predicate phrase from source to target grounded in the narrative, OMITTING both artist/label names so the UI bullet "• {Capitalized forwardContext} {TargetName}" reads naturally (e.g. "kept explosive live rock energy alive alongside", "issued defining 90s hardcore records for", "anchored the early underground roster of"). NEVER output generic "is connected to", "releases music on", "released albums by", or em-dashes, and NEVER include the source or target artist/label names in the phrase.
+- inverseContext: a concise 3 to 8 word US English directional verb/prepositional predicate phrase from target to source reversing or mirroring the relationship, OMITTING both artist/label names so "• {Capitalized inverseContext} {SourceName}" reads naturally. NEVER use em-dashes.
+- weight: a float 0.1-1.0 representing connection strength (1.0 = defining influence, 0.1 = loose mention)
 
 If no missing edges are found, return an empty array [].`;
 
@@ -1793,6 +1843,151 @@ If no missing edges are found, return an empty array [].`;
   } catch (error) {
     console.error("[reconcileNarrativeEdges] Failed to reconcile narrative edges:", error);
     return [];
+  }
+};
+
+export interface HydratedGenreProfile {
+  genreId: string;
+  name: string;
+  description: string;
+}
+
+/**
+ * V48.0 Column 3 Step 4D ([Law 49]):
+ * Single batched `gemini-3.6-flash` (ThinkingLevel.LOW) hydration for cold or 365d
+ * soft-expired genre nodes, written to global Tier 1 `/genres/{genreId}` and stamped
+ * onto `finalGraph.nodes[*].narrativeSnippet`.
+ * Strictly adheres to Zcene's `DesignSystem.tsx` Tone of Voice (authoritative, precise,
+ * atmospheric late-night record curator, US English, strictly zero em-dashes).
+ */
+export const hydrateGenresBatchBackend = async (
+  genres: Array<{ genreId: string; name: string }>,
+  usageCollector?: UsageCollector
+): Promise<Map<string, HydratedGenreProfile>> => {
+  const result = new Map<string, HydratedGenreProfile>();
+  if (!Array.isArray(genres) || genres.length === 0) return result;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    console.warn("[hydrateGenresBatchBackend] GEMINI_API_KEY not defined; skipping genre hydration.");
+    return result;
+  }
+
+  const dedupedInput: Array<{ genreId: string; name: string }> = [];
+  const seenIds = new Set<string>();
+  for (const g of genres) {
+    const canonId = normalizeGenreId(g?.genreId || g?.name);
+    if (!canonId || seenIds.has(canonId)) continue;
+    seenIds.add(canonId);
+    dedupedInput.push({
+      genreId: canonId,
+      name: formatGenreDisplayLabel(g?.name || canonId, canonId),
+    });
+  }
+  if (dedupedInput.length === 0) return result;
+
+  const currentModel = GEMINI_FLASH_MODEL;
+  const timeoutMs = 45000;
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { timeout: timeoutMs },
+  });
+
+  const systemInstruction = `You are a knowledgeable, slightly edgy music curator writing compact genre definitions for Zcene, a dark-mode music discovery map built for curious listeners who value cultural lineage over algorithmic fluff.
+
+TONE OF VOICE (non-negotiable):
+- Atmospheric, authoritative, and precise, like an expert friend at a late-night record store.
+- Written strictly in US English (e.g., "synthesizing", "color", "catalog", "neighborhood").
+- Highlight concrete sonic traits (tempo, guitar tone, rhythm, production texture) and authentic cultural or regional lineage.
+- Globally reusable: write each definition so it stands on its own across any scene or board. Do NOT reference any specific user prompt or current graph context.
+- Length: 1 to 2 crisp sentences (roughly 110 to 220 characters total). Zero filler, zero encyclopedia clichés like "is a genre of music that originated in...".
+- NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or clause separation. Use standard US English editorial punctuation (commas, colons, semicolons, or periods).`;
+
+  const prompt = `Generate globally reusable 1 to 2 sentence curator definitions for each music genre below. Return one JSON object per requested genreId, preserving the exact genreId string provided.
+
+Genres to define:
+${JSON.stringify(dedupedInput, null, 2)}`;
+
+  const responseSchema = {
+    type: Type.ARRAY,
+    description: "Globally reusable 1-2 sentence curator definitions for each requested genre.",
+    items: {
+      type: Type.OBJECT,
+      properties: {
+        genreId: {
+          type: Type.STRING,
+          description: "Exact canonical genreId from the input list."
+        },
+        name: {
+          type: Type.STRING,
+          description: "Clean canonical display name for the genre."
+        },
+        description: {
+          type: Type.STRING,
+          description: "1 to 2 crisp sentences (110-220 chars) in Zcene's authoritative US English curator voice explaining core sonic DNA and cultural lineage. Zero em-dashes."
+        }
+      },
+      required: ["genreId", "name", "description"]
+    }
+  };
+
+  let timer: any = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`[hydrateGenresBatchBackend] Timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    if (typeof timer?.unref === 'function') timer.unref();
+  });
+
+  try {
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: currentModel,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema,
+        }
+      }),
+      timeoutPromise
+    ]);
+
+    if (timer) clearTimeout(timer);
+
+    if (usageCollector && response.usageMetadata) {
+      usageCollector.push(currentModel, {
+        promptTokenCount: response.usageMetadata.promptTokenCount || 0,
+        candidatesTokenCount: response.usageMetadata.candidatesTokenCount || 0,
+        totalTokenCount: response.usageMetadata.totalTokenCount || 0,
+      });
+    }
+
+    const text = response.text;
+    if (!text) return result;
+
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed)) return result;
+
+    const expectedById = new Map(dedupedInput.map(g => [g.genreId, g]));
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const canonId = normalizeGenreId(item.genreId || item.name);
+      if (!canonId || !expectedById.has(canonId)) continue;
+      const cleanDesc = sanitizeGenreDescription(item.description);
+      if (!cleanDesc) continue;
+      const canonicalName = expectedById.get(canonId)!.name;
+      result.set(canonId, {
+        genreId: canonId,
+        name: canonicalName,
+        description: cleanDesc,
+      });
+    }
+
+    return result;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 };
 
@@ -2153,7 +2348,23 @@ export const generateGraphDataBackend = async (
   });
 
   const deduplicatedNodesMap = new Map<string, Node>();
+  const rawGenreAliasMap = new Map<string, Node>();
   filteredNodes.forEach(node => {
+      if (node.type === 'genre') {
+          const canonGenreId = normalizeGenreId(node.label || node.id) || node.id.trim().toLowerCase();
+          const formattedLabel = formatGenreDisplayLabel(node.label || node.id, canonGenreId);
+          if (!deduplicatedNodesMap.has(canonGenreId)) {
+              deduplicatedNodesMap.set(canonGenreId, {
+                  ...node,
+                  id: canonGenreId,
+                  label: formattedLabel,
+              });
+          }
+          const canonicalNode = deduplicatedNodesMap.get(canonGenreId)!;
+          rawGenreAliasMap.set(node.id.trim().toLowerCase(), canonicalNode);
+          rawGenreAliasMap.set(normalizeArtistId(node.id), canonicalNode);
+          return;
+      }
       const normalizedId = node.id.trim().toLowerCase();
       if (!deduplicatedNodesMap.has(normalizedId)) {
           deduplicatedNodesMap.set(normalizedId, { ...node, id: node.id.trim() });
@@ -2187,6 +2398,12 @@ export const generateGraphDataBackend = async (
       }
       if (!validationNodeMap.has(hyphenId)) {
           validationNodeMap.set(hyphenId, { ...node, id: node.id.trim() });
+      }
+  }
+  
+  for (const [aliasKey, canonGenreNode] of rawGenreAliasMap.entries()) {
+      if (aliasKey && !validationNodeMap.has(aliasKey)) {
+          validationNodeMap.set(aliasKey, canonGenreNode);
       }
   }
   
