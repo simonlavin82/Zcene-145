@@ -10620,7 +10620,7 @@ const App: React.FC = () => {
       const isTrashPath = pathname === '/trash';
 
       // --- ROUTING LOGIC ---
-      if (isAppPath || isDashboardPath || isProjectPath || pathname === '/help' || pathname.startsWith('/design') || pathname === '/engine' || pathname === '/analytics' || isTrashPath || shareIdFromQuery || projectIdFromQuery || isSharePath) {
+      if (isAppPath || isDashboardPath || isProjectPath || pathname.startsWith('/design') || pathname === '/engine' || pathname === '/analytics' || isTrashPath || shareIdFromQuery || projectIdFromQuery || isSharePath) {
         // Optimization: Pre-capture pathname + search for redirection if auth is not ready
         if (!isAuthInitialized) {
           authRedirectPathRef.current = pathname + window.location.search + window.location.hash;
@@ -11087,8 +11087,6 @@ const App: React.FC = () => {
           // Fallback for old /app link - redirect to dashboard if logged in
           if (user) navigate('/dashboard', true);
           else setCurrentView(View.Graph);
-        } else if (pathname === '/help') {
-          if (currentViewRef.current !== View.Help) setCurrentView(View.Help);
         } else if (pathname.startsWith('/design')) {
           if (isAdmin) {
             if (currentViewRef.current !== View.StyleGuide) setCurrentView(View.StyleGuide);
@@ -11121,6 +11119,8 @@ const App: React.FC = () => {
           if (prev === null) return { nodes: [], links: [] };
           return prev;
         });
+      } else if (pathname === '/help') {
+        if (currentViewRef.current !== View.Help) setCurrentView(View.Help);
       } else if (pathname === '/terms') {
         if (currentViewRef.current !== View.Terms) setCurrentView(View.Terms);
       } else if (pathname === '/source') {
@@ -11984,6 +11984,12 @@ const App: React.FC = () => {
   }, [activeNodeIds, activeNodes, detailsCache, graphData, seedArtists, selectedNode, urlOriginHint, humanizeError, user, isLoading, incrementDeepCutsOpenedCount, triggerBackgroundRevalidation, loadingNodeIds, isViewingShare]);
 
   const handleViewChange = useCallback((newView: View) => {
+    if (newView === View.Graph && !user) {
+      handleLogin(() => {
+        navigate('/dashboard');
+      });
+      return;
+    }
     if (newView === View.Dashboard && currentViewRef.current === View.Home) {
       setIsNavigatingToDashboard(true);
       if (dashboardNavTimerRef.current) clearTimeout(dashboardNavTimerRef.current);
@@ -12015,7 +12021,7 @@ const App: React.FC = () => {
     if (window.location.pathname !== targetPath) {
       navigate(targetPath);
     }
-  }, [graphData, isAdmin, user, navigate]);
+  }, [graphData, isAdmin, user, navigate, handleLogin]);
 
   const handleLogoClick = useCallback(() => {
     const pathname = window.location.pathname;
@@ -12631,6 +12637,7 @@ const App: React.FC = () => {
             stackCount={activeStack.length}
             isStackNew={activeStack.length > lastViewedStackCount}
             onOpenStack={handleOpenStack}
+            onLogin={() => handleLogin()}
             onLogout={handleLogout}
             onDeleteAccount={handleDeleteAccount}
             isProfileOpen={isProfileOpen}
@@ -12772,6 +12779,7 @@ const App: React.FC = () => {
             stackCount={activeStack.length}
             isStackNew={activeStack.length > lastViewedStackCount}
             onOpenStack={handleOpenStack}
+            onLogin={() => handleLogin()}
             onLogout={handleLogout}
             onDeleteAccount={handleDeleteAccount}
             isAdmin={isAdmin}

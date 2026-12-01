@@ -272,44 +272,36 @@ const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            <button 
-                onClick={() => {
-                  if (!user) {
-                    onLogin?.();
-                    return;
-                  }
-                  onOpenStack();
-                }}
-                className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
-                title="My Stack"
-            >
-                <StackIcon className="!text-[18px]" />
-                <span className="text-xs font-medium">My Stack</span>
-                {stackCount > 0 && (
-                    <ContextualIndicator
-                        size="sm"
-                        state={isStackNew ? 'action' : 'passive'}
-                        className="absolute -top-1.5 -right-1.5 shadow-sm"
-                    >
-                        {stackCount}
-                    </ContextualIndicator>
-                )}
-            </button>
+            {user && (
+              <>
+                <button 
+                    onClick={onOpenStack}
+                    className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
+                    title="My Stack"
+                >
+                    <StackIcon className="!text-[18px]" />
+                    <span className="text-xs font-medium">My Stack</span>
+                    {stackCount > 0 && (
+                        <ContextualIndicator
+                            size="sm"
+                            state={isStackNew ? 'action' : 'passive'}
+                            className="absolute -top-1.5 -right-1.5 shadow-sm"
+                        >
+                            {stackCount}
+                        </ContextualIndicator>
+                    )}
+                </button>
 
-            <button 
-                onClick={() => {
-                  if (!user) {
-                    onLogin?.();
-                    return;
-                  }
-                  setIsTasteDialogOpen(true);
-                }}
-                className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
-                title="Style"
-            >
-                <Flame size={18} />
-                <span className="text-xs font-medium">Style</span>
-            </button>
+                <button 
+                    onClick={() => setIsTasteDialogOpen(true)}
+                    className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
+                    title="Style"
+                >
+                    <Flame size={18} />
+                    <span className="text-xs font-medium">Style</span>
+                </button>
+              </>
+            )}
 
             {isGraph && onShare && !isSmallScreen && (
               <button 
@@ -325,7 +317,7 @@ const Header: React.FC<HeaderProps> = ({
             )}
 
             {/* Mobile Overflow Menu Button */}
-            {isSmallScreen && (
+            {isSmallScreen && (user || onShare) && (
                 <div className="relative">
                     <button 
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -358,36 +350,40 @@ const Header: React.FC<HeaderProps> = ({
                                   <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
                                   Share
                                 </button>
-                                <div className="border-t border-zinc-800/80 my-1.5 w-full" />
+                                {user && <div className="border-t border-zinc-800/80 my-1.5 w-full" />}
                               </>
                             )}
-                            <button
-                              onClick={() => {
-                                setIsMobileMenuOpen(false);
-                                if (!user) onLogin?.(); else setIsTasteDialogOpen(true);
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3"
-                            >
-                              <Flame size={18} className="text-zinc-500" />
-                              Style
-                            </button>
-                            <button
-                              onClick={() => {
-                                setIsMobileMenuOpen(false);
-                                if (!user) onLogin?.(); else onOpenStack();
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between"
-                            >
-                              <div className="flex items-center gap-3">
-                                <StackIcon className="!text-[18px] text-zinc-500" />
-                                My Stack
-                              </div>
-                              {stackCount > 0 && (
-                                <ContextualIndicator size="sm" state={isStackNew ? 'action' : 'passive'}>
-                                  {stackCount}
-                                </ContextualIndicator>
-                              )}
-                            </button>
+                            {user && (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    setIsMobileMenuOpen(false);
+                                    setIsTasteDialogOpen(true);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3"
+                                >
+                                  <Flame size={18} className="text-zinc-500" />
+                                  Style
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setIsMobileMenuOpen(false);
+                                    onOpenStack();
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between"
+                                >
+                                  <div className="flex items-center gap-3">
+                                    <StackIcon className="!text-[18px] text-zinc-500" />
+                                    My Stack
+                                  </div>
+                                  {stackCount > 0 && (
+                                    <ContextualIndicator size="sm" state={isStackNew ? 'action' : 'passive'}>
+                                      {stackCount}
+                                    </ContextualIndicator>
+                                  )}
+                                </button>
+                              </>
+                            )}
                           </motion.div>
                         </>
                       )}
@@ -477,7 +473,7 @@ const Header: React.FC<HeaderProps> = ({
                           )}
 
                           {/* 2. Discovery Ledger */}
-                          {!isGuest && (
+                          {user && !isGuest && (
                             <button
                               onClick={() => { setIsProfileOpen(false); onNavigate('analytics'); }}
                               className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
@@ -530,24 +526,26 @@ const Header: React.FC<HeaderProps> = ({
                           )}
 
                           {/* 7. Restart Walkthrough */}
-                          <button
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              if (onRestartWalkthrough) {
-                                onRestartWalkthrough();
-                              } else {
-                                try {
-                                  localStorage.removeItem('zcene_onboarding_progress');
-                                } catch (e) {
-                                  console.error(e);
+                          {user && (
+                            <button
+                              onClick={() => {
+                                setIsProfileOpen(false);
+                                if (onRestartWalkthrough) {
+                                  onRestartWalkthrough();
+                                } else {
+                                  try {
+                                    localStorage.removeItem('zcene_onboarding_progress');
+                                  } catch (e) {
+                                    console.error(e);
+                                  }
                                 }
-                              }
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                          >
-                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
-                            Restart Walkthrough
-                          </button>
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                            >
+                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
+                              Restart Walkthrough
+                            </button>
+                          )}
 
                           {/* 8. Instagram (External link) */}
                           <button

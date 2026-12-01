@@ -18,6 +18,7 @@ export interface TermsPageProps {
   stackCount?: number;
   isStackNew?: boolean;
   onOpenStack?: () => void;
+  onLogin?: () => void;
   onLogout?: () => void;
   onDeleteAccount?: () => void;
   isAdmin?: boolean;
@@ -42,6 +43,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
   stackCount = 0,
   isStackNew = false,
   onOpenStack = () => {},
+  onLogin,
   onLogout = () => {},
   onDeleteAccount = () => {},
   isAdmin = false,
@@ -81,6 +83,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
           isStackNew={isStackNew}
           onOpenStack={onOpenStack}
           onNavigate={onNavigateMenu || ((p) => onNavigate(p as View))}
+          onLogin={onLogin}
           onLogout={onLogout}
           onDeleteAccount={onDeleteAccount}
           isAdmin={isAdmin}

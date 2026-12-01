@@ -533,6 +533,7 @@ interface HelpPageProps {
     isStackNew: boolean;
     onOpenStack: () => void;
     onNavigateMenu?: (path: string) => void;
+    onLogin?: () => void;
     onLogout: () => void;
     onDeleteAccount: () => void;
     isProfileOpen: boolean;
@@ -556,6 +557,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
     stackCount,
     isStackNew,
     onOpenStack,
+    onLogin,
     onLogout,
     onDeleteAccount,
     isProfileOpen,
@@ -657,6 +659,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     isStackNew={isStackNew}
                     onOpenStack={onOpenStack}
                     onNavigate={onNavigateMenu || onNavigate}
+                    onLogin={onLogin}
                     onLogout={onLogout}
                     onDeleteAccount={onDeleteAccount}
                     isAdmin={isAdmin}

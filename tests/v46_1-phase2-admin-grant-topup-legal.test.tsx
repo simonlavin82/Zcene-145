@@ -2,10 +2,11 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { SimulatedStripeModal } from '../components/SharedModals';
 import { UsageAnalyticsPage } from '../components/UsageAnalyticsPage';
 import { TermsPage } from '../components/TermsPage';
+import Header from '../components/Header';
 import { GlobalFooter } from '../components/GlobalFooter';
 import {
   TOP_UP_PRESET_QUANTITIES,
@@ -235,7 +236,16 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
 
   it('renders TermsPage with UK/EU waiver & 30-day service discontinuation GDPR wind-down clause, linked from GlobalFooter', () => {
     const onNavigate = vi.fn();
-    render(<TermsPage onNavigate={onNavigate} />);
+    const onLogin = vi.fn();
+    const { unmount: unmountTerms } = render(
+      <TermsPage
+        onNavigate={onNavigate}
+        user={null}
+        onLogin={onLogin}
+        isProfileOpen={true}
+        setIsProfileOpen={vi.fn()}
+      />
+    );
 
     expect(screen.getByTestId('terms-page')).toBeInTheDocument();
     expect(screen.getByTestId('terms-digital-waiver-section')).toHaveTextContent(/14-day statutory right of withdrawal/i);
@@ -243,20 +253,114 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(screen.getByTestId('terms-discontinuation-section')).toHaveTextContent(/GDPR/i);
     expect(screen.getByTestId('terms-privacy-section')).toHaveTextContent(/support@zcene\.online/i);
 
+    // Signed-out Guest Account dropdown on public subpages (/terms, /help) shows only Sign In with Google, Help, Instagram
+    const profileDropdown = screen.getByTestId('header-profile-dropdown');
+    const dropdownQueries = within(profileDropdown);
+    const signInBtn = dropdownQueries.getByRole('button', { name: /Sign In with Google/i });
+    expect(signInBtn).toBeInTheDocument();
+    expect(dropdownQueries.getByRole('button', { name: /Help/i })).toBeInTheDocument();
+    expect(dropdownQueries.getByRole('button', { name: /Instagram/i })).toBeInTheDocument();
+    expect(dropdownQueries.getAllByRole('button')).toHaveLength(3);
+    expect(dropdownQueries.queryByText(/Discovery Ledger/i)).not.toBeInTheDocument();
+    expect(dropdownQueries.queryByRole('button', { name: /Trash/i })).not.toBeInTheDocument();
+    expect(dropdownQueries.queryByText(/Restart Walkthrough/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle('My Stack')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Style')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('header-token-pill')).not.toBeInTheDocument();
+
+    fireEvent.click(signInBtn);
+    expect(onLogin).toHaveBeenCalledTimes(1);
+    expect(onLogin).toHaveBeenCalledWith();
+    unmountTerms();
+
+    // Mobile signed-out header hides overflow Menu when no onShare exists, and shows Share-only when onShare is present
+    const { rerender: rerenderHeader, unmount: unmountHeader } = render(
+      <Header
+        user={null}
+        view="subpage"
+        subpageTitle="Help"
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogin={onLogin}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+      />
+    );
+    expect(screen.queryByTitle('Menu')).not.toBeInTheDocument();
+
+    const onShare = vi.fn();
+    rerenderHeader(
+      <Header
+        user={null}
+        view="graph"
+        projectName="Shared Board"
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onShare={onShare}
+        onNavigate={vi.fn()}
+        onLogin={onLogin}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        isGuest={true}
+      />
+    );
+    const mobileMenuBtn = screen.getByTitle('Menu');
+    expect(mobileMenuBtn).toBeInTheDocument();
+    fireEvent.click(mobileMenuBtn);
+    expect(screen.getByRole('button', { name: /Share/i })).toBeInTheDocument();
+    expect(screen.queryByText(/My Stack/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Style/i)).not.toBeInTheDocument();
+    unmountHeader();
+
     const footerNav = vi.fn();
     render(<GlobalFooter onNavigate={footerNav} />);
     const footerTermsBtn = screen.getAllByTestId('footer-terms-link').pop()!;
     fireEvent.click(footerTermsBtn);
     expect(footerNav).toHaveBeenCalledWith(View.Terms);
 
-    // Ensure /terms & /help routes are wired in App.tsx and exempted with popstate re-guarding in GlobalWall.tsx
+    // Ensure /terms & /help routes are publicly accessible in App.tsx, exempted with popstate re-guarding in GlobalWall.tsx,
+    // and signed-out onLogin / Guest dropdown lockstep holds across HelpPage, HomePage, and DesignSystem
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
     const wallSrc = fs.readFileSync(path.resolve(__dirname, '../components/GlobalWall.tsx'), 'utf-8');
+    const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
+    const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
+    const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+
     expect(appSrc).toContain("pathname === '/terms'");
+    expect(appSrc).toContain("} else if (pathname === '/help') {");
+    expect(appSrc).not.toContain("isProjectPath || pathname === '/help'");
     expect(appSrc).toContain('[View.Terms]: \'/terms\'');
+    expect(appSrc).toContain("if (newView === View.Graph && !user)");
     expect(appSrc).toContain("if (hash && hash.startsWith('#/'))");
+    expect((appSrc.match(/onLogin=\{\(\) => handleLogin\(\)\}/g) || []).length).toBeGreaterThanOrEqual(2);
     expect(wallSrc).toContain("pathname === '/terms'");
     expect(wallSrc).toContain("pathname === '/help'");
     expect(wallSrc).toContain("window.addEventListener('popstate', syncPathname)");
+    expect(helpSrc).toContain('onLogin?: () => void;');
+    expect(helpSrc).toContain('onLogin={onLogin}');
+    expect(homeSrc).toMatch(/\{user && \(\s*<button[\s\S]*?Restart Walkthrough\s*<\/button>\s*\)\}/);
+    expect(dsSrc).toContain('bg-white text-brand-black rounded-xl px-4 py-2.5 text-sm font-semibold');
+    expect(dsSrc).toContain('Discovery Ledger');
   });
 });

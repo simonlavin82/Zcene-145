@@ -268,24 +268,26 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                           <span className="material-symbols-outlined !text-[12px] ml-auto opacity-40 shrink-0">open_in_new</span>
                         </button>
 
-                        <button
-                          onClick={() => {
-                            setIsProfileOpen(false);
-                            if (onRestartWalkthrough) {
-                              onRestartWalkthrough();
-                            } else {
-                              try {
-                                localStorage.removeItem('zcene_onboarding_progress');
-                              } catch (e) {
-                                console.error(e);
+                        {user && (
+                          <button
+                            onClick={() => {
+                              setIsProfileOpen(false);
+                              if (onRestartWalkthrough) {
+                                onRestartWalkthrough();
+                              } else {
+                                try {
+                                  localStorage.removeItem('zcene_onboarding_progress');
+                                } catch (e) {
+                                  console.error(e);
+                                }
                               }
-                            }
-                          }}
-                          className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                        >
-                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">restart_alt</span>
-                          Restart Walkthrough
-                        </button>
+                            }}
+                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                          >
+                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">restart_alt</span>
+                            Restart Walkthrough
+                          </button>
+                        )}
                       </div>
 
                       {user && (
