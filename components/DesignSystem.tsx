@@ -3366,6 +3366,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                     <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
                                                         <div className="relative pt-1.5">
+                                                            <div className="relative">
                                                             <input
                                                                 readOnly
                                                                 value=""
@@ -3376,6 +3377,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 <div className="flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 bg-transparent text-zinc-500 leading-none">
                                                                     <span className="material-symbols-outlined !text-lg">add</span>
                                                                 </div>
+                                                            </div>
                                                             </div>
                                                         </div>
                                                         <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white">
