@@ -3,7 +3,6 @@ import { View } from '../types';
 import { User } from 'firebase/auth';
 import Header from './Header';
 import { GlobalFooter } from './GlobalFooter';
-import { BackButton } from './DesignSystem';
 import {
   ZCENE_SUPPORT_EMAIL,
   ZCENE_SUPPORT_MAILTO,
@@ -73,7 +72,11 @@ export const TermsPage: React.FC<TermsPageProps> = ({
         <Header
           user={user}
           onLogoClick={onLogoClick || (() => onNavigate(View.Home))}
+          onBack={onClose || onLogoClick || (() => onNavigate(user ? View.Dashboard : View.Home))}
+          view="subpage"
+          subpageTitle="Terms of Service"
           isSmallScreen={isSmallScreen}
+          isMagazineViewOpen={false}
           stackCount={stackCount}
           isStackNew={isStackNew}
           onOpenStack={onOpenStack}
@@ -98,14 +101,6 @@ export const TermsPage: React.FC<TermsPageProps> = ({
       >
         <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-grow">
         <div className="max-w-3xl mx-auto space-y-10">
-          <div className="pt-4">
-            <BackButton
-              onClose={onClose}
-              onNavigate={onNavigateMenu || onNavigate}
-              fallbackView={user ? View.Dashboard : View.Home}
-            />
-          </div>
-
           <header className="border-b border-zinc-800 pb-6 space-y-2">
             <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-primary font-semibold">
               Legal & Digital Goods Policy

@@ -264,8 +264,14 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
 
       const { rerender } = render(<TrashPage {...trashBaseProps} isSmallScreen={false} />);
 
-      // Top-left Back button
-      expect(screen.getByRole('button', { name: /back/i })).toBeInTheDocument();
+      // Top-left Header Back icon button & non-H1 subpage title span
+      const backBtn = screen.getByRole('button', { name: /back/i });
+      expect(backBtn).toBeInTheDocument();
+      fireEvent.click(backBtn);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      const headerTitle = screen.getByTestId('header-subpage-title');
+      expect(headerTitle.tagName).toBe('SPAN');
+      expect(headerTitle).toHaveTextContent('Trash');
 
       // Clean page title
       expect(screen.getByRole('heading', { level: 2, name: 'Trash' })).toBeInTheDocument();

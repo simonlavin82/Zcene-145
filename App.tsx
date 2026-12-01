@@ -1380,7 +1380,7 @@ const App: React.FC = () => {
   const projectStatusRef = useRef<string | null>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const activeJobIdRef = useRef<string | null>(null);
-  const [previousWorkspace, setPreviousWorkspace] = useState<{ view: View; projectId: string | null } | null>(null);
+  const [previousWorkspace, setPreviousWorkspace] = useState<{ view: View; projectId: string | null; shareId?: string | null } | null>(null);
   useEffect(() => { currentViewRef.current = currentView; }, [currentView]);
   useEffect(() => { currentProjectIdRef.current = currentProjectId; }, [currentProjectId]);
   useEffect(() => { projectStatusRef.current = projectStatus; }, [projectStatus]);
@@ -10851,15 +10851,13 @@ const App: React.FC = () => {
         } else if (isSharePath || shareIdFromQuery) {
           let shareId = shareIdFromQuery;
           if (!shareId && isSharePath) {
-            shareId = pathname.substring(3).split('?')[0];
-          }
           const shareAuthKey = shareId ? `share_${shareId}_${authKey}` : null;
           if (shareId && shareAuthKey !== lastProcessedSeedsRef.current && !isLoading) {
             lastProcessedSeedsRef.current = shareAuthKey;
             setIsLoading(true);
             
             // Set view to Graph, but keep project ID NULL for read-only share
-            setPreviousWorkspace({ view: View.Graph, projectId: null });
+            setPreviousWorkspace({ view: View.Graph, projectId: null, shareId });
             if (currentViewRef.current !== View.Graph) {
               setCurrentView(View.Graph);
             }
@@ -11126,6 +11124,11 @@ const App: React.FC = () => {
       } else if (pathname === '/source') {
         if (currentViewRef.current !== View.Engine) setCurrentView(View.Engine);
       } else {
+        setPreviousWorkspace(prev =>
+          prev?.view === View.Home && prev.projectId === null && !prev.shareId
+            ? prev
+            : { view: View.Home, projectId: null, shareId: null }
+        );
         if (currentViewRef.current !== View.Home) setCurrentView(View.Home);
       }
 
@@ -12014,32 +12017,47 @@ const App: React.FC = () => {
 
   const handleLogoClick = useCallback(() => {
     const pathname = window.location.pathname;
-    if (pathname === '/dashboard') {
+    if (pathname === '/dashboard' || !user) {
       handleViewChange(View.Home);
     } else {
       handleViewChange(View.Dashboard);
     }
-  }, [handleViewChange]);
+  }, [handleViewChange, user]);
 
   const handleSubpageClose = useCallback(() => {
     if (previousWorkspace) {
       if (previousWorkspace.view === View.Graph && previousWorkspace.projectId) {
         setCurrentView(View.Graph);
         navigate(`/p/${previousWorkspace.projectId}`);
-      } else {
-        setCurrentView(View.Dashboard);
-        navigate('/dashboard');
+        return;
       }
-    } else {
-      if (currentProjectId) {
+      if (previousWorkspace.view === View.Graph && previousWorkspace.shareId) {
         setCurrentView(View.Graph);
-        navigate(`/p/${currentProjectId}`);
-      } else {
+        navigate(`/z/${previousWorkspace.shareId}`);
+        return;
+      }
+      if (previousWorkspace.view === View.Home) {
+        setCurrentView(View.Home);
+        navigate('/');
+        return;
+      }
+      if (previousWorkspace.view === View.Dashboard && user) {
         setCurrentView(View.Dashboard);
         navigate('/dashboard');
+        return;
       }
     }
-  }, [previousWorkspace, currentProjectId, navigate]);
+    if (currentProjectId && user) {
+      setCurrentView(View.Graph);
+      navigate(`/p/${currentProjectId}`);
+    } else if (user) {
+      setCurrentView(View.Dashboard);
+      navigate('/dashboard');
+    } else {
+      setCurrentView(View.Home);
+      navigate('/');
+    }
+  }, [previousWorkspace, currentProjectId, user, navigate]);
 
   const handleCancel = useCallback(() => { 
     if (abortControllerRef.current) { 
@@ -13015,7 +13033,7 @@ const App: React.FC = () => {
                 <button 
                   onClick={() => {
                     setIsExitBlockerModalOpen(false);
-                    navigate('/');
+                    navigate(user ? '/dashboard' : '/');
                   }} 
                   className="px-4 py-1.5 bg-red-500 text-white rounded-xl font-medium text-sm transition-opacity hover:opacity-90"
                 >

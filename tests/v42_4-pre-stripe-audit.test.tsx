@@ -123,8 +123,20 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(helpSrc).toContain('10 minutes');
     expect(helpSrc).toContain('5 minutes');
 
-    // Help Footer via GlobalFooter
+    // Help Footer via GlobalFooter & ArtistManagementMock Stop 1/2 action parity
     expect(helpSrc).toContain('GlobalFooter');
+    const artistMockSlice = helpSrc.slice(
+      helpSrc.indexOf('const ArtistManagementMock ='),
+      helpSrc.indexOf('const DeepCutMock =')
+    );
+    expect((artistMockSlice.match(/>more_vert</g) || []).length).toBe(2);
+    expect((artistMockSlice.match(/>expand_more</g) || []).length).toBe(2);
+    const stackMockSlice = helpSrc.slice(
+      helpSrc.indexOf('const MyStackMock ='),
+      helpSrc.indexOf('const UtilitiesMock =')
+    );
+    expect(stackMockSlice).toContain('>archive<');
+    expect(stackMockSlice).not.toContain('>delete<');
   });
 
   it('4. Replaces legacy zcene.io links with canonical zcene.online, declutters Profile Menus & establishes V42.8 GlobalFooter', () => {

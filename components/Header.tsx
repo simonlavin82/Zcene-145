@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaviconLogo, StackIcon, Spinner } from './Icons';
-import { LayoutSizes, ContextualIndicator } from './DesignSystem';
+import { LayoutSizes, ContextualIndicator, BackButton } from './DesignSystem';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
@@ -11,8 +11,10 @@ import { ZCENE_INSTAGRAM_URL, isProtectedAdminIdentity } from '../shared/tokenEc
 
 interface HeaderProps {
   user: User | null;
-  onLogoClick: () => void;
-  view: 'dashboard' | 'graph';
+  onLogoClick?: () => void;
+  onBack?: () => void;
+  view?: 'dashboard' | 'graph' | 'subpage';
+  subpageTitle?: string;
   projectName?: string;
   onProjectNameChange?: (name: string) => void;
   isSmallScreen: boolean;
@@ -45,7 +47,9 @@ interface HeaderProps {
 const Header: React.FC<HeaderProps> = ({
   user,
   onLogoClick,
-  view,
+  onBack,
+  view = 'dashboard',
+  subpageTitle = '',
   projectName = "",
   onProjectNameChange,
   isSmallScreen,
@@ -75,6 +79,9 @@ const Header: React.FC<HeaderProps> = ({
   onOpenTopUp
 }) => {
   const isDashboard = view === 'dashboard';
+  const isSubpage = view === 'subpage';
+  const isGraph = view === 'graph';
+  const handleBackAction = onBack || onLogoClick;
 
   const triggerTopUpModal = React.useCallback(() => {
     if (onOpenTopUp) {
@@ -174,14 +181,22 @@ const Header: React.FC<HeaderProps> = ({
       <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-all duration-300 print:hidden ${isMagazineViewOpen ? 'hidden md:block h-0 opacity-0 overflow-hidden' : `${LayoutSizes.topHeader} ${isSmallScreen ? 'border-b border-zinc-700/50' : ''} px-4 sm:px-6 lg:px-8`} ${isMagazineViewOpen ? 'opacity-0 h-0 overflow-hidden' : 'opacity-100'}`}>
         <div className="flex items-center w-full h-full">
             <div className="flex items-center flex-grow min-w-0 transition-all gap-2">
-                <button 
-                  onClick={onLogoClick} 
-                  title={isDashboard ? "Back to landing" : "Back to dashboard"} 
-                  className="flex-shrink-0 flex justify-center items-center outline-none focus:outline-none active:scale-95 cursor-pointer pointer-events-auto transition-colors appearance-none bg-transparent border-none p-0 h-8 w-8 md:h-10 md:w-10" 
-                  aria-label="Logo"
-                >
-                    <FaviconLogo className="h-full w-full text-primary pointer-events-none" />
-                </button>
+                {isDashboard ? (
+                  <button 
+                    onClick={onLogoClick} 
+                    title="Back to landing" 
+                    className="flex-shrink-0 flex justify-center items-center outline-none focus:outline-none active:scale-95 cursor-pointer pointer-events-auto transition-colors appearance-none bg-transparent border-none p-0 h-8 w-8 md:h-10 md:w-10" 
+                    aria-label="Logo"
+                  >
+                      <FaviconLogo className="h-full w-full text-primary pointer-events-none" />
+                  </button>
+                ) : (
+                  <BackButton
+                    data-testid="header-back-button"
+                    onClick={handleBackAction}
+                    label={isGraph ? 'Back to dashboard' : 'Back'}
+                  />
+                )}
                 
                 <div className="flex items-center pointer-events-auto flex-1 min-w-0 mr-2 sm:mr-4 lg:mr-8">
                   {isDashboard ? (
@@ -191,6 +206,14 @@ const Header: React.FC<HeaderProps> = ({
                     >
                       Own Music Discovery
                     </h1>
+                  ) : isSubpage ? (
+                    <span
+                      data-testid="header-subpage-title"
+                      title={subpageTitle}
+                      className={`text-white font-medium ${isSmallScreen ? 'text-base' : 'text-lg'} min-w-0 truncate tracking-tight`}
+                    >
+                      {subpageTitle}
+                    </span>
                   ) : (
                     isGuest ? (
                       <h1
@@ -287,7 +310,7 @@ const Header: React.FC<HeaderProps> = ({
                 <span className="text-xs font-medium">Style</span>
             </button>
 
-            {!isDashboard && onShare && !isSmallScreen && (
+            {isGraph && onShare && !isSmallScreen && (
               <button 
                   onClick={onShare} 
                   disabled={isSharing}

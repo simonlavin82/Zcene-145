@@ -3192,6 +3192,18 @@ describe('DetailsPanel', () => {
             expect(emptyState.textContent).not.toContain('—');
             expect(await screen.findByText('YouTube')).toBeInTheDocument();
             expect(await screen.findByText('Bandcamp')).toBeInTheDocument();
+
+            // Artist Catalog and Deep Connections share calm neutral rounded-xl containers (no sharp corners or resting Brand Yellow outline)
+            const catalogBox = screen.getByTestId('deep-cuts-catalog-container');
+            expect(catalogBox.className).toContain('rounded-xl');
+            expect(catalogBox.className).toContain('border-zinc-800');
+            expect(catalogBox.className).not.toContain('border-primary');
+            expect(catalogBox.className).not.toContain('bg-primary/5');
+
+            const connectionsBox = screen.getByTestId('deep-cuts-connections-container');
+            expect(connectionsBox.className).toContain('rounded-xl');
+            expect(connectionsBox.className).toContain('border-zinc-800');
+            expect(connectionsBox.className).not.toContain('border-primary');
         });
 
         it('omits Key Catalog Releases when a Label card has discography: []', () => {

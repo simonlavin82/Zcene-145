@@ -1254,6 +1254,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const dropdown = screen.getByTestId('header-profile-dropdown');
     expect(dropdown.className).toContain('w-60');
     expect(dropdown.className).not.toContain('w-56');
+    // Root dashboard view keeps top-left Zc logo and Own Music Discovery title
+    expect(screen.getByLabelText('Logo')).toBeInTheDocument();
+    expect(screen.getByText('Own Music Discovery')).toBeInTheDocument();
+    expect(screen.queryByTestId('header-back-button')).not.toBeInTheDocument();
 
     const topUpBtn = screen.getByTestId('profile-topup-btn');
     const topUpBadge = screen.getByTestId('profile-topup-badge');
@@ -1315,6 +1319,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
         tokenBalance={129}
       />
     );
+    // Project view replaces Zc logo with canonical borderless Back icon button
+    expect(screen.getByTestId('header-back-button')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Logo')).not.toBeInTheDocument();
+
     const titleDisplay = screen.getByTestId('header-project-title-display');
     const titleInput = screen.getByLabelText('Rename Project') as HTMLInputElement;
     expect(titleDisplay).toHaveTextContent('Madball + Radiohead (Mix 2)');
@@ -1363,6 +1371,44 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(guestTitle.className).toContain('min-w-0');
     expect(guestTitle.className).toContain('truncate');
     expect(guestTitle).toHaveAttribute('title', 'Madball + Radiohead (Mix 2)');
+    expect(screen.getByTestId('header-back-button')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Logo')).not.toBeInTheDocument();
+
+    // Subpage view replaces Zc logo with borderless Back icon button + non-H1 span title
+    const onSubpageBack = vi.fn();
+    rerender(
+      <Header
+        user={{ uid: 'u-1', email: 'simon.lavin1@gmail.com' } as any}
+        onBack={onSubpageBack}
+        view="subpage"
+        subpageTitle="Design System"
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={true}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        tokenBalance={0}
+      />
+    );
+    const subpageBackBtn = screen.getByTestId('header-back-button');
+    expect(subpageBackBtn).toBeInTheDocument();
+    expect(screen.queryByLabelText('Logo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Own Music Discovery')).not.toBeInTheDocument();
+    const subpageTitleEl = screen.getByTestId('header-subpage-title');
+    expect(subpageTitleEl.tagName).toBe('SPAN');
+    expect(subpageTitleEl).toHaveTextContent('Design System');
+    fireEvent.click(subpageBackBtn);
+    expect(onSubpageBack).toHaveBeenCalledTimes(1);
 
     // HomePage profile dropdown parity & DesignSystem living spec parity
     const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
@@ -1697,31 +1743,62 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).not.toContain('shopping_bag');
     expect(dsSrc).not.toContain('**18px**');
 
-    // Shared DocsSidebarNav + single BackButton + split-flex pinned Header parity across Help, Engine, Terms, Trash & Analytics
+    // Shared DocsSidebarNav + top-left Header BackButton (zero redundant in-page BackButtons) + split-flex pinned Header parity across Help, Engine, Terms, Trash, Analytics & Design System
     const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
     const engineSrc = fs.readFileSync(path.resolve(__dirname, '../components/EnginePage.tsx'), 'utf-8');
     const termsSrc = fs.readFileSync(path.resolve(__dirname, '../components/TermsPage.tsx'), 'utf-8');
     const trashSrc = fs.readFileSync(path.resolve(__dirname, '../components/TrashPage.tsx'), 'utf-8');
     const analyticsSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf-8');
+    const headerSrc = fs.readFileSync(path.resolve(__dirname, '../components/Header.tsx'), 'utf-8');
+
+    expect(headerSrc).toContain('<BackButton');
+    expect(headerSrc).toContain('data-testid="header-back-button"');
+    expect(headerSrc).toContain('data-testid="header-subpage-title"');
+    const backBtnImplSlice = dsSrc.slice(
+      dsSrc.indexOf('export const BackButton'),
+      dsSrc.indexOf('export interface SelectProps')
+    );
+    expect(backBtnImplSlice).not.toContain('window.history.back()');
+    expect(dsSrc).toContain('subpageTitle="Design System"');
+    expect(dsSrc).toContain('Neutral Section Containers (Artist Catalog &amp; Deep Connections)');
+    expect(dsSrc).toContain('p-4 rounded-xl bg-zinc-950/40 border border-zinc-800');
 
     expect(helpSrc).toContain('DocsPageShell');
     expect(helpSrc).toContain('Add Crossover');
     expect(helpSrc).toContain('useSectionScrollSpy');
     expect(helpSrc).toContain('syncHash: true');
+    expect(helpSrc).toContain('view="subpage"');
+    expect(helpSrc).toContain('subpageTitle="Help"');
     expect(helpSrc).not.toContain('id="help-nav"');
     expect(helpSrc).not.toContain('<div className="lg:hidden pt-4 pb-2">');
-    expect((helpSrc.match(/<BackButton\b/g) || []).length).toBe(1);
+    expect((helpSrc.match(/<BackButton\b/g) || []).length).toBe(0);
 
     expect(engineSrc).toContain('DocsPageShell');
     expect(engineSrc).toContain('useSectionScrollSpy');
     expect(engineSrc).toContain('syncHash: true');
+    expect(engineSrc).toContain('view="subpage"');
+    expect(engineSrc).toContain('subpageTitle="Engine"');
     expect(engineSrc).not.toContain('id="engine-nav"');
     expect(engineSrc).not.toContain('<div className="lg:hidden pt-4 pb-2">');
-    expect((engineSrc.match(/<BackButton\b/g) || []).length).toBe(1);
+    expect(engineSrc).not.toContain('"Add artist"');
+    expect(engineSrc).not.toContain('[ ✎ Edit (N) ]');
+    expect(engineSrc).not.toContain('Move Left / Move Right');
+    expect((engineSrc.match(/<BackButton\b/g) || []).length).toBe(0);
 
     expect(termsSrc).not.toContain('h-screen w-screen');
     expect(termsSrc).toContain('h-full w-full overflow-hidden');
+    expect(termsSrc).toContain('view="subpage"');
+    expect(termsSrc).toContain('subpageTitle="Terms of Service"');
+    expect((termsSrc.match(/<BackButton\b/g) || []).length).toBe(0);
+
     expect(trashSrc).toContain('h-full w-full overflow-hidden');
+    expect(trashSrc).toContain('view="subpage"');
+    expect(trashSrc).toContain('subpageTitle="Trash"');
+    expect((trashSrc.match(/<BackButton\b/g) || []).length).toBe(0);
+
     expect(analyticsSrc).toContain('h-full w-full overflow-hidden');
+    expect(analyticsSrc).toContain('view="subpage"');
+    expect(analyticsSrc).toContain('subpageTitle="Discovery Ledger"');
+    expect((analyticsSrc.match(/<BackButton\b/g) || []).length).toBe(0);
   });
 });

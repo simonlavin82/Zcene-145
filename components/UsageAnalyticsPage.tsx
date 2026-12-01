@@ -24,7 +24,7 @@ import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
-import { BackButton, ToolbarSearch } from './DesignSystem';
+import { ToolbarSearch } from './DesignSystem';
 
 export const DEFAULT_CUSTOMER_EMAIL = 'simon.lavin1@gmail.com';
 
@@ -3159,7 +3159,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                 <Header
                     user={user}
                     onLogoClick={onLogoClick}
-                    view="dashboard"
+                    onBack={onClose || onLogoClick}
+                    view="subpage"
+                    subpageTitle="Discovery Ledger"
                     isSmallScreen={isSmallScreen}
                     isMagazineViewOpen={false}
                     stackCount={stackCount}
@@ -3183,10 +3185,6 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
             <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col">
                 <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-grow">
                 <div className="max-w-6xl mx-auto space-y-6">
-                    <div className="pt-1">
-                        <BackButton onClose={onClose} onNavigate={onNavigateMenu || onNavigate} fallbackView={View.Dashboard} />
-                    </div>
-                    
                     {/* Header Info */}
                     <div className="border-b border-zinc-800 pb-4 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
                         <div>

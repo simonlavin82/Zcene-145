@@ -243,10 +243,6 @@ export const BackButton: React.FC<BackButtonProps> = ({
       onClose();
       return;
     }
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      window.history.back();
-      return;
-    }
     if (onNavigate) {
       onNavigate(fallbackView);
     }
@@ -256,12 +252,12 @@ export const BackButton: React.FC<BackButtonProps> = ({
     <button
       type="button"
       onClick={handleClick}
-      className={`h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 transition-all leading-none shadow-md border border-zinc-700/50 pl-2.5 pr-3.5 gap-2 text-xs font-medium cursor-pointer ${className}`}
+      className={`w-9 h-9 md:w-8 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 transition-colors leading-none border border-transparent cursor-pointer pointer-events-auto relative before:absolute before:inset-[-4px] before:content-[''] ${className}`}
       title={label}
+      aria-label={label}
       {...props}
     >
-      <ArrowLeft size={16} className="text-zinc-400 group-hover:text-white shrink-0 transition-colors" />
-      <span>{label}</span>
+      <ArrowLeft size={18} strokeWidth={2} className="shrink-0 pointer-events-none" />
     </button>
   );
 };
@@ -848,17 +844,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
         scrollToSection(sectionId);
     };
 
-    const backButton = (
-        <BackButton onClose={onClose} onNavigate={onNavigateMenu || onNavigate} fallbackView={View.Dashboard} />
-    );
-
     return (
         <DocsPageShell
             scrollContainerRef={containerRef}
             groups={sectionGroups}
             activeSectionId={activeSectionId}
             onSelectSection={(id) => scrollToSection(id)}
-            backButton={backButton}
             sidebarWidthClassName="w-60"
             sidebarAriaLabel="Design System Sections"
             sheetTitle="Design System Sections"
@@ -867,7 +858,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                 <Header
                     user={user}
                     onLogoClick={onLogoClick}
-                    view="dashboard"
+                    onBack={onClose || onLogoClick}
+                    view="subpage"
+                    subpageTitle="Design System"
                     isSmallScreen={isSmallScreen}
                     isMagazineViewOpen={false}
                     stackCount={stackCount}
@@ -992,8 +985,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <ul className="text-[10px] text-zinc-600 mt-2 space-y-1 list-disc pl-3 uppercase tracking-wider font-semibold">
                                             <li>Primary and secondary action buttons</li>
                                             <li>Search inputs and form controls</li>
-                                            <li>Canvas floating toolbars & ribbon</li>
-                                            <li>Dropdown menus and tooltips</li>
+                                            <li>Canvas floating toolbars &amp; ribbon</li>
+                                            <li>Dropdown menus, tooltips &amp; Deep Cuts section frames</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -1097,7 +1090,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div>
                                 <h3 className="text-xl font-medium text-zinc-200 mb-6">Navigation, Panels &amp; Canvas Controls</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                                    <IconDisplay icon={<ArrowLeft size={18} strokeWidth={2} />} name="Back (Header)" pxSize="18px" description="Primary structural navigation to return to the dashboard." implementation="<ArrowLeft size={18} strokeWidth={2} />" overrideIconClass="" />
+                                    <IconDisplay icon={<ArrowLeft size={18} strokeWidth={2} />} name="Back (Header)" pxSize="18px" description="Canonical top-left header navigation on Projects and Subpages, routing deterministically back to the prior workspace, Dashboard, or Landing." implementation="<BackButton /> (<ArrowLeft size={18} strokeWidth={2} />)" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">left_panel_open</span>} name="Left Panel Open" pxSize="18px" description="Structural sidebar toggle: expands Left Roots Panel." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">left_panel_close</span>} name="Left Panel Close" pxSize="18px" description="Structural sidebar toggle: collapses Left Roots Panel." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">right_panel_open</span>} name="Right Panel Open" pxSize="18px" description="Structural sidebar toggle: expands Right Deep Cuts Panel." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1267,28 +1260,52 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
                                         <div className="flex items-center gap-2">
                                             <FaviconLogo className="h-10 w-10" />
-                                            <span className="text-lg font-medium text-white">Own Music Discovery</span>
+                                            <span className="text-lg font-medium text-white ml-2">Own Music Discovery</span>
                                         </div>
                                         <div className="pt-4 border-t border-zinc-800/50">
-                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Desktop Size</h4>
-                                            <p className="text-xs text-zinc-400 font-mono">Logo: 40px (h-10) • Text: text-lg</p>
+                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Root Views Only (Desktop)</h4>
+                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /dashboard • Logo: 40px (h-10) • Text: text-lg</p>
                                         </div>
                                     </div>
 
                                     <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
                                         <div className="flex items-center gap-2">
                                             <FaviconLogo className="h-8 w-8" />
-                                            <span className="text-base font-medium text-white">Own Music Discovery</span>
+                                            <span className="text-base font-medium text-white ml-2">Own Music Discovery</span>
                                         </div>
                                         <div className="pt-4 border-t border-zinc-800/50">
-                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Mobile Size</h4>
-                                            <p className="text-xs text-zinc-400 font-mono">Logo: 32px (h-8) • Text: text-base</p>
+                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Root Views Only (Mobile)</h4>
+                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /dashboard • Logo: 32px (h-8) • Text: text-base</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-800">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <BackButton onClick={() => {}} label="Back to dashboard" />
+                                            <span className="text-lg font-medium text-white truncate tracking-tight">Refused, At the Drive-In</span>
+                                        </div>
+                                        <div className="pt-4 border-t border-zinc-800/50">
+                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Project Routes (/p/:id, /z/:id)</h4>
+                                            <p className="text-xs text-zinc-400 font-mono">Top-left &larr; BackButton + editable/guest Project Title</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-800">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <BackButton onClick={() => {}} label="Back" />
+                                            <span className="text-lg font-medium text-white truncate tracking-tight">Design System</span>
+                                        </div>
+                                        <div className="pt-4 border-t border-zinc-800/50">
+                                            <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Subpage Routes (/design, /engine, /help, /analytics, /trash, /terms)</h4>
+                                            <p className="text-xs text-zinc-400 font-mono">Top-left &larr; BackButton + active subpage title span (desktop &amp; mobile)</p>
                                         </div>
                                     </div>
                                 </div>
                                 
-                                <p className="text-sm text-zinc-400 leading-relaxed max-w-2xl">
-                                    The primary brand lock-up for application headers. The Favicon variant is used for high-density layouts where space is at a premium. It scales responsively: 40px on desktop and 32px on mobile viewports to ensure optimal fit and legibility across devices.
+                                <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
+                                    The <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">Zc</code> brand mark is strictly reserved for root views (<strong>Landing</strong> and <strong>/dashboard</strong>). Inside any active Project or Subpage, the top-left slot swaps to the canonical borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> paired with the active Project Title or Subpage name (<strong>Design System</strong>, <strong>Engine</strong>, <strong>Help</strong>, <strong>Discovery Ledger</strong>, <strong>Trash</strong>, <strong>Terms of Service</strong>), routing deterministically to the prior workspace, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">/dashboard</code> (signed in), or Landing (guest) without invoking raw browser history. Full-screen <strong>Zine View</strong> behaves as an overlay over the active project and retains its <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">Close &times;</code> action.
                                 </p>
                             </div>
                         </div>
@@ -2440,24 +2457,22 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Borderless Variant */}
                             <div className="mb-16">
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Borderless Variant</h3>
+                                    <h3 className="text-xl font-medium text-zinc-200">Borderless Variant (&lt;BackButton /&gt; &amp; Icon Toggles)</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 32px / h-8</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: w-8 h-8</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 18px (icon)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Size: w-9 h-9 md:w-8 md:h-8</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Touch Buffer: before:inset-[-4px]</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Icon: 18px</span>
                                     </div>
                                 </div>
-                                <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Used for the back arrow, panel expand/collapse toggles, and card menus. These are completely flat at rest, and on hover reveal a tight fill (<code className="text-zinc-300">bg-zinc-800</code>) with zero border or stroke.
+                                <p className="text-sm text-zinc-400 mb-8 max-w-3xl leading-relaxed">
+                                    Canonical primitive for the top-left header <code className="text-zinc-300">&lt;BackButton /&gt;</code> (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;ArrowLeft size=&#123;18&#125; strokeWidth=&#123;2&#125; /&gt;</code>) on Projects and Subpages, panel expand/collapse toggles, and card menus. Completely flat at rest with zero border or fill, revealing a crisp <code className="text-zinc-300">bg-zinc-800</code> hover pill and deterministic in-app back routing (never raw <code className="text-zinc-300">window.history.back()</code>).
                                 </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="flex flex-col items-center gap-4">
-                                        <button className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors border border-transparent">
-                                            <span className="material-symbols-outlined !text-[18px]">settings</span>
-                                        </button>
+                                        <BackButton onClick={() => {}} label="Back" />
                                         <div className="flex flex-col items-center gap-2">
-                                            <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
+                                            <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status (&lt;BackButton /&gt;)</p>
                                             <div className="flex flex-wrap justify-center gap-1.5">
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                     <span className="w-2 h-2 rounded-sm bg-zinc-400 border border-zinc-500"></span>
@@ -2467,8 +2482,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                     <div className="flex flex-col items-center gap-4">
-                                        <button className="w-8 h-8 flex items-center justify-center rounded-xl text-white bg-zinc-800 transition-colors border border-transparent">
-                                            <span className="material-symbols-outlined !text-[18px]">settings</span>
+                                        <button type="button" className="w-8 h-8 flex items-center justify-center rounded-xl text-white bg-zinc-800 transition-colors border border-transparent">
+                                            <ArrowLeft size={18} strokeWidth={2} />
                                         </button>
                                         <div className="flex flex-col items-center gap-2">
                                             <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover / Active Status</p>
@@ -2485,8 +2500,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
                                     <div className="flex flex-col items-center gap-4">
-                                        <button disabled className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-600 opacity-50 cursor-not-allowed">
-                                            <span className="material-symbols-outlined !text-[18px]">settings</span>
+                                        <button type="button" disabled className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-600 opacity-50 cursor-not-allowed">
+                                            <ArrowLeft size={18} strokeWidth={2} />
                                         </button>
                                         <div className="flex flex-col items-center gap-2">
                                             <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
@@ -3066,7 +3081,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Docs Navigation</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Shared documentation shell and scroll-spy primitive (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/DocsSidebarNav.tsx</code>) powering <strong>Help</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/help</code>), <strong>Design System</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/design</code>), and <strong>Engine</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/engine</code>). Enforces a split-flex pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;Header /&gt;</code>, a permanently pinned desktop <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code>, and a Zcene-native mobile breadcrumb bar + dark bottom sheet with zero native <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;select&gt;</code> dropdowns and zero duplicate mobile back buttons.
+                                Shared documentation shell and scroll-spy primitive (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/DocsSidebarNav.tsx</code>) powering <strong>Help</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/help</code>), <strong>Design System</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/design</code>), and <strong>Engine</strong> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/engine</code>). Enforces a split-flex pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;Header view=&quot;subpage&quot; /&gt;</code> owning the sole top-left <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&larr;</code> Back icon button and active subpage title, paired with a sticky desktop section sidebar and a full-width Zcene-native mobile section bar + dark bottom sheet with zero native <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&lt;select&gt;</code> dropdowns and zero duplicate in-page back buttons.
                             </p>
 
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
@@ -3077,26 +3092,30 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">&lt; 1024px</span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Pinned directly beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;Header /&gt;</code> outside the scroll pane (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">z-[90]</code>). Tap the live breadcrumb trigger below to open <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">&lt;DocsSectionSheet /&gt;</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">z-[200]</code>).
+                                        Pinned directly beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;Header /&gt;</code> outside the scroll pane (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">z-[90]</code>) and spans full width once navigation moves into the top-left header <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&larr;</code> button. Tap the live breadcrumb trigger below to open <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">&lt;DocsSectionSheet /&gt;</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">z-[200]</code>).
                                     </p>
                                     <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center">
                                         <div className="w-full max-w-[375px] rounded-2xl border border-zinc-800 bg-background-dark overflow-hidden shadow-xl">
-                                            <div className="h-10 px-4 border-b border-zinc-800/70 flex items-center justify-between bg-background-dark">
-                                                <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Pinned Header (64px)</span>
-                                                <span className="w-2 h-2 rounded-full bg-primary/70" />
+                                            <div className="h-12 px-4 border-b border-zinc-800/70 flex items-center justify-between bg-background-dark">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="w-7 h-7 flex items-center justify-center rounded-xl text-zinc-400">
+                                                        <ArrowLeft size={16} strokeWidth={2} />
+                                                    </span>
+                                                    <span className="text-sm font-medium text-white truncate">Design System</span>
+                                                </div>
+                                                <span className="w-2 h-2 rounded-full bg-primary/70 shrink-0" />
                                             </div>
                                             <DocsMobileBreadcrumbBar
-                                                backButton={<BackButton onClick={() => {}} />}
                                                 activeTitle={demoDocsActiveTitle}
                                                 isOpen={demoDocsSheetOpen}
                                                 onOpen={() => setDemoDocsSheetOpen(true)}
-                                                className="px-4 py-2.5 bg-background-dark/95 border-b border-zinc-800 flex items-center gap-2.5"
+                                                className="px-4 py-2.5 bg-background-dark/95 border-b border-zinc-800 flex items-center"
                                                 triggerAriaLabel="Preview Docs Section Sheet"
                                             />
                                             <div className="p-4 space-y-2">
                                                 <p className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Active Section Preview</p>
                                                 <p className="text-base font-medium text-white">{demoDocsActiveTitle}</p>
-                                                <p className="text-xs text-zinc-500">Tap the breadcrumb pill above to switch sections via the Zcene dark bottom sheet.</p>
+                                                <p className="text-xs text-zinc-500">Tap the full-width breadcrumb pill above to switch sections via the Zcene dark bottom sheet.</p>
                                             </div>
                                         </div>
                                     </div>
@@ -3110,21 +3129,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     />
                                 </div>
 
-                                {/* Live Pinned-Back Desktop Sidebar Specimen */}
+                                {/* Live Sticky Desktop Sidebar Specimen */}
                                 <div className="space-y-4">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-xl font-medium text-zinc-200">Pinned-Back Desktop Sidebar</h3>
+                                        <h3 className="text-xl font-medium text-zinc-200">Sticky Desktop Section Sidebar</h3>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">&ge; 1024px</span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Flex-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;aside&gt;</code> (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">sticky top-6 self-start</code>) keeps <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;BackButton /&gt;</code> permanently pinned while only the inner <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;nav&gt;</code> scrolls with container-scoped auto-follow, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">px-1 -mx-1</code> horizontal gutter, and <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">focus-visible:ring-inset</code> keyboard focus rings so outlines never crop against the left scroll edge.
+                                        Flex-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;aside&gt;</code> (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">sticky top-6 self-start</code>) keeps section links clean without redundant in-page back buttons while the inner <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;nav&gt;</code> scrolls with container-scoped auto-follow, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">px-1 -mx-1</code> horizontal gutter, and <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">focus-visible:ring-inset</code> keyboard focus rings so outlines never crop against the left scroll edge.
                                     </p>
                                     <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center">
                                         <DocsDesktopSidebar
                                             groups={demoDocsGroups}
                                             activeSectionId={demoDocsActiveId}
                                             onSelectSection={(id) => setDemoDocsActiveId(id)}
-                                            backButton={<BackButton onClick={() => {}} />}
                                             autoFollow={false}
                                             ariaLabel="Docs Sidebar Preview"
                                             className="w-full max-w-[260px] flex flex-col max-h-[290px] rounded-xl border border-zinc-800 bg-zinc-900/50 p-3 overflow-hidden"
@@ -3143,7 +3161,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-2">
                                     <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Split-Flex Pinned Header</p>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Outer shell locks to <code className="text-zinc-300">h-full overflow-hidden flex flex-col</code> with pinned <code className="text-zinc-300">&lt;Header /&gt;</code> (<code className="text-zinc-300">z-[100]</code>) and dedicated <code className="text-zinc-300">flex-1 min-h-0 overflow-y-auto</code> scroll pane — giving a single unified <code className="text-primary">24px</code> (<code className="text-zinc-300">scroll-mt-6</code>) section offset across desktop and mobile.
+                                        Outer shell locks to <code className="text-zinc-300">h-full overflow-hidden flex flex-col</code> with pinned <code className="text-zinc-300">&lt;Header view=&quot;subpage&quot; /&gt;</code> (<code className="text-zinc-300">z-[100]</code>) displaying the top-left <code className="text-primary">&larr;</code> Back button and subpage title above a dedicated <code className="text-zinc-300">flex-1 min-h-0 overflow-y-auto</code> scroll pane with unified <code className="text-primary">24px</code> (<code className="text-zinc-300">scroll-mt-6</code>) section offset.
                                     </p>
                                 </div>
                                 <div className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-2">
@@ -3155,7 +3173,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-2">
                                     <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Zero Duplicate Controls</p>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        <code className="text-zinc-300">&lt;DocsPageShell /&gt;</code> owns the sole <code className="text-zinc-300">backButton</code> slot across breakpoints, preventing stacked mobile back buttons and keeping <code className="text-zinc-300">navRef.scrollTop</code> auto-follow isolated from <code className="text-zinc-300">&lt;main&gt;</code> scroll.
+                                        <code className="text-zinc-300">&lt;Header /&gt;</code> owns the sole top-left <code className="text-primary">&larr;</code> Back control across all subpages (<code className="text-zinc-300">/design</code>, <code className="text-zinc-300">/engine</code>, <code className="text-zinc-300">/help</code>, <code className="text-zinc-300">/analytics</code>, <code className="text-zinc-300">/trash</code>, <code className="text-zinc-300">/terms</code>), eliminating redundant in-page back buttons while keeping <code className="text-zinc-300">navRef.scrollTop</code> auto-follow isolated from <code className="text-zinc-300">&lt;main&gt;</code> scroll.
                                     </p>
                                 </div>
                             </div>
@@ -4844,7 +4862,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Conversation Patterns</h3>
-                                    <div className="p-8 border border-zinc-700/50 bg-zinc-950/50 space-y-6">
+                                    <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-950/40 space-y-6">
                                         <div className="flex flex-col items-start">
                                             <div className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1 ml-1">Zcene AI</div>
                                             <div className="bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 px-4 py-2.5 rounded-xl text-base shadow-sm max-w-[90%]">
@@ -4860,8 +4878,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Message Anatomy</h3>
+                                    <h3 className="text-xl font-medium text-zinc-200">Message Anatomy &amp; Deep Cuts Containers</h3>
                                     <div className="space-y-6">
+                                        <div className="space-y-2">
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Neutral Section Containers (Artist Catalog &amp; Deep Connections)</h4>
+                                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                                Both <strong>Artist Catalog</strong> / <strong>Label Catalog</strong> and <strong>Deep Connections</strong> inside Deep Cuts share one calm neutral frame (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">p-4 rounded-xl bg-zinc-950/40 border border-zinc-800</code>), eliminating sharp 90-degree corners and reserving Brand Yellow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">#F6E468</code>) strictly for active, selected, and accent states.
+                                            </p>
+                                        </div>
                                         <div className="space-y-2">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">AI Response</h4>
                                             <p className="text-sm text-zinc-400">Uses <strong>bg-zinc-900/50</strong> with a <strong>border-l-4 border-zinc-600</strong> accent. The <strong>rounded-xl</strong> provides a modern, interactive feel while maintaining the directional accent.</p>

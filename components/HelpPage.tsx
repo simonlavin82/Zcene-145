@@ -3,7 +3,7 @@ import { Flame, Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon } from './Icons';
 import Header from './Header';
-import { BackButton, ContextualIndicator } from './DesignSystem';
+import { ContextualIndicator } from './DesignSystem';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { GlobalFooter } from './GlobalFooter';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -126,9 +126,14 @@ const ArtistManagementMock = () => (
                         <div className="text-[11px] text-zinc-400 truncate">Madball</div>
                     </div>
                 </div>
-                <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
-                    <span className="material-symbols-outlined !text-[16px]">more_vert</span>
-                </span>
+                <div className="flex items-center gap-0.5 shrink-0">
+                    <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                        <span className="material-symbols-outlined !text-[16px]">expand_more</span>
+                    </span>
+                    <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                        <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                    </span>
+                </div>
             </div>
 
             {/* Dashed + Add Crossover Connector */}
@@ -158,15 +163,20 @@ const ArtistManagementMock = () => (
             </div>
 
             {/* Stop 2 (Expanded) */}
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 space-y-2.5">
-                <div className="flex items-center justify-between pr-1">
-                    <div className="flex items-center gap-2.5">
-                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500">2</span>
-                        <span className="text-xs font-medium text-zinc-200">Brit Indie</span>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 pl-3 pr-4 py-2.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
+                        <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
                     </div>
-                    <span className="w-8 h-8 rounded-lg flex items-center justify-center text-primary shrink-0">
-                        <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
-                    </span>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                        <span className="w-7 h-7 rounded-lg flex items-center justify-center text-primary shrink-0">
+                            <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
+                        </span>
+                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                            <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                        </span>
+                    </div>
                 </div>
                 <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
                     <span className="text-sm font-normal select-none truncate">Radiohead</span>
@@ -195,7 +205,7 @@ const ArtistManagementMock = () => (
 
         <div className="w-full py-2 pl-5 pr-6 flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 text-sm font-medium leading-none">
             <span className="material-symbols-outlined !text-[18px]">add</span>
-            Add Scene (up to 5)
+            Add Scene
         </div>
 
         {/* Pinned Primary CTA */}
@@ -404,8 +414,8 @@ const MyStackMock = () => (
                             <span className="text-[10px] font-mono text-zinc-500 truncate">{row.via}</span>
                         </div>
                     </div>
-                    <span className="w-7 h-7 rounded-lg bg-zinc-800 flex items-center justify-center text-zinc-400 flex-shrink-0">
-                        <span className="material-symbols-outlined !text-[15px]">delete</span>
+                    <span className="w-7 h-7 rounded-lg bg-zinc-800 flex items-center justify-center text-zinc-400 flex-shrink-0" title="Move to Stack Archive">
+                        <span className="material-symbols-outlined !text-[15px]">archive</span>
                     </span>
                 </div>
             ))}
@@ -611,17 +621,12 @@ const HelpPage: React.FC<HelpPageProps> = ({
         syncHash: true,
     });
 
-    const backButton = (
-        <BackButton onClose={onClose} onNavigate={onNavigateMenu || onNavigate} fallbackView={View.Dashboard} />
-    );
-
     return (
         <DocsPageShell
             scrollContainerRef={containerRef}
             groups={navGroups}
             activeSectionId={activeSectionId}
             onSelectSection={(id) => scrollToSection(id)}
-            backButton={backButton}
             sidebarWidthClassName="w-56"
             sidebarAriaLabel="Help Sections"
             sheetTitle="Help Sections"
@@ -630,7 +635,9 @@ const HelpPage: React.FC<HelpPageProps> = ({
                 <Header
                     user={user}
                     onLogoClick={onLogoClick}
-                    view="dashboard"
+                    onBack={onClose || onLogoClick}
+                    view="subpage"
+                    subpageTitle="Help"
                     isSmallScreen={isSmallScreen}
                     isMagazineViewOpen={false}
                     stackCount={stackCount}

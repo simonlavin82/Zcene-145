@@ -8,7 +8,7 @@ import { getProjectDisplayTitle } from '../services/artistCacheService';
 import { computeProjectCardMetrics, parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
-import { BackButton, ToolbarSearch } from './DesignSystem';
+import { ToolbarSearch } from './DesignSystem';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -253,7 +253,9 @@ export const TrashPage: React.FC<TrashPageProps> = ({
         <Header
           user={user}
           onLogoClick={onLogoClick}
-          view="dashboard"
+          onBack={onClose || onLogoClick}
+          view="subpage"
+          subpageTitle="Trash"
           isSmallScreen={isSmallScreen}
           isMagazineViewOpen={false}
           stackCount={stackCount}
@@ -277,11 +279,6 @@ export const TrashPage: React.FC<TrashPageProps> = ({
       <div className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col">
         <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-grow">
         <div className="max-w-6xl mx-auto space-y-8">
-          {/* Back Button */}
-          <div className="pt-6 pb-2">
-            <BackButton onClose={onClose} onNavigate={onNavigateMenu || onNavigate} fallbackView={View.Dashboard} />
-          </div>
-
           {/* Header Info & Controls */}
           <div className="border-b border-zinc-800 pb-6 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
             <div>
