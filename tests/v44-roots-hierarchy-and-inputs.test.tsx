@@ -266,7 +266,6 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(seedInput).toHaveAttribute('placeholder', 'Add root artist');
     expect(seedInput.className).toContain('h-10');
     expect(seedInput.className).toContain('rounded-xl');
-    expect(seedInput.className).toContain('pr-12');
     expect(seedInput.className).toContain('pr-11');
 
     // 2. Curate + button inside Add root artist
@@ -295,7 +294,6 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(anchorsIndicator).toHaveTextContent('1');
     expect(anchorsIndicator.className).toContain('h-5');
     expect(anchorsIndicator.className).toContain('w-5');
-    expect(anchorsIndicator.className).toContain('rounded-lg');
     expect(anchorsIndicator.className).toContain('rounded-md');
     expect(anchorsToggleBtn.querySelector('.animate-pulse')).toBeNull();
     fireEvent.click(anchorsToggleBtn);
