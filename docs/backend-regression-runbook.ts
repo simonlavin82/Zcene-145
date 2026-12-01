@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V48.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 30 test suites (684 unit/integration tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 31 test suites (707 unit/integration tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (30 test files, 684 offline deterministic tests)
+# Run entire full-stack regression test suite (31 test files, 707 offline deterministic tests)
 npm test
 
 # Run backend pipeline tests
@@ -99,6 +99,9 @@ npx vitest run tests/v47_19-stack-archive.test.tsx
 
 # Run V47.20 0-Token Curated Scene Reordering (Move Left / Move Right), coordinate/bridge bijection, desktop full-constellation camera fit & rapid-swap safety tests
 npx vitest run tests/v47_20-scene-reordering.test.tsx
+
+# Run V48.0 Contextual Label Snippets, Zero-Dependency normalizeGenreId, Tier 1 /genres/{genreId} Hydration, Infinite Genre Queue Fix & On-Demand Metadata Yellow Cross-Scene Arcs tests
+npx vitest run tests/v48-contextual-labels-genres-metadata-arcs.test.tsx
 
 # Or run with UI for visual tracing:
 npx vitest --ui

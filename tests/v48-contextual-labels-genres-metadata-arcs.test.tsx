@@ -1,0 +1,789 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
+import {
+  normalizeGenreId,
+  formatGenreDisplayLabel,
+  sanitizeGenreDescription,
+  stripEmDashes,
+  isGenreDocSoftExpired,
+  GENRE_SOFT_TTL_MS,
+} from '../shared/genreNormalization';
+import {
+  sanitizeDirectionalLinkContext,
+  resolveFallbackRelationContext,
+} from '../shared/linkContext';
+import {
+  createEmptyScene,
+  normalizeCanonicalLabelId,
+  buildCompositeCanvasGraph,
+  computeDeterministicIdentityBridges,
+  sanitizeGraphDataForTransport,
+} from '../shared/multiSceneUtils';
+import { isFullyQualifiedEntityProfile } from '../services/cacheQualification';
+import { normalizeGraphData as normalizeClientGraphData } from '../services/artistCacheService';
+import { normalizeGraphData as normalizeBackendGraphData } from '../functions/src/services/curatorService';
+import MusicGraph, {
+  isMetadataLensNodeType,
+  getMetadataMatchKey,
+  computeMetadataCrossSceneSpotlight,
+} from '../components/MusicGraph';
+import { GraphData, Node, Link, ProjectScene } from '../types';
+
+const readRepoFile = (relPath: string): string =>
+  fs.readFileSync(path.resolve(__dirname, '..', relPath), 'utf8');
+
+const makeScene = (index: number, overrides: Partial<ProjectScene>): ProjectScene => ({
+  ...createEmptyScene(index),
+  ...overrides,
+});
+
+describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand Metadata Cross-Scene Lenses ([Law 49])', () => {
+  // ── Part 1: Original Zero-Dependency Genre Normalization ──────────────────────
+  describe('Part 1: Zero-Dependency normalizeGenreId() & formatGenreDisplayLabel()', () => {
+    it('collapses spacing, hyphens, case, and scene prefixes into one canonical slug', () => {
+      expect(normalizeGenreId('Hardcore Punk')).toBe('hardcore-punk');
+      expect(normalizeGenreId('hardcore-punk')).toBe('hardcore-punk');
+      expect(normalizeGenreId('  Hardcore   Punk  ')).toBe('hardcore-punk');
+      expect(normalizeGenreId('scene-1::Hardcore Punk')).toBe('hardcore-punk');
+      expect(normalizeGenreId('scene-2::crossover-thrash')).toBe('crossover-thrash');
+    });
+
+    it('folds diacritics and normalizes ampersand/connector forms cleanly', () => {
+      expect(normalizeGenreId('Música Popular')).toBe('musica-popular');
+      expect(normalizeGenreId('Yé-Yé')).toBe('ye-ye');
+      expect(normalizeGenreId('R&B')).toBe('rnb');
+      expect(normalizeGenreId('R & B')).toBe('rnb');
+      expect(normalizeGenreId('Rhythm & Blues')).toBe('rnb');
+      expect(normalizeGenreId('Rhythm and Blues')).toBe('rnb');
+      expect(normalizeGenreId('Alternative R&B')).toBe('alternative-rnb');
+      expect(normalizeGenreId('Contemporary R&B')).toBe('contemporary-rnb');
+      expect(normalizeGenreId('Drum & Bass')).toBe('drum-and-bass');
+      expect(normalizeGenreId('DnB')).toBe('drum-and-bass');
+      expect(normalizeGenreId('Drum n Bass')).toBe('drum-and-bass');
+      expect(normalizeGenreId('Rock & Roll')).toBe('rock-and-roll');
+      expect(normalizeGenreId('Soul & Funk')).toBe('soul-and-funk');
+    });
+
+    it('extracts primary atomic segment from legacy slash-compound genre strings', () => {
+      expect(normalizeGenreId('Emo / Post-Hardcore')).toBe('emo');
+      expect(normalizeGenreId('Hardcore Punk / Metalcore')).toBe('hardcore-punk');
+      expect(formatGenreDisplayLabel('Hardcore Punk / Metalcore')).toBe('Hardcore Punk');
+    });
+
+    it('maps safe orthographic and shorthand aliases without collapsing distinct subgenres', () => {
+      expect(normalizeGenreId('NYHC')).toBe('new-york-hardcore');
+      expect(normalizeGenreId('Alt-Rock')).toBe('alternative-rock');
+      expect(normalizeGenreId('Posthardcore')).toBe('post-hardcore');
+      expect(normalizeGenreId('Hiphop')).toBe('hip-hop');
+      expect(normalizeGenreId('Lo-Fi')).toBe('lo-fi');
+      expect(normalizeGenreId('Lofi')).toBe('lo-fi');
+      expect(normalizeGenreId('Kpop')).toBe('k-pop');
+      expect(normalizeGenreId('2step')).toBe('2-step');
+      expect(normalizeGenreId('Punk')).toBe('punk-rock');
+      expect(normalizeGenreId('Prog Rock')).toBe('progressive-rock');
+      expect(normalizeGenreId('Psych Rock')).toBe('psychedelic-rock');
+
+      // Strictly drops bare ambiguous 'prog' and 'psych' so distinct subgenres never mis-map
+      expect(normalizeGenreId('prog')).toBe('prog');
+      expect(normalizeGenreId('psych')).toBe('psych');
+
+      // Distinct subgenres MUST remain distinct
+      const hardcoreFamily = new Set([
+        normalizeGenreId('Hardcore Punk'),
+        normalizeGenreId('Post-Hardcore'),
+        normalizeGenreId('Melodic Hardcore'),
+        normalizeGenreId('Beatdown Hardcore'),
+        normalizeGenreId('Metallic Hardcore'),
+        normalizeGenreId('Crossover Thrash'),
+        normalizeGenreId('New York Hardcore'),
+        normalizeGenreId('Powerviolence'),
+        normalizeGenreId('Hardcore'),
+      ]);
+      expect(hardcoreFamily.size).toBe(9);
+
+      const emoFamily = new Set([
+        normalizeGenreId('Emo'),
+        normalizeGenreId('Midwest Emo'),
+        normalizeGenreId('Screamo'),
+      ]);
+      expect(emoFamily.size).toBe(3);
+    });
+
+    it('passes unrecognized and emerging genres through cleanly for self-growing /genres/{genreId}', () => {
+      expect(normalizeGenreId('Egg Punk')).toBe('egg-punk');
+      expect(formatGenreDisplayLabel('Egg Punk')).toBe('Egg Punk');
+      expect(normalizeGenreId('Sasscore')).toBe('sasscore');
+      expect(formatGenreDisplayLabel('sasscore')).toBe('Sasscore');
+      expect(normalizeGenreId('Post-Brexit Post-Punk')).toBe('post-brexit-post-punk');
+      expect(formatGenreDisplayLabel('rnb')).toBe('R&B');
+      expect(formatGenreDisplayLabel('drum-and-bass')).toBe('Drum & Bass');
+      expect(formatGenreDisplayLabel('idm')).toBe('IDM');
+      expect(formatGenreDisplayLabel('uk-garage')).toBe('UK Garage');
+    });
+
+    it('sanitizes genre descriptions removing em-dashes, citations, and enforcing length bounds', () => {
+      expect(stripEmDashes('Fast riffs — urgent vocals – basement energy.')).toBe(
+        'Fast riffs, urgent vocals, basement energy.'
+      );
+      const cleaned = sanitizeGenreDescription(
+        '**Hardcore Punk** — stripped punk rock down to blistering tempos and barked vocals [1, 2].'
+      );
+      expect(cleaned).not.toContain('—');
+      expect(cleaned).not.toContain('[1');
+      expect(cleaned).not.toContain('**');
+      expect(cleaned).toContain('Hardcore Punk');
+      expect(sanitizeGenreDescription('Too short.')).toBe('');
+    });
+
+    it('evaluates Tier 1 /genres 365-day soft-expiry strictly from immutable createdAt', () => {
+      const now = Date.now();
+      expect(
+        isGenreDocSoftExpired({ createdAt: now - 10 * 24 * 60 * 60 * 1000, updatedAt: now }, now)
+      ).toBe(false);
+      expect(
+        isGenreDocSoftExpired({ createdAt: now - GENRE_SOFT_TTL_MS - 1000, updatedAt: now }, now)
+      ).toBe(true);
+      expect(
+        isGenreDocSoftExpired({
+          createdAt: { toMillis: () => now - GENRE_SOFT_TTL_MS - 5000 },
+          updatedAt: { toMillis: () => now },
+        }, now)
+      ).toBe(true);
+      expect(isGenreDocSoftExpired({}, now)).toBe(true);
+    });
+  });
+
+  // ── Part 2: Infinite Genre Queue Loop Fix & Metadata Click Isolation ──────────
+  describe('Part 2: Infinite Genre Queue Loop Fix & Client/Backend Genre Deduplication', () => {
+    it('eliminates the infinite Firestore read loop on cache miss and excludes genre from App.tsx queue', () => {
+      const appSrc = readRepoFile('App.tsx');
+
+      // Queue candidate filter strictly excludes genre nodes
+      expect(appSrc).toContain("(n.type === 'artist' || n.type === 'label') && (");
+      expect(appSrc).not.toContain("(n.type === 'artist' || n.type === 'label' || n.type === 'genre')");
+
+      // Cache miss inside while (retries < max && !success) exits via break; (never continue;)
+      const missLogIdx = appSrc.indexOf('The background queue does not perform automated live synthesis. Skipping API fetch.');
+      expect(missLogIdx).toBeGreaterThan(-1);
+      const missSlice = appSrc.slice(missLogIdx, missLogIdx + 850);
+      expect(missSlice).toContain('break;');
+      expect(missSlice).not.toMatch(/setLoadingNodeIds\([^)]*\);\s*continue;/);
+
+      // handleNodeClick strictly returns for non-entity metadata clicks without mutating selectedNode / activeNodeIds
+      const handleClickIdx = appSrc.indexOf("const isEntityNode = node.type === 'artist' || node.type === 'label';");
+      expect(handleClickIdx).toBeGreaterThan(-1);
+      const nonEntityGuardSlice = appSrc.slice(handleClickIdx, handleClickIdx + 420);
+      expect(nonEntityGuardSlice).toContain('if (!isEntityNode)');
+      expect(nonEntityGuardSlice).not.toContain('setSelectedNode(node)');
+      expect(nonEntityGuardSlice).not.toContain('setActiveNodeIds');
+    });
+
+    it('guards GraphPage.tsx so non-entity clicks never auto-expand DetailsPanel or pollute readNodeIds', () => {
+      const graphPageSrc = readRepoFile('components/GraphPage.tsx');
+      expect(graphPageSrc).toContain("if (node && node.type !== 'artist' && node.type !== 'label')");
+      expect(graphPageSrc).toContain(
+        "if (selectedNode && (selectedNode.type === 'artist' || selectedNode.type === 'label') && isDetailsPanelCollapsed)"
+      );
+    });
+
+    it('deduplicates variant genre nodes across both client and backend normalizeGraphData while preserving narrativeSnippet', () => {
+      const rawGraph: GraphData = {
+        nodes: [
+          { id: 'madball-us', type: 'artist', label: 'Madball', group: 1 },
+          { id: 'sick-of-it-all-us', type: 'artist', label: 'Sick of It All', group: 1 },
+          { id: 'Hardcore Punk', type: 'genre', label: 'Hardcore  Punk', group: 1, narrativeSnippet: 'Blistering speed and raw street conviction.' },
+          { id: 'hardcore-punk', type: 'genre', label: 'hardcore-punk', group: 1 },
+        ],
+        links: [
+          { source: 'madball-us', target: 'Hardcore Punk', value: 1 },
+          { source: 'sick-of-it-all-us', target: 'hardcore-punk', value: 1 },
+        ],
+      };
+
+      const clientNorm = normalizeClientGraphData(rawGraph);
+      const clientGenres = clientNorm.nodes.filter(n => n.type === 'genre');
+      expect(clientGenres).toHaveLength(1);
+      expect(clientGenres[0].id).toBe('hardcore-punk');
+      expect(clientGenres[0].label).toBe('Hardcore Punk');
+      expect(clientGenres[0].narrativeSnippet).toBe('Blistering speed and raw street conviction.');
+      expect(clientNorm.links).toHaveLength(2);
+      expect(clientNorm.links.every(l => l.target === 'hardcore-punk')).toBe(true);
+
+      const backendNorm = normalizeBackendGraphData(rawGraph);
+      const backendGenres = backendNorm.nodes.filter(n => n.type === 'genre');
+      expect(backendGenres).toHaveLength(1);
+      expect(backendGenres[0].id).toBe('hardcore-punk');
+      expect(backendGenres[0].label).toBe('Hardcore Punk');
+      expect(backendGenres[0].narrativeSnippet).toBe('Blistering speed and raw street conviction.');
+    });
+  });
+
+  // ── Part 3: Contextual Label Snippets, Edge Specificity & Step 4D Contracts ───
+  describe('Part 3: Contextual Label Snippets, Qualification Gate & Step 4D /genres Pipeline', () => {
+    it('enforces recommendationReason (>= 10 chars) for both Artists and Labels in isFullyQualifiedEntityProfile', () => {
+      const baseLabel = {
+        summary: 'Roadrunner Records launched metallic hardcore and heavy groove metal from underground clubs to global stages.',
+        details: {
+          genre: 'Hardcore Punk / Metal',
+          origin: 'New York City, United States',
+          founded: '1980',
+          notableArtists: ['Madball', 'Biohazard', 'Type O Negative'],
+        },
+        discography: [],
+        imageUrl: null,
+        recommendationReason: 'Scaled raw New York hardcore and heavy metal rosters onto international stages.',
+      };
+      expect(isFullyQualifiedEntityProfile(baseLabel, true)).toBe(true);
+      expect(isFullyQualifiedEntityProfile({ ...baseLabel, recommendationReason: '' }, true)).toBe(false);
+      expect(isFullyQualifiedEntityProfile({ ...baseLabel, recommendationReason: 'Too short' }, true)).toBe(false);
+    });
+
+    it('provides Label-aware directional fallbacks and strips em-dashes in shared/linkContext.ts', () => {
+      expect(
+        sanitizeDirectionalLinkContext('issued seminal 90s LPs — defining the roster of', 'Roadrunner', 'Madball')
+      ).toBe('issued seminal 90s LPs, defining the roster of');
+
+      expect(
+        resolveFallbackRelationContext({
+          sourceNode: { id: 'roadrunner', type: 'label', label: 'Roadrunner' },
+          targetNode: { id: 'madball-us', type: 'artist', label: 'Madball' },
+        })
+      ).toBe('issued key releases for');
+
+      expect(
+        resolveFallbackRelationContext({
+          sourceNode: { id: 'madball-us', type: 'artist', label: 'Madball' },
+          targetNode: { id: 'roadrunner', type: 'label', label: 'Roadrunner' },
+        })
+      ).toBe('released catalog recordings via');
+    });
+
+    it('matches Label snippets via normalizeCanonicalLabelId and preserves Label & Genre narrativeSnippet across Direct Hit & /z/:id transport', () => {
+      expect(normalizeCanonicalLabelId('Roadrunner Records')).toBe('roadrunner');
+      expect(normalizeCanonicalLabelId('Century Media Records')).toBe('century-media');
+
+      const scene1: ProjectScene = makeScene(0, {
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        title: 'Madball',
+        seedArtists: 'Madball',
+        seedIds: ['madball-us'],
+        artistSnippets: {
+          roadrunner: 'Roadrunner scaled metallic New York hardcore out of clubs into global heavy music distribution.',
+        },
+        graphData: {
+          nodes: [
+            { id: 'madball-us', type: 'artist', label: 'Madball', group: 1 },
+            { id: 'roadrunner', type: 'label', label: 'Roadrunner Records', group: 1 },
+            {
+              id: 'hardcore-punk',
+              type: 'genre',
+              label: 'Hardcore Punk',
+              group: 1,
+              narrativeSnippet: 'Blistering tempos, shouted conviction, and tight DIY club energy born out of late 70s punk.',
+            },
+          ],
+          links: [
+            { source: 'madball-us', target: 'roadrunner', value: 1, forwardContext: 'issued seminal 90s LPs on', inverseContext: 'championed the raw debut records of' },
+            { source: 'madball-us', target: 'hardcore-punk', value: 1 },
+          ],
+        },
+      });
+
+      const composite = buildCompositeCanvasGraph([scene1], [], []);
+      const labelNode = composite.nodes.find(n => n.type === 'label');
+      const genreNode = composite.nodes.find(n => n.type === 'genre');
+      expect(labelNode?.narrativeSnippet).toContain('Roadrunner scaled metallic New York hardcore');
+      expect(genreNode?.narrativeSnippet).toContain('Blistering tempos');
+
+      // Direct Hit / /z/:id serializer preserves narrativeSnippet and directional edge contexts 1:1
+      const transported = sanitizeGraphDataForTransport(composite);
+      expect(transported.nodes.find(n => n.type === 'label')?.narrativeSnippet).toBe(labelNode?.narrativeSnippet);
+      expect(transported.nodes.find(n => n.type === 'genre')?.narrativeSnippet).toBe(genreNode?.narrativeSnippet);
+      expect(transported.links[0].forwardContext).toBe('issued seminal 90s LPs on');
+    });
+
+    it('keeps resting cross-scene bridges strictly limited to Artists & Labels while matching Label suffixes', () => {
+      const scene1: ProjectScene = makeScene(0, {
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        title: 'Madball',
+        seedArtists: 'Madball',
+        graphData: {
+          nodes: [
+            { id: 'madball-us', type: 'artist', label: 'Madball', group: 1 },
+            { id: 'roadrunner', type: 'label', label: 'Roadrunner', group: 1 },
+            { id: 'hardcore-punk', type: 'genre', label: 'Hardcore Punk', group: 1 },
+            { id: '1988', type: 'founded', label: '1988', group: 1 },
+            { id: 'united-states', type: 'country', label: 'United States', group: 1 },
+          ],
+          links: [],
+        },
+      });
+      const scene2: ProjectScene = makeScene(1, {
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        title: 'Biohazard',
+        seedArtists: 'Biohazard',
+        graphData: {
+          nodes: [
+            { id: 'biohazard-us', type: 'artist', label: 'Biohazard', group: 1 },
+            { id: 'roadrunner-records', type: 'label', label: 'Roadrunner Records', group: 1 },
+            { id: 'hardcore-punk', type: 'genre', label: 'Hardcore Punk', group: 1 },
+            { id: '1988', type: 'founded', label: '1988', group: 1 },
+            { id: 'usa', type: 'country', label: 'USA', group: 1 },
+          ],
+          links: [],
+        },
+      });
+
+      const restingBridges = computeDeterministicIdentityBridges([scene1, scene2]);
+      expect(restingBridges).toHaveLength(1);
+      expect(restingBridges[0].sourceNodeId).toBe('scene-1::roadrunner');
+      expect(restingBridges[0].targetNodeId).toBe('scene-2::roadrunner-records');
+      expect(restingBridges[0].forwardContext).toContain('shared label roster');
+    });
+
+    it('wires Column 2 atomic genre rules, Step 3 labelRosterLines + normalizeLabelId, and non-fatal Step 4D /genres hydration', () => {
+      const curatorSrc = readRepoFile('functions/src/services/curatorService.ts');
+      const workerSrc = readRepoFile('functions/src/processCurationJob.ts');
+      const fastTrackSrc = readRepoFile('functions/src/executeCurationPipeline.ts');
+
+      // Column 2 atomic genre & specific label edge prompt directives
+      expect(curatorSrc).toContain('ATOMIC GENRE RULE: Emit strictly ONE atomic genre per');
+      expect(curatorSrc).toContain("NEVER use generic filler like 'releases music on', 'released albums by', or 'signed to'");
+
+      // Step 3 labelRosterLines & Tone of Voice alignment
+      expect(curatorSrc).toContain('labelRosterLines?: string[]');
+      expect(curatorSrc).toContain('MANDATORY LABEL COVERAGE');
+      expect(curatorSrc).toContain('export const hydrateGenresBatchBackend');
+      expect(curatorSrc).toContain('ThinkingLevel.LOW');
+
+      // Worker Step 3 & Step 4D wiring + immutable createdAt + graceful degradation
+      expect(workerSrc).toContain('labelRosterLines');
+      expect(workerSrc).toContain('normalizeLabelId(n.label || n.id)');
+      expect(workerSrc).toContain('Step 4D: Tier 1 /genres/{genreId} Batched Hydration');
+      expect(workerSrc).toContain('db.getAll(...genreRefs)');
+      expect(workerSrc).toContain('isGenreDocSoftExpired(docData)');
+      expect(workerSrc).toContain('Step 4D (/genres) non-fatal degradation');
+      expect(fastTrackSrc).toContain('normalizeGenreId(n.label || n.id)');
+    });
+  });
+
+  // ── Part 4: Security Rules & Zero-Em-Dash Governance ──────────────────────────
+  describe('Part 4: Server-Write-Only /genres/{genreId} Rules & Zero-Em-Dash Governance', () => {
+    it('enforces server-write-only Tier 1 /genres/{genreId} rules in firestore.rules', () => {
+      const rulesSrc = readRepoFile('firestore.rules');
+      const genresSlice = rulesSrc.slice(
+        rulesSrc.indexOf('match /genres/{genreId}'),
+        rulesSrc.indexOf('match /curationJobs/{jobId}')
+      );
+      expect(genresSlice).toContain('allow read: if true;');
+      expect(genresSlice).toContain('allow create, update: if false;');
+      expect(genresSlice).toContain('allow delete: if isAdmin();');
+    });
+
+    it('enforces zero em-dashes in Law 49 and V48 HelpPage user copy', () => {
+      const truthSrc = readRepoFile('architecture_truth.md');
+      const law49Slice = truthSrc.slice(truthSrc.indexOf('### 49.'));
+      expect(law49Slice).toContain('Contextual Label Snippets');
+      expect(law49Slice).not.toContain('—');
+
+      const helpSrc = readRepoFile('components/HelpPage.tsx');
+      expect(helpSrc).toContain('pin cross-scene highlights on the canvas');
+      expect(helpSrc).not.toContain('—');
+    });
+  });
+
+  // ── Part 5: On-Demand Metadata Cross-Scene Spotlight, Arcs & Live Tooltips ────
+  describe('Part 5: On-Demand Metadata Yellow Cross-Scene Arcs, Pin Lifecycle & Label Tooltips', () => {
+    const buildMultiSceneFixtures = (): { data: GraphData; scenes: ProjectScene[] } => {
+      const nodes: Node[] = [
+        { id: 'scene-1::madball-us', canonicalId: 'madball-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true, group: 1, x: 1000, y: 1000, fx: 1000, fy: 1000 },
+        { id: 'scene-1::sick-of-it-all-us', canonicalId: 'sick-of-it-all-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Sick of It All', group: 1, x: 1120, y: 1000, fx: 1120, fy: 1000 },
+        { id: 'scene-1::roadrunner', canonicalId: 'roadrunner', sceneId: 'scene-1', sceneIndex: 0, type: 'label', label: 'Roadrunner', group: 1, x: 1050, y: 1120, fx: 1050, fy: 1120, narrativeSnippet: 'Roadrunner brought raw New York metallic hardcore into global heavy distribution.' },
+        { id: 'scene-1::hardcore-punk', canonicalId: 'hardcore-punk', sceneId: 'scene-1', sceneIndex: 0, type: 'genre', label: 'Hardcore Punk', group: 1, x: 960, y: 1120, fx: 960, fy: 1120, narrativeSnippet: 'Blistering tempos, stripped-down riffs, and urgent DIY club energy forged out of late 70s punk.' },
+        { id: 'scene-1::1980', canonicalId: '1980', sceneId: 'scene-1', sceneIndex: 0, type: 'founded', label: '1980', group: 1, x: 940, y: 920, fx: 940, fy: 920 },
+        { id: 'scene-1::usa', canonicalId: 'usa', sceneId: 'scene-1', sceneIndex: 0, type: 'country', label: 'USA', group: 1, x: 1080, y: 900, fx: 1080, fy: 900 },
+
+        { id: 'scene-2::bad-religion-us', canonicalId: 'bad-religion-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Bad Religion', isSeed: true, isSceneSeed: true, group: 1, x: 2050, y: 1000, fx: 2050, fy: 1000 },
+        { id: 'scene-2::biohazard-us', canonicalId: 'biohazard-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Biohazard', group: 1, x: 2170, y: 1000, fx: 2170, fy: 1000 },
+        { id: 'scene-2::roadrunner', canonicalId: 'roadrunner', sceneId: 'scene-2', sceneIndex: 1, type: 'label', label: 'Roadrunner', group: 1, x: 2100, y: 1120, fx: 2100, fy: 1120 },
+        { id: 'scene-2::hardcore-punk', canonicalId: 'hardcore-punk', sceneId: 'scene-2', sceneIndex: 1, type: 'genre', label: 'hardcore-punk', group: 1, x: 2010, y: 1120, fx: 2010, fy: 1120 },
+        { id: 'scene-2::1980', canonicalId: '1980', sceneId: 'scene-2', sceneIndex: 1, type: 'founded', label: '1980', group: 1, x: 1990, y: 920, fx: 1990, fy: 920 },
+        { id: 'scene-2::united-states', canonicalId: 'united-states', sceneId: 'scene-2', sceneIndex: 1, type: 'country', label: 'United States', group: 1, x: 2130, y: 900, fx: 2130, fy: 900 },
+      ];
+
+      const links: Link[] = [
+        { source: 'scene-1::madball-us', target: 'scene-1::roadrunner', value: 1, forwardContext: 'issued seminal 90s LPs on', inverseContext: 'championed the raw debut records of' },
+        { source: 'scene-1::madball-us', target: 'scene-1::hardcore-punk', value: 1 },
+        { source: 'scene-1::sick-of-it-all-us', target: 'scene-1::hardcore-punk', value: 1 },
+        { source: 'scene-1::madball-us', target: 'scene-1::1980', value: 1 },
+        { source: 'scene-1::madball-us', target: 'scene-1::usa', value: 1 },
+
+        { source: 'scene-2::bad-religion-us', target: 'scene-2::hardcore-punk', value: 1 },
+        { source: 'scene-2::bad-religion-us', target: 'scene-2::1980', value: 1 },
+        { source: 'scene-2::biohazard-us', target: 'scene-2::1980', value: 1 },
+        { source: 'scene-2::bad-religion-us', target: 'scene-2::united-states', value: 1 },
+        // Scene 2 Label link with intentionally missing forward/inverseContext to verify own-scene rationale fallback
+        { source: 'scene-2::roadrunner', target: 'scene-2::biohazard-us', value: 1 },
+        // Cross-scene resting identity bridge for Roadrunner
+        {
+          source: 'scene-1::roadrunner',
+          target: 'scene-2::roadrunner',
+          value: 1,
+          isCrossSceneBridge: true,
+          bridgeType: 'identity',
+          sourceSceneId: 'scene-1',
+          targetSceneId: 'scene-2',
+          forwardContext: 'anchors both scenes through shared label roster with',
+          inverseContext: 'anchors both scenes through shared label roster with',
+        },
+      ];
+
+      const scenes: ProjectScene[] = [
+        makeScene(0, {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          title: 'NYHC',
+          seedArtists: 'Madball',
+          synthesisRationale: 'Scene 1 essay: **Roadrunner** and **Madball** ruled Manhattan basements.',
+          graphData: { nodes: nodes.slice(0, 6), links: links.slice(0, 5) },
+        }),
+        makeScene(1, {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          title: 'Crossover',
+          seedArtists: 'Bad Religion',
+          synthesisRationale: 'Scene 2 essay: **Roadrunner** propelled **Biohazard** across European metal festivals.',
+          graphData: { nodes: nodes.slice(6), links: links.slice(5, 10) },
+        }),
+      ];
+
+      return {
+        data: { nodes, links, synthesisRationale: scenes[0].synthesisRationale },
+        scenes,
+      };
+    };
+
+    it('classifies metadata lens node types and canonical match keys across aliases', () => {
+      expect(isMetadataLensNodeType('genre')).toBe(true);
+      expect(isMetadataLensNodeType('founded')).toBe(true);
+      expect(isMetadataLensNodeType('country')).toBe(true);
+      expect(isMetadataLensNodeType('artist')).toBe(false);
+      expect(isMetadataLensNodeType('label')).toBe(false);
+
+      expect(getMetadataMatchKey({ id: 'scene-1::usa', type: 'country', label: 'USA' })).toBe('us');
+      expect(getMetadataMatchKey({ id: 'scene-2::united-states', type: 'country', label: 'United States' })).toBe('us');
+      expect(getMetadataMatchKey({ id: 'scene-1::uk', type: 'country', label: 'UK' })).toBe('gb');
+      expect(getMetadataMatchKey({ id: 'scene-2::united-kingdom', type: 'country', label: 'United Kingdom' })).toBe('gb');
+      expect(getMetadataMatchKey({ id: 'scene-1::1980', type: 'founded', label: '1980' })).toBe('1980');
+      expect(getMetadataMatchKey({ id: 'scene-1::nyhc', type: 'genre', label: 'NYHC' })).toBe('new-york-hardcore');
+      expect(getMetadataMatchKey({ id: 'scene-2::new-york-hardcore', type: 'genre', label: 'New York Hardcore' })).toBe('new-york-hardcore');
+    });
+
+    it('computes accurate cross-scene spotlights, star-topology arc targets, count cues, and dimmed-scene exclusions', () => {
+      const { data } = buildMultiSceneFixtures();
+
+      // Founded 1980: 3 artists (Madball, Bad Religion, Biohazard) across 2 scenes
+      const founded1980 = data.nodes.find(n => n.id === 'scene-1::1980')!;
+      const foundedSpot = computeMetadataCrossSceneSpotlight(founded1980, data.nodes, data.links, new Set());
+      expect(foundedSpot.crossSceneTargets.map(n => n.id)).toEqual(['scene-2::1980']);
+      expect(foundedSpot.uniqueArtistCount).toBe(3);
+      expect(foundedSpot.sceneCount).toBe(2);
+      expect(foundedSpot.countCue).toBe('3 artists across 2 scenes');
+
+      // Origin USA <-> United States across 2 scenes
+      const originUsa = data.nodes.find(n => n.id === 'scene-1::usa')!;
+      const originSpot = computeMetadataCrossSceneSpotlight(originUsa, data.nodes, data.links, new Set());
+      expect(originSpot.crossSceneTargets.map(n => n.id)).toEqual(['scene-2::united-states']);
+      expect(originSpot.uniqueArtistCount).toBe(2);
+      expect(originSpot.countCue).toBe('2 artists across 2 scenes');
+
+      // Genre Hardcore Punk <-> hardcore-punk across 2 scenes
+      const genreHc = data.nodes.find(n => n.id === 'scene-1::hardcore-punk')!;
+      const genreSpot = computeMetadataCrossSceneSpotlight(genreHc, data.nodes, data.links, new Set());
+      expect(genreSpot.crossSceneTargets.map(n => n.id)).toEqual(['scene-2::hardcore-punk']);
+      expect(genreSpot.uniqueArtistCount).toBe(3);
+      expect(genreSpot.countCue).toBe('3 artists across 2 scenes');
+
+      // Dimming scene-2 excludes scene-2 sibling, drops cross-scene arc, and switches cue to "in this scene"
+      const dimmedSpot = computeMetadataCrossSceneSpotlight(founded1980, data.nodes, data.links, new Set(['scene-2']));
+      expect(dimmedSpot.crossSceneTargets).toHaveLength(0);
+      expect(dimmedSpot.uniqueArtistCount).toBe(1);
+      expect(dimmedSpot.sceneCount).toBe(1);
+      expect(dimmedSpot.countCue).toBe('1 artist in this scene');
+    });
+
+    describe('Live <MusicGraph> DOM Interactions (Desktop & Mobile)', () => {
+      beforeEach(() => {
+        global.ResizeObserver = class {
+          cb: any;
+          constructor(cb: any) {
+            this.cb = cb;
+          }
+          observe(target: any) {
+            if (this.cb) {
+              setTimeout(() => {
+                this.cb([{ contentRect: { width: 1200, height: 800 }, target }]);
+              }, 0);
+            }
+          }
+          unobserve() {}
+          disconnect() {}
+        } as any;
+
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+          x: 0,
+          y: 0,
+          width: 1200,
+          height: 800,
+          top: 0,
+          left: 0,
+          right: 1200,
+          bottom: 800,
+          toJSON: () => {},
+        } as DOMRect);
+      });
+
+      const baseLegend = {
+        seed: { label: 'Root Artist', shape: <span /> },
+        recommended: { label: 'Artist', shape: <span /> },
+        label: { label: 'Label', shape: <span /> },
+        genre: { label: 'Genre', shape: <span /> },
+        country: { label: 'Origin', shape: <span /> },
+        founded: { label: 'Founded', shape: <span /> },
+      };
+      const allFilters = { seed: true, recommended: true, label: true, genre: true, country: true, founded: true };
+      const legendOrder: Array<'seed' | 'recommended' | 'label' | 'genre' | 'country' | 'founded'> = [
+        'seed', 'recommended', 'label', 'genre', 'country', 'founded',
+      ];
+
+      it('pins Genre on click with yellow transient arc + description + count cue, never calls onNodeClick, and unpins on Escape', async () => {
+        const { data, scenes } = buildMultiSceneFixtures();
+        const onNodeClick = vi.fn();
+
+        const { container } = render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={onNodeClick}
+            selectedNode={null}
+            isSmallScreen={false}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+          />
+        );
+
+        let genreEl: Element | undefined;
+        await waitFor(() => {
+          const nodeEls = Array.from(container.querySelectorAll('g.node-element'));
+          genreEl = nodeEls.find(el => el.textContent?.includes('Hardcore Punk'));
+          expect(genreEl).toBeTruthy();
+        });
+
+        fireEvent.click(genreEl!);
+        expect(onNodeClick).not.toHaveBeenCalled();
+
+        // Tooltip displays Genre name, count cue, /genres/{id} description, and pinned micro-cue (zero em-dashes)
+        const tooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+        expect(tooltip.textContent).toContain('Hardcore Punk');
+        expect(tooltip.textContent).toContain('3 artists across 2 scenes');
+        expect(tooltip.textContent).toContain('Blistering tempos, stripped-down riffs');
+        expect(tooltip.textContent).toContain('Pinned · Esc or click canvas to clear');
+        expect(tooltip.textContent).not.toContain('—');
+
+        // Transient yellow cross-scene arc rendered inside .link-group
+        const metadataArcs = container.querySelectorAll('path.metadata-bridge-line');
+        expect(metadataArcs.length).toBe(1);
+        expect(metadataArcs[0].getAttribute('stroke')).toBe('#F6E468');
+
+        // Escape unpins lens cleanly and removes transient yellow arcs
+        fireEvent.keyDown(window, { key: 'Escape' });
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
+        });
+      });
+
+      it('renders cue-only Founded tooltip (zero filler prose), toggles off on re-click, and canvas click unpins without disturbing active Deep Cut', async () => {
+        const { data, scenes } = buildMultiSceneFixtures();
+        const onNodeClick = vi.fn();
+
+        const { container } = render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={onNodeClick}
+            selectedNode={data.nodes[0]}
+            isSmallScreen={false}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+          />
+        );
+
+        let foundedEl: Element | undefined;
+        let originEl: Element | undefined;
+        await waitFor(() => {
+          const els = Array.from(container.querySelectorAll('g.node-element'));
+          foundedEl = els.find(el => el.textContent?.includes('1980'));
+          originEl = els.find(el => el.textContent?.includes('USA'));
+          expect(foundedEl).toBeTruthy();
+          expect(originEl).toBeTruthy();
+        });
+
+        fireEvent.click(foundedEl!);
+        expect(onNodeClick).not.toHaveBeenCalled();
+
+        const tooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+        expect(tooltip.textContent).toContain('1980');
+        expect(tooltip.textContent).toContain('3 artists across 2 scenes');
+        expect(tooltip.querySelectorAll('p').length).toBe(0); // Zero filler prose paragraph
+
+        // Re-click toggles pin off cleanly
+        fireEvent.click(foundedEl!);
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+        });
+
+        // Pin Origin ("USA" matching "United States" across Scene 2), then click canvas background:
+        // must unpin metadata WITHOUT calling onNodeClick(null)
+        fireEvent.click(originEl!);
+        const originTooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+        expect(originTooltip.textContent).toContain('USA');
+        expect(originTooltip.textContent).toContain('2 artists across 2 scenes');
+        expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(1);
+
+        const svgEl = container.querySelector('svg')!;
+        fireEvent.click(svgEl);
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
+        });
+        expect(onNodeClick).not.toHaveBeenCalled();
+      });
+
+      it('renders 2-zone contextual Label tooltip with cross-scene bridge prioritized first and Scene 2 own-scene fallback rationale', async () => {
+        const { data, scenes } = buildMultiSceneFixtures();
+        const detailsCache = new Map();
+        detailsCache.set('roadrunner', {
+          summary: 'Roadrunner global summary.',
+          recommendationReason: 'Global fallback reason for Roadrunner.',
+        });
+
+        const { container } = render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={vi.fn()}
+            selectedNode={null}
+            isSmallScreen={false}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            detailsCache={detailsCache}
+          />
+        );
+
+        let labelEls: Element[] = [];
+        await waitFor(() => {
+          labelEls = Array.from(container.querySelectorAll('g.node-element')).filter(
+            el => el.textContent?.includes('Roadrunner')
+          );
+          expect(labelEls.length).toBe(2);
+        });
+
+        // Hover Scene 1 Roadrunner: scene narrativeSnippet + bridge bullet first + specific artist context
+        fireEvent.mouseEnter(labelEls[0]);
+        const tooltip1 = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+        expect(tooltip1.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
+        expect(tooltip1.textContent).toContain('Anchors both scenes through shared label roster with');
+        expect(tooltip1.textContent).toContain('Championed the raw debut records of');
+        expect(tooltip1.textContent).toContain('Madball');
+        // Bridge bullet appears BEFORE intra-scene artist bullet
+        const bridgePos = tooltip1.textContent!.indexOf('Anchors both scenes');
+        const artistPos = tooltip1.textContent!.indexOf('Championed the raw debut');
+        expect(bridgePos).toBeLessThan(artistPos);
+
+        // Hover Scene 2 Roadrunner (missing scene snippet -> global recommendationReason fallback; missing edge context -> Scene 2 essay fallback)
+        fireEvent.mouseEnter(labelEls[1]);
+        await waitFor(() => {
+          const tooltip2 = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+          expect(tooltip2.textContent).toContain('Global fallback reason for Roadrunner.');
+          expect(tooltip2.textContent).toContain('Biohazard');
+          expect(tooltip2.textContent).not.toContain('Manhattan basements');
+        });
+      });
+
+      it('renders mobile top-pinned banner with × close button on Genre tap and never triggers Deep Cut navigation', async () => {
+        const { data, scenes } = buildMultiSceneFixtures();
+        const onNodeClick = vi.fn();
+
+        const { container } = render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={onNodeClick}
+            selectedNode={null}
+            isSmallScreen={true}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+          />
+        );
+
+        let genreEl: Element | undefined;
+        await waitFor(() => {
+          genreEl = Array.from(container.querySelectorAll('g.node-element')).find(
+            el => el.textContent?.includes('Hardcore Punk')
+          );
+          expect(genreEl).toBeTruthy();
+        });
+
+        fireEvent.click(genreEl!);
+        expect(onNodeClick).not.toHaveBeenCalled();
+
+        const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+        expect(mobileBanner.textContent).toContain('Hardcore Punk');
+        expect(mobileBanner.textContent).toContain('3 artists across 2 scenes');
+        expect(mobileBanner.textContent).toContain('Blistering tempos, stripped-down riffs');
+
+        const closeBtn = screen.getByRole('button', { name: 'Close snippet' });
+        fireEvent.click(closeBtn);
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
+          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
+        });
+      });
+    });
+  });
+});
