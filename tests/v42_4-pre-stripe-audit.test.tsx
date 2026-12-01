@@ -130,7 +130,10 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
       helpSrc.indexOf('const DeepCutMock =')
     );
     expect((artistMockSlice.match(/>more_vert</g) || []).length).toBe(2);
-    expect((artistMockSlice.match(/>expand_more</g) || []).length).toBe(2);
+    expect((artistMockSlice.match(/>expand_more</g) || []).length).toBe(0);
+    expect(artistMockSlice).toContain('h-8 w-full');
+    expect(artistMockSlice).toContain('pt-2.5 space-y-2');
+    expect(artistMockSlice).not.toContain('pt-2 border-t border-zinc-800/80 space-y-2');
     const stackMockSlice = helpSrc.slice(
       helpSrc.indexOf('const MyStackMock ='),
       helpSrc.indexOf('const UtilitiesMock =')
@@ -290,6 +293,9 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(rootsVisualSrc).toContain('ContextualIndicator');
     expect(rootsVisualSrc).toContain('variant="secondary"');
     expect(rootsVisualSrc).toContain('close');
+    expect(rootsVisualSrc).toContain('h-8 w-full');
+    expect((rootsVisualSrc.match(/>expand_more</g) || []).length).toBe(1);
+    expect(rootsVisualSrc).not.toContain('pt-2 border-t border-zinc-800/80');
     expect(rootsVisualSrc).not.toContain('check_circle');
     expect(rootsVisualSrc).not.toContain('remove_circle');
     expect(rootsVisualSrc).not.toContain('scene-root-count');

@@ -2852,26 +2852,44 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
             const sceneActiveAnchorCount = countActiveAnchors(sceneFiltersForSummary);
 
+            const handleSceneCardToggle = () => {
+              if (!isCurrent) {
+                onSelectScene?.(sceneKey);
+                if (isCurrentMapped) {
+                  setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                }
+                if (!isGuest) {
+                  setExpandedSceneId(sceneKey);
+                }
+              } else {
+                if (isCurrentMapped) {
+                  setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                }
+                if (!isGuest) {
+                  setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
+                }
+              }
+            };
+
             return (
               <React.Fragment key={sceneKey}>
                 <div
                   role="tab"
+                  tabIndex={0}
                   aria-selected={isCurrent}
+                  aria-expanded={!isGuest ? isCardExpanded : undefined}
                   data-testid={`scene-pill-${sceneKey}`}
                   data-dimmed={isSceneDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
-                  onClick={() => {
-                    onSelectScene?.(sceneKey);
-                    if (isCurrentMapped) {
-                      setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
-                      if (expandedSceneId && expandedSceneId !== sceneKey) {
-                        setExpandedSceneId(null);
-                      }
-                    } else if (!isGuest) {
-                      setExpandedSceneId(sceneKey);
+                  onClick={handleSceneCardToggle}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSceneCardToggle();
                     }
                   }}
-                  className={`relative rounded-xl border transition-all select-none cursor-pointer ${
+                  className={`relative rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
                     isSceneDimmed
                       ? isCurrent
                         ? 'bg-zinc-950/70 border-dashed border-primary/50 shadow-sm'
@@ -2925,35 +2943,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             aria-label={`Show ${displayName} on Canvas`}
                           >
                             <span className="material-symbols-outlined !text-[15px]">visibility_off</span>
-                          </button>
-                        )}
-
-                        {!isGuest && isCurrentMapped && (
-                          <button
-                            type="button"
-                            data-testid={`scene-expand-toggle-${sceneKey}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!isCurrent) {
-                                onSelectScene?.(sceneKey);
-                                setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
-                                setExpandedSceneId(sceneKey);
-                              } else {
-                                setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
-                              }
-                            }}
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                            title={isCardExpanded ? `Collapse ${displayName} roots` : `Edit ${displayName} roots & anchors`}
-                            aria-label={isCardExpanded ? `Collapse ${displayName}` : `Expand ${displayName}`}
-                            aria-expanded={isCardExpanded}
-                          >
-                            <span
-                              className={`material-symbols-outlined !text-[16px] transition-transform duration-200 ${
-                                isCardExpanded ? 'rotate-180 text-primary' : ''
-                              }`}
-                            >
-                              expand_more
-                            </span>
                           </button>
                         )}
 
@@ -3029,7 +3018,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     >
                       <div className={isCardExpanded && isOverflowOpen ? 'overflow-visible' : 'overflow-hidden'}>
                         {isCardExpanded && (
-                          <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
+                          <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2 cursor-default">
                             <div ref={seedInputContainerRef} className="relative pt-1.5">
                               <form onSubmit={handleAddFromSearch} className="relative">
                                 <input
@@ -3095,9 +3084,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                     <div
                                       key={artist.name}
                                       data-testid="seed-artist-row"
-                                      className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
+                                      className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
                                     >
-                                      <span className="text-sm font-normal select-none truncate">
+                                      <span className="text-[13px] font-normal select-none truncate">
                                         {displayArtistName}
                                       </span>
                                       {!isGuest && (
@@ -3105,11 +3094,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                           type="button"
                                           disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
                                           onClick={() => handleRemoveArtist(artist.name)}
-                                          className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-700/70 transition-colors leading-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                          className="flex-shrink-0 w-8 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-700/70 transition-colors leading-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                           title={`Remove ${displayArtistName}`}
                                           aria-label={`Remove ${displayArtistName}`}
                                         >
-                                          <span className="material-symbols-outlined !text-[18px]">close</span>
+                                          <span className="material-symbols-outlined !text-[16px]">close</span>
                                         </button>
                                       )}
                                     </div>

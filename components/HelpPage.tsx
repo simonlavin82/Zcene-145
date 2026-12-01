@@ -125,9 +125,6 @@ const ArtistManagementMock = () => (
                         <span className="text-xs font-medium text-primary truncate">NYCHC</span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0 -my-1">
-                        <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
-                            <span className="material-symbols-outlined !text-[16px]">expand_more</span>
-                        </span>
                         <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                             <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                         </span>
@@ -172,9 +169,6 @@ const ArtistManagementMock = () => (
                         <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0 -my-1">
-                        <span className="w-7 h-7 rounded-lg flex items-center justify-center text-primary shrink-0">
-                            <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
-                        </span>
                         <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                             <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                         </span>
@@ -196,13 +190,13 @@ const ArtistManagementMock = () => (
                             </div>
                         </div>
                     </div>
-                    <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
-                        <span className="text-sm font-normal select-none truncate">Radiohead</span>
-                        <span className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 shrink-0">
-                            <span className="material-symbols-outlined !text-[18px]">close</span>
+                    <div className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 bg-zinc-800/70 border border-zinc-800 rounded-lg text-white">
+                        <span className="text-[13px] font-normal select-none truncate">Radiohead</span>
+                        <span className="w-8 h-7 flex items-center justify-center rounded-lg text-zinc-400 shrink-0">
+                            <span className="material-symbols-outlined !text-[16px]">close</span>
                         </span>
                     </div>
-                    <div className="pt-2 border-t border-zinc-800/80 space-y-2">
+                    <div className="pt-2.5 space-y-2">
                         <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-medium">
                             <span>Anchors</span>
                         </div>

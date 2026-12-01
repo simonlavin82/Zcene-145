@@ -929,14 +929,27 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(getPillTexts()[1]).toContain('Brit Indie');
     expect(getPillTexts()[2]).toContain('Mix');
 
-    // Curated cards default compact (Option 1: Draft-Expanded, Curated-Compact) and chevron expands inline
-    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('false');
+    // Curated cards default compact (Option 1: Draft-Expanded, Curated-Compact) with zero header chevrons; full card acts as click/keyboard accordion
+    const scene3Card = screen.getByTestId('scene-pill-scene-3');
+    expect(screen.queryByTestId('scene-expand-toggle-scene-3')).not.toBeInTheDocument();
+    expect(scene3Card.getAttribute('data-expanded')).toBe('false');
+    expect(scene3Card.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('scene-expand-toggle-scene-3'));
-    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('true');
+    fireEvent.click(scene3Card);
+    expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+    expect(scene3Card.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByTestId('seed-input')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('scene-expand-toggle-scene-3'));
-    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('false');
+    // Clicking inside the expanded body does not collapse the card
+    fireEvent.click(screen.getByTestId('seed-input'));
+    expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+    // Clicking active card header collapses it back down; Enter key toggles cleanly when card is focused
+    fireEvent.click(scene3Card);
+    expect(scene3Card.getAttribute('data-expanded')).toBe('false');
+    expect(scene3Card.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.keyDown(scene3Card, { key: 'Enter' });
+    expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+    fireEvent.keyDown(scene3Card, { key: ' ' });
+    expect(scene3Card.getAttribute('data-expanded')).toBe('false');
 
     // Smart + Add Crossover connector appears elevated between disconnected NYC Hardcore (scene-1) & Brit Indie (scene-2)
     const elevatedCrossover = screen.getByTestId('add-crossover-after-scene-1');

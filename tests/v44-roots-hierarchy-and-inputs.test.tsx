@@ -295,7 +295,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(importBtn).toHaveTextContent('Import Library');
   });
 
-  it('renders Add root artist input and full-width seed row locked to h-10 (40px) with internal close remove button', () => {
+  it('renders Add root artist input (h-10) and slimmer nested seed row (h-8) with internal close remove button and zero header chevron', () => {
     const onUpdateSeedArtists = vi.fn();
     const onUpdateDiscoveryFilters = vi.fn();
     render(
@@ -325,12 +325,13 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(curateBtn.className).toContain('bg-transparent');
     expect(curateBtn.className).not.toContain('border');
 
-    // 3. Full-width seed artist row (no inline mute toggle or yellow check_circle) with internal close remove button
+    // 3. Slim nested seed artist row (32px h-8, no inline mute toggle or yellow check_circle, zero header chevron) with internal close remove button
+    expect(screen.queryByTestId('scene-expand-toggle-scene-1')).not.toBeInTheDocument();
     const seedRow = screen.getByTestId('seed-artist-row');
     expect(seedRow).toBeInTheDocument();
-    expect(seedRow.className).toContain('h-10');
+    expect(seedRow.className).toContain('h-8');
     expect(seedRow.className).toContain('w-full');
-    expect(seedRow.className).toContain('rounded-xl');
+    expect(seedRow.className).toContain('rounded-lg');
     expect(seedRow).toHaveTextContent('Dashboard Confessional');
     expect(seedRow).not.toHaveTextContent('check_circle');
     expect(seedRow).not.toHaveTextContent('remove_circle');
@@ -377,7 +378,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
 
     const removeBtn = screen.getByLabelText('Remove Dashboard Confessional');
     expect(removeBtn.className).toContain('w-8');
-    expect(removeBtn.className).toContain('h-8');
+    expect(removeBtn.className).toContain('h-7');
     expect(removeBtn).toHaveTextContent('close');
     fireEvent.click(removeBtn);
     expect(onUpdateSeedArtists).toHaveBeenCalledWith('');

@@ -587,10 +587,10 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     // Drag FOUNDED slider inside Scene 1 ANCHORS on a settled curated board:
     // - Update Zcene must activate immediately
     // - Uncommitted draft ANCHORS must trigger 0 Firestore autosave writes
-    const expandScene1Btns = screen.queryAllByTestId('scene-expand-toggle-scene-1').filter(isInActiveView);
-    expect(expandScene1Btns.length).toBeGreaterThan(0);
-    if (expandScene1Btns[0].getAttribute('aria-expanded') !== 'true') {
-      fireEvent.click(expandScene1Btns[0]);
+    const scene1Cards = screen.queryAllByTestId('scene-pill-scene-1').filter(isInActiveView);
+    expect(scene1Cards.length).toBeGreaterThan(0);
+    if (scene1Cards[0].getAttribute('data-expanded') !== 'true') {
+      fireEvent.click(scene1Cards[0]);
       await flushMicrotasks(4);
     }
 

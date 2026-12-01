@@ -62,9 +62,6 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                                     </span>
                                 </div>
                                 <div className="flex items-center gap-0.5 shrink-0 -my-1">
-                                    <span className="w-7 h-7 rounded-lg flex items-center justify-center text-primary shrink-0">
-                                        <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
-                                    </span>
                                     <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                                         <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                                     </span>
@@ -92,21 +89,21 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                                 </div>
 
                                 <div className="space-y-1.5 pt-0.5">
-                                    <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white">
-                                        <span className="text-sm font-normal select-none truncate">The Get Up Kids</span>
-                                        <span className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 leading-none">
-                                            <span className="material-symbols-outlined !text-[18px]">close</span>
+                                    <div className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white">
+                                        <span className="text-[13px] font-normal select-none truncate">The Get Up Kids</span>
+                                        <span className="flex-shrink-0 w-8 h-7 flex items-center justify-center rounded-lg text-zinc-400 leading-none">
+                                            <span className="material-symbols-outlined !text-[16px]">close</span>
                                         </span>
                                     </div>
-                                    <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white">
-                                        <span className="text-sm font-normal select-none truncate">Jimmy Eat World</span>
-                                        <span className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 leading-none">
-                                            <span className="material-symbols-outlined !text-[18px]">close</span>
+                                    <div className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white">
+                                        <span className="text-[13px] font-normal select-none truncate">Jimmy Eat World</span>
+                                        <span className="flex-shrink-0 w-8 h-7 flex items-center justify-center rounded-lg text-zinc-400 leading-none">
+                                            <span className="material-symbols-outlined !text-[16px]">close</span>
                                         </span>
                                     </div>
                                 </div>
 
-                                <div className="pt-2 border-t border-zinc-800/80 flex items-center gap-2 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
+                                <div className="pt-2.5 flex items-center gap-2 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
                                     <span className="material-symbols-outlined !text-sm text-zinc-500">expand_more</span>
                                     <span>Anchors</span>
                                     <ContextualIndicator size="md" state="action">
@@ -161,9 +158,6 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                                         </span>
                                     </div>
                                     <div className="flex items-center gap-0.5 shrink-0 -my-1">
-                                        <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
-                                            <span className="material-symbols-outlined !text-[16px]">expand_more</span>
-                                        </span>
                                         <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                                             <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                                         </span>
