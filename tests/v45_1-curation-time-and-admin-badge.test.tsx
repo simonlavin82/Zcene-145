@@ -318,7 +318,8 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       const pill = screen.getByTestId('curation-time-estimate');
       expect(pill).toBeInTheDocument();
       expect(pill).toHaveTextContent('Estimated time:');
-      expect(pill).toHaveTextContent('~6–10 minutes (2 scenes queued — safe to leave tab)');
+      expect(pill).toHaveTextContent('~6–10 minutes (2 scenes queued, safe to leave tab)');
+      expect(pill.textContent).not.toContain('—');
     });
 
     it('renders multiplied time estimate ~9–15 minutes when uncachedScenesCount is 3', () => {
@@ -336,7 +337,8 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       const pill = screen.getByTestId('curation-time-estimate');
       expect(pill).toBeInTheDocument();
       expect(pill).toHaveTextContent('Estimated time:');
-      expect(pill).toHaveTextContent('~9–15 minutes (3 scenes queued — safe to leave tab)');
+      expect(pill).toHaveTextContent('~9–15 minutes (3 scenes queued, safe to leave tab)');
+      expect(pill.textContent).not.toContain('—');
     });
 
     it('renders canonical title and auto-corrected badge when isCorrected is true with originalQuery', () => {
@@ -532,7 +534,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
         },
       ];
 
-      render(
+      const { rerender, unmount } = render(
         <ConsolidatedValidationModal
           isOpen={true}
           seeds={multiSeeds}
@@ -552,6 +554,83 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
 
       const estimate = screen.getByTestId('curation-time-estimate');
       expect(estimate).toHaveTextContent('~1–2 minutes');
+
+      // Bug 2 Regression (V48.0): Sequential resolution of shared Crossover roots (Radiohead + Madball across 3 scenes)
+      // must preserve every slot's sceneId/sceneLabel and render strictly 4 cards (1 + 2 + 1) with zero React duplicate-key zombies.
+      const onConfirmCrossover = vi.fn();
+      const crossoverSpinnerSeeds: PreFlightSeed[] = [
+        { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: '', genre: '', isKnownCacheHit: false, isVerifyingOrigin: true },
+        { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Crossover', predictedOrigin: '', genre: '', isKnownCacheHit: false, isVerifyingOrigin: true },
+        { id: 'madball', query: 'Madball', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Crossover', predictedOrigin: '', genre: '', isKnownCacheHit: false, isVerifyingOrigin: true },
+        { id: 'madball', query: 'Madball', sceneId: 'scene-3', sceneLabel: 'Scene 3', predictedOrigin: '', genre: '', isKnownCacheHit: false, isVerifyingOrigin: true },
+      ];
+      rerender(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={crossoverSpinnerSeeds}
+          expectedSpeed="deep"
+          uncachedScenesCount={3}
+          onConfirm={onConfirmCrossover}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(screen.getAllByText('Radiohead')).toHaveLength(2);
+      expect(screen.getAllByText('Madball')).toHaveLength(2);
+
+      // Step 1: deduplicated Radiohead lookup fans resolved identity across scene-1 & scene-2 preserving sceneId/sceneLabel
+      const afterRadiohead = crossoverSpinnerSeeds.map(item =>
+        item.id === 'radiohead'
+          ? { ...item, isVerifyingOrigin: false, candidateId: 'radiohead-gb', predictedOrigin: 'United Kingdom', genre: 'Alternative Rock', sceneId: item.sceneId, sceneLabel: item.sceneLabel }
+          : item
+      );
+      rerender(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={afterRadiohead}
+          expectedSpeed="deep"
+          uncachedScenesCount={3}
+          onConfirm={onConfirmCrossover}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(screen.getAllByText('Radiohead')).toHaveLength(2);
+      expect(screen.getAllByText('Madball')).toHaveLength(2);
+
+      // Step 2: deduplicated Madball lookup fans resolved identity across scene-2 & scene-3 preserving sceneId/sceneLabel
+      const afterMadball = afterRadiohead.map(item =>
+        item.id === 'madball'
+          ? { ...item, isVerifyingOrigin: false, candidateId: 'madball-us', predictedOrigin: 'USA', genre: 'Hardcore Punk', sceneId: item.sceneId, sceneLabel: item.sceneLabel }
+          : item
+      );
+      rerender(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={afterMadball}
+          expectedSpeed="deep"
+          uncachedScenesCount={3}
+          onConfirm={onConfirmCrossover}
+          onCancel={vi.fn()}
+        />
+      );
+
+      // Strictly 4 cards total (zero zombie cards): 2 Radiohead (Scene 1 + Scene 2) and 2 Madball (Scene 2 + Scene 3)
+      expect(screen.getAllByText('Radiohead')).toHaveLength(2);
+      expect(screen.getAllByText('Madball')).toHaveLength(2);
+      expect(screen.getAllByTestId('validation-origin-text')).toHaveLength(4);
+      expect(screen.getAllByText('Scene 1')).toHaveLength(1);
+      expect(screen.getAllByText('Scene 2 • Crossover')).toHaveLength(1);
+      expect(screen.getAllByText('Scene 3')).toHaveLength(1);
+
+      fireEvent.click(screen.getByTestId('validation-confirm-button'));
+      expect(onConfirmCrossover).toHaveBeenCalledTimes(1);
+      const confirmedPayload = onConfirmCrossover.mock.calls[0][0] as PreFlightSeed[];
+      expect(confirmedPayload.map(s => `${s.sceneId}::${s.id}`)).toEqual([
+        'scene-1::radiohead',
+        'scene-2::radiohead',
+        'scene-2::madball',
+        'scene-3::madball',
+      ]);
+      unmount();
     });
 
     it('successfully transitions TokenConfirmationDialog from isOpen={false} to isOpen={true} without violating Rules of Hooks', () => {
@@ -579,7 +658,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
         />
       );
 
-      expect(screen.getByText('Confirm Zcene Curation')).toBeInTheDocument();
+      expect(screen.getByText('Confirm Token Cost')).toBeInTheDocument();
     });
   });
 

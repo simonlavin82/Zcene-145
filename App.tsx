@@ -2074,9 +2074,18 @@ const App: React.FC = () => {
     setGraphData((prev: any) => mergeGraphDataWithRationale(prev, g));
   }, []);
 
-  // Keep activeScene's seedArtists and discoveryFilters synced in scenes array as user edits ROOTS panel
+  // Keep activeScene's seedArtists and discoveryFilters synced in scenes array as user edits ROOTS panel.
+  // Never write departing seedArtists/discoveryFilters into a newly activated scene on scene switches or during pre-flight.
+  const prevSyncedActiveSceneIdRef = useRef<string>(activeSceneId);
   useEffect(() => {
-    if (isProjectLoadingRef.current || scenes.length === 0) return;
+    if (isProjectLoadingRef.current || isPreFlightCheckingRef.current || scenes.length === 0) {
+      prevSyncedActiveSceneIdRef.current = activeSceneId;
+      return;
+    }
+    if (prevSyncedActiveSceneIdRef.current !== activeSceneId) {
+      prevSyncedActiveSceneIdRef.current = activeSceneId;
+      return;
+    }
     setScenes(prev => {
       const idx = prev.findIndex(s => (s.sceneId || s.id) === activeSceneId);
       if (idx === -1) return prev;
@@ -5709,15 +5718,15 @@ const App: React.FC = () => {
       graphToEnhance = null;
     }
 
-    const activeDiscoveryFilters = sanitizeDiscoveryFilters(overrideFilters || discoveryFilters);
-    const hasActiveFilters = hasActiveDiscoveryFilters(activeDiscoveryFilters);
-    const isLiveSynthesisTemp = hasActiveFilters || (rawArtists.split('::').map(s => s.trim()).filter(Boolean).length > 1);
+    const departingDiscoveryFilters = sanitizeDiscoveryFilters(overrideFilters || discoveryFilters);
+    const hasDepartingFilters = hasActiveDiscoveryFilters(departingDiscoveryFilters);
+    const isLiveSynthesisTemp = hasDepartingFilters || (rawArtists.split('::').map(s => s.trim()).filter(Boolean).length > 1);
     // V43.1: Sandbox mode is reserved for the local sandbox project only — never aliased to live synthesis.
     const isSandboxMode = currentProjectId === 'sandbox-project-1';
 
     let artists = rawArtists;
     if (isLiveSynthesisTemp) {
-      artists = await resolveContextualEntityIds(rawArtists, activeDiscoveryFilters);
+      artists = await resolveContextualEntityIds(rawArtists, departingDiscoveryFilters);
     }
 
     // Edge Case 2 Fix: Helper to determine if a scene has uncurated seeds or dirty changes
@@ -5746,7 +5755,7 @@ const App: React.FC = () => {
               seedArtists: rawArtists || s.seedArtists,
               seedIds: toSeedArtistsArray(rawArtists || s.seedArtists).map(normalizeArtistId),
               seedArtistIds: toSeedArtistsArray(rawArtists || s.seedArtists).map(normalizeArtistId),
-              discoveryFilters: activeDiscoveryFilters,
+              discoveryFilters: departingDiscoveryFilters,
             }, idx);
           }
           return s;
@@ -5758,7 +5767,7 @@ const App: React.FC = () => {
           seedArtists: rawArtists,
           seedIds: toSeedArtistsArray(rawArtists).map(normalizeArtistId),
           seedArtistIds: toSeedArtistsArray(rawArtists).map(normalizeArtistId),
-          discoveryFilters: activeDiscoveryFilters,
+          discoveryFilters: departingDiscoveryFilters,
         }, 0)];
 
     let uncuratedOrDirtyScenes = allTargetScenes.filter(isSceneDirtyOrUncurated);
@@ -5767,10 +5776,14 @@ const App: React.FC = () => {
       uncuratedOrDirtyScenes = [activeObj];
     }
 
-    // Edge Case 2 (Bug B Fix): Always start curation at the first uncurated/dirty scene in canonical order
+    // Edge Case 2 (Bug B Fix): Always start curation at the first uncurated/dirty scene in canonical order.
+    // Keep lockedTargetSceneId in a local variable during Box 3/4 pre-flight (never mutating activeSceneId
+    // prematurely before confirmation) so stale seedArtists from another active scene never bleed into Scene 1.
     let lockedTargetSceneId = targetSceneIdOverride || uncuratedOrDirtyScenes[0].sceneId || uncuratedOrDirtyScenes[0].id || 'scene-1';
-    activeSceneIdRef.current = lockedTargetSceneId;
-    setActiveSceneId(lockedTargetSceneId);
+    const lockedTargetScene = allTargetScenes.find(s => (s.sceneId || s.id) === lockedTargetSceneId) || uncuratedOrDirtyScenes[0];
+    let activeDiscoveryFilters = overrideFilters
+      ? sanitizeDiscoveryFilters(overrideFilters)
+      : sanitizeDiscoveryFilters(lockedTargetScene?.discoveryFilters || {});
 
     // Pre-shift rollback snapshot & shifted canvasLayout holder for true middle-slot post-curation Crossover insertion
     let preMiddleShiftSnapshot: {
@@ -5785,6 +5798,13 @@ const App: React.FC = () => {
     let shiftedCanvasLayoutForJob: string | undefined = undefined;
 
     if (bypassDisambiguation) {
+      const lockedTargetSeedStr = toSeedArtistsString(lockedTargetScene?.seedArtists || rawArtists);
+      activeSceneIdRef.current = lockedTargetSceneId;
+      setActiveSceneId(lockedTargetSceneId);
+      seedArtistsRef.current = lockedTargetSeedStr;
+      setSeedArtists(lockedTargetSeedStr);
+      discoveryFiltersRef.current = activeDiscoveryFilters;
+      setDiscoveryFilters(activeDiscoveryFilters);
       isHydratingSessionRef.current = true;
       isProjectLoadingRef.current = true;
       setIsLoading(true);
@@ -5918,130 +5938,186 @@ const App: React.FC = () => {
       let singleCacheResolvedSearchId = "";
 
       if (!skipCacheLookup) {
+        // Deduplicate silent cache + disambiguation lookups strictly once per unique searchId across queued scenes
+        type UniqueSilentLookupResult = {
+          verdict: CacheVerdict;
+          resolvedQuery: string;
+          predictedOrigin: string;
+          genre: string;
+          isKnownCacheHit: boolean;
+          isTopologyHit: boolean;
+          candidateId: string | undefined;
+          isCorrected: boolean;
+          correctedQuery: string | undefined;
+          originalQuery: string | undefined;
+          isAmbiguous: boolean;
+          candidates: DisambiguationCandidateStub[];
+          selectedCandidateId: string | undefined;
+          singleCacheData: any;
+          singleCacheResolvedId: string;
+        };
+        const uniqueLookupPromises = new Map<string, Promise<UniqueSilentLookupResult>>();
+
+        const resolveUniqueSeedCache = (searchId: string, rawInput: string): Promise<UniqueSilentLookupResult> => {
+          const existing = uniqueLookupPromises.get(searchId);
+          if (existing) return existing;
+
+          const lookupPromise = (async (): Promise<UniqueSilentLookupResult> => {
+            const searchIdLower = searchId.toLowerCase();
+            let verdict: CacheVerdict = 'MISS';
+            let predictedOrigin = '';
+            let genre = '';
+            // isKnownCacheHit  → identity/bio verified in /artists (skips the 1T Phase 1.5 Flash lookup).
+            // isTopologyHit    → locally renderable spiderweb (TOPOLOGY_HIT / USABLE_STALE) — a true Direct Hit.
+            // Peer-only biography docs (verdict 'STUB') are known identities but NOT topology hits.
+            let isKnownCacheHit = false;
+            let isTopologyHit = false;
+            let candidateId: string | undefined = undefined;
+            let isCorrected = false;
+            let correctedQuery: string | undefined = undefined;
+            let originalQuery: string | undefined = undefined;
+            let resolvedQuery = rawInput;
+            let singleCacheData: any = null;
+            let singleCacheResolvedId = '';
+
+            // Silent DB Check (Root seeds in ROOTS are always artists; only allow bare-ID suffix fallback if rawInput carried a country suffix)
+            const hasExplicitCountrySuffix = stripCountrySlug(rawInput) !== rawInput.trim();
+            let cacheDoc = await getArtistDocWithRedirect(searchId, 0, { allowBareFallback: hasExplicitCountrySuffix });
+            if (!cacheDoc.exists() && searchIdLower !== searchId) {
+              cacheDoc = await getArtistDocWithRedirect(searchIdLower, 0, { allowBareFallback: hasExplicitCountrySuffix });
+            }
+            if (!cacheDoc.exists()) {
+              const noTheSearchId = stripLeadingTheFromSlug(searchIdLower);
+              if (noTheSearchId && noTheSearchId !== searchIdLower) {
+                cacheDoc = await getArtistDocWithRedirect(noTheSearchId, 0, { allowBareFallback: hasExplicitCountrySuffix });
+              }
+            }
+
+            let isAmbiguous = false;
+            let candidates: DisambiguationCandidateStub[] = [];
+            let selectedCandidateId: string | undefined = undefined;
+
+            if (cacheDoc.exists()) {
+              const data = cacheDoc.data();
+
+              if (data?._isStub && (data.isAmbiguous || (Array.isArray(data.candidates) && data.candidates.length > 1))) {
+                console.log(`[Node 2 Cache Check] Intercepted ambiguous stub for "${searchId}" with ${data.candidates?.length || 0} candidates`);
+                isAmbiguous = true;
+                candidates = data.candidates || [];
+                isKnownCacheHit = false;
+                candidateId = candidates.length > 0 ? candidates[0].id : undefined;
+                selectedCandidateId = candidates.length > 0 ? candidates[0].id : undefined;
+                predictedOrigin = candidates.length > 0 ? (candidates[0].origin || '') : '';
+                genre = candidates.length > 0 ? (candidates[0].genre || '') : '';
+                verdict = 'MISS';
+              } else {
+                const qualification = qualifyCacheEntry(data, searchId);
+                verdict = qualification.verdict;
+
+                // Extract metadata for both full hits and Cache Stubs
+                isKnownCacheHit = true;
+                isTopologyHit = isLocallyRenderable(qualification.verdict);
+                const canonicalId = data?.cacheKey || data?.artistId || cacheDoc.id;
+                candidateId = canonicalId;
+
+                // Extract origin/genre/artist from detailsCache OR details object
+                let parsedDetails = null;
+                if (data.detailsCache) {
+                  try { parsedDetails = parseDetailsCacheSafely(data.detailsCache); } catch(e) {}
+                }
+                let unwrappedDetails = parsedDetails;
+                if (Array.isArray(unwrappedDetails) && unwrappedDetails.length > 0) {
+                  unwrappedDetails = Array.isArray(unwrappedDetails[0]) ? unwrappedDetails[0][1] : unwrappedDetails[0];
+                }
+                predictedOrigin = unwrappedDetails?.details?.origin || unwrappedDetails?.origin || unwrappedDetails?.location || unwrappedDetails?.country || data?.details?.origin || "";
+                genre = unwrappedDetails?.details?.genre || unwrappedDetails?.genre || unwrappedDetails?.genres || data?.details?.genre || "";
+                const rawCachedArtist =
+                  unwrappedDetails?.details?.artist ||
+                  unwrappedDetails?.artist ||
+                  (typeof data?.seedArtists === 'string' && !data.seedArtists.includes('::') ? data.seedArtists : '') ||
+                  "";
+                if (typeof rawCachedArtist === 'string' && rawCachedArtist.trim()) {
+                  const cleanedCachedName = cleanArtistDisplayName(rawCachedArtist.trim());
+                  if (cleanedCachedName) {
+                    resolvedQuery = cleanedCachedName;
+                  }
+                }
+
+                if (uncuratedOrDirtyScenes.length === 1 && batchSeedEntries.length === 1 && !hasActiveFilters) {
+                  singleCacheData = data;
+                  singleCacheResolvedId = (canonicalId && canonicalId.toLowerCase() !== searchIdLower) ? canonicalId : searchId;
+                }
+              }
+            } else {
+              verdict = 'MISS';
+            }
+
+            // Phase 1 (Strict DB Cache): check disambiguation fallback
+            if (!bypassDisambiguation && !isKnownCacheHit && !isAmbiguous) {
+              const cacheCandidates = await searchDisambiguationCandidates(searchId);
+              if (cacheCandidates.length > 0) {
+                predictedOrigin = cacheCandidates[0].origin || '';
+                genre = cacheCandidates[0].genre || '';
+                isKnownCacheHit = true;
+                candidateId = cacheCandidates[0].id;
+                const candDisplayName = cacheCandidates[0].label || (cacheCandidates[0] as any)?.name || '';
+                if (typeof candDisplayName === 'string' && candDisplayName.trim()) {
+                  const cleanedCandName = cleanArtistDisplayName(candDisplayName.trim());
+                  if (cleanedCandName) {
+                    resolvedQuery = cleanedCandName;
+                  }
+                }
+              }
+              // TOTAL CACHE MISS: Leave as !isKnownCacheHit. API lookup deferred to Phase 1.5.
+            }
+
+            return {
+              verdict,
+              resolvedQuery,
+              predictedOrigin,
+              genre,
+              isKnownCacheHit,
+              isTopologyHit,
+              candidateId,
+              isCorrected,
+              correctedQuery,
+              originalQuery,
+              isAmbiguous,
+              candidates,
+              selectedCandidateId,
+              singleCacheData,
+              singleCacheResolvedId,
+            };
+          })();
+
+          uniqueLookupPromises.set(searchId, lookupPromise);
+          return lookupPromise;
+        };
+
         cacheCandidatesPerSeed = await Promise.all(batchSeedEntries.map(async (entry) => {
           const { searchId, rawInput, sceneId, sceneLabel } = entry;
-          const searchIdLower = searchId.toLowerCase();
-          
-          let predictedOrigin = '';
-          let genre = '';
-          // isKnownCacheHit  → identity/bio verified in /artists (skips the 1T Phase 1.5 Flash lookup).
-          // isTopologyHit    → locally renderable spiderweb (TOPOLOGY_HIT / USABLE_STALE) — a true Direct Hit.
-          // Peer-only biography docs (verdict 'STUB') are known identities but NOT topology hits.
-          let isKnownCacheHit = false;
-          let isTopologyHit = false;
-          let candidateId = undefined;
-          let isCorrected = false;
-          let correctedQuery = undefined;
-          let originalQuery = undefined;
-          let resolvedQuery = rawInput;
-
-          // Silent DB Check (Root seeds in ROOTS are always artists; only allow bare-ID suffix fallback if rawInput carried a country suffix)
-          const hasExplicitCountrySuffix = stripCountrySlug(rawInput) !== rawInput.trim();
-          let cacheDoc = await getArtistDocWithRedirect(searchId, 0, { allowBareFallback: hasExplicitCountrySuffix });
-          if (!cacheDoc.exists() && searchIdLower !== searchId) {
-            cacheDoc = await getArtistDocWithRedirect(searchIdLower, 0, { allowBareFallback: hasExplicitCountrySuffix });
+          const resolved = await resolveUniqueSeedCache(searchId, rawInput);
+          verdicts.push(resolved.verdict);
+          if (resolved.singleCacheData) {
+            singleCacheDocData = resolved.singleCacheData;
+            singleCacheResolvedSearchId = resolved.singleCacheResolvedId;
           }
-          if (!cacheDoc.exists()) {
-            const noTheSearchId = stripLeadingTheFromSlug(searchIdLower);
-            if (noTheSearchId && noTheSearchId !== searchIdLower) {
-              cacheDoc = await getArtistDocWithRedirect(noTheSearchId, 0, { allowBareFallback: hasExplicitCountrySuffix });
-            }
-          }
-
-          let isAmbiguous = false;
-          let candidates: DisambiguationCandidateStub[] = [];
-          let selectedCandidateId: string | undefined = undefined;
-
-          if (cacheDoc.exists()) {
-            const data = cacheDoc.data();
-            
-            if (data?._isStub && (data.isAmbiguous || (Array.isArray(data.candidates) && data.candidates.length > 1))) {
-              console.log(`[Node 2 Cache Check] Intercepted ambiguous stub for "${searchId}" with ${data.candidates?.length || 0} candidates`);
-              isAmbiguous = true;
-              candidates = data.candidates || [];
-              isKnownCacheHit = false;
-              candidateId = candidates.length > 0 ? candidates[0].id : undefined;
-              selectedCandidateId = candidates.length > 0 ? candidates[0].id : undefined;
-              predictedOrigin = candidates.length > 0 ? (candidates[0].origin || '') : '';
-              genre = candidates.length > 0 ? (candidates[0].genre || '') : '';
-              verdicts.push('MISS');
-            } else {
-              const qualification = qualifyCacheEntry(data, searchId);
-              verdicts.push(qualification.verdict);
-              
-              // Extract metadata for both full hits and Cache Stubs
-              isKnownCacheHit = true;
-              isTopologyHit = isLocallyRenderable(qualification.verdict);
-              const canonicalId = data?.cacheKey || data?.artistId || cacheDoc.id;
-              candidateId = canonicalId;
-              
-              // Extract origin/genre/artist from detailsCache OR details object
-              let parsedDetails = null;
-              if (data.detailsCache) {
-                  try { parsedDetails = parseDetailsCacheSafely(data.detailsCache); } catch(e) {}
-              }
-              let unwrappedDetails = parsedDetails;
-              if (Array.isArray(unwrappedDetails) && unwrappedDetails.length > 0) {
-                  unwrappedDetails = Array.isArray(unwrappedDetails[0]) ? unwrappedDetails[0][1] : unwrappedDetails[0];
-              }
-              predictedOrigin = unwrappedDetails?.details?.origin || unwrappedDetails?.origin || unwrappedDetails?.location || unwrappedDetails?.country || data?.details?.origin || "";
-              genre = unwrappedDetails?.details?.genre || unwrappedDetails?.genre || unwrappedDetails?.genres || data?.details?.genre || "";
-              const rawCachedArtist =
-                unwrappedDetails?.details?.artist ||
-                unwrappedDetails?.artist ||
-                (typeof data?.seedArtists === 'string' && !data.seedArtists.includes('::') ? data.seedArtists : '') ||
-                "";
-              if (typeof rawCachedArtist === 'string' && rawCachedArtist.trim()) {
-                const cleanedCachedName = cleanArtistDisplayName(rawCachedArtist.trim());
-                if (cleanedCachedName) {
-                  resolvedQuery = cleanedCachedName;
-                }
-              }
-              
-              if (uncuratedOrDirtyScenes.length === 1 && batchSeedEntries.length === 1 && !hasActiveFilters) {
-                  singleCacheDocData = data;
-                  singleCacheResolvedSearchId = (canonicalId && canonicalId.toLowerCase() !== searchIdLower) ? canonicalId : searchId;
-              }
-            }
-          } else {
-            verdicts.push('MISS');
-          }
-
-          // Phase 1 (Strict DB Cache): check disambiguation fallback
-          if (!bypassDisambiguation && !isKnownCacheHit && !isAmbiguous) {
-            const cacheCandidates = await searchDisambiguationCandidates(searchId);
-            if (cacheCandidates.length > 0) {
-              predictedOrigin = cacheCandidates[0].origin || '';
-              genre = cacheCandidates[0].genre || '';
-              isKnownCacheHit = true;
-              candidateId = cacheCandidates[0].id;
-              const candDisplayName = cacheCandidates[0].label || (cacheCandidates[0] as any)?.name || '';
-              if (typeof candDisplayName === 'string' && candDisplayName.trim()) {
-                const cleanedCandName = cleanArtistDisplayName(candDisplayName.trim());
-                if (cleanedCandName) {
-                  resolvedQuery = cleanedCandName;
-                }
-              }
-            }
-            // TOTAL CACHE MISS: Leave as !isKnownCacheHit. API lookup deferred to Phase 1.5.
-          }
-          
           return {
             id: searchId,
-            query: resolvedQuery || rawInput,
+            query: resolved.resolvedQuery || rawInput,
             sceneId,
             sceneLabel,
-            predictedOrigin,
-            genre,
-            isKnownCacheHit,
-            isTopologyHit,
-            candidateId,
-            isCorrected,
-            correctedQuery,
-            originalQuery,
-            isAmbiguous,
-            candidates,
-            selectedCandidateId
+            predictedOrigin: resolved.predictedOrigin,
+            genre: resolved.genre,
+            isKnownCacheHit: resolved.isKnownCacheHit,
+            isTopologyHit: resolved.isTopologyHit,
+            candidateId: resolved.candidateId,
+            isCorrected: resolved.isCorrected,
+            correctedQuery: resolved.correctedQuery,
+            originalQuery: resolved.originalQuery,
+            isAmbiguous: resolved.isAmbiguous,
+            candidates: [...resolved.candidates],
+            selectedCandidateId: resolved.selectedCandidateId,
           };
         }));
       }
@@ -6119,6 +6195,8 @@ const App: React.FC = () => {
       let activeSeedNames: Record<string, string> = seedNames ? { ...seedNames } : {};
       let hasDisambiguated = false;
 
+      let targetSceneSeeds: any[] = [];
+
       // Box 4: Visual Confirmation & Inline Artist Origin Verification (ConsolidatedValidationModal)
       if (!bypassDisambiguation && cacheCandidatesPerSeed.length > 0) {
         const currentRunId = ++validationRunIdRef.current;
@@ -6132,11 +6210,71 @@ const App: React.FC = () => {
           s => (s.sceneId || s.id) !== lockedTargetSceneId && (s.graphData?.nodes?.length ?? 0) > 0
         ).length >= 1;
         const uncachedSeeds = initialModalSeeds.filter(s => s.isVerifyingOrigin);
-        if (!skipCacheLookup && uncachedSeeds.length > 0) {
+        const seenUncachedIds = new Set<string>();
+        const uniqueUncachedSeeds = uncachedSeeds.filter(s => {
+          if (seenUncachedIds.has(s.id)) return false;
+          seenUncachedIds.add(s.id);
+          return true;
+        });
+
+        // Merge resolved identity fields across every scene slot sharing targetId while strictly preserving
+        // each slot's sceneId and sceneLabel (preventing duplicate React keys / zombie DOM nodes in Crossovers).
+        const applyResolvedIdentityToSlots = (
+          targetId: string,
+          resolvedIdentity: Omit<Partial<PreFlightSeed>, 'sceneId' | 'sceneLabel'>,
+          recomputeSpeed: boolean = false
+        ) => {
+          const mergeSlot = (item: PreFlightSeed): PreFlightSeed => ({
+            ...item,
+            ...resolvedIdentity,
+            ...(resolvedIdentity.candidates ? { candidates: [...resolvedIdentity.candidates] } : {}),
+            originalQuery: resolvedIdentity.isCorrected ? (resolvedIdentity.originalQuery || item.query) : undefined,
+            sceneId: item.sceneId,
+            sceneLabel: item.sceneLabel,
+          });
+
+          for (let ci = 0; ci < cacheCandidatesPerSeed.length; ci++) {
+            if (cacheCandidatesPerSeed[ci].id === targetId) {
+              cacheCandidatesPerSeed[ci] = mergeSlot(cacheCandidatesPerSeed[ci]);
+            }
+          }
+
+          let nextExpectedSpeed: ExpectedCurationSpeed | undefined;
+          if (recomputeSpeed) {
+            const nextAllTopologyCached =
+              cacheCandidatesPerSeed.length > 0 && cacheCandidatesPerSeed.every(item => item.isTopologyHit);
+            const nextRoutingDecision = deriveRoutingDecision(
+              cacheCandidatesPerSeed.map(item => (item.isTopologyHit ? 'TOPOLOGY_HIT' : item.isKnownCacheHit ? 'STUB' : 'MISS')),
+              isLiveSynthesis
+            );
+            nextExpectedSpeed =
+              isBatchMultiScene && nextAllTopologyCached
+                ? 'partial'
+                : classifyCurationSpeed({
+                    seedCount: artistList.length,
+                    hasActiveFilters,
+                    routingDecision: nextRoutingDecision,
+                    allSeedsTopologyCached: nextAllTopologyCached,
+                    isMultiSceneOverarching,
+                  });
+            setExpectedCurationSpeed(nextExpectedSpeed);
+          }
+
+          setConsolidatedValidationDialog(prev => {
+            if (!prev || validationRunIdRef.current !== currentRunId) return prev;
+            return {
+              ...prev,
+              ...(nextExpectedSpeed ? { expectedSpeed: nextExpectedSpeed } : {}),
+              seeds: prev.seeds.map(item => (item.id === targetId ? mergeSlot(item) : item))
+            };
+          });
+        };
+
+        if (!skipCacheLookup && uniqueUncachedSeeds.length > 0) {
           (async () => {
             const validate = httpsCallable(functions, 'validateSeedOriginCallable');
-            const allUncachedNames = uncachedSeeds.map(u => u.query.trim()).filter(Boolean).join(', ');
-            for (let s of uncachedSeeds) {
+            const allUncachedNames = uniqueUncachedSeeds.map(u => u.query.trim()).filter(Boolean).join(', ');
+            for (const s of uniqueUncachedSeeds) {
               if (validationRunIdRef.current !== currentRunId) return;
               try {
                 const result = await validate({
@@ -6204,8 +6342,7 @@ const App: React.FC = () => {
                     }
                   }
 
-                  const updatedSeed: PreFlightSeed = {
-                    ...s,
+                  const resolvedIdentity: Omit<Partial<PreFlightSeed>, 'sceneId' | 'sceneLabel'> = {
                     query: nextSeedQuery,
                     isVerifyingOrigin: false,
                     predictedOrigin,
@@ -6221,51 +6358,12 @@ const App: React.FC = () => {
                     isTopologyHit,
                   };
 
-                  const idx = cacheCandidatesPerSeed.findIndex(item => item.id === s.id);
-                  if (idx !== -1) cacheCandidatesPerSeed[idx] = updatedSeed;
-
-                  const nextAllTopologyCached =
-                    cacheCandidatesPerSeed.length > 0 && cacheCandidatesPerSeed.every(item => item.isTopologyHit);
-                  const nextRoutingDecision = deriveRoutingDecision(
-                    cacheCandidatesPerSeed.map(item => (item.isTopologyHit ? 'TOPOLOGY_HIT' : item.isKnownCacheHit ? 'STUB' : 'MISS')),
-                    isLiveSynthesis
-                  );
-                  const nextExpectedSpeed =
-                    isBatchMultiScene && nextAllTopologyCached
-                      ? 'partial'
-                      : classifyCurationSpeed({
-                          seedCount: artistList.length,
-                          hasActiveFilters,
-                          routingDecision: nextRoutingDecision,
-                          allSeedsTopologyCached: nextAllTopologyCached,
-                          isMultiSceneOverarching,
-                        });
-                  setExpectedCurationSpeed(nextExpectedSpeed);
-
-                  setConsolidatedValidationDialog(prev => {
-                    if (!prev || validationRunIdRef.current !== currentRunId) return prev;
-                    return {
-                      ...prev,
-                      expectedSpeed: nextExpectedSpeed,
-                      seeds: prev.seeds.map(item => item.id === s.id ? updatedSeed : item)
-                    };
-                  });
+                  applyResolvedIdentityToSlots(s.id, resolvedIdentity, true);
                 } else {
-                  const updatedSeed: PreFlightSeed = {
-                    ...s,
+                  applyResolvedIdentityToSlots(s.id, {
                     isVerifyingOrigin: false,
                     predictedOrigin: '',
-                    genre: ''
-                  };
-                  const idx = cacheCandidatesPerSeed.findIndex(item => item.id === s.id);
-                  if (idx !== -1) cacheCandidatesPerSeed[idx] = updatedSeed;
-
-                  setConsolidatedValidationDialog(prev => {
-                    if (!prev || validationRunIdRef.current !== currentRunId) return prev;
-                    return {
-                      ...prev,
-                      seeds: prev.seeds.map(item => item.id === s.id ? updatedSeed : item)
-                    };
+                    genre: '',
                   });
                 }
               } catch (e: any) {
@@ -6279,21 +6377,10 @@ const App: React.FC = () => {
                   resetAbortedPreFlightState();
                   return;
                 }
-                const updatedSeed: PreFlightSeed = {
-                  ...s,
+                applyResolvedIdentityToSlots(s.id, {
                   isVerifyingOrigin: false,
                   predictedOrigin: '',
-                  genre: ''
-                };
-                const idx = cacheCandidatesPerSeed.findIndex(item => item.id === s.id);
-                if (idx !== -1) cacheCandidatesPerSeed[idx] = updatedSeed;
-
-                setConsolidatedValidationDialog(prev => {
-                  if (!prev || validationRunIdRef.current !== currentRunId) return prev;
-                  return {
-                    ...prev,
-                    seeds: prev.seeds.map(item => item.id === s.id ? updatedSeed : item)
-                  };
+                  genre: '',
                 });
               }
             }
@@ -6563,7 +6650,7 @@ const App: React.FC = () => {
         }
 
         // Guard 1: Filter strictly to seeds belonging to lockedTargetSceneId for Hop 1
-        const targetSceneSeeds = cacheCandidatesPerSeed.filter(item => !item.sceneId || item.sceneId === lockedTargetSceneId);
+        targetSceneSeeds = cacheCandidatesPerSeed.filter(item => !item.sceneId || item.sceneId === lockedTargetSceneId);
         const targetArtistSeeds = targetSceneSeeds.length > 0
           ? targetSceneSeeds.map(s =>
               normalizeArtistId(s.selectedCandidateId || s.candidateId || (s.isCorrected && s.correctedQuery ? s.correctedQuery : s.id))
@@ -6574,6 +6661,20 @@ const App: React.FC = () => {
           : artists;
         artists = targetArtists;
         artistList = targetArtistSeeds;
+
+        // Atomically sync activeSceneId, seedArtists, and discoveryFilters to lockedTargetScene now that Box 4 is confirmed
+        const syncedTargetScene = scenesRef.current.find(s => (s.sceneId || s.id) === lockedTargetSceneId);
+        const syncedTargetSeeds = toSeedArtistsString(syncedTargetScene?.seedArtists || targetArtists);
+        const syncedTargetFilters = overrideFilters
+          ? sanitizeDiscoveryFilters(overrideFilters)
+          : sanitizeDiscoveryFilters(syncedTargetScene?.discoveryFilters || activeDiscoveryFilters);
+        activeDiscoveryFilters = syncedTargetFilters;
+        activeSceneIdRef.current = lockedTargetSceneId;
+        setActiveSceneId(lockedTargetSceneId);
+        seedArtistsRef.current = syncedTargetSeeds;
+        setSeedArtists(syncedTargetSeeds);
+        discoveryFiltersRef.current = syncedTargetFilters;
+        setDiscoveryFilters(syncedTargetFilters);
 
         // Only after user clicks Confirm & Generate: flip to CONNECTIONS on mobile & start full loader
         if (typeof window !== 'undefined') {
@@ -6611,7 +6712,7 @@ const App: React.FC = () => {
       for (let i = 0; i < artistList.length; i++) {
         const searchId = artistList[i];
         if (!bypassDisambiguation && cacheCandidatesPerSeed.length > 0) {
-            const preFlightSeed = cacheCandidatesPerSeed[i];
+            const preFlightSeed = targetSceneSeeds[i] || cacheCandidatesPerSeed[i];
             const rawCountryName = preFlightSeed?.predictedOrigin;
             
             if (rawCountryName) {
@@ -8480,8 +8581,19 @@ const App: React.FC = () => {
         setCrossSceneLinks(preMiddleShiftSnapshot.crossSceneLinks);
         graphDataRef.current = preMiddleShiftSnapshot.graphData;
         setGraphData(preMiddleShiftSnapshot.graphData);
+        const rollbackScene = preMiddleShiftSnapshot.scenes.find(
+          s => (s.sceneId || s.id) === preMiddleShiftSnapshot.activeSceneId
+        );
         activeSceneIdRef.current = preMiddleShiftSnapshot.activeSceneId;
         setActiveSceneId(preMiddleShiftSnapshot.activeSceneId);
+        if (rollbackScene) {
+          const rollbackSeeds = toSeedArtistsString(rollbackScene.seedArtists);
+          const rollbackFilters = sanitizeDiscoveryFilters(rollbackScene.discoveryFilters || {});
+          seedArtistsRef.current = rollbackSeeds;
+          setSeedArtists(rollbackSeeds);
+          discoveryFiltersRef.current = rollbackFilters;
+          setDiscoveryFilters(rollbackFilters);
+        }
         updatePendingMiddleInsert(preMiddleShiftSnapshot.pendingMiddleInsert);
         if (preMiddleShiftSnapshot.didPersistShiftedLayoutToDoc && errProjId && user && !isGuest) {
           updateDoc(doc(db, `users/${user.uid}/projects/${errProjId}`), {

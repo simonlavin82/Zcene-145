@@ -98,7 +98,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
 
   it('renders TokenConfirmationDialog in Standard Sufficient mode without password input or cache/USD leaks', async () => {
     const onConfirm = vi.fn();
-    render(
+    const { rerender } = render(
       <TokenConfirmationDialog
         isOpen={true}
         onClose={vi.fn()}
@@ -112,6 +112,9 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
       />
     );
 
+    expect(screen.getByTestId('token-gate-title')).toHaveTextContent('Confirm Token Cost');
+    expect(screen.queryByText('Confirm Complex Synthesis')).not.toBeInTheDocument();
+    expect(screen.queryByText('Confirm Zcene Curation')).not.toBeInTheDocument();
     expect(screen.queryByTestId('token-password-input')).not.toBeInTheDocument();
     expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('5 Tokens');
     expect(screen.getByText('Wallet Balance:')).toBeInTheDocument();
@@ -121,6 +124,25 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(pricingLink).toHaveAttribute('target', '_blank');
     expect(screen.queryByText(/\$0\.0000/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Direct Hit/i)).not.toBeInTheDocument();
+
+    // Multi-artist / multi-scene live_synthesis mode also uses "Confirm Token Cost" (never "Confirm Complex Synthesis")
+    rerender(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        type="live_synthesis"
+        cachedArtists={[]}
+        missingArtists={['Radiohead', 'Madball']}
+        tokenCost={20}
+        tokenBalance={129}
+        isAdmin={false}
+      />
+    );
+    expect(screen.getByTestId('token-gate-title')).toHaveTextContent('Confirm Token Cost');
+    expect(screen.queryByText('Confirm Complex Synthesis')).not.toBeInTheDocument();
+    expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('20 Tokens');
+    expect(screen.getByText('109 Tokens')).toBeInTheDocument();
 
     const confirmBtn = screen.getByTestId('token-authorize-button');
     expect(confirmBtn.textContent?.trim()).toBe('Confirm');
@@ -172,7 +194,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
       />
     );
 
-    expect(screen.getByTestId('token-gate-title')).toHaveTextContent('Confirm Zcene Curation');
+    expect(screen.getByTestId('token-gate-title')).toHaveTextContent('Confirm Token Cost');
     expect(screen.getByTestId('token-gate-admin-badge')).toHaveTextContent(/Admin · 0T/i);
     expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('5 Tokens');
     expect(screen.getByText('Admin Bypass · 0T Charged')).toBeInTheDocument();

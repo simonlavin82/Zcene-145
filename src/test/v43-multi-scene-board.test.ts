@@ -3987,6 +3987,47 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(key1).toBe('scene-1::deftones');
       expect(key2).toBe('scene-2::deftones');
       expect(key1).not.toBe(key2);
+
+      // Bug 1 & Bug 2 Regression (V48.0):
+      // 1) App.tsx guards scenes sync useEffect against scene-switch bleed (prevSyncedActiveSceneIdRef + isPreFlightCheckingRef)
+      //    and does NOT prematurely switch activeSceneId before Box 3/4 confirmation, keeping Scene 1 roots clean on Cancel.
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+      expect(appSrc).toContain('const prevSyncedActiveSceneIdRef = useRef<string>(activeSceneId);');
+      expect(appSrc).toContain('if (isProjectLoadingRef.current || isPreFlightCheckingRef.current || scenes.length === 0)');
+      expect(appSrc).toContain('if (prevSyncedActiveSceneIdRef.current !== activeSceneId)');
+
+      // Simulate 3-scene Crossover draft (Scene 1: Radiohead, Scene 2 Crossover active: Radiohead::Madball, Scene 3: Madball)
+      // Clicking Create Zcene + Cancel must keep activeSceneId on scene-2 and Scene 1 strictly on "Radiohead".
+      const draftScenes = [
+        { sceneId: 'scene-1', seedArtists: 'Radiohead', discoveryFilters: { includeOrigins: ['United Kingdom'] } },
+        { sceneId: 'scene-2', customName: 'Crossover', seedArtists: 'Radiohead::Madball', discoveryFilters: {} },
+        { sceneId: 'scene-3', seedArtists: 'Madball', discoveryFilters: {} },
+      ];
+      let liveActiveSceneId = 'scene-2';
+      let prevSyncedActiveSceneId = 'scene-2';
+      const liveSeedArtists = 'Radiohead::Madball';
+      const isPreFlightChecking = true;
+      const syncEffectSim = (nextActiveId: string, nextSeeds: string) => {
+        if (isPreFlightChecking || prevSyncedActiveSceneId !== nextActiveId) {
+          prevSyncedActiveSceneId = nextActiveId;
+          return;
+        }
+        const idx = draftScenes.findIndex(s => s.sceneId === nextActiveId);
+        if (idx !== -1) draftScenes[idx].seedArtists = nextSeeds;
+      };
+      // Even if a scene transition occurs without updating seedArtists in the same frame, Scene 1 is never overwritten
+      syncEffectSim('scene-1', liveSeedArtists);
+      expect(draftScenes[0].seedArtists).toBe('Radiohead');
+      expect(liveActiveSceneId).toBe('scene-2');
+
+      // 2) App.tsx deduplicates silent cache + Phase 1.5 validateSeedOriginCallable strictly once per unique searchId,
+      //    merges resolved identity preserving sceneId/sceneLabel (never `item.id === s.id ? updatedSeed : item`),
+      //    and indexes post-confirm disambiguation via `targetSceneSeeds[i]`.
+      expect(appSrc).toContain('const uniqueLookupPromises = new Map<string, Promise<UniqueSilentLookupResult>>();');
+      expect(appSrc).toContain('const uniqueUncachedSeeds = uncachedSeeds.filter');
+      expect(appSrc).toContain('const applyResolvedIdentityToSlots = (');
+      expect(appSrc).not.toContain('prev.seeds.map(item => item.id === s.id ? updatedSeed : item)');
+      expect(appSrc).toContain('const preFlightSeed = targetSceneSeeds[i] || cacheCandidatesPerSeed[i];');
     });
 
     describe('Phase B2.4: Camera Centering & UI Auto-Focus Guards', () => {

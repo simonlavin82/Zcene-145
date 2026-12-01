@@ -1180,9 +1180,7 @@ export const TokenConfirmationDialog: React.FC<{
     ? 'Top Up Required to Continue'
     : type === 'live_chat_search'
       ? 'Unlock Deep Connections'
-      : effectiveTokenCost >= TOKEN_PRICING.COMPLEX_QUERY || type === 'live_synthesis'
-        ? 'Confirm Complex Synthesis'
-        : 'Confirm Zcene Curation';
+      : 'Confirm Token Cost';
 
   return (
     <ModalBackdrop className="z-[130]" onClick={() => !isBusy && onClose()}>
@@ -2670,7 +2668,7 @@ export function ConsolidatedValidationModal({
                   <span>Estimated time:</span>
                   <span className="text-zinc-200 font-medium">
                     {uncachedScenesCount && uncachedScenesCount >= 2
-                      ? `~${uncachedScenesCount * 3}–${uncachedScenesCount * 5} minutes (${uncachedScenesCount} scenes queued — safe to leave tab)`
+                      ? `~${uncachedScenesCount * 3}–${uncachedScenesCount * 5} minutes (${uncachedScenesCount} scenes queued, safe to leave tab)`
                       : (
                         <>
                           {effectiveSpeed === 'instant' && 'Ready in a few seconds'}
