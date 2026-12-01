@@ -180,7 +180,7 @@ const Header: React.FC<HeaderProps> = ({
     <>
       <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-all duration-300 print:hidden ${isMagazineViewOpen ? 'hidden md:block h-0 opacity-0 overflow-hidden' : `${LayoutSizes.topHeader} ${isSmallScreen ? 'border-b border-zinc-700/50' : ''} px-4 sm:px-6 lg:px-8`} ${isMagazineViewOpen ? 'opacity-0 h-0 overflow-hidden' : 'opacity-100'}`}>
         <div className="flex items-center w-full h-full">
-            <div className="flex items-center flex-grow min-w-0 transition-all gap-2">
+            <div className={`flex items-center flex-grow min-w-0 transition-all ${isDashboard ? 'gap-2' : 'gap-0.5 md:gap-2'}`}>
                 {isDashboard ? (
                   <button 
                     onClick={onLogoClick} 
@@ -193,16 +193,17 @@ const Header: React.FC<HeaderProps> = ({
                 ) : (
                   <BackButton
                     data-testid="header-back-button"
+                    className="-ml-2 md:ml-0"
                     onClick={handleBackAction}
                     label={isGraph ? 'Back to dashboard' : 'Back'}
                   />
                 )}
                 
-                <div className="flex items-center pointer-events-auto flex-1 min-w-0 mr-2 sm:mr-4 lg:mr-8">
+                <div className={`flex items-center pointer-events-auto flex-1 min-w-0 ${isDashboard ? 'mr-2' : 'mr-3'} sm:mr-4 lg:mr-8`}>
                   {isDashboard ? (
                     <h1 
                       onClick={onLogoClick}
-                      className="hidden min-[385px]:block text-base md:text-lg font-medium text-white select-none cursor-pointer ml-2 tracking-tight whitespace-nowrap"
+                      className="hidden min-[385px]:block text-sm min-[414px]:text-base md:text-lg font-medium text-white select-none cursor-pointer ml-0.5 md:ml-2 tracking-tight whitespace-nowrap"
                     >
                       Own Music Discovery
                     </h1>
@@ -227,7 +228,7 @@ const Header: React.FC<HeaderProps> = ({
                         <span
                           aria-hidden="true"
                           data-testid="header-project-title-display"
-                          className={`col-start-1 row-start-1 block min-w-0 px-2 py-1 border border-transparent ${
+                          className={`col-start-1 row-start-1 block min-w-0 px-1 md:px-2 py-1 border border-transparent ${
                             isSmallScreen ? 'text-base' : 'text-lg'
                           } font-medium tracking-tight truncate ${
                             !isFocused && localName ? 'text-white pointer-events-none' : 'invisible whitespace-pre'
@@ -245,7 +246,7 @@ const Header: React.FC<HeaderProps> = ({
                           aria-label="Rename Project"
                           className={`col-start-1 row-start-1 w-full min-w-0 bg-transparent font-medium ${
                             isSmallScreen ? 'text-base' : 'text-lg'
-                          } border border-transparent focus:ring-1 focus:ring-primary focus:bg-zinc-900/40 rounded-xl px-2 py-1 placeholder:text-zinc-500 tracking-tight transition-all duration-200 focus:outline-none cursor-text ${
+                          } border border-transparent focus:ring-1 focus:ring-primary focus:bg-zinc-900/40 rounded-xl px-1 md:px-2 py-1 placeholder:text-zinc-500 tracking-tight transition-all duration-200 focus:outline-none cursor-text ${
                             !isFocused && localName ? 'text-transparent caret-transparent truncate' : 'text-white'
                           }`}
                           title={localName || "Rename Project"}
@@ -262,7 +263,7 @@ const Header: React.FC<HeaderProps> = ({
                 type="button"
                 data-testid="header-token-pill"
                 onClick={triggerTopUpModal}
-                className="h-9 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2.5 gap-1.5 cursor-pointer"
+                className="h-9 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer"
                 title="Top Up Tokens"
                 aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >
@@ -395,7 +396,7 @@ const Header: React.FC<HeaderProps> = ({
             )}
 
             {/* Profile Icon (Desktop and Mobile) */}
-            <div className="flex items-center gap-3 ml-1 relative">
+            <div className="flex items-center gap-3 md:ml-1 relative">
                 <button 
                     onClick={() => setIsProfileOpen(!isProfileOpen)}
                     className="group relative flex items-center justify-center pointer-events-auto rounded-full before:absolute before:inset-[-4px] before:content-['']"

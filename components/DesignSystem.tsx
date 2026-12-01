@@ -1275,7 +1275,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="pt-4 border-t border-zinc-800/50">
                                             <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Root Views Only (Mobile)</h4>
-                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /dashboard • Logo: 36px (h-9) • Text: text-base</p>
+                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /dashboard • Logo: 36px (h-9) • Text: text-sm (385-413px) / text-base (414px+)</p>
                                         </div>
                                     </div>
                                 </div>

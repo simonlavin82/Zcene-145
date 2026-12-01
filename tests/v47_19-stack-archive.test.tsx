@@ -1258,7 +1258,12 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const logoBtn = screen.getByLabelText('Logo');
     expect(logoBtn).toBeInTheDocument();
     expect(logoBtn.className).toContain('h-9 w-9 md:h-10 md:w-10');
-    expect(screen.getByText('Own Music Discovery')).toBeInTheDocument();
+    const brandTagline = screen.getByText('Own Music Discovery');
+    expect(brandTagline).toBeInTheDocument();
+    expect(brandTagline.className).toContain('hidden min-[385px]:block text-sm min-[414px]:text-base md:text-lg');
+    expect(brandTagline.className).toContain('ml-0.5 md:ml-2');
+    const tokenPill = screen.getByTestId('header-token-pill');
+    expect(tokenPill.className).toContain('px-2 md:px-2.5 gap-1 md:gap-1.5');
     expect(screen.queryByTestId('header-back-button')).not.toBeInTheDocument();
 
     const topUpBtn = screen.getByTestId('profile-topup-btn');
@@ -1322,15 +1327,20 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
       />
     );
     // Project view replaces Zc logo with canonical borderless Back icon button
-    expect(screen.getByTestId('header-back-button')).toBeInTheDocument();
+    const projectBackBtn = screen.getByTestId('header-back-button');
+    expect(projectBackBtn).toBeInTheDocument();
+    expect(projectBackBtn.className).toContain('w-9 h-9 md:w-8 md:h-8');
+    expect(projectBackBtn.className).toContain('-ml-2 md:ml-0');
     expect(screen.queryByLabelText('Logo')).not.toBeInTheDocument();
 
     const titleDisplay = screen.getByTestId('header-project-title-display');
     const titleInput = screen.getByLabelText('Rename Project') as HTMLInputElement;
     expect(titleDisplay).toHaveTextContent('Madball + Radiohead (Mix 2)');
+    expect(titleDisplay.className).toContain('px-1 md:px-2');
     expect(titleDisplay.className).toContain('truncate');
     expect(titleDisplay.className).toContain('text-white');
     expect(titleInput).toHaveAttribute('title', 'Madball + Radiohead (Mix 2)');
+    expect(titleInput.className).toContain('px-1 md:px-2');
     expect(titleInput.className).toContain('truncate');
     expect(titleInput.className).toContain('text-transparent');
 
