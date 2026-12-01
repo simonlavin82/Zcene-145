@@ -1347,9 +1347,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </p>
                                 </div>
                                 <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3 md:col-span-2">
-                                    <h4 className="text-lg font-medium text-white">US English (Standard)</h4>
+                                    <h4 className="text-lg font-medium text-white">US English &amp; Clean Editorial Punctuation (Standard)</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Zcene uses US English grammar and spelling as its default verbal identity. This includes the use of "z" instead of "s" in words like <strong>analyzing</strong> or <strong>organizing</strong>, and omitting the "u" in words like <strong>color</strong>. This maintains brand consistency with our technical implementation and visual metaphors.
+                                        Zcene uses US English grammar and spelling as its default verbal identity. This includes the use of "z" instead of "s" in words like <strong>analyzing</strong> or <strong>organizing</strong>, and omitting the "u" in words like <strong>color</strong>. Across all UI text, Zine essays, Label snippets, and Genre definitions, we use standard editorial punctuation (commas, colons, semicolons, periods, and middle dots for compact metadata cues) and strictly avoid em-dashes.
                                     </p>
                                 </div>
                             </div>
@@ -5682,7 +5682,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-800 pb-6 gap-4">
                                             <div>
                                                 <h3 className="text-xl font-medium text-zinc-200">Interactive Flow Showcase</h3>
-                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 4 active V47.20 onboarding steps below to inspect its specifications and live rendering.</p>
+                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 4 active V48.0 onboarding steps below to inspect its specifications and live rendering.</p>
                                             </div>
                                             <div className="flex flex-wrap gap-2">
                                                 {onboardingSteps.map((s) => (
@@ -6265,7 +6265,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <div className="mb-10 px-4 py-3 rounded-xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200/90 flex items-center gap-2.5">
                             <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
                             <span>
-                                In-app advertising is currently disabled across the V47.20 product. These specifications are retained strictly as an archived layout reference for potential future use.
+                                In-app advertising is currently disabled across the V48.0 product. These specifications are retained strictly as an archived layout reference for potential future use.
                             </span>
                         </div>
                         <div className="space-y-12">
@@ -6419,7 +6419,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-1">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Status</p>
-                                        <p className="text-xs text-amber-300 font-mono">Inactive in V47.20 workspace</p>
+                                        <p className="text-xs text-amber-300 font-mono">Inactive in V48.0 workspace</p>
                                     </div>
                                 </div>
                             </div>

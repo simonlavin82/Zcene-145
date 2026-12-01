@@ -174,7 +174,7 @@ export const ARCHITECTURE_RULES = [
     { 
         id: 28, 
         title: "Canonical Persistence Mandate", 
-        desc: "Global asset persistence (artists, labels, genres) must exclusively use the pure, canonical ID (e.g., 'spaced-us', normalizeLabelId). Ephemeral 3-Tier query constraints belong exclusively to the live Project lifecycle and must never pollute global cache keys. compactDetailsCacheToCanonical strips transient scene-k namespaces upon project persistence to maintain a single canonical record per entity across all scenes." 
+        desc: "Global asset persistence (/artists/{id-iso}, /labels/{id}, /genres/{genreId}) must exclusively use pure canonical IDs (cleanCanonicalId, normalizeLabelId, normalizeGenreId) and enforce 365-day soft expiry strictly from immutable createdAt. Ephemeral 3-Tier query constraints belong exclusively to the live Project lifecycle and must never pollute global cache keys. compactDetailsCacheToCanonical strips transient scene-k namespaces upon project persistence to maintain a single canonical artist/label record across all scenes without band-vs-genre key collisions." 
     },
     { 
         id: 29, 
@@ -204,7 +204,7 @@ export const ARCHITECTURE_RULES = [
     { 
         id: 34, 
         title: "Cognitive Tiering, Orchestration Stability & Dual-Lock Admin Identity", 
-        desc: "All 7 AI touchpoints strictly operate on categorical thinking_level mapping (minimal to high) via the legacy generateContent API. Flash-tier touchpoints dynamically resolve to GEMINI_FLASH_MODEL (target: gemini-3.6-flash). Custom sampling parameters (temperature, top_p, top_k, thinking_budget) are strictly prohibited. Admin Discovery Ledger accounting is permanently pegged to standard list prices ($1.50/1M input, $7.50/1M output), while Column 2 enforces atomic Split-Debit remainder settlement and automatic error refunds. Admin verification is strictly dual-locked to both ADMIN_EMAIL (zcene.online@gmail.com) and ADMIN_UID (9FBuWDALnNfUAjxV0pRe3RnKwJy1), decoupled from public customer support contacts (ZCENE_SUPPORT_EMAIL = support@zcene.online). <GlobalWall> wraps <App/> at the application root (index.tsx) using a cryptographic SHA-256 HMAC verification token to prevent pre-gate listener mounting and profile creation." 
+        desc: "All 8 AI touchpoints (including Step 4D batched /genres/{genreId} hydration) strictly operate on categorical thinking_level mapping (minimal to high) via the legacy generateContent API. Flash-tier touchpoints dynamically resolve to GEMINI_FLASH_MODEL (target: gemini-3.6-flash). Custom sampling parameters (temperature, top_p, top_k, thinking_budget) are strictly prohibited. Admin Discovery Ledger accounting is permanently pegged to standard list prices ($1.50/1M input, $7.50/1M output), while Column 2 enforces atomic Split-Debit remainder settlement and automatic error refunds. Admin verification is strictly dual-locked to both ADMIN_EMAIL (zcene.online@gmail.com) and ADMIN_UID (9FBuWDALnNfUAjxV0pRe3RnKwJy1), decoupled from public customer support contacts (ZCENE_SUPPORT_EMAIL = support@zcene.online). <GlobalWall> wraps <App/> at the application root (index.tsx) using a cryptographic SHA-256 HMAC verification token to prevent pre-gate listener mounting and profile creation." 
     },
     { 
         id: 35, 
@@ -275,6 +275,11 @@ export const ARCHITECTURE_RULES = [
         id: 48,
         title: "Server-Side Account Deletion, GDPR Art. 17 Erasure & Anonymised P&L Preservation",
         desc: "Locks client allow delete on users/{userId} to Admin-only (excluding the sole Admin UID) in firestore.rules and routes all self-serve deletions through deleteUserAccount (onCall Cloud Function with enforceAppCheck, fail-closed sole Admin self-deletion hard-block via isProtectedAdminIdentity returning permission-denied / ADMIN_ACCOUNT_PROTECTED before any DB/Auth calls, auth_time <= 300s recent-login verification, seamless Google reauthenticateWithPopup retry on REQUIRES_RECENT_LOGIN, and active curation lock guard). Preserves one zero-PII financial summary under adminLedger/system/deletedAccountTelemetry/{uuid} (Admin-read, server-write-only) folded into UsageAnalyticsPage computeAggregateMetrics, scrubs PII on curationFailures to 'deleted_account', chunk-deletes all user subcollections, legacy projects, sharedZcenes, locks, sessions, and jobs, deletes the Firebase Auth user via Admin SDK, hides Delete Account for Admin in Header.tsx with defensive App.tsx guards, and enforces explicit live tokenBalance forfeiture disclosure and confirmation checkbox in the Design System Delete Account modal."
+    },
+    {
+        id: 49,
+        title: "Contextual Label Snippets, Tier 1 /genres/{genreId} Hydration & On-Demand Metadata Cross-Scene Lenses",
+        desc: "Upgrades Column 2 prompts to emit atomic single-genre nodes and specific US English artist<->label predicates (zero generic filler, zero em-dashes; Label-aware fallbacks in shared/linkContext.ts), feeds labelRosterLines into Column 3 Step 3 for mandatory scene-contextual Label hooks matched via normalizeLabelId (mirrored in buildCompositeCanvasGraph via normalizeCanonicalLabelId), and closes the cacheQualification.ts recommendationReason gate for both Artists and Labels. Adds zero-dependency shared/genreNormalization.ts (normalizeGenreId, formatGenreDisplayLabel, dropping ambiguous bare prog/psych) and non-fatal Step 4D batched gemini-3.6-flash (low) hydration into server-write-only Tier 1 /genres/{genreId} (365d soft-expiry from immutable createdAt, stamped directly onto finalGraph.nodes for 0-read Direct Hit and /z/:id parity). Eliminates the App.tsx infinite genre queue loop (break on cache miss, artist||label queue filter, !isEntityNode click guard) and turns Genre, Founded, and Origin nodes into canvas-only pin/unpin spotlight lenses illuminating matching non-dimmed siblings across scenes, connected artists, transient physics-free #F6E468 star-topology arcs (path.metadata-bridge-line), and zero-em-dash count cues alongside 2-zone contextual Label hover tooltips and Scene 2+ own-scene fallback rationale parity."
     }
 ];
 
@@ -407,9 +412,10 @@ const DiscoveryFlowDiagram: React.FC = () => (
                                 </ul>
                             </li>
                             <li>
-                                <span className="text-primary font-medium">Step 4B: Deterministic Enrichment &amp; Degree-0 Cleanup</span>
+                                <span className="text-primary font-medium">Step 4B &amp; 4D: Deterministic Enrichment, Degree-0 Cleanup &amp; Batched /genres/&#123;genreId&#125; Hydration ([Rules 34, 39, 49])</span>
                                 <ul className="list-disc pl-4 mt-1 space-y-1 text-zinc-500 text-[10px]">
-                                    <li>Wires Country (<code>0.2</code>), Founded (<code>0.1</code>), and 2-Tier Pod Genre (<code>0.8</code>) nodes before Degree-0 cleanup and strict physical-node <code>anchorResolution</code> evaluation.</li>
+                                    <li>Wires Country (<code>0.2</code>), Founded (<code>0.1</code>), and 2-Tier Pod Genre (<code>0.8</code>, canonicalized via <code>normalizeGenreId</code>) nodes before Degree-0 cleanup and strict physical-node <code>anchorResolution</code> evaluation.</li>
+                                    <li><span className="text-zinc-300">Step 4D (/genres Hydration, 3.6 Flash low, non-fatal):</span> Batch-reads Tier 1 <code>/genres/&#123;genreId&#125;</code>, hydrates cold or 365d soft-expired genres in one single Flash call (Tone of Voice aligned, US English, zero em-dashes), persists preserving immutable <code>createdAt</code>, and stamps <code>narrativeSnippet</code> onto surviving genre nodes for 0-read Direct Hit &amp; <code>/z/:id</code> parity.</li>
                                 </ul>
                             </li>
                             <li>
@@ -444,7 +450,7 @@ const DiscoveryFlowDiagram: React.FC = () => (
                     <span className="material-symbols-outlined text-primary text-base">gavel</span>
                     <span>Rules Ledger</span>
                 </div>
-                <span className="text-[10px] font-mono text-primary uppercase font-bold tracking-wider">48 Laws</span>
+                <span className="text-[10px] font-mono text-primary uppercase font-bold tracking-wider">49 Laws</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {ARCHITECTURE_RULES.map(rule => (
@@ -507,7 +513,7 @@ const DataLifecycleMatrix: React.FC = () => (
                     <div className="w-2 h-2 rounded-full bg-blue-500"></div>
                     <div className="text-blue-400 font-bold text-xs uppercase tracking-wider">Tier 1: Global Assets</div>
                 </div>
-                <div className="text-zinc-500 text-[10px] mb-3 uppercase font-mono">artists / labels</div>
+                <div className="text-zinc-500 text-[10px] mb-3 uppercase font-mono">artists / labels / genres</div>
                 <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between items-start gap-3 border-b border-zinc-800 pb-1.5"><span className="text-zinc-400 shrink-0">createdAt</span><span className="text-white text-right">Immutable</span></div>
                     <div className="flex justify-between items-start gap-3 border-b border-zinc-800 pb-1.5"><span className="text-zinc-400 shrink-0">updatedAt</span><span className="text-green-400 text-right">Mutable</span></div>
@@ -809,7 +815,7 @@ const RunbookAccordion: React.FC = () => {
             >
                 <div className="flex items-center gap-3 text-zinc-200 font-medium text-sm uppercase tracking-wider">
                     <Terminal className="w-4 h-4 text-primary" />
-                    V47.20 Full-Stack Regression Runbook
+                    V48.0 Full-Stack Regression Runbook
                 </div>
                 {isOpen ? <ChevronDown className="w-4 h-4 text-zinc-400" /> : <ChevronRight className="w-4 h-4 text-zinc-400" />}
             </button>
@@ -894,7 +900,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
             mainClassName="space-y-16"
             sidebarFooter={
                 <div className="text-[10px] text-zinc-500 font-mono pl-2">
-                    Zcene V47.20 Blueprint<br />
+                    Zcene V48.0 Blueprint<br />
                     100% Anti-Regression
                 </div>
             }
@@ -928,7 +934,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                 <footer className="w-full p-6 text-zinc-400 text-xs z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800">
                     <div className="container mx-auto text-center">
                         <ZceneLogo className="h-6 w-auto text-primary mx-auto mb-2" />
-                        <p className="text-zinc-600">© 2026 Zcene Admin Console. V47.20 Programmatic Architecture.</p>
+                        <p className="text-zinc-600">© 2026 Zcene Admin Console. V48.0 Programmatic Architecture.</p>
                     </div>
                 </footer>
             }
@@ -937,7 +943,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                     <div className="mb-8 border-b border-zinc-700/60 pb-6">
                         <div className="flex items-center gap-3 mb-2">
                             <h1 className="text-2xl sm:text-3xl font-medium text-white">Engine</h1>
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-primary/20 text-primary border border-primary/40">V47.20 Locked</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-primary/20 text-primary border border-primary/40">V48.0 Locked</span>
                         </div>
                         <p className="text-zinc-400 leading-relaxed text-xs sm:text-sm max-w-3xl">
                             Visual mirror and execution interface for the Zcene curation pipeline. Defines behavioral laws, state orchestration, anti-pollution boundaries, and regression-proof contracts.

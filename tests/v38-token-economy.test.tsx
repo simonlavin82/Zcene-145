@@ -544,8 +544,8 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(screen.getByText('Admin Bypass · 0T Charged')).toBeInTheDocument();
   });
 
-  it('synchronizes BACKEND_REGRESSION_RUNBOOK heading with Architecture V47.20', () => {
-    expect(BACKEND_REGRESSION_RUNBOOK).toContain('# V47.20 Regression Suite (Full-Stack)');
+  it('synchronizes BACKEND_REGRESSION_RUNBOOK heading with Architecture V48.0', () => {
+    expect(BACKEND_REGRESSION_RUNBOOK).toContain('# V48.0 Regression Suite (Full-Stack)');
     expect(BACKEND_REGRESSION_RUNBOOK).toContain('cd functions && npx vitest run tests/v42-iso-disambiguation.test.ts');
     expect(BACKEND_REGRESSION_RUNBOOK).not.toContain('# V45.1 Regression Suite (Full-Stack)');
     expect(BACKEND_REGRESSION_RUNBOOK).not.toContain('# V45 Regression Suite (Full-Stack)');

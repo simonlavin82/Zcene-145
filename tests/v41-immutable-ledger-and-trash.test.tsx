@@ -612,7 +612,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
   });
 
   describe('Part 5: Architecture & Master Blueprint Parity Gate', () => {
-    it('verifies architecture_truth.md and EnginePage.tsx are 100% in lockstep with V47.20', () => {
+    it('verifies architecture_truth.md and EnginePage.tsx are 100% in lockstep with V48.0', () => {
       const truthPath = path.resolve(__dirname, '../architecture_truth.md');
       const truthContent = fs.readFileSync(truthPath, 'utf8');
 
@@ -622,13 +622,13 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       const runbookPath = path.resolve(__dirname, '../docs/backend-regression-runbook.ts');
       const runbookContent = fs.readFileSync(runbookPath, 'utf8');
 
-      // Check V47.20 headers & badges (48 Laws)
-      expect(truthContent).toContain('V47.20 — 48 Laws');
-      expect(engineContent).toContain('Zcene V47.20 Blueprint');
-      expect(engineContent).toContain('V47.20 Locked');
-      expect(engineContent).toContain('48 Laws');
-      expect(engineContent).toContain('V47.20 Full-Stack Regression Runbook');
-      expect(runbookContent).toContain('# V47.20 Regression Suite (Full-Stack)');
+      // Check V48.0 headers & badges (49 Laws)
+      expect(truthContent).toContain('V48.0, 49 Laws');
+      expect(engineContent).toContain('Zcene V48.0 Blueprint');
+      expect(engineContent).toContain('V48.0 Locked');
+      expect(engineContent).toContain('49 Laws');
+      expect(engineContent).toContain('V48.0 Full-Stack Regression Runbook');
+      expect(runbookContent).toContain('# V48.0 Regression Suite (Full-Stack)');
       expect(runbookContent).toContain('30 test suites (684 unit/integration tests)');
       expect(runbookContent).toContain('npx vitest run tests/v47_19-stack-archive.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v47_20-scene-reordering.test.tsx');
@@ -675,19 +675,23 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(truthContent).toContain('### 46. Pre-Launch Security Rules, Uniform 1-at-a-Time Concurrency Lock, Stale-Job Reaper & App Check Readiness');
       expect(truthContent).toContain('### 47. Admin Token Grants, Flexible Beta Top-Ups, UK/EU Legal Waiver & Zine Save as PDF Print Engine');
       expect(truthContent).toContain('### 48. Server-Side Account Deletion, GDPR Art. 17 Erasure & Anonymised P&L Preservation');
+      expect(truthContent).toContain('### 49. Contextual Label Snippets, Tier 1 `/genres/{genreId}` Hydration & On-Demand Metadata Cross-Scene Lenses');
       expect(engineContent).toContain('Upfront Multi-Scene Batch Curation, Worker Phase 1 Deferral & Chained Baton Handoff');
       expect(engineContent).toContain('Pre-Launch Security Rules, Uniform 1-at-a-Time Concurrency Lock, Stale-Job Reaper & App Check Readiness');
       expect(engineContent).toContain('Admin Token Grants, Flexible Beta Top-Ups, UK/EU Legal Waiver & Zine Save as PDF Print Engine');
       expect(engineContent).toContain('Server-Side Account Deletion, GDPR Art. 17 Erasure & Anonymised P&L Preservation');
+      expect(engineContent).toContain('Contextual Label Snippets, Tier 1 /genres/{genreId} Hydration & On-Demand Metadata Cross-Scene Lenses');
 
-      // Check V43 Purge Protocol alignment (Tier 1 /artists & /labels and tokenTransactions preserved)
+      // Check V43 Purge Protocol alignment (Tier 1 /artists, /labels & /genres and tokenTransactions preserved)
       const purgeTargetsSlice = runbookContent.split('### Purge Targets:')[1]?.split('### Strictly Preserved:')[0] || '';
       const preservedSlice = runbookContent.split('### Strictly Preserved:')[1] || '';
       expect(purgeTargetsSlice).not.toContain('`/artists`');
       expect(purgeTargetsSlice).not.toContain('`/labels`');
+      expect(purgeTargetsSlice).not.toContain('`/genres`');
       expect(purgeTargetsSlice).not.toContain('users/{uid}/tokenTransactions');
       expect(preservedSlice).toContain('/artists');
       expect(preservedSlice).toContain('/labels');
+      expect(preservedSlice).toContain('/genres');
       expect(preservedSlice).toContain('users/{uid}/tokenTransactions');
 
       // Check Rule 29 & Rule 44: Canonical Presentation Sort & Multi-Scene Infinite Board

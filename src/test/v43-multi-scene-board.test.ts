@@ -1318,14 +1318,14 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(canvasLayout.some(c => c.nodeId === 'scene-1::founded-1991')).toBe(true);
     });
 
-    it('verifies V47.20 Runbook Protocol specifies schemaVersion: 43 backward compatibility with 0 database purge required', () => {
-      expect(BACKEND_REGRESSION_RUNBOOK).toContain('# V47.20 Regression Suite (Full-Stack)');
+    it('verifies V48.0 Runbook Protocol specifies schemaVersion: 43 backward compatibility with 0 database purge required', () => {
+      expect(BACKEND_REGRESSION_RUNBOOK).toContain('# V48.0 Regression Suite (Full-Stack)');
       expect(BACKEND_REGRESSION_RUNBOOK).toContain('schemaVersion: 43');
-      expect(BACKEND_REGRESSION_RUNBOOK).toContain('Zero database purge is required for V47.20 operations');
+      expect(BACKEND_REGRESSION_RUNBOOK).toContain('Zero database purge is required for V48.0 operations');
     });
 
-    it('verifies ARCHITECTURE_RULES contains all 48 contiguous laws with Rule 22 as Deep Cloning Isolation', () => {
-      expect(ARCHITECTURE_RULES).toHaveLength(48);
+    it('verifies ARCHITECTURE_RULES contains all 49 contiguous laws with Rule 22 as Deep Cloning Isolation', () => {
+      expect(ARCHITECTURE_RULES).toHaveLength(49);
       ARCHITECTURE_RULES.forEach((rule, idx) => {
         expect(rule.id).toBe(idx + 1);
         expect(rule.title.trim().length).toBeGreaterThan(0);

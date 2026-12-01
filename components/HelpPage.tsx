@@ -59,7 +59,7 @@ const InteractionVisual = () => (
                     <span className="material-symbols-outlined !text-3xl">ads_click</span>
                 </div>
                 <h4 className="text-base font-medium text-zinc-200 mb-2">Hover &amp; Click</h4>
-                <p className="text-sm text-zinc-500 leading-relaxed">Hover any node for instant contextual snippets, or click to open its full Deep Cuts profile.</p>
+                <p className="text-sm text-zinc-500 leading-relaxed">Hover any Artist, Label, or metadata node for instant contextual snippets. Click an Artist or Label for Deep Cuts, or click Genre, Origin, or Founded to pin cross-scene highlights on the canvas.</p>
             </div>
         </div>
 
@@ -590,13 +590,13 @@ const HelpPage: React.FC<HelpPageProps> = ({
             icon: 'label',
             color: nodeTypeColorMap.label,
             title: 'Label',
-            description: "Record labels and independent imprints. Click any label node to explore its roster and history in Deep Cuts."
+            description: "Record labels and independent imprints. Hover for scene-specific roster context and artist ties, or click to explore full label history in Deep Cuts."
         },
         {
             icon: 'library_music',
             color: nodeTypeColorMap.genre,
             title: 'Genre',
-            description: "Musical styles and subgenres showing how different artists link stylistically across your Zcene."
+            description: "Musical styles and subgenres. Hover or click any Genre node to read a curated definition and illuminate matching artists across scenes."
         },
         {
             icon: 'location_on',
@@ -735,7 +735,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Focus &amp; Hover Insights
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Hover any artist, label, or link to read instant contextual snippets without losing your place. Clicking a node highlights its immediate circle and opens its full profile in Deep Cuts.
+                                    Hover any Artist or Label to read scene-specific editorial hooks and direct connection bullets without losing your place. Hover or click Genre, Origin, or Founded nodes to pin an on-canvas spotlight across scenes (press Esc or click the canvas to clear) without disturbing your active Deep Cut.
                                 </p>
                             </div>
                             <div className="space-y-4">
@@ -744,7 +744,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Legend Filters &amp; Cross-Scene Bridges
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Use the color-coded Legend pills along the canvas (or the compact filter menu on smaller screens) to show or hide Root Artists, Artists, Labels, Genres, Origins, and Founded eras. On multi-scene boards, dashed bridge lines highlight shared entities linking your scenes.
+                                    Use the color-coded Legend pills along the canvas (or the compact filter menu on smaller screens) to show or hide Root Artists, Artists, Labels, Genres, Origins, and Founded eras. On multi-scene boards, resting dashed bridges link shared Artists and Labels, while hovering or pinning Genre, Origin, or Founded illuminates yellow cross-scene arcs and artist counts.
                                 </p>
                             </div>
                         </div>
