@@ -42,6 +42,7 @@ interface HeaderProps {
   onLogin?: (onSuccess?: () => void) => void;
   tokenBalance?: number;
   onOpenTopUp?: () => void;
+  isActive?: boolean;
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -76,7 +77,8 @@ const Header: React.FC<HeaderProps> = ({
   onSaveTaste,
   onLogin,
   tokenBalance = 0,
-  onOpenTopUp
+  onOpenTopUp,
+  isActive = true
 }) => {
   const isDashboard = view === 'dashboard';
   const isSubpage = view === 'subpage';
@@ -96,10 +98,11 @@ const Header: React.FC<HeaderProps> = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
 
   React.useEffect(() => {
+    if (!isActive) return;
     const handleOpenTasteModal = () => setIsTasteDialogOpen(true);
     window.addEventListener('open-taste-modal', handleOpenTasteModal);
     return () => window.removeEventListener('open-taste-modal', handleOpenTasteModal);
-  }, []);
+  }, [isActive]);
 
   React.useEffect(() => {
     if (userTaste && Array.isArray(userTaste)) {

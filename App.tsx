@@ -4171,7 +4171,10 @@ const App: React.FC = () => {
       case 'terms': navigate('/terms'); break;
       case 'design': navigate('/design'); break;
       case 'engine': navigate('/engine'); break;
-      case 'analytics': navigate('/analytics'); break;
+      case 'analytics':
+        setRequestedLedgerTab(null);
+        navigate('/analytics');
+        break;
       case 'trash': navigate('/trash'); break;
       default: navigate('/');
     }
@@ -4204,6 +4207,12 @@ const App: React.FC = () => {
     setRequestedLedgerTab(prev => ({ tab: 'activity', nonce: (prev?.nonce ?? 0) + 1 }));
     navigate('/analytics');
   }, [navigate]);
+
+  useEffect(() => {
+    if (currentView !== View.Analytics && typeof window !== 'undefined' && window.location.pathname !== '/analytics') {
+      setRequestedLedgerTab(prev => (prev ? null : prev));
+    }
+  }, [currentView]);
 
   const handleCloseModals = useCallback(() => {
     setIsStackDialogOpen(false);
@@ -12236,58 +12245,62 @@ const App: React.FC = () => {
         {toast && <Toast key={toast.id} message={toast.message} onClose={() => setToast(null)} />}
       </AnimatePresence>
       <div className="flex-grow relative overflow-hidden h-full zine-print-unlock">
-        <React.Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-brand-black"><div className="w-8 h-8 border-4 border-zinc-800 border-t-primary rounded-full animate-spin"></div></div>}>
-          <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Home ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <HomePage
-            onNavigate={handleViewChange}
-            hasExistingGraph={projects.length > 0}
-            isActive={currentView === View.Home}
-            user={user}
-            isAuthInitialized={isAuthInitialized}
-            onLogin={handleLogin}
-            onLogout={handleLogout}
-            isAdmin={isAdmin}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-          />
-        </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Dashboard ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <Dashboard
-            user={user}
-            projects={projects}
-            stack={activeStack}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onSelectProject={handleSelectProject}
-            onCreateProject={handleCreateProject}
-            isCreatingProject={isCreatingProject}
-            onDeleteProject={handleDeleteProject}
-            onTrashProject={handleTrashProject}
-            onRestoreProject={handleRestoreProject}
-            onPermanentDeleteProject={handlePermanentDeleteProject}
-            onRenameProject={handleRenameProject}
-            onShareProject={handleDashboardShareProject}
-            onDuplicateProject={handleDuplicateProject}
-            onLogoClick={handleDashboardLogoClick}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isAdmin={isAdmin}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isSmallScreen={isSmallScreen}
-            onOpenStack={handleOpenStack}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onNavigate={handleMenuNavigate}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            userTaste={profile?.taste}
-            onSaveTaste={handleDashboardSaveTaste}
-            crateColors={dashboardCrateColors}
-            onUpdateCrateColor={handleUpdateCrateColor}
-            tokenBalance={profile?.tokenBalance ?? 0}
-            activeCuratingProject={activeCuratingProject}
-          />
-        </div>
+        {currentView === View.Home && (
+          <div className="absolute inset-0 z-10">
+            <HomePage
+              onNavigate={handleViewChange}
+              hasExistingGraph={projects.length > 0}
+              isActive={currentView === View.Home}
+              user={user}
+              isAuthInitialized={isAuthInitialized}
+              onLogin={handleLogin}
+              onLogout={handleLogout}
+              isAdmin={isAdmin}
+              onRestartWalkthrough={handleDashboardRestartWalkthrough}
+            />
+          </div>
+        )}
+        {(Boolean(user) || currentView === View.Dashboard) && (
+          <div className={`absolute inset-0 ${currentView === View.Dashboard ? 'z-10' : 'hidden z-0 pointer-events-none print:hidden'}`}>
+            <Dashboard
+              user={user}
+              projects={projects}
+              stack={activeStack}
+              isStackNew={activeStack.length > lastViewedStackCount}
+              onSelectProject={handleSelectProject}
+              onCreateProject={handleCreateProject}
+              isCreatingProject={isCreatingProject}
+              onDeleteProject={handleDeleteProject}
+              onTrashProject={handleTrashProject}
+              onRestoreProject={handleRestoreProject}
+              onPermanentDeleteProject={handlePermanentDeleteProject}
+              onRenameProject={handleRenameProject}
+              onShareProject={handleDashboardShareProject}
+              onDuplicateProject={handleDuplicateProject}
+              onLogoClick={handleDashboardLogoClick}
+              onLogout={handleLogout}
+              onDeleteAccount={handleDeleteAccount}
+              isAdmin={isAdmin}
+              isProfileOpen={isProfileOpen}
+              setIsProfileOpen={setIsProfileOpen}
+              isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+              setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+              isSmallScreen={isSmallScreen}
+              onOpenStack={handleOpenStack}
+              isMenuOpen={isMenuOpen}
+              setIsMenuOpen={setIsMenuOpen}
+              onNavigate={handleMenuNavigate}
+              onRestartWalkthrough={handleDashboardRestartWalkthrough}
+              userTaste={profile?.taste}
+              onSaveTaste={handleDashboardSaveTaste}
+              crateColors={dashboardCrateColors}
+              onUpdateCrateColor={handleUpdateCrateColor}
+              tokenBalance={profile?.tokenBalance ?? 0}
+              activeCuratingProject={activeCuratingProject}
+              isActive={currentView === View.Dashboard}
+            />
+          </div>
+        )}
         <div className={`absolute inset-0 ${currentView === View.Graph ? 'z-10 zine-print-unlock' : 'hidden z-0 pointer-events-none print:hidden'}`}>
           {shouldKeepGraphMounted && (
             <GraphPage
@@ -12674,176 +12687,184 @@ const App: React.FC = () => {
             />
           )}
         </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Help ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <HelpPage
-            onNavigate={handleViewChange}
-            onNavigateMenu={handleMenuNavigate}
-            isActive={currentView === View.Help}
-            isAdmin={isAdmin}
-            onClose={handleSubpageClose}
-            user={user}
-            onLogoClick={handleLogoClick}
-            isSmallScreen={isSmallScreen}
-            stackCount={activeStack.length}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onOpenStack={handleOpenStack}
-            onLogin={() => handleLogin()}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            tokenBalance={profile?.tokenBalance ?? 0}
-          />
-        </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Engine ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <EnginePage
-            onNavigate={handleViewChange}
-            onNavigateMenu={handleMenuNavigate}
-            isActive={currentView === View.Engine}
-            profile={profile}
-            onUpdateProfile={handleUpdateProfile}
-            user={user}
-            onLogoClick={handleLogoClick}
-            isSmallScreen={isSmallScreen}
-            stackCount={activeStack.length}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onOpenStack={handleOpenStack}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isAdmin={isAdmin}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            onClose={handleSubpageClose}
-            tokenBalance={profile?.tokenBalance ?? 0}
-          />
-        </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.StyleGuide ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <StyleGuidePage
-            onNavigate={handleViewChange}
-            onNavigateMenu={handleMenuNavigate}
-            isActive={currentView === View.StyleGuide}
-            onShowToast={showToast}
-            profile={profile}
-            onUpdateProfile={handleUpdateProfile}
-            user={user}
-            onLogoClick={handleLogoClick}
-            isSmallScreen={isSmallScreen}
-            stackCount={activeStack.length}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onOpenStack={handleOpenStack}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isAdmin={isAdmin}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            onClose={handleSubpageClose}
-            tokenBalance={profile?.tokenBalance ?? 0}
-          />
-        </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Analytics ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <UsageAnalyticsPage
-            onNavigate={handleViewChange}
-            onNavigateMenu={handleMenuNavigate}
-            isActive={currentView === View.Analytics}
-            user={user}
-            onLogoClick={handleLogoClick}
-            isSmallScreen={isSmallScreen}
-            stackCount={activeStack.length}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onOpenStack={handleOpenStack}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isAdmin={isAdmin}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            onClose={handleSubpageClose}
-            profile={profile}
-            archivedStack={archivedStack}
-            onRestoreStackItem={handleRestoreStackItem}
-            onPermanentDeleteStackItem={handlePermanentDeleteStackItem}
-            requestedLedgerTab={requestedLedgerTab}
-          />
-        </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Trash ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <TrashPage
-            onNavigate={handleViewChange}
-            onNavigateMenu={handleMenuNavigate}
-            isActive={currentView === View.Trash}
-            user={user}
-            projects={projects}
-            onSelectProject={(id) => {
-              setIsPassiveSelection(true);
-              setPeekedNode(null);
-              setSelectedNode(null);
-              navigate(`/p/${id}`);
-            }}
-            onRestoreProject={handleRestoreProject}
-            onPermanentDeleteProject={handlePermanentDeleteProject}
-            onLogoClick={handleLogoClick}
-            isSmallScreen={isSmallScreen}
-            stackCount={activeStack.length}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onOpenStack={handleOpenStack}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isAdmin={isAdmin}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            onClose={handleSubpageClose}
-            tokenBalance={profile?.tokenBalance ?? 0}
-          />
-        </div>
-        <div className={`absolute inset-0 transition-opacity duration-300 ${currentView === View.Terms ? 'z-10' : 'z-0 opacity-0 pointer-events-none print:hidden'}`}>
-          <TermsPage
-            onNavigate={handleViewChange}
-            onNavigateMenu={handleMenuNavigate}
-            isActive={currentView === View.Terms}
-            user={user}
-            onLogoClick={handleLogoClick}
-            isSmallScreen={isSmallScreen}
-            stackCount={activeStack.length}
-            isStackNew={activeStack.length > lastViewedStackCount}
-            onOpenStack={handleOpenStack}
-            onLogin={() => handleLogin()}
-            onLogout={handleLogout}
-            onDeleteAccount={handleDeleteAccount}
-            isAdmin={isAdmin}
-            isProfileOpen={isProfileOpen}
-            setIsProfileOpen={setIsProfileOpen}
-            isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-            setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-            isMenuOpen={isMenuOpen}
-            setIsMenuOpen={setIsMenuOpen}
-            onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            onClose={handleSubpageClose}
-            tokenBalance={profile?.tokenBalance ?? 0}
-          />
-        </div>
+        {currentView === View.Help && (
+          <div className="absolute inset-0 z-10">
+            <HelpPage
+              onNavigate={handleViewChange}
+              onNavigateMenu={handleMenuNavigate}
+              isActive={currentView === View.Help}
+              isAdmin={isAdmin}
+              onClose={handleSubpageClose}
+              user={user}
+              onLogoClick={handleLogoClick}
+              isSmallScreen={isSmallScreen}
+              stackCount={activeStack.length}
+              isStackNew={activeStack.length > lastViewedStackCount}
+              onOpenStack={handleOpenStack}
+              onLogin={() => handleLogin()}
+              onLogout={handleLogout}
+              onDeleteAccount={handleDeleteAccount}
+              isProfileOpen={isProfileOpen}
+              setIsProfileOpen={setIsProfileOpen}
+              isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+              setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+              isMenuOpen={isMenuOpen}
+              setIsMenuOpen={setIsMenuOpen}
+              onRestartWalkthrough={handleDashboardRestartWalkthrough}
+              tokenBalance={profile?.tokenBalance ?? 0}
+            />
+          </div>
+        )}
+        <React.Suspense fallback={<div className="absolute inset-0 z-10 flex h-full w-full items-center justify-center bg-[#111113]"><div className="w-8 h-8 border-4 border-zinc-800 border-t-primary rounded-full animate-spin"></div></div>}>
+          {currentView === View.Engine && (
+            <div className="absolute inset-0 z-10">
+              <EnginePage
+                onNavigate={handleViewChange}
+                onNavigateMenu={handleMenuNavigate}
+                isActive={currentView === View.Engine}
+                profile={profile}
+                onUpdateProfile={handleUpdateProfile}
+                user={user}
+                onLogoClick={handleLogoClick}
+                isSmallScreen={isSmallScreen}
+                stackCount={activeStack.length}
+                isStackNew={activeStack.length > lastViewedStackCount}
+                onOpenStack={handleOpenStack}
+                onLogout={handleLogout}
+                onDeleteAccount={handleDeleteAccount}
+                isAdmin={isAdmin}
+                isProfileOpen={isProfileOpen}
+                setIsProfileOpen={setIsProfileOpen}
+                isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+                setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+                isMenuOpen={isMenuOpen}
+                setIsMenuOpen={setIsMenuOpen}
+                onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                onClose={handleSubpageClose}
+                tokenBalance={profile?.tokenBalance ?? 0}
+              />
+            </div>
+          )}
+          {currentView === View.StyleGuide && (
+            <div className="absolute inset-0 z-10">
+              <StyleGuidePage
+                onNavigate={handleViewChange}
+                onNavigateMenu={handleMenuNavigate}
+                isActive={currentView === View.StyleGuide}
+                onShowToast={showToast}
+                profile={profile}
+                onUpdateProfile={handleUpdateProfile}
+                user={user}
+                onLogoClick={handleLogoClick}
+                isSmallScreen={isSmallScreen}
+                stackCount={activeStack.length}
+                isStackNew={activeStack.length > lastViewedStackCount}
+                onOpenStack={handleOpenStack}
+                onLogout={handleLogout}
+                onDeleteAccount={handleDeleteAccount}
+                isAdmin={isAdmin}
+                isProfileOpen={isProfileOpen}
+                setIsProfileOpen={setIsProfileOpen}
+                isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+                setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+                isMenuOpen={isMenuOpen}
+                setIsMenuOpen={setIsMenuOpen}
+                onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                onClose={handleSubpageClose}
+                tokenBalance={profile?.tokenBalance ?? 0}
+              />
+            </div>
+          )}
+          {currentView === View.Analytics && (
+            <div className="absolute inset-0 z-10">
+              <UsageAnalyticsPage
+                onNavigate={handleViewChange}
+                onNavigateMenu={handleMenuNavigate}
+                isActive={currentView === View.Analytics}
+                user={user}
+                onLogoClick={handleLogoClick}
+                isSmallScreen={isSmallScreen}
+                stackCount={activeStack.length}
+                isStackNew={activeStack.length > lastViewedStackCount}
+                onOpenStack={handleOpenStack}
+                onLogout={handleLogout}
+                onDeleteAccount={handleDeleteAccount}
+                isAdmin={isAdmin}
+                isProfileOpen={isProfileOpen}
+                setIsProfileOpen={setIsProfileOpen}
+                isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+                setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+                isMenuOpen={isMenuOpen}
+                setIsMenuOpen={setIsMenuOpen}
+                onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                onClose={handleSubpageClose}
+                profile={profile}
+                archivedStack={archivedStack}
+                onRestoreStackItem={handleRestoreStackItem}
+                onPermanentDeleteStackItem={handlePermanentDeleteStackItem}
+                requestedLedgerTab={requestedLedgerTab}
+              />
+            </div>
+          )}
+          {currentView === View.Trash && (
+            <div className="absolute inset-0 z-10">
+              <TrashPage
+                onNavigate={handleViewChange}
+                onNavigateMenu={handleMenuNavigate}
+                isActive={currentView === View.Trash}
+                user={user}
+                projects={projects}
+                onSelectProject={handleSelectProject}
+                onRestoreProject={handleRestoreProject}
+                onPermanentDeleteProject={handlePermanentDeleteProject}
+                onLogoClick={handleLogoClick}
+                isSmallScreen={isSmallScreen}
+                stackCount={activeStack.length}
+                isStackNew={activeStack.length > lastViewedStackCount}
+                onOpenStack={handleOpenStack}
+                onLogout={handleLogout}
+                onDeleteAccount={handleDeleteAccount}
+                isAdmin={isAdmin}
+                isProfileOpen={isProfileOpen}
+                setIsProfileOpen={setIsProfileOpen}
+                isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+                setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+                isMenuOpen={isMenuOpen}
+                setIsMenuOpen={setIsMenuOpen}
+                onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                onClose={handleSubpageClose}
+                tokenBalance={profile?.tokenBalance ?? 0}
+              />
+            </div>
+          )}
+          {currentView === View.Terms && (
+            <div className="absolute inset-0 z-10">
+              <TermsPage
+                onNavigate={handleViewChange}
+                onNavigateMenu={handleMenuNavigate}
+                isActive={currentView === View.Terms}
+                user={user}
+                onLogoClick={handleLogoClick}
+                isSmallScreen={isSmallScreen}
+                stackCount={activeStack.length}
+                isStackNew={activeStack.length > lastViewedStackCount}
+                onOpenStack={handleOpenStack}
+                onLogin={() => handleLogin()}
+                onLogout={handleLogout}
+                onDeleteAccount={handleDeleteAccount}
+                isAdmin={isAdmin}
+                isProfileOpen={isProfileOpen}
+                setIsProfileOpen={setIsProfileOpen}
+                isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+                setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+                isMenuOpen={isMenuOpen}
+                setIsMenuOpen={setIsMenuOpen}
+                onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                onClose={handleSubpageClose}
+                tokenBalance={profile?.tokenBalance ?? 0}
+              />
+            </div>
+          )}
         </React.Suspense>
       </div>
 

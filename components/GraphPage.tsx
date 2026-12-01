@@ -3927,6 +3927,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             }}
             onRestartWalkthrough={handleRestartWalkthrough}
             tokenBalance={profile?.tokenBalance ?? 0}
+            isActive={isActive}
         />
 
         {isSmallScreen ? (

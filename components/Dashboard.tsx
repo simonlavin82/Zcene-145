@@ -54,6 +54,7 @@ interface DashboardProps {
   onDuplicateProject?: (project: Project) => void;
   tokenBalance?: number;
   activeCuratingProject?: Project | null;
+  isActive?: boolean;
 }
 
 const Dashboard: React.FC<DashboardProps> = ({
@@ -90,7 +91,8 @@ const Dashboard: React.FC<DashboardProps> = ({
   onUpdateCrateColor,
   onDuplicateProject,
   tokenBalance = 0,
-  activeCuratingProject
+  activeCuratingProject,
+  isActive = true
 }) => {
   const [projectToDelete, setProjectToDelete] = React.useState<string | null>(null);
   const [projectToRename, setProjectToRename] = React.useState<Project | null>(null);
@@ -528,6 +530,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         userTaste={userTaste}
         onSaveTaste={onSaveTaste}
         tokenBalance={tokenBalance}
+        isActive={isActive}
       />
 
       
