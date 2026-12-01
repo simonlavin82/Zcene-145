@@ -4387,11 +4387,9 @@ const App: React.FC = () => {
     const isEntityNode = node.type === 'artist' || node.type === 'label';
 
     if (!isEntityNode) {
-      setPeekedNode(null);
-      setSelectedNode(node);
-      if (node.type !== 'founded') {
-        setActiveNodeIds(prev => prev.some(id => stripSceneNamespace(id).toLowerCase() === canonicalNodeId.toLowerCase()) ? prev : [...prev, canonicalNodeId]);
-      }
+      // V48.0 ([Law 49]): Metadata nodes (genre, founded, country) act strictly as canvas-only
+      // spotlight/pin lenses inside MusicGraph and must never mutate selectedNode, activeNodeIds,
+      // DetailsPanel, or enqueue Firestore entity fetches.
       return;
     }
 
@@ -11496,9 +11494,9 @@ const App: React.FC = () => {
     }
     const fetch = async () => {
       // 1. Block Automated Background Fetches: ✦
-      // ONLY process the actively selected node to prevent neighbor chain-fetching
+      // ONLY process the actively selected Artist or Label node (never metadata nodes like genre/founded/country)
       const candidateNodes = (graphData?.nodes || []).filter(n => 
-        (n.type === 'artist' || n.type === 'label' || n.type === 'genre') && (
+        (n.type === 'artist' || n.type === 'label') && (
           activeNodeIds.some(id => n.id.toLowerCase() === id.toLowerCase() || normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)) === normalizeArtistId(stripSceneNamespace(id)) || (n.type === 'artist' && isArtistIdMatch(stripSceneNamespace(n.canonicalId || n.id), stripSceneNamespace(id)))) ||
           (selectedNode && (n.id.toLowerCase() === selectedNode.id.toLowerCase() || normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)) === normalizeArtistId(stripSceneNamespace(selectedNode.id)) || (n.type === 'artist' && selectedNode.type === 'artist' && isArtistIdMatch(stripSceneNamespace(n.canonicalId || n.id), stripSceneNamespace(selectedNode.id)))))
         )
@@ -11774,7 +11772,7 @@ const App: React.FC = () => {
                    fetchingNodeIdsRef.current.delete(disambiguatedCacheId);
                    fetchingNodeIdsRef.current.delete(simpleId);
                    setLoadingNodeIds(prev => { const next = new Set(prev); next.delete(node.id); return next; });
-                   continue;
+                   break;
                    
                    // Individual node timeout (45s) to prevent the whole queue from hanging
                    const nodeDetailsPromise = fetchNodeDetails(node, graphData, seedArtists, urlOriginHint);

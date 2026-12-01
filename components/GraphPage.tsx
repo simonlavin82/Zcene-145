@@ -1898,6 +1898,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [isDetailsPanelCollapsed]);
 
   const handleNodeClickInternal = useCallback((node: Node | null, forceActionState = false) => {
+    if (node && node.type !== 'artist' && node.type !== 'label') {
+      analyticsService.track('Node Clicked', { node_id: node.id, node_type: node.type });
+      return;
+    }
     onNodeClick(node, forceActionState);
     if (node) {
       analyticsService.track('Node Clicked', { node_id: node?.id, node_type: node?.type });
@@ -1925,7 +1929,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [isLoading]);
 
   useEffect(() => {
-    if (selectedNode && isDetailsVisible) {
+    if (selectedNode && (selectedNode.type === 'artist' || selectedNode.type === 'label') && isDetailsVisible) {
         setReadNodeIds(prev => {
             const normalizedId = selectedNode.id.trim().toLowerCase();
             if (prev.has(normalizedId)) return prev;
@@ -1937,7 +1941,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [selectedNode, isDetailsVisible]);
 
   useEffect(() => {
-    if (selectedNode && isDetailsPanelCollapsed) {
+    if (selectedNode && (selectedNode.type === 'artist' || selectedNode.type === 'label') && isDetailsPanelCollapsed) {
       setIsDetailsPanelCollapsed(false);
     }
   }, [selectedNode]);
