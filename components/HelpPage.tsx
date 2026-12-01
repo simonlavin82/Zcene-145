@@ -118,22 +118,22 @@ const ArtistManagementMock = () => (
         {/* Vertical Route / Stops Stack */}
         <div className="flex flex-col">
             {/* Stop 1 */}
-            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm pl-3 pr-4 py-2.5">
-                <div className="flex items-center justify-between gap-2 min-h-[24px]">
+            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm pl-3 pr-4 py-3">
+                <div className="flex items-center justify-between gap-2 min-h-[20px]">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
                         <span className="text-xs font-medium text-primary truncate">NYCHC</span>
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    <div className="flex items-center gap-0.5 shrink-0 -my-1">
                         <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                             <span className="material-symbols-outlined !text-[16px]">expand_more</span>
                         </span>
-                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                        <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                             <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                         </span>
                     </div>
                 </div>
-                <div className="pl-[30px] mt-1">
+                <div className="pl-[30px] mt-1 space-y-1.5">
                     <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball</p>
                 </div>
             </div>
@@ -166,16 +166,16 @@ const ArtistManagementMock = () => (
 
             {/* Stop 2 (Expanded) */}
             <div className="rounded-xl border border-zinc-800 bg-zinc-950">
-                <div className="pl-3 pr-4 py-2.5 flex items-center justify-between gap-2 min-h-[24px]">
+                <div className="pl-3 pr-4 py-3 flex items-center justify-between gap-2 min-h-[20px]">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
                         <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    <div className="flex items-center gap-0.5 shrink-0 -my-1">
                         <span className="w-7 h-7 rounded-lg flex items-center justify-center text-primary shrink-0">
                             <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
                         </span>
-                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                        <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
                             <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                         </span>
                     </div>

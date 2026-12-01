@@ -216,6 +216,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(exampleGraphSrc).toContain("Origin");
     expect(exampleGraphSrc).toContain("Founded");
     expect(exampleGraphSrc).toContain("CanvasControlStyles");
+    expect(exampleGraphSrc).toContain("rounded-2xl");
 
     // CollectionIntelligenceVisual UI Parity via DetailsPanel Reuse
     expect(deepCutsSrc).toContain('DetailsPanel');

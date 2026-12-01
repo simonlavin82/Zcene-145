@@ -2882,8 +2882,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   }`}
                 >
                   {/* Card Header Row — locked to top rail so expand/collapse and multi-line wrapping never shift badges or actions */}
-                  <div className="pl-3 pr-4 py-2.5">
-                    <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                  <div className="pl-3 pr-4 py-3">
+                    <div className="flex items-center justify-between gap-2 min-h-[20px]">
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span
                           data-testid={`scene-stop-badge-${sceneKey}`}
@@ -2911,7 +2911,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       </div>
 
                       {/* Right-side compact actions pinned to unified 16px-right / 32px-center vertical rail */}
-                      <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-0.5 shrink-0 -my-1" onClick={(e) => e.stopPropagation()}>
                         {isSceneDimmed && (
                           <button
                             type="button"
@@ -2984,7 +2984,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 setActiveSceneMenuId(sceneKey);
                               }
                             }}
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
                             title={`Options for ${displayName}`}
                             aria-label={`Options for ${displayName}`}
                           >
@@ -2996,7 +2996,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
                     {/* Collapsed-only wrapping artist list (3-line clamp) + quiet N ANCHORS micro-line */}
                     {!isCardExpanded && (
-                      <div className="pl-[30px] mt-1 space-y-1">
+                      <div className="pl-[30px] mt-1 space-y-1.5">
                         <p
                           data-testid={`scene-roots-subtitle-${sceneKey}`}
                           className={`text-[11px] leading-snug line-clamp-3 break-words ${

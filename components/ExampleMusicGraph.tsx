@@ -368,7 +368,7 @@ const ExampleMusicGraph: React.FC = () => {
     }, [dimensions]);
 
     return (
-        <div className="w-full aspect-[4/5] sm:aspect-[4/3] md:aspect-[16/10] min-h-[500px] md:min-h-[580px] bg-zinc-950 border border-zinc-800/50 shadow-2xl overflow-hidden relative pointer-events-none select-none">
+        <div className="w-full aspect-[4/5] sm:aspect-[4/3] md:aspect-[16/10] min-h-[500px] md:min-h-[580px] bg-zinc-950 border border-zinc-800/50 rounded-2xl shadow-2xl overflow-hidden relative pointer-events-none select-none">
              {/* Background Image Overlay */}
              <img 
                 src="https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg" 

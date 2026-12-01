@@ -224,8 +224,10 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(screen.queryByTestId('scene-root-count-scene-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('scene-root-count-scene-2')).not.toBeInTheDocument();
     expect(screen.queryByTestId('scene-root-count-scene-3')).not.toBeInTheDocument();
-    // Collapsed Scene 1 wraps artists with 3-line clamp and renders quiet 2 Anchors micro-line; 0-anchor Scene 3 renders none
-    expect(screen.getByTestId('scene-roots-subtitle-scene-1').className).toContain('line-clamp-3');
+    // Collapsed Scene 1 wraps artists with 3-line clamp and renders quiet 2 Anchors micro-line with balanced vertical rhythm; 0-anchor Scene 3 renders none
+    const scene1Subtitle = screen.getByTestId('scene-roots-subtitle-scene-1');
+    expect(scene1Subtitle.className).toContain('line-clamp-3');
+    expect(scene1Subtitle.parentElement?.className).toContain('space-y-1.5');
     expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('2 Anchors');
     expect(screen.queryByTestId('scene-anchors-summary-scene-3')).not.toBeInTheDocument();
 
