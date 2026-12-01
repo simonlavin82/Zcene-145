@@ -124,11 +124,11 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [searchQuery, setSearchQuery] = React.useState('');
   const [isSearchExpanded, setIsSearchExpanded] = React.useState(false);
 
-  const handleRenameClick = (project: Project) => {
+  const handleRenameClick = React.useCallback((project: Project) => {
     const displayTitle = getProjectDisplayTitle(project);
     setRenameValue(displayTitle);
     setProjectToRename(project);
-  };
+  }, []);
 
   const normalizeCategory = (category: string): string => {
     if (!category) return "UNASSIGNED";
@@ -1189,4 +1189,4 @@ const Dashboard: React.FC<DashboardProps> = ({
   );
 };
 
-export default Dashboard;
+export default React.memo(Dashboard);

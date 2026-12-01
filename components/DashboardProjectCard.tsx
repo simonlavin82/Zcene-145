@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useMemo, useState } from 'react';
 import { Project } from '../types';
 import { getProjectDisplayTitle, cleanArtistDisplayName, isNodeInSeedList } from '../services/artistCacheService';
 import { formatSystemTimestamp, generateDeterministicGradient, extractInitials } from '../utils/formatters';
@@ -21,7 +20,7 @@ interface DashboardProjectCardProps {
   setProjectToPurge?: (id: string) => void;
 }
 
-export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = ({
+export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.memo(({
   project,
   onSelectProject,
   activeMenuId,
@@ -54,7 +53,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = ({
     recommendedCount,
     labelCount,
     deepCutsCount,
-  } = computeProjectCardMetrics(project);
+  } = useMemo(() => computeProjectCardMetrics(project), [project]);
   const displayTitle = getProjectDisplayTitle(project);
   const isUnmapped = project.status !== 'completed' && project.status !== 'trashed' && project.status !== 'curating' && project.status !== 'pending' && project.status !== 'failed' && !project.seedArtists;
   
@@ -64,9 +63,9 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = ({
   const hasAccentColor = Boolean(hasArtwork && dominantColor && dominantColor !== 'transparent');
 
   return (
-    <motion.div
+    <div
       onClick={() => onSelectProject(project.id)}
-      className={`group relative border border-transparent hover:border-primary rounded-2xl p-5 transition-all cursor-pointer flex flex-col justify-between w-full md:w-[350px] h-[180px] shadow-[0_0_40px_rgba(0,0,0,0.7)] ${activeMenuId === project.id ? 'z-50' : 'overflow-hidden z-0'}`}
+      className={`group relative border border-transparent hover:border-primary rounded-2xl p-5 transition-colors cursor-pointer flex flex-col justify-between w-full md:w-[350px] h-[180px] shadow-[0_0_40px_rgba(0,0,0,0.7)] ${activeMenuId === project.id ? 'z-50' : 'overflow-hidden z-0'}`}
       style={{
         ...(hasAccentColor ? {
           '--scene-accent': dominantColor,
@@ -279,6 +278,6 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = ({
           </div>
         )}
       </div>
-    </motion.div>
+    </div>
   );
-};
+});

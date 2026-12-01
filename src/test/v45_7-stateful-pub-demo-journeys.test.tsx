@@ -972,11 +972,24 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     window.history.replaceState({}, '', `/p/${projAId}`);
     render(<App />);
     await flushMicrotasks(10);
+    await waitForSync(() => {
+      const pills = screen.queryAllByTestId('scene-pill-scene-1').filter(isInActiveView);
+      if (pills.length === 0) throw new Error('GraphPage not mounted');
+      return pills[0];
+    });
 
     // 2. Navigate to Dashboard
     window.history.pushState({}, '', '/dashboard');
     window.dispatchEvent(new PopStateEvent('popstate'));
     await flushMicrotasks(8);
+
+    // Phase 1 regression check: GraphPage unmounts cleanly on /dashboard and immediate double-tap on
+    // Dashboard's top-left Logo within the 650ms entry guard stays on /dashboard instead of jumping to '/'.
+    expect(screen.queryByTestId('scene-pill-scene-1')).not.toBeInTheDocument();
+    const dashboardLogoBtn = screen.getByLabelText('Logo');
+    fireEvent.click(dashboardLogoBtn);
+    await flushMicrotasks(4);
+    expect(window.location.pathname).toBe('/dashboard');
 
     // 3. Click + Create for Project B
     const createBtn = await waitForSync(() => getButtonByText(/Create/i, true));

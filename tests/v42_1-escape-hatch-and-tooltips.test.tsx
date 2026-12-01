@@ -369,7 +369,7 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
         founded: true,
       };
 
-      const { container } = render(
+      const { container, unmount } = render(
         <MusicGraph
           data={mockData as any}
           libraryArtists={[]}
@@ -392,17 +392,76 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
         expect(nodeElements.length).toBeGreaterThan(0);
       });
 
+      const graphContainer = container.firstElementChild as HTMLElement;
+      const svg = container.querySelector('svg') as SVGSVGElement;
+      const rectSpy = vi.spyOn(graphContainer, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect);
+
       const nodeElements = container.querySelectorAll('g.node-element');
       const targetG = Array.from(nodeElements).find(el => el.textContent?.includes('Rocking Horse Winner')) || nodeElements[0];
 
       fireEvent.mouseEnter(targetG);
 
+      let tooltipEl: HTMLElement | null = null;
       await waitFor(() => {
-        const tooltip = document.querySelector('[data-testid="musicgraph-desktop-hover-tooltip"]');
+        const tooltip = document.querySelector('[data-testid="musicgraph-desktop-hover-tooltip"]') as HTMLElement | null;
         expect(tooltip).toBeInTheDocument();
         // Assert unconditional pointer-events: none and zIndex: 60 on desktop
         expect(tooltip).toHaveStyle({ pointerEvents: 'none', zIndex: '60', position: 'fixed' });
+        tooltipEl = tooltip;
       });
+
+      // Desktop zoom updates tooltip style via ref directly and caches container viewport rect per gesture
+      const initialLeft = tooltipEl!.style.left;
+      rectSpy.mockClear();
+      fireEvent.wheel(svg, { deltaY: -120, clientX: 400, clientY: 300 });
+      fireEvent.wheel(svg, { deltaY: -120, clientX: 400, clientY: 300 });
+      expect(tooltipEl!.style.left).not.toBe(initialLeft);
+      expect(rectSpy.mock.calls.length).toBeLessThanOrEqual(2);
+      unmount();
+
+      // Mobile pan/zoom: banner opens on tap and zoom triggers zero container layout reflows
+      const mobileRender = render(
+        <MusicGraph
+          data={mockData as any}
+          libraryArtists={[]}
+          seedArtists={['Rocking Horse Winner']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={defaultFilters as any}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={{}}
+          legendOrder={[]}
+          detailsCache={new Map()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(mobileRender.container.querySelectorAll('g.node-element').length).toBeGreaterThan(0);
+      });
+
+      const mobileContainer = mobileRender.container.firstElementChild as HTMLElement;
+      const mobileSvg = mobileRender.container.querySelector('svg') as SVGSVGElement;
+      const mobileRectSpy = vi.spyOn(mobileContainer, 'getBoundingClientRect').mockReturnValue({
+        left: 0, top: 0, width: 390, height: 700, right: 390, bottom: 700, x: 0, y: 0, toJSON: () => ({}),
+      } as DOMRect);
+
+      const mobileTargetG = Array.from(mobileRender.container.querySelectorAll('g.node-element'))
+        .find(el => el.textContent?.includes('Rocking Horse Winner')) || mobileRender.container.querySelectorAll('g.node-element')[0];
+      fireEvent.click(mobileTargetG);
+
+      await waitFor(() => {
+        expect(mobileRender.getByTestId('musicgraph-mobile-banner')).toBeInTheDocument();
+      });
+
+      mobileRectSpy.mockClear();
+      fireEvent.wheel(mobileSvg, { deltaY: -120, clientX: 195, clientY: 350 });
+      fireEvent.wheel(mobileSvg, { deltaY: -120, clientX: 195, clientY: 350 });
+      expect(mobileRectSpy).not.toHaveBeenCalled();
     });
 
     it('anchors desktop tooltip outside the node radius without overlapping nodeScreenX in narrow 3-column mode', () => {

@@ -48,7 +48,7 @@ export const LayoutSizes = {
 
 // --- Floating Canvas Controls ---
 
-export const CanvasControlStyles = 'w-[38px] h-[38px] rounded-xl bg-zinc-900/80 backdrop-blur-md border border-zinc-700 text-zinc-400 hover:text-white shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
+export const CanvasControlStyles = 'w-[38px] h-[38px] rounded-xl bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 text-zinc-400 hover:text-white shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
 
 // --- Input Primitives & Sizings ---
 

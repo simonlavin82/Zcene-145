@@ -411,15 +411,20 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const [isCardExpanded, setIsCardExpanded] = useState(false);
     const desktopTooltipRef = useRef<HTMLDivElement>(null);
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
+    const measuredTooltipHeightRef = useRef<number>(380);
+    const desktopTooltipCoordsRef = useRef<{ screenX: number; screenY: number } | null>(null);
+    const zoomViewportCacheRef = useRef<{ left: number; top: number; viewportWidth: number; viewportHeight: number } | null>(null);
 
     useEffect(() => {
+        if (!hoveredLink || isSmallScreen) return;
         if (desktopTooltipRef.current) {
             const h = desktopTooltipRef.current.offsetHeight;
             if (h && Math.abs(h - measuredTooltipHeight) > 4) {
+                measuredTooltipHeightRef.current = h;
                 setMeasuredTooltipHeight(h);
             }
         }
-    }, [hoveredLink, measuredTooltipHeight]);
+    }, [hoveredLink, measuredTooltipHeight, isSmallScreen]);
 
     useEffect(() => {
         setIsCardExpanded(false);
@@ -447,7 +452,94 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const localLegendRef = useRef<HTMLDivElement | null>(null);
     const isTrackingRef = useRef(false);
     const targetNodeIdRef = useRef<string | null>(null);
+    const trackingTimerRef = useRef<d3.Timer | null>(null);
     const prevVisibleNodesLengthRef = useRef<number>(0);
+
+    const stopTracking = useCallback(() => {
+        isTrackingRef.current = false;
+        targetNodeIdRef.current = null;
+        if (trackingTimerRef.current) {
+            trackingTimerRef.current.stop();
+            trackingTimerRef.current = null;
+        }
+    }, []);
+
+    const startTracking = useCallback((nodeIdToTrack: string) => {
+        isTrackingRef.current = true;
+        targetNodeIdRef.current = nodeIdToTrack;
+        if (trackingTimerRef.current) return;
+        trackingTimerRef.current = d3.timer(() => {
+            if (!isTrackingRef.current || !targetNodeIdRef.current || !svgRef.current || !zoomRef.current) {
+                stopTracking();
+                return;
+            }
+            if (dimensionsRef.current.width === 0) return;
+
+            // visibleNodesRef.current always contains the live, mutated physics coordinates
+            const node = visibleNodesRef.current.find(n => n.id === targetNodeIdRef.current) ||
+                visibleNodesRef.current.find(n => isSameNodeId(n.id, targetNodeIdRef.current));
+            if (!node || isNaN(node.x!) || isNaN(node.y!)) return;
+
+            const { width, height } = dimensionsRef.current;
+            const currentTransform = d3.zoomTransform(svgRef.current);
+            const k = currentTransform.k;
+
+            const targetTx = width / 2 - k * node.x!;
+            const targetTy = height / 2 - k * node.y!;
+
+            const dx = targetTx - currentTransform.x;
+            const dy = targetTy - currentTransform.y;
+
+            // Stop timer once converged to avoid idle VSync wakeups
+            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+                const lerpFactor = 0.08;
+                const newTx = currentTransform.x + dx * lerpFactor;
+                const newTy = currentTransform.y + dy * lerpFactor;
+
+                zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(newTx, newTy).scale(k));
+            } else {
+                stopTracking();
+            }
+        });
+    }, [stopTracking]);
+
+    const syncDesktopTooltipPosition = useCallback((transform: d3.ZoomTransform, node: Node) => {
+        if (isSmallScreenRef.current || !desktopTooltipRef.current) return;
+        if (node.x === undefined || node.y === undefined || isNaN(node.x) || isNaN(node.y)) return;
+
+        let viewport = zoomViewportCacheRef.current;
+        if (!viewport) {
+            const rect = containerRef.current?.getBoundingClientRect();
+            viewport = {
+                left: rect ? rect.left : 0,
+                top: rect ? rect.top : 0,
+                viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1200,
+                viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
+            };
+        }
+
+        const canvasX = transform.applyX(node.x);
+        const canvasY = transform.applyY(node.y);
+        const screenX = viewport.left + canvasX;
+        const screenY = viewport.top + canvasY;
+
+        desktopTooltipCoordsRef.current = { screenX, screenY };
+
+        const { left, top } = computeDesktopTooltipPosition({
+            nodeScreenX: screenX,
+            nodeScreenY: screenY,
+            tooltipHeight: measuredTooltipHeightRef.current || 380,
+            tooltipWidth: 320,
+            nodeRadius: 35,
+            margin: 16,
+            viewportWidth: viewport.viewportWidth,
+            viewportHeight: viewport.viewportHeight,
+            minTop: 72,
+        });
+
+        desktopTooltipRef.current.style.left = `${left}px`;
+        desktopTooltipRef.current.style.top = `${top}px`;
+    }, []);
 
     const setLegendRef = useCallback((node: HTMLDivElement | null) => {
         localLegendRef.current = node;
@@ -459,25 +551,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         }
     }, [legendRef]);
-
-    // Detect if legend needs to be in compact mode based on container width.
-    // 730px = minimum canvas width for all 6 filter pills to fit on a single row.
-    // Below this the ribbon would wrap, so we fall back to the drawer on all screen
-    // types — including compressed desktop panel configurations.
-    useEffect(() => {
-        const observer = new ResizeObserver(entries => {
-            if (entries[0]) {
-                const width = entries[0].contentRect.width;
-                setIsCompactMode(width < 730);
-            }
-        });
-
-        if (containerRef.current) {
-            observer.observe(containerRef.current);
-        }
-
-        return () => observer.disconnect();
-    }, []);
 
     const onNodeClickRef = useRef(onNodeClick);
     const onInteractionRef = useRef(onInteraction);
@@ -501,7 +574,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     // no restart is needed for correct layout.
 
     useEffect(() => {
-        if (isActive && simulationRef.current) {
+        if (!isActive) {
+            simulationRef.current?.stop();
+            stopTracking();
+            desktopTooltipCoordsRef.current = null;
+            zoomViewportCacheRef.current = null;
+            setHoveredLink(null);
+            return;
+        }
+        if (simulationRef.current) {
             // Coordinate Memory guard: if artist/label nodes already have fx/fy pinned from
             // a saved canvasLayout, use a minimal alpha to wake the tick handler without
             // running a full physics pass that would rotate/drift the settled web.
@@ -513,7 +594,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             wasAllPinnedAtStartRef.current = allPinned;
             simulationRef.current.alpha(allPinned ? 0.001 : 0.3).restart();
         }
-    }, [isActive]);
+    }, [isActive, stopTracking]);
+
+    useEffect(() => {
+        return () => {
+            simulationRef.current?.stop();
+            stopTracking();
+        };
+    }, [stopTracking]);
 
 
 
@@ -536,7 +624,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const handleZoomOut = () => {
         if (svgRef.current && zoomRef.current) {
-            isTrackingRef.current = false;
+            stopTracking();
             d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 0.75);
         }
     };
@@ -756,19 +844,28 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     useEffect(() => {
         if (highlightedNodes.size > 0) {
             const [matchedId] = highlightedNodes;
-            isTrackingRef.current = true;
-            targetNodeIdRef.current = String(matchedId);
+            startTracking(String(matchedId));
         }
-    }, [highlightedNodes]);
+    }, [highlightedNodes, startTracking]);
 
+    // Consolidated ResizeObserver: tracks both canvas dimensions and compact legend threshold (< 730px).
+    // Strictly guarded on width > 0 && height > 0 so display:none subpage detours never zero state or flip compact mode.
     useEffect(() => {
+        const targetEl = svgRef.current?.parentElement || containerRef.current;
+        if (!targetEl) return;
         const resizeObserver = new ResizeObserver(entries => {
             if (entries[0]) {
                 const { width, height } = entries[0].contentRect;
-                if (width > 0 && height > 0) setDimensions({ width, height });
+                if (width > 0 && height > 0) {
+                    setDimensions(prev => (prev.width === width && prev.height === height ? prev : { width, height }));
+                    setIsCompactMode(prev => {
+                        const next = width < 730;
+                        return prev === next ? prev : next;
+                    });
+                }
             }
         });
-        if (svgRef.current?.parentElement) resizeObserver.observe(svgRef.current.parentElement);
+        resizeObserver.observe(targetEl);
         return () => resizeObserver.disconnect();
     }, []);
 
@@ -786,7 +883,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const fitGraphToScreen = useCallback((duration: number = 1000): boolean => {
         if (!svgRef.current || !zoomRef.current || dimensionsRef.current.width === 0 || visibleNodesRef.current.length === 0) return false;
-        isTrackingRef.current = false;
+        stopTracking();
         const width = dimensionsRef.current.width;
         const height = dimensionsRef.current.height;
 
@@ -836,7 +933,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const focusSceneCluster = useCallback((targetSceneId: string, duration: number = 750): boolean => {
         if (!svgRef.current || !zoomRef.current || dimensionsRef.current.width === 0) return false;
-        isTrackingRef.current = false;
+        stopTracking();
         const width = dimensionsRef.current.width;
         const height = dimensionsRef.current.height;
 
@@ -998,11 +1095,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const seedArtistSet = new Set(seedArtists.map(a => normalizeArtistId(a)));
         const { width, height } = dimensions;
 
+        const visibleNodeById = new Map<string, Node>();
+        const visibleNodeByLowerId = new Map<string, Node>();
         visibleNodes.forEach(n => {
             if (n.x !== undefined && isNaN(n.x)) n.x = undefined;
             if (n.y !== undefined && isNaN(n.y)) n.y = undefined;
             if (n.fx !== undefined && n.fx !== null && isNaN(n.fx)) n.fx = null;
             if (n.fy !== undefined && n.fy !== null && isNaN(n.fy)) n.fy = null;
+            visibleNodeById.set(n.id, n);
+            visibleNodeByLowerId.set(String(n.id).toLowerCase(), n);
         });
 
         // Title-case formatter: converts raw id slugs (e.g. "buggin", "hardcore-punk")
@@ -1181,7 +1282,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const tId = nodeId(l.target);
                         if (!isDirectNodeMatch(sId) && !isDirectNodeMatch(tId)) return false;
                         const otherId = isDirectNodeMatch(sId) ? tId : sId;
-                        const otherNode = visibleNodes.find(n => String(n.id).toLowerCase() === otherId.toLowerCase());
+                        const otherNode = visibleNodeByLowerId.get(otherId.toLowerCase());
                         return otherNode?.type === 'artist';
                     });
 
@@ -1200,7 +1301,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const tId = nodeId(l.target);
                         const isSource = isDirectNodeMatch(sId);
                         const otherId = isSource ? tId : sId;
-                        const otherNode = visibleNodes.find(n => String(n.id).toLowerCase() === otherId.toLowerCase());
+                        const otherNode = visibleNodeByLowerId.get(otherId.toLowerCase());
                         if (!otherNode) return;
 
                         const normOtherId = otherNode.id;
@@ -1280,27 +1381,42 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     }
 
                     if ((connections.length > 0 || nodeDna || fallbackMessage) && !isProgrammatic) {
-                        const transform = d3.zoomTransform(svgRef.current);
-                        const canvasX = transform.applyX(d.x ?? 0);
-                        const canvasY = transform.applyY(d.y ?? 0);
-                        const containerRect = containerRef.current?.getBoundingClientRect();
-                        const screenX = containerRect ? containerRect.left + canvasX : canvasX;
-                        const screenY = containerRect ? containerRect.top + canvasY : canvasY;
+                        if (isSmallScreenRef.current) {
+                            desktopTooltipCoordsRef.current = null;
+                            setHoveredLink({
+                                sourceId: toDisplayLabel(d),
+                                connections: connections.length > 0 ? connections : undefined,
+                                fallbackMessage: fallbackMessage || undefined,
+                                dna: nodeDna || undefined,
+                                x: 0,
+                                y: 0,
+                            });
+                        } else {
+                            const transform = d3.zoomTransform(svgRef.current);
+                            const canvasX = transform.applyX(d.x ?? 0);
+                            const canvasY = transform.applyY(d.y ?? 0);
+                            const containerRect = containerRef.current?.getBoundingClientRect();
+                            const screenX = containerRect ? containerRect.left + canvasX : canvasX;
+                            const screenY = containerRect ? containerRect.top + canvasY : canvasY;
+                            desktopTooltipCoordsRef.current = { screenX, screenY };
 
-                        setHoveredLink({
-                            sourceId: toDisplayLabel(d),
-                            connections: connections.length > 0 ? connections : undefined,
-                            fallbackMessage: fallbackMessage || undefined,
-                            dna: nodeDna || undefined,
-                            x: canvasX,
-                            y: canvasY,
-                            screenX,
-                            screenY
-                        });
+                            setHoveredLink({
+                                sourceId: toDisplayLabel(d),
+                                connections: connections.length > 0 ? connections : undefined,
+                                fallbackMessage: fallbackMessage || undefined,
+                                dna: nodeDna || undefined,
+                                x: canvasX,
+                                y: canvasY,
+                                screenX,
+                                screenY
+                            });
+                        }
                     } else {
+                        desktopTooltipCoordsRef.current = null;
                         setHoveredLink(null);
                     }
                 } else {
+                    desktopTooltipCoordsRef.current = null;
                     setHoveredLink(null);
                 }
             }
@@ -1312,12 +1428,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             const activeNode = rawActiveNode && !isNodeInDimmedScene(rawActiveNode, dimmedSet) ? rawActiveNode : null;
             if (activeNode) {
                 triggerNodeHover(activeNode, true);
+                desktopTooltipCoordsRef.current = null;
                 setHoveredLink(null);
                 return;
             }
 
             setHoveredNodeId(null);
             activeHoveredNodeRef.current = null;
+            desktopTooltipCoordsRef.current = null;
             setHoveredLink(null);
 
             if (svgRef.current) {
@@ -1385,8 +1503,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const s = typeof l.source === 'string' ? l.source : l.source.id;
                         const t = typeof l.target === 'string' ? l.target : l.target.id;
 
-                        const sNode = visibleNodes.find(n => n.id === s);
-                        const tNode = visibleNodes.find(n => n.id === t);
+                        const sNode = visibleNodeById.get(s);
+                        const tNode = visibleNodeById.get(t);
                         if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet)) return 0.05;
                         const isLinkFilteredOut = (node: Node | undefined) => {
                             if (!node || node.type === 'artist') return false;
@@ -1430,46 +1548,30 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 .on("zoom", (event) => {
                     container.attr("transform", event.transform);
 
-                    // Update hovered link/node coordinates during zoom/pan
-                    if (activeHoveredLinkRef.current && svgRef.current) {
-                        const d = activeHoveredLinkRef.current.link;
-                        const x1 = (d.source as any).x;
-                        const y1 = (d.source as any).y;
-                        const x2 = (d.target as any).x;
-                        const y2 = (d.target as any).y;
-                        if (!isNaN(x1) && !isNaN(y1) && !isNaN(x2) && !isNaN(y2)) {
-                            const midX = (x1 + x2) / 2;
-                            const midY = (y1 + y2) / 2;
-                            setHoveredLink(prev => prev ? {
-                                ...prev,
-                                x: event.transform.applyX(midX),
-                                y: event.transform.applyY(midY)
-                            } : null);
-                        }
-                    } else if (activeHoveredNodeRef.current && svgRef.current) {
-                        const n = activeHoveredNodeRef.current;
-                        if (!isNaN(n.x!) && !isNaN(n.y!)) {
-                            const canvasX = event.transform.applyX(n.x!);
-                            const canvasY = event.transform.applyY(n.y!);
-                            const containerRect = containerRef.current?.getBoundingClientRect();
-                            const screenX = containerRect ? containerRect.left + canvasX : canvasX;
-                            const screenY = containerRect ? containerRect.top + canvasY : canvasY;
-                            setHoveredLink(prev => prev ? {
-                                ...prev,
-                                x: canvasX,
-                                y: canvasY,
-                                screenX,
-                                screenY
-                            } : null);
-                        }
+                    // Mobile banner is pinned at top: 0 and never reads node screen coordinates.
+                    // Desktop updates tooltip DOM style directly via ref (zero per-frame React re-renders or layout thrash).
+                    if (isSmallScreenRef.current) return;
+                    if (activeHoveredNodeRef.current && svgRef.current) {
+                        syncDesktopTooltipPosition(event.transform, activeHoveredNodeRef.current);
                     }
                 })
                 .on("start", (event) => {
                     // Disable auto-tracking if the user initiates a manual pan/zoom
                     if (event.sourceEvent) {
-                        isTrackingRef.current = false;
-                        targetNodeIdRef.current = null;
+                        stopTracking();
                     }
+                    if (!isSmallScreenRef.current && activeHoveredNodeRef.current && containerRef.current) {
+                        const rect = containerRef.current.getBoundingClientRect();
+                        zoomViewportCacheRef.current = {
+                            left: rect.left,
+                            top: rect.top,
+                            viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1200,
+                            viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
+                        };
+                    }
+                })
+                .on("end", () => {
+                    zoomViewportCacheRef.current = null;
                 });
             svg.call(zoom).on("dblclick.zoom", null);
             zoomRef.current = zoom;
@@ -1498,8 +1600,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         svg.on("click", (event) => {
             if (event.target === svgRef.current) {
-                isTrackingRef.current = false;
-                targetNodeIdRef.current = null;
+                stopTracking();
                 onNodeClickRef.current(null);
                 clearNodeHover();
                 if (activeHoveredNodeRef.current || activeHoveredLinkRef.current) {
@@ -1546,63 +1647,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             return isNaN(val) ? 0 : val;
                         });
 
-                    currentContainer.select(".link-group").selectAll<SVGLineElement, Link>("line.interactive-link")
-                        .style("display", (d: any) => (isNaN((d.source as any).x) || isNaN((d.source as any).y) || isNaN((d.target as any).x) || isNaN((d.target as any).y)) ? "none" : null)
-                        .attr("x1", (d: any) => {
-                            const val = (d.source as any).x;
-                            return isNaN(val) ? 0 : val;
-                        })
-                        .attr("y1", (d: any) => {
-                            const val = (d.source as any).y;
-                            return isNaN(val) ? 0 : val;
-                        })
-                        .attr("x2", (d: any) => {
-                            const val = (d.target as any).x;
-                            return isNaN(val) ? 0 : val;
-                        })
-                        .attr("y2", (d: any) => {
-                            const val = (d.target as any).y;
-                            return isNaN(val) ? 0 : val;
-                        });
-
                     currentContainer.select(".link-group").selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                         .style("display", (d: any) => (isNaN((d.source as any).x) || isNaN((d.source as any).y) || isNaN((d.target as any).x) || isNaN((d.target as any).y)) ? "none" : null)
                         .attr("d", (d: any) => computeBridgePathD(d, visibleNodesRef.current));
 
-                    // Update active hovered link/node coordinates
-                    if (activeHoveredLinkRef.current && svgRef.current) {
-                        const d = activeHoveredLinkRef.current.link;
-                        const x1 = (d.source as any).x;
-                        const y1 = (d.source as any).y;
-                        const x2 = (d.target as any).x;
-                        const y2 = (d.target as any).y;
-                        if (!isNaN(x1) && !isNaN(y1) && !isNaN(x2) && !isNaN(y2)) {
-                            const midX = (x1 + x2) / 2;
-                            const midY = (y1 + y2) / 2;
-                            const transform = d3.zoomTransform(svgRef.current);
-                            setHoveredLink(prev => prev ? {
-                                ...prev,
-                                x: transform.applyX(midX),
-                                y: transform.applyY(midY)
-                            } : null);
-                        }
-                    } else if (activeHoveredNodeRef.current && svgRef.current) {
-                        const n = activeHoveredNodeRef.current;
-                        if (!isNaN(n.x!) && !isNaN(n.y!)) {
-                            const transform = d3.zoomTransform(svgRef.current);
-                            const canvasX = transform.applyX(n.x!);
-                            const canvasY = transform.applyY(n.y!);
-                            const containerRect = containerRef.current?.getBoundingClientRect();
-                            const screenX = containerRect ? containerRect.left + canvasX : canvasX;
-                            const screenY = containerRect ? containerRect.top + canvasY : canvasY;
-                            setHoveredLink(prev => prev ? {
-                                ...prev,
-                                x: canvasX,
-                                y: canvasY,
-                                screenX,
-                                screenY
-                            } : null);
-                        }
+                    // Update active hovered node tooltip on desktop only via DOM ref
+                    if (!isSmallScreenRef.current && activeHoveredNodeRef.current && svgRef.current) {
+                        syncDesktopTooltipPosition(d3.zoomTransform(svgRef.current), activeHoveredNodeRef.current);
                     }
 
                     currentContainer.select(".node-group").selectAll<SVGGElement, Node>("g.node-element")
@@ -1649,25 +1700,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                     });
 
                                 currentContainer.select(".link-group").selectAll<SVGLineElement, Link>("line.visual-line")
-                                    .style("display", (d: any) => (isNaN((d.source as any).x) || isNaN((d.source as any).y) || isNaN((d.target as any).x) || isNaN((d.target as any).y)) ? "none" : null)
-                                    .attr("x1", (d: any) => {
-                                        const val = (d.source as any).x;
-                                        return isNaN(val) ? 0 : val;
-                                    })
-                                    .attr("y1", (d: any) => {
-                                        const val = (d.source as any).y;
-                                        return isNaN(val) ? 0 : val;
-                                    })
-                                    .attr("x2", (d: any) => {
-                                        const val = (d.target as any).x;
-                                        return isNaN(val) ? 0 : val;
-                                    })
-                                    .attr("y2", (d: any) => {
-                                        const val = (d.target as any).y;
-                                        return isNaN(val) ? 0 : val;
-                                    });
-
-                                currentContainer.select(".link-group").selectAll<SVGLineElement, Link>("line.interactive-link")
                                     .style("display", (d: any) => (isNaN((d.source as any).x) || isNaN((d.source as any).y) || isNaN((d.target as any).x) || isNaN((d.target as any).y)) ? "none" : null)
                                     .attr("x1", (d: any) => {
                                         const val = (d.source as any).x;
@@ -1852,7 +1884,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         // Compute connection degrees for all visible nodes
         // Exclude non-artist metadata links from nodeTotalWeights so high-degree genre/country hubs
         // (e.g. nu-metal, united-states) do not inflate their collideForce.radius.
-        const visibleNodeById = new Map<string, Node>(visibleNodes.map(n => [n.id, n]));
         const nodeDegrees = new Map<string, number>();
         const artistArtistDegrees = new Map<string, number>();
         const nodeTotalWeights = new Map<string, number>();
@@ -2076,7 +2107,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         .attr("fill", "#e4e4e7")
                         .style("font-weight", "500")
                         .style("pointer-events", "none")
-                        .style("text-shadow", "0 1px 2px rgba(0,0,0,0.8)");
+                        .style("text-shadow", isSmallScreenRef.current ? "none" : "0 1px 2px rgba(0,0,0,0.8)");
                     return g;
                 }
             );
@@ -2103,8 +2134,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     // If second tap on the same active node, proceed to navigation
                 }
 
-                isTrackingRef.current = true;
-                targetNodeIdRef.current = d.id;
+                startTracking(d.id);
                 onNodeClickRef.current(d);
                 onInteractionRef.current?.();
             })
@@ -2282,8 +2312,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const s = nodeId(d.source);
                 const t = nodeId(d.target);
 
-                const sNode = visibleNodes.find(n => n.id === s);
-                const tNode = visibleNodes.find(n => n.id === t);
+                const sNode = visibleNodeById.get(s);
+                const tNode = visibleNodeById.get(t);
                 if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet)) return 0.05;
                 const isLinkFilteredOut = (node: Node | undefined) => {
                     if (!node || node.type === 'artist') return false;
@@ -2310,14 +2340,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             })
             .attr("stroke-dasharray", "3,3")
             .style("pointer-events", "none");
-
-        container.select(".link-group").selectAll<SVGLineElement, Link>("line.interactive-link")
-            .data(intraSceneLinks, (d: any) => `${nodeId(d.source)}-${nodeId(d.target)}`)
-            .join("line")
-            .attr("class", "interactive-link")
-            .attr("stroke", "transparent")
-            .attr("stroke-width", 16)
-            .style("cursor", "default");
 
         // Cross-Scene Curved Bridge Lines (Default rest: neutral grey #e4e4e7, stroke-opacity 0.4, stroke-width 1.2)
         container.select(".link-group").selectAll<SVGPathElement, Link>("path.bridge-visual-line")
@@ -2491,12 +2513,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (!isPassiveSelection && activeNode) {
             lastCameraFollowedNodeIdRef.current = String(activeNode.id || '');
         }
-        isTrackingRef.current = false;
-        targetNodeIdRef.current = null;
+        stopTracking();
         if (reorderCameraSignal.fitAll && !isSmallScreenRef.current) {
             fitGraphToScreen(750);
         }
-    }, [reorderCameraSignal, selectedNode, peekedNode, isPassiveSelection, fitGraphToScreen]);
+    }, [reorderCameraSignal, selectedNode, peekedNode, isPassiveSelection, fitGraphToScreen, stopTracking]);
 
     // Smart Camera Follow: direct camera across Scenarios A, B, and C when navigating DEEP CUTS or selecting nodes
     useEffect(() => {
@@ -2505,8 +2526,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         const activeNode = selectedNode || peekedNode;
         if (!activeNode) {
-            isTrackingRef.current = false;
-            targetNodeIdRef.current = null;
+            stopTracking();
             lastCameraFollowedNodeIdRef.current = null;
             return;
         }
@@ -2539,8 +2559,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         // Scenario A (Zoomed Out Overview) or Scenario B (Camera Centered on Another Scene)
         if (currentK < 0.65 || distToTargetCluster > 500) {
-            isTrackingRef.current = false;
-            targetNodeIdRef.current = null;
+            stopTracking();
             focusSceneCluster(targetSceneId, 750);
             return;
         }
@@ -2553,8 +2572,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             const isOffScreen = sx < margin || sx > width - margin || sy < margin || sy > height - margin;
 
             if (isOffScreen) {
-                isTrackingRef.current = false;
-                targetNodeIdRef.current = null;
+                stopTracking();
                 const targetTx = width / 2 - currentK * targetNode.x;
                 const targetTy = height / 2 - currentK * targetNode.y;
                 d3.select(svgRef.current)
@@ -2563,7 +2581,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     .call(zoomRef.current.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(currentK));
             }
         }
-    }, [selectedNode, peekedNode, searchQuery, isPassiveSelection, resolveTargetNodeAndScene, getSceneClusterCenter, focusSceneCluster]);
+    }, [selectedNode, peekedNode, searchQuery, isPassiveSelection, resolveTargetNodeAndScene, getSceneClusterCenter, focusSceneCluster, stopTracking]);
 
     // Pin Hover Box and highlight connections when selectedNode or peekedNode changes
     useEffect(() => {
@@ -2580,47 +2598,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [selectedNode, peekedNode, isPassiveSelection, dimmedSceneIdsSet]);
 
-    // Unified D3 Timer Lerp Camera
-    // Fluidly interpolates the camera to track the active node (physics bouncing or CSS resizing)
-    // completely decoupled from React renders and independent of transition() abort bugs.
-    useEffect(() => {
-        const timer = d3.timer(() => {
-            if (!isTrackingRef.current || !targetNodeIdRef.current || !svgRef.current || !zoomRef.current) return;
-            if (dimensionsRef.current.width === 0) return;
-
-            // visibleNodesRef.current always contains the live, mutated physics coordinates
-            const node = visibleNodesRef.current.find(n => n.id === targetNodeIdRef.current) ||
-                visibleNodesRef.current.find(n => isSameNodeId(n.id, targetNodeIdRef.current));
-            if (!node || isNaN(node.x!) || isNaN(node.y!)) return;
-
-            const { width, height } = dimensionsRef.current;
-            const currentTransform = d3.zoomTransform(svgRef.current);
-            const k = currentTransform.k;
-
-            const targetTx = width / 2 - k * node.x!;
-            const targetTy = height / 2 - k * node.y!;
-
-            const dx = targetTx - currentTransform.x;
-            const dy = targetTy - currentTransform.y;
-
-            // Only update if distance is significant to avoid micro-jitters
-            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-                const lerpFactor = 0.08;
-                const newTx = currentTransform.x + dx * lerpFactor;
-                const newTy = currentTransform.y + dy * lerpFactor;
-
-                zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(newTx, newTy).scale(k));
-            }
-        });
-        return () => timer.stop();
-    }, []);
-
     useEffect(() => {
         if (!svgRef.current) return;
         const svg = d3.select(svgRef.current);
         const container = svg.select<SVGGElement>("g.main-container");
         if (container.empty()) return;
         const nodeElements = container.select(".node-group").selectAll<SVGGElement, Node>("g.node-element");
+        const visibleNodeByIdMap = new Map<string, Node>(visibleNodes.map(n => [n.id, n]));
 
         const isSearchActive = searchQuery.trim().length > 0;
         const rawSelectionNode = (!isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null));
@@ -2739,8 +2723,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const s = typeof d.source === 'string' ? d.source : d.source.id;
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
 
-                const sNode = visibleNodes.find(n => n.id === s);
-                const tNode = visibleNodes.find(n => n.id === t);
+                const sNode = visibleNodeByIdMap.get(s);
+                const tNode = visibleNodeByIdMap.get(t);
                 if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet)) return 0.05;
                 const isLinkFilteredOut = (node: Node | undefined) => {
                     if (!node || node.type === 'artist') return false;
@@ -2815,7 +2799,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         <div
             ref={containerRef}
             className="w-full h-full relative overflow-hidden bg-transparent touch-none"
-            style={{ cursor: 'grab', touchAction: 'none' }}
+            style={{ cursor: 'grab', touchAction: 'none', contain: 'layout paint' }}
             onMouseLeave={() => {
                 if (!isSmallScreen) {
                     clearNodeHoverRef.current();
@@ -2825,10 +2809,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             <svg ref={svgRef} className="w-full h-full touch-none" />
 
             {hoveredLink && !isSmallScreen && typeof document !== 'undefined' && (() => {
-                const tooltipHeight = desktopTooltipRef.current?.offsetHeight || measuredTooltipHeight || 380;
-                const containerRect = containerRef.current?.getBoundingClientRect();
-                const nodeScreenX = hoveredLink.screenX ?? (containerRect ? containerRect.left + hoveredLink.x : hoveredLink.x);
-                const nodeScreenY = hoveredLink.screenY ?? (containerRect ? containerRect.top + hoveredLink.y : hoveredLink.y);
+                const tooltipHeight = measuredTooltipHeightRef.current || measuredTooltipHeight || 380;
+                const liveCoords = desktopTooltipCoordsRef.current;
+                const resolvedX = liveCoords?.screenX ?? hoveredLink.screenX;
+                const resolvedY = liveCoords?.screenY ?? hoveredLink.screenY;
+                const containerRect = (resolvedX === undefined || resolvedY === undefined)
+                    ? containerRef.current?.getBoundingClientRect()
+                    : undefined;
+                const nodeScreenX = resolvedX ?? (containerRect ? containerRect.left + hoveredLink.x : hoveredLink.x);
+                const nodeScreenY = resolvedY ?? (containerRect ? containerRect.top + hoveredLink.y : hoveredLink.y);
 
                 const { left: portalLeft, top: portalTop } = computeDesktopTooltipPosition({
                     nodeScreenX,
@@ -2920,7 +2909,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         pointerEvents: isCardExpanded || (hoveredLink.connections && hoveredLink.connections.length > 3) ? 'auto' : 'none',
                         zIndex: 50
                     }}
-                    className="bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md w-full flex flex-col gap-2 text-left max-h-[55vh] overflow-hidden"
+                    className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col gap-2 text-left max-h-[55vh] overflow-hidden"
                     data-testid="musicgraph-mobile-banner"
                 >
                     <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-hide">
@@ -2985,7 +2974,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                     {isCardExpanded && (
                         <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
-                            <Button variant="secondary" size="sm" onClick={() => setHoveredLink(null)}>
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                    activeHoveredNodeRef.current = null;
+                                    hoveredNodeIdRef.current = null;
+                                    desktopTooltipCoordsRef.current = null;
+                                    setHoveredNodeId(null);
+                                    setHoveredLink(null);
+                                }}
+                            >
                                 Close
                             </Button>
                         </div>
@@ -3041,7 +3040,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         </button>
 
                         <div
-                            className={`w-[280px] border border-zinc-700 bg-zinc-900/98 backdrop-blur-xl p-4 pointer-events-auto shadow-2xl transition-all duration-300 origin-bottom-left absolute bottom-16 left-0 z-50 ${isLegendExpanded ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-90 pointer-events-none invisible'} rounded-2xl`}
+                            className={`w-[280px] border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-4 pointer-events-auto shadow-2xl transition-all duration-300 origin-bottom-left absolute bottom-16 left-0 z-50 ${isLegendExpanded ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-90 pointer-events-none invisible'} rounded-2xl`}
                         >
                             <div className="grid grid-cols-2 gap-2">
                                 {legendOrder.map(f => (
@@ -3064,7 +3063,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
             <div className={`absolute right-6 z-40 flex justify-end transition-all duration-300 ${!isCompactMode ? 'top-[88px]' : 'top-6'}`}>
                 <div
-                    className={`group relative h-[38px] flex items-center transition-all duration-300 ease-in-out overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/80 backdrop-blur-md shadow-xl origin-right ${isSearchExpanded ? 'w-64 focus-within:ring-1 focus-within:ring-primary' : 'w-[38px] cursor-pointer'}`}
+                    className={`group relative h-[38px] flex items-center transition-all duration-300 ease-in-out overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md shadow-xl origin-right ${isSearchExpanded ? 'w-64 focus-within:ring-1 focus-within:ring-primary' : 'w-[38px] cursor-pointer'}`}
                     onClick={(e) => {
                         if (!isSearchExpanded) {
                             e.stopPropagation();
@@ -3105,4 +3104,4 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     );
 };
 
-export default MusicGraph;
+export default React.memo(MusicGraph);
