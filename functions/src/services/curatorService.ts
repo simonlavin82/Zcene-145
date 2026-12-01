@@ -29,6 +29,7 @@ import {
   mergeCrossSceneLinks,
   namespaceSceneNodeId,
   normalizeCanonicalEntityId,
+  normalizeCanonicalLabelId,
   stripSceneNamespace,
 } from "../shared/multiSceneUtils";
 import {
@@ -76,12 +77,7 @@ export const normalizeArtistId = (name: string): string => {
     .substring(0, 256);
 };
 
-export const normalizeLabelId = (name: string): string => {
-  let id = normalizeArtistId(name);
-  id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
-  if (id === 'century') id = 'century-media';
-  return id;
-};
+export const normalizeLabelId = (name: string): string => normalizeCanonicalLabelId(name);
 
 export const titleCaseArtistId = (id: string): string => {
   if (!id) return '';
@@ -4102,6 +4098,36 @@ export const filterConflatedArtistCollections = (
     });
   };
 
+  // Locked distributor-mistag rescue: strictly runs AFTER artist-ID verification and ONLY when
+  // the verified artist catalog already has genreMatched.length > 0 (so all-Gabber homonyms are untouched).
+  // Requires all 3 locks simultaneously:
+  // 1) Apple collection is tagged bare Electronic "Hardcore" (ID 1050),
+  // 2) Artist genre or summary explicitly identifies punk/metal hardcore, and
+  // 3) llmDiscography corroborates BOTH fuzzy title AND release year (|albYear - zceneYear| <= 1, both present).
+  const PUNK_METAL_HARDCORE_CONTEXT_RE = /\b(hardcore|nyhc|youth crew|post-hardcore|melodic hardcore|metalcore)\b/i;
+  const isTargetPunkMetalHardcore =
+    PUNK_METAL_HARDCORE_CONTEXT_RE.test(targetGenre) ||
+    PUNK_METAL_HARDCORE_CONTEXT_RE.test(targetSummary);
+
+  const isCorroboratedDistributorHardcoreMistag = (alb: any): boolean => {
+    if (!isTargetPunkMetalHardcore) return false;
+    if (!Array.isArray(llmDiscography) || llmDiscography.length === 0) return false;
+    const rawGenre = String(alb?.primaryGenreName || '');
+    if (!isAppleElectronicHardcoreGenre(rawGenre)) return false;
+    const rawTitle = String(alb?.collectionName || '');
+    if (!rawTitle) return false;
+    const albYear = alb?.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
+    const validAlbYear = albYear && !isNaN(albYear) ? albYear : undefined;
+    if (validAlbYear === undefined) return false;
+    return llmDiscography.some((item) => {
+      if (!item?.albumName || !item?.releaseYear) return false;
+      const zceneYear = parseInt(item.releaseYear, 10);
+      if (isNaN(zceneYear)) return false;
+      if (Math.abs(validAlbYear - zceneYear) > 1) return false;
+      return titlesMatchFuzzy(rawTitle, item.albumName, validAlbYear, zceneYear);
+    });
+  };
+
   if (targetGenre || targetSummary) {
     const genreMatched = filtered.filter(
       (alb) =>
@@ -4109,7 +4135,13 @@ export const filterConflatedArtistCollections = (
         isTitleCorroboratedNonHostile(alb)
     );
     if (genreMatched.length > 0) {
-      filtered = genreMatched;
+      const matchedSet = new Set(genreMatched);
+      const rescuedSet = new Set(
+        filtered.filter((alb) => !matchedSet.has(alb) && isCorroboratedDistributorHardcoreMistag(alb))
+      );
+      filtered = rescuedSet.size > 0
+        ? filtered.filter((alb) => matchedSet.has(alb) || rescuedSet.has(alb))
+        : genreMatched;
     } else {
       const nonHostileMatched = filtered.filter((alb) =>
         isCatalogCorroboratedNonHostileGenre(String(alb.primaryGenreName || ''), targetGenre || undefined)

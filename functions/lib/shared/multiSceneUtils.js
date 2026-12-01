@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_ZINE_IMAGE_SLOTS = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = void 0;
+exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_ZINE_IMAGE_SLOTS = exports.CANONICAL_LABEL_SLUG_ALIASES = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = void 0;
 exports.getSceneCenterOffset = getSceneCenterOffset;
 exports.detectLegacyStrideShiftX = detectLegacyStrideShiftX;
 exports.migrateLegacyCanvasLayout = migrateLegacyCanvasLayout;
@@ -276,16 +276,32 @@ function normalizeCanonicalEntityId(id) {
         .replace(/-+/g, '-')
         .replace(/^-|-$/g, '');
 }
+exports.CANONICAL_LABEL_SLUG_ALIASES = {
+    century: 'century-media',
+    warner: 'warner-bros',
+    'warner-brothers': 'warner-bros',
+};
 /**
- * Canonical label slug normalizer mirroring `normalizeLabelId` across backend & frontend ([Law 49]).
- * Collapses structural label suffixes (`Records`, `Recordings`, `Music`, `Inc`, etc.) so
- * `"Roadrunner Records"` and `"roadrunner"` resolve to one shared key.
+ * Single-source canonical label slug normalizer shared across frontend, client cache,
+ * and backend curation ([Law 49]). Collapses diacritics, apostrophes, structural suffixes
+ * (`Records`, `Recordings`, `Music`, `Inc`, etc.), and verified exact-slug corporate rebrand aliases.
  */
 function normalizeCanonicalLabelId(name) {
-    let id = normalizeCanonicalEntityId(name);
+    if (!name || typeof name !== 'string')
+        return '';
+    let id = stripSceneNamespace(name)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/['’]/g, '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .substring(0, 256);
     id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
-    if (id === 'century')
-        id = 'century-media';
+    if (Object.prototype.hasOwnProperty.call(exports.CANONICAL_LABEL_SLUG_ALIASES, id)) {
+        return exports.CANONICAL_LABEL_SLUG_ALIASES[id];
+    }
     return id;
 }
 /**

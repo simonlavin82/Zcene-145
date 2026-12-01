@@ -238,15 +238,32 @@ export function normalizeCanonicalEntityId(id: string): string {
     .replace(/^-|-$/g, '');
 }
 
+export const CANONICAL_LABEL_SLUG_ALIASES: Record<string, string> = {
+  century: 'century-media',
+  warner: 'warner-bros',
+  'warner-brothers': 'warner-bros',
+};
+
 /**
- * Canonical label slug normalizer mirroring `normalizeLabelId` across backend & frontend ([Law 49]).
- * Collapses structural label suffixes (`Records`, `Recordings`, `Music`, `Inc`, etc.) so
- * `"Roadrunner Records"` and `"roadrunner"` resolve to one shared key.
+ * Single-source canonical label slug normalizer shared across frontend, client cache,
+ * and backend curation ([Law 49]). Collapses diacritics, apostrophes, structural suffixes
+ * (`Records`, `Recordings`, `Music`, `Inc`, etc.), and verified exact-slug corporate rebrand aliases.
  */
 export function normalizeCanonicalLabelId(name: string): string {
-  let id = normalizeCanonicalEntityId(name);
+  if (!name || typeof name !== 'string') return '';
+  let id = stripSceneNamespace(name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 256);
   id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
-  if (id === 'century') id = 'century-media';
+  if (Object.prototype.hasOwnProperty.call(CANONICAL_LABEL_SLUG_ALIASES, id)) {
+    return CANONICAL_LABEL_SLUG_ALIASES[id];
+  }
   return id;
 }
 

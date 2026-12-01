@@ -23,12 +23,14 @@ import {
   sanitizeGraphDataForTransport,
 } from '../shared/multiSceneUtils';
 import { isFullyQualifiedEntityProfile } from '../services/cacheQualification';
-import { normalizeGraphData as normalizeClientGraphData } from '../services/artistCacheService';
-import { normalizeGraphData as normalizeBackendGraphData } from '../functions/src/services/curatorService';
+import { normalizeGraphData as normalizeClientGraphData, normalizeLabelId as normalizeClientLabelId } from '../services/artistCacheService';
+import { normalizeGraphData as normalizeBackendGraphData, normalizeLabelId as normalizeBackendLabelId } from '../functions/src/services/curatorService';
 import MusicGraph, {
   isMetadataLensNodeType,
   getMetadataMatchKey,
   computeMetadataCrossSceneSpotlight,
+  isNodeFilteredOut,
+  isLinkFilteredOut,
 } from '../components/MusicGraph';
 import { GraphData, Node, Link, ProjectScene } from '../types';
 
@@ -265,6 +267,19 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(normalizeCanonicalLabelId('Roadrunner Records')).toBe('roadrunner');
       expect(normalizeCanonicalLabelId('Century Media Records')).toBe('century-media');
 
+      // Single-source canonical label alias lockstep across shared, client cache, and backend curator
+      for (const variant of ['Warner', 'Warner Records', 'Warner Bros.', 'Warner Bros. Records', 'Warner Brothers', 'Warner Music Group']) {
+        expect(normalizeCanonicalLabelId(variant)).toBe('warner-bros');
+        expect(normalizeClientLabelId(variant)).toBe('warner-bros');
+        expect(normalizeBackendLabelId(variant)).toBe('warner-bros');
+      }
+      expect(normalizeCanonicalLabelId('Century Records')).toBe('century-media');
+      // Distinct Warner imprints MUST NEVER over-merge
+      expect(normalizeCanonicalLabelId('Warner Classics')).toBe('warner-classics');
+      expect(normalizeCanonicalLabelId('Warner Chappell')).toBe('warner-chappell');
+      expect(normalizeClientLabelId('Warner Classics')).toBe('warner-classics');
+      expect(normalizeBackendLabelId('Warner Chappell')).toBe('warner-chappell');
+
       const scene1: ProjectScene = makeScene(0, {
         id: 'scene-1',
         sceneId: 'scene-1',
@@ -345,6 +360,32 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(restingBridges[0].sourceNodeId).toBe('scene-1::roadrunner');
       expect(restingBridges[0].targetNodeId).toBe('scene-2::roadrunner-records');
       expect(restingBridges[0].forwardContext).toContain('shared label roster');
+
+      // Warner Bros. (Scene 1) <-> Warner (Scene 2) resolves to one deterministic identity bridge
+      const warnerS1 = makeScene(0, {
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        title: 'Radiohead',
+        seedArtists: 'Radiohead',
+        graphData: {
+          nodes: [{ id: 'warner-bros', type: 'label', label: 'Warner Bros.', group: 1 }],
+          links: [],
+        },
+      });
+      const warnerS2 = makeScene(1, {
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        title: 'Muse',
+        seedArtists: 'Muse',
+        graphData: {
+          nodes: [{ id: 'warner', type: 'label', label: 'Warner', group: 1 }],
+          links: [],
+        },
+      });
+      const warnerBridges = computeDeterministicIdentityBridges([warnerS1, warnerS2]);
+      expect(warnerBridges).toHaveLength(1);
+      expect(warnerBridges[0].sourceNodeId).toBe('scene-1::warner-bros');
+      expect(warnerBridges[0].targetNodeId).toBe('scene-2::warner');
     });
 
     it('wires Column 2 atomic genre rules, Step 3 labelRosterLines + normalizeLabelId, and non-fatal Step 4D /genres hydration', () => {
@@ -608,11 +649,21 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(metadataArcs.length).toBe(1);
         expect(metadataArcs[0].getAttribute('stroke')).toBe('#F6E468');
 
-        // Escape unpins lens cleanly and removes transient yellow arcs
+        // Pinned Metadata node renders #F6E468 halo ring matching selected Entities
+        await waitFor(() => {
+          const halo = genreEl!.querySelector('circle.node-halo');
+          expect(halo?.getAttribute('stroke')).toBe('rgba(246, 228, 104, 0.85)');
+          expect(halo?.getAttribute('stroke-width')).toBe('2');
+        });
+
+        // Escape unpins lens cleanly, removes transient yellow arcs, and clears halo ring
         fireEvent.keyDown(window, { key: 'Escape' });
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
           expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
+          const halo = genreEl!.querySelector('circle.node-halo');
+          expect(halo?.getAttribute('stroke')).toBe('transparent');
+          expect(halo?.getAttribute('stroke-width')).toBe('0');
         });
       });
 
@@ -688,7 +739,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           recommendationReason: 'Global fallback reason for Roadrunner.',
         });
 
-        const { container } = render(
+        const { container, rerender } = render(
           <MusicGraph
             data={data}
             libraryArtists={[]}
@@ -735,6 +786,93 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           expect(tooltip2.textContent).toContain('Global fallback reason for Roadrunner.');
           expect(tooltip2.textContent).toContain('Biohazard');
           expect(tooltip2.textContent).not.toContain('Manhattan basements');
+        });
+
+        // Legend filter helper & cross-scene bridge dimming (Issue 1):
+        // Toggling Label off disables hit-box pointer-events, suppresses selected Label canvas spotlight, and dims cross-scene label bridges to 0.05
+        const labelOffFilters = { ...allFilters, label: false };
+        const roadrunnerNode = data.nodes.find(n => n.id === 'scene-1::roadrunner')!;
+        const roadrunnerBridge = data.links.find(l => l.isCrossSceneBridge)!;
+        const nodeMap = new Map(data.nodes.map(n => [n.id, n]));
+        expect(isNodeFilteredOut(roadrunnerNode, labelOffFilters)).toBe(true);
+        expect(isLinkFilteredOut(roadrunnerBridge, undefined, undefined, labelOffFilters, nodeMap)).toBe(true);
+        expect(isLinkFilteredOut(roadrunnerBridge, undefined, undefined, allFilters, nodeMap)).toBe(false);
+
+        rerender(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={vi.fn()}
+            selectedNode={roadrunnerNode}
+            isPassiveSelection={false}
+            isSmallScreen={false}
+            activeFilters={labelOffFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            detailsCache={detailsCache}
+          />
+        );
+
+        await waitFor(() => {
+          const updatedLabels = Array.from(container.querySelectorAll('g.node-element')).filter(
+            el => el.textContent?.includes('Roadrunner')
+          );
+          expect(updatedLabels[0].getAttribute('cursor')).toBe('default');
+          expect((updatedLabels[0].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('none');
+          const bridgePath = container.querySelector('path.bridge-visual-line');
+          expect(bridgePath).toBeTruthy();
+          expect(bridgePath?.getAttribute('stroke')).toBe('#e4e4e7');
+          expect(Number(bridgePath?.getAttribute('stroke-opacity'))).toBeCloseTo(0.05, 2);
+        });
+
+        // Entity selection click -> mouseleave keeps 1st-degree spotlight consistent (zero click-vs-mouseleave snap)
+        const madballNode = data.nodes.find(n => n.id === 'scene-1::madball-us')!;
+        rerender(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={vi.fn()}
+            selectedNode={madballNode}
+            isPassiveSelection={false}
+            isSmallScreen={false}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            detailsCache={detailsCache}
+          />
+        );
+
+        await waitFor(() => {
+          const litSpokes = Array.from(container.querySelectorAll('line.visual-line')).filter(
+            l => l.getAttribute('stroke') === '#F6E468'
+          );
+          expect(litSpokes.length).toBeGreaterThan(0);
+          const unlitSpokes = Array.from(container.querySelectorAll('line.visual-line')).filter(
+            l => l.getAttribute('stroke') !== '#F6E468'
+          );
+          expect(unlitSpokes.every(l => Number(l.getAttribute('stroke-opacity')) <= 0.06)).toBe(true);
+        });
+
+        const svgEl = container.querySelector('svg')!;
+        fireEvent.mouseLeave(svgEl);
+        await waitFor(() => {
+          const litSpokesAfterLeave = Array.from(container.querySelectorAll('line.visual-line')).filter(
+            l => l.getAttribute('stroke') === '#F6E468'
+          );
+          expect(litSpokesAfterLeave.length).toBeGreaterThan(0);
+          expect(litSpokesAfterLeave.every(l => Number(l.getAttribute('stroke-opacity')) >= 0.89)).toBe(true);
         });
       });
 

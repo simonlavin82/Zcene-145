@@ -359,6 +359,34 @@ const isLinkInDimmedScene = (
     return Boolean((srcScene && dimmedSet.has(srcScene)) || (tgtScene && dimmedSet.has(tgtScene)));
 };
 
+export const isNodeFilteredOut = (
+    node: Pick<Node, 'type'> | null | undefined,
+    activeFilters: Record<FilterKeys, boolean>
+): boolean => {
+    if (!node || node.type === 'artist') return false;
+    const nodeType = node.type as FilterKeys;
+    return Object.prototype.hasOwnProperty.call(activeFilters, nodeType) && !activeFilters[nodeType];
+};
+
+export const isLinkFilteredOut = (
+    link: any,
+    sNode: Node | undefined,
+    tNode: Node | undefined,
+    activeFilters: Record<FilterKeys, boolean>,
+    nodeById?: Map<string, Node>
+): boolean => {
+    const resolveEndpoint = (ep: any, explicit?: Node): Node | undefined => {
+        if (explicit) return explicit;
+        if (ep && typeof ep === 'object' && 'type' in ep) return ep as Node;
+        if (nodeById && ep != null) return nodeById.get(String(ep));
+        return undefined;
+    };
+    return (
+        isNodeFilteredOut(resolveEndpoint(link?.source, sNode), activeFilters) ||
+        isNodeFilteredOut(resolveEndpoint(link?.target, tNode), activeFilters)
+    );
+};
+
 export const isMetadataLensNodeType = (type?: string): type is 'genre' | 'founded' | 'country' =>
     type === 'genre' || type === 'founded' || type === 'country';
 
@@ -1349,7 +1377,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const triggerNodeHover = (d: Node, isProgrammatic = false) => {
             if (isProgrammatic && isPassiveSelectionRef.current) return;
             const dimmedSet = dimmedSceneIdsRef.current;
-            if (isNodeInDimmedScene(d, dimmedSet)) return;
+            if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters)) return;
             setHoveredNodeId(d.id);
             hoveredNodeIdRef.current = d.id;
             activeHoveredNodeRef.current = d;
@@ -1371,12 +1399,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     svg.selectAll<SVGLineElement, Link>("line.visual-line")
                         .transition().duration(200)
                         .attr("stroke", (l: any) => {
-                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return "#e4e4e7";
+                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
                             const pairKey = [nodeId(l.source).toLowerCase(), nodeId(l.target).toLowerCase()].sort().join('--');
                             return spotlight.highlightedLinkKeys.has(pairKey) ? "#F6E468" : "#e4e4e7";
                         })
                         .attr("stroke-opacity", (l: any) => {
-                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return 0.05;
+                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
                             const pairKey = [nodeId(l.source).toLowerCase(), nodeId(l.target).toLowerCase()].sort().join('--');
                             return spotlight.highlightedLinkKeys.has(pairKey) ? 0.9 : 0.05;
                         });
@@ -1416,12 +1444,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     allNodesSel
                         .transition().duration(200)
                         .style("opacity", (n: any) => {
-                            if (isNodeInDimmedScene(n, dimmedSet)) return 0.05;
-                            const nodeType = n.type as FilterKeys;
-                            const isFilteredOut = n.type !== 'artist' &&
-                                Object.prototype.hasOwnProperty.call(activeFilters, nodeType) &&
-                                !activeFilters[nodeType];
-                            if (isFilteredOut) return 0.1;
+                            if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters)) return 0.05;
                             return isNodeInMetadataSpotlight(n) ? 1 : 0.15;
                         });
 
@@ -1520,12 +1543,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGLineElement, Link>("line.visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? "#F6E468" : "#e4e4e7";
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 0.9 : 0.05;
                     });
@@ -1534,17 +1557,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? "#F6E468" : "#e4e4e7";
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 0.95 : 0.05;
                     })
                     .attr("stroke-width", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return 1.2;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 1.2;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 2.0 : 1.2;
                     });
@@ -1561,12 +1584,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 allNodesSel
                     .transition().duration(200)
                     .style("opacity", (n: any) => {
-                        if (isNodeInDimmedScene(n, dimmedSet)) return 0.05;
-                        const nodeType = n.type as FilterKeys;
-                        const isFilteredOut = n.type !== 'artist' &&
-                            Object.prototype.hasOwnProperty.call(activeFilters, nodeType) &&
-                            !activeFilters[nodeType];
-                        if (isFilteredOut) return 0.1;
+                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters)) return 0.05;
                         return isNodeInHoverSpotlight(n) ? 1 : 0.15;
                     });
 
@@ -1752,8 +1770,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             // V48.0 ([Law 49]): If a canvas-only metadata lens is pinned, mouseleave on another node restores it
             if (!options?.forceClearPin && pinnedMetadataNodeRef.current) {
                 const pinned = visibleNodesRef.current.find(n => n.id === pinnedMetadataNodeRef.current?.id) || pinnedMetadataNodeRef.current;
-                const pinnedType = pinned.type as FilterKeys;
-                const isPinnedFilteredOut = Object.prototype.hasOwnProperty.call(activeFilters, pinnedType) && !activeFilters[pinnedType];
+                const isPinnedFilteredOut = isNodeFilteredOut(pinned, activeFilters);
                 if (pinned && !isNodeInDimmedScene(pinned, dimmedSet) && !isPinnedFilteredOut) {
                     triggerNodeHover(pinned, false);
                     return;
@@ -1770,7 +1787,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
 
             const rawActiveNode = !isPassiveSelectionRef.current ? (selectedNodeRef.current || peekedNodeRef.current) : null;
-            const activeNode = rawActiveNode && !isNodeInDimmedScene(rawActiveNode, dimmedSet) ? rawActiveNode : null;
+            const activeNode =
+                rawActiveNode &&
+                !isNodeInDimmedScene(rawActiveNode, dimmedSet) &&
+                !isNodeFilteredOut(rawActiveNode, activeFilters)
+                    ? rawActiveNode
+                    : null;
             if (activeNode) {
                 triggerNodeHover(activeNode, true);
                 desktopTooltipCoordsRef.current = null;
@@ -1789,18 +1811,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 // Restore node opacities
                 const isSearchActive = searchQueryRef.current.trim().length > 0;
                 const hlNodes = highlightedNodesRef.current;
-                const selHighlight = rawActiveNode && isNodeInDimmedScene(rawActiveNode, dimmedSet) ? null : selectionHighlightIdsRef.current;
+                const isRawActiveSuppressed = Boolean(
+                    rawActiveNode &&
+                    (isNodeInDimmedScene(rawActiveNode, dimmedSet) || isNodeFilteredOut(rawActiveNode, activeFilters))
+                );
+                const selHighlight = isRawActiveSuppressed ? null : selectionHighlightIdsRef.current;
 
                 const allNodesSel = svg.selectAll<SVGGElement, Node>("g.node-element");
                 allNodesSel
                     .transition().duration(200)
                     .style("opacity", (n: any) => {
-                        if (isNodeInDimmedScene(n, dimmedSet)) return 0.05;
-                        const nodeType = n.type as FilterKeys;
-                        const isFilteredOut = n.type !== 'artist' &&
-                            Object.prototype.hasOwnProperty.call(activeFilters, nodeType) &&
-                            !activeFilters[nodeType];
-                        if (isFilteredOut) return 0.05;
+                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters)) return 0.05;
 
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
@@ -1810,7 +1831,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             return isMatch ? 1 : 0.05;
                         }
 
-                        if (selHighlight) return selHighlight.has(n.id) ? 1 : 0.1;
+                        if (selHighlight) return selHighlight.has(n.id) ? 1 : 0.15;
                         return 1;
                     });
 
@@ -1850,13 +1871,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                         const sNode = visibleNodeById.get(s);
                         const tNode = visibleNodeById.get(t);
-                        if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet)) return 0.05;
-                        const isLinkFilteredOut = (node: Node | undefined) => {
-                            if (!node || node.type === 'artist') return false;
-                            const nodeType = node.type as FilterKeys;
-                            return Object.prototype.hasOwnProperty.call(activeFilters, nodeType) && !activeFilters[nodeType];
-                        };
-                        if (isLinkFilteredOut(sNode) || isLinkFilteredOut(tNode)) return 0.05;
+                        if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeById)) return 0.05;
 
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
@@ -1869,12 +1884,43 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return computeRestingLinkOpacity(l, sNode, tNode, nodeDegreesRef.current);
                     });
 
-                // Restore Cross-Scene Bridge Lines to neutral grey (or 0.05 if either endpoint sits in a dimmed scene)
+                // Restore Cross-Scene Bridge Lines to neutral grey (or 0.05 if either endpoint is dimmed, filtered out, or excluded by search)
                 svg.selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                     .transition().duration(200)
-                    .attr("stroke", "#e4e4e7")
-                    .attr("stroke-width", 1.2)
-                    .attr("stroke-opacity", (l: any) => isLinkInDimmedScene(l, undefined, undefined, dimmedSet) ? 0.05 : 0.35);
+                    .attr("stroke", (l: any) => {
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                        if (isSearchActive) {
+                            const s = typeof l.source === 'string' ? l.source : l.source.id;
+                            const t = typeof l.target === 'string' ? l.target : l.target.id;
+                            const isMatchS = hlNodes.has(s) || hlNodes.has(String(s).toLowerCase());
+                            const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
+                            return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
+                        }
+                        return "#e4e4e7";
+                    })
+                    .attr("stroke-width", (l: any) => {
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 1.2;
+                        if (isSearchActive) {
+                            const s = typeof l.source === 'string' ? l.source : l.source.id;
+                            const t = typeof l.target === 'string' ? l.target : l.target.id;
+                            const isMatchS = hlNodes.has(s) || hlNodes.has(String(s).toLowerCase());
+                            const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
+                            return (isMatchS && isMatchT) ? 2.0 : 1.2;
+                        }
+                        return 1.2;
+                    })
+                    .attr("stroke-opacity", (l: any) => {
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                        if (isSearchActive) {
+                            if (hlNodes.size === 0) return 0.05;
+                            const s = typeof l.source === 'string' ? l.source : l.source.id;
+                            const t = typeof l.target === 'string' ? l.target : l.target.id;
+                            const isMatchS = hlNodes.has(s) || hlNodes.has(String(s).toLowerCase());
+                            const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
+                            return (isMatchS && isMatchT) ? 0.9 : 0.05;
+                        }
+                        return 0.35;
+                    });
             }
         };
 
@@ -2472,6 +2518,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         nodeElements
             .on("click", (event, d) => {
                 event.stopPropagation();
+                if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters)) return;
                 if (window.navigator && window.navigator.vibrate) {
                     window.navigator.vibrate(10);
                 }
@@ -2521,6 +2568,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             })
             .on("mouseenter", (event, d) => {
                 if (!isSmallScreen) {
+                    if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters)) return;
                     if (containerRef.current && (d.type === 'artist' || d.type === 'label' || isMetadataLensNodeType(d.type))) {
                         const rect = containerRef.current.getBoundingClientRect();
                         const x = event.clientX - rect.left;
@@ -2637,14 +2685,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const dimmedSet = dimmedSceneIdsRef.current;
 
         nodeElements
-            .attr("cursor", d => isNodeInDimmedScene(d, dimmedSet) ? "default" : "pointer")
+            .attr("cursor", d => (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters)) ? "default" : "pointer")
             .style("opacity", d => {
-                if (isNodeInDimmedScene(d, dimmedSet)) return 0.05;
-                const nodeType = d.type as FilterKeys;
-                const isFilteredOut = d.type !== 'artist' &&
-                    Object.prototype.hasOwnProperty.call(activeFilters, nodeType) &&
-                    !activeFilters[nodeType];
-                if (isFilteredOut) return 0.05;
+                if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters)) return 0.05;
 
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
@@ -2654,11 +2697,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return isMatch ? 1 : 0.05;
                 }
 
-                if (selHighlight) return selHighlight.has(d.id) ? 1 : 0.1;
+                if (selHighlight) return selHighlight.has(d.id) ? 1 : 0.15;
                 return 1;
             });
 
-        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSet) ? "none" : "all");
+        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters) ? "none" : "all");
 
         const nodeId = (n: any) => String(typeof n === 'string' ? n : n.id);
         const intraSceneLinks = visibleLinks.filter(l => !l.isCrossSceneBridge);
@@ -2669,7 +2712,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .join("line")
             .attr("class", "visual-line")
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2678,7 +2721,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
                 }
                 const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) ? rawSelectionNode : null) || (!isPassiveSelection ? activeHoveredNodeRef.current : null);
+                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters) ? activeHoveredNodeRef.current : null);
                 if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2695,13 +2738,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 const sNode = visibleNodeById.get(s);
                 const tNode = visibleNodeById.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet)) return 0.05;
-                const isLinkFilteredOut = (node: Node | undefined) => {
-                    if (!node || node.type === 'artist') return false;
-                    const nodeType = node.type as FilterKeys;
-                    return Object.prototype.hasOwnProperty.call(activeFilters, nodeType) && !activeFilters[nodeType];
-                };
-                if (isLinkFilteredOut(sNode) || isLinkFilteredOut(tNode)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeById)) return 0.05;
 
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
@@ -2711,9 +2748,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 }
 
                 const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) ? rawSelectionNode : null) || (!isPassiveSelection ? activeHoveredNodeRef.current : null);
-                if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet) && (isSameNodeId(s, activeNode.id) || isSameNodeId(t, activeNode.id))) {
-                    return 0.9;
+                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters) ? activeHoveredNodeRef.current : null);
+                if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
+                    return (isSameNodeId(s, activeNode.id) || isSameNodeId(t, activeNode.id)) ? 0.9 : 0.05;
                 }
 
                 if (selHighlight) return (selHighlight.has(s) && selHighlight.has(t)) ? 0.3 : 0.05;
@@ -2728,10 +2765,41 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .join("path")
             .attr("class", "bridge-visual-line")
             .attr("fill", "none")
-            .attr("stroke", "#e4e4e7")
-            .attr("stroke-width", 1.2)
+            .attr("stroke", (d: any) => {
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                if (isSearchActive) {
+                    const s = nodeId(d.source);
+                    const t = nodeId(d.target);
+                    const isMatchS = hlNodes.has(s) || hlNodes.has(String(s).toLowerCase());
+                    const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
+                    return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
+                }
+                return "#e4e4e7";
+            })
+            .attr("stroke-width", (d: any) => {
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return 1.2;
+                if (isSearchActive) {
+                    const s = nodeId(d.source);
+                    const t = nodeId(d.target);
+                    const isMatchS = hlNodes.has(s) || hlNodes.has(String(s).toLowerCase());
+                    const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
+                    return (isMatchS && isMatchT) ? 2.0 : 1.2;
+                }
+                return 1.2;
+            })
             .attr("stroke-dasharray", "6,4")
-            .attr("stroke-opacity", (d: any) => isLinkInDimmedScene(d, undefined, undefined, dimmedSet) ? 0.05 : 0.4)
+            .attr("stroke-opacity", (d: any) => {
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                if (isSearchActive) {
+                    if (hlNodes.size === 0) return 0.05;
+                    const s = nodeId(d.source);
+                    const t = nodeId(d.target);
+                    const isMatchS = hlNodes.has(s) || hlNodes.has(String(s).toLowerCase());
+                    const isMatchT = hlNodes.has(t) || hlNodes.has(String(t).toLowerCase());
+                    return (isMatchS && isMatchT) ? 0.9 : 0.05;
+                }
+                return 0.4;
+            })
             .attr("d", (d: any) => computeBridgePathD(d, visibleNodes))
             .style("pointer-events", "none");
 
@@ -2971,13 +3039,60 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             setHoveredLink(null);
             return;
         }
+        const activePinned = pinnedMetadataNodeRef.current;
+        if (activePinned && !isNodeInDimmedScene(activePinned, dimmedSceneIdsSet) && !isNodeFilteredOut(activePinned, activeFilters)) {
+            return;
+        }
         const activeNode = selectedNode || peekedNode;
-        if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet) && triggerNodeHoverRef.current) {
+        if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet) && !isNodeFilteredOut(activeNode, activeFilters) && triggerNodeHoverRef.current) {
             triggerNodeHoverRef.current(activeNode, true);
         } else if (clearNodeHoverRef.current) {
             clearNodeHoverRef.current();
         }
-    }, [selectedNode, peekedNode, isPassiveSelection, dimmedSceneIdsSet]);
+    }, [selectedNode, peekedNode, isPassiveSelection, dimmedSceneIdsSet, activeFilters]);
+
+    // Dedicated Halo Ring Effect: highlights both actively selected Entities and pinned Metadata lenses
+    useEffect(() => {
+        if (!svgRef.current) return;
+        const svg = d3.select(svgRef.current);
+        const container = svg.select<SVGGElement>("g.main-container");
+        if (container.empty()) return;
+        const nodeElements = container.select(".node-group").selectAll<SVGGElement, Node>("g.node-element");
+
+        const isSearchActive = searchQuery.trim().length > 0;
+        const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
+        const isSelectionSuppressed = Boolean(
+            rawSelectionNode &&
+            (isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet) || isNodeFilteredOut(rawSelectionNode, activeFilters))
+        );
+        const activeEntityNode = (!isSearchActive && !isSelectionSuppressed) ? rawSelectionNode : null;
+        const activePinnedId = !isSearchActive ? pinnedMetadataNodeId : null;
+
+        const isHaloActive = (d: Node): boolean => {
+            if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters)) return false;
+            if (activePinnedId && d.id.toLowerCase() === activePinnedId.toLowerCase()) return true;
+            if (!activeEntityNode) return false;
+            const hasActiveNs = String(activeEntityNode.id).includes('::');
+            return hasActiveNs
+                ? activeEntityNode.id.toLowerCase() === d.id.toLowerCase()
+                : isSameNodeId(activeEntityNode.id, d.id);
+        };
+
+        nodeElements.select("circle.node-halo")
+            .attr("r", d => isNodeSeedInOwnScene(d, seedArtists) ? 22 : (isMetadataLensNodeType(d.type) ? 16 : 20))
+            .attr("fill", d => {
+                if (isHaloActive(d)) return "rgba(246, 228, 104, 0.14)";
+                return isNodeSeedInOwnScene(d, seedArtists) ? "rgba(246, 228, 104, 0.08)" : "none";
+            })
+            .attr("stroke-width", d => {
+                if (isHaloActive(d)) return 2;
+                return isNodeSeedInOwnScene(d, seedArtists) ? 1.5 : 0;
+            })
+            .attr("stroke", d => {
+                if (isHaloActive(d)) return "rgba(246, 228, 104, 0.85)";
+                return isNodeSeedInOwnScene(d, seedArtists) ? "rgba(246, 228, 104, 0.35)" : "transparent";
+            });
+    }, [pinnedMetadataNodeId, selectedNode, peekedNode, isPassiveSelection, searchQuery, dimmedSceneIdsSet, activeFilters, seedArtists, visibleNodes]);
 
     useEffect(() => {
         if (!svgRef.current) return;
@@ -2990,26 +3105,73 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const isSearchActive = searchQuery.trim().length > 0;
         const rawSelectionNode = (!isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null));
         const isActiveSelectionDimmed = Boolean(rawSelectionNode && isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet));
-        const effectiveSelHighlight = isActiveSelectionDimmed ? null : selectionHighlightIds;
-        if (activeHoveredNodeRef.current && isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet)) {
+        const isActiveSelectionFilteredOut = Boolean(rawSelectionNode && isNodeFilteredOut(rawSelectionNode, activeFilters));
+        const isActiveSelectionSuppressed = isActiveSelectionDimmed || isActiveSelectionFilteredOut;
+        const effectiveSelHighlight = isActiveSelectionSuppressed ? null : selectionHighlightIds;
+        if (
+            activeHoveredNodeRef.current &&
+            (isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) || isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters))
+        ) {
             activeHoveredNodeRef.current = null;
             hoveredNodeIdRef.current = null;
             setHoveredNodeId(null);
             setHoveredLink(null);
         }
 
-        nodeElements.attr("cursor", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) ? "default" : "pointer");
-        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) ? "none" : "all");
+        nodeElements.attr("cursor", d => (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters)) ? "default" : "pointer");
+        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters) ? "none" : "all");
+
+        const activeHoverNode =
+            (!isActiveSelectionSuppressed ? rawSelectionNode : null) ||
+            (!isPassiveSelection &&
+                activeHoveredNodeRef.current &&
+                !isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) &&
+                !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters)
+                ? activeHoveredNodeRef.current
+                : null);
+
+        // Compute 1st-degree spotlight neighborhood matching programmatic triggerNodeHover 1:1
+        // so clicking an Entity and moving the mouse away produces zero opacity snap.
+        let activeSpotlightNodeIds: Set<string> | null = null;
+        const activeHasNs = Boolean(activeHoverNode && String(activeHoverNode.id).includes('::'));
+        if (!isSearchActive && activeHoverNode) {
+            activeSpotlightNodeIds = new Set<string>([activeHoverNode.id.toLowerCase()]);
+            if (!activeHasNs) {
+                activeSpotlightNodeIds.add(normalizeArtistId(stripSceneNamespace(activeHoverNode.canonicalId || activeHoverNode.id)));
+            }
+            visibleLinks.forEach(l => {
+                const s = typeof l.source === 'string' ? l.source : (l.source as Node).id;
+                const t = typeof l.target === 'string' ? l.target : (l.target as Node).id;
+                const sNode = visibleNodeByIdMap.get(s);
+                const tNode = visibleNodeByIdMap.get(t);
+                if (isLinkInDimmedScene(l, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeByIdMap)) {
+                    return;
+                }
+                const isFirstDegree = activeHasNs
+                    ? (s.toLowerCase() === activeHoverNode.id.toLowerCase() || t.toLowerCase() === activeHoverNode.id.toLowerCase())
+                    : (isSameNodeId(s, activeHoverNode.id) || isSameNodeId(t, activeHoverNode.id));
+                if (isFirstDegree) {
+                    activeSpotlightNodeIds!.add(s.toLowerCase());
+                    activeSpotlightNodeIds!.add(t.toLowerCase());
+                    if (!activeHasNs) {
+                        activeSpotlightNodeIds!.add(normalizeArtistId(stripSceneNamespace(s)));
+                        activeSpotlightNodeIds!.add(normalizeArtistId(stripSceneNamespace(t)));
+                    }
+                }
+            });
+        }
+
+        const isNodeInActiveSpotlight = (d: Node): boolean => {
+            if (!activeSpotlightNodeIds) return false;
+            if (activeHasNs) return activeSpotlightNodeIds.has(d.id.toLowerCase());
+            const dCanon = stripSceneNamespace(d.canonicalId || d.id);
+            return activeSpotlightNodeIds.has(d.id.toLowerCase()) || activeSpotlightNodeIds.has(normalizeArtistId(dCanon));
+        };
 
         nodeElements
             .transition().duration(300)
             .style("opacity", d => {
-                if (isNodeInDimmedScene(d, dimmedSceneIdsSet)) return 0.05;
-                const nodeType = d.type as FilterKeys;
-                const isFilteredOut = d.type !== 'artist' &&
-                    Object.prototype.hasOwnProperty.call(activeFilters, nodeType) &&
-                    !activeFilters[nodeType];
-                if (isFilteredOut) return 0.05;
+                if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters)) return 0.05;
 
                 // Search priority: If search query is non-empty, it takes absolute top priority
                 if (isSearchActive) {
@@ -3020,46 +3182,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return isMatch ? 1 : 0.05;
                 }
 
+                if (activeSpotlightNodeIds) {
+                    return isNodeInActiveSpotlight(d) ? 1 : 0.15;
+                }
+
                 if (effectiveSelHighlight) {
-                    if (effectiveSelHighlight.has(d.id)) return 1;
-                    if (d.type === 'artist') return 0.4;
-                    return 0.1;
+                    return effectiveSelHighlight.has(d.id) ? 1 : 0.15;
                 }
                 return 1;
-            });
-
-        nodeElements.select("circle.node-halo")
-            .transition().duration(300)
-            .attr("r", d => isNodeSeedInOwnScene(d, seedArtists) ? 22 : 20)
-            .attr("fill", d => {
-                const activeNode = (!isSearchActive && !isPassiveSelection && !isActiveSelectionDimmed) ? (selectedNode || peekedNode) : null;
-                const hasActiveNs = activeNode && String(activeNode.id).includes('::');
-                const isSelected = activeNode
-                    ? (hasActiveNs ? activeNode.id.toLowerCase() === d.id.toLowerCase() : isSameNodeId(activeNode.id, d.id))
-                    : false;
-                const isSeed = isNodeSeedInOwnScene(d, seedArtists);
-                if (isSelected) return "rgba(246, 228, 104, 0.14)";
-                return isSeed ? "rgba(246, 228, 104, 0.08)" : "none";
-            })
-            .attr("stroke-width", d => {
-                const activeNode = (!isSearchActive && !isPassiveSelection && !isActiveSelectionDimmed) ? (selectedNode || peekedNode) : null;
-                const hasActiveNs = activeNode && String(activeNode.id).includes('::');
-                const isSelected = activeNode
-                    ? (hasActiveNs ? activeNode.id.toLowerCase() === d.id.toLowerCase() : isSameNodeId(activeNode.id, d.id))
-                    : false;
-                const isSeed = isNodeSeedInOwnScene(d, seedArtists);
-                if (isSelected) return 2;
-                return isSeed ? 1.5 : 0;
-            })
-            .attr("stroke", d => {
-                const activeNode = (!isSearchActive && !isPassiveSelection && !isActiveSelectionDimmed) ? (selectedNode || peekedNode) : null;
-                const hasActiveNs = activeNode && String(activeNode.id).includes('::');
-                const isSelected = activeNode
-                    ? (hasActiveNs ? activeNode.id.toLowerCase() === d.id.toLowerCase() : isSameNodeId(activeNode.id, d.id))
-                    : false;
-                const isSeed = isNodeSeedInOwnScene(d, seedArtists);
-                if (isSelected) return "rgba(246, 228, 104, 0.85)";
-                return isSeed ? "rgba(246, 228, 104, 0.35)" : "transparent";
             });
 
         nodeElements.select("text.node-label")
@@ -3067,35 +3197,36 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .attr("fill", d => {
                 if (isNodeSeedInOwnScene(d, seedArtists)) return "#F6E468";
                 const isSearchMatch = isSearchActive && (highlightedNodes.has(d.id) || highlightedNodes.has(String(d.id).toLowerCase()) || highlightedNodes.has(normalizeArtistId(String(d.id))));
-                const isSelMatch = Boolean(effectiveSelHighlight && effectiveSelHighlight.has(d.id));
-                if (isSearchMatch || isSelMatch) return "#ffffff";
+                const isSpotlightMatch = activeSpotlightNodeIds
+                    ? isNodeInActiveSpotlight(d)
+                    : Boolean(effectiveSelHighlight && effectiveSelHighlight.has(d.id));
+                if (isSearchMatch || isSpotlightMatch) return "#ffffff";
                 return (d.type === 'artist' || d.type === 'label') ? "#e4e4e7" : "#a1a1aa";
             })
             .attr("opacity", d => {
                 const isSearchMatch = isSearchActive && (highlightedNodes.has(d.id) || highlightedNodes.has(String(d.id).toLowerCase()) || highlightedNodes.has(normalizeArtistId(String(d.id))));
-                const isSelMatch = Boolean(effectiveSelHighlight && effectiveSelHighlight.has(d.id));
-                if (isSearchMatch || isSelMatch) return 1;
+                const isSpotlightMatch = activeSpotlightNodeIds
+                    ? isNodeInActiveSpotlight(d)
+                    : Boolean(effectiveSelHighlight && effectiveSelHighlight.has(d.id));
+                if (isSearchMatch || isSpotlightMatch) return 1;
                 return (d.type === 'artist' || d.type === 'label') ? 1 : 0.8;
             });
-
-        const activeHoverNode = (!isActiveSelectionDimmed ? rawSelectionNode : null) || (!isPassiveSelection ? activeHoveredNodeRef.current : null);
 
         container.select(".link-group").selectAll<SVGLineElement, Link>("line.visual-line")
             .transition().duration(300)
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSceneIdsSet)) return "#e4e4e7";
+                const s = typeof d.source === 'string' ? d.source : d.source.id;
+                const t = typeof d.target === 'string' ? d.target : d.target.id;
+                const sNode = visibleNodeByIdMap.get(s);
+                const tNode = visibleNodeByIdMap.get(t);
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return "#e4e4e7";
                 if (isSearchActive) {
-                    const s = typeof d.source === 'string' ? d.source : d.source.id;
-                    const t = typeof d.target === 'string' ? d.target : d.target.id;
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
                     return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
                 }
                 if (!activeHoverNode) return "#e4e4e7";
-                const s = typeof d.source === 'string' ? d.source : d.source.id;
-                const t = typeof d.target === 'string' ? d.target : d.target.id;
-                const hasActiveNs = String(activeHoverNode.id).includes('::');
-                const isFirstDegree = hasActiveNs
+                const isFirstDegree = activeHasNs
                     ? (s.toLowerCase() === activeHoverNode.id.toLowerCase() || t.toLowerCase() === activeHoverNode.id.toLowerCase())
                     : (isSameNodeId(s, activeHoverNode.id) || isSameNodeId(t, activeHoverNode.id));
                 return isFirstDegree ? "#F6E468" : "#e4e4e7";
@@ -3106,13 +3237,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet)) return 0.05;
-                const isLinkFilteredOut = (node: Node | undefined) => {
-                    if (!node || node.type === 'artist') return false;
-                    const nodeType = node.type as FilterKeys;
-                    return Object.prototype.hasOwnProperty.call(activeFilters, nodeType) && !activeFilters[nodeType];
-                };
-                if (isLinkFilteredOut(sNode) || isLinkFilteredOut(tNode)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return 0.05;
 
                 if (isSearchActive) {
                     if (highlightedNodes.size === 0) return 0.05;
@@ -3122,59 +3247,79 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 }
 
                 if (activeHoverNode) {
-                    const hasActiveNs = String(activeHoverNode.id).includes('::');
-                    const isFirstDegree = hasActiveNs
+                    const isFirstDegree = activeHasNs
                         ? (s.toLowerCase() === activeHoverNode.id.toLowerCase() || t.toLowerCase() === activeHoverNode.id.toLowerCase())
                         : (isSameNodeId(s, activeHoverNode.id) || isSameNodeId(t, activeHoverNode.id));
-                    if (isFirstDegree) return 0.9;
+                    return isFirstDegree ? 0.9 : 0.05;
                 }
 
                 if (effectiveSelHighlight) return (effectiveSelHighlight.has(s) && effectiveSelHighlight.has(t)) ? 0.3 : 0.05;
                 return computeRestingLinkOpacity(d, sNode, tNode, nodeDegreesRef.current);
             });
 
-        // Cross-Scene Bridge Lines: Default rest (neutral grey #e4e4e7, opacity 0.35, width 1.2; 0.05 if either endpoint is in a dimmed scene)
-        // Active hover or selection (peekedNode, selectedNode, or activeHoveredNodeRef when !isPassiveSelection and non-dimmed) illuminates connected bridges in yellow #F6E468
+        // Cross-Scene Bridge Lines: Default rest (neutral grey #e4e4e7, opacity 0.35, width 1.2; 0.05 if either endpoint is dimmed, filtered out, or excluded by search)
+        // Active hover or selection (non-dimmed and non-filtered) illuminates connected bridges in yellow #F6E468
         container.select(".link-group").selectAll<SVGPathElement, Link>("path.bridge-visual-line")
             .transition().duration(300)
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSceneIdsSet)) return "#e4e4e7";
-                if (!activeHoverNode) return "#e4e4e7";
                 const s = typeof d.source === 'string' ? d.source : d.source.id;
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
-                const hasActiveHoverNs = String(activeHoverNode.id).includes('::');
-                const isConnected = hasActiveHoverNs
+                const sNode = visibleNodeByIdMap.get(s);
+                const tNode = visibleNodeByIdMap.get(t);
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return "#e4e4e7";
+                if (isSearchActive) {
+                    const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
+                    const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
+                    return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
+                }
+                if (!activeHoverNode) return "#e4e4e7";
+                const isConnected = activeHasNs
                     ? (s.toLowerCase() === activeHoverNode.id.toLowerCase() || t.toLowerCase() === activeHoverNode.id.toLowerCase())
                     : (isSameNodeId(s, activeHoverNode.id) || isSameNodeId(t, activeHoverNode.id));
                 return isConnected ? "#F6E468" : "#e4e4e7";
             })
             .attr("stroke-opacity", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSceneIdsSet)) return 0.05;
-                if (!activeHoverNode) return 0.35;
                 const s = typeof d.source === 'string' ? d.source : d.source.id;
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
-                const hasActiveHoverNs = String(activeHoverNode.id).includes('::');
-                const isConnected = hasActiveHoverNs
+                const sNode = visibleNodeByIdMap.get(s);
+                const tNode = visibleNodeByIdMap.get(t);
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return 0.05;
+                if (isSearchActive) {
+                    if (highlightedNodes.size === 0) return 0.05;
+                    const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
+                    const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
+                    return (isMatchS && isMatchT) ? 0.9 : 0.05;
+                }
+                if (!activeHoverNode) return 0.35;
+                const isConnected = activeHasNs
                     ? (s.toLowerCase() === activeHoverNode.id.toLowerCase() || t.toLowerCase() === activeHoverNode.id.toLowerCase())
                     : (isSameNodeId(s, activeHoverNode.id) || isSameNodeId(t, activeHoverNode.id));
-                if (isConnected) return 0.95;
-                if (effectiveSelHighlight && (effectiveSelHighlight.has(s) || effectiveSelHighlight.has(t))) {
-                    return 0.3;
-                }
-                return 0.1;
+                return isConnected ? 0.95 : 0.05;
             })
             .attr("stroke-width", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSceneIdsSet)) return 1.2;
-                if (!activeHoverNode) return 1.2;
                 const s = typeof d.source === 'string' ? d.source : d.source.id;
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
-                const hasActiveHoverNs = String(activeHoverNode.id).includes('::');
-                const isConnected = hasActiveHoverNs
+                const sNode = visibleNodeByIdMap.get(s);
+                const tNode = visibleNodeByIdMap.get(t);
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return 1.2;
+                if (isSearchActive) {
+                    const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
+                    const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
+                    return (isMatchS && isMatchT) ? 2.0 : 1.2;
+                }
+                if (!activeHoverNode) return 1.2;
+                const isConnected = activeHasNs
                     ? (s.toLowerCase() === activeHoverNode.id.toLowerCase() || t.toLowerCase() === activeHoverNode.id.toLowerCase())
                     : (isSameNodeId(s, activeHoverNode.id) || isSameNodeId(t, activeHoverNode.id));
                 return isConnected ? 2.0 : 1.2;
             });
-    }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, dimmedSceneIdsSet]);
+
+        // Re-apply an active pinned metadata lens after filter changes so it isn't clobbered by resting transitions
+        const pinnedMeta = pinnedMetadataNodeRef.current;
+        if (!isSearchActive && pinnedMeta && !isNodeInDimmedScene(pinnedMeta, dimmedSceneIdsSet) && !isNodeFilteredOut(pinnedMeta, activeFilters)) {
+            triggerNodeHoverRef.current?.(pinnedMeta, false);
+        }
+    }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, visibleLinks, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, dimmedSceneIdsSet]);
 
     return (
         <div

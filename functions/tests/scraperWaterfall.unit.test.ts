@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   scrapeImageUrlBackend,
   reconcileDiscographyWithITunes,
+  filterConflatedArtistCollections,
   deduplicateDiscographyItems,
   cleanCollectionTitle,
   cleanSongQueryAlbumTitle,
@@ -966,6 +967,78 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
       } finally {
         fetchSpy.mockRestore();
       }
+
+      // Locked distributor-mistag rescue inside filterConflatedArtistCollections / reconcileDiscographyWithITunes:
+      // On a verified Madball catalog (genreMatched.length > 0), rescues "Hold It Down" (2000, mistagged "Hardcore")
+      // while rejecting uncorroborated Gabber singles, hallucinated LLM titles, year mismatches, non-hardcore artists,
+      // and all-Gabber catalogs (genreMatched.length === 0).
+      const madballCatalog = [
+        {
+          wrapperType: 'collection',
+          artistId: 7255611,
+          collectionId: 214479221,
+          collectionName: 'Demonstrating My Style',
+          primaryGenreName: 'Rock',
+          releaseDate: '1996-07-02T07:00:00Z',
+          trackCount: 14,
+        },
+        {
+          wrapperType: 'collection',
+          artistId: 7255611,
+          collectionId: 1702060545,
+          collectionName: 'Hold It Down',
+          primaryGenreName: 'Hardcore',
+          releaseDate: '2000-06-20T07:00:00Z',
+          trackCount: 15,
+        },
+        {
+          wrapperType: 'collection',
+          artistId: 7255611,
+          collectionId: 999999001,
+          collectionName: 'Early Rave Terror',
+          primaryGenreName: 'Hardcore',
+          releaseDate: '2000-05-01T07:00:00Z',
+          trackCount: 8,
+        },
+      ];
+      const madballLlmDisco = [
+        { albumName: 'Demonstrating My Style', releaseYear: '1996' },
+        { albumName: 'Hold It Down', releaseYear: '2000' },
+        { albumName: 'Look at Still', releaseYear: '1998' },
+      ];
+      const reconciledMadball = reconcileDiscographyWithITunes(
+        madballLlmDisco,
+        madballCatalog,
+        'Madball',
+        { genre: 'Hardcore Punk', summary: 'New York hardcore band formed in 1988.', foundedYear: '1988' }
+      );
+      expect(reconciledMadball.map((d) => d.albumName)).toEqual(['Demonstrating My Style', 'Hold It Down']);
+      expect(reconciledMadball[1].itunesCollectionId).toBe(1702060545);
+
+      // Lock #3 (year lock): >1 year drift blocks mistag rescue
+      const yearMismatchFiltered = filterConflatedArtistCollections(
+        madballCatalog,
+        { genre: 'Hardcore Punk', summary: 'NYHC', foundedYear: '1988' },
+        [{ albumName: 'Hold It Down', releaseYear: '2005' }]
+      );
+      expect(yearMismatchFiltered.map((a) => a.collectionName)).toEqual(['Demonstrating My Style']);
+
+      // Lock #2 (punk/metal hardcore context lock): non-hardcore genre/summary blocks mistag rescue
+      const nonHardcoreFiltered = filterConflatedArtistCollections(
+        madballCatalog,
+        { genre: 'Indie Rock', summary: 'British guitar band.', foundedYear: '1988' },
+        [{ albumName: 'Hold It Down', releaseYear: '2000' }]
+      );
+      expect(nonHardcoreFiltered.map((a) => a.collectionName)).toEqual(['Demonstrating My Style']);
+
+      // Verified-catalog lock (genreMatched.length > 0): all-Gabber catalog MUST NOT rescue even with exact title+year
+      const allGabberCatalog = madballCatalog.filter((a) => a.primaryGenreName === 'Hardcore');
+      const allGabberFiltered = filterConflatedArtistCollections(
+        allGabberCatalog,
+        { genre: 'Hardcore Punk', summary: 'NYHC', foundedYear: '1988' },
+        [{ albumName: 'Hold It Down', releaseYear: '2000' }]
+      );
+      expect(allGabberFiltered).toEqual([]);
     });
 
     it('2. passesUncorroboratedEraGate enforces both debut-era ceiling (<=10 yrs), pre-formation floor (>=founded-1), non-empty catalog, and valid foundedYear', () => {
