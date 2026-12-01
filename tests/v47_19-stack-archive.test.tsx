@@ -1713,6 +1713,9 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('Route / Stops Scene Cards');
     expect(dsSrc).toContain('Add Crossover');
+    expect(dsSrc).toContain('Placement Strategy: Pinned Split-Flex Footer');
+    expect(dsSrc).not.toContain('Square root-count pills appear only on multi-root scenes');
+    expect(dsSrc).not.toContain('Dynamic Inline CTA');
     expect(dsSrc).toContain('<ZineViewMenu');
     expect(dsSrc).toContain('inlinePreview={true}');
     expect(dsSrc).toContain('Cross-Scenes');

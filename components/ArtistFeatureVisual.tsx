@@ -1,145 +1,206 @@
 import React from 'react';
+import { Button, ContextualIndicator } from './DesignSystem';
 
 const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) => {
     return (
-        <div className={`w-full aspect-[3/4] md:aspect-video bg-zinc-950 border border-zinc-800/50 flex items-center justify-center p-4 md:p-8 overflow-hidden relative pointer-events-none ${className}`}>
-             {/* Background Image Overlay */}
-             <img 
-                src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png" 
-                alt="" 
+        <div className={`w-full min-h-[620px] bg-zinc-950 border border-zinc-800/50 rounded-2xl flex items-center justify-center p-4 sm:p-6 md:p-8 overflow-hidden relative pointer-events-none select-none ${className || ''}`}>
+            {/* Background Image Overlay */}
+            <img
+                src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
+                alt=""
                 className="absolute inset-0 w-full h-full object-cover opacity-20"
-             />
-             {/* Gradient for depth */}
-             <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent z-0"></div>
+            />
+            {/* Gradient for depth */}
+            <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent z-0" />
 
-             <div className="w-full h-full md:max-w-xl bg-zinc-900 border border-zinc-600/50 flex flex-col overflow-hidden text-left relative z-10 rounded-2xl font-sans">
-                {/* Header (Matching App's Panel Header) */}
+            {/* Live-Parity 3-Zone Route / Stops ROOTS Panel */}
+            <div className="w-full max-w-md bg-zinc-900 border border-zinc-600/50 flex flex-col overflow-hidden text-left relative z-10 rounded-2xl shadow-2xl font-sans">
+                {/* Panel Header (Matching GraphPage ROOTS Header) */}
                 <div className="h-12 flex-shrink-0 border-b border-zinc-600/50 flex items-center justify-between px-4 bg-zinc-900 relative z-[60]">
                     <div className="flex items-center gap-2 overflow-hidden">
                         <h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2>
-                        <span className="h-5 w-5 rounded-md flex items-center justify-center text-[9px] font-bold border transition-all duration-500 shadow-sm bg-zinc-900 text-white border-white/20">
-                            2
-                        </span>
+                        <ContextualIndicator size="md" state="action" className="shadow-sm">
+                            3
+                        </ContextualIndicator>
                     </div>
-                    <button className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto">
+                    <span className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 leading-none">
                         <span className="material-symbols-outlined !text-[18px]">left_panel_close</span>
-                    </button>
+                    </span>
                 </div>
-                
-                <div className="flex-grow flex flex-col min-h-0 bg-zinc-900 overflow-hidden">
-                    <div className="flex-grow overflow-y-auto scrollbar-none">
-                        {/* V43/V44 Multi-Scene Switcher Strip (Matching GraphPage.tsx) */}
-                        <div className="px-4 pt-4 pb-2 border-b border-zinc-800/80 relative z-20">
-                            <div className="flex items-center justify-between mb-2">
-                                <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">
-                                    Scenes
-                                </h3>
-                                <button
-                                    type="button"
-                                    className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
-                                >
-                                    <span className="material-symbols-outlined !text-[14px]">add</span>
-                                    <span>Add Scene</span>
-                                </button>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 relative" role="tablist" aria-label="Project Scenes">
-                                <div
-                                    role="tab"
-                                    aria-selected={true}
-                                    className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all select-none bg-zinc-800 text-primary border border-zinc-700 ring-1 ring-primary/30 shadow-sm"
-                                >
-                                    <span>Scene 1</span>
-                                    <span className="text-[10px] font-mono px-1 rounded bg-primary/15 text-primary">
-                                        2
-                                    </span>
-                                    <span className="w-5 h-5 -mr-1 rounded flex items-center justify-center text-zinc-400">
-                                        <span className="material-symbols-outlined !text-[15px]">more_vert</span>
-                                    </span>
-                                </div>
-                                <div
-                                    role="tab"
-                                    aria-selected={false}
-                                    className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all select-none bg-zinc-950 text-zinc-400 border border-zinc-800"
-                                >
-                                    <span>Scene 2</span>
-                                    <span className="text-[10px] font-mono px-1 rounded bg-zinc-900 text-zinc-500">
+
+                {/* 1) Pinned Global Top Bar: SCENES + Single Global Library Utility Button */}
+                <div className="shrink-0 px-4 py-2.5 border-b border-zinc-800/80 flex items-center justify-between gap-2 bg-zinc-900">
+                    <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">
+                        Scenes
+                    </h3>
+                    <span className="h-7 inline-flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-300 text-[11px] font-medium leading-none">
+                        <span className="material-symbols-outlined !text-[14px]">queue_music</span>
+                        <span>Library</span>
+                        <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400">
+                            142
+                        </span>
+                    </span>
+                </div>
+
+                {/* 2) Vertical Route / Stops Scene Card Stack */}
+                <div className="flex-1 px-4 py-3 space-y-3 bg-zinc-900">
+                    <div className="flex flex-col" role="tablist" aria-label="Project Scenes">
+                        {/* Stop 1: Active & Expanded Scene Card */}
+                        <div
+                            role="tab"
+                            aria-selected={true}
+                            className="relative rounded-xl border border-primary bg-zinc-950 shadow-sm select-none"
+                        >
+                            {/* Card Header Row locked to top rail */}
+                            <div className="pl-3 pr-4 py-2.5 flex items-center justify-between gap-2 min-h-[24px]">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border bg-primary/15 border-primary/40 text-primary">
                                         1
                                     </span>
-                                    <span className="w-5 h-5 -mr-1 rounded flex items-center justify-center text-zinc-400">
-                                        <span className="material-symbols-outlined !text-[15px]">more_vert</span>
+                                    <span className="text-xs font-medium truncate text-primary">
+                                        Scene 1
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                    <span className="w-7 h-7 rounded-lg flex items-center justify-center text-primary shrink-0">
+                                        <span className="material-symbols-outlined !text-[16px] rotate-180">expand_more</span>
+                                    </span>
+                                    <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                        <span className="material-symbols-outlined !text-[16px]">more_vert</span>
                                     </span>
                                 </div>
                             </div>
+
+                            {/* Expanded Inline Accordion Body */}
+                            <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
+                                <div className="relative pt-1.5">
+                                    <input
+                                        autoComplete="off"
+                                        data-1p-ignore="true"
+                                        data-lpignore="true"
+                                        type="search"
+                                        value=""
+                                        readOnly
+                                        placeholder="Add root artist"
+                                        className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-11 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
+                                    />
+                                    <div className="absolute right-1 top-[calc(50%+3px)] -translate-y-1/2 flex items-center">
+                                        <span className="flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 bg-transparent text-zinc-500 leading-none">
+                                            <span className="material-symbols-outlined !text-lg">add</span>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5 pt-0.5">
+                                    <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white">
+                                        <span className="text-sm font-normal select-none truncate">The Get Up Kids</span>
+                                        <span className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 leading-none">
+                                            <span className="material-symbols-outlined !text-[18px]">close</span>
+                                        </span>
+                                    </div>
+                                    <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 rounded-xl bg-zinc-800/70 border border-zinc-800 text-white">
+                                        <span className="text-sm font-normal select-none truncate">Jimmy Eat World</span>
+                                        <span className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 leading-none">
+                                            <span className="material-symbols-outlined !text-[18px]">close</span>
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="pt-2 border-t border-zinc-800/80 flex items-center gap-2 text-[10px] font-medium uppercase tracking-widest text-zinc-400">
+                                    <span className="material-symbols-outlined !text-sm text-zinc-500">expand_more</span>
+                                    <span>Anchors</span>
+                                    <ContextualIndicator size="md" state="action">
+                                        1
+                                    </ContextualIndicator>
+                                </div>
+                            </div>
                         </div>
 
-                        <div className="px-4 pt-4 pb-2">
-                            <div className="flex items-center justify-between mb-3">
-                                <h3 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Artists</h3>
-                                <button className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95 group">
-                                    <span className="material-symbols-outlined !text-[14px]">queue_music</span>
-                                    <span>Library</span>
-                                    <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">142</span>
-                                </button>
-                            </div>
-                            <div className="relative">
-                                <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
-                                    type="search"
-                                    value="The Get Up Kids"
-                                    readOnly
-                                    placeholder="Add root artist"
-                                    className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-20 text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all"
-                                />
-                                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                                    <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white transition-colors leading-none">
-                                        <span className="material-symbols-outlined !text-[18px]">mic</span>
-                                    </button>
-                                    <button
-                                        className="flex items-center justify-center rounded-xl bg-white text-brand-black w-8 h-8 flex-shrink-0 hover:scale-105 active:scale-95 transition-all"
-                                    >
-                                        <span className="material-symbols-outlined !text-lg">add</span>
-                                    </button>
+                        {/* Vertical Route Spine + Elevated Dashed "+ Add Crossover" Via Slot */}
+                        <div className="flex flex-col items-stretch">
+                            <div className="pl-[13px]">
+                                <div className="w-5 flex justify-center">
+                                    <div className="w-px h-2.5 bg-zinc-700/80" />
                                 </div>
                             </div>
-                            <div className="space-y-1 pt-3">
-                                <div className="flex items-center gap-1 group">
-                                    <div className="h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl bg-zinc-700/60 text-white backdrop-blur-sm transition-all border border-transparent">
-                                        <span className="material-symbols-outlined !text-[18px] text-primary">check_circle</span>
-                                        <span className="text-sm font-medium select-none truncate">The Get Up Kids</span>
+                            <div className="w-full pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                    <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 border bg-primary/15 border-primary/35 text-primary">
+                                        <span className="material-symbols-outlined !text-[14px]">join_inner</span>
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="text-xs font-medium text-primary truncate">Add Crossover</div>
+                                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect Scene 1 &amp; Scene 2</p>
                                     </div>
-                                    <button className="flex-shrink-0 text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl hover:text-red-400 transition-colors leading-none">
-                                        <span className="material-symbols-outlined !text-[18px]">remove_circle</span>
-                                    </button>
                                 </div>
-                                <div className="flex items-center gap-1 group">
-                                    <div className="h-10 flex items-center gap-3 flex-grow overflow-hidden text-left px-3 rounded-xl bg-zinc-700/60 text-white backdrop-blur-sm transition-all border border-transparent">
-                                        <span className="material-symbols-outlined !text-[18px] text-primary">check_circle</span>
-                                        <span className="text-sm font-medium select-none truncate">Jimmy Eat World</span>
-                                    </div>
-                                    <button className="flex-shrink-0 text-zinc-500 w-8 h-8 flex items-center justify-center rounded-xl hover:text-red-400 transition-colors leading-none">
-                                        <span className="material-symbols-outlined !text-[18px]">remove_circle</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div className="px-4 mb-2">
-                             <button className="flex items-center gap-2 text-[10px] font-bold text-zinc-500 hover:text-zinc-300 transition-colors uppercase tracking-widest">
-                                <span className="material-symbols-outlined !text-sm">expand_more</span>
-                                Anchors
-                             </button>
-                        </div>
-
-                        <div className="px-4 pt-4 pb-12">
-                            <button className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90">
-                                <span>Update Zcene</span>
-                                <span className="h-5 w-5 rounded-md flex items-center justify-center text-[9px] font-bold border transition-all duration-500 bg-transparent border-brand-black text-brand-black">
-                                    2
+                                <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
+                                    <span className="material-symbols-outlined !text-lg">add</span>
                                 </span>
-                            </button>
+                            </div>
+                            <div className="pl-[13px]">
+                                <div className="w-5 flex justify-center">
+                                    <div className="w-px h-2.5 bg-zinc-700/80" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Stop 2: Compact Collapsed Curated Scene Card */}
+                        <div
+                            role="tab"
+                            aria-selected={false}
+                            className="relative rounded-xl border border-zinc-800 bg-zinc-950 select-none"
+                        >
+                            <div className="pl-3 pr-4 py-2.5">
+                                <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-500">
+                                            2
+                                        </span>
+                                        <span className="text-xs font-medium truncate text-zinc-200">
+                                            Scene 2
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-0.5 shrink-0">
+                                        <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                            <span className="material-symbols-outlined !text-[16px]">expand_more</span>
+                                        </span>
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                            <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div className="pl-[30px] mt-1">
+                                    <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">
+                                        American Football
+                                    </p>
+                                </div>
+                            </div>
                         </div>
                     </div>
+
+                    {/* + Add Scene Secondary Button */}
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        iconPosition="left"
+                        fullWidth
+                        tabIndex={-1}
+                    >
+                        <span className="material-symbols-outlined !text-[18px]">add</span>
+                        <span>Add Scene</span>
+                    </Button>
                 </div>
-             </div>
+
+                {/* 3) Permanently Pinned Primary CTA Footer */}
+                <div className="shrink-0 border-t border-zinc-800/80 bg-zinc-900 px-4 py-3">
+                    <div className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black">
+                        <span>Update Zcene</span>
+                        <ContextualIndicator size="md" state="on-light">
+                            3
+                        </ContextualIndicator>
+                    </div>
+                </div>
+            </div>
         </div>
     );
 };

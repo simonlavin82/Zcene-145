@@ -276,14 +276,22 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(homeSrc).toContain('Essential Listening');
     expect(homeSrc).not.toContain('—');
 
-    // ArtistFeatureVisual V43/V44 Multi-Scene Switcher Strip parity & cleanup
+    // ArtistFeatureVisual V47.20 Route / Stops ROOTS parity & legacy cleanup
     expect(rootsVisualSrc).not.toContain("from 'lucide-react'");
     expect(rootsVisualSrc).toContain('Scenes');
     expect(rootsVisualSrc).toContain('Add Scene');
+    expect(rootsVisualSrc).toContain('Add Crossover');
+    expect(rootsVisualSrc).toContain('join_inner');
     expect(rootsVisualSrc).toContain('Scene 1');
     expect(rootsVisualSrc).toContain('Scene 2');
     expect(rootsVisualSrc).toContain('more_vert');
-    expect(rootsVisualSrc).toContain('rounded-md');
+    expect(rootsVisualSrc).toContain('rounded-full');
+    expect(rootsVisualSrc).toContain('ContextualIndicator');
+    expect(rootsVisualSrc).toContain('variant="secondary"');
+    expect(rootsVisualSrc).toContain('close');
+    expect(rootsVisualSrc).not.toContain('check_circle');
+    expect(rootsVisualSrc).not.toContain('remove_circle');
+    expect(rootsVisualSrc).not.toContain('scene-root-count');
 
     // CollectionIntelligenceVisual live-parity source locks
     expect(deepCutsSrc).toContain('Matt Pryor (Lead Vocals, Guitar)');

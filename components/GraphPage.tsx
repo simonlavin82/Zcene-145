@@ -2895,31 +2895,19 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         >
                           {stopNumber}
                         </span>
-                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span
-                            className={`text-xs font-medium truncate ${
-                              isSceneDimmed
-                                ? isCurrent
-                                  ? 'text-primary/70 opacity-70'
-                                  : 'text-zinc-500 opacity-70'
-                                : isCurrent
-                                  ? 'text-primary'
-                                  : 'text-zinc-200'
-                            }`}
-                          >
-                            {displayName}
-                          </span>
-                          {seedCount > 1 && (
-                            <ContextualIndicator
-                              size="sm"
-                              state={isCurrent ? 'action' : 'passive'}
-                              data-testid={`scene-root-count-${sceneKey}`}
-                              className={isSceneDimmed ? 'opacity-60' : ''}
-                            >
-                              {seedCount}
-                            </ContextualIndicator>
-                          )}
-                        </div>
+                        <span
+                          className={`text-xs font-medium truncate ${
+                            isSceneDimmed
+                              ? isCurrent
+                                ? 'text-primary/70 opacity-70'
+                                : 'text-zinc-500 opacity-70'
+                              : isCurrent
+                                ? 'text-primary'
+                                : 'text-zinc-200'
+                          }`}
+                        >
+                          {displayName}
+                        </span>
                       </div>
 
                       {/* Right-side compact actions pinned to unified 16px-right / 32px-center vertical rail */}

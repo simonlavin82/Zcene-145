@@ -155,7 +155,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(addSceneBtn.className).toContain('leading-none');
     expect(addSceneBtn.className).not.toContain('h-7');
 
-    // 1b. Active Scene card stays on true-black bg-zinc-950 with crisp solid border-primary outline, circular stop badge, and hides <=1 root count pill
+    // 1b. Active Scene card stays on true-black bg-zinc-950 with crisp solid border-primary outline, circular stop badge, and omits per-card root count pills
     const activeSceneCard = screen.getByTestId('scene-pill-scene-1');
     expect(activeSceneCard.className).toContain('bg-zinc-950');
     expect(activeSceneCard.className).toContain('border-primary');
@@ -220,9 +220,9 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     );
     expect(screen.queryByTestId('add-crossover-after-scene-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('add-crossover-after-scene-2')).not.toBeInTheDocument();
-    // Multi-root scene (>=2) displays square root-count pill while single-root scenes stay clean
-    expect(screen.getByTestId('scene-root-count-scene-2')).toHaveTextContent('2');
+    // All Scene card headers stay clean without per-card root-count pills (including multi-root Crossover)
     expect(screen.queryByTestId('scene-root-count-scene-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('scene-root-count-scene-2')).not.toBeInTheDocument();
     expect(screen.queryByTestId('scene-root-count-scene-3')).not.toBeInTheDocument();
     // Collapsed Scene 1 wraps artists with 3-line clamp and renders quiet 2 Anchors micro-line; 0-anchor Scene 3 renders none
     expect(screen.getByTestId('scene-roots-subtitle-scene-1').className).toContain('line-clamp-3');
@@ -806,7 +806,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         );
         expect(screen.getByTestId('roots-header-count')).toHaveTextContent('2');
         expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
-        expect(screen.getByTestId('scene-root-count-scene-2')).toHaveTextContent('2');
+        expect(screen.queryByTestId('scene-root-count-scene-2')).not.toBeInTheDocument();
       }
 
       fireEvent.click(screen.getByTitle('Collapse Panel'));

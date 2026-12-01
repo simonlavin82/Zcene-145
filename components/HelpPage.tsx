@@ -3,7 +3,7 @@ import { Flame, Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon } from './Icons';
 import Header from './Header';
-import { ContextualIndicator } from './DesignSystem';
+import { Button, ContextualIndicator } from './DesignSystem';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { GlobalFooter } from './GlobalFooter';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -118,21 +118,23 @@ const ArtistManagementMock = () => (
         {/* Vertical Route / Stops Stack */}
         <div className="flex flex-col">
             {/* Stop 1 */}
-            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm pl-3 pr-4 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
-                    <div className="min-w-0">
-                        <div className="text-xs font-medium text-primary truncate">NYCHC</div>
-                        <div className="text-[11px] text-zinc-400 truncate">Madball</div>
+            <div className="rounded-xl border border-primary bg-zinc-950 shadow-sm pl-3 pr-4 py-2.5">
+                <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
+                        <span className="text-xs font-medium text-primary truncate">NYCHC</span>
+                    </div>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                        <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                            <span className="material-symbols-outlined !text-[16px]">expand_more</span>
+                        </span>
+                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                            <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                        </span>
                     </div>
                 </div>
-                <div className="flex items-center gap-0.5 shrink-0">
-                    <span className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
-                        <span className="material-symbols-outlined !text-[16px]">expand_more</span>
-                    </span>
-                    <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
-                        <span className="material-symbols-outlined !text-[16px]">more_vert</span>
-                    </span>
+                <div className="pl-[30px] mt-1">
+                    <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball</p>
                 </div>
             </div>
 
@@ -163,9 +165,9 @@ const ArtistManagementMock = () => (
             </div>
 
             {/* Stop 2 (Expanded) */}
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950 pl-3 pr-4 py-2.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950">
+                <div className="pl-3 pr-4 py-2.5 flex items-center justify-between gap-2 min-h-[24px]">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
                         <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
                     </div>
@@ -178,35 +180,52 @@ const ArtistManagementMock = () => (
                         </span>
                     </div>
                 </div>
-                <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
-                    <span className="text-sm font-normal select-none truncate">Radiohead</span>
-                    <span className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 shrink-0">
-                        <span className="material-symbols-outlined !text-[18px]">close</span>
-                    </span>
-                </div>
-                <div className="pt-2.5 border-t border-zinc-800/80 space-y-2">
-                    <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-medium">
-                        <span>Anchors</span>
+                <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
+                    <div className="relative pt-1.5">
+                        <div className="relative">
+                            <input
+                                readOnly
+                                value=""
+                                placeholder="Add root artist"
+                                className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-11 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
+                            />
+                            <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center">
+                                <span className="flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 bg-transparent text-zinc-500 leading-none">
+                                    <span className="material-symbols-outlined !text-lg">add</span>
+                                </span>
+                            </div>
+                        </div>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300 font-mono">
-                            1990-2024
+                    <div className="h-10 w-full flex items-center justify-between gap-2 pl-4 pr-1 bg-zinc-800/70 border border-zinc-800 rounded-xl text-white">
+                        <span className="text-sm font-normal select-none truncate">Radiohead</span>
+                        <span className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 shrink-0">
+                            <span className="material-symbols-outlined !text-[18px]">close</span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
-                            Include: UK
-                        </span>
-                        <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
-                            Label: XL
-                        </span>
+                    </div>
+                    <div className="pt-2 border-t border-zinc-800/80 space-y-2">
+                        <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-zinc-400 font-medium">
+                            <span>Anchors</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                            <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300 font-mono">
+                                1990-2024
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
+                                Include: UK
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-zinc-800 border border-zinc-700 text-[10px] text-zinc-300">
+                                Label: XL
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div className="w-full py-2 pl-5 pr-6 flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-400 text-sm font-medium leading-none">
+        <Button type="button" variant="secondary" iconPosition="left" fullWidth tabIndex={-1} className="pointer-events-none">
             <span className="material-symbols-outlined !text-[18px]">add</span>
-            Add Scene
-        </div>
+            <span>Add Scene</span>
+        </Button>
 
         {/* Pinned Primary CTA */}
         <div className="pt-2 border-t border-zinc-800/80">
