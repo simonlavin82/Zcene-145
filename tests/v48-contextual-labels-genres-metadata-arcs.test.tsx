@@ -595,12 +595,12 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         fireEvent.click(genreEl!);
         expect(onNodeClick).not.toHaveBeenCalled();
 
-        // Tooltip displays Genre name, count cue, /genres/{id} description, and pinned micro-cue (zero em-dashes)
+        // Tooltip displays Genre name, count cue, and /genres/{id} description without instructional clutter or em-dashes
         const tooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
         expect(tooltip.textContent).toContain('Hardcore Punk');
         expect(tooltip.textContent).toContain('3 artists across 2 scenes');
         expect(tooltip.textContent).toContain('Blistering tempos, stripped-down riffs');
-        expect(tooltip.textContent).toContain('Pinned · Esc or click canvas to clear');
+        expect(tooltip.textContent).not.toContain('Pinned · Esc');
         expect(tooltip.textContent).not.toContain('—');
 
         // Transient yellow cross-scene arc rendered inside .link-group

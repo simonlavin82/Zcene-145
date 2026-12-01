@@ -3245,11 +3245,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                             {hoveredLink.dna}
                                         </p>
                                     )}
-                                    {hoveredLink.isPinned && (
-                                        <div className="text-[11px] text-zinc-500 font-normal leading-tight">
-                                            Pinned · Esc or click canvas to clear
-                                        </div>
-                                    )}
                                 </>
                             ) : (
                                 <>
