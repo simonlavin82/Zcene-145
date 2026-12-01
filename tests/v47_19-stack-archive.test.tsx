@@ -1258,7 +1258,8 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const topUpBtn = screen.getByTestId('profile-topup-btn');
     const topUpBadge = screen.getByTestId('profile-topup-badge');
     expect(topUpBtn.className).toContain('whitespace-nowrap');
-    expect(topUpBadge).toHaveTextContent('149T');
+    expect(topUpBadge).toHaveTextContent('149');
+    expect(topUpBadge).not.toHaveTextContent('149T');
     expect(topUpBadge.className).toContain('whitespace-nowrap');
     expect(topUpBadge.className).toContain('shrink-0');
 
@@ -1285,7 +1286,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
         tokenBalance={9999}
       />
     );
-    expect(screen.getByTestId('profile-topup-badge')).toHaveTextContent('9999T');
+    expect(screen.getByTestId('profile-topup-badge')).toHaveTextContent('9999');
 
     // Mobile view="graph" Header ellipsis + inline focus/edit + guest truncation
     const onProjectNameChange = vi.fn();

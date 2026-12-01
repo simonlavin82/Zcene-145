@@ -58,9 +58,9 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     });
 
     global.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     } as any;
   });
 
@@ -267,6 +267,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(seedInput.className).toContain('h-10');
     expect(seedInput.className).toContain('rounded-xl');
     expect(seedInput.className).toContain('pr-12');
+    expect(seedInput.className).toContain('pr-11');
 
     // 2. Curate + button inside Add root artist
     const curateBtn = screen.getByTestId('curate-button');
@@ -274,6 +275,9 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(curateBtn.className).toContain('w-8');
     expect(curateBtn.className).toContain('h-8');
     expect(curateBtn.className).toContain('rounded-xl');
+    // Empty state is quiet and borderless (lights up to Primary White once text is entered)
+    expect(curateBtn.className).toContain('bg-transparent');
+    expect(curateBtn.className).not.toContain('border');
 
     // 3. Full-width seed artist row (no inline mute toggle or yellow check_circle) with internal close remove button
     const seedRow = screen.getByTestId('seed-artist-row');
@@ -292,6 +296,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(anchorsIndicator.className).toContain('h-5');
     expect(anchorsIndicator.className).toContain('w-5');
     expect(anchorsIndicator.className).toContain('rounded-lg');
+    expect(anchorsIndicator.className).toContain('rounded-md');
     expect(anchorsToggleBtn.querySelector('.animate-pulse')).toBeNull();
     fireEvent.click(anchorsToggleBtn);
     expect(screen.queryByRole('button', { name: /Apply Style/i })).not.toBeInTheDocument();
