@@ -1254,8 +1254,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const dropdown = screen.getByTestId('header-profile-dropdown');
     expect(dropdown.className).toContain('w-60');
     expect(dropdown.className).not.toContain('w-56');
-    // Root dashboard view keeps top-left Zc logo and Own Music Discovery title
-    expect(screen.getByLabelText('Logo')).toBeInTheDocument();
+    // Root dashboard view keeps top-left Zc logo (36px mobile / 40px desktop) and Own Music Discovery title
+    const logoBtn = screen.getByLabelText('Logo');
+    expect(logoBtn).toBeInTheDocument();
+    expect(logoBtn.className).toContain('h-9 w-9 md:h-10 md:w-10');
     expect(screen.getByText('Own Music Discovery')).toBeInTheDocument();
     expect(screen.queryByTestId('header-back-button')).not.toBeInTheDocument();
 

@@ -1270,12 +1270,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     <div className="flex flex-col gap-4 bg-zinc-950 p-6 rounded-xl border border-zinc-700/50">
                                         <div className="flex items-center gap-2">
-                                            <FaviconLogo className="h-8 w-8" />
+                                            <FaviconLogo className="h-9 w-9" />
                                             <span className="text-base font-medium text-white ml-2">Own Music Discovery</span>
                                         </div>
                                         <div className="pt-4 border-t border-zinc-800/50">
                                             <h4 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1">Root Views Only (Mobile)</h4>
-                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /dashboard • Logo: 32px (h-8) • Text: text-base</p>
+                                            <p className="text-xs text-zinc-400 font-mono">Landing (/) &amp; /dashboard • Logo: 36px (h-9) • Text: text-base</p>
                                         </div>
                                     </div>
                                 </div>

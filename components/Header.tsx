@@ -185,7 +185,7 @@ const Header: React.FC<HeaderProps> = ({
                   <button 
                     onClick={onLogoClick} 
                     title="Back to landing" 
-                    className="flex-shrink-0 flex justify-center items-center outline-none focus:outline-none active:scale-95 cursor-pointer pointer-events-auto transition-colors appearance-none bg-transparent border-none p-0 h-8 w-8 md:h-10 md:w-10" 
+                    className="flex-shrink-0 flex justify-center items-center outline-none focus:outline-none active:scale-95 cursor-pointer pointer-events-auto transition-colors appearance-none bg-transparent border-none p-0 h-9 w-9 md:h-10 md:w-10" 
                     aria-label="Logo"
                   >
                       <FaviconLogo className="h-full w-full text-primary pointer-events-none" />

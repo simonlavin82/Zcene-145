@@ -10851,6 +10851,8 @@ const App: React.FC = () => {
         } else if (isSharePath || shareIdFromQuery) {
           let shareId = shareIdFromQuery;
           if (!shareId && isSharePath) {
+            shareId = pathname.substring(3).split('?')[0];
+          }
           const shareAuthKey = shareId ? `share_${shareId}_${authKey}` : null;
           if (shareId && shareAuthKey !== lastProcessedSeedsRef.current && !isLoading) {
             lastProcessedSeedsRef.current = shareAuthKey;
