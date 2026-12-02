@@ -458,6 +458,27 @@
       print-color-adjust: exact !important;
     }
 
+    /* Preserve Gravity 5-dot meters in Zine PDF export despite root economy setting */
+    .zine-print-gravity-dot {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .zine-print-root .zine-print-gravity-dot-lineage {
+      background-color: #a16207 !important;
+      border-color: #a16207 !important;
+    }
+
+    .zine-print-root .zine-print-gravity-dot-sound {
+      background-color: #27272a !important;
+      border-color: #27272a !important;
+    }
+
+    .zine-print-root .zine-print-gravity-dot-empty {
+      background-color: transparent !important;
+      border-color: #a1a1aa !important;
+    }
+
     .zine-print-root img {
       opacity: 1 !important;
       -webkit-print-color-adjust: exact;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
-import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
+import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
@@ -21,6 +21,7 @@ import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
+import { GravityReadout } from './GravityReadout';
 const SENTINEL_INSIGHT = 'No insight provided.';
 
 export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean => {
@@ -524,6 +525,9 @@ interface NodeDetailsCardProps {
     onOpenStackDrawer?: () => void;
     isStaticMockup?: boolean;
     scenes?: ProjectScene[];
+    detailsCache?: Map<string, NodeDetails>;
+    activeSceneId?: string;
+    crossSceneLinks?: CrossSceneLink[];
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -739,7 +743,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     onTogglePin, isPinned, pinSequence, onNodeClick, onNavigate,
     chatHistory, onSendMessage, isChatLoading, chatMode, onChatModeChange, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onClearChat, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
-    isStaticMockup = false, scenes
+    isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks
 }) => {
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
@@ -1630,6 +1634,19 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
                     {details && (
                         <div className={`space-y-6 text-zinc-300 ${isStaticMockup ? 'pb-0' : isFullScreenMode ? 'pb-6' : 'pb-16'}`}>
+                            {!isLabelNode && (
+                                <GravityReadout
+                                    artistNode={node}
+                                    artistDetails={details}
+                                    graphData={graphData}
+                                    detailsCache={detailsCache}
+                                    scenes={scenes}
+                                    seedArtists={seedArtists}
+                                    crossSceneLinks={crossSceneLinks}
+                                    activeSceneId={activeSceneId}
+                                />
+                            )}
+
                             {!isLabelNode && (
                                 <div className="relative mx-auto w-fit zine-print-keep">
                                     {imageTier !== 'placeholder' && currentImageUrl ? (
@@ -4009,6 +4026,7 @@ interface DetailsPanelProps {
     /** V43 Multi-Scene Layered Zine props */
     scenes?: ProjectScene[];
     activeSceneId?: string;
+    crossSceneLinks?: CrossSceneLink[];
     overarchingRationale?: string;
     overarchingZineTitle?: string;
     overarchingZineIntro?: string;
@@ -4027,7 +4045,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     isGuest = false, onAuthRequest, user, userTaste, isAdmin = false, tokenBalance = 0, projectId,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, projectName, onStashArtist, onOpenStackDrawer,
     activeDeepWebSession, onUpdateDeepWebSession, isStaticMockup = false,
-    scenes = [], activeSceneId, overarchingRationale,
+    scenes = [], activeSceneId, crossSceneLinks, overarchingRationale,
     overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
@@ -5865,6 +5883,9 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     onStashArtist={onStashArtist}
                                                     onOpenStackDrawer={onOpenStackDrawer}
                                                     scenes={scenes}
+                                                    detailsCache={detailsCache}
+                                                    activeSceneId={activeSceneId}
+                                                    crossSceneLinks={crossSceneLinks}
                                                     isStaticMockup={isStaticMockup}
                                                 />
                                             </div>

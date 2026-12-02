@@ -3,9 +3,10 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import * as d3 from 'd3';
 import { Loader2 } from 'lucide-react';
-import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, ProjectScene } from '../types';
+import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, ProjectScene, CrossSceneLink } from '../types';
 import { LegendSymbol } from './Icons';
 import { CanvasControlStyles, InputSizes, Button } from './DesignSystem';
+import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
 import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName } from '../services/artistCacheService';
 import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '../shared/linkContext';
@@ -241,6 +242,7 @@ interface MusicGraphProps {
     isActive?: boolean;
     scenes?: ProjectScene[];
     activeSceneId?: string;
+    crossSceneLinks?: CrossSceneLink[];
     focusedSceneCluster?: { sceneId: string; timestamp: number };
     reorderCameraSignal?: { nonce: number; fitAll: boolean };
     dimmedSceneIds?: string[];
@@ -528,7 +530,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
     legendRef, onInteraction, onLegendInteraction, isGuest,
-    detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, focusedSceneCluster, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, onSimulationComplete, onCoordinatesSettled
+    detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, onSimulationComplete, onCoordinatesSettled
 }) => {
     const dimmedSceneIdsSet = useMemo(() => new Set(dimmedSceneIds), [dimmedSceneIds]);
     const dimmedSceneIdsRef = useRef<Set<string>>(dimmedSceneIdsSet);
@@ -566,6 +568,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         connections?: { context: string; targetName: string }[];
         fallbackMessage?: string;
         dna?: string;
+        gravityRows?: SnippetGravityRow[];
         metadataCue?: string;
         isPinned?: boolean;
         x: number;
@@ -612,17 +615,23 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const activeHoveredNodeRef = useRef<Node | null>(null);
     const scenesRef = useRef<ProjectScene[]>(scenes || []);
     scenesRef.current = scenes || [];
+    const detailsCacheRef = useRef<Map<string, NodeDetails> | undefined>(detailsCache);
+    detailsCacheRef.current = detailsCache;
+    const crossSceneLinksRef = useRef<CrossSceneLink[] | undefined>(crossSceneLinks);
+    crossSceneLinksRef.current = crossSceneLinks;
 
     const triggerNodeHoverRef = useRef<(d: Node, isProgrammatic?: boolean) => void>(() => { });
     const clearNodeHoverRef = useRef<(options?: { forceClearPin?: boolean }) => void>(() => { });
 
     useEffect(() => {
         scenesRef.current = scenes || [];
+        detailsCacheRef.current = detailsCache;
+        crossSceneLinksRef.current = crossSceneLinks;
         const activeNode = pinnedLensRef.current?.node || activeHoveredNodeRef.current || selectedNode || peekedNode;
         if (hoveredLink && activeNode && triggerNodeHoverRef.current) {
             triggerNodeHoverRef.current(activeNode, false);
         }
-    }, [scenes]);
+    }, [scenes, detailsCache, crossSceneLinks]);
 
     useEffect(() => {
         hoveredNodeIdRef.current = hoveredNodeId;
@@ -1711,16 +1720,35 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     });
 
                     // Fetch DNA/Recommendation Reason using canonical ID (with normalizeLabelId parity for Labels)
+                    const liveDetailsCache = detailsCacheRef.current || detailsCache;
                     const canonId = stripSceneNamespace(d.canonicalId || d.id);
                     const normId = normalizeArtistId(canonId);
                     const labelNormId = d.type === 'label' ? normalizeLabelId(d.label || canonId) : '';
                     const rawNodeDna = d.narrativeSnippet ||
-                        (labelNormId ? detailsCache?.get(labelNormId)?.recommendationReason : undefined) ||
-                        detailsCache?.get(canonId)?.recommendationReason ||
-                        detailsCache?.get(canonId.toLowerCase())?.recommendationReason ||
-                        detailsCache?.get(normId)?.recommendationReason ||
-                        detailsCache?.get(d.id)?.recommendationReason;
+                        (labelNormId ? liveDetailsCache?.get(labelNormId)?.recommendationReason : undefined) ||
+                        liveDetailsCache?.get(canonId)?.recommendationReason ||
+                        liveDetailsCache?.get(canonId.toLowerCase())?.recommendationReason ||
+                        liveDetailsCache?.get(normId)?.recommendationReason ||
+                        liveDetailsCache?.get(d.id)?.recommendationReason;
                     const nodeDna = rawNodeDna ? stripEmDashes(rawNodeDna) : undefined;
+
+                    // V49.0: Read-only Map Snippet Gravity rows (strictly non-seed artists, own scene root(s), <=2 rows)
+                    const isSeedForGravity =
+                        isNodeSeedInOwnScene(d, seedArtists) ||
+                        (typeof d.isSceneSeed !== 'boolean' && Boolean(d.isSeed));
+                    const gravityRows =
+                        d.type === 'artist' && !isSeedForGravity
+                            ? computeSnippetGravityRows({
+                                node: d,
+                                isSeedInOwnScene: false,
+                                graphData: data,
+                                detailsCache: liveDetailsCache,
+                                scenes: scenesRef.current,
+                                seedArtists,
+                                crossSceneLinks: crossSceneLinksRef.current,
+                                activeSceneId,
+                            })
+                            : [];
 
                     // Check raw connections for fallback type
                     const hasRawConnections = data.links.some(l => {
@@ -1734,7 +1762,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         fallbackMessage = "[Indirect recommendation]";
                     }
 
-                    if ((connections.length > 0 || nodeDna || fallbackMessage) && !isProgrammatic) {
+                    if ((connections.length > 0 || nodeDna || fallbackMessage || gravityRows.length > 0) && !isProgrammatic) {
                         if (isSmallScreenRef.current) {
                             desktopTooltipCoordsRef.current = null;
                             setHoveredLink({
@@ -1743,6 +1771,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 connections: connections.length > 0 ? connections : undefined,
                                 fallbackMessage: fallbackMessage || undefined,
                                 dna: nodeDna || undefined,
+                                gravityRows: gravityRows.length > 0 ? gravityRows : undefined,
                                 x: 0,
                                 y: 0,
                             });
@@ -1761,6 +1790,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 connections: connections.length > 0 ? connections : undefined,
                                 fallbackMessage: fallbackMessage || undefined,
                                 dna: nodeDna || undefined,
+                                gravityRows: gravityRows.length > 0 ? gravityRows : undefined,
                                 isPinned: isNodeCurrentlyPinned,
                                 x: canvasX,
                                 y: canvasY,
@@ -3492,86 +3522,99 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         </p>
                                     )}
                                 </>
-                            ) : (
-                                <>
-                                    {/* Zone 1: Spiderweb DNA (Narrative First) */}
-                                    {hoveredLink.dna && (
-                                        <div className="relative pr-8 min-w-0 w-full shrink-0">
-                                            <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
-                                                {(() => {
-                                                    const cleanedDna = hoveredLink.dna || '';
-                                                    const target = hoveredLink.sourceId || '';
-                                                    if (!cleanedDna || !target) return cleanedDna;
+                            ) : (() => {
+                                const hasDna = Boolean(hoveredLink.dna);
+                                const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
+                                const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
+                                const closeInZone1 = hasDna;
+                                const closeInZone15 = !hasDna && hasGravity;
+                                const closeInZone2 = !hasDna && !hasGravity;
 
-                                                    const regex = new RegExp(`(${escapeRegExp(target)})`, 'gi');
-                                                    const parts = cleanedDna.split(regex);
+                                const desktopCloseButton = isPinnedDesktop ? (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            dismissPinnedDesktopLens();
+                                        }}
+                                        aria-label="Close snippet"
+                                        className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
+                                    >
+                                        <span className="material-symbols-outlined !text-[18px]">close</span>
+                                    </button>
+                                ) : null;
 
-                                                    return (
-                                                        <>
-                                                            {parts.map((part, i) =>
-                                                                part.toLowerCase() === target.toLowerCase() ? (
-                                                                    <span key={i} className="text-primary font-normal">{part}</span>
-                                                                ) : (
-                                                                    <React.Fragment key={i}>{part}</React.Fragment>
-                                                                )
-                                                            )}
-                                                        </>
-                                                    );
-                                                })()}
-                                            </p>
-                                            {isPinnedDesktop && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        dismissPinnedDesktopLens();
-                                                    }}
-                                                    aria-label="Close snippet"
-                                                    className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
-                                                >
-                                                    <span className="material-symbols-outlined !text-[18px]">close</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
+                                return (
+                                    <>
+                                        {/* Zone 1: Spiderweb DNA (Narrative First) */}
+                                        {hasDna && (
+                                            <div data-testid="snippet-zone-1-dna" className="relative pr-8 min-w-0 w-full shrink-0">
+                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
+                                                    {(() => {
+                                                        const cleanedDna = hoveredLink.dna || '';
+                                                        const target = hoveredLink.sourceId || '';
+                                                        if (!cleanedDna || !target) return cleanedDna;
 
-                                    {/* Zone 2: Direct Connections / Fallback */}
-                                    {((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage) && (
-                                        <div className={`${hoveredLink.dna ? "mt-1 pt-1.5" : "relative pr-8 min-w-0 w-full"}`}>
-                                            <div className="flex flex-col gap-1 min-w-0">
-                                                {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                    hoveredLink.connections.map((c, i) => (
-                                                        <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
-                                                            <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                            <span>
-                                                                <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                                <span className="text-primary font-normal">{c.targetName}</span>
-                                                            </span>
-                                                        </div>
-                                                    ))
-                                                ) : hoveredLink.fallbackMessage ? (
-                                                    <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
-                                                        {hoveredLink.fallbackMessage}
-                                                    </div>
-                                                ) : null}
+                                                        const regex = new RegExp(`(${escapeRegExp(target)})`, 'gi');
+                                                        const parts = cleanedDna.split(regex);
+
+                                                        return (
+                                                            <>
+                                                                {parts.map((part, i) =>
+                                                                    part.toLowerCase() === target.toLowerCase() ? (
+                                                                        <span key={i} className="text-primary font-normal">{part}</span>
+                                                                    ) : (
+                                                                        <React.Fragment key={i}>{part}</React.Fragment>
+                                                                    )
+                                                                )}
+                                                            </>
+                                                        );
+                                                    })()}
+                                                </p>
+                                                {closeInZone1 && desktopCloseButton}
                                             </div>
-                                            {isPinnedDesktop && !hoveredLink.dna && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        dismissPinnedDesktopLens();
-                                                    }}
-                                                    aria-label="Close snippet"
-                                                    className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
-                                                >
-                                                    <span className="material-symbols-outlined !text-[18px]">close</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
-                                </>
-                            )}
+                                        )}
+
+                                        {/* Zone 1.5: Read-Only Gravity Strip (Between Editorial Hook and Connection Bullets) */}
+                                        {hasGravity && (
+                                            <div
+                                                data-testid="snippet-zone-1-5-gravity"
+                                                className={`${closeInZone15 ? 'relative pr-8 min-w-0 w-full shrink-0' : 'pt-1.5 border-t border-zinc-800/60 min-w-0 w-full shrink-0'} ${hasZone2 ? 'pb-1.5 border-b border-zinc-800/60' : ''}`}
+                                            >
+                                                <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
+                                                {closeInZone15 && desktopCloseButton}
+                                            </div>
+                                        )}
+
+                                        {/* Zone 2: Direct Connections / Fallback */}
+                                        {hasZone2 && (
+                                            <div
+                                                data-testid="snippet-zone-2-connections"
+                                                className={`${closeInZone2 ? 'relative pr-8 min-w-0 w-full' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
+                                            >
+                                                <div className="flex flex-col gap-1 min-w-0">
+                                                    {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
+                                                        hoveredLink.connections.map((c, i) => (
+                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                <span>
+                                                                    <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                    <span className="text-primary font-normal">{c.targetName}</span>
+                                                                </span>
+                                                            </div>
+                                                        ))
+                                                    ) : hoveredLink.fallbackMessage ? (
+                                                        <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                            {hoveredLink.fallbackMessage}
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                                {closeInZone2 && desktopCloseButton}
+                                            </div>
+                                        )}
+                                    </>
+                                );
+                            })()}
                         </div>
                     </div>,
                     document.body
@@ -3631,78 +3674,98 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         </p>
                                     )}
                                 </>
-                            ) : (
-                                <>
-                                    {/* Zone 1: Spiderweb DNA (Narrative First) */}
-                                    {hoveredLink.dna && (
-                                        <div className="flex items-start justify-between gap-2 shrink-0">
-                                            <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
-                                                {(() => {
-                                                    const cleanedDna = hoveredLink.dna || '';
-                                                    const target = hoveredLink.sourceId || '';
-                                                    if (!cleanedDna || !target) return cleanedDna;
+                            ) : (() => {
+                                const hasDna = Boolean(hoveredLink.dna);
+                                const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
+                                const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
+                                const closeInZone1 = hasDna;
+                                const closeInZone15 = !hasDna && hasGravity;
+                                const closeInZone2 = !hasDna && !hasGravity;
 
-                                                    const regex = new RegExp(`(${escapeRegExp(target)})`, 'gi');
-                                                    const parts = cleanedDna.split(regex);
+                                const mobileCloseButton = (
+                                    <button
+                                        type="button"
+                                        onClick={dismissMobileBanner}
+                                        aria-label="Close snippet"
+                                        className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
+                                    >
+                                        <span className="material-symbols-outlined !text-[18px]">close</span>
+                                    </button>
+                                );
 
-                                                    return (
-                                                        <>
-                                                            {parts.map((part, i) =>
-                                                                part.toLowerCase() === target.toLowerCase() ? (
-                                                                    <span key={i} className="text-primary font-normal">{part}</span>
-                                                                ) : (
-                                                                    <React.Fragment key={i}>{part}</React.Fragment>
-                                                                )
-                                                            )}
-                                                        </>
-                                                    );
-                                                })()}
-                                            </p>
-                                            <button
-                                                type="button"
-                                                onClick={dismissMobileBanner}
-                                                aria-label="Close snippet"
-                                                className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
-                                            >
-                                                <span className="material-symbols-outlined !text-[18px]">close</span>
-                                            </button>
-                                        </div>
-                                    )}
+                                return (
+                                    <>
+                                        {/* Zone 1: Spiderweb DNA (Narrative First) */}
+                                        {hasDna && (
+                                            <div data-testid="snippet-zone-1-dna" className="flex items-start justify-between gap-2 shrink-0">
+                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
+                                                    {(() => {
+                                                        const cleanedDna = hoveredLink.dna || '';
+                                                        const target = hoveredLink.sourceId || '';
+                                                        if (!cleanedDna || !target) return cleanedDna;
 
-                                    {/* Zone 2: Direct Connections / Fallback */}
-                                    {((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage) && (
-                                        <div className={`flex items-start justify-between gap-2 ${hoveredLink.dna ? "mt-1 pt-1.5" : ""}`}>
-                                            <div className="flex flex-col gap-1 min-w-0 flex-1">
-                                                {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                    (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => (
-                                                        <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
-                                                            <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                            <span>
-                                                                <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                                <span className="text-primary font-normal">{c.targetName}</span>
-                                                            </span>
-                                                        </div>
-                                                    ))
-                                                ) : hoveredLink.fallbackMessage ? (
-                                                    <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
-                                                        {hoveredLink.fallbackMessage}
-                                                    </div>
-                                                ) : null}
+                                                        const regex = new RegExp(`(${escapeRegExp(target)})`, 'gi');
+                                                        const parts = cleanedDna.split(regex);
+
+                                                        return (
+                                                            <>
+                                                                {parts.map((part, i) =>
+                                                                    part.toLowerCase() === target.toLowerCase() ? (
+                                                                        <span key={i} className="text-primary font-normal">{part}</span>
+                                                                    ) : (
+                                                                        <React.Fragment key={i}>{part}</React.Fragment>
+                                                                    )
+                                                                )}
+                                                            </>
+                                                        );
+                                                    })()}
+                                                </p>
+                                                {closeInZone1 && mobileCloseButton}
                                             </div>
-                                            {!hoveredLink.dna && (
-                                                <button
-                                                    type="button"
-                                                    onClick={dismissMobileBanner}
-                                                    aria-label="Close snippet"
-                                                    className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
-                                                >
-                                                    <span className="material-symbols-outlined !text-[18px]">close</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
-                                </>
-                            )}
+                                        )}
+
+                                        {/* Zone 1.5: Read-Only Gravity Strip (Between Editorial Hook and Connection Bullets) */}
+                                        {hasGravity && (
+                                            <div
+                                                data-testid="snippet-zone-1-5-gravity"
+                                                className={`${closeInZone15 ? 'flex items-start justify-between gap-2 shrink-0' : 'pt-1.5 border-t border-zinc-800/60 shrink-0'} ${hasZone2 ? 'pb-1.5 border-b border-zinc-800/60' : ''}`}
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
+                                                </div>
+                                                {closeInZone15 && mobileCloseButton}
+                                            </div>
+                                        )}
+
+                                        {/* Zone 2: Direct Connections / Fallback */}
+                                        {hasZone2 && (
+                                            <div
+                                                data-testid="snippet-zone-2-connections"
+                                                className={`flex items-start justify-between gap-2 ${closeInZone2 ? '' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
+                                            >
+                                                <div className="flex flex-col gap-1 min-w-0 flex-1">
+                                                    {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
+                                                        (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => (
+                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                <span>
+                                                                    <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                    <span className="text-primary font-normal">{c.targetName}</span>
+                                                                </span>
+                                                            </div>
+                                                        ))
+                                                    ) : hoveredLink.fallbackMessage ? (
+                                                        <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                            {hoveredLink.fallbackMessage}
+                                                        </div>
+                                                    ) : null}
+                                                </div>
+                                                {closeInZone2 && mobileCloseButton}
+                                            </div>
+                                        )}
+                                    </>
+                                );
+                            })()}
                         </div>
 
                         {/* Expand / Collapse Connections CTA (dismissal lives uniformly in the top-right × icon) */}
@@ -3713,7 +3776,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                     size="sm"
                                     onClick={() => setIsCardExpanded(prev => !prev)}
                                 >
-                                    {isCardExpanded ? 'Show less' : `View ${hoveredLink.connections.length - 3} more connections`}
+                                    {isCardExpanded ? 'Show less' : `View ${hoveredLink.connections.length - 3} more`}
                                 </Button>
                             </div>
                         )}

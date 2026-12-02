@@ -1,0 +1,679 @@
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Node,
+  NodeDetails,
+  GraphData,
+  ProjectScene,
+  CrossSceneLink,
+  SonicDna,
+} from '../types';
+import {
+  sanitizeSonicDna,
+  computeSoundSimilarity,
+  resolveGravityTargetRoots,
+  RankedGravityTargetRoot,
+} from '../shared/gravity';
+import { stripSceneNamespace, normalizeCanonicalEntityId } from '../shared/multiSceneUtils';
+import { normalizeArtistId, stripCountrySlug } from '../services/artistCacheService';
+
+export interface SnippetGravityRow {
+  rootCanonicalId: string;
+  rootName: string;
+  lineageDots: 0 | 1 | 2 | 3 | 4 | 5;
+  lineageLabel: string;
+  lineageStrength: number;
+  soundDots: 1 | 2 | 3 | 4 | 5 | null;
+  soundLabel: string | null;
+  soundSimilarity: number | null;
+}
+
+const MAX_INLINE_ROOT_CHIPS = 2;
+const MAX_SNIPPET_GRAVITY_ROWS = 2;
+
+/**
+ * Resolves a validated `SonicDna` vector for an artist from `detailsCache`, checking
+ * canonical ID, namespaced node IDs, normalized slugs, and bare (country-stripped) slugs.
+ */
+export function resolveArtistSonicDnaFromCache(
+  detailsCache: Map<string, NodeDetails> | undefined | null,
+  canonicalIdOrRaw: string,
+  extraCandidateIds: readonly string[] = []
+): SonicDna | undefined {
+  if (!detailsCache || detailsCache.size === 0) return undefined;
+
+  const candidates = new Set<string>();
+  const addVariants = (raw?: string | null) => {
+    if (!raw || typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    candidates.add(trimmed);
+    candidates.add(trimmed.toLowerCase());
+    const stripped = stripSceneNamespace(trimmed);
+    if (stripped) {
+      candidates.add(stripped);
+      candidates.add(stripped.toLowerCase());
+      const norm = normalizeArtistId(stripped);
+      if (norm) candidates.add(norm);
+      const canon = normalizeCanonicalEntityId(stripped);
+      if (canon) candidates.add(canon);
+      const bare = stripCountrySlug(norm || stripped.toLowerCase());
+      if (bare) candidates.add(bare);
+    }
+  };
+
+  addVariants(canonicalIdOrRaw);
+  for (const id of extraCandidateIds) {
+    addVariants(id);
+  }
+
+  for (const key of candidates) {
+    const entry = detailsCache.get(key);
+    if (entry?.sonicDna) {
+      const cleaned = sanitizeSonicDna(entry.sonicDna);
+      if (cleaned) return cleaned;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Computes read-only Map Snippet Gravity rows for a hovered/pinned artist node:
+ * - Suppressed completely on non-artists and on Root Artists (`isSeedInOwnScene`).
+ * - Strictly scoped to the node's own scene root(s).
+ * - Single-root scene -> 1 row; multi-root scene -> up to 2 rows max ranked by
+ *   Lineage strength, tie-broken by Sound similarity, then scene root order.
+ */
+export function computeSnippetGravityRows(params: {
+  node: Node;
+  isSeedInOwnScene: boolean;
+  graphData: GraphData;
+  detailsCache?: Map<string, NodeDetails> | null;
+  scenes?: ProjectScene[];
+  seedArtists?: string[];
+  crossSceneLinks?: CrossSceneLink[];
+  activeSceneId?: string;
+}): SnippetGravityRow[] {
+  const {
+    node,
+    isSeedInOwnScene,
+    graphData,
+    detailsCache,
+    scenes = [],
+    seedArtists = [],
+    crossSceneLinks,
+    activeSceneId,
+  } = params;
+
+  if (!node || node.type !== 'artist' || isSeedInOwnScene) {
+    return [];
+  }
+
+  const rawSceneFromId = typeof node.id === 'string' && node.id.includes('::')
+    ? node.id.split('::')[0].toLowerCase()
+    : undefined;
+  const ownSceneId = (node.sceneId || rawSceneFromId || '').toLowerCase() || undefined;
+  const restrictToSceneIds = ownSceneId ? [ownSceneId] : undefined;
+
+  const rankedRoots = resolveGravityTargetRoots({
+    artistId: node.canonicalId || node.id,
+    activeSceneId: ownSceneId || activeSceneId,
+    nodes: graphData?.nodes || [],
+    links: graphData?.links || [],
+    crossSceneLinks,
+    scenes,
+    seedArtists,
+    restrictToSceneIds,
+    excludeSelf: true,
+  });
+
+  if (rankedRoots.length === 0) return [];
+
+  const artistSonicDna = resolveArtistSonicDnaFromCache(
+    detailsCache,
+    node.canonicalId || node.id,
+    [node.id]
+  );
+
+  const enriched: Array<SnippetGravityRow & { primarySceneIndex: number }> = rankedRoots.map(
+    (root) => {
+      const rootSonicDna = resolveArtistSonicDnaFromCache(
+        detailsCache,
+        root.canonicalId,
+        root.nodeIds
+      );
+      const sound = computeSoundSimilarity(artistSonicDna, rootSonicDna);
+      return {
+        rootCanonicalId: root.canonicalId,
+        rootName: root.displayName,
+        lineageDots: root.lineage.dots,
+        lineageLabel: root.lineage.label,
+        lineageStrength: root.lineage.strength,
+        soundDots: sound ? sound.dots : null,
+        soundLabel: sound ? sound.label : null,
+        soundSimilarity: sound ? sound.similarity : null,
+        primarySceneIndex: root.primarySceneIndex,
+      };
+    }
+  );
+
+  enriched.sort((a, b) => {
+    if (Math.abs(a.lineageStrength - b.lineageStrength) > 1e-9) {
+      return b.lineageStrength - a.lineageStrength;
+    }
+    const simA = a.soundSimilarity ?? -1;
+    const simB = b.soundSimilarity ?? -1;
+    if (Math.abs(simA - simB) > 1e-9) {
+      return simB - simA;
+    }
+    if (a.primarySceneIndex !== b.primarySceneIndex) {
+      return a.primarySceneIndex - b.primarySceneIndex;
+    }
+    return a.rootName.localeCompare(b.rootName);
+  });
+
+  return enriched.slice(0, MAX_SNIPPET_GRAVITY_ROWS).map(({ primarySceneIndex: _idx, ...row }) => row);
+}
+
+// --- Shared 5-Dot Meter Primitive ---
+
+interface GravityDotsProps {
+  dots: number;
+  tone: 'lineage' | 'sound';
+  kind: 'Lineage' | 'Sound';
+  label: string;
+  size?: 'sm' | 'md';
+}
+
+export const GravityDots: React.FC<GravityDotsProps> = ({
+  dots,
+  tone,
+  kind,
+  label,
+  size = 'md',
+}) => {
+  const clampedDots = Math.max(0, Math.min(5, Math.round(dots)));
+  const dotSizeClass = size === 'sm' ? 'w-1.5 h-1.5' : 'w-[7px] h-[7px]';
+  const filledClass =
+    tone === 'lineage'
+      ? 'bg-[#F6E468] border-[#F6E468] zine-print-gravity-dot zine-print-gravity-dot-lineage'
+      : 'bg-zinc-200 border-zinc-200 zine-print-gravity-dot zine-print-gravity-dot-sound';
+  const emptyClass =
+    'bg-transparent border-zinc-600/80 zine-print-gravity-dot zine-print-gravity-dot-empty';
+
+  return (
+    <span
+      role="img"
+      aria-label={`${kind} ${clampedDots} of 5: ${label}`}
+      data-dots={clampedDots}
+      className="inline-flex items-center gap-[3px] shrink-0"
+    >
+      {[1, 2, 3, 4, 5].map((idx) => (
+        <span
+          key={idx}
+          aria-hidden="true"
+          className={`inline-block rounded-full border transition-colors duration-200 ${dotSizeClass} ${
+            idx <= clampedDots ? filledClass : emptyClass
+          }`}
+        />
+      ))}
+    </span>
+  );
+};
+
+// --- Read-Only Map Snippet Gravity Strip (Zone 1.5) ---
+
+interface SnippetGravityStripProps {
+  rows: SnippetGravityRow[];
+}
+
+export const SnippetGravityStrip: React.FC<SnippetGravityStripProps> = ({ rows }) => {
+  if (!rows || rows.length === 0) return null;
+
+  return (
+    <div
+      data-testid="snippet-gravity-strip"
+      className="flex flex-col gap-1 min-w-0"
+    >
+      {rows.map((row) => (
+        <div
+          key={row.rootCanonicalId}
+          data-testid="snippet-gravity-row"
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-snug min-w-0"
+        >
+          <span className="text-zinc-500 font-normal shrink-0">vs.</span>
+          <span className="text-zinc-200 font-medium truncate max-w-[120px]">
+            {row.rootName}
+          </span>
+          <span className="text-zinc-600 shrink-0" aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 shrink-0" data-testid="snippet-gravity-lineage">
+            <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-medium">
+              Lineage
+            </span>
+            <GravityDots
+              dots={row.lineageDots}
+              tone="lineage"
+              kind="Lineage"
+              label={row.lineageLabel}
+              size="sm"
+            />
+          </span>
+          {row.soundDots !== null && (
+            <>
+              <span className="text-zinc-600 shrink-0" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 shrink-0" data-testid="snippet-gravity-sound">
+                <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-medium">
+                  Sound
+                </span>
+                <GravityDots
+                  dots={row.soundDots}
+                  tone="sound"
+                  kind="Sound"
+                  label={row.soundLabel || ''}
+                  size="sm"
+                />
+              </span>
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+// --- Interactive Deep Cuts & Zine Gravity Readout ---
+
+export interface GravityReadoutProps {
+  artistNode: Node;
+  artistDetails?: NodeDetails | null;
+  graphData: GraphData;
+  detailsCache?: Map<string, NodeDetails>;
+  scenes?: ProjectScene[];
+  seedArtists?: string[];
+  crossSceneLinks?: CrossSceneLink[];
+  activeSceneId?: string;
+}
+
+export const GravityReadout: React.FC<GravityReadoutProps> = ({
+  artistNode,
+  artistDetails,
+  graphData,
+  detailsCache,
+  scenes = [],
+  seedArtists = [],
+  crossSceneLinks,
+  activeSceneId,
+}) => {
+  const [selectedRootCanonId, setSelectedRootCanonId] = useState<string | null>(null);
+  const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+  const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number } | null>(null);
+
+  const overflowBtnRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  // Reset root selection & close popover whenever the card switches to a different artist
+  useEffect(() => {
+    setSelectedRootCanonId(null);
+    setIsOverflowOpen(false);
+  }, [artistNode.id, artistNode.canonicalId]);
+
+  // Infer the best default scene ID for this card (handles both Deep Cuts and multi-scene Zine)
+  const effectiveSceneId = useMemo(() => {
+    const nodeCanon = normalizeCanonicalEntityId(artistNode.canonicalId || artistNode.id);
+    const matchedScenes: string[] = [];
+
+    const directScene =
+      artistNode.sceneId ||
+      (typeof artistNode.id === 'string' && artistNode.id.includes('::')
+        ? artistNode.id.split('::')[0]
+        : undefined);
+    if (directScene) {
+      matchedScenes.push(directScene.toLowerCase());
+    }
+
+    for (const s of scenes || []) {
+      const sId = (s.sceneId || s.id || '').toLowerCase();
+      if (!sId || matchedScenes.includes(sId)) continue;
+      const hasArtist = (s.graphData?.nodes || []).some(
+        (n) =>
+          n.type === 'artist' &&
+          normalizeCanonicalEntityId(n.canonicalId || n.id) === nodeCanon
+      );
+      if (hasArtist) {
+        matchedScenes.push(sId);
+      }
+    }
+
+    const normActive = (activeSceneId || '').toLowerCase();
+    if (normActive && matchedScenes.includes(normActive)) {
+      return normActive;
+    }
+    if (matchedScenes.length > 0) {
+      return matchedScenes[0];
+    }
+    return normActive || undefined;
+  }, [artistNode.id, artistNode.canonicalId, artistNode.sceneId, scenes, activeSceneId]);
+
+  const targetRoots: RankedGravityTargetRoot[] = useMemo(() => {
+    if (!artistNode || artistNode.type !== 'artist') return [];
+    return resolveGravityTargetRoots({
+      artistId: artistNode.canonicalId || artistNode.id,
+      activeSceneId: effectiveSceneId,
+      nodes: graphData?.nodes || [],
+      links: graphData?.links || [],
+      crossSceneLinks,
+      scenes,
+      seedArtists,
+      excludeSelf: true,
+    });
+  }, [
+    artistNode,
+    effectiveSceneId,
+    graphData,
+    crossSceneLinks,
+    scenes,
+    seedArtists,
+  ]);
+
+  const activeRoot = useMemo(() => {
+    if (targetRoots.length === 0) return null;
+    if (selectedRootCanonId) {
+      const found = targetRoots.find((r) => r.canonicalId === selectedRootCanonId);
+      if (found) return found;
+    }
+    return targetRoots[0];
+  }, [targetRoots, selectedRootCanonId]);
+
+  const artistSonicDna = useMemo(() => {
+    const direct = sanitizeSonicDna(artistDetails?.sonicDna);
+    if (direct) return direct;
+    return resolveArtistSonicDnaFromCache(
+      detailsCache,
+      artistNode.canonicalId || artistNode.id,
+      [artistNode.id]
+    );
+  }, [artistDetails?.sonicDna, detailsCache, artistNode.canonicalId, artistNode.id]);
+
+  const rootSonicDna = useMemo(() => {
+    if (!activeRoot) return undefined;
+    return resolveArtistSonicDnaFromCache(
+      detailsCache,
+      activeRoot.canonicalId,
+      activeRoot.nodeIds
+    );
+  }, [activeRoot, detailsCache]);
+
+  const soundSimilarity = useMemo(
+    () => computeSoundSimilarity(artistSonicDna, rootSonicDna),
+    [artistSonicDna, rootSonicDna]
+  );
+
+  // Determine inline chips (capped at 2) + overflow roots
+  const { visibleChips, overflowCount } = useMemo(() => {
+    if (targetRoots.length <= MAX_INLINE_ROOT_CHIPS) {
+      return { visibleChips: targetRoots, overflowCount: 0 };
+    }
+    const base = targetRoots.slice(0, MAX_INLINE_ROOT_CHIPS);
+    const activeIsVisible = activeRoot && base.some((r) => r.canonicalId === activeRoot.canonicalId);
+    const chips = activeIsVisible || !activeRoot
+      ? base
+      : [targetRoots[0], activeRoot];
+    return {
+      visibleChips: chips,
+      overflowCount: targetRoots.length - chips.length,
+    };
+  }, [targetRoots, activeRoot]);
+
+  const computePopoverPosition = useCallback(() => {
+    const btn = overflowBtnRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const popoverWidth = 224;
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const viewportH = typeof window !== 'undefined' ? window.innerHeight : 768;
+    const estimatedHeight = Math.min(260, Math.max(88, targetRoots.length * 36 + 16));
+
+    let left = rect.right - popoverWidth;
+    if (left < 12) left = Math.max(12, rect.left);
+    if (left + popoverWidth > viewportW - 12) {
+      left = Math.max(12, viewportW - popoverWidth - 12);
+    }
+
+    let top = rect.bottom + 6;
+    if (top + estimatedHeight > viewportH - 12 && rect.top - estimatedHeight - 6 >= 12) {
+      top = rect.top - estimatedHeight - 6;
+    }
+
+    setPopoverCoords({ top, left });
+  }, [targetRoots.length]);
+
+  useEffect(() => {
+    if (!isOverflowOpen) return;
+    computePopoverPosition();
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as globalThis.Node | null;
+      if (
+        popoverRef.current?.contains(target) ||
+        overflowBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsOverflowOpen(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOverflowOpen(false);
+      }
+    };
+
+    const handleScroll = (e: Event) => {
+      const target = e.target as globalThis.Node | null;
+      if (popoverRef.current && target && popoverRef.current.contains(target)) {
+        return;
+      }
+      setIsOverflowOpen(false);
+    };
+
+    const handleResize = () => setIsOverflowOpen(false);
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [isOverflowOpen, computePopoverPosition]);
+
+  // Never render on non-artists, Labels, or the sole root of a single-root Zcene
+  if (!artistNode || artistNode.type !== 'artist' || !activeRoot) {
+    return null;
+  }
+
+  const isMultiRoot = targetRoots.length > 1;
+
+  return (
+    <div
+      data-testid="gravity-readout"
+      className="flex flex-col gap-2 w-full pb-3 border-b border-zinc-800/50 -mt-1.5 zine-print-keep"
+    >
+      {/* Row 1: Quiet Gravity Label + Static Root (single-root) or Interactive Chips (multi-root) */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-zinc-500 shrink-0">
+            Gravity
+          </span>
+          {!isMultiRoot ? (
+            <span
+              data-testid="gravity-single-root-label"
+              className="text-[11px] font-medium text-zinc-400 truncate"
+            >
+              vs. {activeRoot.displayName}
+            </span>
+          ) : (
+            <span
+              data-testid="gravity-print-root-label"
+              className="hidden print:inline text-[11px] font-medium text-zinc-600"
+            >
+              vs. {activeRoot.displayName}
+            </span>
+          )}
+        </div>
+
+        {isMultiRoot && (
+          <div
+            data-testid="gravity-root-chips"
+            className="flex flex-wrap items-center gap-1 min-w-0 print:hidden"
+          >
+            {visibleChips.map((root) => {
+              const isSelected = root.canonicalId === activeRoot.canonicalId;
+              return (
+                <button
+                  key={root.canonicalId}
+                  type="button"
+                  data-testid={`gravity-root-chip-${root.canonicalId}`}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedRootCanonId(root.canonicalId);
+                    setIsOverflowOpen(false);
+                  }}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer max-w-[118px] truncate ${
+                    isSelected
+                      ? 'bg-zinc-800/90 text-[#F6E468] border-zinc-600/90'
+                      : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                  }`}
+                  title={`Compare Gravity against ${root.displayName}`}
+                >
+                  {root.displayName}
+                </button>
+              );
+            })}
+
+            {overflowCount > 0 && (
+              <button
+                ref={overflowBtnRef}
+                type="button"
+                data-testid="gravity-root-overflow-btn"
+                aria-haspopup="listbox"
+                aria-expanded={isOverflowOpen}
+                onClick={() => setIsOverflowOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer ${
+                  isOverflowOpen
+                    ? 'bg-zinc-800 text-white border-zinc-600'
+                    : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                }`}
+                title="Compare against other project roots"
+              >
+                <span>+{overflowCount}</span>
+                <span className="material-symbols-outlined !text-[13px] leading-none">
+                  expand_more
+                </span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Row 2: 5-Dot Lineage & Sound Meters */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div
+          data-testid="gravity-lineage-meter"
+          className="inline-flex items-center gap-1.5 min-w-0"
+        >
+          <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+            Lineage
+          </span>
+          <GravityDots
+            dots={activeRoot.lineage.dots}
+            tone="lineage"
+            kind="Lineage"
+            label={activeRoot.lineage.label}
+          />
+          <span className="text-[11px] font-medium text-zinc-300">
+            {activeRoot.lineage.label}
+          </span>
+          {activeRoot.lineage.viaCrossover && activeRoot.lineage.dots > 0 && (
+            <span className="text-[10px] text-zinc-500">
+              via Crossover
+            </span>
+          )}
+        </div>
+
+        {soundSimilarity && (
+          <div
+            data-testid="gravity-sound-meter"
+            className="inline-flex items-center gap-1.5 min-w-0"
+          >
+            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+              Sound
+            </span>
+            <GravityDots
+              dots={soundSimilarity.dots}
+              tone="sound"
+              kind="Sound"
+              label={soundSimilarity.label}
+            />
+            <span className="text-[11px] font-medium text-zinc-300">
+              {soundSimilarity.label}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Portaled Overflow Popover for 5-15 Roots (never clips inside overflow-x-clip) */}
+      {isOverflowOpen && popoverCoords && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={popoverRef}
+          role="listbox"
+          aria-label="Compare Gravity against project roots"
+          data-testid="gravity-root-overflow-popover"
+          style={{
+            position: 'fixed',
+            top: `${popoverCoords.top}px`,
+            left: `${popoverCoords.left}px`,
+            zIndex: 70,
+          }}
+          className="w-56 max-h-[260px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-1.5 flex flex-col gap-0.5 scrollbar-thin scrollbar-thumb-zinc-800 print:hidden"
+        >
+          {targetRoots.map((root) => {
+            const isSelected = root.canonicalId === activeRoot.canonicalId;
+            return (
+              <button
+                key={root.canonicalId}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                data-testid={`gravity-overflow-option-${root.canonicalId}`}
+                onClick={() => {
+                  setSelectedRootCanonId(root.canonicalId);
+                  setIsOverflowOpen(false);
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-zinc-800/90 text-[#F6E468] font-medium'
+                    : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
+                }`}
+              >
+                <span className="truncate">{root.displayName}</span>
+                <GravityDots
+                  dots={root.lineage.dots}
+                  tone="lineage"
+                  kind="Lineage"
+                  label={root.lineage.label}
+                  size="sm"
+                />
+              </button>
+            );
+          })}
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+};

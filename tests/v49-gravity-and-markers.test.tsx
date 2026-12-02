@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -29,6 +29,9 @@ import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
 import { NodeDetailsCard, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
+import MusicGraph from '../components/MusicGraph';
+import { GravityReadout, computeSnippetGravityRows } from '../components/GravityReadout';
+import { GraphData, Node as ZceneNode, NodeDetails, ProjectScene, CrossSceneLink } from '../types';
 
 const readRepoFile = (relPath: string): string =>
   fs.readFileSync(path.resolve(__dirname, '..', relPath), 'utf8');
@@ -997,6 +1000,652 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       expect(evaluateOriginMarkerMatch('United Kingdom', 'Syracuse, USA')).toBe(false);
       expect(evaluateOriginMarkerMatch('', 'Syracuse, USA')).toBe(false);
       expect(evaluateOriginMarkerMatch('United States', '')).toBe(false);
+    });
+  });
+});
+
+describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map Snippets)', () => {
+  const dnaHardcore: SonicDna = {
+    aggression: 8,
+    atmosphere: 3,
+    melody: 6,
+    experimentation: 4,
+    electronic: 1,
+    drive: 9,
+  };
+  const dnaHardcoreTwin: SonicDna = {
+    aggression: 9,
+    atmosphere: 2,
+    melody: 5,
+    experimentation: 4,
+    electronic: 1,
+    drive: 9,
+  };
+  const dnaArtRock: SonicDna = {
+    aggression: 3,
+    atmosphere: 9,
+    melody: 8,
+    experimentation: 9,
+    electronic: 6,
+    drive: 5,
+  };
+  const dnaPostPunk: SonicDna = {
+    aggression: 6,
+    atmosphere: 6,
+    melody: 6,
+    experimentation: 6,
+    electronic: 2,
+    drive: 8,
+  };
+
+  const makeArtistDetails = (name: string, sonicDna?: SonicDna, recommendationReason?: string): NodeDetails => ({
+    summary: `${name} is an influential band from the scene with a distinctive sound.`,
+    imageUrl: `https://example.com/${name.toLowerCase().replace(/\s+/g, '-')}.jpg`,
+    recommendationReason: recommendationReason ?? `${name} bridges key eras of the scene.`,
+    details: {
+      artist: name,
+      genre: 'Post-Hardcore',
+      style: 'Melodic',
+      origin: 'Baltimore, USA',
+      founded: '2010',
+      notableArtists: ['Title Fight', 'Fiddlehead'],
+    },
+    links: [],
+    discography: [],
+    ...(sonicDna ? { sonicDna } : {}),
+  });
+
+  // ── Part 8: Deep Cuts & Zine Single-Root, Sole-Root & Label Suppression ──────
+  describe('Part 8: Deep Cuts & Zine single-root quiet line, sole-root hiding & label hiding', () => {
+    const singleRootNodes: ZceneNode[] = [
+      { id: 'scene-1::title-fight-us', canonicalId: 'title-fight-us', sceneId: 'scene-1', label: 'Title Fight', type: 'artist', group: 1, isSceneSeed: true },
+      { id: 'scene-1::fiddlehead-us', canonicalId: 'fiddlehead-us', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist', group: 2 },
+      { id: 'scene-1::run-for-cover', canonicalId: 'run-for-cover', sceneId: 'scene-1', label: 'Run For Cover', type: 'label', group: 3 },
+    ];
+    const singleRootGraph: GraphData = {
+      nodes: singleRootNodes,
+      links: [
+        { source: 'scene-1::title-fight-us', target: 'scene-1::fiddlehead-us', value: 1, weight: 0.9 },
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::run-for-cover', value: 1, weight: 0.6 },
+      ],
+    };
+    const singleScene: ProjectScene[] = [
+      {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'Title Fight',
+        seedArtists: 'Title Fight',
+        seedIds: ['title-fight-us'],
+        discoveryFilters: {},
+        graphData: singleRootGraph,
+        synthesisRationale: 'Scene 1 rationale.',
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'ready',
+        updatedAt: Date.now(),
+      },
+    ];
+
+    it('renders quiet single-root Gravity above album art (no chips, no %, 5-dot Lineage & Sound) and suppresses on sole root and labels', () => {
+      const detailsCache = new Map<string, NodeDetails>();
+      detailsCache.set('title-fight-us', makeArtistDetails('Title Fight', dnaHardcore));
+      detailsCache.set('fiddlehead-us', makeArtistDetails('Fiddlehead', dnaHardcoreTwin));
+      detailsCache.set('run-for-cover', makeArtistDetails('Run For Cover'));
+
+      // 1. Non-root artist card: Gravity renders above album artwork with zero switcher chips
+      const { rerender } = render(
+        <NodeDetailsCard
+          node={singleRootNodes[1]}
+          details={detailsCache.get('fiddlehead-us')!}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={singleRootGraph}
+          detailsCache={detailsCache}
+          scenes={singleScene}
+          activeSceneId="scene-1"
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onTogglePin={vi.fn()}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isStaticMockup={true}
+        />
+      );
+
+      const gravityBlock = screen.getByTestId('gravity-readout');
+      const artworkImg = screen.getByAltText('Fiddlehead');
+      expect(gravityBlock.compareDocumentPosition(artworkImg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByTestId('gravity-single-root-label')).toHaveTextContent('vs. Title Fight');
+      expect(screen.queryByTestId('gravity-root-chips')).toBeNull();
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Inner Circle');
+      expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Twin');
+      expect(gravityBlock.textContent).not.toContain('%');
+      expect(gravityBlock.querySelectorAll('svg').length).toBe(0);
+
+      // 2. Sole root's own card: Gravity completely hidden
+      rerender(
+        <NodeDetailsCard
+          node={singleRootNodes[0]}
+          details={detailsCache.get('title-fight-us')!}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={singleRootGraph}
+          detailsCache={detailsCache}
+          scenes={singleScene}
+          activeSceneId="scene-1"
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onTogglePin={vi.fn()}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isStaticMockup={true}
+        />
+      );
+      expect(screen.queryByTestId('gravity-readout')).toBeNull();
+
+      // 3. Label card: Gravity completely hidden
+      rerender(
+        <NodeDetailsCard
+          node={singleRootNodes[2]}
+          details={detailsCache.get('run-for-cover')!}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={singleRootGraph}
+          detailsCache={detailsCache}
+          scenes={singleScene}
+          activeSceneId="scene-1"
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onTogglePin={vi.fn()}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isStaticMockup={true}
+        />
+      );
+      expect(screen.queryByTestId('gravity-readout')).toBeNull();
+    });
+  });
+
+  // ── Part 9: Multi-Root Chip Flipping, Portaled +N Popover, Fallbacks & Print ──
+  describe('Part 9: Multi-root chip flipping, portaled +N popover (6 roots), fallbacks & Zine print CSS', () => {
+    const sixRootNodes: ZceneNode[] = [
+      { id: 'scene-1::title-fight-us', canonicalId: 'title-fight-us', sceneId: 'scene-1', label: 'Title Fight', type: 'artist', group: 1, isSceneSeed: true },
+      { id: 'scene-1::fiddlehead-us', canonicalId: 'fiddlehead-us', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist', group: 2 },
+      { id: 'scene-2::turnstile-us', canonicalId: 'turnstile-us', sceneId: 'scene-2', label: 'Turnstile', type: 'artist', group: 1, isSceneSeed: true },
+      { id: 'scene-3::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-3', label: 'Radiohead', type: 'artist', group: 1, isSceneSeed: true },
+      { id: 'scene-4::fugazi-us', canonicalId: 'fugazi-us', sceneId: 'scene-4', label: 'Fugazi', type: 'artist', group: 1, isSceneSeed: true },
+      { id: 'scene-5::deftones-us', canonicalId: 'deftones-us', sceneId: 'scene-5', label: 'Deftones', type: 'artist', group: 1, isSceneSeed: true },
+      { id: 'scene-6::kraftwerk-de', canonicalId: 'kraftwerk-de', sceneId: 'scene-6', label: 'Kraftwerk', type: 'artist', group: 1, isSceneSeed: true },
+    ];
+    const sixRootLinks = [
+      { source: 'scene-1::title-fight-us', target: 'scene-1::fiddlehead-us', value: 1, weight: 0.9 },
+    ];
+    const crossLinks: CrossSceneLink[] = [
+      {
+        id: 'b1',
+        sourceSceneId: 'scene-1',
+        targetSceneId: 'scene-2',
+        sourceNodeId: 'scene-1::fiddlehead-us',
+        targetNodeId: 'scene-2::turnstile-us',
+        sourceCanonicalId: 'fiddlehead-us',
+        targetCanonicalId: 'turnstile-us',
+        bridgeType: 'sonic_lineage',
+        forwardContext: 'shares melodic hardcore roots with',
+        inverseContext: 'shares melodic hardcore roots with',
+        weight: 0.85,
+      },
+      {
+        id: 'b2',
+        sourceSceneId: 'scene-1',
+        targetSceneId: 'scene-3',
+        sourceNodeId: 'scene-1::title-fight-us',
+        targetNodeId: 'scene-3::radiohead-gb',
+        sourceCanonicalId: 'title-fight-us',
+        targetCanonicalId: 'radiohead-gb',
+        bridgeType: 'sonic_lineage',
+        forwardContext: 'echoes atmospheric guitars of',
+        inverseContext: 'echoes atmospheric guitars of',
+        weight: 0.85,
+      },
+    ];
+    const sixRootGraph: GraphData = { nodes: sixRootNodes, links: sixRootLinks };
+    const sixScenes: ProjectScene[] = [
+      { sceneId: 'scene-1', sceneIndex: 0, title: 'Title Fight', seedArtists: 'Title Fight', seedIds: ['title-fight-us'], discoveryFilters: {}, graphData: { nodes: sixRootNodes.slice(0, 2), links: sixRootLinks }, synthesisRationale: 'S1', centerOffset: { x: 1000, y: 1000 }, status: 'ready', updatedAt: 1 },
+      { sceneId: 'scene-2', sceneIndex: 1, title: 'Turnstile', seedArtists: 'Turnstile', seedIds: ['turnstile-us'], discoveryFilters: {}, graphData: { nodes: [sixRootNodes[2]], links: [] }, synthesisRationale: 'S2', centerOffset: { x: 2050, y: 1000 }, status: 'ready', updatedAt: 1 },
+      { sceneId: 'scene-3', sceneIndex: 2, title: 'Radiohead', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: [sixRootNodes[3]], links: [] }, synthesisRationale: 'S3', centerOffset: { x: 3100, y: 1000 }, status: 'ready', updatedAt: 1 },
+      { sceneId: 'scene-4', sceneIndex: 3, title: 'Fugazi', seedArtists: 'Fugazi', seedIds: ['fugazi-us'], discoveryFilters: {}, graphData: { nodes: [sixRootNodes[4]], links: [] }, synthesisRationale: 'S4', centerOffset: { x: 4150, y: 1000 }, status: 'ready', updatedAt: 1 },
+      { sceneId: 'scene-5', sceneIndex: 4, title: 'Deftones', seedArtists: 'Deftones', seedIds: ['deftones-us'], discoveryFilters: {}, graphData: { nodes: [sixRootNodes[5]], links: [] }, synthesisRationale: 'S5', centerOffset: { x: 5200, y: 1000 }, status: 'ready', updatedAt: 1 },
+      { sceneId: 'scene-6', sceneIndex: 5, title: 'Kraftwerk', seedArtists: 'Kraftwerk', seedIds: ['kraftwerk-de'], discoveryFilters: {}, graphData: { nodes: [sixRootNodes[6]], links: [] }, synthesisRationale: 'S6', centerOffset: { x: 6250, y: 1000 }, status: 'ready', updatedAt: 1 },
+    ];
+
+    it('caps inline chips at 2 with a document.body-portaled +4 popover, updates Lineage/Sound on flip, handles unbridged Sound + missing sonicDna, and exposes Zine print classes', () => {
+      const detailsCache = new Map<string, NodeDetails>();
+      detailsCache.set('title-fight-us', makeArtistDetails('Title Fight', dnaHardcore));
+      detailsCache.set('fiddlehead-us', makeArtistDetails('Fiddlehead', dnaHardcoreTwin));
+      detailsCache.set('turnstile-us', makeArtistDetails('Turnstile', dnaHardcore));
+      detailsCache.set('radiohead-gb', makeArtistDetails('Radiohead', dnaArtRock));
+      detailsCache.set('fugazi-us', makeArtistDetails('Fugazi')); // Legacy: NO sonicDna
+      detailsCache.set('deftones-us', makeArtistDetails('Deftones', dnaPostPunk));
+      detailsCache.set('kraftwerk-de', makeArtistDetails('Kraftwerk', dnaArtRock));
+
+      const { container, rerender } = render(
+        <GravityReadout
+          artistNode={sixRootNodes[1]}
+          artistDetails={detailsCache.get('fiddlehead-us')}
+          graphData={sixRootGraph}
+          detailsCache={detailsCache}
+          scenes={sixScenes}
+          crossSceneLinks={crossLinks}
+          activeSceneId="scene-1"
+        />
+      );
+
+      // Default active root is Title Fight (Scene 1): 5 dots Inner Circle + 5 dots Sonic Twin
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Inner Circle');
+      expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Twin');
+
+      // Inline chips capped at 2 + "+4" overflow button
+      const chipsWrap = screen.getByTestId('gravity-root-chips');
+      expect(chipsWrap.className).toContain('print:hidden');
+      const overflowBtn = screen.getByTestId('gravity-root-overflow-btn');
+      expect(overflowBtn.textContent).toContain('+4');
+
+      // Static print label present for @media print
+      const printLabel = screen.getByTestId('gravity-print-root-label');
+      expect(printLabel.className).toContain('hidden');
+      expect(printLabel.className).toContain('print:inline');
+      expect(printLabel).toHaveTextContent('vs. Title Fight');
+
+      // All dots carry .zine-print-gravity-dot and container carries zine-print-keep
+      expect(screen.getByTestId('gravity-readout').className).toContain('zine-print-keep');
+      expect(container.querySelectorAll('.zine-print-gravity-dot').length).toBe(10);
+
+      // Flip to second inline chip (Turnstile via sonic_lineage bridge)
+      fireEvent.click(screen.getByTestId('gravity-root-chip-turnstile-us'));
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('via Crossover');
+      expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Turnstile');
+
+      // Open portaled +4 popover -> must mount directly under document.body with position: fixed & z-index: 70
+      fireEvent.click(overflowBtn);
+      const popover = screen.getByTestId('gravity-root-overflow-popover');
+      expect(popover.parentElement).toBe(document.body);
+      expect(popover).toHaveStyle({ position: 'fixed', zIndex: '70' });
+
+      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast
+      fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
+      expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
+      expect(within(screen.getByTestId('gravity-lineage-meter')).getByRole('img')).toHaveAttribute('data-dots', '0');
+      expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
+
+      // Select legacy Fugazi (missing sonicDna) -> Lineage renders cleanly, Sound strictly omitted
+      fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
+      fireEvent.click(screen.getByTestId('gravity-overflow-option-fugazi-us'));
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
+      expect(screen.queryByTestId('gravity-sound-meter')).toBeNull();
+
+      // Re-open popover and press Escape -> closes cleanly
+      fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
+      expect(screen.getByTestId('gravity-root-overflow-popover')).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
+
+      // Root-to-Sibling-Root comparison: viewing Title Fight excludes Title Fight and defaults to Radiohead (strongest bridge)
+      rerender(
+        <GravityReadout
+          artistNode={sixRootNodes[0]}
+          artistDetails={detailsCache.get('title-fight-us')}
+          graphData={sixRootGraph}
+          detailsCache={detailsCache}
+          scenes={sixScenes}
+          crossSceneLinks={crossLinks}
+          activeSceneId="scene-1"
+        />
+      );
+      expect(screen.queryByTestId('gravity-root-chip-title-fight-us')).toBeNull();
+      expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Radiohead');
+      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
+
+      // index.css enforces exact print color adjust on .zine-print-gravity-dot
+      const cssSrc = readRepoFile('index.css');
+      expect(cssSrc).toContain('.zine-print-gravity-dot');
+      expect(cssSrc).toContain('.zine-print-gravity-dot-lineage');
+      expect(cssSrc).toContain('.zine-print-gravity-dot-sound');
+    });
+  });
+
+  // ── Part 10: Desktop 320px & Mobile Top-Drop Map Snippets (MusicGraph) ───────
+  describe('Part 10: MusicGraph Map Snippets (Zone 1.5, <=2-row Crossover cap, zero-reflow × & View X more)', () => {
+    beforeEach(() => {
+      global.ResizeObserver = class {
+        cb: any;
+        constructor(cb: any) {
+          this.cb = cb;
+        }
+        observe(target: any) {
+          if (this.cb) {
+            setTimeout(() => {
+              this.cb([{ contentRect: { width: 1200, height: 800 }, target }]);
+            }, 0);
+          }
+        }
+        unobserve() {}
+        disconnect() {}
+      } as any;
+
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        width: 1200,
+        height: 800,
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 800,
+        toJSON: () => {},
+      } as DOMRect);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const allFilters = {
+      genre: true,
+      label: true,
+      country: true,
+      founded: true,
+      seed: true,
+      recommended: true,
+    };
+    const legendOrder = ['seed', 'recommended', 'label', 'genre', 'country', 'founded'] as const;
+    const baseLegend: Record<string, { label: string; shape: React.ReactNode }> = {
+      seed: { label: 'Roots', shape: <span /> },
+      recommended: { label: 'Artists', shape: <span /> },
+      label: { label: 'Labels', shape: <span /> },
+      genre: { label: 'Genres', shape: <span /> },
+      country: { label: 'Origins', shape: <span /> },
+      founded: { label: 'Founded', shape: <span /> },
+    };
+
+    const buildSnippetFixture = () => {
+      // Multi-root Crossover Scene 1 with 3 co-roots (Title Fight, Turnstile, Fugazi) + 2 peers + 1 label + 1 genre
+      const nodes: ZceneNode[] = [
+        { id: 'scene-1::title-fight-us', canonicalId: 'title-fight-us', sceneId: 'scene-1', label: 'Title Fight', type: 'artist', group: 1, isSceneSeed: true, x: 1000, y: 1000, fx: 1000, fy: 1000 },
+        { id: 'scene-1::turnstile-us', canonicalId: 'turnstile-us', sceneId: 'scene-1', label: 'Turnstile', type: 'artist', group: 1, isSceneSeed: true, x: 1120, y: 1000, fx: 1120, fy: 1000 },
+        { id: 'scene-1::fugazi-us', canonicalId: 'fugazi-us', sceneId: 'scene-1', label: 'Fugazi', type: 'artist', group: 1, isSceneSeed: true, x: 900, y: 1000, fx: 900, fy: 1000 },
+        { id: 'scene-1::fiddlehead-us', canonicalId: 'fiddlehead-us', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist', group: 2, narrativeSnippet: 'Fiddlehead channels urgent melodic post-hardcore energy.', x: 1050, y: 1100, fx: 1050, fy: 1100 },
+        { id: 'scene-1::no-dna-band-us', canonicalId: 'no-dna-band-us', sceneId: 'scene-1', label: 'NoDnaBand', type: 'artist', group: 2, x: 1080, y: 1150, fx: 1080, fy: 1150 },
+        { id: 'scene-1::peer-a-us', canonicalId: 'peer-a-us', sceneId: 'scene-1', label: 'PeerA', type: 'artist', group: 2, x: 1150, y: 1150, fx: 1150, fy: 1150 },
+        { id: 'scene-1::peer-b-us', canonicalId: 'peer-b-us', sceneId: 'scene-1', label: 'PeerB', type: 'artist', group: 2, x: 1200, y: 1150, fx: 1200, fy: 1150 },
+        { id: 'scene-1::run-for-cover', canonicalId: 'run-for-cover', sceneId: 'scene-1', label: 'Run For Cover', type: 'label', group: 3, narrativeSnippet: 'Boston indie label anchoring melodic hardcore.', x: 950, y: 1120, fx: 950, fy: 1120 },
+        { id: 'scene-1::post-hardcore', canonicalId: 'post-hardcore', sceneId: 'scene-1', label: 'Post-Hardcore', type: 'genre', group: 4, narrativeSnippet: 'Expressive loud-quiet hardcore offshoot.', x: 920, y: 1150, fx: 920, fy: 1150 },
+      ];
+      const links = [
+        // Fiddlehead connects to all 3 roots + 2 peers (= 5 direct artist connections for mobile View X more)
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::title-fight-us', value: 1, weight: 0.9, forwardContext: 'shared northeastern bills with', inverseContext: 'shared northeastern bills with' },
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::turnstile-us', value: 1, weight: 0.7, forwardContext: 'toured modern hardcore circuits with', inverseContext: 'toured modern hardcore circuits with' },
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::fugazi-us', value: 1, weight: 0.7, forwardContext: 'drew ethical DIY lineage from', inverseContext: 'inspired later DIY peers like' },
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::peer-a-us', value: 1, weight: 0.6, forwardContext: 'split bills with', inverseContext: 'split bills with' },
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::peer-b-us', value: 1, weight: 0.5, forwardContext: 'shared producers with', inverseContext: 'shared producers with' },
+        // NoDnaBand connects to Title Fight (and has NO narrativeSnippet & NO recommendationReason)
+        { source: 'scene-1::no-dna-band-us', target: 'scene-1::title-fight-us', value: 1, weight: 0.88, forwardContext: 'opened basement gigs for', inverseContext: 'championed basement sets by' },
+        // Label & Genre ties
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::run-for-cover', value: 1, weight: 0.6, forwardContext: 'released key LPs on', inverseContext: 'issued seminal records by' },
+        { source: 'scene-1::fiddlehead-us', target: 'scene-1::post-hardcore', value: 1, weight: 0.8 },
+      ];
+      const data: GraphData = { nodes, links };
+      const scenes: ProjectScene[] = [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Title Fight + Turnstile + Fugazi',
+          seedArtists: 'Title Fight::Turnstile::Fugazi',
+          seedIds: ['title-fight-us', 'turnstile-us', 'fugazi-us'],
+          discoveryFilters: {},
+          graphData: data,
+          synthesisRationale: 'Multi-root crossover hardcore scene.',
+          centerOffset: { x: 1000, y: 1000 },
+          status: 'ready',
+          updatedAt: 1,
+        },
+      ];
+      const detailsCache = new Map<string, NodeDetails>();
+      detailsCache.set('title-fight-us', makeArtistDetails('Title Fight', dnaHardcore));
+      detailsCache.set('turnstile-us', makeArtistDetails('Turnstile', dnaHardcoreTwin));
+      detailsCache.set('fugazi-us', makeArtistDetails('Fugazi', dnaArtRock));
+      detailsCache.set('fiddlehead-us', makeArtistDetails('Fiddlehead', dnaHardcoreTwin));
+      // NoDnaBand intentionally lacks recommendationReason & sonicDna so !dna and missing Sound are both verified
+      detailsCache.set('no-dna-band-us', {
+        summary: 'NoDnaBand is an underground group.',
+        details: { artist: 'NoDnaBand', genre: 'Hardcore', origin: 'Boston, USA', founded: '2018' },
+        links: [],
+        discography: [],
+      });
+
+      return { data, scenes, detailsCache };
+    };
+
+    it('enforces <=2-row Crossover cap ranked by Lineage then Sound tie-break, and suppresses Roots/Labels/Metadata', () => {
+      const { data, scenes, detailsCache } = buildSnippetFixture();
+      const fiddlehead = data.nodes.find((n) => n.id === 'scene-1::fiddlehead-us')!;
+      const titleFight = data.nodes.find((n) => n.id === 'scene-1::title-fight-us')!;
+      const labelNode = data.nodes.find((n) => n.id === 'scene-1::run-for-cover')!;
+
+      // Fiddlehead connects to Title Fight (0.90), Turnstile (0.70, Sound Twin), Fugazi (0.70, Sound Contrast)
+      // Must return strictly 2 rows: Title Fight (#1 by Lineage), Turnstile (#2 beating Fugazi via Sound tie-break!)
+      const rows = computeSnippetGravityRows({
+        node: fiddlehead,
+        isSeedInOwnScene: false,
+        graphData: data,
+        detailsCache,
+        scenes,
+        seedArtists: ['Title Fight', 'Turnstile', 'Fugazi'],
+        activeSceneId: 'scene-1',
+      });
+      expect(rows).toHaveLength(2);
+      expect(rows.map((r) => r.rootCanonicalId)).toEqual(['title-fight-us', 'turnstile-us']);
+      expect(rows[0].lineageDots).toBe(5);
+      expect(rows[0].soundDots).toBe(5);
+
+      // Suppressed on Root Artists & Labels
+      expect(
+        computeSnippetGravityRows({
+          node: titleFight,
+          isSeedInOwnScene: true,
+          graphData: data,
+          detailsCache,
+          scenes,
+        })
+      ).toEqual([]);
+      expect(
+        computeSnippetGravityRows({
+          node: labelNode,
+          isSeedInOwnScene: false,
+          graphData: data,
+          detailsCache,
+          scenes,
+        })
+      ).toEqual([]);
+    });
+
+    it('renders Desktop 320px tooltip Zone 1.5 between hook and bullets, suppresses on Roots/Labels/Genres, and preserves zero-reflow × gutter when !dna', async () => {
+      const { data, scenes, detailsCache } = buildSnippetFixture();
+      const { container } = render(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+        />
+      );
+
+      let fiddleheadEl: Element | undefined;
+      let noDnaEl: Element | undefined;
+      let rootEl: Element | undefined;
+      let labelEl: Element | undefined;
+      let genreEl: Element | undefined;
+
+      await waitFor(() => {
+        const els = Array.from(container.querySelectorAll('g.node-element'));
+        fiddleheadEl = els.find((el) => el.textContent?.includes('Fiddlehead'));
+        noDnaEl = els.find((el) => el.textContent?.includes('NoDnaBand'));
+        rootEl = els.find((el) => el.textContent?.includes('Title Fight'));
+        labelEl = els.find((el) => el.textContent?.includes('Run For Cover'));
+        genreEl = els.find((el) => el.textContent?.includes('Post-Hardcore'));
+        expect(fiddleheadEl).toBeTruthy();
+        expect(noDnaEl).toBeTruthy();
+        expect(rootEl).toBeTruthy();
+        expect(labelEl).toBeTruthy();
+        expect(genreEl).toBeTruthy();
+      });
+
+      // 1. Hover non-seed artist with DNA: Zone 1 < Zone 1.5 (<=2 rows, read-only) < Zone 2
+      fireEvent.mouseEnter(fiddleheadEl!);
+      const tooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(tooltip).toHaveStyle({ pointerEvents: 'none' });
+      const zone1 = within(tooltip).getByTestId('snippet-zone-1-dna');
+      const zone15 = within(tooltip).getByTestId('snippet-zone-1-5-gravity');
+      const zone2 = within(tooltip).getByTestId('snippet-zone-2-connections');
+
+      expect(zone1.compareDocumentPosition(zone15) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(zone15.compareDocumentPosition(zone2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(zone15).getAllByTestId('snippet-gravity-row')).toHaveLength(2);
+      expect(within(zone15).queryAllByRole('button')).toHaveLength(0);
+
+      // 2. Hover non-seed artist WITHOUT DNA: Zone 1.5 takes permanent pr-8 zero-reflow gutter, Sound omitted cleanly
+      fireEvent.mouseEnter(noDnaEl!);
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).queryByTestId('snippet-zone-1-dna')).toBeNull();
+        const z15 = within(tip).getByTestId('snippet-zone-1-5-gravity');
+        expect(z15.className).toContain('pr-8');
+        expect(within(z15).queryByTestId('snippet-gravity-sound')).toBeNull();
+        expect(within(z15).getAllByTestId('snippet-gravity-lineage').length).toBeGreaterThan(0);
+      });
+
+      // Pin NoDnaBand on click -> × button mounts directly inside Zone 1.5 with zero gutter shift
+      fireEvent.click(noDnaEl!);
+      let closeBtn!: HTMLElement;
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        const z15 = within(tip).getByTestId('snippet-zone-1-5-gravity');
+        closeBtn = within(z15).getByRole('button', { name: 'Close snippet' });
+        expect(closeBtn).toBeInTheDocument();
+      });
+
+      // Dismiss pinned tooltip via × inside Zone 1.5 before testing transient hovers on Root/Label/Genre
+      fireEvent.click(closeBtn);
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+      });
+
+      // 3. Hover Root Artist, Label, and Genre -> Gravity strictly suppressed on all three
+      fireEvent.mouseEnter(rootEl!);
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).queryByTestId('snippet-zone-1-5-gravity')).toBeNull();
+      });
+
+      fireEvent.mouseEnter(labelEl!);
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).queryByTestId('snippet-zone-1-5-gravity')).toBeNull();
+      });
+
+      fireEvent.mouseEnter(genreEl!);
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).queryByTestId('snippet-zone-1-5-gravity')).toBeNull();
+      });
+    });
+
+    it('renders Mobile Top-Drop Banner Zone 1.5 above bullets and shortens expand CTA to "View X more"', async () => {
+      const { data, scenes, detailsCache } = buildSnippetFixture();
+      const { container } = render(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+        />
+      );
+
+      let fiddleheadEl: Element | undefined;
+      await waitFor(() => {
+        const els = Array.from(container.querySelectorAll('g.node-element'));
+        fiddleheadEl = els.find((el) => el.textContent?.includes('Fiddlehead'));
+        expect(fiddleheadEl).toBeTruthy();
+      });
+
+      fireEvent.click(fiddleheadEl!);
+      const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+      const zone1 = within(mobileBanner).getByTestId('snippet-zone-1-dna');
+      const zone15 = within(mobileBanner).getByTestId('snippet-zone-1-5-gravity');
+      const zone2 = within(mobileBanner).getByTestId('snippet-zone-2-connections');
+
+      expect(zone1.compareDocumentPosition(zone15) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(zone15.compareDocumentPosition(zone2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      // Shortened mobile CTA: "View 2 more" (retains count, drops "connections")
+      const expandBtn = within(mobileBanner).getByRole('button', { name: 'View 2 more' });
+      expect(expandBtn).toBeInTheDocument();
+      expect(mobileBanner.textContent).not.toContain('more connections');
+
+      fireEvent.click(expandBtn);
+      expect(within(mobileBanner).getByRole('button', { name: 'Show less' })).toBeInTheDocument();
     });
   });
 });
