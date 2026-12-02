@@ -14,7 +14,22 @@ vitest_1.vi.mock('@google/genai', async (importOriginal) => {
         },
     };
 });
+vitest_1.vi.mock('firebase-admin/app', () => ({
+    getApps: () => [{ name: 'mock' }],
+    initializeApp: vitest_1.vi.fn(),
+}));
+vitest_1.vi.mock('firebase-admin/firestore', () => ({
+    getFirestore: () => ({
+        settings: vitest_1.vi.fn(),
+        collection: vitest_1.vi.fn(),
+    }),
+    FieldValue: {
+        serverTimestamp: () => ({ __sentinel: 'serverTimestamp' }),
+        increment: (amount) => ({ __sentinel: 'increment', amount }),
+    },
+}));
 const curatorService_1 = require("../services/curatorService");
+const executeCurationPipeline_1 = require("../executeCurationPipeline");
 const isoCountries_1 = require("../shared/isoCountries");
 const multiSceneUtils_1 = require("../shared/multiSceneUtils");
 const tokenEconomy_1 = require("../shared/tokenEconomy");
@@ -907,7 +922,25 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(isIntermediateChainedHop3).toBe(false);
             (0, vitest_1.expect)(remainingUncuratedHop3.length).toBe(0);
         });
-        (0, vitest_1.it)('cleanses foregroundApiUsage, lockedSeeds, seedStubs, and duplicate existingDetailsCache when constructing chained job inputPayload (Guard 1 & V47.16 P2.6)', () => {
+        (0, vitest_1.it)('cleanses foregroundApiUsage, lockedSeeds, seedStubs, and duplicate existingDetailsCache when constructing chained job inputPayload (Guard 1 & V47.16 P2.6)', async () => {
+            const projectWideHints = {
+                'radiohead-gb': 'Abingdon, United Kingdom',
+                radiohead: 'Abingdon, United Kingdom',
+                'madball-us': 'New York City, USA',
+                madball: 'New York City, USA',
+            };
+            const projectWideGenres = {
+                'radiohead-gb': 'Alternative Rock',
+                radiohead: 'Alternative Rock',
+                'madball-us': 'Hardcore Punk',
+                madball: 'Hardcore Punk',
+            };
+            const projectWideSeedNames = {
+                'radiohead-gb': 'Radiohead',
+                radiohead: 'Radiohead',
+                'madball-us': 'Madball',
+                madball: 'Madball',
+            };
             const mockInputPayload = {
                 projectId: 'proj-123',
                 userId: 'user-456',
@@ -917,6 +950,9 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 seedStubs: { korn: { id: 'korn-us' } },
                 detailsCache: '[["korn-us",{"summary":"old"}]]',
                 existingDetailsCache: '[["korn-us",{"summary":"old"}]]',
+                disambiguationHints: { ...projectWideHints },
+                disambiguationGenres: { ...projectWideGenres },
+                seedNames: { ...projectWideSeedNames },
                 tokensSpent: 15,
                 targetSceneId: 'scene-1',
             };
@@ -928,12 +964,16 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(cleanInputPayload.existingDetailsCache).toBeUndefined();
             (0, vitest_1.expect)(cleanInputPayload.projectId).toBe('proj-123');
             (0, vitest_1.expect)(cleanInputPayload.userId).toBe('user-456');
+            // Project-wide disambiguation maps survive baton handoff so Hop 2 Crossover gets both roots and Hop 3 gets Root B
+            (0, vitest_1.expect)(cleanInputPayload.disambiguationHints).toEqual(projectWideHints);
+            (0, vitest_1.expect)(cleanInputPayload.disambiguationGenres).toEqual(projectWideGenres);
+            (0, vitest_1.expect)(cleanInputPayload.seedNames).toEqual(projectWideSeedNames);
             // Firestore nextJobRef inputPayload shape (serializes detailsCache once, never existingDetailsCache)
             const nextHopInputPayload = {
                 ...cleanInputPayload,
                 targetSceneId: 'scene-2',
                 sceneIndex: 1,
-                artists: 'Radiohead',
+                artists: 'Radiohead::Madball',
                 filters: {},
                 isChainedHop: true,
                 tokensSpent: 0,
@@ -948,12 +988,114 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(nextHopInputPayload.tokensSpent).toBe(0);
             (0, vitest_1.expect)(nextHopInputPayload.isChainedHop).toBe(true);
             (0, vitest_1.expect)(Object.keys(nextHopInputPayload.seedStubs)).toHaveLength(0);
-            // Ensure no undefined keys exist in serialized payload
             for (const [, value] of Object.entries(nextHopInputPayload)) {
                 (0, vitest_1.expect)(value).not.toBeUndefined();
             }
+            // Catch 2 Retargeting parity: clearing lockedSeeds/seedStubs preserves project-wide disambiguationHints for retargeted scenes
+            const catch2Payload = { ...mockInputPayload };
+            delete catch2Payload.lockedSeeds;
+            catch2Payload.seedStubs = {};
+            catch2Payload.targetSceneId = 'scene-3';
+            catch2Payload.artists = 'madball-us';
+            (0, vitest_1.expect)(catch2Payload.disambiguationHints).toEqual(projectWideHints);
+            // Minimal in-memory Firestore mock for resolveSceneTopologyBackend across Hop 1, Hop 2 Crossover, Hop 3, and Catch 2 Retargeting
+            const mockDbDocs = new Map();
+            const makeMockDb = () => ({
+                collection: (col) => ({
+                    where: () => ({
+                        where: () => ({
+                            limit: () => ({
+                                get: async () => ({ empty: true, docs: [] }),
+                            }),
+                        }),
+                    }),
+                    doc: (id) => ({
+                        id,
+                        get: async () => {
+                            const data = mockDbDocs.get(`${col}/${id}`);
+                            return { id, exists: Boolean(data), data: () => data };
+                        },
+                        set: async (data) => {
+                            mockDbDocs.set(`${col}/${id}`, data);
+                        },
+                    }),
+                }),
+            });
+            const makeGraphResponse = (nodes, links) => ({
+                text: JSON.stringify({ nodes, links }),
+                usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50, totalTokenCount: 150 },
+            });
+            const extractConstraintBlock = (sys) => {
+                const marker = 'DISAMBIGUATION CONSTRAINTS (MANDATORY — DO NOT OVERRIDE):\n';
+                const idx = sys.indexOf(marker);
+                (0, vitest_1.expect)(idx).toBeGreaterThan(-1);
+                return sys.slice(idx + marker.length).trim();
+            };
+            const radioheadLock = 'Artist "Radiohead": Origin "Abingdon, United Kingdom", Genre "Alternative Rock"';
+            const madballLock = 'Artist "Madball": Origin "New York City, USA", Genre "Hardcore Punk"';
+            // Hop 1 (Single-Root: Radiohead) — 100% blind to Madball / NYC
+            mockGenerateContent.mockReset();
+            mockGenerateContent.mockResolvedValueOnce(makeGraphResponse([
+                { id: 'Radiohead', label: 'Radiohead', type: 'artist', group: 1, origin: 'United Kingdom' },
+                { id: 'Portishead', label: 'Portishead', type: 'artist', group: 1, origin: 'United Kingdom' },
+            ], [{ source: 'Radiohead', target: 'Portishead', value: 1, forwardContext: 'shared UK experimental textures with', inverseContext: 'shared UK experimental textures with' }]));
+            await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
+                db: makeMockDb(),
+                artistList: ['radiohead-gb'],
+                filters: {},
+                seedNamesMap: { ...projectWideSeedNames },
+                disambiguationHints: { ...projectWideHints },
+                disambiguationGenres: { ...projectWideGenres },
+            });
+            const hop1Sys = mockGenerateContent.mock.calls[0][0].config.systemInstruction;
+            const hop1Constraints = extractConstraintBlock(hop1Sys);
+            (0, vitest_1.expect)(hop1Constraints).toBe(radioheadLock);
+            (0, vitest_1.expect)(hop1Sys).not.toContain('New York City');
+            (0, vitest_1.expect)(hop1Sys).not.toContain('Madball');
+            // Hop 2 (Crossover: Radiohead + Madball) — retains BOTH roots, each deduplicated to 1 line
+            mockGenerateContent.mockReset();
+            mockGenerateContent.mockResolvedValueOnce(makeGraphResponse([
+                { id: 'Radiohead', label: 'Radiohead', type: 'artist', group: 1, origin: 'United Kingdom' },
+                { id: 'Madball', label: 'Madball', type: 'artist', group: 2, origin: 'USA' },
+                { id: 'Fugazi', label: 'Fugazi', type: 'artist', group: 3, origin: 'USA' },
+            ], [
+                { source: 'Radiohead', target: 'Fugazi', value: 1, forwardContext: 'admired the DIY independence of', inverseContext: 'inspired the DIY independence of' },
+                { source: 'Madball', target: 'Fugazi', value: 1, forwardContext: 'shared East Coast hardcore roots with', inverseContext: 'shared East Coast hardcore roots with' },
+            ]));
+            await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
+                db: makeMockDb(),
+                artistList: ['radiohead-gb', 'madball-us'],
+                filters: {},
+                seedNamesMap: { ...nextHopInputPayload.seedNames },
+                disambiguationHints: { ...nextHopInputPayload.disambiguationHints },
+                disambiguationGenres: { ...nextHopInputPayload.disambiguationGenres },
+            });
+            const hop2Sys = mockGenerateContent.mock.calls[0][0].config.systemInstruction;
+            const hop2Constraints = extractConstraintBlock(hop2Sys);
+            (0, vitest_1.expect)(hop2Constraints.split('\n')).toEqual([radioheadLock, madballLock]);
+            // Hop 3 (Single-Root: Madball) & Catch 2 Retargeting — 100% blind to Radiohead / UK
+            mockGenerateContent.mockReset();
+            mockGenerateContent.mockResolvedValueOnce(makeGraphResponse([
+                { id: 'Madball', label: 'Madball', type: 'artist', group: 1, origin: 'USA' },
+                { id: 'Agnostic Front', label: 'Agnostic Front', type: 'artist', group: 1, origin: 'USA' },
+            ], [{ source: 'Madball', target: 'Agnostic Front', value: 1, forwardContext: 'grew directly out of the NYHC family of', inverseContext: 'mentored the founding lineup of' }]));
+            await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
+                db: makeMockDb(),
+                artistList: [catch2Payload.artists],
+                filters: {},
+                seedNamesMap: { ...catch2Payload.seedNames },
+                disambiguationHints: { ...catch2Payload.disambiguationHints },
+                disambiguationGenres: { ...catch2Payload.disambiguationGenres },
+            });
+            const hop3Sys = mockGenerateContent.mock.calls[0][0].config.systemInstruction;
+            const hop3Constraints = extractConstraintBlock(hop3Sys);
+            (0, vitest_1.expect)(hop3Constraints).toBe(madballLock);
+            (0, vitest_1.expect)(hop3Constraints).not.toContain('Abingdon');
+            (0, vitest_1.expect)(hop3Constraints).not.toContain('United Kingdom');
+            (0, vitest_1.expect)(hop3Constraints).not.toContain('Radiohead');
+            (0, vitest_1.expect)(hop3Sys).not.toContain('Abingdon');
         });
-        (0, vitest_1.it)('correctly calculates upfront batch detection and defers Phase 1 to worker when uncuratedScenesCount > 1', () => {
+        (0, vitest_1.it)('correctly calculates upfront batch detection and defers Phase 1 to worker when uncuratedScenesCount > 1', async () => {
             const singleScenePayload = {
                 scenes: [(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Korn')],
             };
@@ -974,6 +1116,54 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(shouldDeferToWorker(singleScenePayload, isUpfrontBatchSingle)).toBe(false);
             (0, vitest_1.expect)(shouldDeferToWorker(batchThreeScenesPayload, isUpfrontBatchMulti)).toBe(true);
             (0, vitest_1.expect)(shouldDeferToWorker({ deferPhase1ToWorker: true }, false)).toBe(true);
+            // Defense-in-depth buildScopedDisambiguationConstraintLines:
+            // 1) Deduplicates dual id/bareKey lines, drops sibling roots, excludes __MAP__ keys from prompt text
+            (0, vitest_1.expect)((0, curatorService_1.buildScopedDisambiguationConstraintLines)('Radiohead', {
+                'radiohead-gb': 'Abingdon, United Kingdom',
+                radiohead: 'Abingdon, United Kingdom',
+                'madball-us': 'New York City, USA',
+                madball: 'New York City, USA',
+                __MAP__radiohead: 'radiohead-gb',
+            })).toEqual(['Abingdon, United Kingdom']);
+            // 2) Preserves leading-"The " parity (e.g. "The Murder City Devils" <-> "murder-city-devils-us")
+            (0, vitest_1.expect)((0, curatorService_1.buildScopedDisambiguationConstraintLines)('The Murder City Devils', {
+                'murder-city-devils-us': 'Seattle, USA',
+                'madball-us': 'New York City, USA',
+            })).toEqual(['Seattle, USA']);
+            // 3) Matches punctuated & accented names ("R.E.M." & "Sigur Rós") cleanly
+            (0, vitest_1.expect)((0, curatorService_1.buildScopedDisambiguationConstraintLines)('R.E.M.::Sigur Rós', {
+                'r-e-m-us': 'Athens, Georgia, USA',
+                'r-e-m': 'Athens, Georgia, USA',
+                'sigur-ros-is': 'Reykjavík, Iceland',
+                'sigur-ros': 'Reykjavík, Iceland',
+                'madball-us': 'New York City, USA',
+            })).toEqual(['Athens, Georgia, USA', 'Reykjavík, Iceland']);
+            // 4) Direct generateGraphDataBackend excludes __MAP__ & sibling hints from LLM prompt while keeping __MAP__ post-processing active
+            mockGenerateContent.mockReset();
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    nodes: [
+                        { id: 'radiohead', label: 'Radiohead', type: 'artist', group: 1, origin: 'United Kingdom' },
+                        { id: 'blur', label: 'Blur', type: 'artist', group: 1, origin: 'United Kingdom' },
+                    ],
+                    links: [
+                        { source: 'radiohead', target: 'blur', value: 1, forwardContext: 'shared 90s British alt-rock stages with', inverseContext: 'shared 90s British alt-rock stages with' },
+                    ],
+                }),
+                usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 60, totalTokenCount: 180 },
+            });
+            const directResult = await (0, curatorService_1.generateGraphDataBackend)('Radiohead', undefined, undefined, undefined, {
+                'radiohead-gb': 'Abingdon, United Kingdom',
+                radiohead: 'Abingdon, United Kingdom',
+                'madball-us': 'New York City, USA',
+                __MAP__radiohead: 'radiohead-gb',
+            });
+            const directSys = mockGenerateContent.mock.calls[0][0].config.systemInstruction;
+            (0, vitest_1.expect)(directSys.split('Abingdon, United Kingdom').length - 1).toBe(1);
+            (0, vitest_1.expect)(directSys).not.toContain('New York City, USA');
+            (0, vitest_1.expect)(directSys).not.toContain('__MAP__');
+            (0, vitest_1.expect)(directSys).not.toContain('radiohead-gb');
+            (0, vitest_1.expect)(directResult.graphData.nodes.some((n) => n.id === 'radiohead-gb')).toBe(true);
         });
         (0, vitest_1.it)('prevents double-counting tokensSpent across chained hops (Catch 3)', () => {
             const initialTokensSpent = 15;

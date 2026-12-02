@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = void 0;
+exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -1738,6 +1738,62 @@ ${JSON.stringify(dedupedInput, null, 2)}`;
     }
 };
 exports.hydrateGenresBatchBackend = hydrateGenresBatchBackend;
+/**
+ * Defense-in-depth Step 1 Disambiguation Hint Scoper:
+ * Filters a potentially project-wide `disambiguationHints` map strictly to keys matching
+ * the active scene's `artists` seeds (raw, ISO-stripped, and leading-"the-"-stripped parity),
+ * excludes internal `__MAP__` ID-remapping keys from LLM prompt prose, and deduplicates
+ * identical constraint lines (e.g. dual `id` + `bareKey` lock entries) while preserving order.
+ */
+const buildScopedDisambiguationConstraintLines = (artists, disambiguationHints) => {
+    if (!disambiguationHints || Object.keys(disambiguationHints).length === 0) {
+        return [];
+    }
+    const extractNormalizedSeedKeys = (raw) => {
+        const norm = (0, exports.normalizeArtistId)(raw);
+        if (!norm)
+            return [];
+        const keys = new Set([norm]);
+        const bare = (0, exports.normalizeArtistId)((0, isoCountries_1.stripCountrySlug)(norm));
+        if (bare) {
+            keys.add(bare);
+            const bareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(bare);
+            if (bareNoThe)
+                keys.add(bareNoThe);
+        }
+        const normNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(norm);
+        if (normNoThe)
+            keys.add(normNoThe);
+        return Array.from(keys);
+    };
+    const activeSeedKeys = new Set();
+    const seedList = (artists || '').split('::').map(a => a.trim()).filter(Boolean);
+    for (const seed of seedList) {
+        for (const k of extractNormalizedSeedKeys(seed)) {
+            activeSeedKeys.add(k);
+        }
+    }
+    if (activeSeedKeys.size === 0) {
+        return [];
+    }
+    const dedupedLines = new Set();
+    for (const [key, rawVal] of Object.entries(disambiguationHints)) {
+        if (!key || key.startsWith('__MAP__'))
+            continue;
+        if (typeof rawVal !== 'string')
+            continue;
+        const trimmedVal = rawVal.trim();
+        if (!trimmedVal)
+            continue;
+        const hintKeyVariants = extractNormalizedSeedKeys(key);
+        const belongsToActiveScene = hintKeyVariants.some(k => activeSeedKeys.has(k));
+        if (belongsToActiveScene) {
+            dedupedLines.add(trimmedVal);
+        }
+    }
+    return Array.from(dedupedLines);
+};
+exports.buildScopedDisambiguationConstraintLines = buildScopedDisambiguationConstraintLines;
 const generateGraphDataBackend = async (artists, filters, cachedSubgraphsContext, baseGraph, disambiguationHints, _isTier2FallbackRetry = false) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -1833,10 +1889,10 @@ const generateGraphDataBackend = async (artists, filters, cachedSubgraphsContext
             reminder += ` soft label pull [${filters.anchorLabels.map(l => (0, cacheQualification_1.sanitizeAnchorLabelInput)(l)).filter(Boolean).join(', ')}];`;
         userPrompt += reminder;
     }
-    // [Disambiguation Gate] Inject user-confirmed identity constraint when present.
-    if (disambiguationHints && Object.keys(disambiguationHints).length > 0) {
-        const hintBlock = Object.values(disambiguationHints).join('\n');
-        systemInstruction += `\n\nDISAMBIGUATION CONSTRAINTS (MANDATORY — DO NOT OVERRIDE):\n${hintBlock}`;
+    // [Disambiguation Gate] Inject user-confirmed identity constraints strictly scoped to the active scene's seeds.
+    const scopedHintLines = (0, exports.buildScopedDisambiguationConstraintLines)(artists, disambiguationHints);
+    if (scopedHintLines.length > 0) {
+        systemInstruction += `\n\nDISAMBIGUATION CONSTRAINTS (MANDATORY — DO NOT OVERRIDE):\n${scopedHintLines.join('\n')}`;
     }
     // Apply system instruction to the prompt template artists
     const finalizedSystemInstruction = systemInstruction.replace(/{{artists}}/g, artists);

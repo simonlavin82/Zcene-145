@@ -417,14 +417,71 @@ export async function resolveSceneTopologyBackend(
   let finalGraph = (!isComplexGeneration && baseGraph) ? baseGraph : { nodes: [], links: [] };
 
   if (needsProGeneration) {
-    const disambiguationHintsForPrompt: Record<string, string> = { ...(disambiguationHints || {}) };
+    // Strictly scope Step 1 disambiguation hints to the active scene's seeds so project-wide
+    // sibling-root hints carried across batched hops never bleed into single-root scenes.
+    const disambiguationHintsForPrompt: Record<string, string> = {};
+    const activeSeedKeys = new Set<string>();
+
+    const registerActiveSeedKeys = (raw?: string | null) => {
+      if (!raw) return;
+      const norm = normalizeArtistId(raw);
+      if (!norm) return;
+      activeSeedKeys.add(norm);
+      const bare = normalizeArtistId(stripIsoCountrySlug(norm));
+      if (bare) {
+        activeSeedKeys.add(bare);
+        const bareNoThe = stripLeadingTheFromSlug(bare);
+        if (bareNoThe) activeSeedKeys.add(bareNoThe);
+      }
+      const normNoThe = stripLeadingTheFromSlug(norm);
+      if (normNoThe) activeSeedKeys.add(normNoThe);
+    };
+
+    for (const seed of artistList) {
+      registerActiveSeedKeys(seed);
+    }
+
     for (const seedItem of resolvedSeedArray) {
+      registerActiveSeedKeys(seedItem.id);
+      registerActiveSeedKeys(seedItem.name);
+      const bareKey = stripIsoCountrySlug(normalizeArtistId(seedItem.id));
+      const nameNormKey = seedItem.name ? normalizeArtistId(seedItem.name) : '';
+
       if (seedItem.origin || seedItem.genre) {
         const lockLine = `Artist "${seedItem.name}": Origin "${seedItem.origin || "Unknown"}", Genre "${seedItem.genre || "Unknown"}"`;
         disambiguationHintsForPrompt[seedItem.id] = lockLine;
-        const bareKey = stripIsoCountrySlug(normalizeArtistId(seedItem.id));
         if (bareKey) {
           disambiguationHintsForPrompt[bareKey] = lockLine;
+        }
+        if (nameNormKey && !disambiguationHintsForPrompt[nameNormKey]) {
+          disambiguationHintsForPrompt[nameNormKey] = lockLine;
+        }
+      } else if (disambiguationHints) {
+        const fallbackHint =
+          disambiguationHints[seedItem.id] ||
+          (bareKey ? disambiguationHints[bareKey] : undefined) ||
+          (nameNormKey ? disambiguationHints[nameNormKey] : undefined);
+        if (fallbackHint) {
+          disambiguationHintsForPrompt[seedItem.id] = fallbackHint;
+          if (bareKey) {
+            disambiguationHintsForPrompt[bareKey] = fallbackHint;
+          }
+        }
+      }
+    }
+
+    if (disambiguationHints) {
+      for (const [key, val] of Object.entries(disambiguationHints)) {
+        if (!key.startsWith('__MAP__') || !val) continue;
+        const normMapTarget = normalizeArtistId(key.slice('__MAP__'.length));
+        const normVal = normalizeArtistId(val);
+        const bareVal = normalizeArtistId(stripIsoCountrySlug(normVal));
+        if (
+          activeSeedKeys.has(normMapTarget) ||
+          activeSeedKeys.has(normVal) ||
+          (bareVal && activeSeedKeys.has(bareVal))
+        ) {
+          disambiguationHintsForPrompt[key] = val;
         }
       }
     }

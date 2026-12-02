@@ -13,6 +13,7 @@ import {
   extractCountrySlug as extractIsoCountrySlug,
   extractTrailingCountryIso,
   stripCountrySlug,
+  stripLeadingTheFromSlug,
   doesOriginMatchExpectedIso,
   normalizeIsoCode,
   ISO_TO_COUNTRY_NAME,
@@ -1987,6 +1988,64 @@ ${JSON.stringify(dedupedInput, null, 2)}`;
   }
 };
 
+/**
+ * Defense-in-depth Step 1 Disambiguation Hint Scoper:
+ * Filters a potentially project-wide `disambiguationHints` map strictly to keys matching
+ * the active scene's `artists` seeds (raw, ISO-stripped, and leading-"the-"-stripped parity),
+ * excludes internal `__MAP__` ID-remapping keys from LLM prompt prose, and deduplicates
+ * identical constraint lines (e.g. dual `id` + `bareKey` lock entries) while preserving order.
+ */
+export const buildScopedDisambiguationConstraintLines = (
+  artists: string,
+  disambiguationHints?: Record<string, string>
+): string[] => {
+  if (!disambiguationHints || Object.keys(disambiguationHints).length === 0) {
+    return [];
+  }
+
+  const extractNormalizedSeedKeys = (raw: string): string[] => {
+    const norm = normalizeArtistId(raw);
+    if (!norm) return [];
+    const keys = new Set<string>([norm]);
+    const bare = normalizeArtistId(stripCountrySlug(norm));
+    if (bare) {
+      keys.add(bare);
+      const bareNoThe = stripLeadingTheFromSlug(bare);
+      if (bareNoThe) keys.add(bareNoThe);
+    }
+    const normNoThe = stripLeadingTheFromSlug(norm);
+    if (normNoThe) keys.add(normNoThe);
+    return Array.from(keys);
+  };
+
+  const activeSeedKeys = new Set<string>();
+  const seedList = (artists || '').split('::').map(a => a.trim()).filter(Boolean);
+  for (const seed of seedList) {
+    for (const k of extractNormalizedSeedKeys(seed)) {
+      activeSeedKeys.add(k);
+    }
+  }
+  if (activeSeedKeys.size === 0) {
+    return [];
+  }
+
+  const dedupedLines = new Set<string>();
+  for (const [key, rawVal] of Object.entries(disambiguationHints)) {
+    if (!key || key.startsWith('__MAP__')) continue;
+    if (typeof rawVal !== 'string') continue;
+    const trimmedVal = rawVal.trim();
+    if (!trimmedVal) continue;
+
+    const hintKeyVariants = extractNormalizedSeedKeys(key);
+    const belongsToActiveScene = hintKeyVariants.some(k => activeSeedKeys.has(k));
+    if (belongsToActiveScene) {
+      dedupedLines.add(trimmedVal);
+    }
+  }
+
+  return Array.from(dedupedLines);
+};
+
 export const generateGraphDataBackend = async (
   artists: string,
   filters?: DiscoveryFilters,
@@ -2093,10 +2152,10 @@ export const generateGraphDataBackend = async (
       userPrompt += reminder;
   }
 
-  // [Disambiguation Gate] Inject user-confirmed identity constraint when present.
-  if (disambiguationHints && Object.keys(disambiguationHints).length > 0) {
-    const hintBlock = Object.values(disambiguationHints).join('\n');
-    systemInstruction += `\n\nDISAMBIGUATION CONSTRAINTS (MANDATORY — DO NOT OVERRIDE):\n${hintBlock}`;
+  // [Disambiguation Gate] Inject user-confirmed identity constraints strictly scoped to the active scene's seeds.
+  const scopedHintLines = buildScopedDisambiguationConstraintLines(artists, disambiguationHints);
+  if (scopedHintLines.length > 0) {
+    systemInstruction += `\n\nDISAMBIGUATION CONSTRAINTS (MANDATORY — DO NOT OVERRIDE):\n${scopedHintLines.join('\n')}`;
   }
 
   // Apply system instruction to the prompt template artists
