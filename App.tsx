@@ -271,7 +271,7 @@ const ErrorOverlay: React.FC<ErrorOverlayProps> = ({ message, onClose, onRetryKe
   const isAiStudio = typeof window !== 'undefined' && window.aistudio && typeof window.aistudio.openSelectKey === 'function';
 
   return (
-    <div className="fixed top-4 left-0 w-full z-[100] flex justify-center px-4 pointer-events-none">
+    <div className="fixed top-4 left-0 w-full z-[9990] flex justify-center px-4 pointer-events-none">
       <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -12356,7 +12356,7 @@ const App: React.FC = () => {
       </AnimatePresence>
       <div className="flex-grow relative overflow-hidden h-full zine-print-unlock">
         {currentView === View.Home && (
-          <div className="absolute inset-0 z-10">
+          <div className="absolute inset-0">
             <HomePage
               onNavigate={handleViewChange}
               hasExistingGraph={projects.length > 0}
@@ -12371,7 +12371,7 @@ const App: React.FC = () => {
           </div>
         )}
         {(Boolean(user) || currentView === View.Dashboard) && (
-          <div className={`absolute inset-0 ${currentView === View.Dashboard ? 'z-10' : 'hidden z-0 pointer-events-none print:hidden'}`}>
+          <div className={`absolute inset-0 ${currentView === View.Dashboard ? '' : 'hidden z-0 pointer-events-none print:hidden'}`}>
             <Dashboard
               user={user}
               projects={projects}
@@ -12411,7 +12411,7 @@ const App: React.FC = () => {
             />
           </div>
         )}
-        <div className={`absolute inset-0 ${currentView === View.Graph ? 'z-10 zine-print-unlock' : 'hidden z-0 pointer-events-none print:hidden'}`}>
+        <div className={`absolute inset-0 ${currentView === View.Graph ? 'zine-print-unlock' : 'hidden z-0 pointer-events-none print:hidden'}`}>
           {shouldKeepGraphMounted && (
             <GraphPage
               key={currentProjectId || (isViewingShare ? 'share' : 'new-project')}
@@ -12798,7 +12798,7 @@ const App: React.FC = () => {
           )}
         </div>
         {currentView === View.Help && (
-          <div className="absolute inset-0 z-10">
+          <div className="absolute inset-0">
             <HelpPage
               onNavigate={handleViewChange}
               onNavigateMenu={handleMenuNavigate}
@@ -12827,7 +12827,7 @@ const App: React.FC = () => {
         )}
         <React.Suspense fallback={<div className="absolute inset-0 z-10 flex h-full w-full items-center justify-center bg-[#111113]"><div className="w-8 h-8 border-4 border-zinc-800 border-t-primary rounded-full animate-spin"></div></div>}>
           {currentView === View.Engine && (
-            <div className="absolute inset-0 z-10">
+            <div className="absolute inset-0">
               <EnginePage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -12856,7 +12856,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.StyleGuide && (
-            <div className="absolute inset-0 z-10">
+            <div className="absolute inset-0">
               <StyleGuidePage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -12886,7 +12886,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.Analytics && (
-            <div className="absolute inset-0 z-10">
+            <div className="absolute inset-0">
               <UsageAnalyticsPage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -12917,7 +12917,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.Trash && (
-            <div className="absolute inset-0 z-10">
+            <div className="absolute inset-0">
               <TrashPage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -12948,7 +12948,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.Terms && (
-            <div className="absolute inset-0 z-10">
+            <div className="absolute inset-0">
               <TermsPage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}

@@ -648,6 +648,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (!pinnedLens) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && pinnedLensRef.current) {
+                if (e.defaultPrevented || document.querySelector('[data-modal-backdrop="true"], [data-zine-overlay="true"]')) {
+                    return;
+                }
                 dismissPinnedDesktopLens();
             }
         };

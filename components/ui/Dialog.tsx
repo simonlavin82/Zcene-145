@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 
 export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () => void; className?: string }> = ({ children, onClick, className = '' }) => {
   React.useEffect(() => {
@@ -7,14 +8,21 @@ export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () =
     }
   }, []);
 
-  return (
+  const hasCustomZ = /\bz-(?:\[[^\]]+\]|\d+)/.test(className);
+  const backdrop = (
     <div 
-      className={`fixed inset-0 bg-black/60 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-auto ${className}`}
+      data-modal-backdrop="true"
+      className={`fixed inset-0 bg-black/60 ${hasCustomZ ? '' : 'z-[100] '}flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-auto print:hidden ${className}`.trim()}
       onClick={onClick}
     >
       {children}
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(backdrop, document.body);
+  }
+  return backdrop;
 };
 
 export const ModalContainer: React.FC<{ children: React.ReactNode; className?: string; [key: string]: any }> = ({ children, className = '', ...rest }) => (

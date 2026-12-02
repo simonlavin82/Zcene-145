@@ -37,6 +37,7 @@ import {
   chunkOversizedProseParagraph,
   sanitizeZineEditorialMarkdown,
 } from '../components/DetailsPanel';
+import { ModalBackdrop } from '../components/ui/Dialog';
 import { GraphData, Node, Link, ProjectScene } from '../types';
 
 const readRepoFile = (relPath: string): string =>
@@ -769,6 +770,55 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         });
         fireEvent.click(genreEl!);
         await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+
+        // ModalBackdrop portals to document.body (escaping local z-10 wrappers), suppresses default z-[100] when custom z-* is passed, and blocks background Escape dismissal
+        const stackedModal = render(
+          <div className="absolute inset-0 z-10" data-testid="local-z10-trap">
+            <ModalBackdrop className="z-[2000]">
+              <span>Style Profiles</span>
+            </ModalBackdrop>
+          </div>
+        );
+        const modalBackdrop = document.querySelector('[data-modal-backdrop="true"]') as HTMLElement | null;
+        expect(modalBackdrop).not.toBeNull();
+        expect(modalBackdrop?.parentElement).toBe(document.body);
+        expect(stackedModal.getByTestId('local-z10-trap').contains(modalBackdrop)).toBe(false);
+        expect(modalBackdrop?.className).toContain('z-[2000]');
+        expect(modalBackdrop?.className).toContain('print:hidden');
+        expect(modalBackdrop?.className).not.toContain('z-[100]');
+
+        // Escape must NOT dismiss the pinned tooltip while a modal backdrop is mounted
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip')).toBeInTheDocument();
+        stackedModal.unmount();
+
+        // Custom z-[1000] (e.g. Delete Account) suppresses default z-[100] to avoid Tailwind v4 cascade collision; omitted z-* keeps default z-[100]
+        const z1000Modal = render(
+          <ModalBackdrop className="z-[1000]">
+            <span>Delete Account</span>
+          </ModalBackdrop>
+        );
+        const z1000Backdrop = document.querySelector('[data-modal-backdrop="true"]') as HTMLElement | null;
+        expect(z1000Backdrop?.className).toContain('z-[1000]');
+        expect(z1000Backdrop?.className).not.toContain('z-[100]');
+        z1000Modal.unmount();
+
+        const defaultModal = render(
+          <ModalBackdrop>
+            <span>Default Modal</span>
+          </ModalBackdrop>
+        );
+        const defaultBackdrop = document.querySelector('[data-modal-backdrop="true"]') as HTMLElement | null;
+        expect(defaultBackdrop?.className).toContain('z-[100]');
+        defaultModal.unmount();
+
+        // Escape must NOT dismiss the pinned tooltip while a Zine overlay is mounted
+        const zineOverlay = document.createElement('div');
+        zineOverlay.setAttribute('data-zine-overlay', 'true');
+        document.body.appendChild(zineOverlay);
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip')).toBeInTheDocument();
+        document.body.removeChild(zineOverlay);
 
         // Escape unpins lens cleanly, removes transient yellow arcs, and clears halo ring
         fireEvent.keyDown(window, { key: 'Escape' });
