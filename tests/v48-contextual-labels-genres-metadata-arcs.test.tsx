@@ -497,7 +497,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(law49Slice).not.toContain('—');
 
       const helpSrc = readRepoFile('components/HelpPage.tsx');
-      expect(helpSrc).toContain('pin cross-scene highlights on the canvas');
+      expect(helpSrc).toContain('pin its snippet on the map');
+      expect(helpSrc).toContain('locking cross-scene highlights for Genre, Origin, and Founded');
       expect(helpSrc).not.toContain('—');
     });
   });

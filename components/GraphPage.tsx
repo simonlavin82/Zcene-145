@@ -2950,8 +2950,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                               toggleDimScene(sceneKey);
                             }}
                             className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                            title={`${displayName} is dimmed on canvas - click to show`}
-                            aria-label={`Show ${displayName} on Canvas`}
+                            title={`${displayName} is dimmed on map - click to show`}
+                            aria-label={`Show ${displayName} on Map`}
                           >
                             <span className="material-symbols-outlined !text-[15px]">visibility_off</span>
                           </button>
@@ -3493,8 +3493,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   }}
                   className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
                 >
-                  <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
-                  {expandedSceneId === activeSceneMenuContext.sceneKey ? 'Collapse Roots' : 'Edit Roots'}
+                  <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
+                    {expandedSceneId === activeSceneMenuContext.sceneKey ? 'collapse_all' : 'expand_all'}
+                  </span>
+                  {expandedSceneId === activeSceneMenuContext.sceneKey ? 'Collapse' : 'Expand'}
                 </button>
               )}
 
@@ -3537,7 +3539,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
                       {activeSceneMenuContext.isSceneDimmed ? 'visibility' : 'visibility_off'}
                     </span>
-                    {activeSceneMenuContext.isSceneDimmed ? 'Show on Canvas' : 'Dim on Canvas'}
+                    {activeSceneMenuContext.isSceneDimmed ? 'Show on Map' : 'Dim on Map'}
                   </button>
                 );
               })()}
@@ -3583,7 +3585,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       type="button"
                       data-testid={`move-scene-left-${ctx.sceneKey}`}
                       disabled={isMoveUpDisabled}
-                      title="Move earlier (left on canvas)"
+                      title="Move earlier (left on map)"
                       onClick={() => triggerReorder('left')}
                       className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
                         isMoveUpDisabled
@@ -3598,7 +3600,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       type="button"
                       data-testid={`move-scene-right-${ctx.sceneKey}`}
                       disabled={isMoveDownDisabled}
-                      title="Move later (right on canvas)"
+                      title="Move later (right on map)"
                       onClick={() => triggerReorder('right')}
                       className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
                         isMoveDownDisabled

@@ -45,21 +45,21 @@ const InteractionVisual = () => (
                     <span className="material-symbols-outlined !text-3xl">drag_pan</span>
                 </div>
                 <h4 className="text-base font-medium text-zinc-200 mb-2">Pan &amp; Explore</h4>
-                <p className="text-sm text-zinc-500 leading-relaxed">Click and drag anywhere on the canvas to glide between scenes, clusters, and cross-scene bridge lines.</p>
+                <p className="text-sm text-zinc-500 leading-relaxed">Click and drag anywhere on the map to glide between scenes, clusters, and cross-scene bridge lines.</p>
             </div>
             <div className="flex flex-col items-center text-center p-6 bg-zinc-950/50 border border-zinc-800 rounded-xl">
                 <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-zinc-800 text-primary mb-4">
                     <span className="material-symbols-outlined !text-3xl">pinch</span>
                 </div>
                 <h4 className="text-base font-medium text-zinc-200 mb-2">Zoom &amp; Fit</h4>
-                <p className="text-sm text-zinc-500 leading-relaxed">Scroll, pinch, or use the canvas controls to zoom in tightly or re-center your entire board in one click.</p>
+                <p className="text-sm text-zinc-500 leading-relaxed">Scroll, pinch, or use the map controls to zoom in tightly or re-center the full view in one click.</p>
             </div>
             <div className="flex flex-col items-center text-center p-6 bg-zinc-950/50 border border-zinc-800 rounded-xl">
                 <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-zinc-800 text-primary mb-4">
                     <span className="material-symbols-outlined !text-3xl">ads_click</span>
                 </div>
                 <h4 className="text-base font-medium text-zinc-200 mb-2">Hover &amp; Click</h4>
-                <p className="text-sm text-zinc-500 leading-relaxed">Hover any Artist, Label, or metadata node for instant contextual snippets. Click an Artist or Label for Deep Cuts, or click Genre, Origin, or Founded to pin cross-scene highlights on the canvas.</p>
+                <p className="text-sm text-zinc-500 leading-relaxed">Hover any Artist, Label, or metadata node for instant contextual snippets. Click any node to pin its snippet on the map, opening Deep Cuts for Artists and Labels or locking cross-scene highlights for Genre, Origin, and Founded.</p>
             </div>
         </div>
 
@@ -688,7 +688,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
                             <div className="space-y-8">
                                 <p className="text-zinc-400 text-base leading-relaxed">
-                                    The artists you choose (your <strong>Roots</strong>) determine the musical DNA of your connections map. Build a focused single-root map, blend multiple roots together, or draft up to 5 scenes on one board.
+                                    The artists you choose (your <strong>Roots</strong>) determine the musical DNA of your connections map. Build a focused single-root map, blend multiple roots together, or draft up to 5 scenes on one map.
                                 </p>
                                 <ul className="space-y-6">
                                     <li className="flex gap-5">
@@ -723,7 +723,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* GETTING AROUND THE MAP */}
                     <HelpSection id="getting-around" title="Getting around the map">
                         <p className="text-zinc-400 max-w-3xl mb-10 text-base leading-relaxed">
-                            The Connections canvas is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly.
+                            The Connections map is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly.
                         </p>
 
                         <InteractionVisual />
@@ -735,7 +735,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Focus &amp; Hover Insights
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Hover any Artist or Label to read scene-specific editorial hooks and direct connection bullets without losing your place. Hover or click Genre, Origin, or Founded nodes to pin an on-canvas spotlight across scenes (press Esc or click the canvas to clear) without disturbing your active Deep Cut.
+                                    Hover any Artist or Label to read scene-specific editorial hooks and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. Hover or click Genre, Origin, or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
                                 </p>
                             </div>
                             <div className="space-y-4">
@@ -744,7 +744,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Legend Filters &amp; Cross-Scene Bridges
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Use the color-coded Legend pills along the canvas (or the compact filter menu on smaller screens) to show or hide Root Artists, Artists, Labels, Genres, Origins, and Founded eras. On multi-scene boards, resting dashed bridges link shared Artists and Labels, while hovering or pinning Genre, Origin, or Founded illuminates yellow cross-scene arcs and artist counts.
+                                    Use the color-coded Legend pills along the map (or the compact filter menu on smaller screens) to show or hide Root Artists, Artists, Labels, Genres, Origins, and Founded eras. On multi-scene maps, resting dashed bridges link shared Artists and Labels, while hovering or pinning Genre, Origin, or Founded illuminates yellow cross-scene arcs and artist counts.
                                 </p>
                             </div>
                         </div>
@@ -905,7 +905,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">devices</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Desktop &amp; Mobile Experience:</strong> On desktop, explore with collapsible <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> panels plus header quick-access pills. On mobile, switch smoothly across the <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> tabs, with <strong>Share</strong>, <strong>Style</strong>, and <strong>My Stack</strong> tucked cleanly inside the top-right overflow menu.
+                                            <strong className="text-zinc-200">Desktop &amp; Mobile Experience:</strong> On desktop, explore with collapsible <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> panels plus header quick-access pills. On mobile, switch smoothly across the <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> tabs, with <strong>My Stack</strong>, <strong>Style</strong>, and <strong>Share</strong> tucked cleanly inside the top-right overflow menu.
                                         </p>
                                     </div>
                                     <div className="flex gap-4">
@@ -1043,7 +1043,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* LEGEND GLOSSARY */}
                     <HelpSection id="legend-glossary" title="Legend Glossary">
                         <p className="text-zinc-400 max-w-3xl mb-10 text-base leading-relaxed">
-                            The Legend is your interactive canvas filter. Each node type carries a distinct Material Symbol and color so you can read complex musical ecosystems at a glance.
+                            The Legend is your interactive map filter. Each node type carries a distinct Material Symbol and color so you can read complex musical ecosystems at a glance.
                         </p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             {legendItems.map(item => (

@@ -328,9 +328,82 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const mobileMenuBtn = screen.getByTitle('Menu');
     expect(mobileMenuBtn).toBeInTheDocument();
     fireEvent.click(mobileMenuBtn);
-    expect(screen.getByRole('button', { name: /Share/i })).toBeInTheDocument();
+    const guestShareBtn = screen.getByRole('button', { name: /Share/i });
+    expect(guestShareBtn).toBeInTheDocument();
     expect(screen.queryByText(/My Stack/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Style/i)).not.toBeInTheDocument();
+    const guestOverflowMenu = guestShareBtn.parentElement!;
+    expect(guestOverflowMenu.querySelectorAll('.border-t').length).toBe(0);
+
+    // Signed-in mobile GraphPage renders My Stack -> Style -> divider -> Share (matching desktop left-to-right order)
+    rerenderHeader(
+      <Header
+        user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+        view="graph"
+        projectName="Owned Board"
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={3}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onShare={onShare}
+        onNavigate={vi.fn()}
+        onLogin={onLogin}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        isGuest={false}
+      />
+    );
+    const signedInGraphOverflowMenu = screen.getByRole('button', { name: /Share/i }).parentElement!;
+    const graphMenuButtons = Array.from(signedInGraphOverflowMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
+    expect(graphMenuButtons).toHaveLength(3);
+    expect(graphMenuButtons[0]).toContain('My Stack');
+    expect(graphMenuButtons[1]).toContain('Style');
+    expect(graphMenuButtons[2]).toContain('Share');
+    const graphMenuDividers = signedInGraphOverflowMenu.querySelectorAll('.border-t');
+    expect(graphMenuDividers.length).toBe(1);
+    const graphMenuChildren = Array.from(signedInGraphOverflowMenu.children);
+    expect(graphMenuChildren.indexOf(graphMenuDividers[0])).toBe(2);
+
+    // Signed-in mobile non-graph subpage renders My Stack -> Style with zero trailing divider
+    rerenderHeader(
+      <Header
+        user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+        view="subpage"
+        subpageTitle="Help"
+        isSmallScreen={true}
+        isMagazineViewOpen={false}
+        stackCount={3}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogin={onLogin}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        isGuest={false}
+      />
+    );
+    const signedInSubpageMenu = screen.getByTitle('Menu').parentElement!.querySelector('.w-56')!;
+    const subpageMenuButtons = Array.from(signedInSubpageMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
+    expect(subpageMenuButtons).toHaveLength(2);
+    expect(subpageMenuButtons[0]).toContain('My Stack');
+    expect(subpageMenuButtons[1]).toContain('Style');
+    expect(within(signedInSubpageMenu as HTMLElement).queryByRole('button', { name: /Share/i })).not.toBeInTheDocument();
+    expect(signedInSubpageMenu.querySelectorAll('.border-t').length).toBe(0);
     unmountHeader();
 
     const footerNav = vi.fn();

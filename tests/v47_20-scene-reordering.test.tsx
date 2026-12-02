@@ -993,26 +993,35 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(screen.getByTestId('scene-pill-scene-1')).toBeInTheDocument();
   });
 
-  it('19. GraphPage Dim on Canvas / Show on Canvas works for owners & guests, hides on drafts/single-scene, enforces Last-Visible-Scene guard, and supports 1-click pill restore', () => {
+  it('19. GraphPage Dim on Map / Show on Map & Expand / Collapse work for owners & guests, hide on drafts/single-scene, enforce Last-Visible-Scene guard, and support 1-click pill restore', () => {
     const fixture = buildThreeSceneFixture();
     const draftScene = createEmptyProjectScene(3, 'Draft Band');
 
-    // (a) Single-scene board hides Dim on Canvas
+    // (a) Single-scene board hides Dim on Map; owner scene kebab renders Expand/Collapse with expand_all/collapse_all
     const singleProps = buildGraphPageProps({ scenes: [fixture.scenes[0]] });
     const { rerender } = render(<GraphPage {...singleProps} />);
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
     expect(screen.queryByTestId('toggle-dim-scene-scene-1')).not.toBeInTheDocument();
+    const expandBtn = screen.getByTestId('edit-roots-scene-scene-1');
+    expect(expandBtn).toHaveTextContent('Expand');
+    expect(expandBtn).toHaveTextContent('expand_all');
+    fireEvent.click(expandBtn);
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    const collapseBtn = screen.getByTestId('edit-roots-scene-scene-1');
+    expect(collapseBtn).toHaveTextContent('Collapse');
+    expect(collapseBtn).toHaveTextContent('collapse_all');
+    fireEvent.click(collapseBtn);
 
-    // (b) 3 curated + 1 draft: draft pill hides Dim on Canvas
+    // (b) 3 curated + 1 draft: draft pill hides Dim on Map
     rerender(<GraphPage {...buildGraphPageProps({ scenes: [...fixture.scenes, draftScene] })} />);
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-4'));
     expect(screen.queryByTestId('toggle-dim-scene-scene-4')).not.toBeInTheDocument();
 
-    // (c) Guest viewer on multi-scene shared board CAN toggle Dim on Canvas
+    // (c) Guest viewer on multi-scene shared board CAN toggle Dim on Map
     rerender(<GraphPage {...buildGraphPageProps({ isGuest: true, scenes: fixture.scenes })} />);
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
     const guestDimBtn = screen.getByTestId('toggle-dim-scene-scene-1');
-    expect(guestDimBtn).toHaveTextContent('Dim on Canvas');
+    expect(guestDimBtn).toHaveTextContent('Dim on Map');
     expect(guestDimBtn).not.toBeDisabled();
     fireEvent.click(guestDimBtn);
 
@@ -1020,13 +1029,16 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     const pill1 = screen.getByTestId('scene-pill-scene-1');
     expect(pill1.getAttribute('data-dimmed')).toBe('true');
     expect(pill1.className).not.toMatch(/\bopacity-\d+/);
-    expect(screen.getByTestId('scene-undim-button-scene-1')).toBeInTheDocument();
+    const undimBtn = screen.getByTestId('scene-undim-button-scene-1');
+    expect(undimBtn).toBeInTheDocument();
+    expect(undimBtn).toHaveAttribute('aria-label', 'Show NYC Hardcore on Map');
+    expect(undimBtn).toHaveAttribute('title', 'NYC Hardcore is dimmed on map - click to show');
 
-    // Re-opening Scene 1 menu flips label to Show on Canvas
+    // Re-opening Scene 1 menu flips label to Show on Map
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
-    expect(screen.getByTestId('toggle-dim-scene-scene-1')).toHaveTextContent('Show on Canvas');
+    expect(screen.getByTestId('toggle-dim-scene-scene-1')).toHaveTextContent('Show on Map');
 
-    // Dim Scene 2 as well -> Scene 3 is now the last visible scene and its Dim on Canvas is DISABLED
+    // Dim Scene 2 as well -> Scene 3 is now the last visible scene and its Dim on Map is DISABLED
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
     fireEvent.click(screen.getByTestId('toggle-dim-scene-scene-2'));
     expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dimmed')).toBe('true');
@@ -1155,10 +1167,12 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(appSrc).toContain('}, [graphData, seedArtists, allSceneSeedsKey, detailsCache]);');
   });
 
-  it('22. keeps DesignSystem.tsx Dim on Canvas preview in lockstep and keeps App.tsx 100% free of dimmedSceneIds persistence', () => {
+  it('22. keeps DesignSystem.tsx Dim on Map & Expand preview in lockstep and keeps App.tsx 100% free of dimmedSceneIds persistence', () => {
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
-    expect(dsSrc).toContain('Dim on Canvas');
+    expect(dsSrc).toContain('Dim on Map');
     expect(dsSrc).toContain('visibility_off');
+    expect(dsSrc).toContain('expand_all');
+    expect(dsSrc).toContain('Expand');
 
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
     expect(appSrc).not.toContain('dimmedSceneIds');

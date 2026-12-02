@@ -1099,7 +1099,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">center_focus_strong</span>} name="Center Focus" pxSize="18px" description="Resets graph zoom and centers the Connections canvas." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">add</span>} name="Zoom In / Create" pxSize="18px" description="Increases graph magnification or creates a new Zcene / scene." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">remove</span>} name="Zoom Out" pxSize="18px" description="Decreases graph magnification on the Connections canvas." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">visibility_off</span>} name="Dim Scene on Canvas" pxSize="18px" description="Ephemerally dims a scene cluster on the canvas without mutating saved data." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">visibility_off</span>} name="Dim on Map" pxSize="18px" description="Ephemerally dims a scene cluster on the canvas without mutating saved data." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility</span>} name="Restore / Inspect" pxSize="18px" description="Restores a dimmed scene or opens Admin read-only wallet inspection." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Scene Move Up" pxSize="18px" description="Reorders a curated Scene card one stop earlier (left on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_downward</span>} name="Scene Move Down" pxSize="18px" description="Reorders a curated Scene card one stop later (right on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -3306,8 +3306,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                         />
                                                                         <div className="absolute right-0 top-full mt-1.5 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
                                                                             <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">tune</span>
-                                                                                Edit Roots
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">expand_all</span>
+                                                                                Expand
                                                                             </button>
                                                                             <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
                                                                                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
@@ -3315,7 +3315,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                             </button>
                                                                             <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
                                                                                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
-                                                                                Dim on Canvas
+                                                                                Dim on Map
                                                                             </button>
                                                                             <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
                                                                                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>

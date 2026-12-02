@@ -340,34 +340,8 @@ const Header: React.FC<HeaderProps> = ({
                             exit={{ opacity: 0, y: 10, scale: 0.95 }}
                             className="absolute right-0 top-full mt-2 w-56 z-50 overflow-hidden rounded-xl border border-white/10 bg-brand-black shadow-2xl shadow-black pointer-events-auto text-left animate-fade-in-down antialiased flex flex-col p-1.5"
                           >
-                            {onShare && (
-                              <>
-                                <button
-                                  onClick={() => {
-                                    setIsMobileMenuOpen(false);
-                                    onShare();
-                                  }}
-                                  disabled={isSharing}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3 disabled:opacity-50"
-                                >
-                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
-                                  Share
-                                </button>
-                                {user && <div className="border-t border-zinc-800/80 my-1.5 w-full" />}
-                              </>
-                            )}
                             {user && (
                               <>
-                                <button
-                                  onClick={() => {
-                                    setIsMobileMenuOpen(false);
-                                    setIsTasteDialogOpen(true);
-                                  }}
-                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3"
-                                >
-                                  <Flame size={18} className="text-zinc-500" />
-                                  Style
-                                </button>
                                 <button
                                   onClick={() => {
                                     setIsMobileMenuOpen(false);
@@ -384,6 +358,32 @@ const Header: React.FC<HeaderProps> = ({
                                       {stackCount}
                                     </ContextualIndicator>
                                   )}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setIsMobileMenuOpen(false);
+                                    setIsTasteDialogOpen(true);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3"
+                                >
+                                  <Flame size={18} className="text-zinc-500" />
+                                  Style
+                                </button>
+                              </>
+                            )}
+                            {onShare && (
+                              <>
+                                {user && <div className="border-t border-zinc-800/80 my-1.5 w-full" />}
+                                <button
+                                  onClick={() => {
+                                    setIsMobileMenuOpen(false);
+                                    onShare();
+                                  }}
+                                  disabled={isSharing}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3 disabled:opacity-50"
+                                >
+                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">share</span>
+                                  Share
                                 </button>
                               </>
                             )}
