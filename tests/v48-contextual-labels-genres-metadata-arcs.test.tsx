@@ -32,6 +32,11 @@ import MusicGraph, {
   isNodeFilteredOut,
   isLinkFilteredOut,
 } from '../components/MusicGraph';
+import {
+  splitSentencesSafely,
+  chunkOversizedProseParagraph,
+  sanitizeZineEditorialMarkdown,
+} from '../components/DetailsPanel';
 import { GraphData, Node, Link, ProjectScene } from '../types';
 
 const readRepoFile = (relPath: string): string =>
@@ -152,6 +157,47 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(cleaned).not.toContain('**');
       expect(cleaned).toContain('Hardcore Punk');
       expect(sanitizeGenreDescription('Too short.')).toBe('');
+
+      // Inline Markdown span protection in splitSentencesSafely & chunkOversizedProseParagraph:
+      // 1) A 4-sentence (~515-char) paragraph with **Go! Beat** must count 4 sentences (NOT 5) and never split mid-bold (**Go! / Beat**.)
+      const goBeatParagraph =
+        'But the British ecosystem demanded something colder and more textured. ' +
+        'While **Blur** anchored suburban **Britpop** satire on **Food**, the real innovation came from **Portishead** who were actively reinventing the Bristol underground, pulling **Trip Hop** into cinematic spaces through imprints like **Virgin** and **Go! Beat**. ' +
+        'Radiohead absorbed that vinyl crackle, looking toward the abrasive modular synthesizer experiments of **Aphex Twin** on **Warp** to completely rewire their rhythm section. ' +
+        'That studio alchemy turned guitar melancholy into stark nocturnal cinema.';
+      expect(goBeatParagraph.length).toBeGreaterThan(480);
+      expect(splitSentencesSafely(goBeatParagraph)).toHaveLength(4);
+      const chunkedGoBeat = chunkOversizedProseParagraph(goBeatParagraph);
+      expect(chunkedGoBeat).toBe(goBeatParagraph);
+      expect(chunkedGoBeat).not.toContain('**Go!\n');
+
+      // 2) Even in an oversized 5-sentence wall of text, paired **...** / *...* spans (**Go! Beat**, **Panic! at the Disco**, **Godspeed You! Black Emperor**, *What's the Story? Morning Glory*) never split mid-span
+      const multiSpanWall =
+        'Bristol imprints like **Go! Beat** forged nocturnal trip hop textures out of dusty vinyl loops. ' +
+        'Across the Atlantic, **Panic! at the Disco** and **Godspeed You! Black Emperor** pushed theatrical pop and post rock to opposite extremes. ' +
+        'Meanwhile *What\'s the Story? Morning Glory* dominated British charts while **R.E.M.** and **Warner Bros.** anchored stadium alternative rock. ' +
+        'Experimental producers tore apart traditional verse chorus structures in favor of glacial ambient swells. ' +
+        'By the end of the decade, underground scenes had rewritten mainstream rock vocabulary completely.';
+      expect(multiSpanWall.length).toBeGreaterThan(480);
+      expect(splitSentencesSafely(multiSpanWall)).toHaveLength(5);
+      const chunkedMultiSpan = chunkOversizedProseParagraph(multiSpanWall);
+      expect(chunkedMultiSpan).toContain('**Go! Beat**');
+      expect(chunkedMultiSpan).toContain('**Panic! at the Disco**');
+      expect(chunkedMultiSpan).toContain('**Godspeed You! Black Emperor**');
+      expect(chunkedMultiSpan).toContain("*What's the Story? Morning Glory*");
+      expect(chunkedMultiSpan).toContain('\n\n');
+
+      // 3) Double-period cleanup in sanitizeZineEditorialMarkdown collapses **Warner Bros.**. -> **Warner Bros.** and **R.E.M.**. -> **R.E.M.** while preserving intentional ellipses (...)
+      const abbrevDoubleDotZine =
+        'They filtered dynamics through the cinematic stadium scale that **R.E.M.** perfected over at **Warner Bros.**.\n\n' +
+        'That studio lineage echoed across **R.E.M.**. Later bands waited on **Warner Bros.**... and **forever...**.';
+      const sanitizedDoubleDot = sanitizeZineEditorialMarkdown(abbrevDoubleDotZine);
+      expect(sanitizedDoubleDot).toContain('over at **Warner Bros.**\n\n');
+      expect(sanitizedDoubleDot).not.toMatch(/\*\*Warner Bros\.\*\*\.(?!\.)/);
+      expect(sanitizedDoubleDot).toContain('across **R.E.M.** Later bands');
+      expect(sanitizedDoubleDot).not.toContain('**R.E.M.**.');
+      expect(sanitizedDoubleDot).toContain('**Warner Bros.**...');
+      expect(sanitizedDoubleDot).toContain('**forever...**.');
     });
 
     it('evaluates Tier 1 /genres 365-day soft-expiry strictly from immutable createdAt', () => {

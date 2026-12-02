@@ -2423,14 +2423,75 @@ const PROTECTED_SENTENCE_ABBREVS = new Set([
 ]);
 
 /**
- * Abbreviation-safe sentence splitter protecting multi-initial band/place acronyms
- * (R.E.M., U.S., U.K., N.Y.C.), single initials (J. Mascis), and common abbreviations
- * (St., Mr., Dr., Bros., Inc., Ltd., vs., etc.) so read-time chunking never splits mid-name.
+ * Locates paired inline Markdown emphasis spans (**...** and *...*) so sentence
+ * chunking never splits on `.`, `!`, or `?` inside bolded/italicized entities
+ * such as **Go! Beat**, **Panic! at the Disco**, **Godspeed You! Black Emperor**,
+ * **R.E.M.**, or **Warner Bros.**. Unpaired stray asterisks are ignored.
+ */
+function findInlineMarkdownSpans(text: string): Array<[number, number]> {
+    const spans: Array<[number, number]> = [];
+    const len = text.length;
+    let i = 0;
+
+    while (i < len) {
+        if (text[i] === '*' && text[i + 1] === '*') {
+            if (i + 2 < len && !/\s/.test(text[i + 2])) {
+                let j = i + 2;
+                let closeIdx = -1;
+                while (j < len - 1) {
+                    if (text[j] === '*' && text[j + 1] === '*' && !/\s/.test(text[j - 1])) {
+                        closeIdx = j + 2;
+                        while (closeIdx < len && text[closeIdx] === '*') closeIdx++;
+                        break;
+                    }
+                    j++;
+                }
+                if (closeIdx !== -1) {
+                    spans.push([i, closeIdx]);
+                    i = closeIdx;
+                    continue;
+                }
+            }
+            i += 2;
+            continue;
+        }
+
+        if (text[i] === '*' && text[i + 1] !== '*') {
+            if (i + 1 < len && !/\s/.test(text[i + 1])) {
+                let j = i + 1;
+                let closeIdx = -1;
+                while (j < len) {
+                    if (text[j] === '*' && text[j + 1] !== '*' && text[j - 1] !== '*' && !/\s/.test(text[j - 1])) {
+                        closeIdx = j + 1;
+                        break;
+                    }
+                    j++;
+                }
+                if (closeIdx !== -1) {
+                    spans.push([i, closeIdx]);
+                    i = closeIdx;
+                    continue;
+                }
+            }
+        }
+        i++;
+    }
+
+    return spans;
+}
+
+/**
+ * Abbreviation-safe & Markdown-span-safe sentence splitter protecting multi-initial
+ * band/place acronyms (R.E.M., U.S., U.K., N.Y.C.), single initials (J. Mascis),
+ * common abbreviations (St., Mr., Dr., Bros., Inc., Ltd., vs., etc.), and paired
+ * inline **...** / *...* Markdown spans (**Go! Beat**, **Panic! at the Disco**,
+ * **Godspeed You! Black Emperor**) so read-time chunking never splits mid-name.
  */
 export function splitSentencesSafely(text: string): string[] {
     const trimmed = (text || '').trim();
     if (!trimmed) return [];
 
+    const inlineSpans = findInlineMarkdownSpans(trimmed);
     const sentences: string[] = [];
     let start = 0;
 
@@ -2444,6 +2505,11 @@ export function splitSentencesSafely(text: string): string[] {
         let end = i + 1;
         while (end < trimmed.length && /["'”’)\]*_]/.test(trimmed[end])) {
             end++;
+        }
+
+        // Never split mid-span while an enclosing paired **...** or *...* span is still open
+        if (inlineSpans.some(([spanStart, spanEnd]) => i >= spanStart && end < spanEnd)) {
+            continue;
         }
 
         if (end >= trimmed.length) break;
@@ -2572,7 +2638,12 @@ export function sanitizeZineEditorialMarkdown(rawText?: string, nodeCount?: numb
         }
     }
 
-    return structuredLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return structuredLines
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        // Collapse trailing single period after bolded abbreviations ending in a period (e.g. **Warner Bros.**. -> **Warner Bros.**) while preserving ellipses (...)
+        .replace(/(\*\*[^*\n]*[^.*\s]\.\*\*)\.(?!\.)/g, '$1')
+        .trim();
 }
 
 /**
