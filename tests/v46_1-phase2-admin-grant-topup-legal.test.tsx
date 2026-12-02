@@ -265,7 +265,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(dropdownQueries.queryByRole('button', { name: /Trash/i })).not.toBeInTheDocument();
     expect(dropdownQueries.queryByText(/Restart Walkthrough/i)).not.toBeInTheDocument();
     expect(screen.queryByTitle('My Stack')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Style')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Markers')).not.toBeInTheDocument();
     expect(screen.queryByTestId('header-token-pill')).not.toBeInTheDocument();
 
     fireEvent.click(signInBtn);
@@ -331,11 +331,11 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const guestShareBtn = screen.getByRole('button', { name: /Share/i });
     expect(guestShareBtn).toBeInTheDocument();
     expect(screen.queryByText(/My Stack/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Style/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Markers/i)).not.toBeInTheDocument();
     const guestOverflowMenu = guestShareBtn.parentElement!;
     expect(guestOverflowMenu.querySelectorAll('.border-t').length).toBe(0);
 
-    // Signed-in mobile GraphPage renders My Stack -> Style -> divider -> Share (matching desktop left-to-right order)
+    // Signed-in mobile GraphPage renders My Stack -> Markers -> divider -> Share (matching desktop left-to-right order)
     rerenderHeader(
       <Header
         user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
@@ -365,14 +365,14 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const graphMenuButtons = Array.from(signedInGraphOverflowMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
     expect(graphMenuButtons).toHaveLength(3);
     expect(graphMenuButtons[0]).toContain('My Stack');
-    expect(graphMenuButtons[1]).toContain('Style');
+    expect(graphMenuButtons[1]).toContain('Markers');
     expect(graphMenuButtons[2]).toContain('Share');
     const graphMenuDividers = signedInGraphOverflowMenu.querySelectorAll('.border-t');
     expect(graphMenuDividers.length).toBe(1);
     const graphMenuChildren = Array.from(signedInGraphOverflowMenu.children);
     expect(graphMenuChildren.indexOf(graphMenuDividers[0])).toBe(2);
 
-    // Signed-in mobile non-graph subpage renders My Stack -> Style with zero trailing divider
+    // Signed-in mobile non-graph subpage renders My Stack -> Markers with zero trailing divider
     rerenderHeader(
       <Header
         user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
@@ -401,7 +401,7 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const subpageMenuButtons = Array.from(signedInSubpageMenu.querySelectorAll('button')).map((btn) => btn.textContent?.trim() || '');
     expect(subpageMenuButtons).toHaveLength(2);
     expect(subpageMenuButtons[0]).toContain('My Stack');
-    expect(subpageMenuButtons[1]).toContain('Style');
+    expect(subpageMenuButtons[1]).toContain('Markers');
     expect(within(signedInSubpageMenu as HTMLElement).queryByRole('button', { name: /Share/i })).not.toBeInTheDocument();
     expect(signedInSubpageMenu.querySelectorAll('.border-t').length).toBe(0);
     unmountHeader();

@@ -12,7 +12,7 @@ import Markdown from 'react-markdown';
 import { isNodeInSeedList, cleanArtistDisplayName, cleanLabelDisplayName, normalizeLabelId } from '../services/artistCacheService';
 import { sanitizeAnchorLabelInput, ExpectedCurationSpeed } from '../services/cacheQualification';
 export type { ExpectedCurationSpeed };
-import { Flame, Waypoints } from 'lucide-react';
+import { Waypoints } from 'lucide-react';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { db, functions } from '../services/firebase';
 import { collection, getDocs } from 'firebase/firestore';
@@ -285,7 +285,7 @@ export const MyTasteDialog: React.FC<{
     if (profiles.length >= 5) return;
     const newProfile = {
       id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 9),
-      name: `Profile ${profiles.length + 1}`,
+      name: `Marker ${profiles.length + 1}`,
       color: MODAL_PROFILE_COLORS[profiles.length % MODAL_PROFILE_COLORS.length].name,
       isActive: true,
       favoriteLabel: '',
@@ -335,8 +335,8 @@ export const MyTasteDialog: React.FC<{
       <ModalContainer>
         <ModalHeader>
           <div className="flex items-center gap-2">
-            <Flame size={18} className="text-primary" />
-            <h3 className="text-lg font-medium text-white">Style Profiles</h3>
+            <span className="material-symbols-outlined !text-[18px] text-primary">stylus_highlighter</span>
+            <h3 className="text-lg font-medium text-white">Markers</h3>
           </div>
           <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none">
             <span className="material-symbols-outlined !text-[18px]">close</span>
@@ -360,6 +360,7 @@ export const MyTasteDialog: React.FC<{
                 {activeTabId === p.id && (
                   <div 
                     onClick={(e) => { e.stopPropagation(); handleDeleteProfile(p.id); }}
+                    title="Remove Marker"
                     className="flex items-center justify-center rounded-full hover:bg-zinc-700/50 p-0.5 ml-1 transition-colors text-zinc-400 hover:text-white cursor-pointer"
                   >
                     <span className="material-symbols-outlined !text-[12px]">close</span>
@@ -371,6 +372,7 @@ export const MyTasteDialog: React.FC<{
           {profiles.length < 5 && (
             <button
               onClick={handleAddProfile}
+              title="Add Marker"
               className="px-2 py-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors flex items-center border border-transparent"
             >
               <span className="material-symbols-outlined !text-[16px]">add</span>
@@ -381,7 +383,7 @@ export const MyTasteDialog: React.FC<{
         <div className="flex-grow overflow-y-auto p-5 space-y-5 h-[400px]">
           {!activeProfile ? (
             <div className="flex items-center justify-center h-full text-zinc-500 text-sm">
-              No profiles yet. Click + to create one.
+              No markers yet. Click + to create one.
             </div>
           ) : (
             <>
@@ -411,7 +413,7 @@ export const MyTasteDialog: React.FC<{
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Profile Name</label>
+                <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Marker Name</label>
                 <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
                   type="text" 
                   value={activeProfile.name}

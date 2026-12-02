@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -24,6 +26,9 @@ import {
   FETCH_NODE_DETAILS_PROMPT_TEMPLATE,
 } from '../functions/src/services/curatorService';
 import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
+import { NodeDetailsCard, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
+import { MyTasteDialog } from '../components/SharedModals';
+import Header from '../components/Header';
 
 const readRepoFile = (relPath: string): string =>
   fs.readFileSync(path.resolve(__dirname, '..', relPath), 'utf8');
@@ -697,6 +702,301 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
       const curatorSrc = readRepoFile('functions/src/services/curatorService.ts');
       expect(curatorSrc).toContain('delete hydratedDetails.sonicDna');
       expect(curatorSrc).toContain('sanitizeSonicDna(details.sonicDna)');
+    });
+  });
+});
+
+describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only Origin Alias Polish', () => {
+  // ── Part 5: Markers Copy, Iconography & Backwards Compatibility ──────────────
+  describe('Part 5: Markers rename, stylus_highlighter & Zine edit_square iconography', () => {
+    it('replaces Flame with stylus_highlighter across Header, SharedModals, and DetailsPanel and upgrades Zine Edit to edit_square', () => {
+      const headerSrc = readRepoFile('components/Header.tsx');
+      const modalsSrc = readRepoFile('components/SharedModals.tsx');
+      const detailsSrc = readRepoFile('components/DetailsPanel.tsx');
+
+      // Zero Flame imports or usage in all 3 files
+      expect(headerSrc).not.toContain('Flame');
+      expect(modalsSrc).not.toContain('Flame');
+      expect(detailsSrc).not.toContain('Flame');
+
+      // stylus_highlighter present across all 3 files
+      expect(headerSrc).toContain('stylus_highlighter');
+      expect(modalsSrc).toContain('stylus_highlighter');
+      expect(detailsSrc).toContain('stylus_highlighter');
+
+      // Backwards-compatible storage/event keys untouched
+      expect(headerSrc).toContain('zcene_user_taste');
+      expect(headerSrc).toContain('open-taste-modal');
+
+      // User-facing Markers copy (zero em-dashes in updated strings)
+      expect(detailsSrc).toContain('title="Add to Markers"');
+      expect(detailsSrc).toContain('title="Remove Marker"');
+      expect(detailsSrc).toContain('Maximum 5 markers reached');
+      expect(detailsSrc).not.toContain('Add to Style');
+      expect(detailsSrc).not.toContain('Remove Profile');
+      expect(detailsSrc).not.toContain('Maximum 5 taste profiles reached');
+
+      // Zine sticky-header [ Edit ] toggles use edit_square (mobile + desktop)
+      const editSquareMatches = detailsSrc.match(/isEditingZine \? 'check' : 'edit_square'/g) || [];
+      expect(editSquareMatches).toHaveLength(2);
+    });
+
+    it('renders Markers button with stylus_highlighter in Header (desktop + mobile overflow)', () => {
+      render(
+        <Header
+          user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+          view="graph"
+          projectName="Test Board"
+          isSmallScreen={false}
+          isMagazineViewOpen={false}
+          stackCount={0}
+          isStackNew={false}
+          onOpenStack={vi.fn()}
+          onNavigate={vi.fn()}
+          onLogin={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isAdmin={false}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      const markersBtn = screen.getByTitle('Markers');
+      expect(markersBtn).toBeInTheDocument();
+      expect(markersBtn.textContent).toContain('stylus_highlighter');
+      expect(markersBtn.textContent).toContain('Markers');
+    });
+
+    it('renders MyTasteDialog with Markers copy, empty state, Marker Name, Marker 1 default, and keeps slot #3 labeled Style', () => {
+      render(
+        <MyTasteDialog
+          isOpen={true}
+          onClose={vi.fn()}
+          taste={[]}
+          onSave={vi.fn().mockResolvedValue(undefined)}
+        />
+      );
+
+      expect(screen.getByRole('heading', { name: 'Markers' })).toBeInTheDocument();
+      expect(screen.getByText('stylus_highlighter')).toBeInTheDocument();
+      expect(screen.getByText('No markers yet. Click + to create one.')).toBeInTheDocument();
+
+      // Click + to create a new marker
+      const addBtn = screen.getByTitle('Add Marker');
+      fireEvent.click(addBtn);
+
+      expect(screen.getByText('Marker Name')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Marker 1')).toBeInTheDocument();
+      // Slot #3 remains labeled "Style"
+      expect(screen.getByText('Style')).toBeInTheDocument();
+    });
+  });
+
+  // ── Part 6: Relocation Below Metadata Grid, Zero Tinting & Print CSS ─────────
+  describe('Part 6: Markers relocation below metadata grid & above Bio with zero metadata tinting', () => {
+    const sampleNode = {
+      id: 'scene-1::title-fight-us',
+      canonicalId: 'title-fight-us',
+      type: 'artist' as const,
+      label: 'Title Fight',
+      group: 1,
+    };
+
+    const sampleDetails = {
+      summary: 'Title Fight was an American rock band formed in Kingston, Pennsylvania in 2003.',
+      imageUrl: 'https://example.com/title-fight.jpg',
+      recommendationReason: 'A cornerstone bridge between melodic hardcore and shoegaze.',
+      details: {
+        artist: 'Title Fight',
+        genre: 'Post-Hardcore',
+        style: 'Melodic',
+        origin: 'Syracuse, USA',
+        founded: '2003',
+        notableArtists: ['Turnstile', 'Fiddlehead'],
+      },
+      links: [],
+      discography: [],
+    };
+
+    const sampleTaste = [
+      {
+        id: 'm-1',
+        name: 'US Melodic',
+        color: 'purple',
+        isActive: true,
+        favoriteLabel: '',
+        favoriteGenre: 'Post-Hardcore',
+        style: 'Melodic',
+        favoriteOrigin: 'United States',
+        eraMin: 2000,
+        eraMax: 2010,
+      },
+    ];
+
+    it('renders DOM in exact order: Artwork -> Metadata Grid (Label/Genre/Style/Origin/Founded) -> Markers -> Bio with zero metadata tinting', () => {
+      const { container } = render(
+        <NodeDetailsCard
+          node={sampleNode as any}
+          details={sampleDetails as any}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [sampleNode], links: [] } as any}
+          libraryArtists={[]}
+          seedArtists={[]}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          userTaste={sampleTaste as any}
+          isStaticMockup={true}
+        />
+      );
+
+      const artworkImg = screen.getByAltText('Title Fight');
+      const metadataLabelHeading = screen.getByText('Label');
+      const metadataGrid = metadataLabelHeading.closest('.grid') as HTMLElement;
+      expect(metadataGrid).not.toBeNull();
+      const metadataGridQueries = within(metadataGrid);
+      const metadataOriginValue = metadataGridQueries.getByText('Syracuse, USA');
+      const metadataStyleValue = metadataGridQueries.getByText('Melodic');
+      const markersSection = screen.getByTestId('markers-meter-section');
+      const bioHeading = screen.getByText('Bio');
+
+      // Exact vertical DOM order: Artwork < Metadata Grid < Markers < Bio
+      expect(artworkImg.compareDocumentPosition(metadataGrid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(metadataGrid.compareDocumentPosition(markersSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(markersSection.compareDocumentPosition(bioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      // Zero tinting on metadata values (pure text-zinc-200, zero inline color style)
+      for (const valueEl of [
+        metadataGridQueries.getByText('Post-Hardcore'),
+        metadataStyleValue,
+        metadataOriginValue,
+        metadataGridQueries.getByText('2003'),
+      ]) {
+        expect(valueEl.className).toContain('text-zinc-200');
+        expect(valueEl.getAttribute('style')).toBeNull();
+      }
+
+      // Print safeguard classes present on relocated Markers block and bar segments
+      expect(markersSection.className).toContain('zine-print-keep');
+      const markerBars = container.querySelectorAll('.zine-print-marker-bar');
+      expect(markerBars.length).toBe(5);
+
+      // Country-only Origin alias ("United States" <-> "Syracuse, USA") hits alongside Genre, Style, Founded -> 4/4 Hits
+      expect(screen.getByText('4/4 Hits')).toBeInTheDocument();
+
+      // Slot #3 master sub-label stays STYLE
+      expect(markersSection.textContent).toContain('STYLE');
+
+      // index.css enforces exact print color adjust for .zine-print-marker-bar
+      const cssSrc = readRepoFile('index.css');
+      expect(cssSrc).toContain('.zine-print-marker-bar');
+      expect(cssSrc).toContain('print-color-adjust: exact');
+    });
+
+    it('emits "Maximum 5 markers reached" toast when user already has 5 markers', () => {
+      const onShowToast = vi.fn();
+      const onOpenTasteModal = vi.fn();
+      const fiveMarkers = Array.from({ length: 5 }, (_, i) => ({
+        id: `m-${i + 1}`,
+        name: `Marker ${i + 1}`,
+        color: 'purple',
+        isActive: true,
+        favoriteLabel: '',
+        favoriteGenre: 'Rock',
+        style: '',
+        favoriteOrigin: '',
+        eraMin: null,
+        eraMax: null,
+      }));
+
+      render(
+        <NodeDetailsCard
+          node={sampleNode as any}
+          details={sampleDetails as any}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [sampleNode], links: [] } as any}
+          libraryArtists={[]}
+          seedArtists={[]}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          user={{ uid: 'u-1' } as any}
+          userTaste={fiveMarkers as any}
+          onUpdateTasteProfile={vi.fn()}
+          onShowToast={onShowToast}
+          onOpenTasteModal={onOpenTasteModal}
+          isStaticMockup={true}
+        />
+      );
+
+      fireEvent.click(screen.getByTitle('Add to Markers'));
+      expect(onShowToast).toHaveBeenCalledWith('Maximum 5 markers reached');
+      expect(onOpenTasteModal).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ── Part 7: Country-Only Origin Alias Matching & City/Nation Isolation ───────
+  describe('Part 7: evaluateOriginMarkerMatch() country-only alias matching & strict specificity', () => {
+    it('matches country-only Markers across official names and USA/UK aliases', () => {
+      expect(evaluateOriginMarkerMatch('United States', 'Syracuse, USA')).toBe(true);
+      expect(evaluateOriginMarkerMatch('United States', 'Baltimore, US')).toBe(true);
+      expect(evaluateOriginMarkerMatch('USA', 'Los Angeles, United States')).toBe(true);
+      expect(evaluateOriginMarkerMatch('US', 'Chicago, United States')).toBe(true);
+      expect(evaluateOriginMarkerMatch('U.S.', 'Portland, United States')).toBe(true);
+      expect(evaluateOriginMarkerMatch('U.S.A.', 'Seattle, United States')).toBe(true);
+      expect(evaluateOriginMarkerMatch('United States of America', 'Austin, USA')).toBe(true);
+
+      expect(evaluateOriginMarkerMatch('United Kingdom', 'Bristol, England')).toBe(true);
+      expect(evaluateOriginMarkerMatch('United Kingdom', 'Glasgow, Scotland')).toBe(true);
+      expect(evaluateOriginMarkerMatch('UK', 'London, England')).toBe(true);
+      expect(evaluateOriginMarkerMatch('U.K.', 'Manchester, England')).toBe(true);
+      expect(evaluateOriginMarkerMatch('Great Britain', 'Cardiff, Wales')).toBe(true);
+      expect(evaluateOriginMarkerMatch('Britain', 'Bristol, England')).toBe(true);
+
+      // Direct substring countries continue to match cleanly
+      expect(evaluateOriginMarkerMatch('Iceland', 'Reykjavik, Iceland')).toBe(true);
+      expect(evaluateOriginMarkerMatch('Sweden', 'Gothenburg, Sweden')).toBe(true);
+    });
+
+    it('strictly preserves city specificity and constituent-nation specificity', () => {
+      // City Markers must NEVER broaden to country level
+      expect(evaluateOriginMarkerMatch('New York City, New York', 'Westlake Village, USA')).toBe(false);
+      expect(evaluateOriginMarkerMatch('Abingdon, United Kingdom', 'London, England')).toBe(false);
+      expect(evaluateOriginMarkerMatch('Baltimore', 'Syracuse, USA')).toBe(false);
+      expect(evaluateOriginMarkerMatch('New York City, New York', 'New York City, New York')).toBe(true);
+
+      // Constituent nations must NEVER cross-match each other
+      expect(evaluateOriginMarkerMatch('Scotland', 'London, England')).toBe(false);
+      expect(evaluateOriginMarkerMatch('England', 'Glasgow, Scotland')).toBe(false);
+      expect(evaluateOriginMarkerMatch('Scotland', 'Glasgow, Scotland')).toBe(true);
+      expect(evaluateOriginMarkerMatch('England', 'Bristol, England')).toBe(true);
+
+      // Different countries remain false
+      expect(evaluateOriginMarkerMatch('United States', 'Bristol, England')).toBe(false);
+      expect(evaluateOriginMarkerMatch('United Kingdom', 'Syracuse, USA')).toBe(false);
+      expect(evaluateOriginMarkerMatch('', 'Syracuse, USA')).toBe(false);
+      expect(evaluateOriginMarkerMatch('United States', '')).toBe(false);
     });
   });
 });

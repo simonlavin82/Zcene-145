@@ -4,7 +4,7 @@ import { LayoutSizes, ContextualIndicator, BackButton } from './DesignSystem';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
-import { Flame, MoreVertical } from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 
 import { MyTasteDialog } from './SharedModals';
 import { ZCENE_INSTAGRAM_URL, isProtectedAdminIdentity } from '../shared/tokenEconomy';
@@ -118,7 +118,7 @@ const Header: React.FC<HeaderProps> = ({
             // Migration: Transform legacy single object to array
             const migrated: UserTaste = [{
               id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2, 9),
-              name: 'Style',
+              name: 'Marker 1',
               color: 'purple',
               isActive: true,
               favoriteGenre: parsed.favoriteGenre || '',
@@ -298,10 +298,10 @@ const Header: React.FC<HeaderProps> = ({
                 <button 
                     onClick={() => setIsTasteDialogOpen(true)}
                     className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
-                    title="Style"
+                    title="Markers"
                 >
-                    <Flame size={18} />
-                    <span className="text-xs font-medium">Style</span>
+                    <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
+                    <span className="text-xs font-medium">Markers</span>
                 </button>
               </>
             )}
@@ -366,8 +366,8 @@ const Header: React.FC<HeaderProps> = ({
                                   }}
                                   className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-3"
                                 >
-                                  <Flame size={18} className="text-zinc-500" />
-                                  Style
+                                  <span className="material-symbols-outlined !text-[18px] text-zinc-500">stylus_highlighter</span>
+                                  Markers
                                 </button>
                               </>
                             )}

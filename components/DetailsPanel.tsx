@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
 import { analyticsService } from '../services/analyticsService';
@@ -16,7 +17,7 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './DesignSystem';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
-import { Flame, Pin } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
@@ -566,10 +567,64 @@ const isTourCacheStale = (tourCachedAtString: string | undefined): boolean => {
     return (Date.now() - cachedDate.getTime()) >= sevenDaysMs;
 };
 
+const PURE_COUNTRY_ORIGIN_SET: Set<string> = (() => {
+    const set = new Set<string>(
+        Object.values(ISO_TO_COUNTRY_NAME).map((name) => name.toLowerCase().trim())
+    );
+    [
+        'usa',
+        'us',
+        'u.s.',
+        'u.s.a.',
+        'united states of america',
+        'uk',
+        'u.k.',
+        'great britain',
+        'britain',
+    ].forEach((alias) => set.add(alias));
+    return set;
+})();
+
+/**
+ * Evaluates Origin hits for Markers:
+ * 1. Runs the case-insensitive bidirectional substring check first.
+ * 2. Strictly only when false AND the Marker value has no comma AND matches a pure
+ *    country-only identifier, compares canonical ISO country slugs (preserving city
+ *    and constituent-nation specificity such as "New York City, New York" or "Scotland").
+ */
+export const evaluateOriginMarkerMatch = (
+    favOriginRaw?: string | null,
+    nodeOriginRaw?: string | null
+): boolean => {
+    const favOrigin = (favOriginRaw || '').toLowerCase().trim();
+    const origin = (nodeOriginRaw || '').toLowerCase().trim();
+    if (!favOrigin || !origin) return false;
+
+    if (origin.includes(favOrigin) || favOrigin.includes(origin)) {
+        return true;
+    }
+
+    if (!favOrigin.includes(',') && PURE_COUNTRY_ORIGIN_SET.has(favOrigin)) {
+        const favIso = extractCountrySlug(favOrigin);
+        let nodeIso = extractCountrySlug(origin);
+        if (nodeIso === 'global') {
+            const trailingToken = origin.split(',').pop()?.trim().toLowerCase() || '';
+            if (trailingToken === 'us' || trailingToken === 'u.s.' || trailingToken === 'u.s.a.') {
+                nodeIso = 'us';
+            } else if (trailingToken === 'uk' || trailingToken === 'u.k.') {
+                nodeIso = 'gb';
+            }
+        }
+        return favIso !== 'global' && favIso === nodeIso;
+    }
+
+    return false;
+};
+
 // ---------------------------------------------------------------------------
-// ProfileRow — per-profile row in the Style Compatibility Meter.
+// ProfileRow: per-marker row in the Markers meter.
 // Fully controlled: isExpanded and onToggle are driven by the parent list
-// so that only one profile row can be expanded at a time (mutual exclusivity).
+// so that only one marker row can be expanded at a time (mutual exclusivity).
 // ---------------------------------------------------------------------------
 interface ProfileRowProps {
     data: {
@@ -609,7 +664,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                             ? (isExpanded ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 pointer-events-none overflow-hidden')
                             : 'w-0 h-4 ml-0 opacity-0 group-hover:w-4 group-hover:h-4 group-hover:ml-1.5 group-hover:opacity-100 overflow-hidden'
                             }`}
-                        title="Remove Profile"
+                        title="Remove Marker"
                     >
                         <span className="material-symbols-outlined !text-[12px]">close</span>
                     </button>
@@ -622,7 +677,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                 onClick={isSmallScreen ? onToggle : undefined}
                 role={isSmallScreen ? 'button' : undefined}
                 aria-expanded={isSmallScreen ? isExpanded : undefined}
-                aria-label={isSmallScreen ? `${data.profile.name} style breakdown` : undefined}
+                aria-label={isSmallScreen ? `${data.profile.name} marker breakdown` : undefined}
             >
                 {data.criteria.map((c, idx) => {
                     const isActive = c.active;
@@ -653,7 +708,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                     return (
                         <div
                             key={c.id}
-                            className="h-2 border transition-all duration-300 relative"
+                            className="h-2 border transition-all duration-300 relative zine-print-marker-bar"
                             style={{ ...bgStyle, ...borderStyle }}
                         >
                             {isActive && c.value && (
@@ -696,7 +751,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
         if (currentTaste.length >= 5) {
             if (onShowToast) {
-                onShowToast("Maximum 5 taste profiles reached");
+                onShowToast("Maximum 5 markers reached");
             }
             if (onOpenTasteModal) {
                 onOpenTasteModal();
@@ -736,7 +791,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
         const newProfile: TasteProfile = {
             id: crypto.randomUUID(),
-            name: profileName || `Profile ${currentTaste.length + 1}`,
+            name: profileName || `Marker ${currentTaste.length + 1}`,
             color: MODAL_PROFILE_COLORS[currentTaste.length % MODAL_PROFILE_COLORS.length].name,
             isActive: true,
             favoriteLabel: (associatedLabels ? associatedLabels.split(',')[0].trim() : '') || '',
@@ -1205,9 +1260,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
             // 4. Match Favorite Origin
             if (favOriginActive) {
-                const favOrigin = profile.favoriteOrigin.toLowerCase().trim();
-                const origin = (details?.details?.origin || '').toLowerCase().trim();
-                favOriginMatched = !!origin && (origin.includes(favOrigin) || favOrigin.includes(origin));
+                favOriginMatched = evaluateOriginMarkerMatch(profile.favoriteOrigin, details?.details?.origin);
             }
 
             // 5. Match Founded Year Range
@@ -1438,9 +1491,9 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                             <button
                                 onClick={() => handleAddToTaste(node, details)}
                                 className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 hover:bg-zinc-800 active:scale-95 leading-none text-zinc-400 hover:text-white hover:bg-zinc-800"
-                                title="Add to Style"
+                                title="Add to Markers"
                             >
-                                <Flame size={18} />
+                                <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
                             </button>
                         )}
 
@@ -1577,49 +1630,6 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
                     {details && (
                         <div className={`space-y-6 text-zinc-300 ${isStaticMockup ? 'pb-0' : isFullScreenMode ? 'pb-6' : 'pb-16'}`}>
-                            {/* Compatibility Meter (Hidden for Labels) */}
-                            {!isLabelNode && activeTasteProfilesData.length > 0 && (
-                                <div ref={styleBarContainerRef} className="flex flex-col gap-2 w-full -mt-1.5">
-
-                                    <div className="flex flex-col gap-2">
-
-                                        {activeTasteProfilesData.map((data) => {
-                                            const hexMap: Record<string, string> = {
-                                                purple: '#a855f7',
-                                                teal: '#2dd4bf',
-                                                sky: '#38bdf8',
-                                                indigo: '#6366f1',
-                                                pink: '#ec4899',
-                                                orange: '#f97316'
-                                            };
-                                            const colorHex = hexMap[data.profile.color] || '#a855f7';
-                                            return (
-                                                <ProfileRow
-                                                    key={data.profile.id}
-                                                    data={data}
-                                                    colorHex={colorHex}
-                                                    isSmallScreen={isSmallScreen}
-                                                    isExpanded={expandedProfileId === data.profile.id}
-                                                    onToggle={() => setExpandedProfileId(prev =>
-                                                        prev === data.profile.id ? null : data.profile.id
-                                                    )}
-                                                    userTaste={userTaste}
-                                                    onUpdateTasteProfile={onUpdateTasteProfile}
-                                                />
-                                            );
-                                        })}
-                                        {/* Single Master Header for Sub-labels */}
-                                        <div className="grid grid-cols-5 gap-1.5 w-full text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 mt-0">
-                                            <span className="text-center truncate">LABEL</span>
-                                            <span className="text-center truncate">GENRE</span>
-                                            <span className="text-center truncate">STYLE</span>
-                                            <span className="text-center truncate">ORIGIN</span>
-                                            <span className="text-center truncate">FOUNDED</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
                             {!isLabelNode && (
                                 <div className="relative mx-auto w-fit zine-print-keep">
                                     {imageTier !== 'placeholder' && currentImageUrl ? (
@@ -1812,6 +1822,51 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
                                             {details.details?.founded || '—'}
                                         </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Markers Meter (Hidden for Labels; directly below metadata grid and above Bio) */}
+                            {!isLabelNode && activeTasteProfilesData.length > 0 && (
+                                <div
+                                    ref={styleBarContainerRef}
+                                    data-testid="markers-meter-section"
+                                    className="flex flex-col gap-2 w-full pb-4 border-b border-zinc-800/50 zine-print-keep"
+                                >
+                                    <div className="flex flex-col gap-2">
+                                        {activeTasteProfilesData.map((data) => {
+                                            const hexMap: Record<string, string> = {
+                                                purple: '#a855f7',
+                                                teal: '#2dd4bf',
+                                                sky: '#38bdf8',
+                                                indigo: '#6366f1',
+                                                pink: '#ec4899',
+                                                orange: '#f97316'
+                                            };
+                                            const colorHex = hexMap[data.profile.color] || '#a855f7';
+                                            return (
+                                                <ProfileRow
+                                                    key={data.profile.id}
+                                                    data={data}
+                                                    colorHex={colorHex}
+                                                    isSmallScreen={isSmallScreen}
+                                                    isExpanded={expandedProfileId === data.profile.id}
+                                                    onToggle={() => setExpandedProfileId(prev =>
+                                                        prev === data.profile.id ? null : data.profile.id
+                                                    )}
+                                                    userTaste={userTaste}
+                                                    onUpdateTasteProfile={onUpdateTasteProfile}
+                                                />
+                                            );
+                                        })}
+                                        {/* Single Master Header for Sub-labels */}
+                                        <div className="grid grid-cols-5 gap-1.5 w-full text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 mt-0">
+                                            <span className="text-center truncate">LABEL</span>
+                                            <span className="text-center truncate">GENRE</span>
+                                            <span className="text-center truncate">STYLE</span>
+                                            <span className="text-center truncate">ORIGIN</span>
+                                            <span className="text-center truncate">FOUNDED</span>
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -5209,7 +5264,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                 >
                                     <span className="material-symbols-outlined !text-[18px] -ml-0.5">
-                                        {isEditingZine ? 'check' : 'edit'}
+                                        {isEditingZine ? 'check' : 'edit_square'}
                                     </span>
                                     <span>{isEditingZine ? 'Done' : 'Edit'}</span>
                                 </Button>
@@ -5278,7 +5333,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                             title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                         >
                                             <span className="material-symbols-outlined !text-[18px] -ml-0.5">
-                                                {isEditingZine ? 'check' : 'edit'}
+                                                {isEditingZine ? 'check' : 'edit_square'}
                                             </span>
                                             <span>{isEditingZine ? 'Done' : 'Edit'}</span>
                                         </Button>

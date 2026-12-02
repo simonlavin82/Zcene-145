@@ -938,7 +938,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     fireEvent.click(tabCloseIcon.closest('div')!);
 
     // Should now transition to empty state
-    expect(screen.getByText('No profiles yet. Click + to create one.')).toBeInTheDocument();
+    expect(screen.getByText('No markers yet. Click + to create one.')).toBeInTheDocument();
 
     // Click "Done" and verify onSave is called with empty array []
     const doneBtn = screen.getByRole('button', { name: 'Done' });

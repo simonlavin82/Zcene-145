@@ -10,7 +10,6 @@ vi.mock('react-markdown', () => ({
     default: (props: any) => <div data-testid="markdown">{props.children}</div>
 }));
 vi.mock('lucide-react', () => ({
-    Flame: () => <div data-testid="flame-icon" />,
     Pin: () => <div data-testid="pin-icon" />
 }));
 vi.mock('../services/geminiService', () => ({
@@ -866,8 +865,8 @@ describe('DetailsPanel', () => {
         // Initially on mobile view, criteria tooltip (e.g. '2001+') is not rendered
         expect(screen.queryByText('2001+')).not.toBeInTheDocument();
 
-        // Tap the style breakdown bar to expand
-        const styleBar = screen.getByLabelText('Rock style breakdown');
+        // Tap the marker breakdown bar to expand
+        const styleBar = screen.getByLabelText('Rock marker breakdown');
         fireEvent.click(styleBar);
 
         // Tooltip label '2001+' should now be rendered
