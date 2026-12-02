@@ -4661,14 +4661,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <div className="space-y-12">
                             <div>
                                 <p className="text-base text-zinc-400 mb-8 leading-relaxed max-w-3xl">
-                                    The legend provides visual decoding of node types and acts as a behavioral filter for the connections map. It is <strong>fully responsive</strong>, automatically switching to a compact mobile panel if the viewport or container becomes too narrow for the horizontal bar.
+                                    The legend provides visual decoding of node types and acts as a non-destructive behavioral filter for the connections map. All 6 pills apply unified <strong>0.05 opacity + <code className="text-zinc-300">pointer-events: none</code> knockback</strong> with zero DOM pruning and zero D3 physics wake. It is <strong>fully responsive</strong>, automatically switching to a compact mobile panel if the viewport or container becomes too narrow for the horizontal bar.
                                 </p>
                                 <div className="grid grid-cols-2 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-none border border-zinc-800">
                                      <div className="flex items-center gap-3 group cursor-pointer">
                                          <div className="w-10 h-10 bg-zinc-800 rounded-xl flex items-center justify-center group-hover:bg-zinc-700 transition-colors" style={{ color: nodeTypeColorMap.seed }}>
                                              <span className="material-symbols-outlined text-[28px]" style={{ fontVariationSettings: "'FILL' 1" }}>album</span>
                                          </div>
-                                         <span className="text-sm font-medium">Seed</span>
+                                         <span className="text-sm font-medium">Root Artist</span>
                                      </div>
                                      <div className="flex items-center gap-3 group cursor-pointer">
                                          <div className="w-10 h-10 bg-zinc-800 rounded-xl flex items-center justify-center group-hover:bg-zinc-700 transition-colors" style={{ color: nodeTypeColorMap.ai }}>
@@ -4722,7 +4722,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="mt-12 space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Connections Hover Container</h3>
                                     <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                        A contextual container displayed over the graph nodes on hover. It renders high-contrast, real-time relational information organized into direct metadata connections and core 'Connections DNA' background recommendations.
+                                        A contextual container displayed over graph nodes on hover and pinned on desktop click across both Entity (Root Artist, Artist, Label) and Metadata (Genre, Origin, Founded) nodes. It renders high-contrast relational context with a zero-reflow <code className="text-zinc-300">relative pr-8</code> reserved right gutter so the pinned top-right <code className="text-zinc-300">&times;</code> dismiss control never shifts text wrapping, and dismisses cleanly via top-right <code className="text-zinc-300">&times;</code> or <code className="text-zinc-300">Escape</code>.
                                     </p>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                         <div className="space-y-8">
@@ -4730,12 +4730,19 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             
                                             {/* Desktop Variant */}
                                             <div className="space-y-3">
-                                                <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Desktop Variant (Floating Card)</h5>
+                                                <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Desktop Variant (Floating Card — Pinned State)</h5>
                                                 <div className="p-8 bg-zinc-900/30 border border-zinc-800 flex items-center justify-center min-h-[260px] rounded-lg">
                                                      <div className="w-[320px] bg-zinc-950/95 border border-zinc-700/80 px-3.5 py-2.5 backdrop-blur-md rounded-xl flex flex-col gap-2 text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)]">
                                                          <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-thin scrollbar-thumb-zinc-800">
-                                                             <div className="shrink-0">
-                                                                  <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0">A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                             <div className="relative pr-8 min-w-0 w-full shrink-0">
+                                                                  <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                                  <button
+                                                                      type="button"
+                                                                      aria-label="Close snippet"
+                                                                      className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
+                                                                  >
+                                                                      <span className="material-symbols-outlined !text-[18px]">close</span>
+                                                                  </button>
                                                              </div>
                                                              <div className="flex flex-col gap-1 mt-1 pt-1.5">
                                                                  <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
@@ -4764,8 +4771,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <div className="bg-zinc-900/30 border border-zinc-800 flex flex-col items-center justify-start h-[360px] relative overflow-hidden rounded-lg">
                                                      <div className="w-full bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 backdrop-blur-md flex flex-col gap-2 text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] absolute top-0 left-0 max-h-[55vh]">
                                                          <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-hide">
-                                                             <div className="shrink-0">
-                                                                  <p className={`text-sm leading-relaxed font-normal text-zinc-400 m-0${!demoMobileBannerExpanded ? ' line-clamp-4' : ''}`}>A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                             <div className="relative pr-8 min-w-0 w-full shrink-0">
+                                                                  <p className={`text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0${!demoMobileBannerExpanded ? ' line-clamp-4' : ''}`}>A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={() => setDemoMobileBannerExpanded(false)}
+                                                                      aria-label="Close snippet"
+                                                                      className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
+                                                                  >
+                                                                      <span className="material-symbols-outlined !text-[18px]">close</span>
+                                                                  </button>
                                                              </div>
                                                              <div className="flex flex-col gap-1 mt-1 pt-1.5">
                                                                  <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
@@ -4824,7 +4839,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                      onClick={() => setDemoMobileBannerExpanded(false)}
                                                                      className="bg-zinc-800 text-zinc-200 px-3 py-1 text-xs rounded-xl font-medium border border-zinc-700 hover:bg-zinc-700 transition-colors"
                                                                  >
-                                                                     Close
+                                                                     Show less
                                                                  </button>
                                                              )}
                                                          </div>
@@ -4837,9 +4852,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <ul className="space-y-3 text-sm text-zinc-400">
                                                 <li><strong>Background Architecture:</strong> <code>bg-zinc-950/95 border border-zinc-700/80 px-3.5 py-2.5 backdrop-blur-md</code></li>
                                                 <li><strong>Border Radius:</strong> <code>rounded-xl</code> (12px) for consistent, modern container framing.</li>
+                                                <li><strong>Desktop Click-to-Pin &amp; Zero-Reflow Gutter:</strong> Clicking any Entity or Metadata node pins the desktop card with an <code>absolute -top-1 -right-1</code> top-right <code>&times;</code> button inside a permanent <code>relative pr-8 min-w-0 w-full</code> top wrapper so text wrapping stays identical between hover preview and pinned states. Pressing <code>&times;</code> or <code>Escape</code> dismisses the pinned card (keeping Deep Cuts and <code>#F6E468</code> arcs active for Entity nodes).</li>
                                                 <li><strong>Relational Contexts:</strong> Uses <code>text-zinc-400 font-normal</code> for structural descriptions and <code>text-primary font-normal</code> for highlighted details.</li>
                                                 <li><strong>Micro-Bio / Editorial Typography:</strong> Bio description text uses <code>text-sm leading-relaxed font-normal text-zinc-400</code> matching the 14px Deep Cuts scale to maximize legibility on dark backgrounds. Rendered as a block-level <code>&lt;p&gt;</code> element so line-height applies correctly.</li>
-                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code>. Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
+                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code> with a unified top-right <code>&times;</code> dismiss button (paired with an optional <code>View N more connections</code> / <code>Show less</code> expansion toggle). Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
                                                 <li><strong>Client-Side US English:</strong> Upstream Firestore description strings flow directly, relying on standard US English from the backend.</li>
                                             </ul>
                                         </div>
@@ -5414,9 +5430,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <h4 className="text-base font-semibold text-zinc-200 uppercase tracking-widest">State 1: Sticky Peek</h4>
                                         </div>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any node.
+                                            <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Instantly sets active node focus, pins the hover box (info snippet), and illuminates yellow connection lines (<code>#F6E468</code> at 0.9 opacity) to all 1st-degree related nodes while locking camera focus. On desktop, hover states lock via ref bypass until background click; on mobile, single-tap instantly triggers this full visual highlight.
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter and illuminates yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click — where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active; Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
@@ -5425,9 +5441,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <h4 className="text-base font-semibold text-zinc-200 uppercase tracking-widest">State 2: Action Gateway</h4>
                                         </div>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong>Trigger:</strong> Click 2 (desktop) or Tap 2 (mobile) on the already peeked node (or Deep Cut pagination selection).
+                                            <strong>Trigger:</strong> Re-click or top-right <code>&times;</code> / <code>Escape</code> on a pinned desktop Entity node, Tap 2 on mobile, or Deep Cut pagination selection.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Automatically dismisses/hides the floating hover box to reduce visual clutter and opens the sidebar Details Panel (which now houses the standard square <code>Explore</code> icon button with a compass icon and node removal controls in its header, keeping the connections canvas pristine). All 1st-degree yellow connection lines remain illuminated to maintain visual context.
+                                            <strong>Behavior:</strong> Dismisses the floating snippet box to keep the connections canvas unobstructed while retaining the sidebar Deep Cuts panel (housing the <code>Explore</code> compass action and node controls) and keeping all 1st-degree <code>#F6E468</code> yellow connection lines and cross-scene arcs illuminated.
                                         </p>
                                     </div>
                                 </div>
@@ -5644,7 +5660,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         trigger: 'Post-Graph',
                                         position: 'bottom (or top on mobile)',
                                         anchor: 'desktopLegendAreaRef / mobileLegendAreaRef (Connections Legend Area)',
-                                        content: 'Drag, zoom and toggle node types to focus on what matters most: Seeds, Artists, Genres, Labels, Origins, Founded.',
+                                        content: 'Drag, zoom and toggle node types to focus on what matters most: Root Artists, Artists, Labels, Genres, Origins, Founded.',
                                         description: 'Introduces interactive navigation (pan/zoom) and node filtering capabilities in the central graph canvas.'
                                     },
                                     {
