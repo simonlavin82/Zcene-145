@@ -39,9 +39,16 @@ const mockActiveNodes: Node[] = [
 const mockGraphData: GraphData = {
   nodes: mockActiveNodes,
   links: [
-    { source: 'The Get Up Kids', target: 'Vagrant', value: 1 },
-    { source: 'The Get Up Kids', target: 'Doghouse', value: 1 },
-    { source: 'The Get Up Kids', target: 'Jimmy Eat World', value: 1 },
+    { source: 'The Get Up Kids', target: 'Vagrant', value: 1, weight: 0.7 },
+    { source: 'The Get Up Kids', target: 'Doghouse', value: 1, weight: 0.7 },
+    {
+      source: 'The Get Up Kids',
+      target: 'Jimmy Eat World',
+      value: 1,
+      weight: 0.92,
+      forwardContext: 'shared second-wave touring and Vagrant roster',
+      inverseContext: 'bridged Midwest emo with Arizona melodic punk',
+    },
   ],
   synthesisRationale: "Formative Midwest emo and alternative rock ecosystem connecting second-wave pioneers through Vagrant and Doghouse Records."
 };
@@ -72,6 +79,14 @@ const mockGetUpKidsDetails: NodeDetails = {
       "The Appleseed Cast"
     ]
   },
+  sonicDna: {
+    aggression: 6,
+    atmosphere: 5,
+    melody: 9,
+    experimentation: 4,
+    electronic: 2,
+    drive: 8,
+  },
   discography: [
     { albumName: "Four Minute Mile", releaseYear: "1997", itunesCollectionId: 1646482253 },
     { albumName: "Something to Write Home About", releaseYear: "1999", itunesCollectionId: 1450931751 },
@@ -83,6 +98,32 @@ const mockGetUpKidsDetails: NodeDetails = {
   links: [
     { site: 'Bandcamp', url: 'https://thegetupkids.bandcamp.com' }
   ]
+};
+
+const mockJimmyEatWorldDetails: NodeDetails = {
+  summary: "Formed in Mesa, Arizona in 1993, Jimmy Eat World fused driving punk guitars with luminous pop songcraft.",
+  recommendationReason: "Cornerstone second-wave emo peers sharing Vagrant-era touring circles and melodic ambition.",
+  details: {
+    artist: "Jimmy Eat World",
+    genre: "Emo / Alternative Rock",
+    style: "Alternative Rock",
+    origin: "Mesa, USA",
+    founded: "1993",
+  },
+  sonicDna: {
+    aggression: 5,
+    atmosphere: 6,
+    melody: 9,
+    experimentation: 4,
+    electronic: 2,
+    drive: 8,
+  },
+  discography: [
+    { albumName: "Static Prevails", releaseYear: "1996", itunesCollectionId: 724722146 },
+    { albumName: "Clarity", releaseYear: "1999", itunesCollectionId: 724989927 },
+    { albumName: "Bleed American", releaseYear: "2001", itunesCollectionId: 1440912101 },
+  ],
+  links: [],
 };
 
 const mockUserTaste: UserTaste = [
@@ -118,6 +159,9 @@ const CollectionIntelligenceVisual: React.FC<{ className?: string }> = ({ classN
         cache.set('The Get Up Kids', mockGetUpKidsDetails);
         cache.set('the get up kids', mockGetUpKidsDetails);
         cache.set('the-get-up-kids', mockGetUpKidsDetails);
+        cache.set('Jimmy Eat World', mockJimmyEatWorldDetails);
+        cache.set('jimmy eat world', mockJimmyEatWorldDetails);
+        cache.set('jimmy-eat-world', mockJimmyEatWorldDetails);
         return cache;
     }, []);
 

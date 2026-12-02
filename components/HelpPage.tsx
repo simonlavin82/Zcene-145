@@ -1,9 +1,10 @@
 import React, { useMemo, useRef } from 'react';
-import { Flame, Pin } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon } from './Icons';
 import Header from './Header';
 import { Button, ContextualIndicator } from './DesignSystem';
+import { GravityDots } from './GravityReadout';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { GlobalFooter } from './GlobalFooter';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -263,11 +264,31 @@ const DeepCutMock = () => (
                 <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300" title="Save to My Stack">
                     <StackIcon className="!text-[15px]" />
                 </span>
-                <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-primary" title="Add to Style">
-                    <Flame size={14} />
+                <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-primary" title="Add to Markers">
+                    <span className="material-symbols-outlined !text-[15px]">stylus_highlighter</span>
                 </span>
                 <span className="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300" title="Pin card">
                     <Pin size={13} />
+                </span>
+            </div>
+        </div>
+
+        {/* Gravity Readout (Lineage + Sound) */}
+        <div className="px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-1.5">
+            <div className="flex items-center justify-between text-[10px]">
+                <span className="font-mono uppercase tracking-wider text-zinc-500">Gravity</span>
+                <span className="text-zinc-400">vs. The Get Up Kids</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Lineage</span>
+                    <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" size="sm" />
+                    <span className="text-zinc-200 font-medium">Inner Circle</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Sound</span>
+                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close" size="sm" />
+                    <span className="text-zinc-300 font-medium">Close</span>
                 </span>
             </div>
         </div>
@@ -288,7 +309,7 @@ const DeepCutMock = () => (
             </div>
         </div>
 
-        {/* Style Compatibility Meter */}
+        {/* Relocated 5-Bar Markers Meter */}
         <div className="p-3 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
             <div className="flex items-center justify-between text-[11px]">
                 <span className="text-zinc-300 font-medium flex items-center gap-1.5">
@@ -298,7 +319,7 @@ const DeepCutMock = () => (
                 <span className="font-mono text-primary font-semibold">4/5 Hits</span>
             </div>
             <div className="grid grid-cols-5 gap-1.5">
-                {['Label', 'Genre', 'Style', 'Origin', 'Era'].map((crit, idx) => (
+                {['Label', 'Genre', 'Style', 'Origin', 'Founded'].map((crit, idx) => (
                     <div key={crit} className="space-y-1">
                         <div
                             className={`h-1.5 rounded-full border ${idx < 4
@@ -344,7 +365,7 @@ const MagazineViewMock = () => (
             </span>
             <div className="flex items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-[11px] font-medium text-zinc-200">
-                    <span className="material-symbols-outlined !text-[13px]">edit</span>
+                    <span className="material-symbols-outlined !text-[13px]">edit_square</span>
                     Edit
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-brand-black text-[11px] font-semibold">
@@ -385,15 +406,15 @@ const MagazineViewMock = () => (
 
 const MyStackMock = () => (
     <div className="space-y-3 max-w-sm mx-auto">
-        {/* Style Profile Bar Preview */}
+        {/* Markers Bar Preview */}
         <div className="bg-zinc-950/70 border border-zinc-800 rounded-xl p-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
                 <div className="w-7 h-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-primary flex-shrink-0">
-                    <Flame size={15} />
+                    <span className="material-symbols-outlined !text-[16px]">stylus_highlighter</span>
                 </div>
                 <div className="min-w-0">
-                    <p className="text-xs font-medium text-white truncate">Style Profiles (up to 5)</p>
-                    <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Era</p>
+                    <p className="text-xs font-medium text-white truncate">Markers (up to 5)</p>
+                    <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Founded</p>
                 </div>
             </div>
             <span className="px-2 py-0.5 rounded-md bg-[#a855f7]/20 border border-[#a855f7]/40 text-[10px] font-medium text-[#d8b4fe] whitespace-nowrap">
@@ -617,7 +638,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
         { id: 'getting-around', title: 'Getting around' },
         { id: 'digging-details', title: 'Digging for details' },
         { id: 'magazine-view', title: 'Zine View & Save as PDF' },
-        { id: 'curating-stack', title: 'Style Profiles & My Stack' },
+        { id: 'curating-stack', title: 'Markers & My Stack' },
         { id: 'sharing-settings', title: 'Sharing, Forking & Trash' },
         { id: 'private-persistent', title: 'Private, Persistent & Mobile' },
         { id: 'token-economy', title: 'Token Economy & Pricing' },
@@ -680,7 +701,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                         <div className="mb-10 border-b border-zinc-700 pb-8">
                             <h1 className="text-3xl font-medium text-white mb-4">Help</h1>
                             <p className="text-zinc-400 leading-relaxed max-w-3xl text-base">
-                                Everything you need to build multi-scene connections maps, customize printable Zines, tune your Style profiles, and get the most out of Zcene on desktop and mobile.
+                                Everything you need to build multi-scene connections maps, read Gravity signals, customize printable Zines, tune your Markers, and get the most out of Zcene on desktop and mobile.
                             </p>
                         </div>
 
@@ -735,7 +756,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Focus &amp; Hover Insights
                                 </h4>
                                 <p className="text-base text-zinc-400 leading-relaxed">
-                                    Hover any Artist or Label to read scene-specific editorial hooks and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. Hover or click Genre, Origin, or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
+                                    Hover any Artist or Label to read scene-specific editorial hooks, compact Gravity meters (<strong>Lineage</strong> and <strong>Sound</strong>) on artists, and direct connection bullets without losing your place, or click on desktop to pin the snippet card alongside Deep Cuts. Hover or click Genre, Origin, or Founded nodes to pin a cross-scene spotlight on the map (press Esc or click empty map space to clear) without disturbing your active Deep Cut.
                                 </p>
                             </div>
                             <div className="space-y-4">
@@ -772,11 +793,20 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
-                                            <Flame size={18} className="text-primary" />
-                                            Style Compatibility Meter, Pin &amp; One-Tap Copy
+                                            <span className="material-symbols-outlined !text-lg text-primary">grain</span>
+                                            Gravity (Lineage &amp; Sound)
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            See how closely an artist matches your active Style profiles (<strong>Hits</strong> across Label, Genre, Style, Origin, and Era), click the flame icon to add attributes to your Style, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
+                                            Above each artist&apos;s artwork in Deep Cuts and Zine View, quiet 5-dot <strong>Gravity</strong> meters show <strong>Lineage</strong> (how closely the artist connects through your scene graph) and <strong>Sound</strong> (how closely their sonic DNA matches your root). On multi-root Zcenes, click any root chip or the <strong>+N</strong> overflow menu to compare an artist against any root on your board.
+                                        </p>
+                                    </div>
+                                    <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                                        <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
+                                            <span className="material-symbols-outlined !text-lg text-primary">stylus_highlighter</span>
+                                            Markers, Pin &amp; One-Tap Copy
+                                        </h5>
+                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                            Seated right below the metadata grid, your active <strong>Markers</strong> highlight <strong>Hits</strong> across Label, Genre, Style, Origin, and Founded without tinting artist metadata. Click the highlighter icon to save an artist&apos;s attributes as a Marker, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -816,7 +846,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Save as PDF (Desktop &amp; Mobile)
                                         </h5>
                                         <p className="text-sm text-zinc-300 leading-relaxed">
-                                            Click <strong>Save as PDF</strong> in the Zine toolbar (available to both owners and shared link viewers) to print or export an ink-friendly, multi-page editorial PDF containing your full Zine essays and Deep Cuts artist &amp; label profiles.
+                                            Click <strong>Save as PDF</strong> in the Zine toolbar (available to both owners and shared link viewers) to print or export an ink-friendly, multi-page editorial PDF containing your full Zine essays and Deep Cuts artist &amp; label profiles, complete with static Gravity comparisons and print-safe Markers bars.
                                         </p>
                                     </div>
                                 </div>
@@ -827,20 +857,20 @@ const HelpPage: React.FC<HelpPageProps> = ({
                         </div>
                     </HelpSection>
 
-                    {/* STYLE PROFILES & MY STACK */}
-                    <HelpSection id="curating-stack" title="Style Profiles & My Stack">
+                    {/* MARKERS & MY STACK */}
+                    <HelpSection id="curating-stack" title="Markers & My Stack">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-                            <MockUIContainer title="Style Profiles & My Stack">
+                            <MockUIContainer title="Markers & My Stack">
                                 <MyStackMock />
                             </MockUIContainer>
                             <div className="space-y-8">
                                 <p className="text-zinc-400 text-base leading-relaxed">
-                                    Define your personal taste with <strong>Style Profiles</strong> and collect standout discoveries in <strong>My Stack</strong> so nothing gets lost between listening sessions.
+                                    Define your personal taste with <strong>Markers</strong> and collect standout discoveries in <strong>My Stack</strong> so nothing gets lost between listening sessions.
                                 </p>
                                 <ul className="space-y-5">
                                     <li className="flex items-start gap-4">
-                                        <Flame size={20} className="text-primary flex-shrink-0 mt-0.5" />
-                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Style Profiles (up to 5):</strong> Open <strong>Style</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin, and Era. Active profiles score every artist in Deep Cuts with instant compatibility hits.</p>
+                                        <span className="material-symbols-outlined text-primary !text-[20px] flex-shrink-0 mt-0.5">stylus_highlighter</span>
+                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), and Founded era. Active Markers score every artist in Deep Cuts with instant 5-bar compatibility hits.</p>
                                     </li>
                                     <li className="flex items-start gap-4">
                                         <StackIcon className="!text-[20px] text-primary flex-shrink-0 mt-0.5" />
@@ -905,19 +935,19 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">devices</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Desktop &amp; Mobile Experience:</strong> On desktop, explore with collapsible <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> panels plus header quick-access pills. On mobile, switch smoothly across the <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> tabs, with <strong>My Stack</strong>, <strong>Style</strong>, and <strong>Share</strong> tucked cleanly inside the top-right overflow menu.
+                                            <strong className="text-zinc-200">Desktop &amp; Mobile Experience:</strong> On desktop, explore with collapsible <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> panels plus header quick-access pills. On mobile, switch smoothly across the <strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong> tabs, with <strong>My Stack</strong>, <strong>Markers</strong>, and <strong>Share</strong> tucked cleanly inside the top-right overflow menu.
                                         </p>
                                     </div>
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">cloud_done</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Private Cloud Sync:</strong> Every Zcene, Zine edit, Style profile, and Stack bookmark syncs automatically to your authenticated Google account so you can switch seamlessly between laptop and phone. Only you can access your music library, roots, and Zcenes unless you explicitly create a share link.
+                                            <strong className="text-zinc-200">Private Cloud Sync:</strong> Every Zcene, Zine edit, Marker, and Stack bookmark syncs automatically to your authenticated Google account so you can switch seamlessly between laptop and phone. Only you can access your music library, roots, and Zcenes unless you explicitly create a share link.
                                         </p>
                                     </div>
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">shield_person</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Privacy &amp; Account Deletion:</strong> Zcene is 100% ad-free and never sells your data. You can opt out of optional Google Analytics via the cookie banner, or permanently delete your account from your Profile menu (<strong>Delete Account</strong>). For security, Zcene verifies a recent Google sign-in and completes full server-side erasure of your profile, Zcenes, Zines, Stack, Style profiles, shared links, and login credentials while retaining only zero-PII aggregate billing totals for statutory accounting. Voluntary account deletion is permanent and any remaining unused tokens are forfeited and non-refundable. For GDPR Article 17 questions or billing inquiries, email{' '}
+                                            <strong className="text-zinc-200">Privacy &amp; Account Deletion:</strong> Zcene is 100% ad-free and never sells your data. You can opt out of optional Google Analytics via the cookie banner, or permanently delete your account from your Profile menu (<strong>Delete Account</strong>). For security, Zcene verifies a recent Google sign-in and completes full server-side erasure of your profile, Zcenes, Zines, Stack, Markers, shared links, and login credentials while retaining only zero-PII aggregate billing totals for statutory accounting. Voluntary account deletion is permanent and any remaining unused tokens are forfeited and non-refundable. For GDPR Article 17 questions or billing inquiries, email{' '}
                                             <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline font-mono">
                                                 {ZCENE_SUPPORT_EMAIL}
                                             </a>{' '}

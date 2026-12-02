@@ -612,7 +612,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
   });
 
   describe('Part 5: Architecture & Master Blueprint Parity Gate', () => {
-    it('verifies architecture_truth.md and EnginePage.tsx are 100% in lockstep with V48.0', () => {
+    it('verifies architecture_truth.md and EnginePage.tsx are 100% in lockstep with V49.0', () => {
       const truthPath = path.resolve(__dirname, '../architecture_truth.md');
       const truthContent = fs.readFileSync(truthPath, 'utf8');
 
@@ -622,17 +622,19 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       const runbookPath = path.resolve(__dirname, '../docs/backend-regression-runbook.ts');
       const runbookContent = fs.readFileSync(runbookPath, 'utf8');
 
-      // Check V48.0 headers & badges (49 Laws)
-      expect(truthContent).toContain('V48.0, 49 Laws');
-      expect(engineContent).toContain('Zcene V48.0 Blueprint');
-      expect(engineContent).toContain('V48.0 Locked');
-      expect(engineContent).toContain('49 Laws');
-      expect(engineContent).toContain('V48.0 Full-Stack Regression Runbook');
-      expect(runbookContent).toContain('# V48.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('31 test suites (707 unit/integration tests)');
+      // Check V49.0 headers & badges (50 Laws)
+      expect(truthContent).toContain('V49.0, 50 Laws');
+      expect(engineContent).toContain('Zcene V49.0 Blueprint');
+      expect(engineContent).toContain('V49.0 Locked');
+      expect(engineContent).toContain('50 Laws');
+      expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
+      expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
+      expect(runbookContent).toContain('32 test suites (739 unit/integration tests)');
       expect(runbookContent).toContain('npx vitest run tests/v47_19-stack-archive.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v47_20-scene-reordering.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v48-contextual-labels-genres-metadata-arcs.test.tsx');
+      expect(runbookContent).toContain('npx vitest run tests/v49-gravity-and-markers.test.tsx');
+      expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');
       expect(runbookContent).not.toContain('676 unit/integration tests');
@@ -678,11 +680,13 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(truthContent).toContain('### 47. Admin Token Grants, Flexible Beta Top-Ups, UK/EU Legal Waiver & Zine Save as PDF Print Engine');
       expect(truthContent).toContain('### 48. Server-Side Account Deletion, GDPR Art. 17 Erasure & Anonymised P&L Preservation');
       expect(truthContent).toContain('### 49. Contextual Label Snippets, Tier 1 `/genres/{genreId}` Hydration & On-Demand Metadata Cross-Scene Lenses');
+      expect(truthContent).toContain('### 50. Gravity (Lineage + Sound), Tier 1 `sonicDna` Piggyback & Relocated Markers');
       expect(engineContent).toContain('Upfront Multi-Scene Batch Curation, Worker Phase 1 Deferral & Chained Baton Handoff');
       expect(engineContent).toContain('Pre-Launch Security Rules, Uniform 1-at-a-Time Concurrency Lock, Stale-Job Reaper & App Check Readiness');
       expect(engineContent).toContain('Admin Token Grants, Flexible Beta Top-Ups, UK/EU Legal Waiver & Zine Save as PDF Print Engine');
       expect(engineContent).toContain('Server-Side Account Deletion, GDPR Art. 17 Erasure & Anonymised P&L Preservation');
       expect(engineContent).toContain('Contextual Label Snippets, Tier 1 /genres/{genreId} Hydration & On-Demand Metadata Cross-Scene Lenses');
+      expect(engineContent).toContain('Gravity (Lineage + Sound), Tier 1 sonicDna Piggyback & Relocated Markers');
 
       // Check V43 Purge Protocol alignment (Tier 1 /artists, /labels & /genres and tokenTransactions preserved)
       const purgeTargetsSlice = runbookContent.split('### Purge Targets:')[1]?.split('### Strictly Preserved:')[0] || '';

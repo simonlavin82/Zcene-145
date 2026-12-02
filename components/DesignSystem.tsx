@@ -30,7 +30,8 @@ export type { ToolbarSearchProps } from './ui/ToolbarSearch';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 export { ZineViewMenu } from './ui/ZineViewMenu';
 export type { ZineViewMenuProps, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
-import { Flame, Check, ArrowLeft, Pin } from 'lucide-react';
+import { Check, ArrowLeft, Pin } from 'lucide-react';
+import { GravityDots } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio } from './SharedModals';
 import { DashboardProjectCard } from './DashboardProjectCard';
@@ -812,7 +813,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     { id: 'interactive-states', title: 'Interactive States' },
                     { id: 'mobile-navigation', title: 'Mobile Navigation Bar' },
                     { id: 'onboarding-flow', title: 'Onboarding Flow' },
-                    { id: 'taste-compatibility', title: 'Style Compatibility' },
+                    { id: 'taste-compatibility', title: 'Gravity & Markers' },
                     { id: 'telemetry-blocks', title: 'Telemetry Blocks' },
                     { id: 'viewports', title: 'Viewports' },
                 ],
@@ -1056,7 +1057,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="mb-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Zcene Categorical Palette</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-2xl">
-                                        These vibrant "Style Profile" colors are the universal source of truth for all sequential UI mappings. They are used to dynamically color Dashboard Crates (to create physical-record visual rhythm) and to assign visual distinction to nodes in the D3 Connections graph.
+                                        These vibrant "Markers" colors are the universal source of truth for all sequential UI mappings. They are used to dynamically color Dashboard Crates (to create physical-record visual rhythm) and to assign visual distinction to nodes in the D3 Connections graph.
                                     </p>
                                 </div>
                                 <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
@@ -1117,7 +1118,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                                     <IconDisplay icon={<span className="material-symbols-outlined">auto_stories</span>} name="Open Zine" pxSize="18px" description="Opens the full-screen Magazine View / Zine editorial layout from Deep Cuts." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">picture_as_pdf</span>} name="Save as PDF" pxSize="18px" description="Triggers print-clean Zine PDF export from the Zine sticky toolbar." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">edit</span>} name="Edit / Rename" pxSize="18px" description="Toggles Zine editorial mode or renames projects and scenes." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">edit_square</span>} name="Zine Edit Mode" pxSize="18px" description="Toggles Zine editorial mode for headlines, Curator's Notes, and photo slots." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">edit</span>} name="Rename" pxSize="18px" description="Renames projects and scenes inline across the workspace and Dashboard." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">edit_note</span>} name="Curator's Note" pxSize="18px" description="Opens the owner-editable Zine intro note in editorial mode." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">add_photo_alternate</span>} name="Add Editorial Image" pxSize="18px" description="Attaches a curated https:// editorial photo above a Zine text block." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Pin size={18} />} name="Pin Deep Cut" pxSize="18px" description="Pins a Deep Cut card to the top of the workspace details stack." implementation="&lt;Pin size={18} /&gt;" overrideIconClass="" />
@@ -1154,7 +1156,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">monitoring</span>} name="Discovery Ledger" pxSize="18px" description="Navigates to Token Activity, Stack Archive, and Admin Control Room." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">redeem</span>} name="Admin Token Grant" pxSize="18px" description="Marks atomic goodwill/support token credit grants in Admin Analytics." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<HelpIcon />} name="Help / Escape Hatch" pxSize="18px" description="Triggers contextual help and 'Not this artist?' origin verification." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<Flame size={18} />} name="Style Profile (Flame)" pxSize="18px" description="Represents musical style compatibility and saved taste profiles." implementation="&lt;Flame size={18} /&gt;" overrideIconClass="" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">stylus_highlighter</span>} name="Markers (stylus_highlighter)" pxSize="18px" description="Represents saved Markers, header quick-access trigger, and adding artist attributes to Markers." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<VisibilityIcon className="w-[18px] h-[18px]" />} name="Show Password" pxSize="18px" description="Toggles password fields to visible inside authentication gates." implementation="&lt;VisibilityIcon className=&quot;w-[18px] h-[18px]&quot; /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<VisibilityOffIcon className="w-[18px] h-[18px]" />} name="Hide Password" pxSize="18px" description="Paired with Show Password when the field is currently revealed." implementation="&lt;VisibilityOffIcon className=&quot;w-[18px] h-[18px]&quot; /&gt;" overrideIconClass="" />
                                 </div>
@@ -4073,7 +4075,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Sliders</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Range controls allow users to tune bounded temporal intervals (Founded Year Ranges) in the Roots Anchors panel and Style Profiles modal with real-time bidirectional constraint handling.
+                                Range controls allow users to tune bounded temporal intervals (Founded Year Ranges) in the Roots Anchors panel and Markers modal with real-time bidirectional constraint handling.
                             </p>
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
@@ -4480,7 +4482,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Artist Metadata</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Artist profiles feature a standardized metadata grid (Genre, Origin, Founded, Status). To maintain visual balance, complex information like touring status is simplified into a binary state with a progressive disclosure pattern.
+                                Artist profiles feature a standardized 5-field metadata grid (Label, Genre, Style, Origin, Founded) paired with a binary touring Status disclosure. Metadata values remain strictly neutral (<code>text-zinc-200</code>) with zero Markers color tinting so scannability stays crisp, while the 5-bar Markers meter sits directly beneath the metadata grid and above <strong>Bio</strong>.
                             </p>
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -4918,7 +4920,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Discovery Filters</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Advanced Discovery Filters allow authors to constrain curation by era and geography inside the Roots panel and Style Profiles modal, pairing a searchable country dropdown (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;CountryFilterDropdown /&gt;</code>) with a bounded dual-thumb era range slider (see{' '}
+                                Advanced Discovery Filters allow authors to constrain curation by era and geography inside the Roots panel and Markers modal, pairing a searchable country dropdown (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;CountryFilterDropdown /&gt;</code>) with a bounded dual-thumb era range slider (see{' '}
                                 <a href="#sliders" onClick={(e) => handleNavClick(e, 'sliders')} className="text-primary hover:underline">
                                     Sliders
                                 </a>).
@@ -5433,7 +5435,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter and illuminates yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click — where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active; Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter and illuminates yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets render a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Crossover artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click (where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
@@ -5699,7 +5701,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-800 pb-6 gap-4">
                                             <div>
                                                 <h3 className="text-xl font-medium text-zinc-200">Interactive Flow Showcase</h3>
-                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 4 active V48.0 onboarding steps below to inspect its specifications and live rendering.</p>
+                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 4 active V49.0 onboarding steps below to inspect its specifications and live rendering.</p>
                                             </div>
                                             <div className="flex flex-wrap gap-2">
                                                 {onboardingSteps.map((s) => (
@@ -5813,106 +5815,178 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="taste-compatibility">
-                        <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Style Compatibility</h2>
+                        <h2 className="text-3xl font-medium text-white border-b-2 border-primary/50 pb-2 mb-8">Gravity &amp; Markers</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Zcene includes a deterministic, client-side visual compatibility meter within Deep Cuts panels that compares the selected artist's attributes directly against the user's active "Style" profile.
+                                Deep Cuts and Zine pair two deterministic, zero-cost discovery lenses: <strong>Gravity</strong> (slimline 5-dot <code>Lineage</code> and <code>Sound</code> meters mounted in-flow above album artwork) and <strong>Markers</strong> (the relocated 5-bar attribute compatibility meter seated beneath the metadata grid and above <code>BIO</code>).
                             </p>
-                            
+
+                            {/* Part A: Gravity (Lineage + Sound) */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
-                                    <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Meter Architecture</h4>
+                                    <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Gravity Meter Architecture (V49.0)</h4>
                                     <ul className="space-y-4 text-sm text-zinc-400">
                                         <li>
-                                            <span className="text-white font-semibold block">Multi-Row Layout</span>
-                                            The meter renders active profiles as a stacked list. Each row contains exactly 4 segment blocks mapped to <strong>Genre</strong>, <strong>Style</strong>, <strong>Origin</strong>, and <strong>Era</strong> from left to right.
+                                            <span className="text-white font-semibold block">In-Flow Placement &amp; Visual Grammar</span>
+                                            Mounted in-flow above the album cover inside both Deep Cuts and Zine (never pinned into the sticky Block 3 scroll header). Uses restrained 5-dot meters (<code className="text-xs font-mono text-zinc-300">&lt;GravityDots /&gt;</code>) with concise tier labels and strictly zero raw percentages or orbital rings.
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Anchored Taxonomy Labels</span>
-                                            The column labels <strong className="text-white">GENRE | STYLE | ORIGIN | ERA</strong> sit grounded beneath the bottom-most active profile row.
+                                            <span className="text-white font-semibold block">Dual Signals: Lineage &amp; Sound</span>
+                                            <strong>Lineage</strong> runs max-product Dijkstra strictly over <code>artist &harr; artist</code> edges (hop decay <code>0.78</code>, <code>identity</code> 0-hop <code>1.0</code>, <code>sonic_lineage * 0.80</code>) from <em>Inner Circle</em> (5/5) to <em>Distant Echo</em> (1/5). <strong>Sound</strong> computes normalized RMS distance across 6 calibrated <code>1..10</code> <code>sonicDna</code> axes (<code>aggression</code>, <code>atmosphere</code>, <code>melody</code>, <code>experimentation</code>, <code>electronic</code>, <code>drive</code>) from <em>Kindred</em> (5/5) to <em>Contrasting</em> (1/5), hiding gracefully when legacy cached profiles omit <code>sonicDna</code>.
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Tooltip Pattern</span>
-                                            Hovering over segments on desktop reveals a minimal tooltip (<code className="text-xs font-mono text-zinc-300">bg-zinc-800 rounded</code>) displaying the raw criteria value (e.g., &ldquo;Hardcore&rdquo;, &ldquo;2018+&rdquo;).
+                                            <span className="text-white font-semibold block">Multi-Root Scaling (1 to 15 Roots) &amp; Print Parity</span>
+                                            Single-root Zcenes render a quiet line (<code>vs. &lt;Root&gt;</code>) and hide automatically on the sole root&apos;s own card. Multi-root Zcenes surface up to 2 clickable root chips plus a <code>document.body</code>-portaled <code>+N</code> overflow popover (zero clipping inside scrollable panels). Zine <code>@media print</code> swaps interactive chips for a static <code>vs. &lt;Root&gt;</code> label and locks exact-color dots via <code>.zine-print-gravity-dot*</code>.
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Mobile Tap-to-Expand</span>
-                                            On touch viewports (<code className="text-xs font-mono text-purple-400">isSmallScreen</code>), each profile row is tappable &mdash; tap reveals criterion values, tap again collapses. <strong>Only one row can be expanded at a time</strong>: <code className="text-xs font-mono text-purple-400">expandedProfileId</code> is lifted to <code className="text-xs font-mono text-purple-400">NodeDetailsCard</code> and resets on <code className="text-xs font-mono text-purple-400">node.id</code> change. On desktop, the outer row div carries the <code className="text-xs font-mono text-purple-400">group</code> class so the <code className="text-xs font-mono text-purple-400">×</code> remove button appears on row hover (<code className="text-xs font-mono text-purple-400">group-hover:opacity-100</code>); the inner bar-grid&apos;s <code className="text-xs font-mono text-purple-400">group</code> scopes the per-segment tooltips. Labels render <code className="text-xs font-mono text-purple-400">absolute bottom-full</code> &mdash; zero layout shift.
+                                            <span className="text-white font-semibold block">Map Snippet Zone 1.5</span>
+                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Crossover artists).
+                                        </li>
+                                    </ul>
+                                </div>
+
+                                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-5">
+                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Live Gravity Reference Specimen</h4>
+                                    <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4 space-y-3">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-zinc-400">Gravity</span>
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-primary/15 text-primary border border-primary/40">
+                                                    Jimmy Eat World
+                                                </span>
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-800/80 text-zinc-400 border border-zinc-700/70">
+                                                    Jawbreaker
+                                                </span>
+                                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-zinc-900 text-zinc-400 border border-zinc-700/80">
+                                                    +3 &#9662;
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 border-t border-zinc-800/70 text-[11px]">
+                                            <div className="inline-flex items-center gap-2">
+                                                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Lineage</span>
+                                                <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" />
+                                                <span className="text-zinc-200 font-medium">Inner Circle</span>
+                                            </div>
+                                            <div className="inline-flex items-center gap-2">
+                                                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Sound</span>
+                                                <GravityDots dots={4} tone="sound" kind="Sound" label="Close" />
+                                                <span className="text-zinc-300 font-medium">Close</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="pt-3 border-t border-zinc-800/80 space-y-2">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Map Snippet Zone 1.5 (Read-Only)</p>
+                                        <div className="rounded-lg bg-zinc-900/70 border border-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-[10px]">
+                                            <span className="text-zinc-400 truncate">vs. Jimmy Eat World</span>
+                                            <div className="flex items-center gap-2.5 shrink-0">
+                                                <span className="inline-flex items-center gap-1 text-zinc-300">
+                                                    <span className="text-zinc-500">L</span>
+                                                    <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" size="sm" />
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 text-zinc-300">
+                                                    <span className="text-zinc-500">S</span>
+                                                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close" size="sm" />
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Part B: Markers (Relocated 5-Bar Meter) */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
+                                    <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Markers Meter Architecture (5-Bar)</h4>
+                                    <ul className="space-y-4 text-sm text-zinc-400">
+                                        <li>
+                                            <span className="text-white font-semibold block">Relocated Below Metadata &amp; Zero Tinting</span>
+                                            Renders directly beneath the 5-field metadata grid and above <code>BIO</code> (triggered by the <code>stylus_highlighter</code> icon). Metadata values stay pure neutral <code>text-zinc-200</code> with zero Markers color bleed. Backwards-compatible with <code>users/&#123;uid&#125;.taste</code> and <code>localStorage[&apos;zcene_user_taste&apos;]</code>.
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Inline Profile Dismissal</span>
-                                            Hovering (desktop) or expanding (mobile) a profile row reveals a subtle <span className="material-symbols-outlined !text-[12px]">close</span> ghost icon button next to the hit count to quickly remove the profile without opening the modal. Hitting the 5-profile cap uses a global event dispatcher (<code className="text-xs font-mono text-purple-400">open-taste-modal</code>) to launch the full Style Manager modal.
+                                            <span className="text-white font-semibold block">5-Slot Anchored Taxonomy Labels</span>
+                                            Each active Marker row contains exactly 5 segment blocks mapped left-to-right to <strong className="text-white">LABEL | GENRE | STYLE | ORIGIN | FOUNDED</strong>. Slot #3 (<code>STYLE</code>) matches strictly against canonical <code>nodeStyle</code> metadata, and Origin supports country-only alias matching via <code>evaluateOriginMarkerMatch</code> (e.g. UK matching London, England).
+                                        </li>
+                                        <li>
+                                            <span className="text-white font-semibold block">Hover Tooltips &amp; Mobile Tap-to-Expand</span>
+                                            Hovering segments on desktop reveals a minimal tooltip (<code className="text-xs font-mono text-zinc-300">bg-zinc-800 rounded</code>) displaying the raw criteria value. On touch viewports (<code className="text-xs font-mono text-purple-400">isSmallScreen</code>), tapping a row expands criterion values (single-row accordion via <code className="text-xs font-mono text-purple-400">expandedProfileId</code>) with zero layout shift.
+                                        </li>
+                                        <li>
+                                            <span className="text-white font-semibold block">Inline Marker Dismissal &amp; Print Safeguard</span>
+                                            Hovering (desktop) or expanding (mobile) a row reveals a subtle <span className="material-symbols-outlined !text-[12px]">close</span> button (<code>Remove Marker</code>) beside the hit count. Hitting the 5-marker cap dispatches <code className="text-xs font-mono text-purple-400">open-taste-modal</code> to open the Markers modal. Zine print preserves solid bar fills via <code>.zine-print-marker-bar</code>.
                                         </li>
                                     </ul>
                                 </div>
 
                                 <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-6">
-                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Visual States & Color Coding</h4>
+                                    <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Visual States &amp; Color Coding</h4>
                                     <div className="space-y-4">
                                         <div className="flex items-center gap-3">
                                             <div className="flex items-center gap-1 shrink-0">
                                                 <div className="w-4 h-2 bg-[#a855f7] border border-[#a855f7]"></div>
-                                                <div className="w-4 h-2 bg-[#10b981] border border-[#10b981]"></div>
+                                                <div className="w-4 h-2 bg-[#2dd4bf] border border-[#2dd4bf]"></div>
                                                 <div className="w-4 h-2 bg-[#f59e0b] border border-[#f59e0b]"></div>
                                             </div>
-                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Matched:</strong> Filled with the profile&apos;s assigned semantic accent color (Purple, Emerald, Amber, Rose, or Cyan).</span>
+                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Matched:</strong> Filled with the Marker&apos;s assigned accent color.</span>
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <div className="w-12 h-2 bg-transparent border border-[#52525b] border-solid"></div>
-                                            <span className="text-sm text-zinc-300"><strong>Active & Unmatched:</strong> Solid zinc-600 outline.</span>
+                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Unmatched:</strong> Solid zinc-600 outline.</span>
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <div className="w-12 h-2 bg-transparent border border-[#52525b] border-dashed"></div>
-                                            <span className="text-sm text-zinc-300"><strong>Unconfigured Profile State:</strong> Dashed outline.</span>
+                                            <span className="text-sm text-zinc-300"><strong>Unconfigured Criterion:</strong> Dashed outline.</span>
                                         </div>
                                     </div>
                                     <div className="pt-4 border-t border-zinc-800/80">
-                                        <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">Live Demo Sandbox Reference</h5>
+                                        <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">Live 5-Bar Markers Specimen</h5>
                                         <div className="flex flex-col gap-2 max-w-xs bg-zinc-900 p-3 border border-zinc-800">
                                             <div className="flex flex-col gap-2">
                                                 <div className="flex flex-col gap-1 group">
                                                     <div className="flex justify-between items-center text-[10px]">
-                                                        <span className="text-zinc-300 font-medium">Hardcore</span>
+                                                        <span className="text-zinc-300 font-medium">Midwest Emo</span>
                                                         <div className="flex items-center gap-1.5">
-                                                            <span className="font-mono font-bold text-[#10b981]">
-                                                                3/4 Hits
+                                                            <span className="font-mono font-bold text-[#a855f7]">
+                                                                4/5 Hits
                                                             </span>
-                                                            <button className="w-4 h-4 flex flex-shrink-0 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-zinc-500 hover:text-white rounded-full hover:bg-zinc-800" title="Remove Profile">
+                                                            <button className="w-4 h-4 flex flex-shrink-0 items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-zinc-500 hover:text-white rounded-full hover:bg-zinc-800" title="Remove Marker">
                                                                 <span className="material-symbols-outlined !text-[12px]">close</span>
                                                             </button>
                                                         </div>
                                                     </div>
-                                                    <div className="grid grid-cols-4 gap-1.5 w-full relative group">
-                                                        <div className="h-2 bg-[#10b981] border border-[#10b981] transition-all duration-300 relative">
-                                                            {/* Tooltip demo */}
+                                                    <div className="grid grid-cols-5 gap-1.5 w-full relative group">
+                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7] transition-all duration-300 relative">
                                                             <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-1 left-1/2 -translate-x-1/2 w-max max-w-[150px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-50 text-center truncate">
-                                                                Hardcore
+                                                                Vagrant
                                                             </div>
                                                         </div>
-                                                        <div className="h-2 bg-[#10b981] border border-[#10b981]" />
+                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7]" />
+                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7]" />
                                                         <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-2 bg-[#10b981] border border-[#10b981]" />
+                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7]" />
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-col gap-1">
                                                     <div className="flex justify-between items-center text-[10px]">
-                                                        <span className="text-zinc-300 font-medium">Soft Rock</span>
-                                                        <span className="font-mono font-bold text-[#f59e0b]">
-                                                            1/4 Hits
+                                                        <span className="text-zinc-300 font-medium">UK Shoegaze</span>
+                                                        <span className="font-mono font-bold text-[#2dd4bf]">
+                                                            1/5 Hits
                                                         </span>
                                                     </div>
-                                                    <div className="grid grid-cols-4 gap-1.5 w-full">
+                                                    <div className="grid grid-cols-5 gap-1.5 w-full">
+                                                        <div className="h-2 bg-transparent border border-[#52525b] border-dashed" />
                                                         <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
                                                         <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
                                                         <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-2 bg-[#f59e0b] border border-[#f59e0b]" />
+                                                        <div className="h-2 bg-[#2dd4bf] border border-[#2dd4bf]" />
                                                     </div>
                                                 </div>
-                                                <div className="flex justify-between text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 mt-0">
+                                                <div className="grid grid-cols-5 gap-1.5 text-[8px] font-mono tracking-wider uppercase select-none text-zinc-500 mt-0.5 text-center">
+                                                    <span>LABEL</span>
                                                     <span>GENRE</span>
                                                     <span>STYLE</span>
                                                     <span>ORIGIN</span>
-                                                    <span>ERA</span>
+                                                    <span>FOUNDED</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -6282,7 +6356,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <div className="mb-10 px-4 py-3 rounded-xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200/90 flex items-center gap-2.5">
                             <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
                             <span>
-                                In-app advertising is currently disabled across the V48.0 product. These specifications are retained strictly as an archived layout reference for potential future use.
+                                In-app advertising is currently disabled across the V49.0 product. These specifications are retained strictly as an archived layout reference for potential future use.
                             </span>
                         </div>
                         <div className="space-y-12">
@@ -6436,7 +6510,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-1">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Status</p>
-                                        <p className="text-xs text-amber-300 font-mono">Inactive in V48.0 workspace</p>
+                                        <p className="text-xs text-amber-300 font-mono">Inactive in V49.0 workspace</p>
                                     </div>
                                 </div>
                             </div>

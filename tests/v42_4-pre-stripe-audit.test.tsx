@@ -161,7 +161,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(footerSrc).toContain('ZCENE_SUPPORT_EMAIL');
     expect(footerSrc).toContain('ZCENE_SUPPORT_MAILTO');
     expect(footerSrc).toContain('ZCENE_INSTAGRAM_URL');
-    expect(footerSrc).toContain('v48.0');
+    expect(footerSrc).toContain('v49.0');
     expect(footerSrc).toContain('© 2026 Zcene. All Rights Reserved.');
     expect(homeSrc).toContain('GlobalFooter');
     expect(helpSrc).toContain('GlobalFooter');
@@ -275,7 +275,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
 
     // HomePage updated Roots & Deep Cuts copy (zero em-dashes, no legacy "Core Taste")
     expect(homeSrc).toContain('Multi-Scene boards (up to 5 scenes)');
-    expect(homeSrc).toContain('Style resonance');
+    expect(homeSrc).toContain('Gravity and Markers');
     expect(homeSrc).not.toContain('Core Taste');
     expect(homeSrc).toContain('Essential Listening');
     expect(homeSrc).not.toContain('—');
@@ -350,8 +350,13 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
 
       // All 6 JIT per-album preview buttons render cleanly
       for (let i = 0; i < 6; i++) {
-        expect(screen.getByTestId(`album-preview-btn-${i}`)).toBeDefined();
+        expect(screen.getAllByTestId(`album-preview-btn-${i}`).length).toBeGreaterThanOrEqual(1);
       }
+
+      // V49.0 Gravity renders cleanly on the landing mockup card (The Get Up Kids vs. sibling root Jimmy Eat World)
+      expect(screen.getAllByTestId('gravity-readout').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Lineage').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Sound').length).toBeGreaterThanOrEqual(1);
 
       // Strictly zero unsolicited iTunes network calls on landing-page mount
       expect(fetchMock).not.toHaveBeenCalled();

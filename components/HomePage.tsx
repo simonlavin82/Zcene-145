@@ -409,7 +409,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                     <div className="space-y-8">
                         <h2 className="text-4xl sm:text-6xl font-medium text-white tracking-tighter uppercase">Deep Cuts</h2>
                         <h3 className="text-zinc-400 text-lg max-w-2xl mx-auto leading-relaxed">
-                            Dig deeper into the artists you love, explore <span className="text-white font-medium">editorial insights, Style resonance</span>, release artwork, and <span className="text-white font-medium">Essential Listening</span> audio previews. This is how you <span className="text-white font-medium">curate</span> your next musical obsession.
+                            Dig deeper into the artists you love, explore <span className="text-white font-medium">editorial insights, Gravity and Markers</span>, release artwork, and <span className="text-white font-medium">Essential Listening</span> audio previews. This is how you <span className="text-white font-medium">curate</span> your next musical obsession.
                         </h3>
                     </div>
                 </div>
