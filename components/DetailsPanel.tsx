@@ -643,9 +643,10 @@ interface ProfileRowProps {
     onToggle: () => void;
     userTaste: UserTaste | null | undefined;
     onUpdateTasteProfile?: (taste: UserTaste) => void;
+    onShowToast?: (message: string) => void;
 }
 
-const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, isExpanded, onToggle, userTaste, onUpdateTasteProfile }) => {
+const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, isExpanded, onToggle, userTaste, onUpdateTasteProfile, onShowToast }) => {
 
     return (
         <div className="flex flex-col gap-1 group">
@@ -663,6 +664,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                             if (!userTaste) return;
                             const newTaste = userTaste.filter(p => p.id !== data.profile.id);
                             onUpdateTasteProfile?.(newTaste);
+                            onShowToast?.(`Marker removed for ${data.profile.name}`);
                         }}
                         className={`flex flex-shrink-0 items-center justify-center transition-all text-zinc-500 hover:text-white rounded-full hover:bg-zinc-800 relative z-[60] ${isSmallScreen
                             ? (isExpanded ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 pointer-events-none overflow-hidden')
@@ -808,9 +810,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
         const updatedTaste = [...currentTaste, newProfile];
         await onUpdateTasteProfile(updatedTaste);
-        if (onShowToast) {
-
-        }
+        onShowToast?.(`Marker added for ${newProfile.name}`);
     };
 
     const isLocked = useMemo(() => {
@@ -1850,6 +1850,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                     data-testid="markers-meter-section"
                                     className="flex flex-col gap-2 w-full pb-4 border-b border-zinc-800/50 zine-print-keep"
                                 >
+                                    <h4 className="font-semibold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Markers</h4>
                                     <div className="flex flex-col gap-2">
                                         {activeTasteProfilesData.map((data) => {
                                             const hexMap: Record<string, string> = {
@@ -1873,6 +1874,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                     )}
                                                     userTaste={userTaste}
                                                     onUpdateTasteProfile={onUpdateTasteProfile}
+                                                    onShowToast={onShowToast}
                                                 />
                                             );
                                         })}

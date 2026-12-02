@@ -471,6 +471,69 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
       expect(fiddleheadVsTitleFight.strength).toBe(0.9);
       expect(fiddleheadVsTitleFight.dots).toBe(5);
 
+      // Co-resident same-scene priority: Scene 1 Suede vs Scene 1 Radiohead MUST stay strictly
+      // intra-scene (`viaCrossover: false`) even when a stronger cross-scene detour via Scene 2 exists
+      const coResNodes: GravityGraphNode[] = [
+        { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', label: 'Radiohead', type: 'artist', isSceneSeed: true },
+        { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-1', label: 'Blur', type: 'artist' },
+        { id: 'scene-1::pulp-gb', canonicalId: 'pulp-gb', sceneId: 'scene-1', label: 'Pulp', type: 'artist' },
+        { id: 'scene-1::suede-gb', canonicalId: 'suede-gb', sceneId: 'scene-1', label: 'Suede', type: 'artist' },
+        { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', label: 'Radiohead', type: 'artist', isSceneSeed: true },
+        { id: 'scene-2::pulp-gb', canonicalId: 'pulp-gb', sceneId: 'scene-2', label: 'Pulp', type: 'artist' },
+        { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', label: 'Madball', type: 'artist', isSceneSeed: true },
+      ];
+      const coResLinks: GravityGraphLink[] = [
+        // Weak 3-hop intra-scene path in Scene 1: 0.50 * 0.50 * 0.78 * 0.50 * 0.78 = 0.0761
+        { source: 'scene-1::radiohead-gb', target: 'scene-1::blur-gb', weight: 0.5 },
+        { source: 'scene-1::blur-gb', target: 'scene-1::pulp-gb', weight: 0.5 },
+        { source: 'scene-1::pulp-gb', target: 'scene-1::suede-gb', weight: 0.5 },
+        // Stronger detour in Scene 2 that would beat 0.0761 if cross-scene bridges were allowed
+        { source: 'scene-2::radiohead-gb', target: 'scene-2::pulp-gb', weight: 0.95 },
+        { source: 'scene-2::pulp-gb', target: 'scene-2::madball-us', weight: 0.7 },
+      ];
+      const coResCrossLinks: GravityCrossSceneLink[] = [
+        {
+          sourceSceneId: 'scene-1',
+          targetSceneId: 'scene-2',
+          sourceNodeId: 'scene-1::radiohead-gb',
+          targetNodeId: 'scene-2::radiohead-gb',
+          sourceCanonicalId: 'radiohead-gb',
+          targetCanonicalId: 'radiohead-gb',
+          bridgeType: 'identity',
+        },
+        {
+          sourceSceneId: 'scene-1',
+          targetSceneId: 'scene-2',
+          sourceNodeId: 'scene-1::pulp-gb',
+          targetNodeId: 'scene-2::pulp-gb',
+          sourceCanonicalId: 'pulp-gb',
+          targetCanonicalId: 'pulp-gb',
+          bridgeType: 'identity',
+        },
+      ];
+      const suedeVsRadiohead = computeLineageProximity({
+        artistId: 'suede-gb',
+        targetRootId: 'radiohead-gb',
+        nodes: coResNodes,
+        links: coResLinks,
+        crossSceneLinks: coResCrossLinks,
+      });
+      expect(suedeVsRadiohead.viaCrossover).toBe(false);
+      expect(suedeVsRadiohead.hops).toBe(3);
+      expect(suedeVsRadiohead.dots).toBe(1);
+      expect(suedeVsRadiohead.label).toBe('Far Edge');
+
+      // Non-co-resident comparison (Scene 1 Suede vs Scene 2 Madball) still traverses cross-scene bridges
+      const suedeVsMadball = computeLineageProximity({
+        artistId: 'suede-gb',
+        targetRootId: 'madball-us',
+        nodes: coResNodes,
+        links: coResLinks,
+        crossSceneLinks: coResCrossLinks,
+      });
+      expect(suedeVsMadball.viaCrossover).toBe(true);
+      expect(suedeVsMadball.dots).toBeGreaterThan(0);
+
       // Unbridged Scene 4 returns 0 dots Unlinked
       const neuVsTitleFight = computeLineageProximity({
         artistId: 'neu-de',
@@ -841,7 +904,9 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       },
     ];
 
-    it('renders DOM in exact order: Artwork -> Metadata Grid (Label/Genre/Style/Origin/Founded) -> Markers -> Bio with zero metadata tinting', () => {
+    it('renders DOM in exact order: Artwork -> Metadata Grid (Label/Genre/Style/Origin/Founded) -> Markers -> Bio with zero metadata tinting', async () => {
+      const onUpdateTasteProfile = vi.fn().mockResolvedValue(undefined);
+      const onShowToast = vi.fn();
       const { container } = render(
         <NodeDetailsCard
           node={sampleNode as any}
@@ -861,7 +926,10 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
           chatMode="instant"
           onChatModeChange={vi.fn()}
           liveMessageCount={0}
+          user={{ uid: 'u-1' } as any}
           userTaste={sampleTaste as any}
+          onUpdateTasteProfile={onUpdateTasteProfile}
+          onShowToast={onShowToast}
           isStaticMockup={true}
         />
       );
@@ -892,6 +960,13 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
         expect(valueEl.getAttribute('style')).toBeNull();
       }
 
+      // Uppercase MARKERS section heading renders as first child of markers-meter-section
+      const markersHeading = within(markersSection).getByRole('heading', { name: 'Markers' });
+      expect(markersSection.firstElementChild).toBe(markersHeading);
+      expect(markersHeading.className).toContain('text-[10px]');
+      expect(markersHeading.className).toContain('uppercase');
+      expect(markersHeading.className).toContain('tracking-[0.2em]');
+
       // Print safeguard classes present on relocated Markers block and bar segments
       expect(markersSection.className).toContain('zine-print-keep');
       const markerBars = container.querySelectorAll('.zine-print-marker-bar');
@@ -902,6 +977,19 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
 
       // Slot #3 master sub-label stays STYLE
       expect(markersSection.textContent).toContain('STYLE');
+
+      // Option A: Stateless Add to Markers fires toast without toggling active highlight; inline × removal fires toast
+      const addMarkerBtn = screen.getByTitle('Add to Markers');
+      expect(addMarkerBtn.className).not.toContain('text-primary');
+      fireEvent.click(addMarkerBtn);
+      await waitFor(() => {
+        expect(onUpdateTasteProfile).toHaveBeenCalledTimes(1);
+        expect(onShowToast).toHaveBeenCalledWith('Marker added for Title Fight');
+      });
+      expect(screen.getByTitle('Add to Markers').className).not.toContain('text-primary');
+
+      fireEvent.click(screen.getByTitle('Remove Marker'));
+      expect(onShowToast).toHaveBeenCalledWith('Marker removed for US Melodic');
 
       // index.css enforces exact print color adjust for .zine-print-marker-bar
       const cssSrc = readRepoFile('index.css');
@@ -1269,7 +1357,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         />
       );
 
-      // Default active root is Title Fight (Scene 1): 5 dots Inner Circle + 5 dots Sonic Twin
+      // Default active root is Title Fight (Scene 1): 5 dots Inner Circle + 5 dots Sonic Twin in 2-column grid
+      expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Inner Circle');
       expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Twin');
 
@@ -1289,10 +1378,10 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(screen.getByTestId('gravity-readout').className).toContain('zine-print-keep');
       expect(container.querySelectorAll('.zine-print-gravity-dot').length).toBe(10);
 
-      // Flip to second inline chip (Turnstile via sonic_lineage bridge)
+      // Flip to second inline chip (Turnstile via sonic_lineage bridge) — no rendered "via Crossover" suffix
       fireEvent.click(screen.getByTestId('gravity-root-chip-turnstile-us'));
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
-      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('via Crossover');
+      expect(screen.getByTestId('gravity-lineage-meter')).not.toHaveTextContent('via Crossover');
       expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Turnstile');
 
       // Open portaled +4 popover -> must mount directly under document.body with position: fixed & z-index: 70
@@ -1301,16 +1390,19 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(popover.parentElement).toBe(document.body);
       expect(popover).toHaveStyle({ position: 'fixed', zIndex: '70' });
 
-      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast
+      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast in 2-col grid
       fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
       expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
+      expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
       expect(within(screen.getByTestId('gravity-lineage-meter')).getByRole('img')).toHaveAttribute('data-dots', '0');
       expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
 
-      // Select legacy Fugazi (missing sonicDna) -> Lineage renders cleanly, Sound strictly omitted
+      // Select legacy Fugazi (missing sonicDna) -> Lineage renders cleanly, Sound strictly omitted, collapses to 1-col grid
       fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
       fireEvent.click(screen.getByTestId('gravity-overflow-option-fugazi-us'));
+      expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-1');
+      expect(screen.getByTestId('gravity-meters-grid').className).not.toContain('grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
       expect(screen.queryByTestId('gravity-sound-meter')).toBeNull();
 

@@ -248,42 +248,17 @@ function findMatchingArtistNodeIds(artistNodes, queryId) {
     }
     return exactCanonMatches.length > 0 ? exactCanonMatches : compatibleMatches;
 }
-/**
- * Computes graph-structural `Lineage` proximity between an artist and a target root
- * via max-product Dijkstra over strictly `artist <-> artist` edges:
- * - Intra-scene edges: Hop 1 = `weight`, Hop >= 2 = `strength * weight * 0.78`.
- * - Cross-scene `identity` bridges: 0-hop transfer (`* 1.0`), `viaCrossover = true`.
- * - Cross-scene `sonic_lineage` bridges: `strength * weight * 0.80` (+1 hop), `viaCrossover = true`.
- * - Non-artist petals (`genre`, `label`, `country`, `founded`) are strictly ignored.
- */
-function computeLineageProximity(params) {
-    const { artistId, targetRootId, nodes, links, crossSceneLinks, restrictToSceneIds, } = params;
-    const allowedScenes = restrictToSceneIds && restrictToSceneIds.length > 0
-        ? new Set(restrictToSceneIds.map((s) => s.toLowerCase().trim()).filter(Boolean))
-        : null;
-    // 1. Collect artist-only nodes (strictly excluding genre/label/country/founded petals).
-    const artistNodeMap = new Map();
-    const artistNodes = [];
-    for (const node of nodes || []) {
-        if (!node || !node.id || node.type !== 'artist')
-            continue;
-        if (allowedScenes) {
-            const nodeScene = (node.sceneId || extractSceneId(node.id) || '').toLowerCase();
-            if (nodeScene && !allowedScenes.has(nodeScene))
-                continue;
-        }
-        artistNodeMap.set(node.id, node);
-        artistNodes.push(node);
-    }
-    if (artistNodes.length === 0) {
-        return { dots: 0, strength: 0, hops: null, viaCrossover: false, label: 'Unlinked' };
-    }
-    const rootSeedNodeIds = findMatchingArtistNodeIds(artistNodes, targetRootId);
-    const artistTargetNodeIds = findMatchingArtistNodeIds(artistNodes, artistId);
+function getNodeSceneId(node) {
+    if (!node)
+        return '';
+    return (node.sceneId || extractSceneId(node.id) || '').toLowerCase().trim();
+}
+function runLineageDijkstra(params) {
+    const { artistNodeMap, rootSeedNodeIds, artistTargetNodeIds, links, crossSceneLinks, includeCrossSceneBridges, } = params;
     if (rootSeedNodeIds.length === 0 || artistTargetNodeIds.length === 0) {
         return { dots: 0, strength: 0, hops: null, viaCrossover: false, label: 'Unlinked' };
     }
-    // 2. Build deduplicated undirected artist-only adjacency list.
+    // Build deduplicated undirected artist-only adjacency list.
     const adjacency = new Map();
     const edgeDedup = new Map();
     const registerEdge = (u, v, kind, weight) => {
@@ -307,6 +282,8 @@ function computeLineageProximity(params) {
             continue;
         const isCrossBridge = Boolean(link.isCrossSceneBridge) || Boolean(link.bridgeType);
         if (isCrossBridge) {
+            if (!includeCrossSceneBridges)
+                continue;
             if (link.bridgeType === 'identity') {
                 registerEdge(src, tgt, 'identity', exports.LINEAGE_IDENTITY_BRIDGE_MULTIPLIER);
             }
@@ -319,24 +296,26 @@ function computeLineageProximity(params) {
         }
     }
     // Merge any standalone crossSceneLinks not already materialized inside `links`.
-    for (const bridge of crossSceneLinks || []) {
-        if (!bridge)
-            continue;
-        let src = (bridge.sourceNodeId || bridge.source || '').trim();
-        let tgt = (bridge.targetNodeId || bridge.target || '').trim();
-        if ((!src || !artistNodeMap.has(src)) && bridge.sourceSceneId && bridge.sourceCanonicalId) {
-            src = `${bridge.sourceSceneId}::${stripScenePrefix(bridge.sourceCanonicalId)}`;
-        }
-        if ((!tgt || !artistNodeMap.has(tgt)) && bridge.targetSceneId && bridge.targetCanonicalId) {
-            tgt = `${bridge.targetSceneId}::${stripScenePrefix(bridge.targetCanonicalId)}`;
-        }
-        if (!artistNodeMap.has(src) || !artistNodeMap.has(tgt))
-            continue;
-        if (bridge.bridgeType === 'identity') {
-            registerEdge(src, tgt, 'identity', exports.LINEAGE_IDENTITY_BRIDGE_MULTIPLIER);
-        }
-        else {
-            registerEdge(src, tgt, 'sonic_lineage', clampWeight(bridge.weight, 0.85));
+    if (includeCrossSceneBridges) {
+        for (const bridge of crossSceneLinks || []) {
+            if (!bridge)
+                continue;
+            let src = (bridge.sourceNodeId || bridge.source || '').trim();
+            let tgt = (bridge.targetNodeId || bridge.target || '').trim();
+            if ((!src || !artistNodeMap.has(src)) && bridge.sourceSceneId && bridge.sourceCanonicalId) {
+                src = `${bridge.sourceSceneId}::${stripScenePrefix(bridge.sourceCanonicalId)}`;
+            }
+            if ((!tgt || !artistNodeMap.has(tgt)) && bridge.targetSceneId && bridge.targetCanonicalId) {
+                tgt = `${bridge.targetSceneId}::${stripScenePrefix(bridge.targetCanonicalId)}`;
+            }
+            if (!artistNodeMap.has(src) || !artistNodeMap.has(tgt))
+                continue;
+            if (bridge.bridgeType === 'identity') {
+                registerEdge(src, tgt, 'identity', exports.LINEAGE_IDENTITY_BRIDGE_MULTIPLIER);
+            }
+            else {
+                registerEdge(src, tgt, 'sonic_lineage', clampWeight(bridge.weight, 0.85));
+            }
         }
     }
     edgeDedup.forEach((edge) => {
@@ -347,7 +326,7 @@ function computeLineageProximity(params) {
         listB.push({ to: edge.from, kind: edge.kind, weight: edge.weight });
         adjacency.set(edge.to, listB);
     });
-    // 3. Multi-instance root seeding + max-product Dijkstra.
+    // Multi-instance root seeding + max-product Dijkstra.
     const bestByNode = new Map();
     const frontier = [];
     for (const seedNodeId of rootSeedNodeIds) {
@@ -414,7 +393,7 @@ function computeLineageProximity(params) {
             }
         }
     }
-    // 4. Select best score across all namespaced instances of the target artist.
+    // Select best score across all namespaced instances of the target artist.
     let winner;
     for (const targetNodeId of artistTargetNodeIds) {
         const state = bestByNode.get(targetNodeId);
@@ -434,6 +413,105 @@ function computeLineageProximity(params) {
         viaCrossover: winner.viaCrossover,
         label,
     };
+}
+/**
+ * Computes graph-structural `Lineage` proximity between an artist and a target root
+ * via max-product Dijkstra over strictly `artist <-> artist` edges:
+ * - Co-resident same-scene priority: when `restrictToSceneIds` is not explicitly set and
+ *   both artists share >= 1 scene, evaluates strictly intra-scene paths within each shared
+ *   scene first (`viaCrossover: false`) so same-scene comparisons never route through
+ *   cross-scene bridges when reachable locally.
+ * - Intra-scene edges: Hop 1 = `weight`, Hop >= 2 = `strength * weight * 0.78`.
+ * - Cross-scene `identity` bridges: 0-hop transfer (`* 1.0`), `viaCrossover = true`.
+ * - Cross-scene `sonic_lineage` bridges: `strength * weight * 0.80` (+1 hop), `viaCrossover = true`.
+ * - Non-artist petals (`genre`, `label`, `country`, `founded`) are strictly ignored.
+ */
+function computeLineageProximity(params) {
+    const { artistId, targetRootId, nodes, links, crossSceneLinks, restrictToSceneIds, } = params;
+    const allowedScenes = restrictToSceneIds && restrictToSceneIds.length > 0
+        ? new Set(restrictToSceneIds.map((s) => s.toLowerCase().trim()).filter(Boolean))
+        : null;
+    // 1. Collect artist-only nodes (strictly excluding genre/label/country/founded petals).
+    const artistNodeMap = new Map();
+    const artistNodes = [];
+    for (const node of nodes || []) {
+        if (!node || !node.id || node.type !== 'artist')
+            continue;
+        if (allowedScenes) {
+            const nodeScene = getNodeSceneId(node);
+            if (nodeScene && !allowedScenes.has(nodeScene))
+                continue;
+        }
+        artistNodeMap.set(node.id, node);
+        artistNodes.push(node);
+    }
+    if (artistNodes.length === 0) {
+        return { dots: 0, strength: 0, hops: null, viaCrossover: false, label: 'Unlinked' };
+    }
+    const rootSeedNodeIds = findMatchingArtistNodeIds(artistNodes, targetRootId);
+    const artistTargetNodeIds = findMatchingArtistNodeIds(artistNodes, artistId);
+    if (rootSeedNodeIds.length === 0 || artistTargetNodeIds.length === 0) {
+        return { dots: 0, strength: 0, hops: null, viaCrossover: false, label: 'Unlinked' };
+    }
+    // 2. Co-resident intra-scene priority: when both artists co-reside in >= 1 scene and
+    //    no explicit `restrictToSceneIds` scope was passed, prefer purely intra-scene paths
+    //    within each shared scene before considering cross-scene bridges.
+    if (!allowedScenes) {
+        const rootSceneIds = new Set();
+        for (const rootId of rootSeedNodeIds) {
+            const sceneId = getNodeSceneId(artistNodeMap.get(rootId));
+            if (sceneId)
+                rootSceneIds.add(sceneId);
+        }
+        const sharedSceneIds = [];
+        for (const targetId of artistTargetNodeIds) {
+            const sceneId = getNodeSceneId(artistNodeMap.get(targetId));
+            if (sceneId && rootSceneIds.has(sceneId) && !sharedSceneIds.includes(sceneId)) {
+                sharedSceneIds.push(sceneId);
+            }
+        }
+        if (sharedSceneIds.length > 0) {
+            let bestIntra = null;
+            for (const sharedSceneId of sharedSceneIds) {
+                const sceneArtistMap = new Map();
+                for (const node of artistNodes) {
+                    if (getNodeSceneId(node) === sharedSceneId) {
+                        sceneArtistMap.set(node.id, node);
+                    }
+                }
+                const sceneRootIds = rootSeedNodeIds.filter((id) => sceneArtistMap.has(id));
+                const sceneTargetIds = artistTargetNodeIds.filter((id) => sceneArtistMap.has(id));
+                const intraResult = runLineageDijkstra({
+                    artistNodeMap: sceneArtistMap,
+                    rootSeedNodeIds: sceneRootIds,
+                    artistTargetNodeIds: sceneTargetIds,
+                    links,
+                    crossSceneLinks: null,
+                    includeCrossSceneBridges: false,
+                });
+                if (intraResult.strength > 0) {
+                    if (!bestIntra ||
+                        intraResult.strength > bestIntra.strength + EPSILON ||
+                        (Math.abs(intraResult.strength - bestIntra.strength) <= EPSILON &&
+                            (intraResult.hops ?? Infinity) < (bestIntra.hops ?? Infinity))) {
+                        bestIntra = intraResult;
+                    }
+                }
+            }
+            if (bestIntra) {
+                return bestIntra;
+            }
+        }
+    }
+    // 3. Full multi-scene Dijkstra (cross-scene comparisons or disconnected local fallback).
+    return runLineageDijkstra({
+        artistNodeMap,
+        rootSeedNodeIds,
+        artistTargetNodeIds,
+        links,
+        crossSceneLinks,
+        includeCrossSceneBridges: true,
+    });
 }
 // --- Target Root Discovery, Self-Exclusion & Ranking ---
 /**

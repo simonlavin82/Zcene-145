@@ -506,7 +506,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
       {/* Row 1: Quiet Gravity Label + Static Root (single-root) or Interactive Chips (multi-root) */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[9px] font-semibold uppercase tracking-[0.2em] text-zinc-500 shrink-0">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500 shrink-0">
             Gravity
           </span>
           {!isMultiRoot ? (
@@ -580,48 +580,50 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
         )}
       </div>
 
-      {/* Row 2: 5-Dot Lineage & Sound Meters */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      {/* Row 2: 5-Dot Lineage & Sound Meters (2-column grid when Sound is present; 1-column fallback when absent) */}
+      <div
+        data-testid="gravity-meters-grid"
+        className={`grid gap-x-4 gap-y-2 ${soundSimilarity ? 'grid-cols-2' : 'grid-cols-1'}`}
+      >
         <div
           data-testid="gravity-lineage-meter"
-          className="inline-flex items-center gap-1.5 min-w-0"
+          className="flex flex-col gap-1 min-w-0"
         >
-          <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+          <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
             Lineage
           </span>
-          <GravityDots
-            dots={activeRoot.lineage.dots}
-            tone="lineage"
-            kind="Lineage"
-            label={activeRoot.lineage.label}
-          />
-          <span className="text-[11px] font-medium text-zinc-300">
-            {activeRoot.lineage.label}
-          </span>
-          {activeRoot.lineage.viaCrossover && activeRoot.lineage.dots > 0 && (
-            <span className="text-[10px] text-zinc-500">
-              via Crossover
+          <div className="inline-flex items-center gap-1.5 min-w-0">
+            <GravityDots
+              dots={activeRoot.lineage.dots}
+              tone="lineage"
+              kind="Lineage"
+              label={activeRoot.lineage.label}
+            />
+            <span className="text-[11px] font-medium text-zinc-300 truncate">
+              {activeRoot.lineage.label}
             </span>
-          )}
+          </div>
         </div>
 
         {soundSimilarity && (
           <div
             data-testid="gravity-sound-meter"
-            className="inline-flex items-center gap-1.5 min-w-0"
+            className="flex flex-col gap-1 min-w-0"
           >
-            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+            <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
               Sound
             </span>
-            <GravityDots
-              dots={soundSimilarity.dots}
-              tone="sound"
-              kind="Sound"
-              label={soundSimilarity.label}
-            />
-            <span className="text-[11px] font-medium text-zinc-300">
-              {soundSimilarity.label}
-            </span>
+            <div className="inline-flex items-center gap-1.5 min-w-0">
+              <GravityDots
+                dots={soundSimilarity.dots}
+                tone="sound"
+                kind="Sound"
+                label={soundSimilarity.label}
+              />
+              <span className="text-[11px] font-medium text-zinc-300 truncate">
+                {soundSimilarity.label}
+              </span>
+            </div>
           </div>
         )}
       </div>
