@@ -705,8 +705,15 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(tooltip.textContent).toContain('Blistering tempos, stripped-down riffs');
         expect(tooltip.textContent).not.toContain('Pinned · Esc');
         expect(tooltip.textContent).not.toContain('—');
-        // Pinned desktop metadata tooltip is interactive (pointer-events: auto) with a permanent pr-8 gutter & absolute × button
+        // Pinned desktop metadata tooltip is interactive (pointer-events: auto) with a permanent pr-8 gutter,
+        // inner-scroll px-3.5 py-2.5 (unclipped × hover corners), and absolute × button
         expect(tooltip).toHaveStyle({ pointerEvents: 'auto' });
+        expect(tooltip.className).not.toContain('px-3.5');
+        expect(tooltip.className).not.toContain('py-2.5');
+        const metaScrollWrapper = tooltip.firstElementChild as HTMLElement;
+        expect(metaScrollWrapper.className).toContain('overflow-y-auto');
+        expect(metaScrollWrapper.className).toContain('px-3.5');
+        expect(metaScrollWrapper.className).toContain('py-2.5');
         const pinCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
         expect(pinCloseBtn).toBeInTheDocument();
         expect(pinCloseBtn.className).toContain('absolute');
@@ -725,8 +732,37 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           expect(halo?.getAttribute('stroke-width')).toBe('2');
         });
 
+        // Locked-pin hover isolation: brushing neighboring nodes while pinned must NOT hijack tooltip or arcs
+        const nodeElsNow = Array.from(container.querySelectorAll('g.node-element'));
+        const roadrunnerNeighbor = nodeElsNow.find(el => el.textContent?.includes('Roadrunner'))!;
+        const foundedNeighbor = nodeElsNow.find(el => el.textContent?.includes('1980'))!;
+        fireEvent.mouseEnter(roadrunnerNeighbor);
+        fireEvent.mouseLeave(roadrunnerNeighbor);
+        fireEvent.mouseEnter(foundedNeighbor);
+        fireEvent.mouseLeave(foundedNeighbor);
+        const lockedMetaTooltip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(lockedMetaTooltip.textContent).toContain('Hardcore Punk');
+        expect(lockedMetaTooltip.textContent).not.toContain('Roadrunner');
+        expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+        expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(1);
+
+        // Clicking a different Metadata node while pinned transfers the pin cleanly without calling onNodeClick
+        fireEvent.click(foundedNeighbor);
+        expect(onNodeClick).not.toHaveBeenCalled();
+        await waitFor(() => {
+          const transferredTooltip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+          expect(transferredTooltip.textContent).toContain('1980');
+          expect(transferredTooltip.textContent).not.toContain('Hardcore Punk');
+          expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+        });
+        // Transfer pin back to Hardcore Punk before testing × and Escape dismissal
+        fireEvent.click(genreEl!);
+        await waitFor(() => {
+          expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Hardcore Punk');
+        });
+
         // Clicking × on pinned metadata tooltip unpins cleanly; re-pin then Escape also unpins cleanly
-        fireEvent.click(pinCloseBtn);
+        fireEvent.click(screen.getByRole('button', { name: 'Close snippet' }));
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
           expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
@@ -900,17 +936,50 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         );
         const pinnedEntityTooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
         expect(pinnedEntityTooltip).toHaveStyle({ pointerEvents: 'auto' });
+        expect(pinnedEntityTooltip.className).not.toContain('px-3.5');
+        expect(pinnedEntityTooltip.className).not.toContain('py-2.5');
+        const entityScrollWrapper = pinnedEntityTooltip.firstElementChild as HTMLElement;
+        expect(entityScrollWrapper.className).toContain('overflow-y-auto');
+        expect(entityScrollWrapper.className).toContain('px-3.5');
+        expect(entityScrollWrapper.className).toContain('py-2.5');
         const entityCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
         expect(entityCloseBtn.className).toContain('absolute');
         expect(entityCloseBtn.parentElement?.className).toContain('pr-8');
 
-        // Moving mouse off node / canvas toward portal card keeps pinned tooltip alive (zero flicker)
+        // Moving mouse off node / canvas or brushing other nodes while pinned keeps pinned tooltip locked (zero hover-hijacking)
         fireEvent.mouseLeave(labelEls[0]);
         fireEvent.mouseLeave(container.firstElementChild!);
-        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip')).toBeInTheDocument();
+        fireEvent.mouseEnter(labelEls[1]);
+        fireEvent.mouseLeave(labelEls[1]);
+        const stillPinnedEntity = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(stillPinnedEntity.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
+        expect(stillPinnedEntity.textContent).not.toContain('Global fallback reason for Roadrunner.');
+        expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+
+        // Clicking a different Entity node while pinned transfers the pin cleanly
+        fireEvent.click(labelEls[1]);
+        await waitFor(() => {
+          const transferredEntity = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+          expect(transferredEntity.textContent).toContain('Global fallback reason for Roadrunner.');
+          expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+        });
+        // Transfer back to Scene 1 Roadrunner, then re-click the SAME pinned Entity to toggle tooltip off while keeping #F6E468 bridge active
+        fireEvent.click(labelEls[0]);
+        await waitFor(() => {
+          expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Roadrunner brought raw New York metallic hardcore');
+        });
+        fireEvent.click(labelEls[0]);
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+          const lockedBridgeAfterReclick = container.querySelector('path.bridge-visual-line');
+          expect(lockedBridgeAfterReclick?.getAttribute('stroke')).toMatch(/#F6E468|rgb\(246,\s*228,\s*104\)/i);
+        });
+        // Re-click same Entity a 3rd time to re-pin cleanly before testing × dismissal
+        fireEvent.click(labelEls[0]);
+        await screen.findByTestId('musicgraph-desktop-hover-tooltip');
 
         // Clicking × dismisses ONLY the floating tooltip while keeping #F6E468 arcs locked
-        fireEvent.click(entityCloseBtn);
+        fireEvent.click(screen.getByRole('button', { name: 'Close snippet' }));
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
         });

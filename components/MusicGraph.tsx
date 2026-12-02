@@ -618,7 +618,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     useEffect(() => {
         scenesRef.current = scenes || [];
-        const activeNode = activeHoveredNodeRef.current || selectedNode || peekedNode;
+        const activeNode = pinnedLensRef.current?.node || activeHoveredNodeRef.current || selectedNode || peekedNode;
         if (hoveredLink && activeNode && triggerNodeHoverRef.current) {
             triggerNodeHoverRef.current(activeNode, false);
         }
@@ -636,9 +636,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             desktopTooltipCoordsRef.current = null;
             setHoveredLink(null);
             const activeNode = !isPassiveSelectionRef.current ? (selectedNodeRef.current || peekedNodeRef.current) : null;
-            if (activeNode) {
-                activeHoveredNodeRef.current = activeNode;
-            }
+            activeHoveredNodeRef.current = activeNode || null;
             return;
         }
         // Metadata lens: unpin spotlight completely (clears transient arcs/halo and restores active Entity if any)
@@ -1965,7 +1963,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     // Mobile banner is pinned at top: 0 and never reads node screen coordinates.
                     // Desktop updates tooltip DOM style directly via ref (zero per-frame React re-renders or layout thrash).
                     if (isSmallScreenRef.current) return;
-                    const tooltipNode = activeHoveredNodeRef.current || pinnedLensRef.current?.node;
+                    const tooltipNode = pinnedLensRef.current?.node || activeHoveredNodeRef.current;
                     if (tooltipNode && svgRef.current) {
                         syncDesktopTooltipPosition(event.transform, tooltipNode);
                     }
@@ -1975,7 +1973,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     if (event.sourceEvent) {
                         stopTracking();
                     }
-                    if (!isSmallScreenRef.current && (activeHoveredNodeRef.current || pinnedLensRef.current?.node) && containerRef.current) {
+                    if (!isSmallScreenRef.current && (pinnedLensRef.current?.node || activeHoveredNodeRef.current) && containerRef.current) {
                         const rect = containerRef.current.getBoundingClientRect();
                         zoomViewportCacheRef.current = {
                             left: rect.left,
@@ -2078,7 +2076,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         .attr("d", (d: any) => computeBridgePathD(d, visibleNodesRef.current));
 
                     // Update active hovered or pinned node tooltip on desktop only via DOM ref
-                    const liveTooltipNode = activeHoveredNodeRef.current || pinnedLensRef.current?.node;
+                    const liveTooltipNode = pinnedLensRef.current?.node || activeHoveredNodeRef.current;
                     if (!isSmallScreenRef.current && liveTooltipNode && svgRef.current) {
                         syncDesktopTooltipPosition(d3.zoomTransform(svgRef.current), liveTooltipNode);
                     }
@@ -2582,8 +2580,19 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     }
                     // If second tap on the same active node, proceed to navigation
                 } else {
-                    // Desktop: clicking any Entity node pins (or re-pins) its floating tooltip alongside
-                    // its #F6E468 halo, #F6E468 arcs, and Deep Cuts navigation.
+                    // Desktop: re-clicking the same pinned Entity toggles off its floating tooltip
+                    // (returning to free-roam hover while keeping Deep Cuts & #F6E468 halo/arcs active);
+                    // clicking a different or unpinned Entity pins its floating tooltip alongside Deep Cuts.
+                    const isAlreadyPinnedEntity = Boolean(
+                        pinnedLensRef.current?.kind === 'entity' &&
+                        (pinnedLensRef.current.node.id.toLowerCase() === d.id.toLowerCase() ||
+                            (!String(d.id).includes('::') && isSameNodeId(pinnedLensRef.current.node.id, d.id)))
+                    );
+                    if (isAlreadyPinnedEntity) {
+                        dismissPinnedDesktopLens();
+                        onInteractionRef.current?.();
+                        return;
+                    }
                     setPinnedLensSync({ node: d, kind: 'entity' });
                     triggerNodeHoverRef.current(d, false);
                 }
@@ -2594,6 +2603,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             })
             .on("mouseenter", (event, d) => {
                 if (!isSmallScreen) {
+                    if (pinnedLensRef.current) return;
                     if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
                     if (containerRef.current && (d.type === 'artist' || d.type === 'label' || isMetadataLensNodeType(d.type))) {
                         const rect = containerRef.current.getBoundingClientRect();
@@ -3443,10 +3453,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             pointerEvents: isPinnedDesktop ? 'auto' : 'none',
                             zIndex: 60,
                         }}
-                        className="bg-zinc-950/95 border border-zinc-700/80 px-3.5 py-2.5 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md rounded-xl flex flex-col gap-2 text-left max-h-[520px] overflow-hidden"
+                        className="bg-zinc-950/95 border border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md rounded-xl flex flex-col text-left max-h-[520px] overflow-hidden"
                         data-testid="musicgraph-desktop-hover-tooltip"
                     >
-                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-thin scrollbar-thumb-zinc-800">
+                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
                             {isMetadataTooltip ? (
                                 <>
                                     <div className="relative pr-8 min-w-0 w-full shrink-0">
