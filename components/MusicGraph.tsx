@@ -360,10 +360,15 @@ const isLinkInDimmedScene = (
 };
 
 export const isNodeFilteredOut = (
-    node: Pick<Node, 'type'> | null | undefined,
-    activeFilters: Record<FilterKeys, boolean>
+    node: Pick<Node, 'type' | 'id' | 'canonicalId' | 'label' | 'isSeed' | 'isSceneSeed' | 'sceneId'> | null | undefined,
+    activeFilters: Record<FilterKeys, boolean>,
+    seedArtists: string[] = []
 ): boolean => {
-    if (!node || node.type === 'artist') return false;
+    if (!node) return false;
+    if (node.type === 'artist') {
+        const isSeed = isNodeSeedInOwnScene(node as Node, seedArtists);
+        return isSeed ? !activeFilters.seed : !activeFilters.recommended;
+    }
     const nodeType = node.type as FilterKeys;
     return Object.prototype.hasOwnProperty.call(activeFilters, nodeType) && !activeFilters[nodeType];
 };
@@ -373,7 +378,8 @@ export const isLinkFilteredOut = (
     sNode: Node | undefined,
     tNode: Node | undefined,
     activeFilters: Record<FilterKeys, boolean>,
-    nodeById?: Map<string, Node>
+    nodeById?: Map<string, Node>,
+    seedArtists: string[] = []
 ): boolean => {
     const resolveEndpoint = (ep: any, explicit?: Node): Node | undefined => {
         if (explicit) return explicit;
@@ -382,8 +388,8 @@ export const isLinkFilteredOut = (
         return undefined;
     };
     return (
-        isNodeFilteredOut(resolveEndpoint(link?.source, sNode), activeFilters) ||
-        isNodeFilteredOut(resolveEndpoint(link?.target, tNode), activeFilters)
+        isNodeFilteredOut(resolveEndpoint(link?.source, sNode), activeFilters, seedArtists) ||
+        isNodeFilteredOut(resolveEndpoint(link?.target, tNode), activeFilters, seedArtists)
     );
 };
 
@@ -568,10 +574,19 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         screenY?: number;
     } | null>(null);
     const [hoverQuadrant, setHoverQuadrant] = useState<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'>('top-right');
+    const hoveredLinkRef = useRef(hoveredLink);
+    hoveredLinkRef.current = hoveredLink;
     const activeHoveredLinkRef = useRef<{ link: Link } | null>(null);
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-    const [pinnedMetadataNodeId, setPinnedMetadataNodeId] = useState<string | null>(null);
-    const pinnedMetadataNodeRef = useRef<Node | null>(null);
+    type PinnedDesktopLens = { node: Node; kind: 'metadata' | 'entity' } | null;
+    const [pinnedLens, setPinnedLens] = useState<PinnedDesktopLens>(null);
+    const pinnedLensRef = useRef<PinnedDesktopLens>(null);
+    const setPinnedLensSync = useCallback((next: PinnedDesktopLens) => {
+        pinnedLensRef.current = next;
+        setPinnedLens(next);
+    }, []);
+    const pinnedMetadataNodeId = pinnedLens?.kind === 'metadata' ? pinnedLens.node.id : null;
+    const prevSelectedNodeIdRef = useRef<string | null>(selectedNode?.id ?? null);
     const [isCardExpanded, setIsCardExpanded] = useState(false);
     const desktopTooltipRef = useRef<HTMLDivElement>(null);
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
@@ -613,19 +628,34 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         hoveredNodeIdRef.current = hoveredNodeId;
     }, [hoveredNodeId]);
 
-    // V48.0 ([Law 49]): Escape key dismisses any pinned canvas-only metadata lens cleanly
+    const dismissPinnedDesktopLens = useCallback(() => {
+        const current = pinnedLensRef.current;
+        setPinnedLensSync(null);
+        if (current?.kind === 'entity') {
+            // Dismiss ONLY the floating tooltip while keeping Deep Cuts open & #F6E468 halo/arcs locked
+            desktopTooltipCoordsRef.current = null;
+            setHoveredLink(null);
+            const activeNode = !isPassiveSelectionRef.current ? (selectedNodeRef.current || peekedNodeRef.current) : null;
+            if (activeNode) {
+                activeHoveredNodeRef.current = activeNode;
+            }
+            return;
+        }
+        // Metadata lens: unpin spotlight completely (clears transient arcs/halo and restores active Entity if any)
+        clearNodeHoverRef.current({ forceClearPin: true });
+    }, [setPinnedLensSync]);
+
+    // V48.0 ([Law 49]): Escape key dismisses any pinned desktop tooltip/lens cleanly
     useEffect(() => {
-        if (!pinnedMetadataNodeId) return;
+        if (!pinnedLens) return;
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && pinnedMetadataNodeRef.current) {
-                pinnedMetadataNodeRef.current = null;
-                setPinnedMetadataNodeId(null);
-                clearNodeHoverRef.current({ forceClearPin: true });
+            if (e.key === 'Escape' && pinnedLensRef.current) {
+                dismissPinnedDesktopLens();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [pinnedMetadataNodeId]);
+    }, [pinnedLens, dismissPinnedDesktopLens]);
     const containerRef = useRef<HTMLDivElement>(null);
     const localLegendRef = useRef<HTMLDivElement | null>(null);
     const isTrackingRef = useRef(false);
@@ -816,36 +846,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const { visibleNodes, visibleLinks } = useMemo(() => {
         if (!data) return { visibleNodes: [], visibleLinks: [] };
-        const seedArtistSet = new Set(seedArtists.map(a => normalizeArtistId(a)));
 
-        // 1. Identify visible artists based on filters (Seed/Recommended)
-        const visibleArtists = data.nodes.filter(node => {
-            if (node.type !== 'artist') return false;
-            const isSeed = isNodeSeedInOwnScene(node, seedArtists);
-            return (isSeed && activeFilters.seed) || (!isSeed && activeFilters.recommended);
-        });
-        const visibleArtistIds = new Set<string>(visibleArtists.map(n => String(n.id).toLowerCase()));
-
-        // Standard shared-node graph logic (Reverted from duplication)
-        const connectedNodeIds = new Set<string>(visibleArtistIds);
-        data.links.forEach(link => {
-            const sourceId = String(typeof link.source === 'string' ? link.source : (link.source as Node).id).toLowerCase();
-            const targetId = String(typeof link.target === 'string' ? link.target : (link.target as Node).id).toLowerCase();
-            if (visibleArtistIds.has(sourceId)) connectedNodeIds.add(targetId);
-            if (visibleArtistIds.has(targetId)) connectedNodeIds.add(sourceId);
-        });
+        // All 6 legend pills (Root Artist, Artist, Label, Genre, Origin, Founded) use uniform
+        // non-destructive 0.05 opacity + pointer-events: none knockback so toggling any pill
+        // never removes DOM nodes, cascades to drop petals, or wakes simulation physics.
         const finalVisibleNodes = Array.from(
             data.nodes.reduce((acc, node) => {
-                const nodeIdStr = String(node.id);
-                const nodeIdStrLower = nodeIdStr.toLowerCase();
-                if (!connectedNodeIds.has(nodeIdStrLower)) return acc;
-
-                let isVisible = true;
-                if (node.type === 'artist') {
-                    isVisible = visibleArtistIds.has(nodeIdStrLower);
-                }
-
-                if (isVisible && !acc.has(nodeIdStrLower)) {
+                const nodeIdStrLower = String(node.id).toLowerCase();
+                if (!acc.has(nodeIdStrLower)) {
                     acc.set(nodeIdStrLower, node);
                 }
                 return acc;
@@ -869,37 +877,34 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 };
             });
         return { visibleNodes: finalVisibleNodes, visibleLinks: finalVisibleLinks };
-    }, [data, activeFilters, seedArtists]);
+    }, [data]);
 
     const visibleNodesRef = useRef(visibleNodes);
     const nodeDegreesRef = useRef<Map<string, number>>(new Map());
     const prevArtistIdsRef = useRef<Set<string>>(new Set());
     const prevLayoutSignatureRef = useRef<string>("");
+    const prevGeometrySignatureRef = useRef<string>("");
     useEffect(() => {
         visibleNodesRef.current = visibleNodes;
     }, [visibleNodes, selectedNode, peekedNode]);
 
-    // Auto-unpin metadata lens if its scene becomes dimmed, its filter is turned off,
+    // Auto-clear any pinned tooltip/lens if its scene becomes dimmed, its legend filter is turned off,
     // search becomes active, or the node is removed from visibleNodes.
     useEffect(() => {
-        const pinned = pinnedMetadataNodeRef.current;
+        const pinned = pinnedLensRef.current;
         if (!pinned) return;
-        const stillVisible = visibleNodes.find((n) => n.id === pinned.id);
-        const nodeTypeKey = pinned.type as FilterKeys;
-        const isFilteredOut =
-            Object.prototype.hasOwnProperty.call(activeFilters, nodeTypeKey) &&
-            !activeFilters[nodeTypeKey];
+        const stillVisible = visibleNodes.find((n) => n.id === pinned.node.id);
+        const isFilteredOut = stillVisible ? isNodeFilteredOut(stillVisible, activeFilters, seedArtists) : true;
         if (
             !stillVisible ||
             isNodeInDimmedScene(stillVisible, dimmedSceneIdsSet) ||
             isFilteredOut ||
             searchQuery.trim().length > 0
         ) {
-            pinnedMetadataNodeRef.current = null;
-            setPinnedMetadataNodeId(null);
+            setPinnedLensSync(null);
             clearNodeHoverRef.current({ forceClearPin: true });
         }
-    }, [dimmedSceneIdsSet, activeFilters, searchQuery, visibleNodes]);
+    }, [dimmedSceneIdsSet, activeFilters, seedArtists, searchQuery, visibleNodes, setPinnedLensSync]);
 
     const selectionHighlightIds = useMemo(() => {
         if (isPassiveSelection) return null;
@@ -1025,8 +1030,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const query = trimmedQuery.toLowerCase();
         const newHighlighted = new Set<string>();
         visibleNodes.forEach(node => {
-            // Mirror Legend filter 1:1: skip nodes inside dimmed scenes so search never pans to ghost clusters
+            // Mirror Legend filter 1:1: skip nodes inside dimmed scenes or filtered-out legend categories so search never pans to ghost nodes
             if (isNodeInDimmedScene(node, dimmedSceneIdsSet)) return;
+            if (isNodeFilteredOut(node, activeFilters, seedArtists)) return;
             // Match against both the display label (title-cased) and the raw canonical id slug
             const canonId = stripSceneNamespace(String(node.canonicalId || node.id));
             const displayName = (node.label || canonId).replace(/-/g, ' ');
@@ -1039,7 +1045,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         });
         setHighlightedNodes(newHighlighted);
-    }, [searchQuery, visibleNodes, dimmedSceneIdsSet]);
+    }, [searchQuery, visibleNodes, dimmedSceneIdsSet, activeFilters, seedArtists]);
 
     // Set tracking target when search highlight changes
     useEffect(() => {
@@ -1377,10 +1383,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const triggerNodeHover = (d: Node, isProgrammatic = false) => {
             if (isProgrammatic && isPassiveSelectionRef.current) return;
             const dimmedSet = dimmedSceneIdsRef.current;
-            if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters)) return;
+            if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
             setHoveredNodeId(d.id);
             hoveredNodeIdRef.current = d.id;
             activeHoveredNodeRef.current = d;
+
+            const isNodeCurrentlyPinned = Boolean(
+                !isProgrammatic &&
+                pinnedLensRef.current &&
+                (pinnedLensRef.current.node.id.toLowerCase() === d.id.toLowerCase() ||
+                    (!String(d.id).includes('::') && isSameNodeId(pinnedLensRef.current.node.id, d.id)))
+            );
 
             const isMetadataNode = isMetadataLensNodeType(d.type);
 
@@ -1399,12 +1412,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     svg.selectAll<SVGLineElement, Link>("line.visual-line")
                         .transition().duration(200)
                         .attr("stroke", (l: any) => {
-                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                             const pairKey = [nodeId(l.source).toLowerCase(), nodeId(l.target).toLowerCase()].sort().join('--');
                             return spotlight.highlightedLinkKeys.has(pairKey) ? "#F6E468" : "#e4e4e7";
                         })
                         .attr("stroke-opacity", (l: any) => {
-                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                             const pairKey = [nodeId(l.source).toLowerCase(), nodeId(l.target).toLowerCase()].sort().join('--');
                             return spotlight.highlightedLinkKeys.has(pairKey) ? 0.9 : 0.05;
                         });
@@ -1444,7 +1457,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     allNodesSel
                         .transition().duration(200)
                         .style("opacity", (n: any) => {
-                            if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters)) return 0.05;
+                            if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
                             return isNodeInMetadataSpotlight(n) ? 1 : 0.15;
                         });
 
@@ -1462,7 +1475,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const genreDesc = d.type === 'genre' && d.narrativeSnippet
                             ? stripEmDashes(d.narrativeSnippet)
                             : undefined;
-                        const isPinned = Boolean(pinnedMetadataNodeRef.current && pinnedMetadataNodeRef.current.id === d.id);
+                        const isPinned = isNodeCurrentlyPinned;
 
                         if (isSmallScreenRef.current) {
                             desktopTooltipCoordsRef.current = null;
@@ -1543,12 +1556,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGLineElement, Link>("line.visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? "#F6E468" : "#e4e4e7";
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 0.9 : 0.05;
                     });
@@ -1557,17 +1570,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? "#F6E468" : "#e4e4e7";
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 0.95 : 0.05;
                     })
                     .attr("stroke-width", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 1.2;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 2.0 : 1.2;
                     });
@@ -1584,7 +1597,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 allNodesSel
                     .transition().duration(200)
                     .style("opacity", (n: any) => {
-                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters)) return 0.05;
+                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
                         return isNodeInHoverSpotlight(n) ? 1 : 0.15;
                     });
 
@@ -1747,6 +1760,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 connections: connections.length > 0 ? connections : undefined,
                                 fallbackMessage: fallbackMessage || undefined,
                                 dna: nodeDna || undefined,
+                                isPinned: isNodeCurrentlyPinned,
                                 x: canvasX,
                                 y: canvasY,
                                 screenX,
@@ -1767,19 +1781,28 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const clearNodeHover = (options?: { forceClearPin?: boolean }) => {
             const dimmedSet = dimmedSceneIdsRef.current;
 
-            // V48.0 ([Law 49]): If a canvas-only metadata lens is pinned, mouseleave on another node restores it
-            if (!options?.forceClearPin && pinnedMetadataNodeRef.current) {
-                const pinned = visibleNodesRef.current.find(n => n.id === pinnedMetadataNodeRef.current?.id) || pinnedMetadataNodeRef.current;
-                const isPinnedFilteredOut = isNodeFilteredOut(pinned, activeFilters);
+            // If a desktop tooltip/lens is pinned (Metadata OR Entity), mouseleave restores it cleanly.
+            // If we are ALREADY displaying that exact pinned tooltip, return early for zero flicker
+            // when moving the cursor off the node onto its pinned portal card to click × or scroll.
+            if (!options?.forceClearPin && pinnedLensRef.current) {
+                const pinnedEntry = pinnedLensRef.current;
+                const pinned = visibleNodesRef.current.find(n => n.id === pinnedEntry.node.id) || pinnedEntry.node;
+                const isPinnedFilteredOut = isNodeFilteredOut(pinned, activeFilters, seedArtists);
                 if (pinned && !isNodeInDimmedScene(pinned, dimmedSet) && !isPinnedFilteredOut) {
+                    const alreadyShowingPinned = Boolean(
+                        activeHoveredNodeRef.current &&
+                        activeHoveredNodeRef.current.id.toLowerCase() === pinned.id.toLowerCase() &&
+                        hoveredLinkRef.current?.isPinned
+                    );
+                    if (alreadyShowingPinned) {
+                        return;
+                    }
                     triggerNodeHover(pinned, false);
                     return;
                 }
-                pinnedMetadataNodeRef.current = null;
-                setPinnedMetadataNodeId(null);
-            } else if (options?.forceClearPin && pinnedMetadataNodeRef.current) {
-                pinnedMetadataNodeRef.current = null;
-                setPinnedMetadataNodeId(null);
+                setPinnedLensSync(null);
+            } else if (options?.forceClearPin && pinnedLensRef.current) {
+                setPinnedLensSync(null);
             }
 
             if (svgRef.current) {
@@ -1790,7 +1813,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             const activeNode =
                 rawActiveNode &&
                 !isNodeInDimmedScene(rawActiveNode, dimmedSet) &&
-                !isNodeFilteredOut(rawActiveNode, activeFilters)
+                !isNodeFilteredOut(rawActiveNode, activeFilters, seedArtists)
                     ? rawActiveNode
                     : null;
             if (activeNode) {
@@ -1813,7 +1836,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const hlNodes = highlightedNodesRef.current;
                 const isRawActiveSuppressed = Boolean(
                     rawActiveNode &&
-                    (isNodeInDimmedScene(rawActiveNode, dimmedSet) || isNodeFilteredOut(rawActiveNode, activeFilters))
+                    (isNodeInDimmedScene(rawActiveNode, dimmedSet) || isNodeFilteredOut(rawActiveNode, activeFilters, seedArtists))
                 );
                 const selHighlight = isRawActiveSuppressed ? null : selectionHighlightIdsRef.current;
 
@@ -1821,7 +1844,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 allNodesSel
                     .transition().duration(200)
                     .style("opacity", (n: any) => {
-                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters)) return 0.05;
+                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
 
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
@@ -1871,7 +1894,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                         const sNode = visibleNodeById.get(s);
                         const tNode = visibleNodeById.get(t);
-                        if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeById)) return 0.05;
+                        if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeById, seedArtists)) return 0.05;
 
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
@@ -1888,7 +1911,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         if (isSearchActive) {
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
                             const t = typeof l.target === 'string' ? l.target : l.target.id;
@@ -1899,7 +1922,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return "#e4e4e7";
                     })
                     .attr("stroke-width", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 1.2;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
                         if (isSearchActive) {
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
                             const t = typeof l.target === 'string' ? l.target : l.target.id;
@@ -1910,7 +1933,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return 1.2;
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
@@ -1942,8 +1965,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     // Mobile banner is pinned at top: 0 and never reads node screen coordinates.
                     // Desktop updates tooltip DOM style directly via ref (zero per-frame React re-renders or layout thrash).
                     if (isSmallScreenRef.current) return;
-                    if (activeHoveredNodeRef.current && svgRef.current) {
-                        syncDesktopTooltipPosition(event.transform, activeHoveredNodeRef.current);
+                    const tooltipNode = activeHoveredNodeRef.current || pinnedLensRef.current?.node;
+                    if (tooltipNode && svgRef.current) {
+                        syncDesktopTooltipPosition(event.transform, tooltipNode);
                     }
                 })
                 .on("start", (event) => {
@@ -1951,7 +1975,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     if (event.sourceEvent) {
                         stopTracking();
                     }
-                    if (!isSmallScreenRef.current && activeHoveredNodeRef.current && containerRef.current) {
+                    if (!isSmallScreenRef.current && (activeHoveredNodeRef.current || pinnedLensRef.current?.node) && containerRef.current) {
                         const rect = containerRef.current.getBoundingClientRect();
                         zoomViewportCacheRef.current = {
                             left: rect.left,
@@ -1993,12 +2017,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             if (event.target === svgRef.current) {
                 // V48.0 ([Law 49]): Clicking canvas background while a metadata lens is pinned
                 // unpins only the metadata lens without disturbing the user's active Deep Cut.
-                if (pinnedMetadataNodeRef.current) {
-                    pinnedMetadataNodeRef.current = null;
-                    setPinnedMetadataNodeId(null);
+                if (pinnedLensRef.current?.kind === 'metadata') {
+                    setPinnedLensSync(null);
                     clearNodeHover({ forceClearPin: true });
                     return;
                 }
+                setPinnedLensSync(null);
                 stopTracking();
                 onNodeClickRef.current(null);
                 clearNodeHover({ forceClearPin: true });
@@ -2053,9 +2077,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     currentContainer.select(".link-group").selectAll<SVGPathElement, any>("path.metadata-bridge-line")
                         .attr("d", (d: any) => computeBridgePathD(d, visibleNodesRef.current));
 
-                    // Update active hovered node tooltip on desktop only via DOM ref
-                    if (!isSmallScreenRef.current && activeHoveredNodeRef.current && svgRef.current) {
-                        syncDesktopTooltipPosition(d3.zoomTransform(svgRef.current), activeHoveredNodeRef.current);
+                    // Update active hovered or pinned node tooltip on desktop only via DOM ref
+                    const liveTooltipNode = activeHoveredNodeRef.current || pinnedLensRef.current?.node;
+                    if (!isSmallScreenRef.current && liveTooltipNode && svgRef.current) {
+                        syncDesktopTooltipPosition(d3.zoomTransform(svgRef.current), liveTooltipNode);
                     }
 
                     currentContainer.select(".node-group").selectAll<SVGGElement, Node>("g.node-element")
@@ -2518,7 +2543,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         nodeElements
             .on("click", (event, d) => {
                 event.stopPropagation();
-                if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters)) return;
+                if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
                 if (window.navigator && window.navigator.vibrate) {
                     window.navigator.vibrate(10);
                 }
@@ -2527,30 +2552,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 // pin/unpin spotlight lenses — never navigating to Deep Cuts or triggering Firestore fetches.
                 if (isMetadataLensNodeType(d.type)) {
                     const isAlreadyPinned = Boolean(
-                        pinnedMetadataNodeRef.current && pinnedMetadataNodeRef.current.id === d.id
+                        pinnedLensRef.current?.kind === 'metadata' && pinnedLensRef.current.node.id === d.id
                     );
                     if (isAlreadyPinned) {
-                        pinnedMetadataNodeRef.current = null;
-                        setPinnedMetadataNodeId(null);
+                        setPinnedLensSync(null);
                         clearNodeHoverRef.current({ forceClearPin: true });
                     } else {
-                        pinnedMetadataNodeRef.current = d;
-                        setPinnedMetadataNodeId(d.id);
+                        setPinnedLensSync({ node: d, kind: 'metadata' });
                         triggerNodeHoverRef.current(d, false);
                     }
                     onInteractionRef.current?.();
                     return;
                 }
 
-                // Clicking an Artist or Label automatically unpins any active metadata lens
-                if (pinnedMetadataNodeRef.current) {
-                    pinnedMetadataNodeRef.current = null;
-                    setPinnedMetadataNodeId(null);
-                }
-
-                const isTouch = isSmallScreen || (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+                const isTouch = isSmallScreen || (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
 
                 if (isTouch) {
+                    // Clicking an Artist or Label on touch automatically unpins any active metadata lens
+                    if (pinnedLensRef.current) {
+                        setPinnedLensSync(null);
+                    }
                     const currentHoveredNodeId = hoveredNodeIdRef.current;
 
                     // If first tap on this node, only trigger the connection snippet overlay
@@ -2560,6 +2581,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return; // Do not trigger Deep Cut navigation
                     }
                     // If second tap on the same active node, proceed to navigation
+                } else {
+                    // Desktop: clicking any Entity node pins (or re-pins) its floating tooltip alongside
+                    // its #F6E468 halo, #F6E468 arcs, and Deep Cuts navigation.
+                    setPinnedLensSync({ node: d, kind: 'entity' });
+                    triggerNodeHoverRef.current(d, false);
                 }
 
                 startTracking(d.id);
@@ -2568,7 +2594,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             })
             .on("mouseenter", (event, d) => {
                 if (!isSmallScreen) {
-                    if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters)) return;
+                    if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
                     if (containerRef.current && (d.type === 'artist' || d.type === 'label' || isMetadataLensNodeType(d.type))) {
                         const rect = containerRef.current.getBoundingClientRect();
                         const x = event.clientX - rect.left;
@@ -2685,9 +2711,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const dimmedSet = dimmedSceneIdsRef.current;
 
         nodeElements
-            .attr("cursor", d => (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters)) ? "default" : "pointer")
+            .attr("cursor", d => (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) ? "default" : "pointer")
             .style("opacity", d => {
-                if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters)) return 0.05;
+                if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return 0.05;
 
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
@@ -2701,7 +2727,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 return 1;
             });
 
-        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters) ? "none" : "all");
+        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists) ? "none" : "all");
 
         const nodeId = (n: any) => String(typeof n === 'string' ? n : n.id);
         const intraSceneLinks = visibleLinks.filter(l => !l.isCrossSceneBridge);
@@ -2712,7 +2738,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .join("line")
             .attr("class", "visual-line")
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2721,7 +2747,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
                 }
                 const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters) ? activeHoveredNodeRef.current : null);
+                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists) ? activeHoveredNodeRef.current : null);
                 if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2738,7 +2764,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 const sNode = visibleNodeById.get(s);
                 const tNode = visibleNodeById.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeById)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeById, seedArtists)) return 0.05;
 
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
@@ -2748,7 +2774,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 }
 
                 const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters) ? activeHoveredNodeRef.current : null);
+                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists) ? activeHoveredNodeRef.current : null);
                 if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
                     return (isSameNodeId(s, activeNode.id) || isSameNodeId(t, activeNode.id)) ? 0.9 : 0.05;
                 }
@@ -2766,7 +2792,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .attr("class", "bridge-visual-line")
             .attr("fill", "none")
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2777,7 +2803,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 return "#e4e4e7";
             })
             .attr("stroke-width", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return 1.2;
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2789,7 +2815,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             })
             .attr("stroke-dasharray", "6,4")
             .attr("stroke-opacity", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById)) return 0.05;
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
                     const s = nodeId(d.source);
@@ -2820,8 +2846,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
         prevArtistIdsRef.current = currentArtistIds;
 
-        // Check if layout or filters structurally changed (ignoring pure dimension resizes)
-        const layoutSignature = `${visibleNodes.map(n => n.id).join(',')}|${visibleLinks.map(l => `${nodeId(l.source)}-${nodeId(l.target)}`).join(',')}|${seedArtists.join(',')}|${JSON.stringify(activeFilters)}`;
+        // Check if layout or filters changed (ignoring pure dimension resizes)
+        const geometrySignature = `${visibleNodes.map(n => n.id).join(',')}|${visibleLinks.map(l => `${nodeId(l.source)}-${nodeId(l.target)}`).join(',')}|${seedArtists.join(',')}`;
+        const isGeometryChange = prevGeometrySignatureRef.current !== geometrySignature;
+        prevGeometrySignatureRef.current = geometrySignature;
+
+        const layoutSignature = `${geometrySignature}|${JSON.stringify(activeFilters)}`;
         const isLayoutChange = prevLayoutSignatureRef.current !== layoutSignature;
         prevLayoutSignatureRef.current = layoutSignature;
 
@@ -2829,7 +2859,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const isLengthChange = visibleNodes.length !== prevVisibleNodesLengthRef.current;
         prevVisibleNodesLengthRef.current = visibleNodes.length;
 
-        if (isLayoutChange) {
+        // Pure legend filter toggles never mutate graph geometry; skip simulation wake to guarantee zero node drift.
+        if (isLayoutChange && isGeometryChange) {
             // Only trigger a high-energy restart and unpin nodes if the graph structure was actually modified
             // (nodes added/removed). If it was just a metadata change (like selecting a node which changes its class),
             // use a gentle wake (alpha = 0.2) and preserve pinned positions to prevent gravity wells.
@@ -3034,22 +3065,62 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     // Pin Hover Box and highlight connections when selectedNode or peekedNode changes
     useEffect(() => {
+        const nextSelectedId = selectedNode?.id ?? null;
+        const selectedChanged = prevSelectedNodeIdRef.current !== nextSelectedId;
+        prevSelectedNodeIdRef.current = nextSelectedId;
+
         if (isPassiveSelection) {
+            if (selectedChanged && pinnedLensRef.current) {
+                setPinnedLensSync(null);
+            }
             if (clearNodeHoverRef.current) clearNodeHoverRef.current();
             setHoveredLink(null);
             return;
         }
-        const activePinned = pinnedMetadataNodeRef.current;
-        if (activePinned && !isNodeInDimmedScene(activePinned, dimmedSceneIdsSet) && !isNodeFilteredOut(activePinned, activeFilters)) {
+
+        const activeNode = selectedNode || peekedNode;
+        const currentPin = pinnedLensRef.current;
+
+        // If selectedNode changed externally (e.g. Deep Cuts < > arrows, carousel dots, or scene tab switch)
+        // to a node other than the pinned desktop node, clear the stale pin so no tooltip spawns over the canvas.
+        if (selectedChanged && currentPin) {
+            const matchesPinned = Boolean(
+                activeNode &&
+                (currentPin.node.id.toLowerCase() === activeNode.id.toLowerCase() ||
+                    (!String(activeNode.id).includes('::') && isSameNodeId(currentPin.node.id, activeNode.id)))
+            );
+            if (!matchesPinned) {
+                setPinnedLensSync(null);
+            }
+        }
+
+        const activePin = pinnedLensRef.current;
+        if (
+            activePin?.kind === 'metadata' &&
+            !isNodeInDimmedScene(activePin.node, dimmedSceneIdsSet) &&
+            !isNodeFilteredOut(activePin.node, activeFilters, seedArtists)
+        ) {
             return;
         }
-        const activeNode = selectedNode || peekedNode;
-        if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet) && !isNodeFilteredOut(activeNode, activeFilters) && triggerNodeHoverRef.current) {
-            triggerNodeHoverRef.current(activeNode, true);
+
+        if (
+            activeNode &&
+            !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet) &&
+            !isNodeFilteredOut(activeNode, activeFilters, seedArtists) &&
+            triggerNodeHoverRef.current
+        ) {
+            const isPinnedEntityMatch = Boolean(
+                activePin?.kind === 'entity' &&
+                (activePin.node.id.toLowerCase() === activeNode.id.toLowerCase() ||
+                    (!String(activeNode.id).includes('::') && isSameNodeId(activePin.node.id, activeNode.id)))
+            );
+            // Keep pinned Entity tooltip open when triggered by a canvas click;
+            // use programmatic spotlight (no tooltip) when navigating via Deep Cuts < > / dots.
+            triggerNodeHoverRef.current(activeNode, !isPinnedEntityMatch);
         } else if (clearNodeHoverRef.current) {
             clearNodeHoverRef.current();
         }
-    }, [selectedNode, peekedNode, isPassiveSelection, dimmedSceneIdsSet, activeFilters]);
+    }, [selectedNode, peekedNode, isPassiveSelection, dimmedSceneIdsSet, activeFilters, seedArtists, setPinnedLensSync]);
 
     // Dedicated Halo Ring Effect: highlights both actively selected Entities and pinned Metadata lenses
     useEffect(() => {
@@ -3063,13 +3134,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
         const isSelectionSuppressed = Boolean(
             rawSelectionNode &&
-            (isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet) || isNodeFilteredOut(rawSelectionNode, activeFilters))
+            (isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet) || isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists))
         );
         const activeEntityNode = (!isSearchActive && !isSelectionSuppressed) ? rawSelectionNode : null;
         const activePinnedId = !isSearchActive ? pinnedMetadataNodeId : null;
 
         const isHaloActive = (d: Node): boolean => {
-            if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters)) return false;
+            if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return false;
             if (activePinnedId && d.id.toLowerCase() === activePinnedId.toLowerCase()) return true;
             if (!activeEntityNode) return false;
             const hasActiveNs = String(activeEntityNode.id).includes('::');
@@ -3105,12 +3176,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const isSearchActive = searchQuery.trim().length > 0;
         const rawSelectionNode = (!isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null));
         const isActiveSelectionDimmed = Boolean(rawSelectionNode && isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet));
-        const isActiveSelectionFilteredOut = Boolean(rawSelectionNode && isNodeFilteredOut(rawSelectionNode, activeFilters));
+        const isActiveSelectionFilteredOut = Boolean(rawSelectionNode && isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists));
         const isActiveSelectionSuppressed = isActiveSelectionDimmed || isActiveSelectionFilteredOut;
         const effectiveSelHighlight = isActiveSelectionSuppressed ? null : selectionHighlightIds;
         if (
             activeHoveredNodeRef.current &&
-            (isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) || isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters))
+            (isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) || isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists))
         ) {
             activeHoveredNodeRef.current = null;
             hoveredNodeIdRef.current = null;
@@ -3118,15 +3189,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             setHoveredLink(null);
         }
 
-        nodeElements.attr("cursor", d => (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters)) ? "default" : "pointer");
-        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters) ? "none" : "all");
+        nodeElements.attr("cursor", d => (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) ? "default" : "pointer");
+        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists) ? "none" : "all");
 
         const activeHoverNode =
             (!isActiveSelectionSuppressed ? rawSelectionNode : null) ||
             (!isPassiveSelection &&
                 activeHoveredNodeRef.current &&
                 !isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) &&
-                !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters)
+                !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists)
                 ? activeHoveredNodeRef.current
                 : null);
 
@@ -3144,7 +3215,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof l.target === 'string' ? l.target : (l.target as Node).id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(l, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeByIdMap)) {
+                if (isLinkInDimmedScene(l, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) {
                     return;
                 }
                 const isFirstDegree = activeHasNs
@@ -3171,7 +3242,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         nodeElements
             .transition().duration(300)
             .style("opacity", d => {
-                if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters)) return 0.05;
+                if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return 0.05;
 
                 // Search priority: If search query is non-empty, it takes absolute top priority
                 if (isSearchActive) {
@@ -3219,7 +3290,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
@@ -3237,7 +3308,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 0.05;
 
                 if (isSearchActive) {
                     if (highlightedNodes.size === 0) return 0.05;
@@ -3266,7 +3337,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
@@ -3283,7 +3354,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 0.05;
                 if (isSearchActive) {
                     if (highlightedNodes.size === 0) return 0.05;
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
@@ -3301,7 +3372,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap)) return 1.2;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 1.2;
                 if (isSearchActive) {
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
@@ -3315,8 +3386,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             });
 
         // Re-apply an active pinned metadata lens after filter changes so it isn't clobbered by resting transitions
-        const pinnedMeta = pinnedMetadataNodeRef.current;
-        if (!isSearchActive && pinnedMeta && !isNodeInDimmedScene(pinnedMeta, dimmedSceneIdsSet) && !isNodeFilteredOut(pinnedMeta, activeFilters)) {
+        const pinnedMeta = pinnedLensRef.current?.kind === 'metadata' ? pinnedLensRef.current.node : null;
+        if (!isSearchActive && pinnedMeta && !isNodeInDimmedScene(pinnedMeta, dimmedSceneIdsSet) && !isNodeFilteredOut(pinnedMeta, activeFilters, seedArtists)) {
             triggerNodeHoverRef.current?.(pinnedMeta, false);
         }
     }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, visibleLinks, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, dimmedSceneIdsSet]);
@@ -3358,6 +3429,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     minTop: 72,
                 });
 
+                const isPinnedDesktop = Boolean(hoveredLink.isPinned);
+
                 return createPortal(
                     <div
                         ref={desktopTooltipRef}
@@ -3367,7 +3440,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             top: `${portalTop}px`,
                             width: isCompactMetadataCard ? 'auto' : '320px',
                             maxWidth: '320px',
-                            pointerEvents: 'none',
+                            pointerEvents: isPinnedDesktop ? 'auto' : 'none',
                             zIndex: 60,
                         }}
                         className="bg-zinc-950/95 border border-zinc-700/80 px-3.5 py-2.5 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md rounded-xl flex flex-col gap-2 text-left max-h-[520px] overflow-hidden"
@@ -3376,13 +3449,28 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-thin scrollbar-thumb-zinc-800">
                             {isMetadataTooltip ? (
                                 <>
-                                    <div className="text-sm leading-snug shrink-0">
-                                        <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
-                                        {hoveredLink.metadataCue && (
-                                            <>
-                                                <span className="text-zinc-600 mx-1.5">·</span>
-                                                <span className="text-zinc-300 font-normal">{hoveredLink.metadataCue}</span>
-                                            </>
+                                    <div className="flex items-start justify-between gap-2 shrink-0">
+                                        <div className="text-sm leading-snug min-w-0">
+                                            <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
+                                            {hoveredLink.metadataCue && (
+                                                <>
+                                                    <span className="text-zinc-600 mx-1.5">·</span>
+                                                    <span className="text-zinc-300 font-normal">{hoveredLink.metadataCue}</span>
+                                                </>
+                                            )}
+                                        </div>
+                                        {isPinnedDesktop && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    dismissPinnedDesktopLens();
+                                                }}
+                                                aria-label="Close snippet"
+                                                className="-mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 shrink-0 cursor-pointer"
+                                            >
+                                                <span className="material-symbols-outlined !text-[18px]">close</span>
+                                            </button>
                                         )}
                                     </div>
                                     {hoveredLink.nodeType === 'genre' && hoveredLink.dna && (
@@ -3395,8 +3483,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 <>
                                     {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                     {hoveredLink.dna && (
-                                        <div className="shrink-0">
-                                            <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0">
+                                        <div className="flex items-start justify-between gap-2 shrink-0">
+                                            <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
                                                 {(() => {
                                                     const cleanedDna = hoveredLink.dna || '';
                                                     const target = hoveredLink.sourceId || '';
@@ -3418,27 +3506,55 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                     );
                                                 })()}
                                             </p>
+                                            {isPinnedDesktop && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        dismissPinnedDesktopLens();
+                                                    }}
+                                                    aria-label="Close snippet"
+                                                    className="-mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 shrink-0 cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                                                </button>
+                                            )}
                                         </div>
                                     )}
 
                                     {/* Zone 2: Direct Connections / Fallback */}
                                     {((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage) && (
-                                        <div className={`flex flex-col gap-1 ${hoveredLink.dna ? "mt-1 pt-1.5" : ""}`}>
-                                            {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                hoveredLink.connections.map((c, i) => (
-                                                    <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
-                                                        <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                        <span>
-                                                            <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                            <span className="text-primary font-normal">{c.targetName}</span>
-                                                        </span>
+                                        <div className={`flex items-start justify-between gap-2 ${hoveredLink.dna ? "mt-1 pt-1.5" : ""}`}>
+                                            <div className="flex flex-col gap-1 min-w-0 flex-1">
+                                                {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
+                                                    hoveredLink.connections.map((c, i) => (
+                                                        <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                            <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                            <span>
+                                                                <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                <span className="text-primary font-normal">{c.targetName}</span>
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                ) : hoveredLink.fallbackMessage ? (
+                                                    <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                        {hoveredLink.fallbackMessage}
                                                     </div>
-                                                ))
-                                            ) : hoveredLink.fallbackMessage ? (
-                                                <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
-                                                    {hoveredLink.fallbackMessage}
-                                                </div>
-                                            ) : null}
+                                                ) : null}
+                                            </div>
+                                            {isPinnedDesktop && !hoveredLink.dna && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        dismissPinnedDesktopLens();
+                                                    }}
+                                                    aria-label="Close snippet"
+                                                    className="-mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 shrink-0 cursor-pointer"
+                                                >
+                                                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                                                </button>
+                                            )}
                                         </div>
                                     )}
                                 </>
@@ -3452,8 +3568,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             {hoveredLink && isSmallScreen && (() => {
                 const isMetadataBanner = isMetadataLensNodeType(hoveredLink.nodeType);
                 const dismissMobileBanner = () => {
-                    pinnedMetadataNodeRef.current = null;
-                    setPinnedMetadataNodeId(null);
+                    setPinnedLensSync(null);
                     activeHoveredNodeRef.current = null;
                     hoveredNodeIdRef.current = null;
                     desktopTooltipCoordsRef.current = null;
@@ -3507,8 +3622,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 <>
                                     {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                     {hoveredLink.dna && (
-                                        <div className="shrink-0">
-                                            <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0">
+                                        <div className="flex items-start justify-between gap-2 shrink-0">
+                                            <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
                                                 {(() => {
                                                     const cleanedDna = hoveredLink.dna || '';
                                                     const target = hoveredLink.sourceId || '';
@@ -3530,50 +3645,62 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                     );
                                                 })()}
                                             </p>
+                                            <button
+                                                type="button"
+                                                onClick={dismissMobileBanner}
+                                                aria-label="Close snippet"
+                                                className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
+                                            >
+                                                <span className="material-symbols-outlined !text-[18px]">close</span>
+                                            </button>
                                         </div>
                                     )}
 
                                     {/* Zone 2: Direct Connections / Fallback */}
                                     {((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage) && (
-                                        <div className={`flex flex-col gap-1 ${hoveredLink.dna ? "mt-1 pt-1.5" : ""}`}>
-                                            {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => (
-                                                    <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
-                                                        <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                        <span>
-                                                            <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                            <span className="text-primary font-normal">{c.targetName}</span>
-                                                        </span>
+                                        <div className={`flex items-start justify-between gap-2 ${hoveredLink.dna ? "mt-1 pt-1.5" : ""}`}>
+                                            <div className="flex flex-col gap-1 min-w-0 flex-1">
+                                                {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
+                                                    (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => (
+                                                        <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                            <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                            <span>
+                                                                <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                <span className="text-primary font-normal">{c.targetName}</span>
+                                                            </span>
+                                                        </div>
+                                                    ))
+                                                ) : hoveredLink.fallbackMessage ? (
+                                                    <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                        {hoveredLink.fallbackMessage}
                                                     </div>
-                                                ))
-                                            ) : hoveredLink.fallbackMessage ? (
-                                                <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
-                                                    {hoveredLink.fallbackMessage}
-                                                </div>
-                                            ) : null}
+                                                ) : null}
+                                            </div>
+                                            {!hoveredLink.dna && (
+                                                <button
+                                                    type="button"
+                                                    onClick={dismissMobileBanner}
+                                                    aria-label="Close snippet"
+                                                    className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
+                                                >
+                                                    <span className="material-symbols-outlined !text-[18px]">close</span>
+                                                </button>
+                                            )}
                                         </div>
                                     )}
                                 </>
                             )}
                         </div>
 
-                        {/* Dynamic CTA / Close Button */}
-                        {!isMetadataBanner && hoveredLink.connections && hoveredLink.connections.length > 3 && !isCardExpanded && (
-                            <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
-                                <Button variant="secondary" size="sm" onClick={() => setIsCardExpanded(true)}>
-                                    View {hoveredLink.connections.length - 3} more connections
-                                </Button>
-                            </div>
-                        )}
-
-                        {!isMetadataBanner && isCardExpanded && (
+                        {/* Expand / Collapse Connections CTA (dismissal lives uniformly in the top-right × icon) */}
+                        {!isMetadataBanner && hoveredLink.connections && hoveredLink.connections.length > 3 && (
                             <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
                                 <Button
                                     variant="secondary"
                                     size="sm"
-                                    onClick={dismissMobileBanner}
+                                    onClick={() => setIsCardExpanded(prev => !prev)}
                                 >
-                                    Close
+                                    {isCardExpanded ? 'Show less' : `View ${hoveredLink.connections.length - 3} more connections`}
                                 </Button>
                             </div>
                         )}
@@ -3672,17 +3799,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         value={searchQuery}
                         onChange={(e) => {
                             setSearchQuery(e.target.value);
-                            if (pinnedMetadataNodeRef.current) {
-                                pinnedMetadataNodeRef.current = null;
-                                setPinnedMetadataNodeId(null);
+                            if (pinnedLensRef.current) {
+                                setPinnedLensSync(null);
                                 clearNodeHoverRef.current({ forceClearPin: true });
                             }
                             if (selectedNode) onNodeClick(null);
                         }}
                         onFocus={() => {
-                            if (pinnedMetadataNodeRef.current) {
-                                pinnedMetadataNodeRef.current = null;
-                                setPinnedMetadataNodeId(null);
+                            if (pinnedLensRef.current) {
+                                setPinnedLensSync(null);
                                 clearNodeHoverRef.current({ forceClearPin: true });
                             }
                             if (selectedNode) onNodeClick(null);
