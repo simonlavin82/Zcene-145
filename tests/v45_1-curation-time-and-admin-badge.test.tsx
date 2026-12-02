@@ -4,7 +4,16 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ConsolidatedValidationModal, PreFlightSeed, TokenConfirmationDialog } from '../components/SharedModals';
 import { LoadingSpinner } from '../components/Icons';
 import GraphPage from '../components/GraphPage';
-import { DetailsPanel, normalizeMarkdownLineBreaks, splitMarkdownIntoEditorialBlocks, partitionBlockIndicesIntoThreeColumns } from '../components/DetailsPanel';
+import {
+  DetailsPanel,
+  normalizeMarkdownLineBreaks,
+  splitMarkdownIntoEditorialBlocks,
+  partitionBlockIndicesIntoThreeColumns,
+  splitSentencesSafely,
+  chunkOversizedProseParagraph,
+  sanitizeZineEditorialMarkdown,
+  recoverFlattenedLabelBio,
+} from '../components/DetailsPanel';
 import { classifyCurationSpeed } from '../services/cacheQualification';
 import { computeProjectCardMetrics, computeSceneSetSignature, parseOverarchingHistory, pruneOverarchingHistory, shiftSceneClusterCoordinates, detectLegacyStrideShiftX, canonicalizeCrossSceneLinks, canonicalizeProjectScenes, buildCompositeCanvasGraph } from '../shared/multiSceneUtils';
 import { OVERARCHING_ZINE_SCHEMA, sanitizeOverarchingRationale } from '../functions/src/services/curatorService';
@@ -1786,6 +1795,65 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(output).not.toContain('<br/>');
       expect(output).not.toContain('<br />');
       expect(output).toBe('First paragraph.\n\nSecond paragraph with\n\ninline break and trailing.\n\nThird paragraph.');
+
+      // Abbreviation-safe sentence splitting protects R.E.M., Warner Bros., U.S., St. Louis, J. Mascis
+      const abbrevProse =
+        'The foundation rests on **R.E.M.** and **Warner Bros.** in the U.S. underground. ' +
+        'They toured St. Louis with J. Mascis in 1991. ' +
+        'Their guitars shaped a decade.';
+      expect(splitSentencesSafely(abbrevProse)).toHaveLength(3);
+
+      // Tight consecutive bullets preserved + bullet termination prevents lazy continuation
+      const bulletDoc =
+        'Lead-in sentence:\n* **The Smashing Pumpkins** built walls of fuzz.\n* **Nine Inch Nails** fused industrial angst.\nClosing paragraph starts cleanly.';
+      const sanitizedBullets = sanitizeZineEditorialMarkdown(bulletDoc);
+      expect(sanitizedBullets).toContain(
+        'Lead-in sentence:\n\n- **The Smashing Pumpkins** built walls of fuzz.\n- **Nine Inch Nails** fused industrial angst.\n\nClosing paragraph starts cleanly.'
+      );
+
+      // Swallowed-bullet recovery & wall-of-text chunking (healing already-saved V48.0 flattened Zines)
+      const swallowedFlattenedZine =
+        'The true story of modern alternative music is the electric guitar surviving obsolescence. ' +
+        'By the late 1990s, rock searched desperately for a new vocabulary across the U.K. and U.S. scenes. ' +
+        '**Radiohead** stood at the center of this crisis with modular synthesis and cinematic dread. ' +
+        'The foundation rests on **R.E.M.**, who proved cryptic poetry could conquer stadiums via **Warner Bros.** distribution. ' +
+        'From there, the loud-quiet dynamic weaponized by the **Pixies** mutated across basement clubs in St. Louis and Boston. ' +
+        'Meanwhile, **Pavement** perfected the slacker aesthetic with detuned riffs and disjointed wordplay.\n' +
+        '* **The Smashing Pumpkins** built towering, melancholic walls of heavily overdubbed fuzz to create an arena symphony.\n' +
+        '* **Nine Inch Nails** dragged industrial synthesis into the mainstream with aggressive sequencers.\n' +
+        '* **Sparklehorse** pushed into the tragic fringes, stitching together fragile Americana, distorted tape loops, and surreal chamber pop. ' +
+        'As the new millennium dawned, the artistic pivot executed by Radiohead birthed a sprawling ecosystem of 2000s indie rock pioneers. ' +
+        '**Spoon** stripped alternative rock down to its rhythmic skeleton with minimalist tension. ' +
+        '**Modest Mouse** channeled Pacific Northwest decay into anxious existential anthems. ' +
+        '**Blonde Redhead** transitioned from abrasive noise into lush, cinematic dream pop. ' +
+        '**Deerhunter** dissolved garage rock into a hypnotic wash of ambient delay.';
+
+      const recoveredZine = sanitizeZineEditorialMarkdown(swallowedFlattenedZine);
+      // Opening wall of text splits into balanced paragraphs without breaking R.E.M. / Warner Bros. / St. Louis
+      const openingBeforeList = recoveredZine.split('\n\n- **The Smashing Pumpkins**')[0];
+      expect(openingBeforeList.split('\n\n').length).toBeGreaterThanOrEqual(2);
+      expect(openingBeforeList).toContain('**R.E.M.**');
+      expect(openingBeforeList).toContain('**Warner Bros.**');
+      // Sparklehorse bullet stays clean (1 sentence) and "As the new millennium dawned..." pops out as normal prose
+      expect(recoveredZine).toContain(
+        '- **Sparklehorse** pushed into the tragic fringes, stitching together fragile Americana, distorted tape loops, and surreal chamber pop.\n\nAs the new millennium dawned'
+      );
+      // Healthy short paragraphs pass through chunkOversizedProseParagraph untouched
+      const shortHealthy = 'Short sentence one. Short sentence two. Short sentence three.';
+      expect(chunkOversizedProseParagraph(shortHealthy)).toBe(shortHealthy);
+
+      // Flattened Record Label bio recovery heals flattened >480-char bios while leaving healthy bios untouched
+      const healthyLabelBio = '**Virgin Records** launched in 1972.\n\nKey traits include:\n* Bold signings\n* Global reach';
+      expect(recoverFlattenedLabelBio(healthyLabelBio)).toBe(healthyLabelBio);
+      const flattenedLabelBio =
+        '**Warner Bros.** Records was founded in 1958 in Burbank, California as the music division of the film studio. ' +
+        'Across the 1960s and 1970s, the imprint built an artist-first reputation championed by Mo Ostin and Lenny Waronker. ' +
+        'The roster spanned **Fleetwood Mac**, **Prince**, and **Madonna** while financing ambitious studio experimentation. ' +
+        'During the 1990s, the label distributed landmark U.S. alternative rock breakthroughs from **R.E.M.** and **Green Day**. ' +
+        'In 2019, the company rebranded globally as Warner Records while maintaining its deep catalog legacy.';
+      const recoveredLabelBio = recoverFlattenedLabelBio(flattenedLabelBio);
+      expect(recoveredLabelBio).toContain('\n\n');
+      expect(recoveredLabelBio.split('\n\n').length).toBeGreaterThanOrEqual(2);
     });
 
     it('13. splitMarkdownIntoEditorialBlocks: prevents single-column collapse on articles containing <br> tags', () => {

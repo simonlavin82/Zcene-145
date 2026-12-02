@@ -3449,7 +3449,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-thin scrollbar-thumb-zinc-800">
                             {isMetadataTooltip ? (
                                 <>
-                                    <div className="flex items-start justify-between gap-2 shrink-0">
+                                    <div className="relative pr-8 min-w-0 w-full shrink-0">
                                         <div className="text-sm leading-snug min-w-0">
                                             <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
                                             {hoveredLink.metadataCue && (
@@ -3467,7 +3467,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                     dismissPinnedDesktopLens();
                                                 }}
                                                 aria-label="Close snippet"
-                                                className="-mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 shrink-0 cursor-pointer"
+                                                className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
                                             >
                                                 <span className="material-symbols-outlined !text-[18px]">close</span>
                                             </button>
@@ -3483,7 +3483,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 <>
                                     {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                     {hoveredLink.dna && (
-                                        <div className="flex items-start justify-between gap-2 shrink-0">
+                                        <div className="relative pr-8 min-w-0 w-full shrink-0">
                                             <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
                                                 {(() => {
                                                     const cleanedDna = hoveredLink.dna || '';
@@ -3514,7 +3514,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                         dismissPinnedDesktopLens();
                                                     }}
                                                     aria-label="Close snippet"
-                                                    className="-mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 shrink-0 cursor-pointer"
+                                                    className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
                                                 >
                                                     <span className="material-symbols-outlined !text-[18px]">close</span>
                                                 </button>
@@ -3524,8 +3524,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                                     {/* Zone 2: Direct Connections / Fallback */}
                                     {((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage) && (
-                                        <div className={`flex items-start justify-between gap-2 ${hoveredLink.dna ? "mt-1 pt-1.5" : ""}`}>
-                                            <div className="flex flex-col gap-1 min-w-0 flex-1">
+                                        <div className={`${hoveredLink.dna ? "mt-1 pt-1.5" : "relative pr-8 min-w-0 w-full"}`}>
+                                            <div className="flex flex-col gap-1 min-w-0">
                                                 {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
                                                     hoveredLink.connections.map((c, i) => (
                                                         <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
@@ -3550,7 +3550,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                         dismissPinnedDesktopLens();
                                                     }}
                                                     aria-label="Close snippet"
-                                                    className="-mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 shrink-0 cursor-pointer"
+                                                    className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
                                                 >
                                                     <span className="material-symbols-outlined !text-[18px]">close</span>
                                                 </button>

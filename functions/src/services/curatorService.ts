@@ -981,8 +981,8 @@ Write like you are guiding someone through a web of sounds, scenes, and moments 
 
 FORMATTING RULES (non-negotiable):
 - Use Markdown throughout the editorialMarkdown field: **bold** key artists, labels, genres, and scenes on first mention.
-- Use short, punchy paragraphs. No wall-of-text blocks.
-- Use bullet points for dense cross-referencing. No double newlines between bullets.
+- Use short, punchy paragraphs (2–4 sentences per paragraph separated by a blank line). No wall-of-text blocks.
+- Use bullet points for dense cross-referencing. No double newlines between bullets, and always follow the final bullet item with a blank line before resuming prose.
 - Open with a hook: a defining tension or surprising throughline in the ecosystem.
 - Close with a synthesis: what does this web of connections reveal that no individual artist makes visible alone?
 - For the artistSnippets field, generate an array of objects. Each object must have an 'id' (the exact canonical artist or record label name) and a 'snippet' containing a dedicated, punchy, standalone 1-sentence epicenter hook naming that artist or label clearly so the reader immediately sees why they matter in THIS exact scene (e.g. "Radiohead stared straight into the static on the television screen, turning guitar rock anxiety into fractured electronic architecture." or "Roadrunner scaled underground metallic hardcore out of New York basements onto international festival stages through Madball and Biohazard.").

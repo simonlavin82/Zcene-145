@@ -130,6 +130,20 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(stripEmDashes('Fast riffs — urgent vocals – basement energy.')).toBe(
         'Fast riffs, urgent vocals, basement energy.'
       );
+      // Strictly preserves Markdown single (\n) and double (\n\n) line breaks while stripping em-dashes & inline double spaces
+      const multiParaMd =
+        'Opening paragraph — with sharp rhythm.   Extra spaces.\r\n\r\n' +
+        '* **The Smashing Pumpkins** built walls of fuzz.\n' +
+        '* **Nine Inch Nails** fused industrial angst.\n' +
+        '* **Sparklehorse** explored surreal chamber pop.\n\n\n' +
+        'Closing paragraph — completely preserved.';
+      expect(stripEmDashes(multiParaMd)).toBe(
+        'Opening paragraph, with sharp rhythm. Extra spaces.\n\n' +
+        '* **The Smashing Pumpkins** built walls of fuzz.\n' +
+        '* **Nine Inch Nails** fused industrial angst.\n' +
+        '* **Sparklehorse** explored surreal chamber pop.\n\n' +
+        'Closing paragraph, completely preserved.'
+      );
       const cleaned = sanitizeGenreDescription(
         '**Hardcore Punk** — stripped punk rock down to blistering tempos and barked vocals [1, 2].'
       );
@@ -397,9 +411,11 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(curatorSrc).toContain('ATOMIC GENRE RULE: Emit strictly ONE atomic genre per');
       expect(curatorSrc).toContain("NEVER use generic filler like 'releases music on', 'released albums by', or 'signed to'");
 
-      // Step 3 labelRosterLines & Tone of Voice alignment
+      // Step 3 labelRosterLines, Tone of Voice, and explicit paragraph/list-termination rules
       expect(curatorSrc).toContain('labelRosterLines?: string[]');
       expect(curatorSrc).toContain('MANDATORY LABEL COVERAGE');
+      expect(curatorSrc).toContain('2–4 sentences per paragraph separated by a blank line');
+      expect(curatorSrc).toContain('always follow the final bullet item with a blank line before resuming prose');
       expect(curatorSrc).toContain('export const hydrateGenresBatchBackend');
       expect(curatorSrc).toContain('ThinkingLevel.LOW');
 
@@ -643,10 +659,13 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(tooltip.textContent).toContain('Blistering tempos, stripped-down riffs');
         expect(tooltip.textContent).not.toContain('Pinned · Esc');
         expect(tooltip.textContent).not.toContain('—');
-        // Pinned desktop metadata tooltip is interactive (pointer-events: auto) with a top-right × button
+        // Pinned desktop metadata tooltip is interactive (pointer-events: auto) with a permanent pr-8 gutter & absolute × button
         expect(tooltip).toHaveStyle({ pointerEvents: 'auto' });
         const pinCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
         expect(pinCloseBtn).toBeInTheDocument();
+        expect(pinCloseBtn.className).toContain('absolute');
+        expect(pinCloseBtn.parentElement?.className).toContain('relative');
+        expect(pinCloseBtn.parentElement?.className).toContain('pr-8');
 
         // Transient yellow cross-scene arc rendered inside .link-group
         const metadataArcs = container.querySelectorAll('path.metadata-bridge-line');
@@ -783,9 +802,10 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         // Hover Scene 1 Roadrunner: scene narrativeSnippet + bridge bullet first + specific artist context
         fireEvent.mouseEnter(labelEls[0]);
         const tooltip1 = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
-        // Hover-only desktop preview stays transient: pointer-events: none and NO × button
+        // Hover-only desktop preview stays transient: pointer-events: none, NO × button, AND permanent pr-8 zero-reflow gutter
         expect(tooltip1).toHaveStyle({ pointerEvents: 'none' });
         expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
+        expect(tooltip1.querySelector('.pr-8')).toBeTruthy();
         expect(tooltip1.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
         expect(tooltip1.textContent).toContain('Anchors both scenes through shared label roster with');
         expect(tooltip1.textContent).toContain('Championed the raw debut records of');
@@ -835,6 +855,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         const pinnedEntityTooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
         expect(pinnedEntityTooltip).toHaveStyle({ pointerEvents: 'auto' });
         const entityCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
+        expect(entityCloseBtn.className).toContain('absolute');
+        expect(entityCloseBtn.parentElement?.className).toContain('pr-8');
 
         // Moving mouse off node / canvas toward portal card keeps pinned tooltip alive (zero flicker)
         fireEvent.mouseLeave(labelEls[0]);

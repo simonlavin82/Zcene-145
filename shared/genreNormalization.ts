@@ -282,10 +282,13 @@ export const formatGenreDisplayLabel = (rawLabel?: string | null, canonicalId?: 
 export const stripEmDashes = (text: string): string => {
   if (!text || typeof text !== 'string') return '';
   return text
-    .replace(/\s*[—]\s*/g, ', ')
-    .replace(/\s+[–]\s+/g, ', ')
-    .replace(/,\s*,/g, ',')
-    .replace(/\s{2,}/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]*[—][ \t]*/g, ', ')
+    .replace(/[ \t]+[–][ \t]+/g, ', ')
+    .replace(/,[ \t]*,/g, ',')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 };
 

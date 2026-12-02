@@ -1823,7 +1823,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                         p: ({ node, children, ...props }) => <p className="mb-4" {...props}>{renderWithHighlights(children, searchQuery)}</p>,
                                         strong: ({ node, children, ...props }) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, searchQuery)}</strong>,
                                         li: ({ node, children, ...props }) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, searchQuery)}</li>
-                                    }}>{details.summary}</Markdown>
+                                    }}>{isLabelNode ? recoverFlattenedLabelBio(details.summary) : details.summary}</Markdown>
                                 </div>
                             </div>
 
@@ -2413,6 +2413,181 @@ export function normalizeMarkdownLineBreaks(text?: string): string {
     return text
         .replace(/(?:[ \t]*<\/?br\s*\/?>[ \t]*[\r\n]*)+/gi, '\n\n')
         .replace(/\n{3,}/g, '\n\n');
+}
+
+const PROTECTED_SENTENCE_ABBREVS = new Set([
+    'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'mt',
+    'bros', 'inc', 'ltd', 'co', 'corp', 'vs', 'etc', 'no', 'vol', 'pt', 'ft', 'feat',
+    'jan', 'feb', 'mar', 'apr', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+    'al', 'ed', 'eds', 'fig', 'est', 'approx',
+]);
+
+/**
+ * Abbreviation-safe sentence splitter protecting multi-initial band/place acronyms
+ * (R.E.M., U.S., U.K., N.Y.C.), single initials (J. Mascis), and common abbreviations
+ * (St., Mr., Dr., Bros., Inc., Ltd., vs., etc.) so read-time chunking never splits mid-name.
+ */
+export function splitSentencesSafely(text: string): string[] {
+    const trimmed = (text || '').trim();
+    if (!trimmed) return [];
+
+    const sentences: string[] = [];
+    let start = 0;
+
+    for (let i = 0; i < trimmed.length; i++) {
+        const ch = trimmed[i];
+        if (ch !== '.' && ch !== '!' && ch !== '?') continue;
+
+        if (ch === '.' && (trimmed[i + 1] === '.' || (i > 0 && trimmed[i - 1] === '.'))) continue;
+        if (ch === '.' && i > 0 && /\d/.test(trimmed[i - 1]) && /\d/.test(trimmed[i + 1] || '')) continue;
+
+        let end = i + 1;
+        while (end < trimmed.length && /["'”’)\]*_]/.test(trimmed[end])) {
+            end++;
+        }
+
+        if (end >= trimmed.length) break;
+        if (!/[ \t]/.test(trimmed[end])) continue;
+
+        let nextStart = end;
+        while (nextStart < trimmed.length && /[ \t]/.test(trimmed[nextStart])) {
+            nextStart++;
+        }
+        if (nextStart >= trimmed.length) break;
+
+        const nextCharSlice = trimmed.slice(nextStart, nextStart + 4);
+        if (!/^(?:[*_"'“‘(\[]*[A-Z0-9])/.test(nextCharSlice)) continue;
+
+        if (ch === '.') {
+            const beforeDot = trimmed.slice(start, i + 1).replace(/[*_"'“‘(\[]+/g, '');
+            if (/(?:^|[\s(\-—/])(?:[A-Za-z]\.){2,}$/.test(beforeDot)) continue;
+            if (/(?:^|[\s(\-—/])[A-Z]\.$/.test(beforeDot)) continue;
+            const wordMatch = beforeDot.match(/([A-Za-z]+)\.$/);
+            if (wordMatch && PROTECTED_SENTENCE_ABBREVS.has(wordMatch[1].toLowerCase())) continue;
+        }
+
+        const chunk = trimmed.slice(start, end).trim();
+        if (chunk) sentences.push(chunk);
+        start = nextStart;
+        i = nextStart - 1;
+    }
+
+    const tail = trimmed.slice(start).trim();
+    if (tail) sentences.push(tail);
+    return sentences;
+}
+
+/**
+ * Threshold-gated wall-of-text chunker: leaves healthy prose paragraphs untouched and
+ * splits only oversized walls of text (> 480 chars AND >= 5 sentences) into balanced
+ * 2–3 sentence paragraphs separated by blank lines.
+ */
+export function chunkOversizedProseParagraph(paragraph: string): string {
+    const trimmed = (paragraph || '').trim();
+    if (!trimmed || trimmed.length <= 480) return trimmed;
+    if (/^(?:#{1,6}\s|[-*•]\s|\d+\.\s|>)/.test(trimmed)) return trimmed;
+
+    const sentences = splitSentencesSafely(trimmed);
+    if (sentences.length < 5) return trimmed;
+
+    const chunkCount = Math.ceil(sentences.length / 3);
+    const baseSize = Math.floor(sentences.length / chunkCount);
+    const remainder = sentences.length % chunkCount;
+
+    const chunks: string[] = [];
+    let cursor = 0;
+    for (let idx = 0; idx < chunkCount; idx++) {
+        const size = baseSize + (idx < remainder ? 1 : 0);
+        chunks.push(sentences.slice(cursor, cursor + size).join(' '));
+        cursor += size;
+    }
+    return chunks.join('\n\n');
+}
+
+/**
+ * Full read-time Zine editorial markdown sanitizer & flattened-essay recovery:
+ * 1. Normalizes <br> tags and bullet markers while keeping consecutive bullets tight.
+ * 2. Inserts blank lines before a list start AND after a list ends (preventing CommonMark
+ *    lazy continuation from swallowing prose into the final <li>).
+ * 3. Threshold-gated recovery for already-saved V48.0 flattened essays:
+ *    - Swallowed-bullet split (> 280 chars & >= 3 sentences) pops trailing prose out of <li>.
+ *    - Oversized prose chunker (> 480 chars & >= 5 sentences) splits walls of text into 2–3 sentence blocks.
+ */
+export function sanitizeZineEditorialMarkdown(rawText?: string, nodeCount?: number): string {
+    if (!rawText) return '';
+    let sanitized = normalizeMarkdownLineBreaks(rawText).replace(/\r\n/g, '\n');
+    sanitized = sanitized.replace(/^[ \t]*([•\-\*])[ \t]+/gm, '- ');
+    sanitized = sanitized.replace(/(^|\n)([ \t]*-[ \t]*)[\n]+[ \t]*/g, '$1$2');
+
+    const rawLines = sanitized.split('\n').filter(line => {
+        const isFallback = (!rawText && (nodeCount === 1 || nodeCount === 2));
+        if (isFallback && line.trim().startsWith('[')) return false;
+        return true;
+    });
+
+    const isBulletLine = (l: string) => /^[ \t]*- /.test(l);
+    const structuredLines: string[] = [];
+
+    for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i];
+        const trimmed = line.trim();
+        const prev = structuredLines.length > 0 ? structuredLines[structuredLines.length - 1] : '';
+        const prevTrimmed = prev.trim();
+
+        if (!trimmed) {
+            if (prevTrimmed !== '') structuredLines.push('');
+            continue;
+        }
+
+        if (isBulletLine(line)) {
+            // Blank line before a list start if preceded by non-bullet prose; keep consecutive bullets tight
+            if (prevTrimmed !== '' && !isBulletLine(prev)) {
+                structuredLines.push('');
+            }
+            const bulletBody = line.replace(/^[ \t]*- /, '').trim();
+            if (bulletBody.length > 280) {
+                const sentences = splitSentencesSafely(bulletBody);
+                if (sentences.length >= 3) {
+                    const keepCount =
+                        sentences[0].length >= 90 || sentences[0].length + sentences[1].length > 240
+                            ? 1
+                            : 2;
+                    const keptBullet = `- ${sentences.slice(0, keepCount).join(' ')}`;
+                    const poppedProse = chunkOversizedProseParagraph(sentences.slice(keepCount).join(' '));
+                    structuredLines.push(keptBullet);
+                    if (poppedProse) {
+                        structuredLines.push('');
+                        structuredLines.push(poppedProse);
+                    }
+                    continue;
+                }
+            }
+            structuredLines.push(`- ${bulletBody}`);
+        } else {
+            // Bullet-termination guard: insert blank line when non-bullet prose immediately follows a bullet
+            if (prevTrimmed !== '' && isBulletLine(prev)) {
+                structuredLines.push('');
+            }
+            structuredLines.push(chunkOversizedProseParagraph(trimmed));
+        }
+    }
+
+    return structuredLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * Strictly threshold-gated read-time recovery for already-saved V48.0 Record Label bios
+ * whose paragraph breaks were flattened. Healthy bios with existing paragraph breaks pass through untouched.
+ */
+export function recoverFlattenedLabelBio(summary?: string): string {
+    if (!summary || typeof summary !== 'string') return '';
+    if (summary.includes('\n\n')) return summary;
+    const trimmed = summary.trim();
+    if (trimmed.length <= 480) return summary;
+    const hasInlineList = /\n[ \t]*[•*-][ \t]+/.test(trimmed);
+    const sentences = splitSentencesSafely(trimmed);
+    if (!hasInlineList && sentences.length < 5) return summary;
+    return hasInlineList ? sanitizeZineEditorialMarkdown(trimmed) : chunkOversizedProseParagraph(trimmed);
 }
 
 export const splitMarkdownIntoEditorialBlocks = (markdown: string): string[] => {
@@ -4748,17 +4923,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     }, [activeNodes]);
 
     const sanitizeRationaleMarkdown = useCallback((rawText?: string, nodeCount?: number) => {
-        if (!rawText) return '';
-        let sanitized = normalizeMarkdownLineBreaks(rawText);
-        sanitized = sanitized.replace(/^[ \t]*([•\-\*])[ \t]+/gm, '- ');
-        sanitized = sanitized.replace(/(^|\n)([ \t]*-[ \t]*)[\n]+[ \t]*/g, '$1$2');
-        sanitized = sanitized.replace(/([^\n])\n([ \t]*- )/g, '$1\n\n$2');
-        const cleanLines = sanitized.split('\n').filter(line => {
-            const isFallback = (!rawText && (nodeCount === 1 || nodeCount === 2));
-            if (isFallback && line.trim().startsWith('[')) return false;
-            return true;
-        });
-        return cleanLines.join('\n');
+        return sanitizeZineEditorialMarkdown(rawText, nodeCount);
     }, []);
 
     const sanitizedRationaleText = useMemo(() => {
