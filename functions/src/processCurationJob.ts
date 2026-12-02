@@ -74,6 +74,7 @@ import {
   parseOverarchingHistory,
   pruneOverarchingHistory,
 } from "./shared/multiSceneUtils";
+import { sanitizeSonicDna } from "./shared/gravity";
 import {
   refundProjectSettlementOnError,
   refreshCurationLock,
@@ -440,6 +441,7 @@ export const processCurationJob = onDocumentCreated({
       }
       if (!profile || !profile.summary) {
         if (aData.summary || aData.bio || aData.details) {
+          const cleanedSonicDna = isLabel ? undefined : sanitizeSonicDna(aData.sonicDna);
           profile = {
             summary: aData.summary || aData.bio || aData.description || (isLabel ? 'Record label active in the music scene.' : ''),
             imageUrl: aData.imageUrl || '',
@@ -449,6 +451,7 @@ export const processCurationJob = onDocumentCreated({
             youtubeVideoId: aData.youtubeVideoId || undefined,
             previewUrl: aData.previewUrl || undefined,
             itunesArtistId: aData.itunesArtistId || undefined,
+            ...(cleanedSonicDna ? { sonicDna: cleanedSonicDna } : {}),
           };
         } else if (isLabel) {
           profile = {

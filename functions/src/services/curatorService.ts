@@ -33,6 +33,7 @@ import {
   normalizeCanonicalLabelId,
   stripSceneNamespace,
 } from "../shared/multiSceneUtils";
+import { sanitizeSonicDna } from "../shared/gravity";
 import {
   hasActiveDiscoveryFilters,
   hasActiveTier2Filters,
@@ -2668,9 +2669,40 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
     youtubeSearchQuery: {
       type: Type.STRING,
       description: "A guaranteed-non-null YouTube search query string to use as a fallback when youtubeVideoId cannot be confirmed. Format: '[Artist Name] [genre] [live OR official video]'. Example: 'Turnstile hardcore punk official music video'. Always populate this field. Append semantic terms such as 'full set', 'live performance', or 'official music video' before resolving."
+    },
+    sonicDna: {
+      type: Type.OBJECT,
+      description: "Fixed 6-axis cross-genre acoustic profile (integers 1 to 10 per axis) calibrating the artist's intrinsic sound.",
+      properties: {
+        aggression: {
+          type: Type.INTEGER,
+          description: "Intensity, distortion, vocal harshness, and sonic impact (1 = whisper/ambient/solo acoustic, 5 = mid-gain indie/alt rock/boom-bap, 10 = extreme grindcore/powerviolence/harsh noise)."
+        },
+        atmosphere: {
+          type: Type.INTEGER,
+          description: "Spatial reverb, texture, mood immersion, and layering (1 = bone-dry raw punk/garage, 5 = balanced studio production, 10 = dense shoegaze/ambient/post-rock wall of sound)."
+        },
+        melody: {
+          type: Type.INTEGER,
+          description: "Harmonic focus, tuneful hooks, and singability (1 = atonal/percussive/dissonant, 5 = riff or groove balanced with hooks, 10 = lush pop/emo/baroque melodic hooks)."
+        },
+        experimentation: {
+          type: Type.INTEGER,
+          description: "Structural unconventionality, genre fusion, and odd rhythms or timbres (1 = strict traditional verse-chorus formula, 5 = creative genre twists, 10 = avant-garde/free jazz/radical deconstruction)."
+        },
+        electronic: {
+          type: Type.INTEGER,
+          description: "Presence of synthesizers, drum machines, sampling, and digital production (1 = 100% organic acoustic/amplified band, 5 = hybrid rock/hip-hop with notable synths or sampling, 10 = pure electronic/IDM/techno/synth-driven)."
+        },
+        drive: {
+          type: Type.INTEGER,
+          description: "Rhythmic momentum, tempo urgency, and kinetic groove (1 = beatless drone/slow ballad, 5 = steady mid-tempo rock/soul sway, 10 = relentless fast hardcore/d-beat/high-BPM club propulsion)."
+        }
+      },
+      required: ["aggression", "atmosphere", "melody", "experimentation", "electronic", "drive"]
     }
   },
-  required: ["summary", "details", "discography", "members", "recommendationReason", "youtubeSearchQuery"]
+  required: ["summary", "details", "discography", "members", "recommendationReason", "youtubeSearchQuery", "sonicDna"]
 };
 
 export const LABEL_NODE_DETAILS_SCHEMA = {
@@ -2786,6 +2818,16 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
     - For ARTISTS: You MUST include the "style" property inside "details". It is MANDATORY and MUST be exactly one of the canonical taxonomy values enforced by your schema (e.g. Melodic, Heavy, Aggressive, Atmospheric, Ambient, Lo-Fi, Hi-Fi, Progressive, Math, Experimental, Fast-Paced, Midwest, Modern, Underground, etc.).
     - For RECORD LABELS: Omit "style" completely from "details". Record labels represent curatorial entities and do not possess an acoustic style.
 
+    SONIC DNA SPECIFICATION (ARTISTS ONLY, CALIBRATED 1-10 CROSS-GENRE RUBRIC):
+    - For ARTISTS: You MUST include "sonicDna" as an object with all 6 integer keys (1 to 10), calibrated on a universal cross-genre scale so artists from completely different eras and genres can be compared fairly:
+      * "aggression": 1 = whisper/ambient/solo acoustic folk, 5 = mid-gain indie/alt rock/boom-bap, 10 = extreme grindcore/powerviolence/harsh noise.
+      * "atmosphere": 1 = bone-dry raw punk/garage/unadorned studio, 5 = balanced studio spatiality, 10 = dense shoegaze/ambient/post-rock wall of sound.
+      * "melody": 1 = atonal/percussive/dissonant/spoken rhythm, 5 = riffs or grooves balanced with hooks, 10 = lush pop/emo/baroque melodic hooks.
+      * "experimentation": 1 = strict traditional verse-chorus formula, 5 = creative genre twists or dynamic shifts, 10 = avant-garde/free jazz/radical structural deconstruction.
+      * "electronic": 1 = 100% organic acoustic/amplified instruments, 5 = hybrid band/hip-hop with notable synths or sampling, 10 = pure electronic/IDM/techno/synth-driven production.
+      * "drive": 1 = beatless drone/slow ballad, 5 = steady mid-tempo rock/soul groove, 10 = relentless fast hardcore/d-beat/high-BPM club propulsion.
+    - For RECORD LABELS: Omit "sonicDna" completely. Record labels do not have an acoustic Sonic DNA vector.
+
     Your task is to generate a JSON object matching this structure precisely:
     {
       "summary": "A scannable bio using Markdown following /design Bio Scannability: 1. Paragraph 1: 1-2 concise sentences on identity, era, and core sound. 2. Capitalized lead-in line (e.g. 'Key stylistic traits include:' or 'Key elements of their sound include:'). 3. Adaptive bullet list: 2 to 4 distinct bullet items (* **Trait**: context) based strictly on verified ground truth; NEVER hallucinate filler for obscure acts. ANTI-CLUMPING: Each trait MUST have its own individual bullet line (NEVER combine multiple traits into a single comma-separated bullet). 4. Optional closing paragraph: 1-2 sentences on defining releases or cultural legacy ONLY if verified.",
@@ -2804,7 +2846,8 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
       "discography": [{"albumName": "Name", "releaseYear": "YYYY"}],
       "recommendationReason": "A 1-2 sentence curator insight explaining exactly why they matter to their genre and musical era, focusing strictly on their intrinsic artistic contributions. DO NOT reference any other specific bands or the search context.",
       "youtubeVideoId": "dQw4w9WgXcQ",
-      "youtubeSearchQuery": "Turnstile hardcore punk official music video"
+      "youtubeSearchQuery": "Turnstile hardcore punk official music video",
+      "sonicDna": { "aggression": 8, "atmosphere": 3, "melody": 6, "experimentation": 4, "electronic": 1, "drive": 9 }
     }
 
     YOUTUBE VIDEO SELECTION RULES (CRITICAL):
@@ -3313,6 +3356,17 @@ export const fetchNodeDetailsBackend = async (
   };
 
   if (!hydratedDetails.details) hydratedDetails.details = {};
+
+  if (isLabelNode) {
+    delete hydratedDetails.sonicDna;
+  } else {
+    const cleanedSonicDna = sanitizeSonicDna(details.sonicDna);
+    if (cleanedSonicDna) {
+      hydratedDetails.sonicDna = cleanedSonicDna;
+    } else {
+      delete hydratedDetails.sonicDna;
+    }
+  }
 
   const groundingChunks = (lastResponse as any)?.candidates?.[0]?.groundingMetadata?.groundingChunks;
   if (groundingChunks && Array.isArray(groundingChunks)) {

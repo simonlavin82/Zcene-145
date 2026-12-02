@@ -14,6 +14,7 @@ const genreNormalization_1 = require("./shared/genreNormalization");
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
 const routerStubService_1 = require("./services/routerStubService");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
+const gravity_1 = require("./shared/gravity");
 const tokenWallet_1 = require("./tokenWallet");
 // Initialize Firebase Admin SDK if not already done
 if ((0, app_1.getApps)().length === 0) {
@@ -353,6 +354,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             }
             if (!profile || !profile.summary) {
                 if (aData.summary || aData.bio || aData.details) {
+                    const cleanedSonicDna = isLabel ? undefined : (0, gravity_1.sanitizeSonicDna)(aData.sonicDna);
                     profile = {
                         summary: aData.summary || aData.bio || aData.description || (isLabel ? 'Record label active in the music scene.' : ''),
                         imageUrl: aData.imageUrl || '',
@@ -362,6 +364,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         youtubeVideoId: aData.youtubeVideoId || undefined,
                         previewUrl: aData.previewUrl || undefined,
                         itunesArtistId: aData.itunesArtistId || undefined,
+                        ...(cleanedSonicDna ? { sonicDna: cleanedSonicDna } : {}),
                     };
                 }
                 else if (isLabel) {

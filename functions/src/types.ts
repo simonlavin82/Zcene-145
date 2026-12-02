@@ -1,3 +1,6 @@
+import type { SonicDna, SonicDnaAxis } from './shared/gravity';
+export type { SonicDna, SonicDnaAxis };
+
 export enum View {
   Home = 'home',
   Dashboard = 'dashboard',
@@ -98,6 +101,7 @@ export interface NodeDetails {
   itunesArtistId?: number | null;
   previewUrl?: string | null;
   previewTrackName?: string | null;
+  sonicDna?: SonicDna;
 }
 
 export interface ParsedArtist {
