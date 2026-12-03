@@ -10,6 +10,7 @@ import {
   TelemetryOverviewCards,
   computeAggregateMetrics,
   buildUnifiedActivityRows,
+  cleanReceiptSeedLabel,
 } from '../components/UsageAnalyticsPage';
 import Dashboard from '../components/Dashboard';
 import Header from '../components/Header';
@@ -1142,6 +1143,78 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(singleSceneSubtitle).toBeInTheDocument();
       expect(singleSceneSubtitle.textContent).toContain('vs 5T (~$0.65)');
       unmount();
+    });
+
+    it('deduplicates legacy multi-scene receipt labels (active and archived) while preserving band names with & or ,', () => {
+      expect(cleanReceiptSeedLabel('Radiohead & Radiohead, Madball & Madball')).toBe('Radiohead + Madball');
+      expect(cleanReceiptSeedLabel('Radiohead + Madball')).toBe('Radiohead + Madball');
+      expect(cleanReceiptSeedLabel('Simon & Garfunkel')).toBe('Simon & Garfunkel');
+      expect(cleanReceiptSeedLabel('Earth, Wind & Fire')).toBe('Earth, Wind & Fire');
+      expect(cleanReceiptSeedLabel('Snapcase & Quicksand')).toBe('Snapcase & Quicksand');
+
+      const activeProjectDoc = {
+        id: 'LMnEzDoeiCFX4azBM2z5',
+        data: () => ({
+          name: 'Radiohead + Madball',
+          seedArtists: 'Radiohead::Madball',
+          status: 'completed',
+          generationType: 'Root Generation',
+          tokensSpent: 0,
+          scenes: JSON.stringify([
+            { sceneId: 'scene-1', seedArtists: 'Radiohead', graphData: { nodes: [{ id: 'scene-1::radiohead-gb' }], links: [] } },
+            { sceneId: 'scene-2', seedArtists: 'Radiohead::Madball', graphData: { nodes: [{ id: 'scene-2::madball-us' }], links: [] } },
+            { sceneId: 'scene-3', seedArtists: 'Madball', graphData: { nodes: [{ id: 'scene-3::madball-us' }], links: [] } },
+          ]),
+          apiUsage: {
+            'gemini-3.1-pro-preview': { prompt: 70140, candidates: 21614, total: 114264 },
+          },
+          createdAt: { toMillis: () => 1796337000000 },
+        }),
+      };
+
+      const legacyActiveTxDoc = {
+        id: 'tx-active-legacy',
+        data: () => ({
+          uid: 'admin-uid',
+          type: 'spend_live_synthesis',
+          delta: 0,
+          balanceAfter: 0,
+          projectId: 'LMnEzDoeiCFX4azBM2z5',
+          seedArtist: 'Radiohead & Radiohead, Madball & Madball',
+          description: 'Zcene Synthesis: Radiohead & Radiohead, Madball & Madball (Admin 0T Wallet Bypass)',
+          costUsd: 1.3223,
+          createdAt: { toMillis: () => 1796337000000 },
+        }),
+      };
+
+      const legacyArchivedTxDoc = {
+        id: 'tx-archived-legacy',
+        data: () => ({
+          uid: 'admin-uid',
+          type: 'spend_live_synthesis',
+          delta: 0,
+          balanceAfter: 0,
+          description: 'Zcene Synthesis: Radiohead & Radiohead, Madball & Madball (Admin 0T Wallet Bypass)',
+          costUsd: 1.3223,
+          createdAt: { toMillis: () => 1796336000000 },
+        }),
+      };
+
+      const telemetry = calculateTelemetryForUser(
+        ADMIN_EMAIL,
+        {},
+        [activeProjectDoc],
+        0,
+        { tokenBalance: 0, lifetimeTokensPurchased: 0, lifetimeTokensSpent: 0 },
+        'admin-uid',
+        [legacyActiveTxDoc, legacyArchivedTxDoc]
+      );
+
+      const rows = buildUnifiedActivityRows(telemetry);
+      const activeRow = rows.find((r) => r.id === 'tx-active-legacy');
+      const archivedRow = rows.find((r) => r.id === 'tx-archived-legacy');
+      expect(activeRow?.title).toBe('Radiohead + Madball');
+      expect(archivedRow?.title).toBe('Radiohead + Madball');
     });
   });
 });

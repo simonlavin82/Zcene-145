@@ -814,6 +814,40 @@ export const validateSeedOriginCallable = onCall({
   };
 });
 
+/**
+ * Deduplicates unique root artist display names across one or more scenes
+ * (case-insensitive, preserving first-appearance order) and joins them with " + "
+ * to match the Dashboard project title convention (e.g. "Radiohead + Madball").
+ */
+export function formatDeduplicatedReceiptSeeds(
+  sceneSeedLists: string[][],
+  seedNamesMap: Record<string, string> = {}
+): string {
+  const seen = new Set<string>();
+  const uniqueNames: string[] = [];
+
+  for (const seedList of sceneSeedLists) {
+    if (!Array.isArray(seedList)) continue;
+    for (const rawSeed of seedList) {
+      const trimmed = typeof rawSeed === "string" ? rawSeed.trim() : "";
+      if (!trimmed) continue;
+      const displayName = (
+        seedNamesMap[trimmed] ||
+        seedNamesMap[trimmed.toLowerCase()] ||
+        trimmed
+      ).trim();
+      if (!displayName) continue;
+      const key = displayName.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueNames.push(displayName);
+      }
+    }
+  }
+
+  return uniqueNames.join(" + ");
+}
+
 export const executeCurationPipeline = onCall({
   secrets: ["GEMINI_API_KEY"],
   timeoutSeconds: 540,
@@ -869,7 +903,7 @@ export const executeCurationPipeline = onCall({
 
   // Rule 18 & 43: Settle remaining project token balance (supports multi-scene batch aggregate)
   let totalProjectCost: number = computeBaseProjectTokenCost(artistList.length, hasActiveFilters);
-  const targetSceneDisplaySeeds = artistList.map((s: string) => seedNamesMap[s] || s).join(', ');
+  const targetSceneDisplaySeeds = formatDeduplicatedReceiptSeeds([artistList], seedNamesMap);
   let batchDisplaySeeds = targetSceneDisplaySeeds;
 
   if (isUpfrontBatch) {
@@ -878,10 +912,10 @@ export const executeCurationPipeline = onCall({
       const scFilters = sanitizeDiscoveryFilters(sc.discoveryFilters);
       return sum + computeBaseProjectTokenCost(scSeeds.length, hasActiveDiscoveryFilters(scFilters));
     }, 0);
-    batchDisplaySeeds = uncuratedScenesInBatch.map(sc => {
-      const scSeeds = toSeedArtistsArray(sc.seedArtists);
-      return scSeeds.map((s: string) => seedNamesMap[s] || s).join(', ');
-    }).join(' & ');
+    batchDisplaySeeds = formatDeduplicatedReceiptSeeds(
+      uncuratedScenesInBatch.map(sc => toSeedArtistsArray(sc.seedArtists)),
+      seedNamesMap
+    );
   }
 
   const settlement = await settleCurationProjectTokens({

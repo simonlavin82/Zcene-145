@@ -543,6 +543,36 @@ export const computeAggregateMetrics = (
     };
 };
 
+export const cleanReceiptSeedLabel = (raw?: string | null): string => {
+    if (!raw || typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+
+    // Legacy multi-scene batch receipts joined per-scene seeds without deduplication
+    // (e.g. "Radiohead & Radiohead, Madball & Madball"). Only rewrite when duplicate
+    // root names are detected across delimiters so legitimate band names containing
+    // "&" or "," (e.g. "Simon & Garfunkel", "Earth, Wind & Fire") remain untouched.
+    const parts = trimmed.split(/\s+(?:&|\+)\s+|::|,\s+/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 1) {
+        const seen = new Set<string>();
+        const unique: string[] = [];
+        for (const part of parts) {
+            const cleanedPart = cleanArtistDisplayName(part);
+            if (!cleanedPart) continue;
+            const key = cleanedPart.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                unique.push(cleanedPart);
+            }
+        }
+        if (unique.length > 0 && unique.length < parts.length) {
+            return unique.join(' + ');
+        }
+    }
+
+    return cleanArtistDisplayName(trimmed);
+};
+
 export const buildUnifiedActivityRows = (
     userTelemetry: UserTelemetry | null | undefined,
     overrideTransactions?: Array<TokenTransaction | LedgerTransactionRecord>
@@ -627,10 +657,10 @@ export const buildUnifiedActivityRows = (
             if (!rawSeed && typeof rawDescription === 'string') {
                 rawSeed = rawDescription
                     .replace(/^Zcene\s+(?:Curation|Synthesis):\s*/i, '')
-                    .replace(/\s*\(\d+T.*?\)$/i, '')
+                    .replace(/\s*\((?:\d+T.*?|Admin\s+0T\s+Wallet\s+Bypass)\)$/i, '')
                     .trim();
             }
-            const cleanSeed = cleanArtistDisplayName(rawSeed || 'Archived Curation');
+            const cleanSeed = cleanReceiptSeedLabel(rawSeed || 'Archived Curation');
             const cleanSeedLower = cleanSeed.toLowerCase();
 
             // 2. Secondary Join: Chronological normalized seed match for pre-V41 curations lacking tx.projectId
@@ -674,7 +704,7 @@ export const buildUnifiedActivityRows = (
                 matchedProj?.generationType ||
                 (txType === 'spend_direct_hit' ? 'Direct Hit' : 'Root Generation');
 
-            const displayTitle = (tx.seedArtist ? cleanArtistDisplayName(tx.seedArtist) : '') || matchedProj?.seedArtist || cleanSeed;
+            const displayTitle = (tx.seedArtist ? cleanReceiptSeedLabel(tx.seedArtist) : '') || matchedProj?.seedArtist || cleanSeed;
             const splitDebitNote = hasPreFlightCredit
                 ? `${Math.abs(delta)}T settlement after 1T pre-flight`
                 : undefined;
@@ -2336,11 +2366,11 @@ export const calculateTelemetryForUser = (
             if (!seedName && typeof tx.description === 'string') {
                 seedName = tx.description
                     .replace(/^Zcene\s+(?:Curation|Synthesis):\s*/i, '')
-                    .replace(/\s*\(\d+T.*?\)$/i, '')
+                    .replace(/\s*\((?:\d+T.*?|Admin\s+0T\s+Wallet\s+Bypass)\)$/i, '')
                     .trim();
             }
             if (!seedName) seedName = 'Archived Curation';
-            const cleanSeed = cleanArtistDisplayName(seedName);
+            const cleanSeed = cleanReceiptSeedLabel(seedName);
             const seedKey = cleanSeed.toLowerCase();
 
             if (!txProjectId && existingProjectsBySeed[seedKey]) {

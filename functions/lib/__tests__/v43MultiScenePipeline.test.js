@@ -1590,6 +1590,31 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(settledComposite.nodes.find((n) => n.id === 'scene-1::the-jealous-sound-us')?.fx).toBe(850);
             (0, vitest_1.expect)(settledComposite.nodes.find((n) => n.id === 'scene-1::hey-mercedes-us')?.fx).toBe(1160);
         });
+        (0, vitest_1.it)('V49: formatDeduplicatedReceiptSeeds deduplicates overlapping multi-scene roots case-insensitively and joins with " + "', () => {
+            // 3-scene overlapping crossover batch (Radiohead, Radiohead + Madball, Madball) -> Radiohead + Madball
+            (0, vitest_1.expect)((0, executeCurationPipeline_1.formatDeduplicatedReceiptSeeds)([
+                ['Radiohead'],
+                ['Radiohead', 'Madball'],
+                ['Madball'],
+            ])).toBe('Radiohead + Madball');
+            // Resolves canonical slugs through seedNamesMap and deduplicates case-insensitively preserving first appearance
+            (0, vitest_1.expect)((0, executeCurationPipeline_1.formatDeduplicatedReceiptSeeds)([
+                ['radiohead-gb'],
+                ['Radiohead', 'madball-us'],
+                ['MADBALL'],
+            ], {
+                'radiohead-gb': 'Radiohead',
+                'madball-us': 'Madball',
+            })).toBe('Radiohead + Madball');
+            // Single-scene single-root and multi-root formatting
+            (0, vitest_1.expect)((0, executeCurationPipeline_1.formatDeduplicatedReceiptSeeds)([['Radiohead']])).toBe('Radiohead');
+            (0, vitest_1.expect)((0, executeCurationPipeline_1.formatDeduplicatedReceiptSeeds)([['Radiohead', 'Madball']])).toBe('Radiohead + Madball');
+            // Preserves legitimate band names containing "&" or "," without splitting inside an artist name
+            (0, vitest_1.expect)((0, executeCurationPipeline_1.formatDeduplicatedReceiptSeeds)([
+                ['Simon & Garfunkel'],
+                ['Simon & Garfunkel', 'Earth, Wind & Fire'],
+            ])).toBe('Simon & Garfunkel + Earth, Wind & Fire');
+        });
     });
 });
 //# sourceMappingURL=v43MultiScenePipeline.test.js.map

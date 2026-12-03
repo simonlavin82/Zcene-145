@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.executeCurationPipeline = exports.validateSeedOriginCallable = exports.shouldAdoptCanonicalSlugCandidate = exports.canonicalizeArtistSlugWithOrigin = exports.stripCountrySlug = void 0;
 exports.resolveSceneTopologyBackend = resolveSceneTopologyBackend;
+exports.formatDeduplicatedReceiptSeeds = formatDeduplicatedReceiptSeeds;
 const https_1 = require("firebase-functions/v2/https");
 const app_1 = require("firebase-admin/app");
 const firestore_1 = require("firebase-admin/firestore");
@@ -670,6 +671,35 @@ exports.validateSeedOriginCallable = (0, https_1.onCall)({
         tokenBalance: lookupBilling.tokenBalance,
     };
 });
+/**
+ * Deduplicates unique root artist display names across one or more scenes
+ * (case-insensitive, preserving first-appearance order) and joins them with " + "
+ * to match the Dashboard project title convention (e.g. "Radiohead + Madball").
+ */
+function formatDeduplicatedReceiptSeeds(sceneSeedLists, seedNamesMap = {}) {
+    const seen = new Set();
+    const uniqueNames = [];
+    for (const seedList of sceneSeedLists) {
+        if (!Array.isArray(seedList))
+            continue;
+        for (const rawSeed of seedList) {
+            const trimmed = typeof rawSeed === "string" ? rawSeed.trim() : "";
+            if (!trimmed)
+                continue;
+            const displayName = (seedNamesMap[trimmed] ||
+                seedNamesMap[trimmed.toLowerCase()] ||
+                trimmed).trim();
+            if (!displayName)
+                continue;
+            const key = displayName.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                uniqueNames.push(displayName);
+            }
+        }
+    }
+    return uniqueNames.join(" + ");
+}
 exports.executeCurationPipeline = (0, https_1.onCall)({
     secrets: ["GEMINI_API_KEY"],
     timeoutSeconds: 540,
@@ -714,7 +744,7 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
     }
     // Rule 18 & 43: Settle remaining project token balance (supports multi-scene batch aggregate)
     let totalProjectCost = (0, tokenEconomy_1.computeBaseProjectTokenCost)(artistList.length, hasActiveFilters);
-    const targetSceneDisplaySeeds = artistList.map((s) => seedNamesMap[s] || s).join(', ');
+    const targetSceneDisplaySeeds = formatDeduplicatedReceiptSeeds([artistList], seedNamesMap);
     let batchDisplaySeeds = targetSceneDisplaySeeds;
     if (isUpfrontBatch) {
         totalProjectCost = uncuratedScenesInBatch.reduce((sum, sc) => {
@@ -722,10 +752,7 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
             const scFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(sc.discoveryFilters);
             return sum + (0, tokenEconomy_1.computeBaseProjectTokenCost)(scSeeds.length, (0, cacheQualification_1.hasActiveDiscoveryFilters)(scFilters));
         }, 0);
-        batchDisplaySeeds = uncuratedScenesInBatch.map(sc => {
-            const scSeeds = (0, multiSceneUtils_1.toSeedArtistsArray)(sc.seedArtists);
-            return scSeeds.map((s) => seedNamesMap[s] || s).join(', ');
-        }).join(' & ');
+        batchDisplaySeeds = formatDeduplicatedReceiptSeeds(uncuratedScenesInBatch.map(sc => (0, multiSceneUtils_1.toSeedArtistsArray)(sc.seedArtists)), seedNamesMap);
     }
     const settlement = await (0, tokenWallet_1.settleCurationProjectTokens)({
         caller,

@@ -44,7 +44,10 @@ import {
   normalizeArtistId,
   normalizeLabelId,
 } from '../services/curatorService';
-import { resolveSceneTopologyBackend } from '../executeCurationPipeline';
+import {
+  resolveSceneTopologyBackend,
+  formatDeduplicatedReceiptSeeds,
+} from '../executeCurationPipeline';
 import { stripCountrySlug } from '../shared/isoCountries';
 import {
   createEmptyProjectScene,
@@ -1797,6 +1800,44 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       ]);
       expect(settledComposite.nodes.find((n) => n.id === 'scene-1::the-jealous-sound-us')?.fx).toBe(850);
       expect(settledComposite.nodes.find((n) => n.id === 'scene-1::hey-mercedes-us')?.fx).toBe(1160);
+    });
+
+    it('V49: formatDeduplicatedReceiptSeeds deduplicates overlapping multi-scene roots case-insensitively and joins with " + "', () => {
+      // 3-scene overlapping crossover batch (Radiohead, Radiohead + Madball, Madball) -> Radiohead + Madball
+      expect(
+        formatDeduplicatedReceiptSeeds([
+          ['Radiohead'],
+          ['Radiohead', 'Madball'],
+          ['Madball'],
+        ])
+      ).toBe('Radiohead + Madball');
+
+      // Resolves canonical slugs through seedNamesMap and deduplicates case-insensitively preserving first appearance
+      expect(
+        formatDeduplicatedReceiptSeeds(
+          [
+            ['radiohead-gb'],
+            ['Radiohead', 'madball-us'],
+            ['MADBALL'],
+          ],
+          {
+            'radiohead-gb': 'Radiohead',
+            'madball-us': 'Madball',
+          }
+        )
+      ).toBe('Radiohead + Madball');
+
+      // Single-scene single-root and multi-root formatting
+      expect(formatDeduplicatedReceiptSeeds([['Radiohead']])).toBe('Radiohead');
+      expect(formatDeduplicatedReceiptSeeds([['Radiohead', 'Madball']])).toBe('Radiohead + Madball');
+
+      // Preserves legitimate band names containing "&" or "," without splitting inside an artist name
+      expect(
+        formatDeduplicatedReceiptSeeds([
+          ['Simon & Garfunkel'],
+          ['Simon & Garfunkel', 'Earth, Wind & Fire'],
+        ])
+      ).toBe('Simon & Garfunkel + Earth, Wind & Fire');
     });
   });
 });
