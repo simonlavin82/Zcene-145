@@ -631,7 +631,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('32 test suites (739 unit/integration tests)');
+      expect(runbookContent).toContain('32 test suites (746 unit/integration tests');
+      expect(runbookContent).toContain('11 suites, 199 tests');
+      expect(runbookContent).not.toContain('739 unit/integration tests');
       expect(runbookContent).toContain('npx vitest run tests/v47_19-stack-archive.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v47_20-scene-reordering.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v48-contextual-labels-genres-metadata-arcs.test.tsx');
@@ -672,6 +674,15 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         expect(docSurface).not.toContain('capped at 3 non-generic titles');
         expect(docSurface).not.toContain('3-query cap');
         expect(docSurface).not.toContain('3-query-capped');
+        expect(docSurface).toContain('isBareSelfTitled');
+        expect(docSurface).toContain('normalizeSymbolTitle');
+        expect(docSurface).toContain('Sonic Twin');
+        expect(docSurface).toContain('1.10');
+        expect(docSurface).toContain('formatDeduplicatedReceiptSeeds');
+        expect(docSurface).toContain('cleanReceiptSeedLabel');
+        expect(docSurface).toContain('View Active Curation');
+        expect(docSurface).not.toContain('Kindred');
+        expect(docSurface).not.toContain('Curation in Progress');
       }
       expect(runbookContent).toContain('npx vitest run tests/v47-zine-print-pdf.test.tsx');
       expect(runbookContent).toContain('npx vitest run functions/tests/deleteUserAccount.test.ts');

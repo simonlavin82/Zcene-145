@@ -287,8 +287,8 @@ const DeepCutMock = () => (
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Sound</span>
-                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close" size="sm" />
-                    <span className="text-zinc-300 font-medium">Close</span>
+                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" size="sm" />
+                    <span className="text-zinc-300 font-medium">Close DNA</span>
                 </span>
             </div>
         </div>

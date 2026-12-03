@@ -3011,7 +3011,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-6 leading-relaxed max-w-3xl">
-                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows.
+                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows.
                                 </p>
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                     {/* Standard Verified Artist Card */}
@@ -3021,6 +3021,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             name="Spaced"
                                             origin="Buffalo, USA"
                                             genre="Hardcore Punk"
+                                            sceneLabels={['Scene 1', 'Crossover']}
                                             showCacheHit={true}
                                             isEditing={demoVerifyEscapeOpen}
                                             onNotThisArtist={() => setDemoVerifyEscapeOpen(true)}
@@ -5239,11 +5240,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <button
                                             onClick={() => setDemoBridgeLineActive(false)}
                                             className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors ${!demoBridgeLineActive ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
-                                        >
-                                            Resting State
-                                        </button>
-                                        <button
-                                            onClick={() => setDemoBridgeLineActive(true)}
                                             className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors ${demoBridgeLineActive ? 'bg-primary text-black font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
                                         >
                                             Active / Hover Focus
@@ -5832,7 +5828,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Dual Signals: Lineage &amp; Sound</span>
-                                            <strong>Lineage</strong> runs max-product Dijkstra strictly over <code>artist &harr; artist</code> edges (hop decay <code>0.78</code>, <code>identity</code> 0-hop <code>1.0</code>, <code>sonic_lineage * 0.80</code>) from <em>Inner Circle</em> (5/5) to <em>Distant Echo</em> (1/5). <strong>Sound</strong> computes normalized RMS distance across 6 calibrated <code>1..10</code> <code>sonicDna</code> axes (<code>aggression</code>, <code>atmosphere</code>, <code>melody</code>, <code>experimentation</code>, <code>electronic</code>, <code>drive</code>) from <em>Kindred</em> (5/5) to <em>Contrasting</em> (1/5), hiding gracefully if <code>sonicDna</code> is unavailable (e.g. unhydrated states).
+                                            <strong>Lineage</strong> runs max-product Dijkstra strictly over <code>artist &harr; artist</code> edges (hop decay <code>0.78</code>, <code>identity</code> 0-hop <code>1.0</code>, <code>sonic_lineage * 0.80</code>) from <em>Inner Circle</em> (5/5) to <em>Far Edge</em> (1/5). <strong>Sound</strong> computes normalized RMS distance across 6 calibrated <code>1..10</code> <code>sonicDna</code> axes (<code>aggression</code>, <code>atmosphere</code>, <code>melody</code>, <code>experimentation</code>, <code>electronic</code>, <code>drive</code>) from <em>Sonic Twin</em> (5/5, <code>rmsDiff &lt;= 1.10</code>) through <em>Close DNA</em>, <em>Shared Pulse</em>, and <em>Distant Echo</em> to <em>Sonic Contrast</em> (1/5), hiding gracefully if <code>sonicDna</code> is unavailable (e.g. unhydrated states).
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Multi-Root Scaling (1 to 15 Roots) &amp; Print Parity</span>
@@ -5870,8 +5866,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </div>
                                             <div className="inline-flex items-center gap-2">
                                                 <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Sound</span>
-                                                <GravityDots dots={4} tone="sound" kind="Sound" label="Close" />
-                                                <span className="text-zinc-300 font-medium">Close</span>
+                                                <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" />
+                                                <span className="text-zinc-300 font-medium">Close DNA</span>
                                             </div>
                                         </div>
                                     </div>
@@ -5886,7 +5882,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </span>
                                                 <span className="inline-flex items-center gap-1 text-zinc-300">
                                                     <span className="text-zinc-500">S</span>
-                                                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close" size="sm" />
+                                                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" size="sm" />
                                                 </span>
                                             </div>
                                         </div>
@@ -6055,6 +6051,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 platformNetMarginPct: 82.5,
                                                 avgColdCurationCostUsd: 0.29,
                                                 coldCurationCount: 5,
+                                                avgColdSceneCostUsd: 0.29,
+                                                coldSceneCount: 5,
+                                                avgColdExpectedTokens: 5,
                                                 totalCurations: 13,
                                                 directHitCurations: 7,
                                                 directHitRatePct: 53.8,
