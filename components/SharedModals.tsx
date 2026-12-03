@@ -2161,6 +2161,7 @@ export interface ArtistVerificationCardProps {
   name: string;
   origin?: string;
   genre?: string;
+  sceneLabels?: string[];
   showCacheHit?: boolean;
   isVerifyingOrigin?: boolean;
   originalQuery?: string;
@@ -2173,6 +2174,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
   name,
   origin,
   genre,
+  sceneLabels,
   showCacheHit = false,
   isVerifyingOrigin = false,
   originalQuery,
@@ -2192,6 +2194,18 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
             <span className="text-[9px] uppercase tracking-wider text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full font-semibold">CACHE HIT</span>
           )}
         </div>
+        {sceneLabels && sceneLabels.length > 0 && (
+          <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 mt-1.5">
+            {sceneLabels.map((label) => (
+              <span
+                key={label}
+                className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded-md"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        )}
 
         {isVerifyingOrigin ? (
           <div className="flex items-center gap-1.5 mt-1.5 text-xs text-zinc-400 font-light">
@@ -2300,18 +2314,20 @@ export function ConsolidatedValidationModal({
     }
   };
 
-  const getSeedKey = (s: PreFlightSeed) => s.sceneId ? `${s.sceneId}::${s.id}` : s.id;
+  const getDedupeKey = (s: PreFlightSeed) => (s.id || s.query).trim().toLowerCase();
 
   const handleSelectCandidate = (seed: PreFlightSeed, candidate: DisambiguationCandidateStub) => {
-    const targetKey = getSeedKey(seed);
+    const targetDedupeKey = getDedupeKey(seed);
     setLocalSeeds(prev => prev.map(s => {
-      if (getSeedKey(s) === targetKey) {
+      if (getDedupeKey(s) === targetDedupeKey) {
         return {
           ...s,
           selectedCandidateId: candidate.id,
           candidateId: candidate.id,
           predictedOrigin: candidate.origin,
-          genre: candidate.genre
+          genre: candidate.genre,
+          sceneId: s.sceneId,
+          sceneLabel: s.sceneLabel,
         };
       }
       return s;
@@ -2319,7 +2335,7 @@ export function ConsolidatedValidationModal({
   };
 
   const handleStartEdit = (seed: PreFlightSeed) => {
-    setEditingKey(getSeedKey(seed));
+    setEditingKey(getDedupeKey(seed));
     setCustomOrigin('');
     setCustomGenre('');
     setVerificationError(null);
@@ -2341,7 +2357,7 @@ export function ConsolidatedValidationModal({
     try {
       const validateCallable = httpsCallable(functions, 'validateSeedOriginCallable');
       const seedQuery = seed.correctedQuery || seed.query;
-      const targetKey = getSeedKey(seed);
+      const targetDedupeKey = getDedupeKey(seed);
       
       const response = await validateCallable({
         seed: seedQuery,
@@ -2354,7 +2370,7 @@ export function ConsolidatedValidationModal({
 
       if (data && data.isValid) {
         setLocalSeeds(prev => prev.map(s => {
-          if (getSeedKey(s) === targetKey) {
+          if (getDedupeKey(s) === targetDedupeKey) {
             const hasCollision = !!(data.hasCollision && Array.isArray(data.candidates) && data.candidates.length > 1);
             const hasNameChange = Boolean(
               data.id && data.id.trim().toLowerCase() !== seedQuery.trim().toLowerCase()
@@ -2371,12 +2387,14 @@ export function ConsolidatedValidationModal({
               isKnownCacheHit: false, // force fresh pipeline routing
               isTopologyHit: false,
               isAmbiguous: hasCollision,
-              candidates: hasCollision ? data.candidates : undefined,
+              candidates: hasCollision ? [...data.candidates] : undefined,
               selectedCandidateId: hasCollision ? data.candidates[0].id : undefined,
               candidateId: data.candidates && data.candidates.length === 1 ? data.candidates[0].id : undefined,
               isCorrected: true,
               correctedQuery: hasNameChange ? data.id.trim() : s.correctedQuery,
-              originalQuery: hasNameChange ? (s.originalQuery || s.query) : s.originalQuery
+              originalQuery: hasNameChange ? (s.originalQuery || s.query) : s.originalQuery,
+              sceneId: s.sceneId,
+              sceneLabel: s.sceneLabel,
             };
           }
           return s;
@@ -2414,7 +2432,7 @@ export function ConsolidatedValidationModal({
   };
 
   const renderEscapeHatchEditor = (seed: PreFlightSeed) => {
-    const safeKey = getSeedKey(seed).replace(/[^a-zA-Z0-9_-]/g, '-');
+    const safeKey = getDedupeKey(seed).replace(/[^a-zA-Z0-9_-]/g, '-');
     const originInputId = `escape-hatch-origin-${safeKey}`;
     const genreInputId = `escape-hatch-genre-${safeKey}`;
     const displaySeedName = resolveSeedHeaderDisplayName(seed);
@@ -2534,6 +2552,26 @@ export function ConsolidatedValidationModal({
   const distinctSceneIds = Array.from(new Set(localSeeds.map(s => s.sceneId).filter(Boolean)));
   const hasMultipleScenes = distinctSceneIds.length > 1;
 
+  const deduplicatedGroups: Array<{
+    dedupeKey: string;
+    seed: PreFlightSeed;
+    sceneLabels: string[];
+  }> = [];
+  const groupByKey = new Map<string, { dedupeKey: string; seed: PreFlightSeed; sceneLabels: string[] }>();
+  for (const seed of localSeeds) {
+    const dedupeKey = getDedupeKey(seed);
+    let group = groupByKey.get(dedupeKey);
+    if (!group) {
+      group = { dedupeKey, seed, sceneLabels: [] };
+      groupByKey.set(dedupeKey, group);
+      deduplicatedGroups.push(group);
+    }
+    const cleanSceneLabel = seed.sceneLabel?.trim();
+    if (cleanSceneLabel && !group.sceneLabels.includes(cleanSceneLabel)) {
+      group.sceneLabels.push(cleanSceneLabel);
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isConfirmDisabled) return;
@@ -2570,89 +2608,88 @@ export function ConsolidatedValidationModal({
                 : "Please verify the regional origins and exact acts for your selected artists."}
             </p>
             <div className="flex flex-col gap-4">
-              {localSeeds.map((seed, idx) => {
+              {deduplicatedGroups.map(({ dedupeKey, seed, sceneLabels }) => {
                 const isAmbiguous = !!(seed.isAmbiguous && seed.candidates && seed.candidates.length > 1);
-                const seedKey = getSeedKey(seed);
-                const isEditing = editingKey === seedKey;
-                const showSceneHeader = hasMultipleScenes && seed.sceneLabel && (idx === 0 || localSeeds[idx - 1].sceneId !== seed.sceneId);
+                const isEditing = editingKey === dedupeKey;
+                const displaySceneLabels = hasMultipleScenes ? sceneLabels : undefined;
 
                 if (isAmbiguous) {
                   return (
-                    <React.Fragment key={seedKey}>
-                      {showSceneHeader && (
-                        <div className="flex items-center gap-2 pt-2 pb-1 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                          <span>{seed.sceneLabel}</span>
+                    <div key={dedupeKey} className="flex flex-col gap-3 p-3.5 bg-amber-950/20 border border-amber-500/40 rounded-xl">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-white font-medium text-base truncate">
+                            {resolveSeedHeaderDisplayName(seed)}
+                          </span>
+                          {seed.isCorrected && seed.originalQuery && (
+                            <span className="text-[10px] text-amber-500/80 font-medium truncate mt-0.5">
+                              Auto-corrected from "{seed.originalQuery}"
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
+                          COLLISION DETECTED
+                        </span>
+                      </div>
+                      {displaySceneLabels && displaySceneLabels.length > 0 && (
+                        <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 -mt-1">
+                          {displaySceneLabels.map((label) => (
+                            <span
+                              key={label}
+                              className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded-md"
+                            >
+                              {label}
+                            </span>
+                          ))}
                         </div>
                       )}
-                      <div className="flex flex-col gap-3 p-3.5 bg-amber-950/20 border border-amber-500/40 rounded-xl">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-white font-medium text-base truncate">
-                              {resolveSeedHeaderDisplayName(seed)}
-                            </span>
-                            {seed.isCorrected && seed.originalQuery && (
-                              <span className="text-[10px] text-amber-500/80 font-medium truncate mt-0.5">
-                                Auto-corrected from "{seed.originalQuery}"
-                              </span>
-                            )}
+                      {!isEditing ? (
+                        <>
+                          <p className="text-xs text-zinc-300 font-light">
+                            Multiple prominent acts share this name. Select your intended artist:
+                          </p>
+                          <div className="flex flex-col gap-2 mt-1">
+                            {seed.candidates!.map(candidate => (
+                              <DisambiguationRadio
+                                key={candidate.id}
+                                candidate={candidate}
+                                isSelected={seed.selectedCandidateId === candidate.id}
+                                onSelect={() => handleSelectCandidate(seed, candidate)}
+                              />
+                            ))}
                           </div>
-                          <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
-                            COLLISION DETECTED
-                          </span>
-                        </div>
-                        {!isEditing ? (
-                          <>
-                            <p className="text-xs text-zinc-300 font-light">
-                              Multiple prominent acts share this name. Select your intended artist:
-                            </p>
-                            <div className="flex flex-col gap-2 mt-1">
-                              {seed.candidates!.map(candidate => (
-                                <DisambiguationRadio
-                                  key={candidate.id}
-                                  candidate={candidate}
-                                  isSelected={seed.selectedCandidateId === candidate.id}
-                                  onSelect={() => handleSelectCandidate(seed, candidate)}
-                                />
-                              ))}
-                            </div>
-                            <div className="mt-1 pt-2 border-t border-amber-500/20 flex items-center justify-between">
-                              <button
-                                type="button"
-                                onClick={() => handleStartEdit(seed)}
-                                className="text-[11px] text-zinc-400 hover:text-amber-400 transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2"
-                              >
-                                <span className="material-symbols-outlined !text-[13px]">help_outline</span>
-                                Not listed? Specify another origin
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          renderEscapeHatchEditor(seed)
-                        )}
-                      </div>
-                    </React.Fragment>
+                          <div className="mt-1 pt-2 border-t border-amber-500/20 flex items-center justify-between">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(seed)}
+                              className="text-[11px] text-zinc-400 hover:text-amber-400 transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2"
+                            >
+                              <span className="material-symbols-outlined !text-[13px]">help_outline</span>
+                              Not listed? Specify another origin
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        renderEscapeHatchEditor(seed)
+                      )}
+                    </div>
                   );
                 }
 
                 return (
-                  <React.Fragment key={seedKey}>
-                    {showSceneHeader && (
-                      <div className="flex items-center gap-2 pt-2 pb-1 text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-                        <span>{seed.sceneLabel}</span>
-                      </div>
-                    )}
-                    <ArtistVerificationCard
-                      name={seed.isCorrected && seed.correctedQuery ? seed.correctedQuery : seed.query}
-                      origin={seed.predictedOrigin}
-                      genre={seed.genre}
-                      showCacheHit={Boolean(isAdmin && !isAdminPreview && seed.isKnownCacheHit)}
-                      isVerifyingOrigin={Boolean(seed.isVerifyingOrigin)}
-                      originalQuery={seed.isCorrected && seed.originalQuery ? seed.originalQuery : undefined}
-                      isEditing={isEditing}
-                      onNotThisArtist={() => handleStartEdit(seed)}
-                      editorSlot={renderEscapeHatchEditor(seed)}
-                    />
-                  </React.Fragment>
+                  <ArtistVerificationCard
+                    key={dedupeKey}
+                    name={seed.isCorrected && seed.correctedQuery ? seed.correctedQuery : seed.query}
+                    origin={seed.predictedOrigin}
+                    genre={seed.genre}
+                    sceneLabels={displaySceneLabels}
+                    showCacheHit={Boolean(isAdmin && !isAdminPreview && seed.isKnownCacheHit)}
+                    isVerifyingOrigin={Boolean(seed.isVerifyingOrigin)}
+                    originalQuery={seed.isCorrected && seed.originalQuery ? seed.originalQuery : undefined}
+                    isEditing={isEditing}
+                    onNotThisArtist={() => handleStartEdit(seed)}
+                    editorSlot={renderEscapeHatchEditor(seed)}
+                  />
                 );
               })}
             </div>

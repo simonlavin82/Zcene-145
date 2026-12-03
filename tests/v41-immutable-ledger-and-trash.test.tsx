@@ -7,6 +7,7 @@ import {
   UsageAnalyticsPage,
   calculateTelemetryForUser,
   DiscoveryLedgerTable,
+  TelemetryOverviewCards,
   computeAggregateMetrics,
   buildUnifiedActivityRows,
 } from '../components/UsageAnalyticsPage';
@@ -1050,6 +1051,97 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       fireEvent.click(screen.getByTestId('activity-filter-curations'));
       expect(screen.getByText('Klaar (edit 2)')).toBeInTheDocument();
       expect(screen.queryByText(/Stripe Checkout Simulation/)).not.toBeInTheDocument();
+    });
+
+    it('computes per-scene cold economics and dynamic token list price across multi-scene and single-scene curations', () => {
+      // 3-scene board: Scene 1 Radiohead (5T) + Scene 2 Crossover Radiohead+Madball (10T) + Scene 3 Madball (5T) = 20T ($2.60)
+      const threeSceneProjDoc = {
+        id: 'proj-3scene',
+        data: () => ({
+          name: 'Radiohead + Madball',
+          seedArtists: 'Radiohead::Madball',
+          status: 'completed',
+          generationType: 'Root Generation',
+          tokensSpent: 0,
+          scenes: JSON.stringify([
+            { sceneId: 'scene-1', seedArtists: 'Radiohead', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-1::radiohead-gb' }], links: [] } },
+            { sceneId: 'scene-2', seedArtists: 'Radiohead::Madball', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-2::radiohead-gb' }], links: [] } },
+            { sceneId: 'scene-3', seedArtists: 'Madball', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-3::madball-us' }], links: [] } },
+          ]),
+          // Cost = (100k/1M)*3.50 + (96514.2857/1M)*10.50 = 0.35 + 1.0134 = 1.3634
+          apiUsage: {
+            'gemini-3.1-pro-preview': { prompt: 100000, candidates: 96514, total: 196514 },
+          },
+          createdAt: { toMillis: () => 1762300000000 },
+        }),
+      };
+
+      const adminTelemetry = calculateTelemetryForUser(
+        ADMIN_EMAIL,
+        {},
+        [threeSceneProjDoc],
+        0,
+        { tokenBalance: 0, lifetimeTokensPurchased: 0, lifetimeTokensSpent: 0 },
+        'admin-uid',
+        []
+      );
+
+      expect(adminTelemetry.projects).toHaveLength(1);
+      expect(adminTelemetry.projects[0].sceneCount).toBe(3);
+      expect(adminTelemetry.projects[0].expectedTokenPrice).toBe(20);
+
+      const multiMetrics = computeAggregateMetrics([adminTelemetry]);
+      expect(multiMetrics.coldCurationCount).toBe(1);
+      expect(multiMetrics.coldSceneCount).toBe(3);
+      expect(multiMetrics.avgColdExpectedTokens).toBe(20);
+      expect(multiMetrics.avgColdCurationCostUsd).toBeCloseTo(1.3634, 3);
+      expect(multiMetrics.avgColdSceneCostUsd).toBeCloseTo(1.3634 / 3, 3);
+
+      const { rerender, unmount } = render(
+        <TelemetryOverviewCards aggregateMetrics={multiMetrics} isNormalUserView={false} />
+      );
+      expect(screen.getByText(/Avg Cold:/)).toBeInTheDocument();
+      expect(screen.getByText(/~\$0\.45\/scene/)).toBeInTheDocument();
+      expect(screen.getByText(/vs 20T \//)).toBeInTheDocument();
+      expect(screen.getByText(/\$2\.60/)).toBeInTheDocument();
+      expect(screen.getByText(/\/ cold scene/)).toBeInTheDocument();
+
+      // Single-scene only cold run shows per-scene vs dynamic 5T (~$0.65)
+      const singleSceneProjDoc = {
+        id: 'proj-1scene',
+        data: () => ({
+          name: 'Radiohead',
+          seedArtists: 'Radiohead',
+          status: 'completed',
+          generationType: 'Root Generation',
+          tokensSpent: 5,
+          scenes: JSON.stringify([
+            { sceneId: 'scene-1', seedArtists: 'Radiohead', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-1::radiohead-gb' }], links: [] } },
+          ]),
+          apiUsage: {
+            'gemini-3.1-pro-preview': { prompt: 20000, candidates: 21000, total: 41000 },
+          },
+          createdAt: { toMillis: () => 1762300000000 },
+        }),
+      };
+      const singleTelemetry = calculateTelemetryForUser(
+        'member@zcene.online',
+        {},
+        [singleSceneProjDoc],
+        0,
+        { tokenBalance: 45, lifetimeTokensPurchased: 50, lifetimeTokensSpent: 5 },
+        'member-uid',
+        []
+      );
+      const singleMetrics = computeAggregateMetrics([singleTelemetry]);
+      expect(singleMetrics.coldSceneCount).toBe(1);
+      expect(singleMetrics.avgColdExpectedTokens).toBe(5);
+
+      rerender(<TelemetryOverviewCards aggregateMetrics={singleMetrics} isNormalUserView={false} />);
+      const singleSceneSubtitle = screen.getByText(/Avg Cold Scene:/);
+      expect(singleSceneSubtitle).toBeInTheDocument();
+      expect(singleSceneSubtitle.textContent).toContain('vs 5T (~$0.65)');
+      unmount();
     });
   });
 });

@@ -10518,16 +10518,18 @@ const App: React.FC = () => {
     const statusKey = `${currentProjectId}::${projectStatus || 'idle'}`;
 
     if (projectStatus === 'completed') {
-      lastRehydratedStatusKeyRef.current = statusKey;
       const hasGraphNodes = graphData && graphData.nodes && graphData.nodes.length > 0;
       if (hasGraphNodes) {
         // Deadlock Safeguard 1: Do NOT clear loading state if client setup is in flight
         if (isHydratingSessionRef.current || isPreFlightCheckingRef.current) {
           return;
         }
-        console.log(`[Re-hydration Hook] Project completed with graph. Clearing loading state.`);
-        isLoadingRef.current = false;
-        setIsLoading(false);
+        lastRehydratedStatusKeyRef.current = statusKey;
+        if (isLoadingRef.current) {
+          console.log(`[Re-hydration Hook] Project completed with graph. Clearing loading state.`);
+          isLoadingRef.current = false;
+          setIsLoading(false);
+        }
 
         // Auto-hydrate the Deep Cut panel on load if nothing is selected
         const searchParams = new URLSearchParams(window.location.search);
@@ -10565,6 +10567,7 @@ const App: React.FC = () => {
           }
         }
       } else {
+        lastRehydratedStatusKeyRef.current = statusKey;
         console.log(`[Re-hydration Hook] Project status is completed but local graphData state is empty. Falling back to curation loading state.`);
         isLoadingRef.current = true;
         setIsLoading(true);
@@ -10592,7 +10595,7 @@ const App: React.FC = () => {
         setIsLoading(false);
       }
     }
-  }, [user, currentProjectId, isFirebaseReady, isGuest, projectStatus, graphData, seedArtists, handleNodeClick]);
+  }, [user, currentProjectId, isFirebaseReady, isGuest, projectStatus, graphData, seedArtists]);
 
 
   // Save Current Project to Firestore (Silent background task)

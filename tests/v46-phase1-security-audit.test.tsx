@@ -185,7 +185,7 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       expect(translated.userFriendlyMessage).not.toContain('Operational limits exceeded');
     });
 
-    it('renders "Curation in Progress — View Active Zcene" on CreateProjectCard and routes click to active project', () => {
+    it('renders concise active curation copy on CreateProjectCard and routes click to active project', () => {
       const onCreateProject = vi.fn();
       const onViewActiveCuration = vi.fn();
       const activeProj: Project = {
@@ -206,7 +206,8 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       );
 
       const lockBtn = screen.getByTestId('create-project-card-curating-lock');
-      expect(lockBtn).toHaveTextContent('Curation in Progress — View Active Zcene');
+      expect(lockBtn).toHaveTextContent('Curating Active Zcene');
+      expect(lockBtn).toHaveAttribute('title', 'View Active Curation');
       fireEvent.click(lockBtn);
       expect(onViewActiveCuration).toHaveBeenCalledWith('proj-curating-1');
       expect(onCreateProject).not.toHaveBeenCalled();
@@ -262,8 +263,9 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
         />
       );
 
+      expect(screen.getByText('View Active Curation')).toBeInTheDocument();
       const lockCard = screen.getByTestId('create-project-card-curating-lock');
-      expect(lockCard).toHaveTextContent('Curation in Progress — View Active Zcene');
+      expect(lockCard).toHaveTextContent('Curating Active Zcene');
       fireEvent.click(lockCard);
       expect(onSelectProject).toHaveBeenCalledWith('proj-live-99');
       expect(onCreateProject).not.toHaveBeenCalled();

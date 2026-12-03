@@ -519,7 +519,7 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(screen.getByTestId('curation-time-estimate')).toHaveTextContent('Ready in a few seconds');
     });
 
-    it('enforces overflow-hidden on modal container, overflow-y-auto on body, and renders pinned curation estimate with scene headers', () => {
+    it('enforces overflow-hidden on modal container, deduplicates shared multi-scene root cards with scene tags, and fans edits/selections across all slots', async () => {
       const multiSeeds: PreFlightSeed[] = [
         {
           id: 'korn-us',
@@ -564,8 +564,9 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       const estimate = screen.getByTestId('curation-time-estimate');
       expect(estimate).toHaveTextContent('~1–2 minutes');
 
-      // Bug 2 Regression (V48.0): Sequential resolution of shared Crossover roots (Radiohead + Madball across 3 scenes)
-      // must preserve every slot's sceneId/sceneLabel and render strictly 4 cards (1 + 2 + 1) with zero React duplicate-key zombies.
+      // Deduplicated Multi-Scene Cards: Shared Crossover roots (Radiohead + Madball across 3 scenes)
+      // render strictly 2 deduplicated cards (Radiohead once, Madball once) with scene tags,
+      // while preserving all 4 per-scene slots in the onConfirm payload.
       const onConfirmCrossover = vi.fn();
       const crossoverSpinnerSeeds: PreFlightSeed[] = [
         { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: '', genre: '', isKnownCacheHit: false, isVerifyingOrigin: true },
@@ -583,8 +584,8 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
           onCancel={vi.fn()}
         />
       );
-      expect(screen.getAllByText('Radiohead')).toHaveLength(2);
-      expect(screen.getAllByText('Madball')).toHaveLength(2);
+      expect(screen.getAllByText('Radiohead')).toHaveLength(1);
+      expect(screen.getAllByText('Madball')).toHaveLength(1);
 
       // Step 1: deduplicated Radiohead lookup fans resolved identity across scene-1 & scene-2 preserving sceneId/sceneLabel
       const afterRadiohead = crossoverSpinnerSeeds.map(item =>
@@ -602,8 +603,8 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
           onCancel={vi.fn()}
         />
       );
-      expect(screen.getAllByText('Radiohead')).toHaveLength(2);
-      expect(screen.getAllByText('Madball')).toHaveLength(2);
+      expect(screen.getAllByText('Radiohead')).toHaveLength(1);
+      expect(screen.getAllByText('Madball')).toHaveLength(1);
 
       // Step 2: deduplicated Madball lookup fans resolved identity across scene-2 & scene-3 preserving sceneId/sceneLabel
       const afterMadball = afterRadiohead.map(item =>
@@ -622,16 +623,43 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
         />
       );
 
-      // Strictly 4 cards total (zero zombie cards): 2 Radiohead (Scene 1 + Scene 2) and 2 Madball (Scene 2 + Scene 3)
-      expect(screen.getAllByText('Radiohead')).toHaveLength(2);
-      expect(screen.getAllByText('Madball')).toHaveLength(2);
-      expect(screen.getAllByTestId('validation-origin-text')).toHaveLength(4);
-      expect(screen.getAllByText('Scene 1')).toHaveLength(1);
-      expect(screen.getAllByText('Scene 2 • Crossover')).toHaveLength(1);
-      expect(screen.getAllByText('Scene 3')).toHaveLength(1);
+      // Strictly 2 unique cards with compact scene tags on each card
+      expect(screen.getAllByText('Radiohead')).toHaveLength(1);
+      expect(screen.getAllByText('Madball')).toHaveLength(1);
+      expect(screen.getAllByTestId('validation-origin-text')).toHaveLength(2);
+      const sceneTagGroups = screen.getAllByTestId('validation-scene-tags');
+      expect(sceneTagGroups).toHaveLength(2);
+      expect(sceneTagGroups[0]).toHaveTextContent('Scene 1');
+      expect(sceneTagGroups[0]).toHaveTextContent('Scene 2 • Crossover');
+      expect(sceneTagGroups[1]).toHaveTextContent('Scene 2 • Crossover');
+      expect(sceneTagGroups[1]).toHaveTextContent('Scene 3');
+
+      // Escape-hatch edit on a shared root artist ("Not this artist?" on Radiohead) must fan out to BOTH scene-1 & scene-2 slots
+      (httpsCallable as any).mockReturnValue(
+        vi.fn().mockResolvedValue({
+          data: {
+            isValid: true,
+            id: 'Radiohead',
+            origin: 'Abingdon, United Kingdom',
+            genre: 'Art Rock',
+            candidates: [{ id: 'radiohead-gb', name: 'Radiohead', origin: 'Abingdon, United Kingdom', genre: 'Art Rock' }],
+          },
+        })
+      );
+      const notThisBtns = screen.getAllByRole('button', { name: /Not this artist\?/i });
+      fireEvent.click(notThisBtns[0]);
+      fireEvent.change(screen.getByPlaceholderText('e.g. United Kingdom'), { target: { value: 'Abingdon, UK' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Abingdon, United Kingdom • Art Rock')).toBeInTheDocument();
+      });
 
       fireEvent.click(screen.getByTestId('validation-confirm-button'));
-      expect(onConfirmCrossover).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(onConfirmCrossover).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('validation-confirm-button')).not.toBeDisabled();
+      });
       const confirmedPayload = onConfirmCrossover.mock.calls[0][0] as PreFlightSeed[];
       expect(confirmedPayload.map(s => `${s.sceneId}::${s.id}`)).toEqual([
         'scene-1::radiohead',
@@ -639,6 +667,66 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
         'scene-2::madball',
         'scene-3::madball',
       ]);
+      // Both Radiohead slots received the fanned-out escape-hatch edit while preserving their own sceneId/sceneLabel
+      expect(confirmedPayload[0].predictedOrigin).toBe('Abingdon, United Kingdom');
+      expect(confirmedPayload[0].genre).toBe('Art Rock');
+      expect(confirmedPayload[0].sceneLabel).toBe('Scene 1');
+      expect(confirmedPayload[1].predictedOrigin).toBe('Abingdon, United Kingdom');
+      expect(confirmedPayload[1].genre).toBe('Art Rock');
+      expect(confirmedPayload[1].sceneLabel).toBe('Scene 2 • Crossover');
+
+      // Disambiguation candidate selection on a shared ambiguous root must also fan across all duplicate scene slots
+      const onConfirmAmbiguous = vi.fn();
+      const ambiguousCandidates = [
+        { id: 'oasis-gb', name: 'Oasis', origin: 'Manchester, United Kingdom', genre: 'Britpop' },
+        { id: 'oasis-us', name: 'Oasis', origin: 'Los Angeles, USA', genre: 'Indie Rock' },
+      ];
+      const sharedAmbiguousSeeds: PreFlightSeed[] = [
+        {
+          id: 'oasis',
+          query: 'Oasis',
+          sceneId: 'scene-1',
+          sceneLabel: 'Scene 1',
+          predictedOrigin: 'Manchester, United Kingdom',
+          genre: 'Britpop',
+          isKnownCacheHit: false,
+          isAmbiguous: true,
+          candidates: ambiguousCandidates,
+          selectedCandidateId: 'oasis-gb',
+        },
+        {
+          id: 'oasis',
+          query: 'Oasis',
+          sceneId: 'scene-2',
+          sceneLabel: 'Scene 2 • Crossover',
+          predictedOrigin: 'Manchester, United Kingdom',
+          genre: 'Britpop',
+          isKnownCacheHit: false,
+          isAmbiguous: true,
+          candidates: ambiguousCandidates,
+          selectedCandidateId: 'oasis-gb',
+        },
+      ];
+      rerender(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={sharedAmbiguousSeeds}
+          expectedSpeed="deep"
+          uncachedScenesCount={2}
+          onConfirm={onConfirmAmbiguous}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(screen.getAllByText('COLLISION DETECTED')).toHaveLength(1);
+      fireEvent.click(screen.getByText('Los Angeles, USA • Indie Rock'));
+      fireEvent.click(screen.getByTestId('validation-confirm-button'));
+      expect(onConfirmAmbiguous).toHaveBeenCalledTimes(1);
+      const confirmedAmbiguousPayload = onConfirmAmbiguous.mock.calls[0][0] as PreFlightSeed[];
+      expect(confirmedAmbiguousPayload).toHaveLength(2);
+      expect(confirmedAmbiguousPayload[0].selectedCandidateId).toBe('oasis-us');
+      expect(confirmedAmbiguousPayload[0].sceneId).toBe('scene-1');
+      expect(confirmedAmbiguousPayload[1].selectedCandidateId).toBe('oasis-us');
+      expect(confirmedAmbiguousPayload[1].sceneId).toBe('scene-2');
       unmount();
     });
 

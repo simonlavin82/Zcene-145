@@ -324,7 +324,7 @@ export function computeSoundSimilarity(
   let dots: SoundDotCount;
   let label: SoundProximityLabel;
 
-  if (rmsDiff <= 1.35) {
+  if (rmsDiff <= 1.1) {
     dots = 5;
     label = 'Sonic Twin';
   } else if (rmsDiff <= 2.25) {

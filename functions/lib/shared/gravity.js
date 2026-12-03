@@ -167,7 +167,7 @@ function computeSoundSimilarity(a, b) {
     const similarity = Math.max(0, Math.min(1, 1 - rmsDiff / 9));
     let dots;
     let label;
-    if (rmsDiff <= 1.35) {
+    if (rmsDiff <= 1.1) {
         dots = 5;
         label = 'Sonic Twin';
     }

@@ -37,7 +37,7 @@ export const CreateProjectCard: React.FC<CreateProjectCardProps> = ({
             ? 'border-primary/40 hover:border-primary/70'
             : 'border-zinc-800/80 hover:border-primary/50'
         }`}
-        title={isLockedByActiveCuration ? 'Curation in Progress — View Active Zcene' : 'Create New Zcene'}
+        title={isLockedByActiveCuration ? 'View Active Curation' : 'Create New Zcene'}
       >
         <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-all relative z-10 ${
           isLockedByActiveCuration
@@ -56,7 +56,7 @@ export const CreateProjectCard: React.FC<CreateProjectCardProps> = ({
             : 'text-zinc-550 group-hover:text-zinc-350'
         }`}>
           {isLockedByActiveCuration
-            ? 'Curation in Progress — View Active Zcene'
+            ? 'Curating Active Zcene'
             : isCreatingProject
               ? 'Creating Zcene...'
               : 'Create New Zcene'}

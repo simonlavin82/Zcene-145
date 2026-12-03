@@ -607,7 +607,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                     <>
                       <span className="material-symbols-outlined animate-spin !text-lg">progress_activity</span>
                       <span className="sm:hidden">Curating...</span>
-                      <span className="hidden sm:inline">Curation in Progress — View Active Zcene</span>
+                      <span className="hidden sm:inline">View Active Curation</span>
                     </>
                   ) : isCreatingProject ? (
                     <>

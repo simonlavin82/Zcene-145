@@ -192,7 +192,7 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
       drive: 8,
     };
 
-    it('buckets 5 dots (Sonic Twin) for identical and tight-RMS pairs (<= 1.35)', () => {
+    it('buckets 5 dots (Sonic Twin) for identical and tight-RMS pairs (<= 1.10)', () => {
       const identical = computeSoundSimilarity(turnstile, turnstile);
       expect(identical).toEqual({
         dots: 5,
@@ -205,16 +205,40 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
       expect(twin).not.toBeNull();
       expect(twin!.dots).toBe(5);
       expect(twin!.label).toBe('Sonic Twin');
-      expect(twin!.rmsDiff).toBeLessThanOrEqual(1.35);
+      expect(twin!.rmsDiff).toBeLessThanOrEqual(1.1);
     });
 
-    it('buckets 4 dots (Close DNA) for RMS between 1.35 and 2.25', () => {
+    it('buckets 4 dots (Close DNA) for RMS between 1.10 and 2.25 (including ~1.15 Bjork vs Radiohead)', () => {
       const close = computeSoundSimilarity(turnstile, fugazi);
       expect(close).not.toBeNull();
       expect(close!.dots).toBe(4);
       expect(close!.label).toBe('Close DNA');
-      expect(close!.rmsDiff).toBeGreaterThan(1.35);
+      expect(close!.rmsDiff).toBeGreaterThan(1.1);
       expect(close!.rmsDiff).toBeLessThanOrEqual(2.25);
+
+      // Regression: live Radiohead {4,8,8,9,7,6} vs representative Bjork {3,9,8,10,9,5} (rmsDiff = 1.1547)
+      // must bucket into 4 dots (Close DNA), keeping 5/5 (Sonic Twin) genuinely earned.
+      const radioheadLive: SonicDna = {
+        aggression: 4,
+        atmosphere: 8,
+        melody: 8,
+        experimentation: 9,
+        electronic: 7,
+        drive: 6,
+      };
+      const bjorkRepresentative: SonicDna = {
+        aggression: 3,
+        atmosphere: 9,
+        melody: 8,
+        experimentation: 10,
+        electronic: 9,
+        drive: 5,
+      };
+      const radioheadVsBjork = computeSoundSimilarity(radioheadLive, bjorkRepresentative);
+      expect(radioheadVsBjork).not.toBeNull();
+      expect(radioheadVsBjork!.rmsDiff).toBeCloseTo(Math.sqrt(8 / 6), 4);
+      expect(radioheadVsBjork!.dots).toBe(4);
+      expect(radioheadVsBjork!.label).toBe('Close DNA');
     });
 
     it('buckets 3 dots (Shared Pulse) for RMS between 2.25 and 3.30', () => {

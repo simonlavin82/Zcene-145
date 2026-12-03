@@ -21,6 +21,7 @@ import {
     tokensToGbp,
     tokensToUsd,
     usdToGbp,
+    computeBaseProjectTokenCost,
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
@@ -140,6 +141,8 @@ export interface ProjectTelemetry {
     status?: 'active' | 'trashed' | 'deleted' | 'archived' | string;
     isArchived?: boolean;
     isComplexProject?: boolean;
+    sceneCount?: number;
+    expectedTokenPrice?: number;
 }
 
 export interface DeletedAccountTelemetryRecord {
@@ -183,6 +186,9 @@ export interface TelemetryAggregateMetrics {
     platformNetMarginPct: number | null;
     avgColdCurationCostUsd: number | null;
     coldCurationCount: number;
+    avgColdSceneCostUsd?: number | null;
+    coldSceneCount?: number;
+    avgColdExpectedTokens?: number | null;
 
     // Card 4: Cache Hit Efficiency
     totalCurations: number;
@@ -403,6 +409,8 @@ export const computeAggregateMetrics = (
     let directHitCurations = 0;
     let coldCurationCostSum = 0;
     let coldCurationCount = 0;
+    let coldSceneCount = 0;
+    let coldExpectedTokensSum = 0;
 
     ledgerData.forEach((u) => {
         const userAiCost = u.hasExactCost ? u.exactCost : (u.cacheEfficiency.liveQueries * COST_PER_AI_CALL);
@@ -425,6 +433,18 @@ export const computeAggregateMetrics = (
                 if (!proj.isEstimate && pureCurationCost > 0) {
                     coldCurationCostSum += pureCurationCost;
                     coldCurationCount += 1;
+                    const projSceneCount =
+                        typeof proj.sceneCount === 'number' && Number.isFinite(proj.sceneCount) && proj.sceneCount > 0
+                            ? Math.floor(proj.sceneCount)
+                            : 1;
+                    coldSceneCount += projSceneCount;
+                    const projExpectedTokens =
+                        typeof proj.expectedTokenPrice === 'number' && Number.isFinite(proj.expectedTokenPrice) && proj.expectedTokenPrice > 0
+                            ? proj.expectedTokenPrice
+                            : (proj.tokensSpent > 0
+                                ? proj.tokensSpent
+                                : (proj.isComplexProject ? TOKEN_PRICING.COMPLEX_QUERY : TOKEN_PRICING.SINGLE_SEED));
+                    coldExpectedTokensSum += projExpectedTokens;
                 }
             }
         });
@@ -472,12 +492,20 @@ export const computeAggregateMetrics = (
         ? coldCurationCostSum / coldCurationCount
         : null;
 
+    const avgColdSceneCostUsd = coldSceneCount > 0
+        ? coldCurationCostSum / coldSceneCount
+        : null;
+
+    const avgColdExpectedTokens = coldCurationCount > 0
+        ? coldExpectedTokensSum / coldCurationCount
+        : null;
+
     const directHitRatePct = totalCurations > 0
         ? (directHitCurations / totalCurations) * 100
         : 0;
 
-    const estimatedDirectHitSavingsUsd = avgColdCurationCostUsd !== null
-        ? directHitCurations * avgColdCurationCostUsd
+    const estimatedDirectHitSavingsUsd = avgColdSceneCostUsd !== null
+        ? directHitCurations * avgColdSceneCostUsd
         : 0;
 
     return {
@@ -505,6 +533,9 @@ export const computeAggregateMetrics = (
         platformNetMarginPct,
         avgColdCurationCostUsd,
         coldCurationCount,
+        avgColdSceneCostUsd,
+        coldSceneCount,
+        avgColdExpectedTokens,
         totalCurations,
         directHitCurations,
         directHitRatePct,
@@ -1085,6 +1116,14 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
 
     const isProfitable = aggregateMetrics.customerNetProfitUsd >= 0;
     const isPlatformProfitable = aggregateMetrics.platformNetProfitUsd >= 0;
+    const avgColdSceneUsd = aggregateMetrics.avgColdSceneCostUsd ?? aggregateMetrics.avgColdCurationCostUsd;
+    const effectiveColdSceneCount = aggregateMetrics.coldSceneCount ?? aggregateMetrics.coldCurationCount;
+    const avgColdExpectedTokens = aggregateMetrics.avgColdExpectedTokens ?? TOKEN_PRICING.SINGLE_SEED;
+    const isSingleSceneColdOnly = effectiveColdSceneCount === aggregateMetrics.coldCurationCount;
+    const formattedExpectedTokens = Number.isInteger(avgColdExpectedTokens)
+        ? `${avgColdExpectedTokens}T`
+        : `${avgColdExpectedTokens.toFixed(1)}T`;
+    const expectedListUsd = tokensToUsd(avgColdExpectedTokens);
 
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -1188,13 +1227,28 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                         </span>
                     </div>
                     <div>
-                        Avg Cold Curation:{' '}
-                        <span className="font-mono text-zinc-200">
-                            {aggregateMetrics.avgColdCurationCostUsd !== null
-                                ? `~$${aggregateMetrics.avgColdCurationCostUsd.toFixed(2)}`
-                                : '—'}
-                        </span>
-                        {' '}vs 5T (<span className="font-mono text-zinc-300">~$0.65</span>)
+                        {avgColdSceneUsd === null ? (
+                            <>
+                                Avg Cold Scene:{' '}
+                                <span className="font-mono text-zinc-200">-</span>
+                            </>
+                        ) : isSingleSceneColdOnly ? (
+                            <>
+                                Avg Cold Scene:{' '}
+                                <span className="font-mono text-zinc-200">
+                                    ~${avgColdSceneUsd.toFixed(2)}
+                                </span>
+                                {' '}vs {formattedExpectedTokens} (<span className="font-mono text-zinc-300">~${expectedListUsd.toFixed(2)}</span>)
+                            </>
+                        ) : (
+                            <>
+                                Avg Cold:{' '}
+                                <span className="font-mono text-zinc-200">
+                                    ~${avgColdSceneUsd.toFixed(2)}/scene
+                                </span>
+                                {' '}(<span className="font-mono text-zinc-300">~${(aggregateMetrics.avgColdCurationCostUsd ?? avgColdSceneUsd).toFixed(2)}</span> vs {formattedExpectedTokens} / <span className="font-mono text-zinc-300">${expectedListUsd.toFixed(2)}</span>)
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -1222,8 +1276,8 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                         Direct Hits: <span className="font-mono text-zinc-200">{aggregateMetrics.directHitCurations} / {aggregateMetrics.totalCurations}</span> Curations at <span className="font-mono text-primary">$0.00</span> AI cost
                     </div>
                     <div>
-                        {aggregateMetrics.avgColdCurationCostUsd !== null
-                            ? <>Avoided @ <span className="font-mono text-zinc-300">~${aggregateMetrics.avgColdCurationCostUsd.toFixed(2)}</span> / cold synthesis</>
+                        {avgColdSceneUsd !== null
+                            ? <>Avoided @ <span className="font-mono text-zinc-300">~${avgColdSceneUsd.toFixed(2)}</span> / cold scene</>
                             : 'Zero cold synthesis baseline yet'}
                     </div>
                 </div>
@@ -2131,10 +2185,38 @@ export const calculateTelemetryForUser = (
                 parsedScenes = typeof pData.scenes === 'string' ? JSON.parse(pData.scenes) : pData.scenes;
             } catch {}
         }
-        const hasMultiSeedScene = Array.isArray(parsedScenes) && parsedScenes.length > 0
-            ? parsedScenes.some((s: any) => {
-                const sSeeds = (s.seedArtists || '').split('::').map((x: string) => x.trim()).filter(Boolean);
-                const sFilters = s.discoveryFilters && typeof s.discoveryFilters === 'object' && Object.keys(s.discoveryFilters).length > 0;
+        const hasSceneActiveFilters = (rawFilters: any): boolean => {
+            if (!rawFilters || typeof rawFilters !== 'object') return false;
+            return Object.values(rawFilters).some((val: any) => {
+                if (Array.isArray(val)) return val.length > 0;
+                if (typeof val === 'string') return val.trim().length > 0;
+                if (typeof val === 'number') return Number.isFinite(val);
+                if (typeof val === 'boolean') return val;
+                return false;
+            });
+        };
+        const parseSceneSeeds = (rawSeedArtists: any): string[] => {
+            if (Array.isArray(rawSeedArtists)) {
+                return rawSeedArtists.flatMap((x: any) => String(x || '').split('::')).map((x: string) => x.trim()).filter(Boolean);
+            }
+            if (typeof rawSeedArtists === 'string') {
+                return rawSeedArtists.split('::').map((x: string) => x.trim()).filter(Boolean);
+            }
+            return [];
+        };
+        const activeParsedScenes = Array.isArray(parsedScenes) ? parsedScenes.filter(Boolean) : [];
+        const sceneCount = activeParsedScenes.length > 0 ? activeParsedScenes.length : 1;
+        const expectedTokenPrice = activeParsedScenes.length > 0
+            ? activeParsedScenes.reduce((sum: number, s: any) => {
+                const sSeeds = parseSceneSeeds(s.seedArtists);
+                const sFilters = hasSceneActiveFilters(s.discoveryFilters);
+                return sum + computeBaseProjectTokenCost(Math.max(1, sSeeds.length), sFilters);
+              }, 0)
+            : computeBaseProjectTokenCost(Math.max(1, seeds.length), hasFilters);
+        const hasMultiSeedScene = activeParsedScenes.length > 0
+            ? activeParsedScenes.some((s: any) => {
+                const sSeeds = parseSceneSeeds(s.seedArtists);
+                const sFilters = hasSceneActiveFilters(s.discoveryFilters);
                 return sSeeds.length > 1 || sFilters;
               })
             : (seeds.length > 1 || hasFilters);
@@ -2206,7 +2288,9 @@ export const calculateTelemetryForUser = (
             isEstimate,
             createdAt,
             status,
-            isComplexProject
+            isComplexProject,
+            sceneCount,
+            expectedTokenPrice,
         });
     });
 
@@ -2325,7 +2409,9 @@ export const calculateTelemetryForUser = (
                 isEstimate,
                 createdAt,
                 status: 'archived',
-                isArchived: true
+                isArchived: true,
+                sceneCount: 1,
+                expectedTokenPrice: tokensSpent || TOKEN_PRICING.SINGLE_SEED,
             });
         });
     }
