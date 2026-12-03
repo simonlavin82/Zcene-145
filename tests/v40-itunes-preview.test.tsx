@@ -410,7 +410,15 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         { albumName: 'Spaced Jams', releaseYear: '2022' },
         { albumName: 'This Is All We Ever Get', releaseYear: '2024' }
       ],
-      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/c7/d4/9/600x600bb.jpg'
+      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/c7/d4/9/600x600bb.jpg',
+      sonicDna: {
+        aggression: 8,
+        atmosphere: 5,
+        melody: 6,
+        experimentation: 5,
+        electronic: 2,
+        drive: 9
+      }
     };
 
     it('qualifies artist profile with itunesArtistId and previewUrl present', () => {

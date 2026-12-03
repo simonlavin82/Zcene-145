@@ -156,6 +156,11 @@ function validateArtistDetailsSchema(artistId: string, details: any, expectedIso
     throw new Error('[Schema Sanity Check / Origin-Suffix Parity] detailsCache.details.origin ("' + details.details.origin + '") contradicts expected ISO ("' + lockIso + '") for artist: ' + artistId);
   }
 
+  // Verify sonicDna (Rule 40 & Rule 50: hard 6-axis integer 1..10 artist requirement)
+  if (!sanitizeSonicDna(details.sonicDna)) {
+    throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.sonicDna is missing or invalid (6 integer axes 1..10 required) for artist: ${artistId}`);
+  }
+
   if (!isFullyQualifiedEntityProfile(details, false, lockIso)) {
     throw new Error(`[Schema Sanity Check / Rule 40] detailsCache failed V33 isFullyQualifiedEntityProfile check for artist: ${artistId}`);
   }
@@ -1341,7 +1346,8 @@ export const processCurationJob = onDocumentCreated({
                 const needsRule38Upgrade =
                   shouldRunRule38NotFoundUpgrade(details, isLabel) ||
                   shouldRunRule38ArtistNameUpgrade(details, isLabel);
-                if ((!details.imageUrl || needsRule38Upgrade) && !isLabel) {
+                const hasTerminalNullScrape = !details.imageUrl && Number(details.itunesScrapeVersion) >= 4;
+                if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade) && !isLabel) {
                   requiresImageScraping = true;
                   isReadOnly = false;
                   if (needsRule38Upgrade) {

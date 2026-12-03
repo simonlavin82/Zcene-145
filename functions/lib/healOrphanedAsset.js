@@ -171,7 +171,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                 ? (originHint || resolvedCountryIso.toUpperCase())
                 : (candidateOrigin || originHint || "");
             try {
-                const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(searchArtistName, 'artist', genre, summary, lockedOrigin, synthesizedDetails.discography || [], resolvedCountryIso);
+                const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(searchArtistName, 'artist', genre, summary, lockedOrigin, synthesizedDetails.discography || [], resolvedCountryIso, synthesizedDetails.details?.founded);
                 if (scrapeResult && scrapeResult.imageUrl) {
                     synthesizedDetails.imageUrl = scrapeResult.imageUrl;
                     if (Array.isArray(scrapeResult.reconciledDiscography)) {
@@ -184,13 +184,16 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                         cleanTitle = scrapeResult.verifiedArtistName;
                         synthesizedDetails.details.artist = scrapeResult.verifiedArtistName;
                     }
+                    synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                 }
                 else {
-                    // Tier 4 Reject & Text-Only Discography Preservation (Rule 38 V47.16)
+                    // Tier 4 Reject & Text-Only Discography Preservation (Rule 38 V47.16 / V49 Hard Parity)
                     synthesizedDetails.imageUrl = 'not-found';
                     synthesizedDetails.discography = Array.isArray(scrapeResult?.reconciledDiscography)
                         ? scrapeResult.reconciledDiscography
                         : (0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography);
+                    synthesizedDetails.itunesArtistId = null;
+                    synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                 }
             }
             catch (scrapeErr) {

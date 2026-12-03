@@ -33,6 +33,7 @@ exports.classifyCurationSpeed = classifyCurationSpeed;
 const isoCountries_1 = require("../shared/isoCountries");
 Object.defineProperty(exports, "doesOriginMatchExpectedIso", { enumerable: true, get: function () { return isoCountries_1.doesOriginMatchExpectedIso; } });
 Object.defineProperty(exports, "extractTrailingCountryIso", { enumerable: true, get: function () { return isoCountries_1.extractTrailingCountryIso; } });
+const gravity_1 = require("../shared/gravity");
 exports.MIN_BIO_LENGTH = 50;
 exports.MIN_RATIONALE_LENGTH = 50;
 const simpleNormalize = (value) => (value || '')
@@ -92,6 +93,25 @@ const parseGraphField = (graphField) => {
     return { ...parsed, nodes, links };
 };
 exports.parseGraphField = parseGraphField;
+/**
+ * Architecture V33 (Rule 8 & Rule 40) — Unified Entity Profile Qualification Gate.
+ *
+ * Enforces that a cached or newly hydrated entity profile (`detailsCache`) is complete
+ * and free of prose-fallback degradation before being accepted as a Read Hit or written
+ * to global `/artists` or `/labels`:
+ *   1. Valid summary (> 50 chars, no mock/placeholder text).
+ *   2. Non-empty details.genre, details.origin, and details.founded.
+ *   3. Authentic recommendationReason (non-empty for artists, and never containing
+ *      "Synthesised from live cultural archives").
+ *   4. For artists (!isLabel):
+ *      - Array.isArray(profile.discography) (honest empty arrays [] are fully qualified for unindexed underground artists)
+ *      - Valid 6-axis integer sonicDna (1..10 via sanitizeSonicDna; labels and genres 100% exempt)
+ *      - Non-empty imageUrl string (either a verified https:// URL or the terminal
+ *        "not-found" monogram state after a real 4-tier scrape, OR imageUrl: null / ""
+ *        explicitly stamped with itunesScrapeVersion >= 4; unscraped null/empty fails).
+ */
+const hasTerminalScrapeMissImage = (profile) => (profile?.imageUrl === null || profile?.imageUrl === '') &&
+    Number(profile?.itunesScrapeVersion) >= 4;
 const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEntityId, options) => {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile))
         return false;
@@ -140,10 +160,13 @@ const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEn
         if (!Array.isArray(profile.discography)) {
             return false;
         }
+        if (!(0, gravity_1.sanitizeSonicDna)(profile.sonicDna)) {
+            return false;
+        }
         const imageUrl = typeof profile.imageUrl === 'string'
             ? profile.imageUrl.trim()
             : (typeof profile.image === 'string' ? profile.image.trim() : '');
-        if (imageUrl.length === 0) {
+        if (imageUrl.length === 0 && !hasTerminalScrapeMissImage(profile)) {
             return false;
         }
         const notableArtists = profile.details?.notableArtists ?? profile.notableArtists;
@@ -245,7 +268,8 @@ const qualifyCacheEntry = (data, seedId) => {
     const hasBio = typeof bio === 'string' && bio.trim().length > exports.MIN_BIO_LENGTH && !bio.toLowerCase().includes('sandbox mock') && !isProseFallback;
     const hasGenre = typeof genre === 'string' && genre.trim().length > 0 && genre.trim().toLowerCase() !== 'unknown';
     const hasStyle = isLabel || (typeof style === 'string' && style.trim().length > 0 && style.trim().toLowerCase() !== 'unknown');
-    const hasImage = isLabel || (typeof imageUrl === 'string' && imageUrl.trim().length > 0);
+    const hasImage = isLabel || (typeof imageUrl === 'string' && imageUrl.trim().length > 0) || hasTerminalScrapeMissImage(profile);
+    const hasSonicDna = isLabel || Boolean((0, gravity_1.sanitizeSonicDna)(profile?.sonicDna));
     if (!hasBio)
         missing.push('bio');
     if (!hasGenre)
@@ -254,6 +278,8 @@ const qualifyCacheEntry = (data, seedId) => {
         missing.push('style');
     if (!hasImage)
         missing.push('imageUrl');
+    if (!hasSonicDna)
+        missing.push('sonicDna');
     if (isProseFallback)
         missing.push('recommendationReason');
     if (hasInvalidDiscography)
@@ -265,19 +291,20 @@ const qualifyCacheEntry = (data, seedId) => {
         hasGenre &&
         hasStyle &&
         hasImage &&
+        hasSonicDna &&
         !isProseFallback &&
         !hasInvalidDiscography &&
         !hasOriginMismatch;
     let verdict;
     if (isFullyQualified)
         verdict = 'TOPOLOGY_HIT';
-    else if (isStructurallyUsable && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch)
+    else if (isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch)
         verdict = 'USABLE_STALE';
     else
         verdict = 'STUB';
     return {
         verdict,
-        isStructurallyUsable: isStructurallyUsable && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
+        isStructurallyUsable: isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
         isFullyQualified,
         missing,
     };

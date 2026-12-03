@@ -19,7 +19,8 @@ import {
   GravityCrossSceneLink,
   GravitySceneInput,
 } from '../shared/gravity';
-import { isFullyQualifiedEntityProfile } from '../services/cacheQualification';
+import { isFullyQualifiedEntityProfile, qualifyCacheEntry } from '../services/cacheQualification';
+import { enforceArtistCacheSchema } from '../services/artistCacheService';
 import {
   ARTIST_NODE_DETAILS_SCHEMA,
   LABEL_NODE_DETAILS_SCHEMA,
@@ -702,8 +703,16 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
       expect(rubricSlice).not.toContain('—');
     });
 
-    it('keeps isFullyQualifiedEntityProfile 100% sonicDna-agnostic for legacy cached artists', () => {
-      const legacyArtistWithoutSonicDna = {
+    it('enforces hard 6-axis sonicDna on artists (labels exempt) and terminal imageUrl null guard when itunesScrapeVersion >= 4', () => {
+      const validSonicDna: SonicDna = {
+        aggression: 8,
+        atmosphere: 3,
+        melody: 6,
+        experimentation: 4,
+        electronic: 1,
+        drive: 9,
+      };
+      const baseArtistWithoutSonicDna = {
         summary:
           'Turnstile is an American hardcore punk band formed in Baltimore in 2010, celebrated for fusing classic punk urgency with melodic hooks and infectious groove.',
         imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/test/600x600bb.jpg',
@@ -723,29 +732,137 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
         youtubeSearchQuery: 'Turnstile hardcore punk official music video',
       };
 
+      const validGraph = JSON.stringify({
+        nodes: [
+          { id: 'turnstile-us', type: 'artist', label: 'Turnstile' },
+          { id: 'united-states', type: 'country', label: 'United States' },
+        ],
+        links: [{ source: 'turnstile-us', target: 'united-states', weight: 0.2 }],
+      });
+      const validRationale =
+        'Turnstile bridges classic Baltimore hardcore intensity with infectious crossover melody and expansive modern punk sensibility.';
+
+      // 1. Artist missing sonicDna -> rejected by isFullyQualifiedEntityProfile AND STUB in qualifyCacheEntry
       expect(
-        isFullyQualifiedEntityProfile(legacyArtistWithoutSonicDna, false, 'us', {
+        isFullyQualifiedEntityProfile(baseArtistWithoutSonicDna, false, 'us', {
           requireMembersAndPeers: true,
         })
-      ).toBe(true);
+      ).toBe(false);
+      expect(isFullyQualifiedEntityProfile(baseArtistWithoutSonicDna, false, 'us')).toBe(false);
 
-      const artistWithSonicDna = {
-        ...legacyArtistWithoutSonicDna,
-        sonicDna: {
-          aggression: 8,
-          atmosphere: 3,
-          melody: 6,
-          experimentation: 4,
-          electronic: 1,
-          drive: 9,
-        },
+      const missingDnaDoc = {
+        artistId: 'turnstile-us',
+        cacheKey: 'turnstile-us',
+        graphData: validGraph,
+        synthesisRationale: validRationale,
+        detailsCache: baseArtistWithoutSonicDna,
       };
+      const missingDnaVerdict = qualifyCacheEntry(missingDnaDoc, 'turnstile-us');
+      expect(missingDnaVerdict.verdict).toBe('STUB');
+      expect(missingDnaVerdict.isFullyQualified).toBe(false);
+      expect(missingDnaVerdict.isStructurallyUsable).toBe(false);
+      expect(missingDnaVerdict.missing).toContain('sonicDna');
 
+      // 2. Artist with incomplete or malformed sonicDna -> rejected
+      const partialDnaArtist = {
+        ...baseArtistWithoutSonicDna,
+        sonicDna: { aggression: 8, atmosphere: 3, melody: 6 },
+      };
+      expect(isFullyQualifiedEntityProfile(partialDnaArtist, false, 'us')).toBe(false);
+      const invalidAxisArtist = {
+        ...baseArtistWithoutSonicDna,
+        sonicDna: { ...validSonicDna, drive: 'loud' },
+      };
+      expect(isFullyQualifiedEntityProfile(invalidAxisArtist, false, 'us')).toBe(false);
+
+      // 3. Artist with valid 6-axis sonicDna -> passes both isFullyQualifiedEntityProfile and qualifyCacheEntry
+      const artistWithSonicDna = {
+        ...baseArtistWithoutSonicDna,
+        sonicDna: validSonicDna,
+      };
       expect(
         isFullyQualifiedEntityProfile(artistWithSonicDna, false, 'us', {
           requireMembersAndPeers: true,
         })
       ).toBe(true);
+      const healthyVerdict = qualifyCacheEntry(
+        { ...missingDnaDoc, detailsCache: artistWithSonicDna },
+        'turnstile-us'
+      );
+      expect(healthyVerdict.verdict).toBe('TOPOLOGY_HIT');
+      expect(healthyVerdict.isFullyQualified).toBe(true);
+
+      // 4. Record Labels remain 100% exempt from sonicDna
+      const validLabel = {
+        summary:
+          'Roadrunner Records is a prominent rock and metal label whose roster shaped generations of heavy crossover music.',
+        imageUrl: null,
+        details: {
+          genre: 'Hardcore / Metal',
+          origin: 'New York, United States',
+          founded: '1980',
+          notableArtists: ['Turnstile', 'Slipknot', 'Type O Negative'],
+        },
+        discography: [],
+        recommendationReason: 'Key crossover label that bridged underground heavy scenes with global reach.',
+      };
+      expect(isFullyQualifiedEntityProfile(validLabel, true)).toBe(true);
+
+      // 5. Terminal imageUrl: null or "" with itunesScrapeVersion >= 4 passes; < 4 or missing fails
+      const terminalNullArtist = {
+        ...artistWithSonicDna,
+        imageUrl: null,
+        itunesScrapeVersion: 4,
+      };
+      const terminalEmptyArtist = {
+        ...artistWithSonicDna,
+        imageUrl: '',
+        itunesScrapeVersion: 4,
+      };
+      expect(
+        isFullyQualifiedEntityProfile(terminalNullArtist, false, 'us', {
+          requireMembersAndPeers: true,
+        })
+      ).toBe(true);
+      expect(isFullyQualifiedEntityProfile(terminalEmptyArtist, false, 'us')).toBe(true);
+      expect(
+        qualifyCacheEntry({ ...missingDnaDoc, detailsCache: terminalNullArtist }, 'turnstile-us').verdict
+      ).toBe('TOPOLOGY_HIT');
+      expect(
+        qualifyCacheEntry({ ...missingDnaDoc, detailsCache: terminalEmptyArtist }, 'turnstile-us').verdict
+      ).toBe('TOPOLOGY_HIT');
+
+      const unscrapedNullV3 = { ...artistWithSonicDna, imageUrl: null, itunesScrapeVersion: 3 };
+      const unscrapedEmptyMissingVer = { ...artistWithSonicDna, imageUrl: '' };
+      expect(isFullyQualifiedEntityProfile(unscrapedNullV3, false, 'us')).toBe(false);
+      expect(isFullyQualifiedEntityProfile(unscrapedEmptyMissingVer, false, 'us')).toBe(false);
+      expect(
+        qualifyCacheEntry({ ...missingDnaDoc, detailsCache: unscrapedNullV3 }, 'turnstile-us').isFullyQualified
+      ).toBe(false);
+
+      // 6. enforceArtistCacheSchema enforces sonicDna on artists and defensively strips it on labels
+      expect(() =>
+        enforceArtistCacheSchema({
+          artistId: 'turnstile-us',
+          detailsCache: baseArtistWithoutSonicDna,
+        })
+      ).toThrow(/sonicDna/i);
+      expect(() =>
+        enforceArtistCacheSchema({
+          artistId: 'turnstile-us',
+          detailsCache: artistWithSonicDna,
+        })
+      ).not.toThrow();
+
+      const labelWritePayload: any = {
+        type: 'label',
+        labelId: 'roadrunner',
+        sonicDna: validSonicDna,
+        detailsCache: { ...validLabel, sonicDna: validSonicDna },
+      };
+      expect(() => enforceArtistCacheSchema(labelWritePayload)).not.toThrow();
+      expect('sonicDna' in labelWritePayload).toBe(false);
+      expect('sonicDna' in labelWritePayload.detailsCache).toBe(false);
 
       // Confirm normalizeDetailsForWrite preserves sonicDna intact
       const normalized = normalizeDetailsForWrite(artistWithSonicDna);
@@ -761,9 +878,14 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
 
       const healerSrc = readRepoFile('functions/src/healOrphanedAsset.ts');
       expect(healerSrc).toContain('delete synthesizedDetails.sonicDna');
+      expect(healerSrc).toContain('CURRENT_ITUNES_SCRAPE_VERSION');
+      expect(healerSrc).toContain('synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION');
+      expect(healerSrc).toContain('synthesizedDetails.details?.founded');
 
       const jobSrc = readRepoFile('functions/src/processCurationJob.ts');
       expect(jobSrc).toContain('sanitizeSonicDna(aData.sonicDna)');
+      expect(jobSrc).toContain('sanitizeSonicDna(details.sonicDna)');
+      expect(jobSrc).toContain('hasTerminalNullScrape');
 
       const curatorSrc = readRepoFile('functions/src/services/curatorService.ts');
       expect(curatorSrc).toContain('delete hydratedDetails.sonicDna');

@@ -21,7 +21,15 @@ describe('Architecture V29: Read/Write Gates & Border-Town Slug Resolution', () 
         style: 'Heavy',
         origin: 'La Calamine, Belgium / Kelmis, Germany'
       },
-      imageUrl: 'https://example.com/nasty.jpg'
+      imageUrl: 'https://example.com/nasty.jpg',
+      sonicDna: {
+        aggression: 10,
+        atmosphere: 2,
+        melody: 2,
+        experimentation: 2,
+        electronic: 1,
+        drive: 9
+      }
     };
 
     const validRationale = 'Nasty anchors the European beatdown hardcore lineage, connecting Belgian metallic aggression with German heavy music circuits through relentless touring and seminal releases.';
@@ -95,7 +103,15 @@ describe('Architecture V29: Read/Write Gates & Border-Town Slug Resolution', () 
         detailsCache: {
           summary: 'Nasum was an influential grindcore band from Örebro, Sweden.',
           details: { genre: 'Grindcore', style: 'Blast Beat' },
-          imageUrl: 'https://example.com/nasum.jpg'
+          imageUrl: 'https://example.com/nasum.jpg',
+          sonicDna: {
+            aggression: 10,
+            atmosphere: 2,
+            melody: 2,
+            experimentation: 4,
+            electronic: 1,
+            drive: 10
+          }
         }
       };
 
@@ -114,7 +130,15 @@ describe('Architecture V29: Read/Write Gates & Border-Town Slug Resolution', () 
         detailsCache: {
           summary: 'Thin bio',
           details: { genre: 'Hardcore', style: 'Heavy' },
-          imageUrl: 'https://example.com/nasty.jpg'
+          imageUrl: 'https://example.com/nasty.jpg',
+          sonicDna: {
+            aggression: 10,
+            atmosphere: 2,
+            melody: 2,
+            experimentation: 2,
+            electronic: 1,
+            drive: 9
+          }
         }
       };
 

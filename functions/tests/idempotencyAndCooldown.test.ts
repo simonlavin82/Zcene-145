@@ -233,6 +233,14 @@ describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
           founded: '1999',
           notableArtists: ['Braid', 'The Get Up Kids', 'The Promise Ring'],
         },
+        sonicDna: {
+          aggression: 4,
+          atmosphere: 5,
+          melody: 8,
+          experimentation: 4,
+          electronic: 1,
+          drive: 7,
+        },
       };
 
       const plan = evaluateStep2EntityHydrationPlan(cachedArtistProfile, false, 'us', 2);
@@ -263,6 +271,14 @@ describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
           origin: 'New Brunswick, New Jersey, USA',
           founded: '1991',
           notableArtists: ['Turning Point', 'Lifetime', 'Strife'],
+        },
+        sonicDna: {
+          aggression: 9,
+          atmosphere: 2,
+          melody: 4,
+          experimentation: 2,
+          electronic: 1,
+          drive: 9,
         },
       };
 

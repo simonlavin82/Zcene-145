@@ -158,6 +158,14 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
         },
         discography: [{ title: '7500 Miles', year: '2002' }],
         imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music126/klear-us.jpg',
+        sonicDna: {
+          aggression: 7,
+          atmosphere: 4,
+          melody: 6,
+          experimentation: 3,
+          electronic: 2,
+          drive: 8,
+        },
       };
 
       const authenticThaiKlearProfile = {
@@ -172,6 +180,14 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
         },
         discography: [{ title: 'Stay Alive', year: '2008' }],
         imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music211/klear-th.jpg',
+        sonicDna: {
+          aggression: 4,
+          atmosphere: 7,
+          melody: 9,
+          experimentation: 4,
+          electronic: 3,
+          drive: 6,
+        },
       };
 
       expect(isFullyQualifiedEntityProfile(contaminatedUsKlearProfile, false, 'klear-th')).toBe(false);

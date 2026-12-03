@@ -873,12 +873,14 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
       // Label entities -> strictly bypassed
       expect(shouldRunRule38NotFoundUpgrade({ imageUrl: 'not-found', details: { founded: '2007' } }, true)).toBe(false);
 
-      // Verify Step 2 wiring in processCurationJob.ts and zero JIT healer bloat in healOrphanedAsset.ts
+      // Verify Step 2 wiring in processCurationJob.ts and 1:1 scrape-version stamping (without sweep upgrades) in healOrphanedAsset.ts
       const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf-8');
       const jitSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf-8');
       expect(workerSrc).toContain('shouldRunRule38NotFoundUpgrade(details, isLabel)');
       expect(workerSrc).toContain('details.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION');
-      expect(jitSrc).not.toContain('itunesScrapeVersion');
+      expect(jitSrc).toContain('synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION');
+      expect(jitSrc).not.toContain('shouldRunRule38NotFoundUpgrade');
+      expect(jitSrc).not.toContain('shouldRunRule38ArtistNameUpgrade');
     });
   });
 

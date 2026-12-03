@@ -251,7 +251,15 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
       ],
       members: [{ name: 'Joey Chiaramonte', role: 'Vocals' }],
       recommendationReason: 'Carries the Long Island melodic hardcore and Pure Noise Records lineage into the 2020s.',
-      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/koyo.jpg'
+      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/koyo.jpg',
+      sonicDna: {
+        aggression: 7,
+        atmosphere: 4,
+        melody: 8,
+        experimentation: 3,
+        electronic: 1,
+        drive: 9
+      }
     };
 
     it('Rejects Category 1 prose-fallback polluted profiles (empty discography and "Synthesised from live cultural archives..." boilerplate)', () => {
@@ -367,7 +375,15 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
           'Tré Cool (Drums, Percussion)'
         ],
         recommendationReason: 'Pioneered pop-punk mainstream renaissance in 1994.',
-        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music/greenday.jpg'
+        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music/greenday.jpg',
+        sonicDna: {
+          aggression: 6,
+          atmosphere: 3,
+          melody: 9,
+          experimentation: 3,
+          electronic: 1,
+          drive: 9
+        }
       };
 
       it('Rejects artist profiles where notableArtists contains the artist own name (unconditional self-pollution)', () => {
@@ -406,7 +422,15 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
           discography: [],
           members: [],
           recommendationReason: 'Crucial underground Richmond DIY hardcore contributor.',
-          imageUrl: 'not-found'
+          imageUrl: 'not-found',
+          sonicDna: {
+            aggression: 9,
+            atmosphere: 2,
+            melody: 3,
+            experimentation: 3,
+            electronic: 1,
+            drive: 9
+          }
         };
         expect(isFullyQualifiedEntityProfile(undergroundProfile, false)).toBe(true);
       });

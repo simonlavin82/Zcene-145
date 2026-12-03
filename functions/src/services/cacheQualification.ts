@@ -28,6 +28,7 @@
  */
 
 import { doesOriginMatchExpectedIso, extractTrailingCountryIso } from '../shared/isoCountries';
+import { sanitizeSonicDna } from '../shared/gravity';
 export { doesOriginMatchExpectedIso, extractTrailingCountryIso };
 
 export type CacheVerdict = 'TOPOLOGY_HIT' | 'USABLE_STALE' | 'STUB' | 'MISS';
@@ -110,10 +111,15 @@ export const parseGraphField = (graphField: any): { nodes: any[]; links: any[] }
  *      "Synthesised from live cultural archives").
  *   4. For artists (!isLabel):
  *      - Array.isArray(profile.discography) (honest empty arrays [] are fully qualified for unindexed underground artists)
+ *      - Valid 6-axis integer sonicDna (1..10 via sanitizeSonicDna; labels and genres 100% exempt)
  *      - Non-empty imageUrl string (either a verified https:// URL or the terminal
- *        "not-found" monogram state after a real 4-tier scrape;
- *        only undefined/null/"" means image scraping has not run).
+ *        "not-found" monogram state after a real 4-tier scrape, OR imageUrl: null / ""
+ *        explicitly stamped with itunesScrapeVersion >= 4; unscraped null/empty fails).
  */
+const hasTerminalScrapeMissImage = (profile: any): boolean =>
+  (profile?.imageUrl === null || profile?.imageUrl === '') &&
+  Number(profile?.itunesScrapeVersion) >= 4;
+
 export interface CacheQualificationOptions {
   requireMembersAndPeers?: boolean;
 }
@@ -174,10 +180,13 @@ export const isFullyQualifiedEntityProfile = (
     if (!Array.isArray(profile.discography)) {
       return false;
     }
+    if (!sanitizeSonicDna(profile.sonicDna)) {
+      return false;
+    }
     const imageUrl = typeof profile.imageUrl === 'string'
       ? profile.imageUrl.trim()
       : (typeof profile.image === 'string' ? profile.image.trim() : '');
-    if (imageUrl.length === 0) {
+    if (imageUrl.length === 0 && !hasTerminalScrapeMissImage(profile)) {
       return false;
     }
 
@@ -286,11 +295,13 @@ export const qualifyCacheEntry = (data: any, seedId?: string): CacheQualificatio
   const hasBio = typeof bio === 'string' && bio.trim().length > MIN_BIO_LENGTH && !bio.toLowerCase().includes('sandbox mock') && !isProseFallback;
   const hasGenre = typeof genre === 'string' && genre.trim().length > 0 && genre.trim().toLowerCase() !== 'unknown';
   const hasStyle = isLabel || (typeof style === 'string' && style.trim().length > 0 && style.trim().toLowerCase() !== 'unknown');
-  const hasImage = isLabel || (typeof imageUrl === 'string' && imageUrl.trim().length > 0);
+  const hasImage = isLabel || (typeof imageUrl === 'string' && imageUrl.trim().length > 0) || hasTerminalScrapeMissImage(profile);
+  const hasSonicDna = isLabel || Boolean(sanitizeSonicDna(profile?.sonicDna));
   if (!hasBio) missing.push('bio');
   if (!hasGenre) missing.push('genre');
   if (!hasStyle) missing.push('style');
   if (!hasImage) missing.push('imageUrl');
+  if (!hasSonicDna) missing.push('sonicDna');
   if (isProseFallback) missing.push('recommendationReason');
   if (hasInvalidDiscography) missing.push('discography');
   if (hasOriginMismatch) missing.push('originMismatch');
@@ -301,18 +312,19 @@ export const qualifyCacheEntry = (data: any, seedId?: string): CacheQualificatio
     hasGenre &&
     hasStyle &&
     hasImage &&
+    hasSonicDna &&
     !isProseFallback &&
     !hasInvalidDiscography &&
     !hasOriginMismatch;
 
   let verdict: CacheVerdict;
   if (isFullyQualified) verdict = 'TOPOLOGY_HIT';
-  else if (isStructurallyUsable && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch) verdict = 'USABLE_STALE';
+  else if (isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch) verdict = 'USABLE_STALE';
   else verdict = 'STUB';
 
   return {
     verdict,
-    isStructurallyUsable: isStructurallyUsable && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
+    isStructurallyUsable: isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
     isFullyQualified,
     missing,
   };

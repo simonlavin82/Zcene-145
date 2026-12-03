@@ -7,6 +7,7 @@ import {
   normalizeLabelId, 
   titleCaseArtistId,
   scrapeImageUrlBackend,
+  CURRENT_ITUNES_SCRAPE_VERSION,
   sanitizeTextOnlyDiscography,
   fetchNodeDetailsBackend,
   UsageCollector
@@ -219,7 +220,8 @@ export const healOrphanedAsset = onCall({
           summary,
           lockedOrigin,
           synthesizedDetails.discography || [],
-          resolvedCountryIso
+          resolvedCountryIso,
+          synthesizedDetails.details?.founded
         );
         if (scrapeResult && scrapeResult.imageUrl) {
           synthesizedDetails.imageUrl = scrapeResult.imageUrl;
@@ -233,12 +235,15 @@ export const healOrphanedAsset = onCall({
             cleanTitle = scrapeResult.verifiedArtistName;
             synthesizedDetails.details.artist = scrapeResult.verifiedArtistName;
           }
+          synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
         } else {
-          // Tier 4 Reject & Text-Only Discography Preservation (Rule 38 V47.16)
+          // Tier 4 Reject & Text-Only Discography Preservation (Rule 38 V47.16 / V49 Hard Parity)
           synthesizedDetails.imageUrl = 'not-found';
           synthesizedDetails.discography = Array.isArray(scrapeResult?.reconciledDiscography)
             ? scrapeResult.reconciledDiscography
             : sanitizeTextOnlyDiscography(synthesizedDetails.discography);
+          synthesizedDetails.itunesArtistId = null;
+          synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
         }
       } catch (scrapeErr: any) {
         console.warn(`[JIT Healer] Image scraper error for "${searchArtistName}":`, scrapeErr.message);
