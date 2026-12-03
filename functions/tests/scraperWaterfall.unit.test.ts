@@ -7,6 +7,7 @@ import {
   filterConflatedArtistCollections,
   deduplicateDiscographyItems,
   cleanCollectionTitle,
+  normalizeSymbolTitle,
   cleanSongQueryAlbumTitle,
   evaluateGenreMatch,
   evaluateGenreDistanceScore,
@@ -2533,6 +2534,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         expect(res.reconciledDiscography).toEqual([
           { albumName: 'Alaska', releaseYear: '2001', itunesCollectionId: 493670001 },
           { albumName: 'Lusitania', releaseYear: '2003', itunesCollectionId: 493670002 },
+          { albumName: 'Fairweather', releaseYear: '2014', itunesCollectionId: 840123456 },
         ]);
       } finally {
         fetchSpy.mockRestore();
@@ -3516,6 +3518,388 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         expect(diy).toBeNull();
       } finally {
         fetchSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('V49 Batch 2: Corroborated Self-Titled LP, Symbol-Only Title, Drop Diagnostics & Secondary Storefront Reconciliation', () => {
+    it('1. recovers corroborated bare self-titled LPs (Portishead, Deftones, Vision of Disorder) while failing closed on uncorroborated homonym impostors', () => {
+      // Portishead: corroborated by Dummy (1994) & Third (2008) -> bare self-titled Portishead (1997) recovered in order
+      const portisheadAlbums = [
+        { wrapperType: 'collection', artistId: 853090, collectionId: 1440653096, collectionName: 'Dummy', primaryGenreName: 'Electronic', releaseDate: '1994-08-22T07:00:00Z', trackCount: 11 },
+        { wrapperType: 'collection', artistId: 853090, collectionId: 1440812345, collectionName: 'Portishead', primaryGenreName: 'Electronic', releaseDate: '1997-09-29T07:00:00Z', trackCount: 11 },
+        { wrapperType: 'collection', artistId: 853090, collectionId: 1440899999, collectionName: 'Third', primaryGenreName: 'Electronic', releaseDate: '2008-04-28T07:00:00Z', trackCount: 11 },
+      ];
+      const portisheadReconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Dummy', releaseYear: '1994' },
+          { albumName: 'Portishead', releaseYear: '1997' },
+          { albumName: 'Third', releaseYear: '2008' },
+        ],
+        portisheadAlbums,
+        'Portishead',
+        { genre: 'Trip Hop', summary: 'Bristol electronic trip-hop group.', foundedYear: '1991' }
+      );
+      expect(portisheadReconciled).toEqual([
+        { albumName: 'Dummy', releaseYear: '1994', itunesCollectionId: 1440653096 },
+        { albumName: 'Portishead', releaseYear: '1997', itunesCollectionId: 1440812345 },
+        { albumName: 'Third', releaseYear: '2008', itunesCollectionId: 1440899999 },
+      ]);
+
+      // Deftones: corroborated by Around the Fur & White Pony -> bare self-titled Deftones (2003) recovered
+      const deftonesAlbums = [
+        { wrapperType: 'collection', artistId: 1092903, collectionId: 1099848709, collectionName: 'Around the Fur', primaryGenreName: 'Rock', releaseDate: '1997-10-28T08:00:00Z', trackCount: 10 },
+        { wrapperType: 'collection', artistId: 1092903, collectionId: 1099848710, collectionName: 'White Pony', primaryGenreName: 'Rock', releaseDate: '2000-06-20T07:00:00Z', trackCount: 11 },
+        { wrapperType: 'collection', artistId: 1092903, collectionId: 1099848711, collectionName: 'Deftones', primaryGenreName: 'Rock', releaseDate: '2003-05-20T07:00:00Z', trackCount: 11 },
+      ];
+      const deftonesReconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Around the Fur', releaseYear: '1997' },
+          { albumName: 'White Pony', releaseYear: '2000' },
+          { albumName: 'Deftones', releaseYear: '2003' },
+        ],
+        deftonesAlbums,
+        'Deftones',
+        { genre: 'Alternative Metal', summary: 'Sacramento alternative metal band.', foundedYear: '1988' }
+      );
+      expect(deftonesReconciled.map((d) => `${d.albumName} (${d.releaseYear})`)).toEqual([
+        'Around the Fur (1997)',
+        'White Pony (2000)',
+        'Deftones (2003)',
+      ]);
+
+      // Vision of Disorder: corroborated by Imprint (1998) -> bare self-titled LP (reissue year drift, >=4 tracks) recovered
+      const vodAlbums = [
+        { wrapperType: 'collection', artistId: 400123, collectionId: 5001, collectionName: 'Vision of Disorder', primaryGenreName: 'Rock', releaseDate: '2001-01-01T08:00:00Z', trackCount: 12 },
+        { wrapperType: 'collection', artistId: 400123, collectionId: 5002, collectionName: 'Imprint', primaryGenreName: 'Rock', releaseDate: '1998-06-16T07:00:00Z', trackCount: 12 },
+      ];
+      const vodReconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Vision of Disorder', releaseYear: '1996' },
+          { albumName: 'Imprint', releaseYear: '1998' },
+        ],
+        vodAlbums,
+        'Vision of Disorder',
+        { genre: 'Hardcore Punk', summary: 'Long Island metallic hardcore band.', foundedYear: '1992' }
+      );
+      expect(vodReconciled.map((d) => d.albumName)).toEqual(['Vision of Disorder', 'Imprint']);
+      expect(vodReconciled[0].itunesCollectionId).toBe(5001);
+
+      // Self-titled-only artist catalog (qualifyingLlmTitles.length === 0, e.g. American Football)
+      // recovers exact ±1 year matches while rejecting an impostor homonym from a different year
+      const afRealAlbums = [
+        { wrapperType: 'collection', artistId: 2001, collectionId: 6001, collectionName: 'American Football', primaryGenreName: 'Alternative', releaseDate: '1999-09-14T07:00:00Z', trackCount: 9 },
+        { wrapperType: 'collection', artistId: 2001, collectionId: 6002, collectionName: 'American Football', primaryGenreName: 'Alternative', releaseDate: '2016-10-21T07:00:00Z', trackCount: 9 },
+        { wrapperType: 'collection', artistId: 2001, collectionId: 6003, collectionName: 'American Football', primaryGenreName: 'Alternative', releaseDate: '2019-03-22T07:00:00Z', trackCount: 8 },
+      ];
+      const afReconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'American Football', releaseYear: '1999' },
+          { albumName: 'American Football', releaseYear: '2016' },
+          { albumName: 'American Football', releaseYear: '2019' },
+        ],
+        afRealAlbums,
+        'American Football',
+        { genre: 'Emo', summary: 'Urbana Midwest emo band.', foundedYear: '1997' }
+      );
+      expect(afReconciled.map((d) => d.releaseYear)).toEqual(['1999', '2016', '2019']);
+
+      const afImpostorAlbums = [
+        { wrapperType: 'collection', artistId: 99999, collectionId: 6099, collectionName: 'American Football', primaryGenreName: 'Alternative', releaseDate: '2024-05-01T07:00:00Z', trackCount: 8 },
+      ];
+      const afImpostorReconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'American Football', releaseYear: '1999' },
+          { albumName: 'American Football', releaseYear: '2016' },
+        ],
+        afImpostorAlbums,
+        'American Football',
+        { genre: 'Emo', summary: 'Urbana Midwest emo band.', foundedYear: '1997' }
+      );
+      expect(afImpostorReconciled).toEqual([]);
+
+      // Negative Security Lock: uncorroborated impostor homonym with ONLY a bare self-titled release in a different year
+      // (while qualifying normal albums failed to match) MUST yield [] and NEVER match via year-blind Pass 2 or backfill.
+      const impostorPortisheadAlbums = [
+        { wrapperType: 'collection', artistId: 998877, collectionId: 9101, collectionName: 'Portishead', primaryGenreName: 'Electronic', releaseDate: '2022-03-01T08:00:00Z', trackCount: 10 },
+        { wrapperType: 'collection', artistId: 998877, collectionId: 9102, collectionName: 'Club Nights 2022', primaryGenreName: 'Electronic', releaseDate: '2022-07-01T07:00:00Z', trackCount: 9 },
+      ];
+      const impostorPortisheadReconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Dummy', releaseYear: '1994' },
+          { albumName: 'Portishead', releaseYear: '1997' },
+          { albumName: 'Third', releaseYear: '2008' },
+        ],
+        impostorPortisheadAlbums,
+        'Portishead',
+        { genre: 'Trip Hop', summary: 'Bristol electronic trip-hop group.', foundedYear: '1991' }
+      );
+      expect(impostorPortisheadReconciled).toEqual([]);
+
+      // Backfill Exclusion Lock: bare self-titled and symbol-only collections are never backfilled as fillers
+      const backfillOnlyCheck = reconcileDiscographyWithITunes(
+        [{ albumName: 'Dummy', releaseYear: '1994' }],
+        [
+          { wrapperType: 'collection', artistId: 853090, collectionId: 1440653096, collectionName: 'Dummy', primaryGenreName: 'Electronic', releaseDate: '1994-08-22T07:00:00Z', trackCount: 11 },
+          { wrapperType: 'collection', artistId: 853090, collectionId: 1440812345, collectionName: 'Portishead', primaryGenreName: 'Electronic', releaseDate: '1997-09-29T07:00:00Z', trackCount: 11 },
+          { wrapperType: 'collection', artistId: 853090, collectionId: 1440812346, collectionName: '( )', primaryGenreName: 'Electronic', releaseDate: '2002-10-28T08:00:00Z', trackCount: 8 },
+        ],
+        'Portishead',
+        { genre: 'Trip Hop', summary: 'Bristol electronic trip-hop group.', foundedYear: '1991' }
+      );
+      expect(backfillOnlyCheck.map((d) => d.albumName)).toEqual(['Dummy']);
+    });
+
+    it('2. recovers corroborated symbol-only LPs like Sigur Ros "( )" (2002) while rejecting wrong-year or uncorroborated symbol matches', () => {
+      expect(normalizeSymbolTitle('( )')).toBe('()');
+      expect(normalizeSymbolTitle('( ) (20th Anniversary Edition)')).toBe('()');
+      expect(normalizeSymbolTitle('( ) [Remastered]')).toBe('()');
+
+      const sigurRosAlbums = [
+        { wrapperType: 'collection', artistId: 73720797, collectionId: 7101, collectionName: 'Ágætis byrjun', primaryGenreName: 'Alternative', releaseDate: '1999-06-12T07:00:00Z', trackCount: 10 },
+        { wrapperType: 'collection', artistId: 73720797, collectionId: 7102, collectionName: '( )', primaryGenreName: 'Alternative', releaseDate: '2002-10-28T08:00:00Z', trackCount: 8 },
+        { wrapperType: 'collection', artistId: 73720797, collectionId: 7103, collectionName: 'Takk...', primaryGenreName: 'Alternative', releaseDate: '2005-09-12T07:00:00Z', trackCount: 11 },
+      ];
+
+      // Happy path: corroborated by normal albums + exact ±1 year match
+      const reconciled = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Ágætis byrjun', releaseYear: '1999' },
+          { albumName: '( )', releaseYear: '2002' },
+          { albumName: 'Takk...', releaseYear: '2005' },
+        ],
+        sigurRosAlbums,
+        'Sigur Rós',
+        { genre: 'Post-Rock', summary: 'Icelandic atmospheric post-rock band.', foundedYear: '1994' }
+      );
+      expect(reconciled).toEqual([
+        { albumName: 'Ágætis byrjun', releaseYear: '1999', itunesCollectionId: 7101 },
+        { albumName: '( )', releaseYear: '2002', itunesCollectionId: 7102 },
+        { albumName: 'Takk...', releaseYear: '2005', itunesCollectionId: 7103 },
+      ]);
+
+      // Wrong year lock: "( )" (2012) does NOT match iTunes "( )" (2002)
+      const wrongYear = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Ágætis byrjun', releaseYear: '1999' },
+          { albumName: '( )', releaseYear: '2012' },
+        ],
+        sigurRosAlbums,
+        'Sigur Rós',
+        { genre: 'Post-Rock', summary: 'Icelandic atmospheric post-rock band.', foundedYear: '1994' }
+      );
+      expect(wrongYear.some((d) => d.albumName === '( )')).toBe(false);
+
+      // Uncorroborated symbol lock: 0 normal matches when qualifying titles exist -> fails closed to []
+      const uncorroboratedSymbol = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'Ágætis byrjun', releaseYear: '1999' },
+          { albumName: '( )', releaseYear: '2002' },
+        ],
+        [
+          { wrapperType: 'collection', artistId: 888888, collectionId: 7999, collectionName: '( )', primaryGenreName: 'Alternative', releaseDate: '2002-10-28T08:00:00Z', trackCount: 8 },
+        ],
+        'Sigur Rós',
+        { genre: 'Post-Rock', summary: 'Icelandic atmospheric post-rock band.', foundedYear: '1994' }
+      );
+      expect(uncorroboratedSymbol).toEqual([]);
+    });
+
+    it('3. logs enriched drop reasons distinguishing not_in_itunes_catalog vs filtered_by_genre_or_era', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        reconcileDiscographyWithITunes(
+          [
+            { albumName: 'Demonstrating My Style', releaseYear: '1996' },
+            { albumName: 'Set It Off', releaseYear: '1994' },
+            { albumName: 'Hallucinated LP', releaseYear: '1995' },
+          ],
+          [
+            { wrapperType: 'collection', artistId: 7255611, collectionId: 214479221, collectionName: 'Demonstrating My Style', primaryGenreName: 'Rock', releaseDate: '1996-07-02T07:00:00Z', trackCount: 14 },
+            // Filtered out by distributor-mistag Lock #3 (year drift 2009 vs 1994 on Apple Electronic "Hardcore")
+            { wrapperType: 'collection', artistId: 7255611, collectionId: 214479299, collectionName: 'Set It Off', primaryGenreName: 'Hardcore', releaseDate: '2009-01-01T08:00:00Z', trackCount: 14 },
+          ],
+          'Madball',
+          { genre: 'Hardcore Punk', summary: 'New York hardcore band.', foundedYear: '1988' }
+        );
+
+        const messages = warnSpy.mock.calls.map((c) => String(c[0]));
+        expect(
+          messages.some(
+            (m) =>
+              m.includes('Dropping unverified hallucinated album "Set It Off"') &&
+              m.includes('filtered_by_genre_or_era') &&
+              m.includes('genre="Hardcore"') &&
+              m.includes('year=2009')
+          )
+        ).toBe(true);
+        expect(
+          messages.some(
+            (m) =>
+              m.includes('Dropping unverified hallucinated album "Hallucinated LP"') &&
+              m.includes('not_in_itunes_catalog')
+          )
+        ).toBe(true);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it('4. executes at most 1 secondary storefront reconciliation lookup (GB for US / US for non-US) only when verified artists have unmatched albums', async () => {
+      // Case A: US artist (Madball) missing "Set It Off" (1994) on US storefront -> recovered via 1 GB lookup
+      const madballLookups: string[] = [];
+      const madballFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=Madball&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 7255611, artistName: 'Madball', primaryGenreName: 'Punk' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=7255611&entity=album')) {
+          madballLookups.push(url);
+          if (url.includes('country=GB')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 7255611, artistName: 'Madball' },
+                  { wrapperType: 'collection', artistId: 7255611, collectionId: 214479221, collectionName: 'Demonstrating My Style', primaryGenreName: 'Rock', releaseDate: '1996-07-02T07:00:00Z', trackCount: 14, artworkUrl100: 'https://example.com/dms-gb/100x100bb.jpg' },
+                  { wrapperType: 'collection', artistId: 7255611, collectionId: 214479100, collectionName: 'Set It Off', primaryGenreName: 'Metal', releaseDate: '1994-10-04T07:00:00Z', trackCount: 14, artworkUrl100: 'https://example.com/sio-gb/100x100bb.jpg' },
+                ],
+              }),
+            } as any;
+          }
+          // Primary US storefront lacks "Set It Off"
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 7255611, artistName: 'Madball' },
+                { wrapperType: 'collection', artistId: 7255611, collectionId: 214479221, collectionName: 'Demonstrating My Style', primaryGenreName: 'Rock', releaseDate: '1996-07-02T07:00:00Z', trackCount: 14, artworkUrl100: 'https://example.com/dms-us/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Madball',
+          'artist',
+          'Hardcore Punk',
+          'New York hardcore band formed in 1988.',
+          'New York, USA',
+          [
+            { albumName: 'Set It Off', releaseYear: '1994' },
+            { albumName: 'Demonstrating My Style', releaseYear: '1996' },
+            { albumName: 'Fake Hallucinated Album', releaseYear: '1999' },
+          ],
+          'us',
+          '1988'
+        );
+
+        expect(madballLookups).toHaveLength(2);
+        expect(madballLookups[0]).not.toContain('country=');
+        expect(madballLookups[1]).toContain('country=GB');
+        expect(res.itunesArtistId).toBe(7255611);
+        // Primary imageUrl preserved unchanged
+        expect(res.imageUrl).toBe('https://example.com/dms-us/600x600bb.jpg');
+        expect(res.reconciledDiscography).toEqual([
+          { albumName: 'Set It Off', releaseYear: '1994', itunesCollectionId: 214479100 },
+          { albumName: 'Demonstrating My Style', releaseYear: '1996', itunesCollectionId: 214479221 },
+        ]);
+        expect(res.reconciledDiscography.some((d) => d.albumName === 'Fake Hallucinated Album')).toBe(false);
+      } finally {
+        madballFetchSpy.mockRestore();
+      }
+
+      // Case B: Non-US artist (GB) missing an album on GB storefront -> recovered via 1 US lookup,
+      // and ZERO secondary lookup when all LLM albums already matched on primary storefront
+      const ukLookups: string[] = [];
+      const ukFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=Portishead&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 853090, artistName: 'Portishead', primaryGenreName: 'Electronic' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=853090&entity=album')) {
+          ukLookups.push(url);
+          if (url.includes('country=GB')) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 853090, artistName: 'Portishead' },
+                  { wrapperType: 'collection', artistId: 853090, collectionId: 1440653096, collectionName: 'Dummy', primaryGenreName: 'Electronic', releaseDate: '1994-08-22T07:00:00Z', trackCount: 11, artworkUrl100: 'https://example.com/dummy-gb/100x100bb.jpg' },
+                ],
+              }),
+            } as any;
+          }
+          // US secondary storefront carries "Third"
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 853090, artistName: 'Portishead' },
+                { wrapperType: 'collection', artistId: 853090, collectionId: 1440899999, collectionName: 'Third', primaryGenreName: 'Electronic', releaseDate: '2008-04-28T07:00:00Z', trackCount: 11, artworkUrl100: 'https://example.com/third-us/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        // Subcase B1: Missing "Third" on GB -> 1 US secondary lookup recovers it
+        const resMissing = await scrapeImageUrlBackend(
+          'Portishead',
+          'artist',
+          'Trip Hop',
+          'Bristol electronic trip-hop band.',
+          'Bristol, United Kingdom',
+          [
+            { albumName: 'Dummy', releaseYear: '1994' },
+            { albumName: 'Third', releaseYear: '2008' },
+          ],
+          'gb',
+          '1991'
+        );
+        expect(ukLookups).toHaveLength(2);
+        expect(ukLookups[0]).toContain('country=GB');
+        expect(ukLookups[1]).not.toContain('country=');
+        expect(resMissing.imageUrl).toBe('https://example.com/dummy-gb/600x600bb.jpg');
+        expect(resMissing.reconciledDiscography.map((d) => d.albumName)).toEqual(['Dummy', 'Third']);
+
+        // Subcase B2: All LLM albums matched on GB -> 0 secondary lookup
+        ukLookups.length = 0;
+        const resComplete = await scrapeImageUrlBackend(
+          'Portishead',
+          'artist',
+          'Trip Hop',
+          'Bristol electronic trip-hop band.',
+          'Bristol, United Kingdom',
+          [{ albumName: 'Dummy', releaseYear: '1994' }],
+          'gb',
+          '1991'
+        );
+        expect(ukLookups).toHaveLength(1);
+        expect(resComplete.reconciledDiscography.map((d) => d.albumName)).toEqual(['Dummy']);
+      } finally {
+        ukFetchSpy.mockRestore();
       }
     });
   });
