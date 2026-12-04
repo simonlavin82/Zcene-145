@@ -274,21 +274,21 @@ const DeepCutMock = () => (
         </div>
 
         {/* Gravity Readout (Lineage + Sound) */}
-        <div className="px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-1.5">
+        <div className="@container px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
             <div className="flex items-center justify-between text-[10px]">
-                <span className="font-mono uppercase tracking-wider text-zinc-500">Gravity</span>
-                <span className="text-zinc-400">vs. The Get Up Kids</span>
+                <span className="font-semibold uppercase tracking-[0.2em] text-zinc-500">Gravity</span>
+                <span className="text-[10px] font-medium text-zinc-400">vs. The Get Up Kids</span>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
-                <span className="inline-flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Lineage</span>
+            <div className="grid grid-cols-1 @[350px]:grid-cols-2 gap-x-3 gap-y-1.5 w-full min-w-0">
+                <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px] w-[46px] @[350px]:w-auto shrink-0 whitespace-nowrap">Lineage</span>
                     <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" size="sm" />
-                    <span className="text-zinc-200 font-medium">Inner Circle</span>
+                    <span className="text-[10px] font-medium leading-snug text-zinc-300 whitespace-nowrap truncate">Inner Circle</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Sound</span>
+                <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px] w-[46px] @[350px]:w-auto shrink-0 whitespace-nowrap">Sound</span>
                     <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" size="sm" />
-                    <span className="text-zinc-300 font-medium">Close DNA</span>
+                    <span className="text-[10px] font-medium leading-snug text-zinc-300 whitespace-nowrap truncate">Close DNA</span>
                 </span>
             </div>
         </div>
@@ -797,7 +797,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Gravity (Lineage &amp; Sound)
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Above each artist&apos;s artwork in Deep Cuts and Zine View, quiet 5-dot <strong>Gravity</strong> meters show <strong>Lineage</strong> (how closely the artist connects through your scene graph) and <strong>Sound</strong> (how closely their sonic DNA matches your root). On multi-root Zcenes, click any root chip or the <strong>+N</strong> overflow menu to compare an artist against any root on your board.
+                                            Above each artist&apos;s artwork in Deep Cuts and Zine View, quiet single-row 5-dot <strong>Gravity</strong> meters show <strong>Lineage</strong> (how closely the artist connects through your scene graph) and <strong>Sound</strong> (how closely their sonic DNA matches your root). On multi-root Zcenes (up to 25 roots), click any root toggle button or the <strong>+N</strong> overflow menu to compare an artist against any root on your board, keeping your chosen comparison root sticky as you flip through Deep Cuts cards.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">

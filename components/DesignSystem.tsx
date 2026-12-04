@@ -5240,6 +5240,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <button
                                             onClick={() => setDemoBridgeLineActive(false)}
                                             className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors ${!demoBridgeLineActive ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
+                                        >
+                                            Resting State
+                                        </button>
+                                        <button
+                                            onClick={() => setDemoBridgeLineActive(true)}
                                             className={`px-3 py-1 text-xs rounded-lg font-medium transition-colors ${demoBridgeLineActive ? 'bg-primary text-black font-semibold shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
                                         >
                                             Active / Hover Focus
@@ -5824,15 +5829,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <ul className="space-y-4 text-sm text-zinc-400">
                                         <li>
                                             <span className="text-white font-semibold block">In-Flow Placement &amp; Visual Grammar</span>
-                                            Mounted in-flow above the album cover inside both Deep Cuts and Zine (never pinned into the sticky Block 3 scroll header). Uses restrained 5-dot meters (<code className="text-xs font-mono text-zinc-300">&lt;GravityDots /&gt;</code>) with concise tier labels and strictly zero raw percentages or orbital rings.
+                                            Mounted in-flow above the album cover inside both Deep Cuts and Zine (never pinned into the sticky Deep Cuts action header). Uses a container-responsive 1-to-2 column grid (aligned dot columns via fixed mono labels below 350px, 50/50 split at 350px+) with 8px mono labels, restrained 6px neutral white 5-dot meters (<code className="text-xs font-mono text-zinc-300">&lt;GravityDots /&gt;</code>), concise 10px tier labels, and zero raw percentages, orbital rings, or bottom divider hairlines. Brand Yellow (<code className="text-xs font-mono text-primary">#F6E468</code>) stays reserved exclusively for the active root toggle button.
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Dual Signals: Lineage &amp; Sound</span>
                                             <strong>Lineage</strong> runs max-product Dijkstra strictly over <code>artist &harr; artist</code> edges (hop decay <code>0.78</code>, <code>identity</code> 0-hop <code>1.0</code>, <code>sonic_lineage * 0.80</code>) from <em>Inner Circle</em> (5/5) to <em>Far Edge</em> (1/5). <strong>Sound</strong> computes normalized RMS distance across 6 calibrated <code>1..10</code> <code>sonicDna</code> axes (<code>aggression</code>, <code>atmosphere</code>, <code>melody</code>, <code>experimentation</code>, <code>electronic</code>, <code>drive</code>) from <em>Sonic Twin</em> (5/5, <code>rmsDiff &lt;= 1.10</code>) through <em>Close DNA</em>, <em>Shared Pulse</em>, and <em>Distant Echo</em> to <em>Sonic Contrast</em> (1/5), hiding gracefully if <code>sonicDna</code> is unavailable (e.g. unhydrated states).
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Multi-Root Scaling (1 to 15 Roots) &amp; Print Parity</span>
-                                            Single-root Zcenes render a quiet line (<code>vs. &lt;Root&gt;</code>) and hide automatically on the sole root&apos;s own card. Multi-root Zcenes surface up to 2 clickable root chips plus a <code>document.body</code>-portaled <code>+N</code> overflow popover (zero clipping inside scrollable panels). Zine <code>@media print</code> swaps interactive chips for a static <code>vs. &lt;Root&gt;</code> label and locks exact-color dots via <code>.zine-print-gravity-dot*</code>.
+                                            <span className="text-white font-semibold block">Multi-Root Scaling (1 to 25 Roots) &amp; Print Parity</span>
+                                            Single-root Zcenes render a quiet 10px line (<code>vs. &lt;Root&gt;</code>) and hide automatically on the sole root&apos;s own card. Multi-root Zcenes (up to 5 scenes x 5 roots = 25 max) surface up to 2 square-rounded (<code>rounded-md</code>) root toggle buttons plus a <code>document.body</code>-portaled <code>+N</code> overflow popover (zero clipping inside scrollable panels), keeping the selected comparison root sticky across Deep Cuts flips. Zine <code>@media print</code> swaps interactive buttons for a static <code>vs. &lt;Root&gt;</code> label and locks uniform charcoal dots via <code>.zine-print-gravity-dot*</code>.
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Map Snippet Zone 1.5</span>
@@ -5843,31 +5848,31 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                 <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-5">
                                     <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Live Gravity Reference Specimen</h4>
-                                    <div className="rounded-xl bg-zinc-900/90 border border-zinc-800 p-4 space-y-3">
+                                    <div className="@container rounded-xl bg-zinc-900/90 border border-zinc-800 p-4 space-y-2">
                                         <div className="flex items-center justify-between gap-2 flex-wrap">
-                                            <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-zinc-400">Gravity</span>
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-primary/15 text-primary border border-primary/40">
+                                            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Gravity</span>
+                                            <div className="flex items-center gap-1">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-primary/10 text-primary border border-primary/60">
                                                     Jimmy Eat World
                                                 </span>
-                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-800/80 text-zinc-400 border border-zinc-700/70">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-700/80">
                                                     Jawbreaker
                                                 </span>
-                                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-zinc-900 text-zinc-400 border border-zinc-700/80">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-700/80">
                                                     +3 &#9662;
                                                 </span>
                                             </div>
                                         </div>
-                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 border-t border-zinc-800/70 text-[11px]">
-                                            <div className="inline-flex items-center gap-2">
-                                                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Lineage</span>
-                                                <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" />
-                                                <span className="text-zinc-200 font-medium">Inner Circle</span>
+                                        <div className="grid grid-cols-1 @[350px]:grid-cols-2 gap-x-3 gap-y-1.5 w-full min-w-0">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px] w-[46px] @[350px]:w-auto shrink-0 whitespace-nowrap">Lineage</span>
+                                                <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" size="sm" />
+                                                <span className="text-[10px] font-medium leading-snug text-zinc-300 whitespace-nowrap truncate">Inner Circle</span>
                                             </div>
-                                            <div className="inline-flex items-center gap-2">
-                                                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Sound</span>
-                                                <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" />
-                                                <span className="text-zinc-300 font-medium">Close DNA</span>
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px] w-[46px] @[350px]:w-auto shrink-0 whitespace-nowrap">Sound</span>
+                                                <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" size="sm" />
+                                                <span className="text-[10px] font-medium leading-snug text-zinc-300 whitespace-nowrap truncate">Close DNA</span>
                                             </div>
                                         </div>
                                     </div>

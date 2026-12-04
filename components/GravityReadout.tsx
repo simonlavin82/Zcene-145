@@ -197,8 +197,8 @@ export const GravityDots: React.FC<GravityDotsProps> = ({
   const dotSizeClass = size === 'sm' ? 'w-1.5 h-1.5' : 'w-[7px] h-[7px]';
   const filledClass =
     tone === 'lineage'
-      ? 'bg-[#F6E468] border-[#F6E468] zine-print-gravity-dot zine-print-gravity-dot-lineage'
-      : 'bg-zinc-200 border-zinc-200 zine-print-gravity-dot zine-print-gravity-dot-sound';
+      ? 'bg-white border-white zine-print-gravity-dot zine-print-gravity-dot-lineage'
+      : 'bg-white border-white zine-print-gravity-dot zine-print-gravity-dot-sound';
   const emptyClass =
     'bg-transparent border-zinc-600/80 zine-print-gravity-dot zine-print-gravity-dot-empty';
 
@@ -207,7 +207,7 @@ export const GravityDots: React.FC<GravityDotsProps> = ({
       role="img"
       aria-label={`${kind} ${clampedDots} of 5: ${label}`}
       data-dots={clampedDots}
-      className="inline-flex items-center gap-[3px] shrink-0"
+      className="inline-flex items-center gap-[3px] shrink-0 leading-none"
     >
       {[1, 2, 3, 4, 5].map((idx) => (
         <span
@@ -240,15 +240,15 @@ export const SnippetGravityStrip: React.FC<SnippetGravityStripProps> = ({ rows }
         <div
           key={row.rootCanonicalId}
           data-testid="snippet-gravity-row"
-          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-snug min-w-0"
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-snug min-w-0"
         >
-          <span className="text-zinc-500 font-normal shrink-0">vs.</span>
-          <span className="text-zinc-200 font-medium truncate max-w-[120px]">
+          <span className="text-zinc-500 font-normal leading-snug shrink-0">vs.</span>
+          <span className="text-zinc-200 font-medium leading-snug truncate max-w-[120px]">
             {row.rootName}
           </span>
-          <span className="text-zinc-600 shrink-0" aria-hidden="true">·</span>
+          <span className="text-zinc-600 leading-none shrink-0" aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1 shrink-0" data-testid="snippet-gravity-lineage">
-            <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-medium">
+            <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px]">
               Lineage
             </span>
             <GravityDots
@@ -261,9 +261,9 @@ export const SnippetGravityStrip: React.FC<SnippetGravityStripProps> = ({ rows }
           </span>
           {row.soundDots !== null && (
             <>
-              <span className="text-zinc-600 shrink-0" aria-hidden="true">·</span>
+              <span className="text-zinc-600 leading-none shrink-0" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 shrink-0" data-testid="snippet-gravity-sound">
-                <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-medium">
+                <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px]">
                   Sound
                 </span>
                 <GravityDots
@@ -293,6 +293,8 @@ export interface GravityReadoutProps {
   seedArtists?: string[];
   crossSceneLinks?: CrossSceneLink[];
   activeSceneId?: string;
+  selectedRootId?: string | null;
+  onSelectRoot?: (rootCanonicalId: string | null) => void;
 }
 
 export const GravityReadout: React.FC<GravityReadoutProps> = ({
@@ -304,19 +306,40 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
   seedArtists = [],
   crossSceneLinks,
   activeSceneId,
+  selectedRootId,
+  onSelectRoot,
 }) => {
-  const [selectedRootCanonId, setSelectedRootCanonId] = useState<string | null>(null);
+  const [localSelectedRootCanonId, setLocalSelectedRootCanonId] = useState<string | null>(null);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number } | null>(null);
 
   const overflowBtnRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  // Reset root selection & close popover whenever the card switches to a different artist
+  const isControlled = onSelectRoot !== undefined;
+  const effectiveSelectedRootCanonId = isControlled
+    ? (selectedRootId ?? null)
+    : localSelectedRootCanonId;
+
+  const handleSelectRoot = useCallback(
+    (canonicalId: string) => {
+      if (isControlled) {
+        onSelectRoot?.(canonicalId);
+      } else {
+        setLocalSelectedRootCanonId(canonicalId);
+      }
+      setIsOverflowOpen(false);
+    },
+    [isControlled, onSelectRoot]
+  );
+
+  // Reset local root selection & close popover whenever the card switches to a different artist
   useEffect(() => {
-    setSelectedRootCanonId(null);
+    if (!isControlled) {
+      setLocalSelectedRootCanonId(null);
+    }
     setIsOverflowOpen(false);
-  }, [artistNode.id, artistNode.canonicalId]);
+  }, [artistNode.id, artistNode.canonicalId, isControlled]);
 
   // Infer the best default scene ID for this card (handles both Deep Cuts and multi-scene Zine)
   const effectiveSceneId = useMemo(() => {
@@ -378,12 +401,12 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
 
   const activeRoot = useMemo(() => {
     if (targetRoots.length === 0) return null;
-    if (selectedRootCanonId) {
-      const found = targetRoots.find((r) => r.canonicalId === selectedRootCanonId);
+    if (effectiveSelectedRootCanonId) {
+      const found = targetRoots.find((r) => r.canonicalId === effectiveSelectedRootCanonId);
       if (found) return found;
     }
     return targetRoots[0];
-  }, [targetRoots, selectedRootCanonId]);
+  }, [targetRoots, effectiveSelectedRootCanonId]);
 
   const artistSonicDna = useMemo(() => {
     const direct = sanitizeSonicDna(artistDetails?.sonicDna);
@@ -501,9 +524,9 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
   return (
     <div
       data-testid="gravity-readout"
-      className="flex flex-col gap-2 w-full pb-3 border-b border-zinc-800/50 -mt-1.5 zine-print-keep"
+      className="@container flex flex-col gap-2 w-full -mt-1.5 zine-print-keep"
     >
-      {/* Row 1: Quiet Gravity Label + Static Root (single-root) or Interactive Chips (multi-root) */}
+      {/* Row 1: Quiet Gravity Label + Static Root (single-root) or Interactive Buttons (multi-root) */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500 shrink-0">
@@ -512,14 +535,14 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
           {!isMultiRoot ? (
             <span
               data-testid="gravity-single-root-label"
-              className="text-[11px] font-medium text-zinc-400 truncate"
+              className="text-[10px] font-medium leading-snug text-zinc-400 truncate"
             >
               vs. {activeRoot.displayName}
             </span>
           ) : (
             <span
               data-testid="gravity-print-root-label"
-              className="hidden print:inline text-[11px] font-medium text-zinc-600"
+              className="hidden print:inline text-[10px] font-medium text-zinc-600"
             >
               vs. {activeRoot.displayName}
             </span>
@@ -539,14 +562,11 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
                   type="button"
                   data-testid={`gravity-root-chip-${root.canonicalId}`}
                   aria-pressed={isSelected}
-                  onClick={() => {
-                    setSelectedRootCanonId(root.canonicalId);
-                    setIsOverflowOpen(false);
-                  }}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer max-w-[118px] truncate ${
+                  onClick={() => handleSelectRoot(root.canonicalId)}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer max-w-[100px] truncate leading-snug ${
                     isSelected
-                      ? 'bg-zinc-800/90 text-[#F6E468] border-zinc-600/90'
-                      : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                      ? 'bg-primary/10 text-primary border-primary/60 hover:bg-primary/15 hover:border-primary'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-700/80 hover:text-white hover:bg-zinc-800 hover:border-zinc-600'
                   }`}
                   title={`Compare Gravity against ${root.displayName}`}
                 >
@@ -563,10 +583,10 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
                 aria-haspopup="listbox"
                 aria-expanded={isOverflowOpen}
                 onClick={() => setIsOverflowOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer leading-tight ${
                   isOverflowOpen
                     ? 'bg-zinc-800 text-white border-zinc-600'
-                    : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                    : 'bg-zinc-900 text-zinc-400 border-zinc-700/80 hover:text-white hover:bg-zinc-800 hover:border-zinc-600'
                 }`}
                 title="Compare against other project roots"
               >
@@ -580,55 +600,53 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
         )}
       </div>
 
-      {/* Row 2: 5-Dot Lineage & Sound Meters (2-column grid when Sound is present; 1-column fallback when absent) */}
+      {/* Row 2: Container-Responsive 1-to-2 Column Lineage & Sound Meters (aligned dot columns < 350px, split 50/50 >= 350px) */}
       <div
         data-testid="gravity-meters-grid"
-        className={`grid gap-x-4 gap-y-2 ${soundSimilarity ? 'grid-cols-2' : 'grid-cols-1'}`}
+        className={`grid grid-cols-1 ${soundSimilarity ? '@[350px]:grid-cols-2' : ''} gap-x-3 gap-y-1.5 w-full min-w-0`}
       >
         <div
           data-testid="gravity-lineage-meter"
-          className="flex flex-col gap-1 min-w-0"
+          className="flex items-center gap-1.5 min-w-0"
         >
-          <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+          <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px] w-[46px] @[350px]:w-auto shrink-0 whitespace-nowrap">
             Lineage
           </span>
-          <div className="inline-flex items-center gap-1.5 min-w-0">
-            <GravityDots
-              dots={activeRoot.lineage.dots}
-              tone="lineage"
-              kind="Lineage"
-              label={activeRoot.lineage.label}
-            />
-            <span className="text-[11px] font-medium text-zinc-300 truncate">
-              {activeRoot.lineage.label}
-            </span>
-          </div>
+          <GravityDots
+            dots={activeRoot.lineage.dots}
+            tone="lineage"
+            kind="Lineage"
+            label={activeRoot.lineage.label}
+            size="sm"
+          />
+          <span className="text-[10px] font-medium leading-snug text-zinc-300 whitespace-nowrap truncate">
+            {activeRoot.lineage.label}
+          </span>
         </div>
 
         {soundSimilarity && (
           <div
             data-testid="gravity-sound-meter"
-            className="flex flex-col gap-1 min-w-0"
+            className="flex items-center gap-1.5 min-w-0"
           >
-            <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px] w-[46px] @[350px]:w-auto shrink-0 whitespace-nowrap">
               Sound
             </span>
-            <div className="inline-flex items-center gap-1.5 min-w-0">
-              <GravityDots
-                dots={soundSimilarity.dots}
-                tone="sound"
-                kind="Sound"
-                label={soundSimilarity.label}
-              />
-              <span className="text-[11px] font-medium text-zinc-300 truncate">
-                {soundSimilarity.label}
-              </span>
-            </div>
+            <GravityDots
+              dots={soundSimilarity.dots}
+              tone="sound"
+              kind="Sound"
+              label={soundSimilarity.label}
+              size="sm"
+            />
+            <span className="text-[10px] font-medium leading-snug text-zinc-300 whitespace-nowrap truncate">
+              {soundSimilarity.label}
+            </span>
           </div>
         )}
       </div>
 
-      {/* Portaled Overflow Popover for 5-15 Roots (never clips inside overflow-x-clip) */}
+      {/* Portaled Overflow Popover for up to 25 Roots (5 scenes x 5 roots; never clips inside overflow-x-clip) */}
       {isOverflowOpen && popoverCoords && typeof document !== 'undefined' && createPortal(
         <div
           ref={popoverRef}
@@ -652,13 +670,10 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
                 role="option"
                 aria-selected={isSelected}
                 data-testid={`gravity-overflow-option-${root.canonicalId}`}
-                onClick={() => {
-                  setSelectedRootCanonId(root.canonicalId);
-                  setIsOverflowOpen(false);
-                }}
+                onClick={() => handleSelectRoot(root.canonicalId)}
                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-zinc-800/90 text-[#F6E468] font-medium'
+                    ? 'bg-zinc-800/90 text-primary font-medium'
                     : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
                 }`}
               >

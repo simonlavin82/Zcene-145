@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
@@ -528,6 +528,8 @@ interface NodeDetailsCardProps {
     detailsCache?: Map<string, NodeDetails>;
     activeSceneId?: string;
     crossSceneLinks?: CrossSceneLink[];
+    selectedGravityRootId?: string | null;
+    onSelectGravityRoot?: (rootCanonicalId: string | null) => void;
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -745,7 +747,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     onTogglePin, isPinned, pinSequence, onNodeClick, onNavigate,
     chatHistory, onSendMessage, isChatLoading, chatMode, onChatModeChange, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onClearChat, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
-    isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks
+    isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
+    selectedGravityRootId, onSelectGravityRoot
 }) => {
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
@@ -833,13 +836,18 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
     const sentinelRef = useRef<HTMLDivElement>(null);
     const panelScrollRef = useRef<HTMLDivElement>(null);
-    // Measures the rendered height of the non-sticky action icons block dynamically.
-    // Used as the scroll target so the value adapts automatically (e.g. when style bars change).
+    // Zine mode action icons ref for sentinel positioning
     const actionIconsRef = useRef<HTMLDivElement>(null);
+    // Deep Cuts expanded header refs (title + metadata pills scrolled under sticky bar)
+    const expandedHeaderRef = useRef<HTMLDivElement>(null);
+    const expandedTitleRef = useRef<HTMLDivElement>(null);
     // Guards against re-running the scroll effect when the same node re-renders.
     const lastScrolledNodeId = useRef<string | null>(null);
+    // Tracks expanded header height across resizes so wrapped pills stay tucked above the sticky bar.
+    const prevExpandedHeightRef = useRef<number>(0);
+    const pendingResizeScrollRef = useRef<number | null>(null);
 
-    // Effect 1 — Guard Invalidator (must be declared BEFORE the scroll effect).
+    // Effect 1: Guard Invalidator (must be declared BEFORE the scroll effect).
     // React runs effects in declaration order within the same commit. By resetting
     // lastScrolledNodeId to null here, the scroll effect below is guaranteed to see
     // a cleared guard when isFullScreenMode transitions back to false (Magazine exit) or on pagination.
@@ -854,19 +862,25 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         }
     }, [isFullScreenMode, isActive]);
 
-    // Effect 2 — Scroll Executor.
+    // Effect 2: Scroll Executor.
     // Fire AFTER content is stable (details resolved + isLocked), not during the loading skeleton.
     // On Magazine exit, Effect 1 above has already reset the guard to null in this same commit,
     // so the node.id check correctly passes and the scroll fires for the current node.
     useEffect(() => {
-        if (isStaticMockup || isFullScreenMode || !isActive || !panelScrollRef.current || !details || !isLocked) return;
+        if (isStaticMockup || isFullScreenMode || !isActive || !panelScrollRef.current) return;
 
-        // Simple guard: null (cleared by invalidator on Magazine exit) or a different node → scroll.
+        if (!details || !isLocked) {
+            lastScrolledNodeId.current = null;
+            setIsHeaderStuck(false);
+            panelScrollRef.current.scrollTop = 0;
+            return;
+        }
+
+        // Simple guard: null (cleared by invalidator on Magazine exit) or a different node triggers scroll.
         if (lastScrolledNodeId.current === node.id) return;
         lastScrolledNodeId.current = node.id;
 
-        // Pre-set compact state so the header is already at its final height before rAF fires.
-        // When onScroll reads scrollTop it will call setIsHeaderStuck(true) — same value, no re-render loop.
+        // Pre-set compact state so the header is already settled before rAF fires.
         setIsHeaderStuck(true);
 
         // Force-Scroll Polling: During the 300ms horizontal pagination transition, the browser's layout engine
@@ -876,10 +890,10 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         const startTime = Date.now();
 
         const forceScroll = () => {
-            if (!panelScrollRef.current || !actionIconsRef.current) return;
+            if (!panelScrollRef.current || !expandedHeaderRef.current) return;
 
             const panel = panelScrollRef.current;
-            const targetOffset = actionIconsRef.current.offsetHeight;
+            const targetOffset = expandedHeaderRef.current.offsetHeight;
             const maxScroll = panel.scrollHeight - panel.clientHeight;
 
             // Only apply if the layout has enough space, preventing it from clamping to 0 and triggering onScroll(false)
@@ -897,7 +911,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         return () => {
             if (rafId) cancelAnimationFrame(rafId);
         };
-    }, [node.id, details, isLocked, isFullScreenMode, isActive]);
+    }, [node.id, details, isLocked, isFullScreenMode, isActive, isStaticMockup]);
 
     useEffect(() => {
         if (!isFullScreenMode || !sentinelRef.current) return;
@@ -1098,7 +1112,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     }, []);
 
     const isIdCopied = copiedKey === 'title';
-    const [isHeaderStuck, setIsHeaderStuck] = useState(isStaticMockup ? false : true);
+    const [isHeaderStuck, setIsHeaderStuck] = useState(!isStaticMockup && !isFullScreenMode && isLocked);
+    const [expandedHeaderHeight, setExpandedHeaderHeight] = useState(0);
     const imgRef = useRef<HTMLImageElement>(null);
 
     const currentImageUrl = useMemo(() => {
@@ -1190,6 +1205,61 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
         return `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
     }, [node, scenes]);
+
+    useEffect(() => {
+        if (isStaticMockup || isFullScreenMode) {
+            prevExpandedHeightRef.current = 0;
+            pendingResizeScrollRef.current = null;
+            setExpandedHeaderHeight(0);
+            return;
+        }
+        const el = expandedHeaderRef.current;
+        if (!el) return;
+        const initialH = el.offsetHeight;
+        prevExpandedHeightRef.current = initialH;
+        pendingResizeScrollRef.current = null;
+        setExpandedHeaderHeight((prev) => (prev !== initialH ? initialH : prev));
+
+        const syncHeight = () => {
+            const nextH = el.offsetHeight;
+            const prevH = prevExpandedHeightRef.current;
+            prevExpandedHeightRef.current = nextH;
+            const panel = panelScrollRef.current;
+            if (isActive && isLocked && panel && prevH > 0 && nextH !== prevH) {
+                if (Math.abs(panel.scrollTop - prevH) <= 4) {
+                    panel.scrollTop = nextH;
+                    if (Math.abs(panel.scrollTop - nextH) > 1) {
+                        pendingResizeScrollRef.current = nextH;
+                    }
+                }
+            }
+            setExpandedHeaderHeight((prev) => (prev !== nextH ? nextH : prev));
+        };
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(syncHeight);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [isStaticMockup, isFullScreenMode, isActive, isLocked, node.id, resolvedArtistName, isSeedArtist, isLibraryArtist, sceneMembershipLabel]);
+
+    useLayoutEffect(() => {
+        if (pendingResizeScrollRef.current === null || !panelScrollRef.current) return;
+        const targetOffset = pendingResizeScrollRef.current;
+        pendingResizeScrollRef.current = null;
+        panelScrollRef.current.scrollTop = targetOffset;
+    }, [expandedHeaderHeight]);
+
+    const handleSidePanelScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+        const scrollTop = e.currentTarget.scrollTop;
+        const titleEl = expandedTitleRef.current;
+        const titleBottom = titleEl ? (titleEl.offsetTop + titleEl.offsetHeight) : 0;
+        const enterThreshold = titleBottom > 0 ? Math.max(12, titleBottom - 4) : 12;
+        const exitThreshold = Math.max(4, enterThreshold - 8);
+        setIsHeaderStuck((prev) => {
+            if (!prev && scrollTop >= enterThreshold) return true;
+            if (prev && scrollTop <= exitThreshold) return false;
+            return prev;
+        });
+    }, []);
 
     const activeTasteProfilesData = useMemo(() => {
         if (!userTaste || !Array.isArray(userTaste) || !details) return [];
@@ -1469,104 +1539,219 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         ? 'text-3xl lg:text-5xl font-bold tracking-tight'
         : 'text-xl font-medium';
 
+    const actionButtons = (
+        <>
+            {(isArtistNode || isLabelNode) && (
+                <button
+                    onClick={() => {
+                        if (!user) {
+                            onAuthRequest?.();
+                            return;
+                        }
+                        onAddToStack(node);
+                        onOpenStackDrawer?.();
+                    }}
+                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 active:scale-95 leading-none cursor-pointer text-zinc-400 hover:text-white hover:bg-zinc-800"
+                    title="Save to My Stack"
+                >
+                    <StackIcon className="!text-[18px]" />
+                </button>
+            )}
+            {isArtistNode && details && (
+                <button
+                    onClick={() => handleAddToTaste(node, details)}
+                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 hover:bg-zinc-800 active:scale-95 leading-none text-zinc-400 hover:text-white hover:bg-zinc-800"
+                    title="Add to Markers"
+                >
+                    <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
+                </button>
+            )}
+
+            <button
+                onClick={(e) => {
+                    e.currentTarget.blur();
+                    onTogglePin();
+                }}
+                className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-all duration-200 leading-none ${isPinned
+                    ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:text-primary hover:border-zinc-500 hover:bg-zinc-800'
+                    : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
+                    }`}
+                title={isPinned ? "Unpin Card" : "Pin Card"}
+            >
+                <Pin className="w-[18px] h-[18px]" />
+                {pinSequence !== undefined && (
+                    <div className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 bg-zinc-900 border border-zinc-700 text-[9px] font-bold text-white rounded-full">
+                        {pinSequence}
+                    </div>
+                )}
+            </button>
+        </>
+    );
+
+    const metadataPills = (
+        <>
+            {sceneMembershipLabel && (
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl">
+                    {sceneMembershipLabel}
+                </span>
+            )}
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl">{node.type}</span>
+            {isSeedArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-xl">ROOT</span>}
+            {isLibraryArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl">LIBRARY</span>}
+        </>
+    );
+
     const panelContent = (
         <>
-            <div className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? '' : 'pb-[calc(env(safe-area-inset-bottom)+9rem)] sm:pb-20'}`}>
-                {/* 1. Action Icons (Not Sticky) — ref measures its rendered height for the dynamic scroll target */}
-                <div ref={actionIconsRef} className={`pt-3 print:hidden ${isFullScreenMode ? 'px-0 bg-transparent' : 'px-4 bg-zinc-900'} z-20 flex-shrink-0`}>
-                    <div className={`flex items-center justify-end gap-1 flex-shrink-0 ${isFullScreenMode ? 'w-fit ml-auto' : ''}`}>
-                        {(isArtistNode || isLabelNode) && (
-                            <button
-                                onClick={() => {
-                                    if (!user) {
-                                        onAuthRequest?.();
-                                        return;
-                                    }
-                                    onAddToStack(node);
-                                    onOpenStackDrawer?.();
-                                }}
-                                className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 active:scale-95 leading-none cursor-pointer text-zinc-400 hover:text-white hover:bg-zinc-800"
-                                title="Save to My Stack"
-                            >
-                                <StackIcon className="!text-[18px]" />
-                            </button>
-                        )}
-                        {isArtistNode && details && (
-                            <button
-                                onClick={() => handleAddToTaste(node, details)}
-                                className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 hover:bg-zinc-800 active:scale-95 leading-none text-zinc-400 hover:text-white hover:bg-zinc-800"
-                                title="Add to Markers"
-                            >
-                                <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
-                            </button>
-                        )}
-
-
-                        <button
-                            onClick={(e) => {
-                                e.currentTarget.blur();
-                                onTogglePin();
-                            }}
-                            className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-all duration-200 leading-none ${isPinned
-                                ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:text-primary hover:border-zinc-500 hover:bg-zinc-800'
-                                : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
-                                }`}
-                            title={isPinned ? "Unpin Card" : "Pin Card"}
-                        >
-                            <Pin className="w-[18px] h-[18px]" />
-                            {pinSequence !== undefined && (
-                                <div className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 bg-zinc-900 border border-zinc-700 text-[9px] font-bold text-white rounded-full">
-                                    {pinSequence}
-                                </div>
-                            )}
-                        </button>
-
-
-                    </div>
-                </div>
-
-                <div ref={sentinelRef} className="w-full h-[1px] -mt-[1px] pointer-events-none" />
-                {/* 2. Artist Name & Pills */}
-                <div
-                    className={`transition-all duration-300 flex-shrink-0 z-40 w-full zine-print-card-header ${isFullScreenMode
-                        ? isHeaderStuck ? 'sticky top-2' : 'relative'
-                        : `sticky top-0 border-b ${isHeaderStuck ? 'border-zinc-800/50 bg-zinc-900' : 'border-transparent bg-transparent'}`
-                        }`}
-                >
-                    <div className={`transition-all duration-300 ${isFullScreenMode
-                        ? isHeaderStuck
-                            ? 'w-fit bg-zinc-900/80 backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4'
-                            : 'w-full bg-transparent border border-transparent px-0 pt-2 pb-1'
-                        : `w-full px-4 ${isHeaderStuck ? 'py-2' : 'pt-2 pb-1'}`
-                        }`}>
-                        <div className={`flex flex-col ${isHeaderStuck ? 'gap-0' : 'gap-1.5'} min-w-0 flex-grow transition-all duration-300`}>
-                            <div className="flex items-center gap-2">
-                                <div
-                                    onClick={handleCopyId}
-                                    className="group flex items-center gap-2 cursor-copy w-fit transition-all active:scale-[0.98] min-w-0"
-                                    title="Click to copy name"
-                                >
-                                    <h3 className={`${isHeaderStuck ? 'text-base font-medium' : headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0 ${isFullScreenMode ? '' : 'transition-all duration-300'}`}>
-                                        <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
-                                    </h3>
-                                    <span className={`material-symbols-outlined !text-[16px] flex-shrink-0 transition-all duration-300 print:hidden ${isIdCopied ? 'text-primary opacity-100 scale-110' : 'text-zinc-500 opacity-0 group-hover:opacity-100'}`}>
-                                        {isIdCopied ? 'check' : 'content_copy'}
-                                    </span>
-                                </div>
-                            </div>
-                            <div className={`flex flex-wrap items-center gap-2 transition-all duration-300 overflow-hidden ${isHeaderStuck ? 'max-h-0 opacity-0 mt-0' : 'max-h-10 opacity-100 mt-1'}`}>
-                                {sceneMembershipLabel && (
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl">
-                                        {sceneMembershipLabel}
-                                    </span>
-                                )}
-                                <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl">{node.type}</span>
-                                {isSeedArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-xl">ROOT</span>}
-                                {isLibraryArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl">LIBRARY</span>}
+            <div
+                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? '' : 'pb-[calc(env(safe-area-inset-bottom)+9rem)] sm:pb-20'}`}
+                style={!isStaticMockup && !isFullScreenMode && isLocked ? { minHeight: `calc(100% + ${expandedHeaderHeight || 72}px)` } : undefined}
+            >
+                {isFullScreenMode ? (
+                    <>
+                        {/* 1. Action Icons (Not Sticky in Zine Mode) */}
+                        <div ref={actionIconsRef} className="pt-3 print:hidden px-0 bg-transparent z-20 flex-shrink-0">
+                            <div className="flex items-center justify-end gap-1 flex-shrink-0 w-fit ml-auto">
+                                {actionButtons}
                             </div>
                         </div>
-                    </div>
-                </div>
+
+                        <div ref={sentinelRef} className="w-full h-[1px] -mt-[1px] pointer-events-none" />
+                        {/* 2. Artist Name & Pills (Zine Mode) */}
+                        <div
+                            className={`transition-all duration-300 flex-shrink-0 z-40 w-full zine-print-card-header ${isHeaderStuck ? 'sticky top-2' : 'relative'}`}
+                        >
+                            <div className={`transition-all duration-300 ${isHeaderStuck
+                                ? 'w-fit max-w-full bg-zinc-900/80 backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4'
+                                : 'w-full bg-transparent border border-transparent px-0 pt-2 pb-1'
+                                }`}>
+                                <div className={`flex flex-col ${isHeaderStuck ? 'gap-0' : 'gap-1.5'} min-w-0 flex-grow transition-all duration-300`}>
+                                    <div className="flex items-center gap-2">
+                                        <div
+                                            onClick={handleCopyId}
+                                            className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
+                                            title="Click to copy name"
+                                        >
+                                            <h3 className={`${isHeaderStuck ? 'text-base font-medium' : headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0`}>
+                                                <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
+                                            </h3>
+                                            <span
+                                                data-testid="zine-title-copy-icon"
+                                                className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
+                                                    ? 'inline-flex text-primary scale-110'
+                                                    : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                                    }`}
+                                            >
+                                                <span className="material-symbols-outlined !text-[16px] leading-none">
+                                                    {isIdCopied ? 'check' : 'content_copy'}
+                                                </span>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div
+                                        data-testid="zine-expanded-pills"
+                                        className={`flex-wrap items-center gap-2 transition-all duration-300 overflow-hidden ${isHeaderStuck ? 'hidden print:flex mt-0' : 'flex max-h-10 opacity-100 mt-1'}`}
+                                    >
+                                        {metadataPills}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        {/* 1. Fixed-Height Sticky Bar (~49px constant height; zero reflow, zero overflow-hidden) */}
+                        <div
+                            data-testid="deep-cuts-sticky-header"
+                            className={`sticky top-0 z-40 w-full flex-shrink-0 bg-zinc-900 border-b transition-colors duration-200 px-4 py-2 zine-print-card-header ${
+                                !isStaticMockup && isHeaderStuck
+                                    ? 'border-zinc-800/50'
+                                    : 'border-transparent'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2 min-h-[32px] min-w-0">
+                                <div className="flex-1 min-w-0 flex items-center">
+                                    {!isStaticMockup && (
+                                        <div
+                                            data-testid="deep-cuts-sticky-title"
+                                            aria-hidden={!isHeaderStuck}
+                                            onClick={isHeaderStuck ? handleCopyId : undefined}
+                                            className={`group/title inline-flex items-center gap-1.5 max-w-full min-w-0 transition-opacity duration-200 ${
+                                                isHeaderStuck
+                                                    ? 'opacity-100 cursor-copy active:scale-[0.98]'
+                                                    : 'opacity-0 pointer-events-none select-none'
+                                            }`}
+                                            title={isHeaderStuck ? 'Click to copy name' : undefined}
+                                        >
+                                            <span className="text-base font-medium text-white leading-snug truncate min-w-0">
+                                                <HighlightedText text={resolvedArtistName || ''} query={searchQuery} />
+                                            </span>
+                                            <span
+                                                data-testid="deep-cuts-sticky-copy-icon"
+                                                className={`flex-shrink-0 items-center transition-colors duration-200 print:hidden ${
+                                                    isIdCopied
+                                                        ? 'inline-flex text-primary'
+                                                        : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                                }`}
+                                            >
+                                                <span className="material-symbols-outlined !text-[16px] leading-none">
+                                                    {isIdCopied ? 'check' : 'content_copy'}
+                                                </span>
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                                <div
+                                    data-testid="deep-cuts-sticky-actions"
+                                    className="flex items-center justify-end gap-1 flex-shrink-0 print:hidden"
+                                >
+                                    {actionButtons}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 2. In-Flow Expanded Header Band (single semantic <h3> + unwrapped metadata pills) */}
+                        <div
+                            ref={expandedHeaderRef}
+                            data-testid="deep-cuts-expanded-header"
+                            className="relative px-4 pt-1 pb-1 flex-shrink-0 flex flex-col gap-1.5 min-w-0"
+                        >
+                            <div ref={expandedTitleRef} className="flex items-center min-w-0">
+                                <div
+                                    onClick={handleCopyId}
+                                    className="group/title inline-flex items-center gap-2 cursor-copy max-w-full min-w-0 transition-transform active:scale-[0.98]"
+                                    title="Click to copy name"
+                                >
+                                    <h3
+                                        className={`${headerSizeClass} text-white leading-snug py-0.5 break-words min-w-0 transition-opacity duration-150 ${
+                                            !isStaticMockup && isHeaderStuck ? 'opacity-0' : 'opacity-100'
+                                        }`}
+                                    >
+                                        <HighlightedText text={resolvedArtistName || ''} query={searchQuery} />
+                                    </h3>
+                                    <span
+                                        data-testid="deep-cuts-expanded-copy-icon"
+                                        className={`flex-shrink-0 items-center transition-colors duration-200 print:hidden ${
+                                            isIdCopied
+                                                ? 'inline-flex text-primary'
+                                                : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                        }`}
+                                    >
+                                        <span className="material-symbols-outlined !text-[16px] leading-none">
+                                            {isIdCopied ? 'check' : 'content_copy'}
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+                            <div
+                                data-testid="deep-cuts-expanded-pills"
+                                className="flex flex-wrap items-center gap-2 mt-0.5"
+                            >
+                                {metadataPills}
+                            </div>
+                        </div>
+                    </>
+                )}
 
                 <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? 'pt-6 pb-4 px-0 overflow-x-clip' : 'px-4 pt-6 pb-8'}`}>
                     {isLoading && !isLocked && details && (
@@ -1644,6 +1829,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                     seedArtists={seedArtists}
                                     crossSceneLinks={crossSceneLinks}
                                     activeSceneId={activeSceneId}
+                                    selectedRootId={selectedGravityRootId}
+                                    onSelectRoot={onSelectGravityRoot}
                                 />
                             )}
 
@@ -2467,7 +2654,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
             ref={panelScrollRef}
             className={`w-full min-w-[320px] bg-zinc-900 relative break-words ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800'} border border-zinc-900 transition-all duration-500`}
             style={{ overscrollBehaviorY: 'auto', '--scene-accent': localDominantColor } as React.CSSProperties}
-            onScroll={isStaticMockup ? undefined : (e) => setIsHeaderStuck(e.currentTarget.scrollTop > 10)}
+            onScroll={isStaticMockup ? undefined : handleSidePanelScroll}
         >
             {panelContent}
         </div>
@@ -4066,6 +4253,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     const [showScrollTop, setShowScrollTop] = useState(false);
     const [isEditingZine, setIsEditingZine] = useState(false);
     const [failedZineImageUrls, setFailedZineImageUrls] = useState<Set<string>>(new Set());
+    const [selectedDeepCutsGravityRootId, setSelectedDeepCutsGravityRootId] = useState<string | null>(null);
     const zineViewportTier = useZineViewportTier(isSmallScreen);
 
     const canEditZine = Boolean(!isGuest && user && !isStaticMockup && !isGlobalLoading && onUpdateZineImages);
@@ -4264,6 +4452,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         setSelectedZineSceneId('all');
         setZineTypeFilter('all');
         setIsViewMenuOpen(false);
+        setSelectedDeepCutsGravityRootId(null);
     }, [zineBoardResetKey]);
 
     useEffect(() => {
@@ -5888,6 +6077,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     detailsCache={detailsCache}
                                                     activeSceneId={activeSceneId}
                                                     crossSceneLinks={crossSceneLinks}
+                                                    selectedGravityRootId={!isMagazineViewOpen && !isStaticMockup ? selectedDeepCutsGravityRootId : undefined}
+                                                    onSelectGravityRoot={!isMagazineViewOpen && !isStaticMockup ? setSelectedDeepCutsGravityRootId : undefined}
                                                     isStaticMockup={isStaticMockup}
                                                 />
                                             </div>

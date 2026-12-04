@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor, act } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -27,7 +27,7 @@ import {
   FETCH_NODE_DETAILS_PROMPT_TEMPLATE,
 } from '../functions/src/services/curatorService';
 import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
-import { NodeDetailsCard, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
+import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
 import MusicGraph from '../components/MusicGraph';
@@ -1319,7 +1319,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       },
     ];
 
-    it('renders quiet single-root Gravity above album art (no chips, no %, 5-dot Lineage & Sound) and suppresses on sole root and labels', () => {
+    it('renders quiet single-root Gravity above album art (no chips, no %, 5-dot Lineage & Sound) and suppresses on sole root and labels', async () => {
       const detailsCache = new Map<string, NodeDetails>();
       detailsCache.set('title-fight-us', makeArtistDetails('Title Fight', dnaHardcore));
       detailsCache.set('fiddlehead-us', makeArtistDetails('Fiddlehead', dnaHardcoreTwin));
@@ -1358,12 +1358,289 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const gravityBlock = screen.getByTestId('gravity-readout');
       const artworkImg = screen.getByAltText('Fiddlehead');
       expect(gravityBlock.compareDocumentPosition(artworkImg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(gravityBlock.className).toContain('@container');
+      expect(gravityBlock.className).not.toContain('border-b');
+      expect(gravityBlock.className).not.toContain('pb-3');
       expect(screen.getByTestId('gravity-single-root-label')).toHaveTextContent('vs. Title Fight');
+      expect(screen.getByTestId('gravity-single-root-label').className).toContain('text-[10px]');
       expect(screen.queryByTestId('gravity-root-chips')).toBeNull();
-      expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Inner Circle');
-      expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Twin');
+      const metersRow = screen.getByTestId('gravity-meters-grid');
+      expect(metersRow.className).toContain('grid');
+      expect(metersRow.className).toContain('grid-cols-1');
+      expect(metersRow.className).toContain('@[350px]:grid-cols-2');
+      const lineageMeter = screen.getByTestId('gravity-lineage-meter');
+      const soundMeter = screen.getByTestId('gravity-sound-meter');
+      expect(lineageMeter).toHaveTextContent('Inner Circle');
+      expect(soundMeter).toHaveTextContent('Sonic Twin');
+      const lineageLabel = within(lineageMeter).getByText('Lineage');
+      expect(lineageLabel.className).toContain('text-[8px]');
+      expect(lineageLabel.className).toContain('font-mono');
+      expect(lineageLabel.className).toContain('tracking-widest');
+      expect(lineageLabel.className).toContain('select-none');
+      expect(lineageLabel.className).toContain('leading-none');
+      expect(lineageLabel.className).toContain('w-[46px]');
+      expect(lineageLabel.className).toContain('@[350px]:w-auto');
+      expect(within(lineageMeter).getByText('Inner Circle').className).toContain('text-[10px]');
+      expect(within(lineageMeter).getByText('Inner Circle').className).toContain('leading-snug');
+      const soundLabel = within(soundMeter).getByText('Sound');
+      expect(soundLabel.className).toContain('text-[8px]');
+      expect(soundLabel.className).toContain('font-mono');
+      expect(soundLabel.className).toContain('tracking-widest');
+      expect(soundLabel.className).toContain('select-none');
+      expect(soundLabel.className).toContain('leading-none');
+      expect(soundLabel.className).toContain('w-[46px]');
+      expect(soundLabel.className).toContain('@[350px]:w-auto');
+      expect(within(soundMeter).getByText('Sonic Twin').className).toContain('text-[10px]');
+      expect(within(soundMeter).getByText('Sonic Twin').className).toContain('leading-snug');
       expect(gravityBlock.textContent).not.toContain('%');
       expect(gravityBlock.querySelectorAll('svg').length).toBe(0);
+
+      // All filled dots on both Lineage and Sound use neutral white (zero yellow dots)
+      const lineageDots = Array.from(lineageMeter.querySelectorAll('.zine-print-gravity-dot-lineage'));
+      const soundDots = Array.from(soundMeter.querySelectorAll('.zine-print-gravity-dot-sound'));
+      expect(lineageDots.length).toBe(5);
+      expect(soundDots.length).toBe(5);
+      for (const dotEl of [...lineageDots, ...soundDots]) {
+        expect(dotEl.className).toContain('bg-white');
+        expect(dotEl.className).toContain('border-white');
+        expect(dotEl.className).not.toContain('#F6E468');
+      }
+
+      // Live Deep Cuts Slimline Sticky Header: docked icons + truncated long title + single semantic H3 + unwrapped pills
+      const longTitleNode: ZceneNode = {
+        id: 'scene-1::the-smashing-pumpkins-us',
+        canonicalId: 'the-smashing-pumpkins-us',
+        sceneId: 'scene-1',
+        label: 'The Smashing Pumpkins',
+        type: 'artist',
+        group: 2,
+      };
+      rerender(
+        <NodeDetailsCard
+          node={longTitleNode}
+          details={makeArtistDetails('The Smashing Pumpkins', dnaHardcoreTwin)}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={singleRootGraph}
+          detailsCache={detailsCache}
+          scenes={singleScene}
+          activeSceneId="scene-1"
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onTogglePin={vi.fn()}
+          isPinned={true}
+          pinSequence={1}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isStaticMockup={false}
+          isFullScreenMode={false}
+        />
+      );
+      const stickyBar = screen.getByTestId('deep-cuts-sticky-header');
+      expect(stickyBar.className).toContain('sticky');
+      expect(stickyBar.className).toContain('top-0');
+      expect(stickyBar.className).not.toContain('overflow-hidden');
+      const stickyActions = screen.getByTestId('deep-cuts-sticky-actions');
+      expect(within(stickyActions).getByTitle('Save to My Stack')).toBeInTheDocument();
+      expect(within(stickyActions).getByTitle('Add to Markers')).toBeInTheDocument();
+      expect(within(stickyActions).getByTitle('Unpin Card')).toBeInTheDocument();
+      expect(within(stickyActions).getByText('1')).toBeInTheDocument();
+      const stickyTitleWrap = screen.getByTestId('deep-cuts-sticky-title');
+      expect(stickyTitleWrap.className).toContain('group/title');
+      expect(stickyTitleWrap.querySelector('.truncate')).toHaveTextContent('The Smashing Pumpkins');
+      const stickyCopyIconWrap = screen.getByTestId('deep-cuts-sticky-copy-icon');
+      expect(stickyCopyIconWrap.className).toContain('hidden');
+      expect(stickyCopyIconWrap.className).toContain('group-hover/title:inline-flex');
+      expect(stickyCopyIconWrap.querySelector('.material-symbols-outlined')).toBeInTheDocument();
+      const expandedCopyIconWrap = screen.getByTestId('deep-cuts-expanded-copy-icon');
+      expect(expandedCopyIconWrap.className).toContain('hidden');
+      expect(expandedCopyIconWrap.className).toContain('group-hover/title:inline-flex');
+      expect(expandedCopyIconWrap.querySelector('.material-symbols-outlined')).toBeInTheDocument();
+      const headings = screen.getAllByRole('heading', { level: 3 });
+      expect(headings).toHaveLength(1);
+      expect(screen.getByTestId('deep-cuts-expanded-header').contains(headings[0])).toBe(true);
+      expect(screen.getByTestId('deep-cuts-expanded-pills').className).not.toContain('max-h-10');
+
+      // Narrow-resize while resting in slimline mode updates scrollTop cleanly so wrapped pills never peek
+      const origResizeObserver = globalThis.ResizeObserver;
+      const origOffsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      let mockExpandedH = 72;
+      const roCallbacks: Array<() => void> = [];
+      globalThis.ResizeObserver = class MockResizeObserver {
+        private cb: () => void;
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = () => cb([], this as unknown as ResizeObserver);
+          roCallbacks.push(this.cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof ResizeObserver;
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          return (this as HTMLElement).dataset?.testid === 'deep-cuts-expanded-header' ? mockExpandedH : 0;
+        },
+      });
+      try {
+        rerender(
+          <NodeDetailsCard
+            node={singleRootNodes[1]}
+            details={detailsCache.get('fiddlehead-us')!}
+            isLoading={false}
+            isGlobalLoading={false}
+            graphData={singleRootGraph}
+            detailsCache={detailsCache}
+            scenes={singleScene}
+            activeSceneId="scene-1"
+            libraryArtists={[]}
+            seedArtists={['Title Fight']}
+            onAddArtist={vi.fn()}
+            isSmallScreen={false}
+            onTogglePin={vi.fn()}
+            isPinned={false}
+            onNodeClick={vi.fn()}
+            onNavigate={vi.fn()}
+            chatHistory={[]}
+            onSendMessage={vi.fn()}
+            isChatLoading={false}
+            chatMode="instant"
+            onChatModeChange={vi.fn()}
+            liveMessageCount={0}
+            onAddToStack={vi.fn()}
+            isStaticMockup={false}
+            isFullScreenMode={false}
+          />
+        );
+        const sidePanelScrollEl = screen.getByTestId('deep-cuts-expanded-header').closest('.overflow-y-auto') as HTMLElement;
+        sidePanelScrollEl.scrollTop = 72;
+        mockExpandedH = 98;
+        act(() => {
+          roCallbacks.forEach((cb) => cb());
+        });
+        expect(sidePanelScrollEl.scrollTop).toBe(98);
+
+        // If user scrolled up to reveal the expanded header (scrollTop === 0), resizing must NOT snap back down
+        sidePanelScrollEl.scrollTop = 0;
+        mockExpandedH = 72;
+        act(() => {
+          roCallbacks.forEach((cb) => cb());
+        });
+        expect(sidePanelScrollEl.scrollTop).toBe(0);
+      } finally {
+        globalThis.ResizeObserver = origResizeObserver;
+        if (origOffsetHeightDesc) {
+          Object.defineProperty(HTMLElement.prototype, 'offsetHeight', origOffsetHeightDesc);
+        } else {
+          delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+        }
+      }
+
+      // Live Label card omits Markers icon from sticky bar while keeping Save to My Stack & Pin
+      rerender(
+        <NodeDetailsCard
+          node={singleRootNodes[2]}
+          details={detailsCache.get('run-for-cover')!}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={singleRootGraph}
+          detailsCache={detailsCache}
+          scenes={singleScene}
+          activeSceneId="scene-1"
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onTogglePin={vi.fn()}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isStaticMockup={false}
+          isFullScreenMode={false}
+        />
+      );
+      expect(within(screen.getByTestId('deep-cuts-sticky-actions')).queryByTitle('Add to Markers')).toBeNull();
+      expect(within(screen.getByTestId('deep-cuts-sticky-actions')).getByTitle('Save to My Stack')).toBeInTheDocument();
+
+      // Zine / Magazine isolation: isFullScreenMode={true} never renders Deep Cuts sticky action bar,
+      // hides title copy icon at rest, and collapses expanded pills horizontally when stuck (`hidden print:flex`)
+      rerender(
+        <div data-testid="zine-scroll-host" className="overflow-y-auto">
+          <NodeDetailsCard
+            node={singleRootNodes[1]}
+            details={detailsCache.get('fiddlehead-us')!}
+            isLoading={false}
+            isGlobalLoading={false}
+            graphData={singleRootGraph}
+            detailsCache={detailsCache}
+            scenes={singleScene}
+            activeSceneId="scene-1"
+            libraryArtists={[]}
+            seedArtists={['Title Fight']}
+            onAddArtist={vi.fn()}
+            isSmallScreen={false}
+            onTogglePin={vi.fn()}
+            isPinned={false}
+            onNodeClick={vi.fn()}
+            onNavigate={vi.fn()}
+            chatHistory={[]}
+            onSendMessage={vi.fn()}
+            isChatLoading={false}
+            chatMode="instant"
+            onChatModeChange={vi.fn()}
+            liveMessageCount={0}
+            onAddToStack={vi.fn()}
+            isStaticMockup={false}
+            isFullScreenMode={true}
+          />
+        </div>
+      );
+      expect(screen.queryByTestId('deep-cuts-sticky-header')).toBeNull();
+      expect(screen.queryByTestId('deep-cuts-sticky-title')).toBeNull();
+      const zineCopyIconWrap = screen.getByTestId('zine-title-copy-icon');
+      expect(zineCopyIconWrap.className).toContain('hidden');
+      expect(zineCopyIconWrap.className).toContain('group-hover/title:inline-flex');
+      expect(zineCopyIconWrap.querySelector('.material-symbols-outlined')).toBeInTheDocument();
+      const zineExpandedPills = screen.getByTestId('zine-expanded-pills');
+      expect(zineExpandedPills.className.split(/\s+/)).toContain('flex');
+      expect(zineExpandedPills.className.split(/\s+/)).not.toContain('hidden');
+      const zineScrollHost = screen.getByTestId('zine-scroll-host');
+      const stickyCardHeader = zineExpandedPills.closest('.zine-print-card-header')!;
+      const sentinelEl = stickyCardHeader.previousElementSibling as HTMLElement;
+      const hostRectSpy = vi.spyOn(zineScrollHost, 'getBoundingClientRect').mockReturnValue({
+        top: 0, bottom: 800, left: 0, right: 400, width: 400, height: 800, x: 0, y: 0, toJSON: () => ({}),
+      });
+      const sentinelRectSpy = vi.spyOn(sentinelEl, 'getBoundingClientRect').mockReturnValue({
+        top: -20, bottom: -19, left: 0, right: 400, width: 400, height: 1, x: 0, y: -20, toJSON: () => ({}),
+      });
+      fireEvent.scroll(zineScrollHost);
+      await waitFor(() => {
+        const stuckClasses = screen.getByTestId('zine-expanded-pills').className.split(/\s+/);
+        expect(stuckClasses).toContain('hidden');
+        expect(stuckClasses).toContain('print:flex');
+        expect(stuckClasses).toContain('mt-0');
+      });
+      const zineFloatingPill = screen.getByTestId('zine-expanded-pills').closest('.rounded-full');
+      expect(zineFloatingPill?.className).toContain('w-fit');
+      expect(zineFloatingPill?.className).toContain('max-w-full');
+      hostRectSpy.mockRestore();
+      sentinelRectSpy.mockRestore();
 
       // 2. Sole root's own card: Gravity completely hidden
       rerender(
@@ -1503,15 +1780,33 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         />
       );
 
-      // Default active root is Title Fight (Scene 1): 5 dots Inner Circle + 5 dots Sonic Twin in 2-column grid
-      expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-2');
+      // Default active root is Title Fight (Scene 1): @container 1-to-2 column grid with aligned 8px mono labels
+      const gravityCard = screen.getByTestId('gravity-readout');
+      expect(gravityCard.className).toContain('@container');
+      expect(gravityCard.className).not.toContain('border-b');
+      expect(gravityCard).toHaveTextContent(/^Gravity/);
+      expect(gravityCard.textContent).not.toContain('Root Gravity');
+      expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-1');
+      expect(screen.getByTestId('gravity-meters-grid').className).toContain('@[350px]:grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Inner Circle');
       expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Twin');
 
-      // Inline chips capped at 2 + "+4" overflow button
+      // Inline buttons capped at 2 + "+4" overflow button using rounded-md Design System button tokens
       const chipsWrap = screen.getByTestId('gravity-root-chips');
       expect(chipsWrap.className).toContain('print:hidden');
+      const activeRootBtn = screen.getByTestId('gravity-root-chip-title-fight-us');
+      const inactiveRootBtn = screen.getByTestId('gravity-root-chip-turnstile-us');
       const overflowBtn = screen.getByTestId('gravity-root-overflow-btn');
+      expect(activeRootBtn.className).toContain('rounded-md');
+      expect(activeRootBtn.className).toContain('bg-primary/10');
+      expect(activeRootBtn.className).toContain('text-primary');
+      expect(activeRootBtn.className).toContain('max-w-[100px]');
+      expect(activeRootBtn.className).not.toContain('rounded-full');
+      expect(inactiveRootBtn.className).toContain('rounded-md');
+      expect(inactiveRootBtn.className).toContain('bg-zinc-900');
+      expect(inactiveRootBtn.className).not.toContain('rounded-full');
+      expect(overflowBtn.className).toContain('rounded-md');
+      expect(overflowBtn.className).not.toContain('rounded-full');
       expect(overflowBtn.textContent).toContain('+4');
 
       // Static print label present for @media print
@@ -1520,11 +1815,17 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(printLabel.className).toContain('print:inline');
       expect(printLabel).toHaveTextContent('vs. Title Fight');
 
-      // All dots carry .zine-print-gravity-dot and container carries zine-print-keep
-      expect(screen.getByTestId('gravity-readout').className).toContain('zine-print-keep');
+      // All dots carry .zine-print-gravity-dot + neutral white fills and container carries zine-print-keep
+      expect(gravityCard.className).toContain('zine-print-keep');
       expect(container.querySelectorAll('.zine-print-gravity-dot').length).toBe(10);
+      const filledDots = container.querySelectorAll('.zine-print-gravity-dot-lineage, .zine-print-gravity-dot-sound');
+      expect(filledDots.length).toBe(10);
+      filledDots.forEach((dot) => {
+        expect(dot.className).toContain('bg-white');
+        expect(dot.className).not.toContain('bg-[#F6E468]');
+      });
 
-      // Flip to second inline chip (Turnstile via sonic_lineage bridge) — no rendered "via Crossover" suffix
+      // Flip to second inline button (Turnstile via sonic_lineage bridge) with no "via Crossover" suffix
       fireEvent.click(screen.getByTestId('gravity-root-chip-turnstile-us'));
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
       expect(screen.getByTestId('gravity-lineage-meter')).not.toHaveTextContent('via Crossover');
@@ -1536,19 +1837,19 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(popover.parentElement).toBe(document.body);
       expect(popover).toHaveStyle({ position: 'fixed', zIndex: '70' });
 
-      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast in 2-col grid
+      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast in @container grid
       fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
       expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
-      expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-2');
+      expect(screen.getByTestId('gravity-meters-grid').className).toContain('@[350px]:grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
       expect(within(screen.getByTestId('gravity-lineage-meter')).getByRole('img')).toHaveAttribute('data-dots', '0');
       expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
 
-      // Select legacy Fugazi (missing sonicDna) -> Lineage renders cleanly, Sound strictly omitted, collapses to 1-col grid
+      // Select legacy Fugazi (missing sonicDna) -> Lineage renders cleanly, Sound strictly omitted, grid keeps single-column
       fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
       fireEvent.click(screen.getByTestId('gravity-overflow-option-fugazi-us'));
       expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-1');
-      expect(screen.getByTestId('gravity-meters-grid').className).not.toContain('grid-cols-2');
+      expect(screen.getByTestId('gravity-meters-grid').className).not.toContain('@[350px]:grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
       expect(screen.queryByTestId('gravity-sound-meter')).toBeNull();
 
@@ -1574,11 +1875,311 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Radiohead');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
 
-      // index.css enforces exact print color adjust on .zine-print-gravity-dot
+      // 25-root overflow scale (5 scenes x 5 roots = 25 max): 2 inline buttons + +23 portaled dropdown
+      const twentyFiveNodes: ZceneNode[] = [];
+      const twentyFiveScenes: ProjectScene[] = [];
+      const twentyFiveCache = new Map<string, NodeDetails>();
+      const peerViewer: ZceneNode = {
+        id: 'scene-1::peer-viewer-us',
+        canonicalId: 'peer-viewer-us',
+        sceneId: 'scene-1',
+        label: 'Peer Viewer',
+        type: 'artist',
+        group: 2,
+      };
+      twentyFiveNodes.push(peerViewer);
+      twentyFiveCache.set('peer-viewer-us', makeArtistDetails('Peer Viewer', dnaHardcoreTwin));
+      for (let s = 0; s < 5; s++) {
+        const sId = `scene-${s + 1}`;
+        const sceneNodes: ZceneNode[] = s === 0 ? [peerViewer] : [];
+        const seedIds: string[] = [];
+        const seedNames: string[] = [];
+        for (let r = 0; r < 5; r++) {
+          const idx = s * 5 + r + 1;
+          const canon = `root-${String(idx).padStart(2, '0')}-us`;
+          const name = `Root ${String(idx).padStart(2, '0')}`;
+          const rNode: ZceneNode = {
+            id: `${sId}::${canon}`,
+            canonicalId: canon,
+            sceneId: sId,
+            label: name,
+            type: 'artist',
+            group: 1,
+            isSceneSeed: true,
+          };
+          twentyFiveNodes.push(rNode);
+          sceneNodes.push(rNode);
+          seedIds.push(canon);
+          seedNames.push(name);
+          twentyFiveCache.set(canon, makeArtistDetails(name, dnaHardcore));
+        }
+        twentyFiveScenes.push({
+          sceneId: sId,
+          sceneIndex: s,
+          title: `Scene ${s + 1}`,
+          seedArtists: seedNames.join('::'),
+          seedIds,
+          discoveryFilters: {},
+          graphData: { nodes: sceneNodes, links: [] },
+          synthesisRationale: `S${s + 1}`,
+          centerOffset: { x: 1000 + s * 1050, y: 1000 },
+          status: 'ready',
+          updatedAt: 1,
+        });
+      }
+      rerender(
+        <GravityReadout
+          artistNode={peerViewer}
+          artistDetails={twentyFiveCache.get('peer-viewer-us')}
+          graphData={{ nodes: twentyFiveNodes, links: [] }}
+          detailsCache={twentyFiveCache}
+          scenes={twentyFiveScenes}
+          activeSceneId="scene-1"
+        />
+      );
+      const overflow25Btn = screen.getByTestId('gravity-root-overflow-btn');
+      expect(overflow25Btn).toHaveTextContent('+23');
+      fireEvent.click(overflow25Btn);
+      const popover25 = screen.getByTestId('gravity-root-overflow-popover');
+      expect(within(popover25).getAllByRole('option')).toHaveLength(25);
+      fireEvent.click(within(popover25).getByTestId('gravity-overflow-option-root-25-us'));
+      expect(screen.getByTestId('gravity-root-chip-root-25-us')).toHaveAttribute('aria-pressed', 'true');
+
+      // Sticky cross-scene root selection across Deep Cuts flips (DetailsPanel) + Zine independence
+      const scene2Peer: ZceneNode = {
+        id: 'scene-2::scene2-peer-us',
+        canonicalId: 'scene2-peer-us',
+        sceneId: 'scene-2',
+        label: 'Scene 2 Peer',
+        type: 'artist',
+        group: 2,
+      };
+      const stickyGraph: GraphData = {
+        nodes: [...sixRootNodes, scene2Peer],
+        links: [
+          ...sixRootLinks,
+          { source: 'scene-2::turnstile-us', target: 'scene-2::scene2-peer-us', value: 1, weight: 0.9 },
+        ],
+      };
+      const stickyScenes: ProjectScene[] = [
+        sixScenes[0],
+        { ...sixScenes[1], graphData: { nodes: [sixRootNodes[2], scene2Peer], links: [] } },
+        ...sixScenes.slice(2),
+      ];
+      const stickyCache = new Map(detailsCache);
+      stickyCache.set('scene2-peer-us', makeArtistDetails('Scene 2 Peer', dnaHardcoreTwin));
+      const stickyActiveNodes = [sixRootNodes[1], scene2Peer, sixRootNodes[6]];
+
+      const { rerender: rerenderPanel } = render(
+        <DetailsPanel
+          projectId="proj-sticky-1"
+          selectedNode={sixRootNodes[1]}
+          activeNodes={stickyActiveNodes}
+          detailsCache={stickyCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={stickyGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={false}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={stickyScenes}
+          activeSceneId="scene-1"
+          crossSceneLinks={crossLinks}
+        />
+      );
+
+      // Select overflow root Kraftwerk on card 0 (Fiddlehead)
+      const card0 = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
+      fireEvent.click(within(card0).getByTestId('gravity-root-overflow-btn'));
+      fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
+      expect(within(card0).getByTestId('gravity-root-chip-kraftwerk-de')).toHaveAttribute('aria-pressed', 'true');
+
+      // Flip right to Scene 2 Peer -> Kraftwerk stays promoted & selected in Deep Cuts
+      rerenderPanel(
+        <DetailsPanel
+          projectId="proj-sticky-1"
+          selectedNode={scene2Peer}
+          activeNodes={stickyActiveNodes}
+          detailsCache={stickyCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={stickyGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={false}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={stickyScenes}
+          activeSceneId="scene-2"
+          crossSceneLinks={crossLinks}
+        />
+      );
+      const card1 = document.getElementById('magazine-card-scene-2::scene2-peer-us')!;
+      expect(within(card1).getByTestId('gravity-root-chip-kraftwerk-de')).toHaveAttribute('aria-pressed', 'true');
+
+      // Flip onto Kraftwerk's own root card -> auto-falls back to targetRoots[0] without self-comparison
+      rerenderPanel(
+        <DetailsPanel
+          projectId="proj-sticky-1"
+          selectedNode={sixRootNodes[6]}
+          activeNodes={stickyActiveNodes}
+          detailsCache={stickyCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={stickyGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={false}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={stickyScenes}
+          activeSceneId="scene-6"
+          crossSceneLinks={crossLinks}
+        />
+      );
+      const card2 = document.getElementById('magazine-card-scene-6::kraftwerk-de')!;
+      expect(within(card2).queryByTestId('gravity-root-chip-kraftwerk-de')).toBeNull();
+      expect(within(card2).getByTestId('gravity-root-chip-title-fight-us')).toHaveAttribute('aria-pressed', 'true');
+
+      // Project switch resets sticky Deep Cuts comparison root back to own scene root
+      rerenderPanel(
+        <DetailsPanel
+          projectId="proj-sticky-2"
+          selectedNode={sixRootNodes[1]}
+          activeNodes={stickyActiveNodes}
+          detailsCache={stickyCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={stickyGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={false}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={stickyScenes}
+          activeSceneId="scene-1"
+          crossSceneLinks={crossLinks}
+        />
+      );
+      const resetCard0 = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
+      expect(within(resetCard0).getByTestId('gravity-root-chip-title-fight-us')).toHaveAttribute('aria-pressed', 'true');
+
+      // Zine View stays independent (Fiddlehead defaults to its own scene root Title Fight, not Kraftwerk)
+      rerenderPanel(
+        <DetailsPanel
+          projectId="proj-sticky-1"
+          selectedNode={sixRootNodes[1]}
+          activeNodes={stickyActiveNodes}
+          detailsCache={stickyCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={stickyGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={true}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={stickyScenes}
+          activeSceneId="scene-1"
+          crossSceneLinks={crossLinks}
+        />
+      );
+      const zineCard0 = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
+      expect(within(zineCard0).getByTestId('gravity-root-chip-title-fight-us')).toHaveAttribute('aria-pressed', 'true');
+
+      // index.css enforces exact print color adjust with uniform charcoal #27272a on both Lineage and Sound
       const cssSrc = readRepoFile('index.css');
       expect(cssSrc).toContain('.zine-print-gravity-dot');
       expect(cssSrc).toContain('.zine-print-gravity-dot-lineage');
       expect(cssSrc).toContain('.zine-print-gravity-dot-sound');
+      const lineagePrintSlice = cssSrc.slice(
+        cssSrc.indexOf('.zine-print-gravity-dot-lineage'),
+        cssSrc.indexOf('.zine-print-gravity-dot-sound')
+      );
+      expect(lineagePrintSlice).toContain('#27272a');
+      expect(lineagePrintSlice).not.toContain('#a16207');
     });
   });
 
@@ -1790,6 +2391,15 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(zone1.compareDocumentPosition(zone15) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(zone15.compareDocumentPosition(zone2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(within(zone15).getAllByTestId('snippet-gravity-row')).toHaveLength(2);
+      expect(within(zone15).getAllByTestId('snippet-gravity-row')[0].className).toContain('text-[10px]');
+      expect(within(zone15).getAllByTestId('snippet-gravity-row')[0].className).toContain('leading-snug');
+      for (const lbl of within(zone15).getAllByText(/^(Lineage|Sound)$/)) {
+        expect(lbl.className).toContain('text-[8px]');
+        expect(lbl.className).toContain('font-mono');
+        expect(lbl.className).toContain('tracking-widest');
+        expect(lbl.className).toContain('select-none');
+        expect(lbl.className).toContain('leading-none');
+      }
       expect(within(zone15).queryAllByRole('button')).toHaveLength(0);
 
       // 2. Hover non-seed artist WITHOUT DNA: Zone 1.5 takes permanent pr-8 zero-reflow gutter, Sound omitted cleanly
