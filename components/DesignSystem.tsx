@@ -51,6 +51,127 @@ export const LayoutSizes = {
 
 export const CanvasControlStyles = 'w-[38px] h-[38px] rounded-xl bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 text-zinc-400 hover:text-white shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
 
+// --- Connections Legend & Scene Visibility Primitives ---
+
+export const LegendPillTokens = {
+  container: `flex flex-col border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/90 md:backdrop-blur-md p-2 shadow-2xl ${LayoutSizes.panelRadius} max-w-full`,
+  row: 'flex flex-nowrap justify-center items-center gap-2',
+  entityPillBase: 'h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all select-none whitespace-nowrap cursor-pointer',
+  entityPillActive: 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-zinc-600 hover:text-white',
+  entityPillDimmed: 'bg-zinc-900/40 border-zinc-800/70 text-zinc-400 opacity-40 hover:opacity-60',
+  drawerToggleBase: 'relative w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer shrink-0',
+  drawerToggleExpanded: 'bg-zinc-800 border-zinc-600 text-white',
+  drawerToggleIdle: 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
+  drawerToggleActiveDot: 'absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary/80 pointer-events-none',
+  compactDrawer: `w-[304px] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-3 shadow-2xl ${LayoutSizes.panelRadius}`,
+  compactEntityGrid: 'grid grid-cols-2 gap-2',
+  compactEntityItemBase: 'h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all cursor-pointer',
+  compactEntityItemActive: 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-zinc-600 hover:text-white',
+  compactEntityItemDimmed: 'bg-zinc-900/40 border-zinc-800/70 text-zinc-400 opacity-40 hover:opacity-60',
+  sceneList: 'pt-2 flex flex-wrap gap-1.5',
+  compactSceneGrid: 'pt-2 grid grid-cols-2 gap-2',
+};
+
+export interface LegendCompoundPillProps {
+  sceneKey: string;
+  displayName: string;
+  duplicateCount: number;
+  isSceneDimmed: boolean;
+  isDuplicatesDimmed: boolean;
+  isLastVisibleScene?: boolean;
+  compact?: boolean;
+  fullWidth?: boolean;
+  onToggleDimScene?: (sceneKey: string) => void;
+  onToggleDimDuplicates?: (sceneKey: string) => void;
+}
+
+export const LegendCompoundPill: React.FC<LegendCompoundPillProps> = ({
+  sceneKey,
+  displayName,
+  duplicateCount,
+  isSceneDimmed,
+  isDuplicatesDimmed,
+  isLastVisibleScene = false,
+  compact = false,
+  fullWidth = false,
+  onToggleDimScene,
+  onToggleDimDuplicates,
+}) => {
+  const hasDuplicates = duplicateCount > 0;
+  const suffix = compact ? '-compact' : '';
+  const isDupDisabled = isSceneDimmed || !hasDuplicates;
+  const sceneTitle = isLastVisibleScene
+    ? 'At least one scene must stay visible'
+    : isSceneDimmed
+      ? `Show ${displayName} on map`
+      : `Dim ${displayName} on map`;
+  const dupTitle = isSceneDimmed
+    ? 'Scene is already dimmed on map'
+    : isDuplicatesDimmed
+      ? `Show ${duplicateCount} ${displayName} duplicates`
+      : `Dim ${duplicateCount} ${displayName} duplicates`;
+
+  return (
+    <div
+      data-testid={`legend-scene-row-${sceneKey}${suffix}`}
+      data-dimmed={isSceneDimmed ? 'true' : 'false'}
+      data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
+      className={`${fullWidth ? 'w-full min-w-0 justify-between flex' : 'w-fit max-w-full inline-flex'} h-8 items-center gap-1.5 rounded-xl border pl-2.5 ${
+        hasDuplicates ? 'pr-1.5' : 'pr-2.5'
+      } text-xs font-medium transition-all select-none ${
+        isSceneDimmed
+          ? LegendPillTokens.entityPillDimmed
+          : LegendPillTokens.entityPillActive
+      }`}
+    >
+      <button
+        type="button"
+        data-testid={`legend-dim-scene-${sceneKey}${suffix}`}
+        disabled={isLastVisibleScene}
+        title={sceneTitle}
+        aria-label={sceneTitle}
+        aria-pressed={isSceneDimmed}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isLastVisibleScene) return;
+          onToggleDimScene?.(sceneKey);
+        }}
+        className={`inline-flex items-center ${fullWidth ? 'flex-1 min-w-0' : 'min-w-0'} h-full text-left focus:outline-none ${
+          isLastVisibleScene ? 'cursor-not-allowed' : 'cursor-pointer'
+        }`}
+      >
+        <span className={fullWidth ? 'block truncate' : 'max-w-[140px] truncate'}>{displayName}</span>
+      </button>
+
+      {hasDuplicates && (
+        <button
+          type="button"
+          data-testid={`legend-dim-duplicates-${sceneKey}${suffix}`}
+          disabled={isDupDisabled}
+          title={dupTitle}
+          aria-label={dupTitle}
+          aria-pressed={isDuplicatesDimmed && !isSceneDimmed}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (isDupDisabled) return;
+            onToggleDimDuplicates?.(sceneKey);
+          }}
+          className={`h-5 px-1.5 rounded-md border inline-flex items-center gap-1 text-[10px] font-mono leading-none shrink-0 transition-all ${
+            isDupDisabled
+              ? 'bg-zinc-950/50 border-zinc-800 text-zinc-500 cursor-not-allowed'
+              : isDuplicatesDimmed
+                ? 'bg-zinc-950/60 border-zinc-700/50 text-zinc-500 opacity-40 hover:opacity-65 cursor-pointer'
+                : 'bg-zinc-900/90 border-zinc-600/80 text-zinc-200 hover:border-zinc-500 hover:text-white cursor-pointer'
+          }`}
+        >
+          <span className="material-symbols-outlined !text-[13px] leading-none">join_inner</span>
+          <span>{duplicateCount}</span>
+        </button>
+      )}
+    </div>
+  );
+};
+
 // --- Input Primitives & Sizings ---
 
 export const InputSizes = {
@@ -644,6 +765,185 @@ const DEMO_DISAMBIGUATION_CANDIDATES = [
     },
 ];
 
+const DEMO_LEGEND_ENTITY_ITEMS = [
+    { key: 'seed', label: 'Root Artist', icon: 'album', color: nodeTypeColorMap.seed, sizeClass: '!text-[17px]' },
+    { key: 'recommended', label: 'Artist', icon: 'equalizer', color: nodeTypeColorMap.ai, sizeClass: '!text-[17px]' },
+    { key: 'label', label: 'Label', icon: 'label', color: nodeTypeColorMap.label, sizeClass: '!text-[16px]' },
+    { key: 'genre', label: 'Genre', icon: 'library_music', color: nodeTypeColorMap.genre, sizeClass: '!text-[15px]' },
+    { key: 'country', label: 'Origin', icon: 'location_on', color: nodeTypeColorMap.country, sizeClass: '!text-[17px]' },
+    { key: 'founded', label: 'Founded', icon: 'event', color: nodeTypeColorMap.founded, sizeClass: '!text-[16px]' },
+];
+
+const DEMO_LEGEND_SCENES = [
+    { sceneKey: 'scene-1', displayName: 'Radiohead', duplicateCount: 18 },
+    { sceneKey: 'scene-2', displayName: 'Crossover', duplicateCount: 32 },
+    { sceneKey: 'scene-3', displayName: 'Madball', duplicateCount: 0 },
+];
+
+const InteractiveLegendConsoleDemo: React.FC = () => {
+    const [activeEntities, setActiveEntities] = useState<Record<string, boolean>>({
+        seed: true,
+        recommended: true,
+        label: true,
+        genre: true,
+        country: true,
+        founded: true,
+    });
+    const [desktopExpanded, setDesktopExpanded] = useState(true);
+    const [compactExpanded, setCompactExpanded] = useState(true);
+    const [dimmedScenes, setDimmedScenes] = useState<string[]>([]);
+    const [dimmedDups, setDimmedDups] = useState<string[]>(['scene-2']);
+
+    const toggleSceneDim = (sceneKey: string) => {
+        setDimmedScenes(prev => {
+            if (prev.includes(sceneKey)) return prev.filter(id => id !== sceneKey);
+            if (prev.length >= DEMO_LEGEND_SCENES.length - 1) return prev;
+            return [...prev, sceneKey];
+        });
+    };
+    const toggleDupDim = (sceneKey: string) => {
+        setDimmedDups(prev => (prev.includes(sceneKey) ? prev.filter(id => id !== sceneKey) : [...prev, sceneKey]));
+    };
+
+    const visibleScenesCount = DEMO_LEGEND_SCENES.length - dimmedScenes.length;
+    const hasActiveDims = dimmedScenes.length > 0 || dimmedDups.length > 0;
+
+    return (
+        <div className="space-y-8">
+            <div className="space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                    <p className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Desktop Expandable Bar (h-8 Compound Pills)</p>
+                    <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">Interactive Demo</span>
+                </div>
+                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-center overflow-x-auto">
+                    <div className={LegendPillTokens.container}>
+                        <div className={LegendPillTokens.row}>
+                            {DEMO_LEGEND_ENTITY_ITEMS.map(item => (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => setActiveEntities(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
+                                    className={`${LegendPillTokens.entityPillBase} ${
+                                        activeEntities[item.key]
+                                            ? LegendPillTokens.entityPillActive
+                                            : LegendPillTokens.entityPillDimmed
+                                    }`}
+                                >
+                                    <span
+                                        className={`material-symbols-outlined ${item.sizeClass}`}
+                                        style={{ color: item.color, fontVariationSettings: "'FILL' 1" }}
+                                    >
+                                        {item.icon}
+                                    </span>
+                                    <span className="whitespace-nowrap">{item.label}</span>
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                aria-expanded={desktopExpanded}
+                                onClick={() => setDesktopExpanded(prev => !prev)}
+                                className={`${LegendPillTokens.drawerToggleBase} ${
+                                    desktopExpanded ? LegendPillTokens.drawerToggleExpanded : LegendPillTokens.drawerToggleIdle
+                                }`}
+                                title={desktopExpanded ? 'Hide scenes' : 'Show scenes'}
+                            >
+                                <span className={`material-symbols-outlined !text-[18px] transition-transform duration-200 ${desktopExpanded ? 'rotate-180' : ''}`}>
+                                    expand_more
+                                </span>
+                                {!desktopExpanded && hasActiveDims && <span className={LegendPillTokens.drawerToggleActiveDot} />}
+                            </button>
+                        </div>
+                        {desktopExpanded && (
+                            <div className={`${LegendPillTokens.sceneList} justify-center`}>
+                                {DEMO_LEGEND_SCENES.map(item => {
+                                    const isDimmed = dimmedScenes.includes(item.sceneKey);
+                                    return (
+                                        <LegendCompoundPill
+                                            key={item.sceneKey}
+                                            sceneKey={item.sceneKey}
+                                            displayName={item.displayName}
+                                            duplicateCount={item.duplicateCount}
+                                            isSceneDimmed={isDimmed}
+                                            isDuplicatesDimmed={dimmedDups.includes(item.sceneKey)}
+                                            isLastVisibleScene={!isDimmed && visibleScenesCount <= 1}
+                                            onToggleDimScene={toggleSceneDim}
+                                            onToggleDimDuplicates={toggleDupDim}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <div className="space-y-3">
+                <p className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Compact / Mobile Drawer (Slimline Secondary More / Less)</p>
+                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-center">
+                    <div className={LegendPillTokens.compactDrawer}>
+                        <div className={LegendPillTokens.compactEntityGrid}>
+                            {DEMO_LEGEND_ENTITY_ITEMS.map(item => (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => setActiveEntities(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
+                                    className={`${LegendPillTokens.compactEntityItemBase} ${
+                                        activeEntities[item.key]
+                                            ? LegendPillTokens.compactEntityItemActive
+                                            : LegendPillTokens.compactEntityItemDimmed
+                                    }`}
+                                >
+                                    <span
+                                        className={`material-symbols-outlined ${item.sizeClass} shrink-0`}
+                                        style={{ color: item.color, fontVariationSettings: "'FILL' 1" }}
+                                    >
+                                        {item.icon}
+                                    </span>
+                                    <span className="truncate">{item.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                        {compactExpanded && (
+                            <div className={LegendPillTokens.compactSceneGrid}>
+                                {DEMO_LEGEND_SCENES.map(item => {
+                                    const isDimmed = dimmedScenes.includes(item.sceneKey);
+                                    return (
+                                        <LegendCompoundPill
+                                            key={item.sceneKey}
+                                            compact
+                                            fullWidth
+                                            sceneKey={item.sceneKey}
+                                            displayName={item.displayName}
+                                            duplicateCount={item.duplicateCount}
+                                            isSceneDimmed={isDimmed}
+                                            isDuplicatesDimmed={dimmedDups.includes(item.sceneKey)}
+                                            isLastVisibleScene={!isDimmed && visibleScenesCount <= 1}
+                                            onToggleDimScene={toggleSceneDim}
+                                            onToggleDimDuplicates={toggleDupDim}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        )}
+                        <div className="mt-2">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                fullWidth
+                                aria-expanded={compactExpanded}
+                                onClick={() => setCompactExpanded(prev => !prev)}
+                            >
+                                {compactExpanded ? 'Less' : 'More'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({ 
     onNavigate, 
     isActive, 
@@ -1101,6 +1401,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">add</span>} name="Zoom In / Create" pxSize="18px" description="Increases graph magnification or creates a new Zcene / scene." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">remove</span>} name="Zoom Out" pxSize="18px" description="Decreases graph magnification on the Connections canvas." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility_off</span>} name="Dim on Map" pxSize="18px" description="Ephemerally dims a scene cluster on the canvas without mutating saved data." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">join_inner</span>} name="Dim Duplicates" pxSize="18px" description="Ephemerally dims repeated nodes inside a chosen multi-scene cluster or marks scene crossover." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility</span>} name="Restore / Inspect" pxSize="18px" description="Restores a dimmed scene or opens Admin read-only wallet inspection." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Scene Move Up" pxSize="18px" description="Reorders a curated Scene card one stop earlier (left on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_downward</span>} name="Scene Move Down" pxSize="18px" description="Reorders a curated Scene card one stop later (right on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -3320,6 +3621,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
                                                                                 Dim on Map
                                                                             </button>
+                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">join_inner</span>
+                                                                                Dim Duplicates
+                                                                            </button>
                                                                             <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
                                                                                 <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
                                                                                 Move Up
@@ -4709,16 +5014,19 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <ul className="space-y-3 text-sm text-zinc-400">
                                         <li className="flex items-start gap-2">
                                             <span className="text-primary font-bold">•</span>
-                                            <span><strong>Desktop:</strong> Horizontal bar centered at the top.</span>
+                                            <span><strong>Desktop:</strong> Horizontal bar centered at the top using <code>LegendPillTokens</code> (<code>h-8</code> pills with canonical <code>border-zinc-700</code> borders, collapsing below <code>620px</code> on single-scene boards or below <code>680px</code> on multi-scene boards). Multi-scene boards append an inline <code>expand_more</code> trigger right after <code>Founded</code> (no vertical divider) to reveal flex-wrapped <code>LegendCompoundPill</code> controls (scene name + inset <code>join_inner</code> duplicate chips) with explicit chevron, Search, or viewport dismissal only.</span>
                                         </li>
                                         <li className="flex items-start gap-2">
                                             <span className="text-primary font-bold">•</span>
-                                            <span><strong>Compact/Mobile:</strong> Collapses into a single <code className="text-zinc-300">filter_list</code> toggle button positioned at the <strong>bottom-left</strong>. The panel expands upwards from this button, ensuring all controls are within easy thumb reach.</span>
+                                            <span><strong>Compact/Mobile:</strong> Collapses into a single <code className="text-zinc-300">filter_list</code> <code>CanvasControlStyles</code> toggle positioned at the <strong>bottom-left</strong> (carrying a subtle active dot when any scene or duplicate filter is dimmed). The <code>w-[304px]</code> drawer expands explicitly via its toggle button (unaffected by canvas clicks or pans), displaying a 2-column entity pill grid, a matching 2-column grid of <code>fullWidth</code> <code>LegendCompoundPill</code> controls with ellipsis truncation, and a slimline <code>&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot; fullWidth&gt;</code> <code>More</code> / <code>Less</code> toggle underneath.</span>
                                         </li>
                                     </ul>
                                 </div>
+                                <div className="mt-6">
+                                    <InteractiveLegendConsoleDemo />
+                                </div>
                                 <p className="text-xs text-zinc-500 mt-4 italic">
-                                    Interactive legend items are contained within <code className="text-primary">rounded-xl</code> boxes to signal clickability. The symbols themselves maintain their geometric integrity.
+                                    Interactive legend items and compound scene pills share canonical <code>h-8 rounded-xl border</code> geometry across desktop and mobile. The symbols themselves maintain their geometric integrity.
                                 </p>
 
                                 {/* Connections Hover Container Component Documentation */}
@@ -5383,6 +5691,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <li><strong>Active Hover Illumination:</strong> Hovering or selecting any endpoint node triggers a 300ms D3 transition, illuminating directly connected intra-scene links to <code>#F6E468</code> (0.90 opacity) and cross-scene bridge lines to <code>#F6E468</code> (0.95 opacity, 2.0px width) while gently knocking back non-incident links.</li>
                                     <li><strong>Hitbox Decoupling:</strong> Visual SVG paths use <code>pointer-events: none</code> to eliminate cursor flicker over dashed segments. Pointer capture is handled by transparent companion elements (<code className="text-xs font-mono">line.interactive-link</code> at 16px; <code className="text-xs font-mono">path.bridge-hit-line</code> at 14px).</li>
                                     <li><strong>Degenerate Path Protection:</strong> Bridge arc math checks Euclidean distance <code>Math.hypot(dx, dy) &gt;= 12</code>. Sub-pixel or stacked cross-scene node pairs return empty path strings, preventing degenerate D3 arc artifacts.</li>
+                                    <li><strong>Duplicate &amp; Scene Dimming Knockback:</strong> Any intra-scene spoke, cross-scene bridge, or transient yellow metadata arc touching a dimmed duplicate or dimmed scene endpoint drops uniformly to <code>#e4e4e7</code> at <code>0.05</code> opacity with <code>pointer-events: none</code> hitboxes, zero dead-end lines, and zero D3 physics wake.</li>
                                 </ul>
                             </div>
                         </div>

@@ -621,6 +621,19 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(dimmedSpot.uniqueArtistCount).toBe(1);
       expect(dimmedSpot.sceneCount).toBe(1);
       expect(dimmedSpot.countCue).toBe('1 artist in this scene');
+
+      // Duplicate dimming of scene-2::1980 likewise excludes scene-2 sibling and drops transient cross-scene arc
+      const dupDimmedSpot = computeMetadataCrossSceneSpotlight(
+        founded1980,
+        data.nodes,
+        data.links,
+        new Set(),
+        new Set(['scene-2::1980'])
+      );
+      expect(dupDimmedSpot.crossSceneTargets).toHaveLength(0);
+      expect(dupDimmedSpot.uniqueArtistCount).toBe(1);
+      expect(dupDimmedSpot.sceneCount).toBe(1);
+      expect(dupDimmedSpot.countCue).toBe('1 artist in this scene');
     });
 
     describe('Live <MusicGraph> DOM Interactions (Desktop & Mobile)', () => {
@@ -1165,6 +1178,70 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           );
           expect(litSpokesAfterLeave.length).toBeGreaterThan(0);
           expect(litSpokesAfterLeave.every(l => Number(l.getAttribute('stroke-opacity')) >= 0.89)).toBe(true);
+        });
+
+        // Per-scene Dim Duplicates on scene-2:
+        // Shared Scene 2 nodes (Roadrunner Label, Hardcore Punk Genre, 1980 Founded, United States Origin) drop to 0.05 & pointer-events: none,
+        // resting Roadrunner cross-scene bridge drops to 0.05 (zero lingering line off Scene 1 Roadrunner),
+        // clicking Scene 1 Hardcore Punk produces zero transient arcs to dimmed Scene 2 Hardcore Punk,
+        // and Deep Cuts stepping onto suppressed scene-2::roadrunner prefers bright twin scene-1::roadrunner!
+        const scene2RoadrunnerNode = data.nodes.find(n => n.id === 'scene-2::roadrunner')!;
+        rerender(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball', 'Bad Religion']}
+            onNodeClick={vi.fn()}
+            selectedNode={scene2RoadrunnerNode}
+            isPassiveSelection={false}
+            isSmallScreen={false}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-2"
+            dimmedDuplicateSceneIds={['scene-2']}
+            detailsCache={detailsCache}
+          />
+        );
+
+        await waitFor(() => {
+          const allNodeEls = Array.from(container.querySelectorAll('g.node-element'));
+          const roadrunnerEls = allNodeEls.filter(el => el.textContent?.includes('Roadrunner'));
+          expect(roadrunnerEls.length).toBe(2);
+          // Twin preference illuminates Scene 1 Roadrunner + Scene 1 Madball spoke while Scene 2 Roadrunner stays dimmed & unclickable
+          expect(roadrunnerEls[0].getAttribute('cursor')).toBe('pointer');
+          expect((roadrunnerEls[0].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('all');
+          expect(roadrunnerEls[1].getAttribute('cursor')).toBe('default');
+          expect((roadrunnerEls[1].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('none');
+
+          // Unique Scene 2 artists remain bright & interactive
+          const badReligionEl = allNodeEls.find(el => el.textContent?.includes('Bad Religion'))!;
+          expect(badReligionEl.getAttribute('cursor')).toBe('pointer');
+          expect((badReligionEl.querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('all');
+
+          // Cross-scene bridge touching dimmed scene-2::roadrunner drops cleanly to 0.05 neutral grey
+          const bridgePath = container.querySelector('path.bridge-visual-line');
+          expect(bridgePath?.getAttribute('stroke')).toBe('#e4e4e7');
+          expect(Number(bridgePath?.getAttribute('stroke-opacity'))).toBeCloseTo(0.05, 2);
+
+          // Lit Scene 1 spoke proves Deep Cuts twin resolution lit Scene 1 Roadrunner
+          const litSpokes = Array.from(container.querySelectorAll('line.visual-line')).filter(
+            l => l.getAttribute('stroke') === '#F6E468'
+          );
+          expect(litSpokes.length).toBeGreaterThan(0);
+        });
+
+        // Clicking Scene 1 Hardcore Punk shoots zero transient metadata arcs into dimmed Scene 2 Hardcore Punk
+        const hcNodes = Array.from(container.querySelectorAll('g.node-element')).filter(
+          el => el.textContent?.includes('Hardcore Punk')
+        );
+        fireEvent.click(hcNodes[0]);
+        await waitFor(() => {
+          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
         });
       });
 

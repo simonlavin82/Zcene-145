@@ -16,7 +16,7 @@ import {
   getPrimaryGenreLabel,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap } from '../shared/multiSceneUtils';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
 import Header from './Header';
@@ -1577,6 +1577,20 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [dimmedSceneIds, setDimmedSceneIds] = useState<string[]>([]);
   const dimmedSceneIdSet = useMemo(() => new Set(dimmedSceneIds), [dimmedSceneIds]);
+  const [dimmedDuplicateSceneIds, setDimmedDuplicateSceneIds] = useState<string[]>([]);
+  const dimmedDuplicateSceneIdSet = useMemo(() => new Set(dimmedDuplicateSceneIds), [dimmedDuplicateSceneIds]);
+
+  const sceneDuplicateMap = useMemo(
+    () => computeSceneDuplicateNodeMap(data?.nodes || []),
+    [data?.nodes]
+  );
+  const sceneDuplicateCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    sceneDuplicateMap.forEach((set, sid) => {
+      counts[sid] = set.size;
+    });
+    return counts;
+  }, [sceneDuplicateMap]);
 
   const boardIdentityKey = useMemo(
     () => projectId || `share::${projectName}::${scenes.map(s => s.seedArtists || '').join('|')}`,
@@ -1585,6 +1599,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   useEffect(() => {
     setDimmedSceneIds([]);
+    setDimmedDuplicateSceneIds([]);
   }, [boardIdentityKey]);
 
   useEffect(() => {
@@ -1598,6 +1613,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
       if (curatedIds.size < 2) return [];
       const filtered = prev.filter(id => curatedIds.has(id));
       if (filtered.length >= curatedIds.size) return [];
+      return filtered.length === prev.length ? prev : filtered;
+    });
+    setDimmedDuplicateSceneIds(prev => {
+      if (prev.length === 0) return prev;
+      if (curatedIds.size < 2) return [];
+      const filtered = prev.filter(id => curatedIds.has(id));
       return filtered.length === prev.length ? prev : filtered;
     });
   }, [scenes]);
@@ -1616,6 +1637,22 @@ const GraphPage: React.FC<GraphPageProps> = ({
       return [...prev, targetSceneKey];
     });
   }, [scenes]);
+
+  const toggleDimDuplicates = useCallback((targetSceneKey: string) => {
+    const curatedKeys = scenes
+      .filter(s => (s.graphData?.nodes?.length ?? 0) > 0)
+      .map((s, i) => s.sceneId || s.id || `scene-${i + 1}`);
+    if (curatedKeys.length < 2 || !curatedKeys.includes(targetSceneKey)) return;
+    setDimmedDuplicateSceneIds(prev => {
+      if (prev.includes(targetSceneKey)) {
+        return prev.filter(id => id !== targetSceneKey);
+      }
+      if ((sceneDuplicateMap.get(targetSceneKey)?.size ?? 0) === 0) {
+        return prev;
+      }
+      return [...prev, targetSceneKey];
+    });
+  }, [scenes, sceneDuplicateMap]);
 
   const [readNodeIds, setReadNodeIds] = useState<Set<string>>(new Set());
 
@@ -2791,16 +2828,20 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
     const isCurrentMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
     const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
+    const duplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.size ?? 0;
+    const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(entry.sceneKey);
     const displayName = entry.scene.customName || `Scene ${entry.stopNumber}`;
     return {
       ...entry,
       displayName,
       isCurrentMapped,
       isSceneDimmed,
+      duplicateCount,
+      isDuplicatesDimmed,
       curatedScenesCount,
       visibleCuratedCount,
     };
-  }, [activeSceneMenuId, orderedSceneEntries, scenes, dimmedSceneIdSet]);
+  }, [activeSceneMenuId, orderedSceneEntries, scenes, dimmedSceneIdSet, dimmedDuplicateSceneIdSet, sceneDuplicateMap]);
 
   const ArtistsPanelContent = (
     <div className="flex flex-col flex-1 bg-zinc-900 overflow-hidden relative min-h-0">
@@ -2848,6 +2889,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const isCurrent = sceneKey === activeSceneKeyResolved;
             const isCurrentMapped = (scene.graphData?.nodes?.length ?? 0) > 0;
             const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
+            const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(sceneKey);
             const displayName = scene.customName || `Scene ${stopNumber}`;
             const sceneSeeds = getSceneSeedNames(scene, sceneKey);
             const seedCount = sceneSeeds.length;
@@ -2891,6 +2933,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   aria-expanded={!isGuest ? isCardExpanded : undefined}
                   data-testid={`scene-pill-${sceneKey}`}
                   data-dimmed={isSceneDimmed ? 'true' : 'false'}
+                  data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
                   onClick={handleSceneCardToggle}
                   onKeyDown={(e) => {
@@ -2957,6 +3000,22 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           </button>
                         )}
 
+                        {isDuplicatesDimmed && !isSceneDimmed && (
+                          <button
+                            type="button"
+                            data-testid={`scene-undim-duplicates-button-${sceneKey}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleDimDuplicates(sceneKey);
+                            }}
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-primary/80 hover:text-primary hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                            title={`${displayName} duplicates are dimmed on map - click to show`}
+                            aria-label={`Show ${displayName} Duplicates on Map`}
+                          >
+                            <span className="material-symbols-outlined !text-[15px]">join_inner</span>
+                          </button>
+                        )}
+
                         {scenes.length > 0 && (
                           <button
                             type="button"
@@ -2972,7 +3031,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
                                 const menuWidth = 192;
                                 const left = Math.max(8, Math.min(rect.right - menuWidth, viewportW - menuWidth - 8));
-                                const shouldFlipUp = viewportH - rect.bottom < 230 && rect.top > 230;
+                                const shouldFlipUp = viewportH - rect.bottom < 275 && rect.top > 275;
                                 setSceneMenuPortalStyle({
                                   position: 'fixed',
                                   left: `${left}px`,
@@ -3544,6 +3603,45 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 );
               })()}
 
+              {/* Ephemeral Per-Scene Duplicate Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests) */}
+              {activeSceneMenuContext.isCurrentMapped && activeSceneMenuContext.curatedScenesCount >= 2 && (() => {
+                const isSceneAlreadyDimmed = activeSceneMenuContext.isSceneDimmed;
+                const hasDuplicates = activeSceneMenuContext.duplicateCount > 0;
+                const isDisabled = isSceneAlreadyDimmed || !hasDuplicates;
+                const disabledTitle = isSceneAlreadyDimmed
+                  ? 'Scene is already dimmed on map'
+                  : !hasDuplicates
+                    ? 'No shared nodes with other scenes'
+                    : undefined;
+                const isActive = activeSceneMenuContext.isDuplicatesDimmed;
+                return (
+                  <button
+                    type="button"
+                    data-testid={`toggle-dim-duplicates-${activeSceneMenuContext.sceneKey}`}
+                    disabled={isDisabled}
+                    title={disabledTitle}
+                    onClick={() => {
+                      if (isDisabled) return;
+                      const key = activeSceneMenuContext.sceneKey;
+                      setActiveSceneMenuId(null);
+                      toggleDimDuplicates(key);
+                    }}
+                    className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
+                      isDisabled
+                        ? 'text-zinc-500 opacity-40 cursor-not-allowed'
+                        : isActive
+                          ? 'text-primary bg-primary/10 hover:bg-primary/15 cursor-pointer'
+                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
+                    }`}
+                  >
+                    <span className={`material-symbols-outlined !text-[18px] shrink-0 ${!isDisabled && isActive ? 'text-primary' : 'text-zinc-500'}`}>
+                      join_inner
+                    </span>
+                    {isActive ? 'Show Duplicates' : 'Dim Duplicates'}
+                  </button>
+                );
+              })()}
+
               {/* V47.20: 0-Token Scene Reordering (Move Up / Move Down matching vertical card order & Zine chapters) */}
               {(() => {
                 const ctx = activeSceneMenuContext;
@@ -3564,6 +3662,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
                     const swappedKey = scenes[targetIdx]?.sceneId || scenes[targetIdx]?.id || `scene-${targetIdx + 1}`;
                     setDimmedSceneIds(prev =>
+                      prev.map(id => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id))
+                    );
+                    setDimmedDuplicateSceneIds(prev =>
                       prev.map(id => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id))
                     );
                     reorderCameraNonceRef.current += 1;
@@ -3678,12 +3779,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [activeTab]);
 
   const legendConfig = useMemo<Record<FilterKeys, { label: string; shape: React.ReactNode }>>(() => ({
-    seed: { label: 'Root Artist', shape: <span className="material-symbols-outlined text-[28px]" style={{ color: nodeTypeColorMap.seed, fontVariationSettings: "'FILL' 1" }}>album</span> },
-    recommended: { label: 'Artist', shape: <span className="material-symbols-outlined text-[28px]" style={{ color: nodeTypeColorMap.ai, fontVariationSettings: "'FILL' 1" }}>equalizer</span> },
-    founded: { label: 'Founded', shape: <span className="material-symbols-outlined text-[24px]" style={{ color: nodeTypeColorMap.founded, fontVariationSettings: "'FILL' 1" }}>event</span> },
-    label: { label: 'Label', shape: <span className="material-symbols-outlined text-[24px]" style={{ color: nodeTypeColorMap.label, fontVariationSettings: "'FILL' 1" }}>label</span> },
-    genre: { label: 'Genre', shape: <span className="material-symbols-outlined text-[20px]" style={{ color: nodeTypeColorMap.genre, fontVariationSettings: "'FILL' 1" }}>library_music</span> },
-    country: { label: 'Origin', shape: <span className="material-symbols-outlined text-[26px]" style={{ color: nodeTypeColorMap.country, fontVariationSettings: "'FILL' 1" }}>location_on</span> },
+    seed: { label: 'Root Artist', shape: <span className="material-symbols-outlined !text-[17px]" style={{ color: nodeTypeColorMap.seed, fontVariationSettings: "'FILL' 1" }}>album</span> },
+    recommended: { label: 'Artist', shape: <span className="material-symbols-outlined !text-[17px]" style={{ color: nodeTypeColorMap.ai, fontVariationSettings: "'FILL' 1" }}>equalizer</span> },
+    founded: { label: 'Founded', shape: <span className="material-symbols-outlined !text-[16px]" style={{ color: nodeTypeColorMap.founded, fontVariationSettings: "'FILL' 1" }}>event</span> },
+    label: { label: 'Label', shape: <span className="material-symbols-outlined !text-[16px]" style={{ color: nodeTypeColorMap.label, fontVariationSettings: "'FILL' 1" }}>label</span> },
+    genre: { label: 'Genre', shape: <span className="material-symbols-outlined !text-[15px]" style={{ color: nodeTypeColorMap.genre, fontVariationSettings: "'FILL' 1" }}>library_music</span> },
+    country: { label: 'Origin', shape: <span className="material-symbols-outlined !text-[17px]" style={{ color: nodeTypeColorMap.country, fontVariationSettings: "'FILL' 1" }}>location_on</span> },
   }), []);
   const legendOrder = useMemo<FilterKeys[]>(() => ['seed', 'recommended', 'label', 'genre', 'country', 'founded'], []);
   const toggleFilterInternal = useCallback((filter: FilterKeys) => {
@@ -3834,12 +3935,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
               const sid = sceneRemovalIntercept?.sceneId;
               setSceneRemovalIntercept(null);
               setDimmedSceneIds([]);
+              setDimmedDuplicateSceneIds([]);
               if (sid) onRemoveScene?.(sid, 'overwrite');
             }}
             onSaveAsNew={() => {
               const sid = sceneRemovalIntercept?.sceneId;
               setSceneRemovalIntercept(null);
               setDimmedSceneIds([]);
+              setDimmedDuplicateSceneIds([]);
               if (sid) onRemoveScene?.(sid, 'fork');
             }}
         />
@@ -3946,7 +4049,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             <div className="w-full flex-shrink-0 flex flex-col min-h-0 overflow-hidden relative">
                                 <div className="h-full flex flex-col overflow-hidden">
 
-                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                                 </div>
                             </div>
                             <div className={`w-full flex-shrink-0 h-full flex flex-col min-h-0 overflow-hidden relative`}>
@@ -4010,7 +4113,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     <div className="flex-1 relative min-h-0 flex flex-col bg-zinc-900 border border-zinc-600/50 overflow-hidden rounded-2xl">
                         <div className={`${LayoutSizes.headerBar} px-4 flex-shrink-0 border-b border-zinc-600/50 flex items-center justify-between overflow-hidden`}><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Connections</h2></div>
-                        <div className="flex-grow relative min-h-0" ref={desktopGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                        <div className="flex-grow relative min-h-0" ref={desktopGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                     </div>
                 </div>
                 

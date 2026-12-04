@@ -5,14 +5,14 @@ import * as d3 from 'd3';
 import { Loader2 } from 'lucide-react';
 import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, ProjectScene, CrossSceneLink } from '../types';
 import { LegendSymbol } from './Icons';
-import { CanvasControlStyles, InputSizes, Button } from './DesignSystem';
+import { CanvasControlStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './DesignSystem';
 import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
 import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName } from '../services/artistCacheService';
 import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '../shared/linkContext';
 import { extractCountrySlug } from '../shared/isoCountries';
 import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes } from '../shared/genreNormalization';
-import { getSceneCenterOffset, stripSceneNamespace, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY } from '../shared/multiSceneUtils';
+import { getSceneCenterOffset, stripSceneNamespace, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, getSceneDisplayName } from '../shared/multiSceneUtils';
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
 
@@ -246,6 +246,10 @@ interface MusicGraphProps {
     focusedSceneCluster?: { sceneId: string; timestamp: number };
     reorderCameraSignal?: { nonce: number; fitAll: boolean };
     dimmedSceneIds?: string[];
+    dimmedDuplicateSceneIds?: string[];
+    sceneDuplicateCounts?: Record<string, number>;
+    onToggleDimScene?: (sceneId: string) => void;
+    onToggleDimDuplicates?: (sceneId: string) => void;
     onSimulationComplete?: () => void;
     /** Phase A — Coordinate Memory: fired once when simulation settles, with the
      * final fx/fy positions of all artist and label nodes. Only artist/label nodes
@@ -343,6 +347,14 @@ const isNodeInDimmedScene = (
     return Boolean(sid && dimmedSet.has(sid));
 };
 
+const isNodeDimmedDuplicate = (
+    node: { id?: string } | null | undefined,
+    dimmedDupNodeIdsSet: Set<string>
+): boolean => {
+    if (dimmedDupNodeIdsSet.size === 0 || !node || !node.id) return false;
+    return dimmedDupNodeIdsSet.has(String(node.id).toLowerCase());
+};
+
 const isLinkInDimmedScene = (
     link: any,
     sNode: { id?: string; sceneId?: string } | undefined,
@@ -359,6 +371,28 @@ const isLinkInDimmedScene = (
         resolveNodeSceneId(tNode) ||
         resolveNodeSceneId(typeof link?.target === 'object' ? link.target : { id: link?.target });
     return Boolean((srcScene && dimmedSet.has(srcScene)) || (tgtScene && dimmedSet.has(tgtScene)));
+};
+
+const isLinkDimmedDuplicate = (
+    link: any,
+    sNode: { id?: string } | undefined,
+    tNode: { id?: string } | undefined,
+    dimmedDupNodeIdsSet: Set<string>
+): boolean => {
+    if (dimmedDupNodeIdsSet.size === 0) return false;
+    const sId = String(
+        sNode?.id ||
+        (typeof link?.source === 'object' ? link.source?.id : link?.source) ||
+        link?.sourceNodeId ||
+        ''
+    ).toLowerCase();
+    const tId = String(
+        tNode?.id ||
+        (typeof link?.target === 'object' ? link.target?.id : link?.target) ||
+        link?.targetNodeId ||
+        ''
+    ).toLowerCase();
+    return Boolean((sId && dimmedDupNodeIdsSet.has(sId)) || (tId && dimmedDupNodeIdsSet.has(tId)));
 };
 
 export const isNodeFilteredOut = (
@@ -446,18 +480,23 @@ export const computeMetadataCrossSceneSpotlight = (
     activeNode: Node,
     visibleNodes: Node[],
     visibleLinks: Link[],
-    dimmedSceneIdsSet: Set<string> = new Set()
+    dimmedSceneIdsSet: Set<string> = new Set(),
+    dimmedDuplicateNodeIdsSet: Set<string> = new Set()
 ): MetadataCrossSceneSpotlight => {
     const matchKey = getMetadataMatchKey(activeNode);
     const activeScene = resolveNodeSceneId(activeNode) || 'scene-1';
 
     const matchingSiblings = visibleNodes.filter((n) => {
         if (n.type !== activeNode.type) return false;
-        if (isNodeInDimmedScene(n, dimmedSceneIdsSet)) return false;
+        if (isNodeInDimmedScene(n, dimmedSceneIdsSet) || isNodeDimmedDuplicate(n, dimmedDuplicateNodeIdsSet)) return false;
         return getMetadataMatchKey(n) === matchKey && matchKey.length > 0;
     });
 
-    if (!matchingSiblings.some((n) => n.id === activeNode.id) && !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet)) {
+    if (
+        !matchingSiblings.some((n) => n.id === activeNode.id) &&
+        !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet) &&
+        !isNodeDimmedDuplicate(activeNode, dimmedDuplicateNodeIdsSet)
+    ) {
         matchingSiblings.unshift(activeNode);
     }
 
@@ -490,7 +529,7 @@ export const computeMetadataCrossSceneSpotlight = (
 
         const otherNode = visibleNodeByLowerId.get(isSourceSibling ? tLower : sLower);
         if (!otherNode || otherNode.type !== 'artist') continue;
-        if (isNodeInDimmedScene(otherNode, dimmedSceneIdsSet)) continue;
+        if (isNodeInDimmedScene(otherNode, dimmedSceneIdsSet) || isNodeDimmedDuplicate(otherNode, dimmedDuplicateNodeIdsSet)) continue;
 
         connectedArtistIds.add(otherNode.id.toLowerCase());
         const canonArtist = normalizeArtistId(stripSceneNamespace(otherNode.canonicalId || otherNode.id));
@@ -524,17 +563,78 @@ export const computeMetadataCrossSceneSpotlight = (
     };
 };
 
+const resolveVisibleTwinNode = (
+    rawNode: Node | null | undefined,
+    visibleNodes: Node[],
+    activeSceneId: string | undefined,
+    dimmedSceneIdsSet: Set<string>,
+    dimmedDuplicateNodeIdsSet: Set<string>,
+    activeFilters: Record<FilterKeys, boolean>,
+    seedArtists: string[]
+): Node | null => {
+    if (!rawNode) return null;
+    const isSuppressed = (n: Node | null | undefined): boolean =>
+        Boolean(
+            n &&
+            (isNodeInDimmedScene(n, dimmedSceneIdsSet) ||
+                isNodeDimmedDuplicate(n, dimmedDuplicateNodeIdsSet) ||
+                isNodeFilteredOut(n, activeFilters, seedArtists))
+        );
+
+    const rawIdStr = String(rawNode.id || '');
+    const hasNs = rawIdStr.includes('::');
+    const rawIdLower = rawIdStr.toLowerCase();
+    const canonicalId = stripSceneNamespace(rawNode.canonicalId || rawIdStr).toLowerCase();
+
+    if (hasNs) {
+        const directMatch = visibleNodes.find(n => String(n.id).toLowerCase() === rawIdLower) || rawNode;
+        if (!isSuppressed(directMatch)) {
+            return directMatch;
+        }
+    }
+
+    const matchingTwins = visibleNodes.filter(n => {
+        if (rawNode.type && n.type && n.type !== rawNode.type) return false;
+        const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
+        return nCanon === canonicalId || isSameNodeId(n.id, rawNode.id);
+    });
+
+    const nonSuppressedTwins = matchingTwins.filter(n => !isSuppressed(n));
+    if (nonSuppressedTwins.length > 0) {
+        const activeTwin = activeSceneId
+            ? nonSuppressedTwins.find(n => n.sceneId === activeSceneId || String(n.id).startsWith(activeSceneId + '::'))
+            : undefined;
+        if (activeTwin) return activeTwin;
+        const sorted = [...nonSuppressedTwins].sort((a, b) => (a.sceneIndex ?? 999) - (b.sceneIndex ?? 999));
+        return sorted[0];
+    }
+
+    if (hasNs) {
+        return visibleNodes.find(n => String(n.id).toLowerCase() === rawIdLower) || rawNode;
+    }
+    if (matchingTwins.length > 0) {
+        const activeTwin = activeSceneId
+            ? matchingTwins.find(n => n.sceneId === activeSceneId || String(n.id).startsWith(activeSceneId + '::'))
+            : undefined;
+        if (activeTwin) return activeTwin;
+        const sorted = [...matchingTwins].sort((a, b) => (a.sceneIndex ?? 999) - (b.sceneIndex ?? 999));
+        return sorted[0];
+    }
+    return rawNode;
+};
+
 const MusicGraph: React.FC<MusicGraphProps> = ({
     data, libraryArtists, seedArtists, onNodeClick, selectedNode, peekedNode, isSmallScreen,
     isPassiveSelection = false,
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
     legendRef, onInteraction, onLegendInteraction, isGuest,
-    detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, onSimulationComplete, onCoordinatesSettled
+    detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, dimmedDuplicateSceneIds = EMPTY_DIMMED_SCENE_IDS, sceneDuplicateCounts, onToggleDimScene, onToggleDimDuplicates, onSimulationComplete, onCoordinatesSettled
 }) => {
     const dimmedSceneIdsSet = useMemo(() => new Set(dimmedSceneIds), [dimmedSceneIds]);
     const dimmedSceneIdsRef = useRef<Set<string>>(dimmedSceneIdsSet);
     dimmedSceneIdsRef.current = dimmedSceneIdsSet;
+    const dimmedDuplicateSceneIdsSet = useMemo(() => new Set(dimmedDuplicateSceneIds), [dimmedDuplicateSceneIds]);
     const isPassiveSelectionRef = useRef(isPassiveSelection);
     useEffect(() => {
         isPassiveSelectionRef.current = isPassiveSelection;
@@ -557,6 +657,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
     const [highlightedNodes, setHighlightedNodes] = useState<Set<string>>(new Set());
     const [isLegendExpanded, setIsLegendExpanded] = useState(false);
+    const [isSceneConsoleExpanded, setIsSceneConsoleExpanded] = useState(false);
     const [isSearchExpanded, setIsSearchExpanded] = useState(false);
     const graphSearchInputRef = useRef<HTMLInputElement>(null);
     const [isCompactMode, setIsCompactMode] = useState(false);
@@ -667,7 +768,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [pinnedLens, dismissPinnedDesktopLens]);
     const containerRef = useRef<HTMLDivElement>(null);
-    const localLegendRef = useRef<HTMLDivElement | null>(null);
     const isTrackingRef = useRef(false);
     const targetNodeIdRef = useRef<string | null>(null);
     const trackingTimerRef = useRef<d3.Timer | null>(null);
@@ -760,17 +860,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         desktopTooltipRef.current.style.top = `${top}px`;
     }, []);
 
-    const setLegendRef = useCallback((node: HTMLDivElement | null) => {
-        localLegendRef.current = node;
-        if (legendRef) {
-            if (typeof legendRef === 'function') {
-                (legendRef as any)(node);
-            } else {
-                (legendRef as any).current = node;
-            }
-        }
-    }, [legendRef]);
-
     const onNodeClickRef = useRef(onNodeClick);
     const onInteractionRef = useRef(onInteraction);
     const selectedNodeRef = useRef(selectedNode);
@@ -825,14 +914,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
 
     useEffect(() => {
-        if (!isLegendExpanded || !localLegendRef.current) return;
-        const handleClickOutside = (event: MouseEvent) => {
-            if (localLegendRef.current && !localLegendRef.current.contains(event.target as any)) {
-                setIsLegendExpanded(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside, true);
-        return () => document.removeEventListener('mousedown', handleClickOutside, true);
+        if (!isLegendExpanded) {
+            setIsSceneConsoleExpanded(false);
+        }
     }, [isLegendExpanded]);
 
     const handleZoomIn = () => {
@@ -898,8 +982,66 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         visibleNodesRef.current = visibleNodes;
     }, [visibleNodes, selectedNode, peekedNode]);
 
-    // Auto-clear any pinned tooltip/lens if its scene becomes dimmed, its legend filter is turned off,
-    // search becomes active, or the node is removed from visibleNodes.
+    const sceneDuplicateMap = useMemo(() => computeSceneDuplicateNodeMap(visibleNodes), [visibleNodes]);
+    const resolvedSceneDuplicateCounts = useMemo(() => {
+        if (sceneDuplicateCounts) return sceneDuplicateCounts;
+        const counts: Record<string, number> = {};
+        sceneDuplicateMap.forEach((set, sid) => {
+            counts[sid] = set.size;
+        });
+        return counts;
+    }, [sceneDuplicateCounts, sceneDuplicateMap]);
+
+    const dimmedDuplicateNodeIdsSet = useMemo(() => {
+        if (dimmedDuplicateSceneIdsSet.size === 0) return new Set<string>();
+        const out = new Set<string>();
+        dimmedDuplicateSceneIdsSet.forEach((sid) => {
+            const dupSet = sceneDuplicateMap.get(sid);
+            if (dupSet) dupSet.forEach((id) => out.add(id));
+        });
+        return out;
+    }, [dimmedDuplicateSceneIdsSet, sceneDuplicateMap]);
+    const dimmedDuplicateNodeIdsRef = useRef<Set<string>>(dimmedDuplicateNodeIdsSet);
+    dimmedDuplicateNodeIdsRef.current = dimmedDuplicateNodeIdsSet;
+
+    const curatedSceneItems = useMemo(() => {
+        return (scenes || [])
+            .map((scene, idx) => ({
+                scene,
+                sceneKey: scene.sceneId || scene.id || `scene-${idx + 1}`,
+                displayName: getSceneDisplayName(scene, idx),
+                isMapped: (scene.graphData?.nodes?.length ?? 0) > 0,
+            }))
+            .filter((item) => item.isMapped);
+    }, [scenes]);
+    const curatedScenesCount = curatedSceneItems.length;
+    const hasMultiSceneControls = curatedScenesCount >= 2;
+    const hasMultiSceneControlsRef = useRef(hasMultiSceneControls);
+    hasMultiSceneControlsRef.current = hasMultiSceneControls;
+    const visibleCuratedScenesCount = useMemo(
+        () => curatedSceneItems.filter((item) => !dimmedSceneIdsSet.has(item.sceneKey)).length,
+        [curatedSceneItems, dimmedSceneIdsSet]
+    );
+    const hasActiveSceneVisibilityFilter = useMemo(
+        () =>
+            hasMultiSceneControls &&
+            (curatedSceneItems.some((item) => dimmedSceneIdsSet.has(item.sceneKey)) ||
+                curatedSceneItems.some((item) => dimmedDuplicateSceneIdsSet.has(item.sceneKey))),
+        [hasMultiSceneControls, curatedSceneItems, dimmedSceneIdsSet, dimmedDuplicateSceneIdsSet]
+    );
+
+    useEffect(() => {
+        if (!hasMultiSceneControls) {
+            setIsSceneConsoleExpanded(false);
+        }
+    }, [hasMultiSceneControls]);
+
+    useEffect(() => {
+        setIsSceneConsoleExpanded(false);
+    }, [isCompactMode]);
+
+    // Auto-clear any pinned tooltip/lens if its scene becomes dimmed, its duplicate is dimmed,
+    // its legend filter is turned off, search becomes active, or the node is removed from visibleNodes.
     useEffect(() => {
         const pinned = pinnedLensRef.current;
         if (!pinned) return;
@@ -908,18 +1050,28 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (
             !stillVisible ||
             isNodeInDimmedScene(stillVisible, dimmedSceneIdsSet) ||
+            isNodeDimmedDuplicate(stillVisible, dimmedDuplicateNodeIdsSet) ||
             isFilteredOut ||
             searchQuery.trim().length > 0
         ) {
             setPinnedLensSync(null);
             clearNodeHoverRef.current({ forceClearPin: true });
         }
-    }, [dimmedSceneIdsSet, activeFilters, seedArtists, searchQuery, visibleNodes, setPinnedLensSync]);
+    }, [dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists, searchQuery, visibleNodes, setPinnedLensSync]);
 
     const selectionHighlightIds = useMemo(() => {
         if (isPassiveSelection) return null;
-        const activeInteractionNode = selectedNode || peekedNode;
+        const activeInteractionNode = resolveVisibleTwinNode(
+            selectedNode || peekedNode,
+            visibleNodes,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet,
+            activeFilters,
+            seedArtists
+        );
         if (!activeInteractionNode) return null;
+        const visibleNodeByIdMap = new Map<string, Node>(visibleNodes.map(n => [n.id, n]));
         const selectedIdStr = String(activeInteractionNode.id);
         const hasSceneNs = selectedIdStr.includes('::');
         const canonSelected = stripSceneNamespace(activeInteractionNode.canonicalId || selectedIdStr);
@@ -944,8 +1096,19 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         const primaryConnections = new Set<string>();
         visibleLinks.forEach(link => {
-            const sourceId = String(typeof link.source === 'string' ? link.source : (link.source as Node).id);
-            const targetId = String(typeof link.target === 'string' ? link.target : (link.target as Node).id);
+            const sRaw = String(typeof link.source === 'string' ? link.source : (link.source as Node).id);
+            const tRaw = String(typeof link.target === 'string' ? link.target : (link.target as Node).id);
+            const sNode = visibleNodeByIdMap.get(sRaw);
+            const tNode = visibleNodeByIdMap.get(tRaw);
+            if (
+                isLinkInDimmedScene(link, sNode, tNode, dimmedSceneIdsSet) ||
+                isLinkDimmedDuplicate(link, sNode, tNode, dimmedDuplicateNodeIdsSet) ||
+                isLinkFilteredOut(link, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)
+            ) {
+                return;
+            }
+            const sourceId = sRaw;
+            const targetId = tRaw;
             const canonSource = stripSceneNamespace(sourceId);
             const canonTarget = stripSceneNamespace(targetId);
 
@@ -987,8 +1150,19 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             // so that the other scene's intra-scene constellation stays dimmed.
             if (hasSceneNs && link.isCrossSceneBridge) return;
 
-            const sourceId = String(typeof link.source === 'string' ? link.source : (link.source as Node).id);
-            const targetId = String(typeof link.target === 'string' ? link.target : (link.target as Node).id);
+            const sRaw = String(typeof link.source === 'string' ? link.source : (link.source as Node).id);
+            const tRaw = String(typeof link.target === 'string' ? link.target : (link.target as Node).id);
+            const sNode = visibleNodeByIdMap.get(sRaw);
+            const tNode = visibleNodeByIdMap.get(tRaw);
+            if (
+                isLinkInDimmedScene(link, sNode, tNode, dimmedSceneIdsSet) ||
+                isLinkDimmedDuplicate(link, sNode, tNode, dimmedDuplicateNodeIdsSet) ||
+                isLinkFilteredOut(link, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)
+            ) {
+                return;
+            }
+            const sourceId = sRaw;
+            const targetId = tRaw;
 
             if (hasSceneNs) {
                 const activeSceneId = activeInteractionNode.sceneId;
@@ -1014,7 +1188,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         });
         return highlighted;
-    }, [selectedNode, peekedNode, visibleLinks, visibleNodes, isPassiveSelection]);
+    }, [selectedNode, peekedNode, visibleLinks, visibleNodes, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]);
 
     const selectionHighlightIdsRef = useRef<Set<string> | null>(null);
     useEffect(() => {
@@ -1040,8 +1214,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const query = trimmedQuery.toLowerCase();
         const newHighlighted = new Set<string>();
         visibleNodes.forEach(node => {
-            // Mirror Legend filter 1:1: skip nodes inside dimmed scenes or filtered-out legend categories so search never pans to ghost nodes
+            // Mirror Legend filter 1:1: skip nodes inside dimmed scenes, dimmed duplicates, or filtered-out legend categories so search never pans to ghost nodes
             if (isNodeInDimmedScene(node, dimmedSceneIdsSet)) return;
+            if (isNodeDimmedDuplicate(node, dimmedDuplicateNodeIdsSet)) return;
             if (isNodeFilteredOut(node, activeFilters, seedArtists)) return;
             // Match against both the display label (title-cased) and the raw canonical id slug
             const canonId = stripSceneNamespace(String(node.canonicalId || node.id));
@@ -1055,7 +1230,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         });
         setHighlightedNodes(newHighlighted);
-    }, [searchQuery, visibleNodes, dimmedSceneIdsSet, activeFilters, seedArtists]);
+    }, [searchQuery, visibleNodes, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]);
 
     // Set tracking target when search highlight changes
     useEffect(() => {
@@ -1065,7 +1240,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [highlightedNodes, startTracking]);
 
-    // Consolidated ResizeObserver: tracks both canvas dimensions and compact legend threshold (< 730px).
+    // Consolidated ResizeObserver: tracks both canvas dimensions and compact legend threshold (< 620px single-scene; < 680px multi-scene).
     // Strictly guarded on width > 0 && height > 0 so display:none subpage detours never zero state or flip compact mode.
     useEffect(() => {
         const targetEl = svgRef.current?.parentElement || containerRef.current;
@@ -1075,8 +1250,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const { width, height } = entries[0].contentRect;
                 if (width > 0 && height > 0) {
                     setDimensions(prev => (prev.width === width && prev.height === height ? prev : { width, height }));
+                    const threshold = hasMultiSceneControlsRef.current ? 680 : 620;
                     setIsCompactMode(prev => {
-                        const next = width < 730;
+                        const next = width < threshold;
                         return prev === next ? prev : next;
                     });
                 }
@@ -1085,6 +1261,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         resizeObserver.observe(targetEl);
         return () => resizeObserver.disconnect();
     }, []);
+
+    useEffect(() => {
+        if (dimensions.width <= 0) return;
+        const threshold = hasMultiSceneControls ? 680 : 620;
+        const next = dimensions.width < threshold;
+        setIsCompactMode(prev => (prev === next ? prev : next));
+    }, [dimensions.width, hasMultiSceneControls]);
 
     const dimensionsRef = useRef(dimensions);
     useEffect(() => {
@@ -1107,10 +1290,16 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         let validNodesCount = 0;
         const dimmedSet = dimmedSceneIdsRef.current;
+        const dimmedDupSet = dimmedDuplicateNodeIdsRef.current;
         const nonDimmedNodes = dimmedSet.size > 0
             ? visibleNodesRef.current.filter(n => !isNodeInDimmedScene(n, dimmedSet))
             : visibleNodesRef.current;
-        const targetNodes = nonDimmedNodes.length > 0 ? nonDimmedNodes : visibleNodesRef.current;
+        const activeVisibleNodes = dimmedDupSet.size > 0
+            ? nonDimmedNodes.filter(n => !isNodeDimmedDuplicate(n, dimmedDupSet))
+            : nonDimmedNodes;
+        const targetNodes = activeVisibleNodes.length > 0
+            ? activeVisibleNodes
+            : (nonDimmedNodes.length > 0 ? nonDimmedNodes : visibleNodesRef.current);
         targetNodes.forEach(n => {
             if (n.x !== undefined && n.y !== undefined && !isNaN(n.x) && !isNaN(n.y)) {
                 if (n.x < minX) minX = n.x;
@@ -1393,7 +1582,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const triggerNodeHover = (d: Node, isProgrammatic = false) => {
             if (isProgrammatic && isPassiveSelectionRef.current) return;
             const dimmedSet = dimmedSceneIdsRef.current;
-            if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
+            const dimmedDupSet = dimmedDuplicateNodeIdsRef.current;
+            if (isNodeInDimmedScene(d, dimmedSet) || isNodeDimmedDuplicate(d, dimmedDupSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
             setHoveredNodeId(d.id);
             hoveredNodeIdRef.current = d.id;
             activeHoveredNodeRef.current = d;
@@ -1409,7 +1599,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
             if (isMetadataNode) {
                 // V48.0 ([Law 49]): On-demand metadata cross-scene spotlight & transient physics-free yellow arcs
-                const spotlight = computeMetadataCrossSceneSpotlight(d, visibleNodes, visibleLinks, dimmedSet);
+                const spotlight = computeMetadataCrossSceneSpotlight(d, visibleNodes, visibleLinks, dimmedSet, dimmedDupSet);
 
                 if (svgRef.current) {
                     const svg = d3.select(svgRef.current);
@@ -1422,12 +1612,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     svg.selectAll<SVGLineElement, Link>("line.visual-line")
                         .transition().duration(200)
                         .attr("stroke", (l: any) => {
-                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
+                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                             const pairKey = [nodeId(l.source).toLowerCase(), nodeId(l.target).toLowerCase()].sort().join('--');
                             return spotlight.highlightedLinkKeys.has(pairKey) ? "#F6E468" : "#e4e4e7";
                         })
                         .attr("stroke-opacity", (l: any) => {
-                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                            if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                             const pairKey = [nodeId(l.source).toLowerCase(), nodeId(l.target).toLowerCase()].sort().join('--');
                             return spotlight.highlightedLinkKeys.has(pairKey) ? 0.9 : 0.05;
                         });
@@ -1467,7 +1657,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     allNodesSel
                         .transition().duration(200)
                         .style("opacity", (n: any) => {
-                            if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
+                            if (isNodeInDimmedScene(n, dimmedSet) || isNodeDimmedDuplicate(n, dimmedDupSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
                             return isNodeInMetadataSpotlight(n) ? 1 : 0.15;
                         });
 
@@ -1546,6 +1736,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 neighborNodeIds.add(normalizeArtistId(dCanonId));
             }
             firstDegreeLinks.forEach(l => {
+                if (
+                    isLinkInDimmedScene(l, undefined, undefined, dimmedSet) ||
+                    isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) ||
+                    isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)
+                ) {
+                    return;
+                }
                 const sId = nodeId(l.source);
                 const tId = nodeId(l.target);
                 neighborNodeIds.add(sId.toLowerCase());
@@ -1566,12 +1763,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGLineElement, Link>("line.visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? "#F6E468" : "#e4e4e7";
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 0.9 : 0.05;
                     });
@@ -1580,17 +1777,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? "#F6E468" : "#e4e4e7";
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 0.95 : 0.05;
                     })
                     .attr("stroke-width", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
                         const isConnected = isFirstDegreeLink(l);
                         return isConnected ? 2.0 : 1.2;
                     });
@@ -1607,7 +1804,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 allNodesSel
                     .transition().duration(200)
                     .style("opacity", (n: any) => {
-                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
+                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeDimmedDuplicate(n, dimmedDupSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
                         return isNodeInHoverSpotlight(n) ? 1 : 0.15;
                     });
 
@@ -1811,6 +2008,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         const clearNodeHover = (options?: { forceClearPin?: boolean }) => {
             const dimmedSet = dimmedSceneIdsRef.current;
+            const dimmedDupSet = dimmedDuplicateNodeIdsRef.current;
 
             // If a desktop tooltip/lens is pinned (Metadata OR Entity), mouseleave restores it cleanly.
             // If we are ALREADY displaying that exact pinned tooltip, return early for zero flicker
@@ -1819,7 +2017,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const pinnedEntry = pinnedLensRef.current;
                 const pinned = visibleNodesRef.current.find(n => n.id === pinnedEntry.node.id) || pinnedEntry.node;
                 const isPinnedFilteredOut = isNodeFilteredOut(pinned, activeFilters, seedArtists);
-                if (pinned && !isNodeInDimmedScene(pinned, dimmedSet) && !isPinnedFilteredOut) {
+                if (pinned && !isNodeInDimmedScene(pinned, dimmedSet) && !isNodeDimmedDuplicate(pinned, dimmedDupSet) && !isPinnedFilteredOut) {
                     const alreadyShowingPinned = Boolean(
                         activeHoveredNodeRef.current &&
                         activeHoveredNodeRef.current.id.toLowerCase() === pinned.id.toLowerCase() &&
@@ -1841,11 +2039,21 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
 
             const rawActiveNode = !isPassiveSelectionRef.current ? (selectedNodeRef.current || peekedNodeRef.current) : null;
+            const resolvedActiveNode = resolveVisibleTwinNode(
+                rawActiveNode,
+                visibleNodesRef.current,
+                activeSceneId,
+                dimmedSet,
+                dimmedDupSet,
+                activeFilters,
+                seedArtists
+            );
             const activeNode =
-                rawActiveNode &&
-                !isNodeInDimmedScene(rawActiveNode, dimmedSet) &&
-                !isNodeFilteredOut(rawActiveNode, activeFilters, seedArtists)
-                    ? rawActiveNode
+                resolvedActiveNode &&
+                !isNodeInDimmedScene(resolvedActiveNode, dimmedSet) &&
+                !isNodeDimmedDuplicate(resolvedActiveNode, dimmedDupSet) &&
+                !isNodeFilteredOut(resolvedActiveNode, activeFilters, seedArtists)
+                    ? resolvedActiveNode
                     : null;
             if (activeNode) {
                 triggerNodeHover(activeNode, true);
@@ -1866,8 +2074,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const isSearchActive = searchQueryRef.current.trim().length > 0;
                 const hlNodes = highlightedNodesRef.current;
                 const isRawActiveSuppressed = Boolean(
-                    rawActiveNode &&
-                    (isNodeInDimmedScene(rawActiveNode, dimmedSet) || isNodeFilteredOut(rawActiveNode, activeFilters, seedArtists))
+                    resolvedActiveNode &&
+                    (isNodeInDimmedScene(resolvedActiveNode, dimmedSet) || isNodeDimmedDuplicate(resolvedActiveNode, dimmedDupSet) || isNodeFilteredOut(resolvedActiveNode, activeFilters, seedArtists))
                 );
                 const selHighlight = isRawActiveSuppressed ? null : selectionHighlightIdsRef.current;
 
@@ -1875,7 +2083,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 allNodesSel
                     .transition().duration(200)
                     .style("opacity", (n: any) => {
-                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
+                        if (isNodeInDimmedScene(n, dimmedSet) || isNodeDimmedDuplicate(n, dimmedDupSet) || isNodeFilteredOut(n, activeFilters, seedArtists)) return 0.05;
 
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
@@ -1909,7 +2117,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGLineElement, Link>("line.visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         if (isSearchActive) {
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
                             const t = typeof l.target === 'string' ? l.target : l.target.id;
@@ -1925,7 +2133,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                         const sNode = visibleNodeById.get(s);
                         const tNode = visibleNodeById.get(t);
-                        if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                        if (isLinkInDimmedScene(l, sNode, tNode, dimmedSet) || isLinkDimmedDuplicate(l, sNode, tNode, dimmedDupSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeById, seedArtists)) return 0.05;
 
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
@@ -1942,7 +2150,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 svg.selectAll<SVGPathElement, Link>("path.bridge-visual-line")
                     .transition().duration(200)
                     .attr("stroke", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                         if (isSearchActive) {
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
                             const t = typeof l.target === 'string' ? l.target : l.target.id;
@@ -1953,7 +2161,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return "#e4e4e7";
                     })
                     .attr("stroke-width", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
                         if (isSearchActive) {
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
                             const t = typeof l.target === 'string' ? l.target : l.target.id;
@@ -1964,7 +2172,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return 1.2;
                     })
                     .attr("stroke-opacity", (l: any) => {
-                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                        if (isLinkInDimmedScene(l, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(l, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(l, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                         if (isSearchActive) {
                             if (hlNodes.size === 0) return 0.05;
                             const s = typeof l.source === 'string' ? l.source : l.source.id;
@@ -2574,7 +2782,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         nodeElements
             .on("click", (event, d) => {
                 event.stopPropagation();
-                if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
+                if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeDimmedDuplicate(d, dimmedDuplicateNodeIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
                 if (window.navigator && window.navigator.vibrate) {
                     window.navigator.vibrate(10);
                 }
@@ -2637,7 +2845,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .on("mouseenter", (event, d) => {
                 if (!isSmallScreen) {
                     if (pinnedLensRef.current) return;
-                    if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
+                    if (isNodeInDimmedScene(d, dimmedSceneIdsRef.current) || isNodeDimmedDuplicate(d, dimmedDuplicateNodeIdsRef.current) || isNodeFilteredOut(d, activeFilters, seedArtists)) return;
                     if (containerRef.current && (d.type === 'artist' || d.type === 'label' || isMetadataLensNodeType(d.type))) {
                         const rect = containerRef.current.getBoundingClientRect();
                         const x = event.clientX - rect.left;
@@ -2752,11 +2960,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .text(d => toDisplayLabel(d));
 
         const dimmedSet = dimmedSceneIdsRef.current;
+        const dimmedDupSet = dimmedDuplicateNodeIdsRef.current;
 
         nodeElements
-            .attr("cursor", d => (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) ? "default" : "pointer")
+            .attr("cursor", d => (isNodeInDimmedScene(d, dimmedSet) || isNodeDimmedDuplicate(d, dimmedDupSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) ? "default" : "pointer")
             .style("opacity", d => {
-                if (isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return 0.05;
+                if (isNodeInDimmedScene(d, dimmedSet) || isNodeDimmedDuplicate(d, dimmedDupSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return 0.05;
 
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
@@ -2770,7 +2979,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 return 1;
             });
 
-        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSet) || isNodeFilteredOut(d, activeFilters, seedArtists) ? "none" : "all");
+        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSet) || isNodeDimmedDuplicate(d, dimmedDupSet) || isNodeFilteredOut(d, activeFilters, seedArtists) ? "none" : "all");
 
         const nodeId = (n: any) => String(typeof n === 'string' ? n : n.id);
         const intraSceneLinks = visibleLinks.filter(l => !l.isCrossSceneBridge);
@@ -2781,7 +2990,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .join("line")
             .attr("class", "visual-line")
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(d, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2790,8 +2999,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return (isMatchS && isMatchT) ? "#F6E468" : "#e4e4e7";
                 }
                 const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists) ? activeHoveredNodeRef.current : null);
-                if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
+                const resolvedSel = resolveVisibleTwinNode(rawSelectionNode, visibleNodes, activeSceneId, dimmedSet, dimmedDupSet, activeFilters, seedArtists);
+                const activeNode = (resolvedSel && !isNodeInDimmedScene(resolvedSel, dimmedSet) && !isNodeDimmedDuplicate(resolvedSel, dimmedDupSet) && !isNodeFilteredOut(resolvedSel, activeFilters, seedArtists) ? resolvedSel : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSet) && !isNodeDimmedDuplicate(activeHoveredNodeRef.current, dimmedDupSet) && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists) ? activeHoveredNodeRef.current : null);
+                if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet) && !isNodeDimmedDuplicate(activeNode, dimmedDupSet)) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
                     if (isSameNodeId(s, activeNode.id) || isSameNodeId(t, activeNode.id)) {
@@ -2807,7 +3017,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 const sNode = visibleNodeById.get(s);
                 const tNode = visibleNodeById.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSet) || isLinkDimmedDuplicate(d, sNode, tNode, dimmedDupSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeById, seedArtists)) return 0.05;
 
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
@@ -2817,8 +3027,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 }
 
                 const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-                const activeNode = (rawSelectionNode && !isNodeInDimmedScene(rawSelectionNode, dimmedSet) && !isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists) ? rawSelectionNode : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists) ? activeHoveredNodeRef.current : null);
-                if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet)) {
+                const resolvedSel = resolveVisibleTwinNode(rawSelectionNode, visibleNodes, activeSceneId, dimmedSet, dimmedDupSet, activeFilters, seedArtists);
+                const activeNode = (resolvedSel && !isNodeInDimmedScene(resolvedSel, dimmedSet) && !isNodeDimmedDuplicate(resolvedSel, dimmedDupSet) && !isNodeFilteredOut(resolvedSel, activeFilters, seedArtists) ? resolvedSel : null) || (!isPassiveSelection && activeHoveredNodeRef.current && !isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSet) && !isNodeDimmedDuplicate(activeHoveredNodeRef.current, dimmedDupSet) && !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists) ? activeHoveredNodeRef.current : null);
+                if (activeNode && !isNodeInDimmedScene(activeNode, dimmedSet) && !isNodeDimmedDuplicate(activeNode, dimmedDupSet)) {
                     return (isSameNodeId(s, activeNode.id) || isSameNodeId(t, activeNode.id)) ? 0.9 : 0.05;
                 }
 
@@ -2835,7 +3046,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .attr("class", "bridge-visual-line")
             .attr("fill", "none")
             .attr("stroke", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(d, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2846,7 +3057,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 return "#e4e4e7";
             })
             .attr("stroke-width", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(d, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 1.2;
                 if (isSearchActive) {
                     const s = nodeId(d.source);
                     const t = nodeId(d.target);
@@ -2858,7 +3069,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             })
             .attr("stroke-dasharray", "6,4")
             .attr("stroke-opacity", (d: any) => {
-                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
+                if (isLinkInDimmedScene(d, undefined, undefined, dimmedSet) || isLinkDimmedDuplicate(d, undefined, undefined, dimmedDupSet) || isLinkFilteredOut(d, undefined, undefined, activeFilters, visibleNodeById, seedArtists)) return 0.05;
                 if (isSearchActive) {
                     if (hlNodes.size === 0) return 0.05;
                     const s = nodeId(d.source);
@@ -2994,6 +3205,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         // Look up candidate matching nodes in visibleNodesRef.current
         const candidates = visibleNodesRef.current.filter(n => {
+            if (node.type && n.type && n.type !== node.type) return false;
             const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
             return nCanon === canonicalId || isSameNodeId(n.id, node.id);
         });
@@ -3002,25 +3214,22 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             return { targetSceneId: targetSceneId || activeSceneId || 'scene-1', targetNode: null };
         }
 
-        // If node appears in multiple scenes, prefer instance in activeSceneId if present;
-        // otherwise pick earliest scene arrival (sceneIndex ascending)
-        let bestNode = candidates[0];
-        if (candidates.length > 1) {
-            const activeMatch = candidates.find(n => (n.sceneId === activeSceneId) || (n.id && n.id.startsWith((activeSceneId || '') + '::')));
-            if (activeMatch) {
-                bestNode = activeMatch;
-            } else {
-                const sorted = [...candidates].sort((a, b) => (a.sceneIndex ?? 999) - (b.sceneIndex ?? 999));
-                bestNode = sorted[0];
-            }
-        }
+        const bestNode = resolveVisibleTwinNode(
+            node,
+            visibleNodesRef.current,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet,
+            activeFilters,
+            seedArtists
+        ) || candidates[0];
 
         const resolvedSceneId = bestNode.sceneId ||
             bestNode.id.match(/^(scene-\d+)::/i)?.[1] ||
             (bestNode.sceneIndex !== undefined ? `scene-${bestNode.sceneIndex + 1}` : (targetSceneId || activeSceneId || 'scene-1'));
 
         return { targetSceneId: resolvedSceneId, targetNode: bestNode };
-    }, [activeSceneId]);
+    }, [activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]);
 
     const lastCameraFollowedNodeIdRef = useRef<string | null>(null);
     const lastReorderCameraNonceRef = useRef<number>(0);
@@ -3141,29 +3350,41 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (
             activePin?.kind === 'metadata' &&
             !isNodeInDimmedScene(activePin.node, dimmedSceneIdsSet) &&
+            !isNodeDimmedDuplicate(activePin.node, dimmedDuplicateNodeIdsSet) &&
             !isNodeFilteredOut(activePin.node, activeFilters, seedArtists)
         ) {
             return;
         }
 
+        const resolvedActiveNode = resolveVisibleTwinNode(
+            activeNode,
+            visibleNodes,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet,
+            activeFilters,
+            seedArtists
+        );
+
         if (
-            activeNode &&
-            !isNodeInDimmedScene(activeNode, dimmedSceneIdsSet) &&
-            !isNodeFilteredOut(activeNode, activeFilters, seedArtists) &&
+            resolvedActiveNode &&
+            !isNodeInDimmedScene(resolvedActiveNode, dimmedSceneIdsSet) &&
+            !isNodeDimmedDuplicate(resolvedActiveNode, dimmedDuplicateNodeIdsSet) &&
+            !isNodeFilteredOut(resolvedActiveNode, activeFilters, seedArtists) &&
             triggerNodeHoverRef.current
         ) {
             const isPinnedEntityMatch = Boolean(
                 activePin?.kind === 'entity' &&
-                (activePin.node.id.toLowerCase() === activeNode.id.toLowerCase() ||
-                    (!String(activeNode.id).includes('::') && isSameNodeId(activePin.node.id, activeNode.id)))
+                (activePin.node.id.toLowerCase() === resolvedActiveNode.id.toLowerCase() ||
+                    (!String(resolvedActiveNode.id).includes('::') && isSameNodeId(activePin.node.id, resolvedActiveNode.id)))
             );
             // Keep pinned Entity tooltip open when triggered by a canvas click;
             // use programmatic spotlight (no tooltip) when navigating via Deep Cuts < > / dots.
-            triggerNodeHoverRef.current(activeNode, !isPinnedEntityMatch);
+            triggerNodeHoverRef.current(resolvedActiveNode, !isPinnedEntityMatch);
         } else if (clearNodeHoverRef.current) {
             clearNodeHoverRef.current();
         }
-    }, [selectedNode, peekedNode, isPassiveSelection, dimmedSceneIdsSet, activeFilters, seedArtists, setPinnedLensSync]);
+    }, [selectedNode, peekedNode, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists, visibleNodes, setPinnedLensSync]);
 
     // Dedicated Halo Ring Effect: highlights both actively selected Entities and pinned Metadata lenses
     useEffect(() => {
@@ -3175,15 +3396,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         const isSearchActive = searchQuery.trim().length > 0;
         const rawSelectionNode = !isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null);
-        const isSelectionSuppressed = Boolean(
-            rawSelectionNode &&
-            (isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet) || isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists))
+        const resolvedSelectionNode = resolveVisibleTwinNode(
+            rawSelectionNode,
+            visibleNodes,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet,
+            activeFilters,
+            seedArtists
         );
-        const activeEntityNode = (!isSearchActive && !isSelectionSuppressed) ? rawSelectionNode : null;
+        const isSelectionSuppressed = Boolean(
+            resolvedSelectionNode &&
+            (isNodeInDimmedScene(resolvedSelectionNode, dimmedSceneIdsSet) ||
+                isNodeDimmedDuplicate(resolvedSelectionNode, dimmedDuplicateNodeIdsSet) ||
+                isNodeFilteredOut(resolvedSelectionNode, activeFilters, seedArtists))
+        );
+        const activeEntityNode = (!isSearchActive && !isSelectionSuppressed) ? resolvedSelectionNode : null;
         const activePinnedId = !isSearchActive ? pinnedMetadataNodeId : null;
 
         const isHaloActive = (d: Node): boolean => {
-            if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return false;
+            if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeDimmedDuplicate(d, dimmedDuplicateNodeIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return false;
             if (activePinnedId && d.id.toLowerCase() === activePinnedId.toLowerCase()) return true;
             if (!activeEntityNode) return false;
             const hasActiveNs = String(activeEntityNode.id).includes('::');
@@ -3206,7 +3438,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 if (isHaloActive(d)) return "rgba(246, 228, 104, 0.85)";
                 return isNodeSeedInOwnScene(d, seedArtists) ? "rgba(246, 228, 104, 0.35)" : "transparent";
             });
-    }, [pinnedMetadataNodeId, selectedNode, peekedNode, isPassiveSelection, searchQuery, dimmedSceneIdsSet, activeFilters, seedArtists, visibleNodes]);
+    }, [pinnedMetadataNodeId, selectedNode, peekedNode, isPassiveSelection, searchQuery, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists, visibleNodes]);
 
     useEffect(() => {
         if (!svgRef.current) return;
@@ -3218,13 +3450,25 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         const isSearchActive = searchQuery.trim().length > 0;
         const rawSelectionNode = (!isPassiveSelection ? (selectedNode || peekedNode) : (peekedNode || null));
-        const isActiveSelectionDimmed = Boolean(rawSelectionNode && isNodeInDimmedScene(rawSelectionNode, dimmedSceneIdsSet));
-        const isActiveSelectionFilteredOut = Boolean(rawSelectionNode && isNodeFilteredOut(rawSelectionNode, activeFilters, seedArtists));
-        const isActiveSelectionSuppressed = isActiveSelectionDimmed || isActiveSelectionFilteredOut;
+        const resolvedSelectionNode = resolveVisibleTwinNode(
+            rawSelectionNode,
+            visibleNodes,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet,
+            activeFilters,
+            seedArtists
+        );
+        const isActiveSelectionDimmed = Boolean(resolvedSelectionNode && isNodeInDimmedScene(resolvedSelectionNode, dimmedSceneIdsSet));
+        const isActiveSelectionDuplicateDimmed = Boolean(resolvedSelectionNode && isNodeDimmedDuplicate(resolvedSelectionNode, dimmedDuplicateNodeIdsSet));
+        const isActiveSelectionFilteredOut = Boolean(resolvedSelectionNode && isNodeFilteredOut(resolvedSelectionNode, activeFilters, seedArtists));
+        const isActiveSelectionSuppressed = isActiveSelectionDimmed || isActiveSelectionDuplicateDimmed || isActiveSelectionFilteredOut;
         const effectiveSelHighlight = isActiveSelectionSuppressed ? null : selectionHighlightIds;
         if (
             activeHoveredNodeRef.current &&
-            (isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) || isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists))
+            (isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) ||
+                isNodeDimmedDuplicate(activeHoveredNodeRef.current, dimmedDuplicateNodeIdsSet) ||
+                isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists))
         ) {
             activeHoveredNodeRef.current = null;
             hoveredNodeIdRef.current = null;
@@ -3232,14 +3476,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             setHoveredLink(null);
         }
 
-        nodeElements.attr("cursor", d => (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) ? "default" : "pointer");
-        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists) ? "none" : "all");
+        nodeElements.attr("cursor", d => (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeDimmedDuplicate(d, dimmedDuplicateNodeIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) ? "default" : "pointer");
+        nodeElements.select("circle.hit-box").style("pointer-events", d => isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeDimmedDuplicate(d, dimmedDuplicateNodeIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists) ? "none" : "all");
 
         const activeHoverNode =
-            (!isActiveSelectionSuppressed ? rawSelectionNode : null) ||
+            (!isActiveSelectionSuppressed ? resolvedSelectionNode : null) ||
             (!isPassiveSelection &&
                 activeHoveredNodeRef.current &&
                 !isNodeInDimmedScene(activeHoveredNodeRef.current, dimmedSceneIdsSet) &&
+                !isNodeDimmedDuplicate(activeHoveredNodeRef.current, dimmedDuplicateNodeIdsSet) &&
                 !isNodeFilteredOut(activeHoveredNodeRef.current, activeFilters, seedArtists)
                 ? activeHoveredNodeRef.current
                 : null);
@@ -3258,7 +3503,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof l.target === 'string' ? l.target : (l.target as Node).id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(l, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) {
+                if (isLinkInDimmedScene(l, sNode, tNode, dimmedSceneIdsSet) || isLinkDimmedDuplicate(l, sNode, tNode, dimmedDuplicateNodeIdsSet) || isLinkFilteredOut(l, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) {
                     return;
                 }
                 const isFirstDegree = activeHasNs
@@ -3285,7 +3530,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         nodeElements
             .transition().duration(300)
             .style("opacity", d => {
-                if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return 0.05;
+                if (isNodeInDimmedScene(d, dimmedSceneIdsSet) || isNodeDimmedDuplicate(d, dimmedDuplicateNodeIdsSet) || isNodeFilteredOut(d, activeFilters, seedArtists)) return 0.05;
 
                 // Search priority: If search query is non-empty, it takes absolute top priority
                 if (isSearchActive) {
@@ -3333,7 +3578,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkDimmedDuplicate(d, sNode, tNode, dimmedDuplicateNodeIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
@@ -3351,7 +3596,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkDimmedDuplicate(d, sNode, tNode, dimmedDuplicateNodeIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 0.05;
 
                 if (isSearchActive) {
                     if (highlightedNodes.size === 0) return 0.05;
@@ -3380,7 +3625,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return "#e4e4e7";
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkDimmedDuplicate(d, sNode, tNode, dimmedDuplicateNodeIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return "#e4e4e7";
                 if (isSearchActive) {
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
@@ -3397,7 +3642,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 0.05;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkDimmedDuplicate(d, sNode, tNode, dimmedDuplicateNodeIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 0.05;
                 if (isSearchActive) {
                     if (highlightedNodes.size === 0) return 0.05;
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
@@ -3415,7 +3660,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const t = typeof d.target === 'string' ? d.target : d.target.id;
                 const sNode = visibleNodeByIdMap.get(s);
                 const tNode = visibleNodeByIdMap.get(t);
-                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 1.2;
+                if (isLinkInDimmedScene(d, sNode, tNode, dimmedSceneIdsSet) || isLinkDimmedDuplicate(d, sNode, tNode, dimmedDuplicateNodeIdsSet) || isLinkFilteredOut(d, sNode, tNode, activeFilters, visibleNodeByIdMap, seedArtists)) return 1.2;
                 if (isSearchActive) {
                     const isMatchS = highlightedNodes.has(s) || highlightedNodes.has(String(s).toLowerCase());
                     const isMatchT = highlightedNodes.has(t) || highlightedNodes.has(String(t).toLowerCase());
@@ -3430,10 +3675,42 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         // Re-apply an active pinned metadata lens after filter changes so it isn't clobbered by resting transitions
         const pinnedMeta = pinnedLensRef.current?.kind === 'metadata' ? pinnedLensRef.current.node : null;
-        if (!isSearchActive && pinnedMeta && !isNodeInDimmedScene(pinnedMeta, dimmedSceneIdsSet) && !isNodeFilteredOut(pinnedMeta, activeFilters, seedArtists)) {
+        if (!isSearchActive && pinnedMeta && !isNodeInDimmedScene(pinnedMeta, dimmedSceneIdsSet) && !isNodeDimmedDuplicate(pinnedMeta, dimmedDuplicateNodeIdsSet) && !isNodeFilteredOut(pinnedMeta, activeFilters, seedArtists)) {
             triggerNodeHoverRef.current?.(pinnedMeta, false);
         }
-    }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, visibleLinks, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, dimmedSceneIdsSet]);
+    }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, visibleLinks, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet]);
+
+    const renderSceneVisibilityPill = (
+        item: { sceneKey: string; displayName: string },
+        compact: boolean
+    ) => {
+        const isSceneDimmed = dimmedSceneIdsSet.has(item.sceneKey);
+        const isDuplicatesDimmed = dimmedDuplicateSceneIdsSet.has(item.sceneKey);
+        const dupCount = resolvedSceneDuplicateCounts[item.sceneKey] ?? 0;
+        const isLastVisibleScene = !isSceneDimmed && visibleCuratedScenesCount <= 1;
+
+        return (
+            <LegendCompoundPill
+                key={item.sceneKey}
+                sceneKey={item.sceneKey}
+                displayName={item.displayName}
+                duplicateCount={dupCount}
+                isSceneDimmed={isSceneDimmed}
+                isDuplicatesDimmed={isDuplicatesDimmed}
+                isLastVisibleScene={isLastVisibleScene}
+                compact={compact}
+                fullWidth={compact}
+                onToggleDimScene={(key) => {
+                    onToggleDimScene?.(key);
+                    onLegendInteraction?.();
+                }}
+                onToggleDimDuplicates={(key) => {
+                    onToggleDimDuplicates?.(key);
+                    onLegendInteraction?.();
+                }}
+            />
+        );
+    };
 
     return (
         <div
@@ -3797,68 +4074,197 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             </div>
             {/* Legend / filter ribbon.
              Two rendering paths, driven purely by canvas width:
-             • !isCompactMode (canvas ≥ 730px) → permanent single-row pill ribbon, centred at top.
-             •  isCompactMode (canvas < 730px)  → tap-to-reveal floating drawer, bottom-left.
+             - !isCompactMode (canvas >= 620px single-scene; >= 680px multi-scene) -> top centered unified Legend container.
+             -  isCompactMode -> tap-to-reveal floating drawer, bottom-left.
                Applies to both compressed desktop panel configs AND genuine mobile viewports. */}
             <div
-                ref={setLegendRef}
-                className={`absolute z-30 pointer-events-none flex flex-col ${isCompactMode
+                ref={legendRef}
+                className={`absolute ${!isCompactMode && isSceneConsoleExpanded ? 'z-50' : 'z-30'} pointer-events-none flex flex-col ${isCompactMode
                     ? `${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-4' : 'bottom-6 left-6'} items-start`
                     : 'top-6 left-1/2 -translate-x-1/2 items-center w-full max-w-[95%]'
                     }`}
             >
                 {!isCompactMode ? (
-                    /* Wide canvas: single-row ribbon — flex-nowrap prevents wrapping ever occurring */
-                    <div className="flex flex-nowrap justify-center overflow-hidden border border-zinc-700 bg-zinc-900/90 backdrop-blur-md p-3 items-center gap-3 pointer-events-auto shadow-2xl rounded-xl">
-                        {legendOrder.map(f => (
+                    /* Wide canvas: single-row ribbon (expands in-place on multi-scene boards) */
+                    <div className={`${LegendPillTokens.container} pointer-events-auto`}>
+                        <div className={LegendPillTokens.row}>
+                            {legendOrder.map(f => (
+                                <button
+                                    key={f}
+                                    type="button"
+                                    aria-pressed={Boolean(activeFilters[f])}
+                                    onClick={() => { toggleFilter(f); if (onLegendInteraction) onLegendInteraction(); }}
+                                    className={`${LegendPillTokens.entityPillBase} ${
+                                        activeFilters[f]
+                                            ? LegendPillTokens.entityPillActive
+                                            : LegendPillTokens.entityPillDimmed
+                                    }`}
+                                >
+                                    {legendConfig[f]?.shape}
+                                    <span>{legendConfig[f]?.label}</span>
+                                </button>
+                            ))}
+                            {hasMultiSceneControls && (
+                                <button
+                                    type="button"
+                                    data-testid="legend-scene-console-toggle"
+                                    aria-expanded={isSceneConsoleExpanded}
+                                    aria-label={isSceneConsoleExpanded ? 'Hide scene visibility controls' : 'Show scene visibility controls'}
+                                    title={isSceneConsoleExpanded ? 'Hide scenes' : 'Filter scenes'}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsSceneConsoleExpanded(prev => {
+                                            const next = !prev;
+                                            if (next && !searchQuery.trim()) {
+                                                setIsSearchExpanded(false);
+                                            }
+                                            return next;
+                                        });
+                                        if (onLegendInteraction) onLegendInteraction();
+                                    }}
+                                    className={`${LegendPillTokens.drawerToggleBase} ${
+                                        isSceneConsoleExpanded
+                                            ? LegendPillTokens.drawerToggleExpanded
+                                            : LegendPillTokens.drawerToggleIdle
+                                    }`}
+                                >
+                                    <span className={`material-symbols-outlined !text-[18px] transition-transform duration-200 ${isSceneConsoleExpanded ? 'rotate-180' : ''}`}>
+                                        expand_more
+                                    </span>
+                                    {!isSceneConsoleExpanded && hasActiveSceneVisibilityFilter && (
+                                        <span
+                                            data-testid="legend-scene-active-dot"
+                                            className={LegendPillTokens.drawerToggleActiveDot}
+                                        />
+                                    )}
+                                </button>
+                            )}
+                        </div>
+
+                        {hasMultiSceneControls && (
                             <div
-                                key={f}
-                                onClick={() => { toggleFilter(f); if (onLegendInteraction) onLegendInteraction(); }}
-                                className={`flex items-center gap-2 cursor-pointer py-1.5 px-3 transition-all rounded-xl ${activeFilters[f] ? 'bg-zinc-800 ring-1 ring-zinc-700' : 'opacity-40 hover:opacity-60'}`}
+                                data-testid="legend-scene-console-desktop"
+                                data-expanded={isSceneConsoleExpanded ? 'true' : 'false'}
+                                className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                                    isSceneConsoleExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                                }`}
                             >
-                                {legendConfig[f]?.shape}
-                                <span className="text-sm font-medium text-zinc-200 whitespace-nowrap">{legendConfig[f]?.label}</span>
+                                <div className="overflow-hidden min-h-0">
+                                    {isSceneConsoleExpanded && (
+                                        <div className={`${LegendPillTokens.sceneList} justify-center`}>
+                                            {curatedSceneItems.map((item) => renderSceneVisibilityPill(item, false))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                        ))}
+                        )}
                     </div>
                 ) : (
                     /* Narrow canvas: tap-to-reveal drawer (mobile OR compressed desktop panels) */
                     <div className="flex flex-col items-start gap-4 pointer-events-none w-full relative">
                         <button
+                            type="button"
+                            data-testid="legend-compact-filter-button"
                             onClick={(e) => { e.stopPropagation(); setIsLegendExpanded(!isLegendExpanded); if (onLegendInteraction) onLegendInteraction(); }}
-                            className={`${CanvasControlStyles} pointer-events-auto relative z-40 ${isLegendExpanded ? 'bg-zinc-800 border-primary/50 text-primary' : ''}`}
+                            className={`${CanvasControlStyles} pointer-events-auto relative z-40 ${
+                                isLegendExpanded
+                                    ? 'bg-zinc-800 border-zinc-600 text-white'
+                                    : ''
+                            }`}
                         >
                             <span className="material-symbols-outlined !text-[20px]">{isLegendExpanded ? 'close' : 'filter_list'}</span>
+                            {!isLegendExpanded && hasActiveSceneVisibilityFilter && (
+                                <span
+                                    data-testid="legend-compact-active-dot"
+                                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary/80 pointer-events-none"
+                                />
+                            )}
                         </button>
 
                         <div
-                            className={`w-[280px] border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-4 pointer-events-auto shadow-2xl transition-all duration-300 origin-bottom-left absolute bottom-16 left-0 z-50 ${isLegendExpanded ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-90 pointer-events-none invisible'} rounded-2xl`}
+                            data-testid="legend-compact-popup"
+                            className={`${LegendPillTokens.compactDrawer} pointer-events-auto transition-all duration-300 origin-bottom-left absolute bottom-16 left-0 z-50 ${isLegendExpanded ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-4 scale-90 pointer-events-none invisible'}`}
                         >
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className={LegendPillTokens.compactEntityGrid}>
                                 {legendOrder.map(f => (
-                                    <div
+                                    <button
                                         key={f}
+                                        type="button"
+                                        aria-pressed={Boolean(activeFilters[f])}
                                         onClick={() => { toggleFilter(f); if (onLegendInteraction) onLegendInteraction(); }}
-                                        className={`flex items-center gap-2 py-2.5 px-3 transition-all cursor-pointer rounded-xl border ${activeFilters[f] ? 'bg-zinc-800 border-zinc-600 text-white' : 'bg-zinc-950/40 border-transparent opacity-60 hover:opacity-80'}`}
+                                        className={`${LegendPillTokens.compactEntityItemBase} ${
+                                            activeFilters[f]
+                                                ? LegendPillTokens.compactEntityItemActive
+                                                : LegendPillTokens.compactEntityItemDimmed
+                                        }`}
                                     >
-                                        <div className="shrink-0 w-6 h-6 flex items-center justify-center">
+                                        <span className="shrink-0 w-5 h-5 flex items-center justify-center">
                                             {legendConfig[f]?.shape}
-                                        </div>
-                                        <span className="text-[11px] font-medium truncate">{legendConfig[f]?.label}</span>
-                                    </div>
+                                        </span>
+                                        <span className="truncate">{legendConfig[f]?.label}</span>
+                                    </button>
                                 ))}
                             </div>
+
+                            {hasMultiSceneControls && (
+                                <>
+                                    <div
+                                        data-testid="legend-scene-console-compact"
+                                        data-expanded={isSceneConsoleExpanded ? 'true' : 'false'}
+                                        className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                                            isSceneConsoleExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                                        }`}
+                                    >
+                                        <div className="overflow-hidden min-h-0">
+                                            {isSceneConsoleExpanded && (
+                                                <div className={LegendPillTokens.compactSceneGrid}>
+                                                    {curatedSceneItems.map((item) => renderSceneVisibilityPill(item, true))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-2">
+                                        <Button
+                                            type="button"
+                                            data-testid="legend-scene-console-toggle-compact"
+                                            aria-expanded={isSceneConsoleExpanded}
+                                            variant="secondary"
+                                            size="sm"
+                                            fullWidth
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setIsSceneConsoleExpanded(prev => !prev);
+                                                if (onLegendInteraction) onLegendInteraction();
+                                            }}
+                                        >
+                                            <span>{isSceneConsoleExpanded ? 'Less' : 'More'}</span>
+                                            {!isSceneConsoleExpanded && hasActiveSceneVisibilityFilter && (
+                                                <span
+                                                    data-testid="legend-scene-active-dot-compact"
+                                                    className="w-1.5 h-1.5 rounded-full bg-primary/80 shrink-0"
+                                                />
+                                            )}
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
                 )}
             </div>
 
-            <div className={`absolute right-6 z-40 flex justify-end transition-all duration-300 ${!isCompactMode ? 'top-[88px]' : 'top-6'}`}>
+            <div
+                data-testid="musicgraph-search-container"
+                style={{ top: !isCompactMode ? 84 : 24 }}
+                className="absolute right-6 z-40 flex justify-end transition-all duration-300"
+            >
                 <div
                     className={`group relative h-[38px] flex items-center transition-all duration-300 ease-in-out overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md shadow-xl origin-right ${isSearchExpanded ? 'w-64 focus-within:ring-1 focus-within:ring-primary' : 'w-[38px] cursor-pointer'}`}
                     onClick={(e) => {
                         if (!isSearchExpanded) {
                             e.stopPropagation();
+                            setIsSceneConsoleExpanded(false);
                             setIsSearchExpanded(true);
                             setTimeout(() => graphSearchInputRef.current?.focus(), 50);
                         }
@@ -3882,6 +4288,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             if (selectedNode) onNodeClick(null);
                         }}
                         onFocus={() => {
+                            setIsSceneConsoleExpanded(false);
                             if (pinnedLensRef.current) {
                                 setPinnedLensSync(null);
                                 clearNodeHoverRef.current({ forceClearPin: true });

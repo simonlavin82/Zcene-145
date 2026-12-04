@@ -11,7 +11,8 @@ import {
   ZineEditorialImageEntry,
   OverarchingHistoryEntry,
 } from '../types';
-import { stripCountrySlug, extractTrailingCountryIso, areCountryIsosCompatible, stripLeadingTheFromSlug } from './isoCountries';
+import { stripCountrySlug, extractTrailingCountryIso, areCountryIsosCompatible, stripLeadingTheFromSlug, extractCountrySlug, normalizeIsoCode } from './isoCountries';
+import { normalizeGenreId } from './genreNormalization';
 
 export const SCENE_BASE_CENTER_X = 1000;
 export const SCENE_BASE_CENTER_Y = 1000;
@@ -3617,4 +3618,167 @@ export function reorderProjectScenes({
     reorderedCrossSceneLinks,
     sceneIdMap,
   };
+}
+
+const normalizeArtistDuplicateSlug = (raw: string): string => {
+  if (!raw || typeof raw !== 'string') return '';
+  return stripSceneNamespace(raw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’‘`]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 256);
+};
+
+interface ArtistDuplicateDescriptor {
+  sceneId: string;
+  lowerId: string;
+  norm: string;
+  bareNoThe: string;
+  iso: string | null;
+}
+
+const buildArtistDuplicateDescriptor = (node: Node, sceneId: string): ArtistDuplicateDescriptor | null => {
+  const lowerId = String(node.id || '').trim().toLowerCase();
+  if (!lowerId) return null;
+
+  const rawCanon = stripSceneNamespace(String(node.canonicalId || node.id || '')).trim();
+  const norm = normalizeArtistDuplicateSlug(rawCanon || String(node.label || ''));
+  if (!norm) return null;
+
+  const labelNorm = node.label ? normalizeArtistDuplicateSlug(node.label) : '';
+  const originIso = node.origin ? normalizeIsoCode(extractCountrySlug(node.origin)) : null;
+  const trailingIso = extractTrailingCountryIso(norm);
+
+  // Only treat a trailing 2-letter ISO code as a disambiguation routing suffix when it is
+  // not literally part of the band's own name (protects "End It" vs "END" and "At the Drive-In")
+  // unless explicit node.origin confirms that trailing ISO.
+  const isTrailingPartOfBandName = Boolean(
+    trailingIso &&
+    labelNorm &&
+    labelNorm === norm &&
+    (!originIso || !areCountryIsosCompatible(trailingIso, originIso))
+  );
+
+  const effectiveOriginHint = node.origin || (trailingIso && !isTrailingPartOfBandName ? trailingIso : undefined);
+  const bare = isTrailingPartOfBandName
+    ? norm
+    : normalizeArtistDuplicateSlug(stripCountrySlug(norm, effectiveOriginHint));
+  const resolvedBare = bare || norm;
+  const bareNoThe = stripLeadingTheFromSlug(resolvedBare) || resolvedBare;
+  const resolvedIso = originIso || (!isTrailingPartOfBandName ? trailingIso : null);
+
+  return {
+    sceneId,
+    lowerId,
+    norm,
+    bareNoThe,
+    iso: resolvedIso,
+  };
+};
+
+/**
+ * Computes board-wide structural duplicates across all 6 Legend categories
+ * (Root Artist + Artist unified, Label, Genre, Origin, Founded) per scene.
+ * Returns Map<sceneId, Set<lowercased node.id>> containing every node in a scene
+ * whose canonical identity appears in at least one other scene.
+ */
+export function computeSceneDuplicateNodeMap(nodes: Node[]): Map<string, Set<string>> {
+  const duplicateMap = new Map<string, Set<string>>();
+  if (!Array.isArray(nodes) || nodes.length === 0) return duplicateMap;
+
+  const resolveNodeSceneId = (node: Node): string | null => {
+    if (node.sceneId && typeof node.sceneId === 'string' && node.sceneId.trim()) {
+      return node.sceneId.trim();
+    }
+    const fromId = extractSceneIdFromNodeId(String(node.id || ''));
+    if (fromId) return fromId;
+    if (typeof node.sceneIndex === 'number' && Number.isFinite(node.sceneIndex) && node.sceneIndex >= 0) {
+      return `scene-${Math.floor(node.sceneIndex) + 1}`;
+    }
+    return null;
+  };
+
+  const sceneIdsPresent = new Set<string>();
+  const artistBuckets = new Map<string, ArtistDuplicateDescriptor[]>();
+  const metadataBuckets = new Map<string, Array<{ sceneId: string; lowerId: string }>>();
+
+  for (const node of nodes) {
+    if (!node || !node.id) continue;
+    const sceneId = resolveNodeSceneId(node);
+    if (!sceneId) continue;
+    sceneIdsPresent.add(sceneId);
+    if (!duplicateMap.has(sceneId)) {
+      duplicateMap.set(sceneId, new Set<string>());
+    }
+
+    const lowerId = String(node.id).trim().toLowerCase();
+    const nType = node.type || 'artist';
+
+    if (nType === 'artist') {
+      const desc = buildArtistDuplicateDescriptor(node, sceneId);
+      if (!desc) continue;
+      const list = artistBuckets.get(desc.bareNoThe);
+      if (list) list.push(desc);
+      else artistBuckets.set(desc.bareNoThe, [desc]);
+      continue;
+    }
+
+    const raw = String(node.label || stripSceneNamespace(String(node.canonicalId || node.id || ''))).trim();
+    if (!raw) continue;
+
+    let bucketKey = '';
+    if (nType === 'label') {
+      const labelKey = normalizeCanonicalLabelId(raw);
+      if (labelKey) bucketKey = `label::${labelKey}`;
+    } else if (nType === 'genre') {
+      const genreKey = normalizeGenreId(raw) || raw.toLowerCase();
+      if (genreKey) bucketKey = `genre::${genreKey}`;
+    } else if (nType === 'country') {
+      const slug = extractCountrySlug(raw);
+      const countryKey = slug && slug !== 'global' ? slug : raw.toLowerCase();
+      if (countryKey) bucketKey = `country::${countryKey}`;
+    } else if (nType === 'founded') {
+      const yearMatch = raw.match(/\b(19\d\d|20\d\d)\b/);
+      const foundedKey = yearMatch ? yearMatch[1] : raw.toLowerCase();
+      if (foundedKey) bucketKey = `founded::${foundedKey}`;
+    }
+
+    if (!bucketKey) continue;
+    const entries = metadataBuckets.get(bucketKey);
+    if (entries) entries.push({ sceneId, lowerId });
+    else metadataBuckets.set(bucketKey, [{ sceneId, lowerId }]);
+  }
+
+  if (sceneIdsPresent.size < 2) {
+    return duplicateMap;
+  }
+
+  for (const entries of metadataBuckets.values()) {
+    if (entries.length < 2) continue;
+    const distinctScenes = new Set(entries.map(e => e.sceneId));
+    if (distinctScenes.size < 2) continue;
+    for (const entry of entries) {
+      duplicateMap.get(entry.sceneId)?.add(entry.lowerId);
+    }
+  }
+
+  for (const descriptors of artistBuckets.values()) {
+    if (descriptors.length < 2) continue;
+    for (let i = 0; i < descriptors.length; i++) {
+      const a = descriptors[i];
+      for (let j = i + 1; j < descriptors.length; j++) {
+        const b = descriptors[j];
+        if (a.sceneId === b.sceneId) continue;
+        if (!areCountryIsosCompatible(a.iso, b.iso)) continue;
+        duplicateMap.get(a.sceneId)?.add(a.lowerId);
+        duplicateMap.get(b.sceneId)?.add(b.lowerId);
+      }
+    }
+  }
+
+  return duplicateMap;
 }
