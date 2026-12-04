@@ -12,7 +12,6 @@ import {
   OverarchingHistoryEntry,
 } from '../types';
 import { stripCountrySlug, extractTrailingCountryIso, areCountryIsosCompatible, stripLeadingTheFromSlug, extractCountrySlug, normalizeIsoCode } from './isoCountries';
-import { normalizeGenreId } from './genreNormalization';
 
 export const SCENE_BASE_CENTER_X = 1000;
 export const SCENE_BASE_CENTER_Y = 1000;
@@ -3680,14 +3679,27 @@ const buildArtistDuplicateDescriptor = (node: Node, sceneId: string): ArtistDupl
   };
 };
 
+export interface SceneDuplicateEntry {
+  duplicateArtistIds: Set<string>;
+  dimmedNodeIds: Set<string>;
+}
+
+const isArtistLikeDuplicateNode = (node: any): boolean => {
+  const nType = node?.type;
+  return !nType || nType === 'artist' || nType === 'root' || nType === 'seed' || Boolean(node?.isRoot);
+};
+
 /**
- * Computes board-wide structural duplicates across all 6 Legend categories
- * (Root Artist + Artist unified, Label, Genre, Origin, Founded) per scene.
- * Returns Map<sceneId, Set<lowercased node.id>> containing every node in a scene
- * whose canonical identity appears in at least one other scene.
+ * Computes board-wide overlapping artists (Root Artist + Artist unified) per scene, plus
+ * intra-scene orphaned metadata (Label, Genre, Origin, Founded) whose connected artists in
+ * that scene are all dimmed duplicates. Surviving shared metadata connected to at least one
+ * non-duplicate artist stays bright to preserve bridge discovery context.
  */
-export function computeSceneDuplicateNodeMap(nodes: Node[]): Map<string, Set<string>> {
-  const duplicateMap = new Map<string, Set<string>>();
+export function computeSceneDuplicateNodeMap(
+  nodes: Node[],
+  links: Link[] = []
+): Map<string, SceneDuplicateEntry> {
+  const duplicateMap = new Map<string, SceneDuplicateEntry>();
   if (!Array.isArray(nodes) || nodes.length === 0) return duplicateMap;
 
   const resolveNodeSceneId = (node: Node): string | null => {
@@ -3704,7 +3716,9 @@ export function computeSceneDuplicateNodeMap(nodes: Node[]): Map<string, Set<str
 
   const sceneIdsPresent = new Set<string>();
   const artistBuckets = new Map<string, ArtistDuplicateDescriptor[]>();
-  const metadataBuckets = new Map<string, Array<{ sceneId: string; lowerId: string }>>();
+  const nodeSceneByLowerId = new Map<string, string>();
+  const nodeIsArtistByLowerId = new Map<string, boolean>();
+  const metadataNodesByScene = new Map<string, string[]>();
 
   for (const node of nodes) {
     if (!node || !node.id) continue;
@@ -3712,13 +3726,18 @@ export function computeSceneDuplicateNodeMap(nodes: Node[]): Map<string, Set<str
     if (!sceneId) continue;
     sceneIdsPresent.add(sceneId);
     if (!duplicateMap.has(sceneId)) {
-      duplicateMap.set(sceneId, new Set<string>());
+      duplicateMap.set(sceneId, {
+        duplicateArtistIds: new Set<string>(),
+        dimmedNodeIds: new Set<string>(),
+      });
     }
 
     const lowerId = String(node.id).trim().toLowerCase();
-    const nType = node.type || 'artist';
+    const isArtist = isArtistLikeDuplicateNode(node);
+    nodeSceneByLowerId.set(lowerId, sceneId);
+    nodeIsArtistByLowerId.set(lowerId, isArtist);
 
-    if (nType === 'artist') {
+    if (isArtist) {
       const desc = buildArtistDuplicateDescriptor(node, sceneId);
       if (!desc) continue;
       const list = artistBuckets.get(desc.bareNoThe);
@@ -3727,43 +3746,13 @@ export function computeSceneDuplicateNodeMap(nodes: Node[]): Map<string, Set<str
       continue;
     }
 
-    const raw = String(node.label || stripSceneNamespace(String(node.canonicalId || node.id || ''))).trim();
-    if (!raw) continue;
-
-    let bucketKey = '';
-    if (nType === 'label') {
-      const labelKey = normalizeCanonicalLabelId(raw);
-      if (labelKey) bucketKey = `label::${labelKey}`;
-    } else if (nType === 'genre') {
-      const genreKey = normalizeGenreId(raw) || raw.toLowerCase();
-      if (genreKey) bucketKey = `genre::${genreKey}`;
-    } else if (nType === 'country') {
-      const slug = extractCountrySlug(raw);
-      const countryKey = slug && slug !== 'global' ? slug : raw.toLowerCase();
-      if (countryKey) bucketKey = `country::${countryKey}`;
-    } else if (nType === 'founded') {
-      const yearMatch = raw.match(/\b(19\d\d|20\d\d)\b/);
-      const foundedKey = yearMatch ? yearMatch[1] : raw.toLowerCase();
-      if (foundedKey) bucketKey = `founded::${foundedKey}`;
-    }
-
-    if (!bucketKey) continue;
-    const entries = metadataBuckets.get(bucketKey);
-    if (entries) entries.push({ sceneId, lowerId });
-    else metadataBuckets.set(bucketKey, [{ sceneId, lowerId }]);
+    const metaList = metadataNodesByScene.get(sceneId);
+    if (metaList) metaList.push(lowerId);
+    else metadataNodesByScene.set(sceneId, [lowerId]);
   }
 
   if (sceneIdsPresent.size < 2) {
     return duplicateMap;
-  }
-
-  for (const entries of metadataBuckets.values()) {
-    if (entries.length < 2) continue;
-    const distinctScenes = new Set(entries.map(e => e.sceneId));
-    if (distinctScenes.size < 2) continue;
-    for (const entry of entries) {
-      duplicateMap.get(entry.sceneId)?.add(entry.lowerId);
-    }
   }
 
   for (const descriptors of artistBuckets.values()) {
@@ -3774,8 +3763,60 @@ export function computeSceneDuplicateNodeMap(nodes: Node[]): Map<string, Set<str
         const b = descriptors[j];
         if (a.sceneId === b.sceneId) continue;
         if (!areCountryIsosCompatible(a.iso, b.iso)) continue;
-        duplicateMap.get(a.sceneId)?.add(a.lowerId);
-        duplicateMap.get(b.sceneId)?.add(b.lowerId);
+        const entryA = duplicateMap.get(a.sceneId);
+        const entryB = duplicateMap.get(b.sceneId);
+        entryA?.duplicateArtistIds.add(a.lowerId);
+        entryA?.dimmedNodeIds.add(a.lowerId);
+        entryB?.duplicateArtistIds.add(b.lowerId);
+        entryB?.dimmedNodeIds.add(b.lowerId);
+      }
+    }
+  }
+
+  // Cascade intra-scene orphaned metadata: dim metadata badges in a scene only when the scene has
+  // at least one duplicate artist AND every connected intra-scene artist for that badge is a duplicate.
+  const metadataArtistsInScene = new Map<string, Set<string>>();
+  for (const link of Array.isArray(links) ? links : []) {
+    if (!link || (link as any).isCrossSceneBridge) continue;
+    const rawSource = (link as any).source;
+    const rawTarget = (link as any).target;
+    const sLower = String(typeof rawSource === 'object' && rawSource !== null ? rawSource.id : rawSource || '').trim().toLowerCase();
+    const tLower = String(typeof rawTarget === 'object' && rawTarget !== null ? rawTarget.id : rawTarget || '').trim().toLowerCase();
+    if (!sLower || !tLower || sLower === tLower) continue;
+
+    const sScene = nodeSceneByLowerId.get(sLower);
+    const tScene = nodeSceneByLowerId.get(tLower);
+    if (!sScene || !tScene || sScene !== tScene) continue;
+
+    const sIsArtist = nodeIsArtistByLowerId.get(sLower) ?? false;
+    const tIsArtist = nodeIsArtistByLowerId.get(tLower) ?? false;
+    if (sIsArtist && !tIsArtist) {
+      const set = metadataArtistsInScene.get(tLower);
+      if (set) set.add(sLower);
+      else metadataArtistsInScene.set(tLower, new Set([sLower]));
+    } else if (tIsArtist && !sIsArtist) {
+      const set = metadataArtistsInScene.get(sLower);
+      if (set) set.add(tLower);
+      else metadataArtistsInScene.set(sLower, new Set([tLower]));
+    }
+  }
+
+  for (const [sceneId, entry] of duplicateMap.entries()) {
+    if (entry.duplicateArtistIds.size === 0) continue;
+    const sceneMetadata = metadataNodesByScene.get(sceneId);
+    if (!sceneMetadata || sceneMetadata.length === 0) continue;
+    for (const metaId of sceneMetadata) {
+      const connectedArtists = metadataArtistsInScene.get(metaId);
+      if (!connectedArtists || connectedArtists.size === 0) continue;
+      let allConnectedArtistsAreDuplicates = true;
+      for (const artistId of connectedArtists) {
+        if (!entry.duplicateArtistIds.has(artistId)) {
+          allConnectedArtistsAreDuplicates = false;
+          break;
+        }
+      }
+      if (allConnectedArtistsAreDuplicates) {
+        entry.dimmedNodeIds.add(metaId);
       }
     }
   }

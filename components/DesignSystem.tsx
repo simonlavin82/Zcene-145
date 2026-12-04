@@ -105,11 +105,12 @@ export const LegendCompoundPill: React.FC<LegendCompoundPillProps> = ({
     : isSceneDimmed
       ? `Show ${displayName} on map`
       : `Dim ${displayName} on map`;
+  const artistNoun = duplicateCount === 1 ? 'artist' : 'artists';
   const dupTitle = isSceneDimmed
     ? 'Scene is already dimmed on map'
     : isDuplicatesDimmed
-      ? `Show ${duplicateCount} ${displayName} duplicates`
-      : `Dim ${duplicateCount} ${displayName} duplicates`;
+      ? `Show ${duplicateCount} duplicate ${artistNoun} in ${displayName}`
+      : `Dim ${duplicateCount} duplicate ${artistNoun} in ${displayName}`;
 
   return (
     <div
@@ -775,8 +776,8 @@ const DEMO_LEGEND_ENTITY_ITEMS = [
 ];
 
 const DEMO_LEGEND_SCENES = [
-    { sceneKey: 'scene-1', displayName: 'Radiohead', duplicateCount: 18 },
-    { sceneKey: 'scene-2', displayName: 'Crossover', duplicateCount: 32 },
+    { sceneKey: 'scene-1', displayName: 'Radiohead', duplicateCount: 6 },
+    { sceneKey: 'scene-2', displayName: 'Crossover', duplicateCount: 12 },
     { sceneKey: 'scene-3', displayName: 'Madball', duplicateCount: 0 },
 ];
 
@@ -1401,7 +1402,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">add</span>} name="Zoom In / Create" pxSize="18px" description="Increases graph magnification or creates a new Zcene / scene." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">remove</span>} name="Zoom Out" pxSize="18px" description="Decreases graph magnification on the Connections canvas." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility_off</span>} name="Dim on Map" pxSize="18px" description="Ephemerally dims a scene cluster on the canvas without mutating saved data." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">join_inner</span>} name="Dim Duplicates" pxSize="18px" description="Ephemerally dims repeated nodes inside a chosen multi-scene cluster or marks scene crossover." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">join_inner</span>} name="Dim Duplicates" pxSize="18px" description="Ephemerally dims duplicate artists (and orphaned metadata) inside a multi-scene cluster or marks scene crossover." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility</span>} name="Restore / Inspect" pxSize="18px" description="Restores a dimmed scene or opens Admin read-only wallet inspection." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Scene Move Up" pxSize="18px" description="Reorders a curated Scene card one stop earlier (left on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_downward</span>} name="Scene Move Down" pxSize="18px" description="Reorders a curated Scene card one stop later (right on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -5691,7 +5692,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <li><strong>Active Hover Illumination:</strong> Hovering or selecting any endpoint node triggers a 300ms D3 transition, illuminating directly connected intra-scene links to <code>#F6E468</code> (0.90 opacity) and cross-scene bridge lines to <code>#F6E468</code> (0.95 opacity, 2.0px width) while gently knocking back non-incident links.</li>
                                     <li><strong>Hitbox Decoupling:</strong> Visual SVG paths use <code>pointer-events: none</code> to eliminate cursor flicker over dashed segments. Pointer capture is handled by transparent companion elements (<code className="text-xs font-mono">line.interactive-link</code> at 16px; <code className="text-xs font-mono">path.bridge-hit-line</code> at 14px).</li>
                                     <li><strong>Degenerate Path Protection:</strong> Bridge arc math checks Euclidean distance <code>Math.hypot(dx, dy) &gt;= 12</code>. Sub-pixel or stacked cross-scene node pairs return empty path strings, preventing degenerate D3 arc artifacts.</li>
-                                    <li><strong>Duplicate &amp; Scene Dimming Knockback:</strong> Any intra-scene spoke, cross-scene bridge, or transient yellow metadata arc touching a dimmed duplicate or dimmed scene endpoint drops uniformly to <code>#e4e4e7</code> at <code>0.05</code> opacity with <code>pointer-events: none</code> hitboxes, zero dead-end lines, and zero D3 physics wake.</li>
+                                    <li><strong>Duplicate &amp; Scene Dimming Knockback:</strong> Artist-only duplicate dimming drops overlapping artists (Root Artist + Artist) and intra-scene orphaned metadata (keeping shared metadata connected to surviving artists bright), while any intra-scene spoke, cross-scene bridge, or transient yellow metadata arc touching a dimmed node drops uniformly to <code>#e4e4e7</code> at <code>0.05</code> opacity with <code>pointer-events: none</code> hitboxes, zero dead-end lines, and zero D3 physics wake.</li>
                                 </ul>
                             </div>
                         </div>

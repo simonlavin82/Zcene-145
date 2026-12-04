@@ -1581,13 +1581,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const dimmedDuplicateSceneIdSet = useMemo(() => new Set(dimmedDuplicateSceneIds), [dimmedDuplicateSceneIds]);
 
   const sceneDuplicateMap = useMemo(
-    () => computeSceneDuplicateNodeMap(data?.nodes || []),
-    [data?.nodes]
+    () => computeSceneDuplicateNodeMap(data?.nodes || [], data?.links || []),
+    [data?.nodes, data?.links]
   );
   const sceneDuplicateCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    sceneDuplicateMap.forEach((set, sid) => {
-      counts[sid] = set.size;
+    sceneDuplicateMap.forEach((entry, sid) => {
+      counts[sid] = entry.duplicateArtistIds.size;
     });
     return counts;
   }, [sceneDuplicateMap]);
@@ -1647,7 +1647,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       if (prev.includes(targetSceneKey)) {
         return prev.filter(id => id !== targetSceneKey);
       }
-      if ((sceneDuplicateMap.get(targetSceneKey)?.size ?? 0) === 0) {
+      if ((sceneDuplicateMap.get(targetSceneKey)?.duplicateArtistIds.size ?? 0) === 0) {
         return prev;
       }
       return [...prev, targetSceneKey];
@@ -2828,7 +2828,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
     const isCurrentMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
     const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
-    const duplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.size ?? 0;
+    const duplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.duplicateArtistIds.size ?? 0;
     const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(entry.sceneKey);
     const displayName = entry.scene.customName || `Scene ${entry.stopNumber}`;
     return {
@@ -3009,8 +3009,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                               toggleDimDuplicates(sceneKey);
                             }}
                             className="w-7 h-7 rounded-lg flex items-center justify-center text-primary/80 hover:text-primary hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                            title={`${displayName} duplicates are dimmed on map - click to show`}
-                            aria-label={`Show ${displayName} Duplicates on Map`}
+                            title={`${displayName} duplicate artists are dimmed on map - click to show`}
+                            aria-label={`Show ${displayName} Duplicate Artists on Map`}
                           >
                             <span className="material-symbols-outlined !text-[15px]">join_inner</span>
                           </button>
@@ -3611,7 +3611,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 const disabledTitle = isSceneAlreadyDimmed
                   ? 'Scene is already dimmed on map'
                   : !hasDuplicates
-                    ? 'No shared nodes with other scenes'
+                    ? 'No shared artists with other scenes'
                     : undefined;
                 const isActive = activeSceneMenuContext.isDuplicatesDimmed;
                 return (

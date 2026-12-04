@@ -982,12 +982,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         visibleNodesRef.current = visibleNodes;
     }, [visibleNodes, selectedNode, peekedNode]);
 
-    const sceneDuplicateMap = useMemo(() => computeSceneDuplicateNodeMap(visibleNodes), [visibleNodes]);
+    const sceneDuplicateMap = useMemo(() => computeSceneDuplicateNodeMap(visibleNodes, visibleLinks), [visibleNodes, visibleLinks]);
     const resolvedSceneDuplicateCounts = useMemo(() => {
         if (sceneDuplicateCounts) return sceneDuplicateCounts;
         const counts: Record<string, number> = {};
-        sceneDuplicateMap.forEach((set, sid) => {
-            counts[sid] = set.size;
+        sceneDuplicateMap.forEach((entry, sid) => {
+            counts[sid] = entry.duplicateArtistIds.size;
         });
         return counts;
     }, [sceneDuplicateCounts, sceneDuplicateMap]);
@@ -996,7 +996,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (dimmedDuplicateSceneIdsSet.size === 0) return new Set<string>();
         const out = new Set<string>();
         dimmedDuplicateSceneIdsSet.forEach((sid) => {
-            const dupSet = sceneDuplicateMap.get(sid);
+            const dupSet = sceneDuplicateMap.get(sid)?.dimmedNodeIds;
             if (dupSet) dupSet.forEach((id) => out.add(id));
         });
         return out;

@@ -1180,19 +1180,76 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           expect(litSpokesAfterLeave.every(l => Number(l.getAttribute('stroke-opacity')) >= 0.89)).toBe(true);
         });
 
-        // Per-scene Dim Duplicates on scene-2:
-        // Shared Scene 2 nodes (Roadrunner Label, Hardcore Punk Genre, 1980 Founded, United States Origin) drop to 0.05 & pointer-events: none,
-        // resting Roadrunner cross-scene bridge drops to 0.05 (zero lingering line off Scene 1 Roadrunner),
-        // clicking Scene 1 Hardcore Punk produces zero transient arcs to dimmed Scene 2 Hardcore Punk,
-        // and Deep Cuts stepping onto suppressed scene-2::roadrunner prefers bright twin scene-1::roadrunner!
-        const scene2RoadrunnerNode = data.nodes.find(n => n.id === 'scene-2::roadrunner')!;
+        // Artist-only Dim Duplicates + Orphan Metadata Cascade on scene-2:
+        // Overlapping artist Sick of It All (scene-2::sick-of-it-all-us) AND its exclusively attached orphan label
+        // (scene-2::orphan-imprint + orphan cross-scene bridge) drop to 0.05 & pointer-events: none,
+        // while shared Roadrunner / Hardcore Punk / 1980 / United States attached to surviving Biohazard/Bad Religion STAY BRIGHT,
+        // and Deep Cuts stepping onto suppressed scene-2::sick-of-it-all-us prefers bright twin scene-1::sick-of-it-all-us!
+        const scene1OrphanLabel: Node = {
+          id: 'scene-1::orphan-imprint',
+          canonicalId: 'orphan-imprint',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'label',
+          label: 'Orphan Imprint',
+          group: 1,
+          x: 1180,
+          y: 1120,
+          fx: 1180,
+          fy: 1120,
+        };
+        const scene2DupArtist: Node = {
+          id: 'scene-2::sick-of-it-all-us',
+          canonicalId: 'sick-of-it-all-us',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          type: 'artist',
+          label: 'Sick of It All',
+          group: 1,
+          x: 2220,
+          y: 1000,
+          fx: 2220,
+          fy: 1000,
+        };
+        const scene2OrphanLabel: Node = {
+          id: 'scene-2::orphan-imprint',
+          canonicalId: 'orphan-imprint',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          type: 'label',
+          label: 'Orphan Imprint',
+          group: 1,
+          x: 2220,
+          y: 1120,
+          fx: 2220,
+          fy: 1120,
+        };
+        const dupData: GraphData = {
+          ...data,
+          nodes: [...data.nodes, scene1OrphanLabel, scene2DupArtist, scene2OrphanLabel],
+          links: [
+            ...data.links,
+            { source: 'scene-1::sick-of-it-all-us', target: 'scene-1::orphan-imprint', value: 1 },
+            { source: 'scene-2::sick-of-it-all-us', target: 'scene-2::orphan-imprint', value: 1 },
+            { source: 'scene-2::sick-of-it-all-us', target: 'scene-2::hardcore-punk', value: 1 },
+            {
+              source: 'scene-1::orphan-imprint',
+              target: 'scene-2::orphan-imprint',
+              value: 1,
+              isCrossSceneBridge: true,
+              bridgeType: 'identity',
+              sourceSceneId: 'scene-1',
+              targetSceneId: 'scene-2',
+            },
+          ],
+        };
         rerender(
           <MusicGraph
-            data={data}
+            data={dupData}
             libraryArtists={[]}
             seedArtists={['Madball', 'Bad Religion']}
             onNodeClick={vi.fn()}
-            selectedNode={scene2RoadrunnerNode}
+            selectedNode={scene2DupArtist}
             isPassiveSelection={false}
             isSmallScreen={false}
             activeFilters={allFilters}
@@ -1210,38 +1267,52 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
 
         await waitFor(() => {
           const allNodeEls = Array.from(container.querySelectorAll('g.node-element'));
+          const soiaEls = allNodeEls.filter(el => el.textContent?.includes('Sick of It All'));
+          expect(soiaEls.length).toBe(2);
+          // Twin preference illuminates Scene 1 Sick of It All while Scene 2 duplicate stays dimmed & unclickable
+          expect(soiaEls[0].getAttribute('cursor')).toBe('pointer');
+          expect((soiaEls[0].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('all');
+          expect(soiaEls[1].getAttribute('cursor')).toBe('default');
+          expect((soiaEls[1].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('none');
+
+          // Orphaned Scene 2 label (attached only to dimmed Sick of It All) cascades to default / pointer-events: none
+          const orphanEls = allNodeEls.filter(el => el.textContent?.includes('Orphan Imprint'));
+          expect(orphanEls.length).toBe(2);
+          expect(orphanEls[1].getAttribute('cursor')).toBe('default');
+          expect((orphanEls[1].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('none');
+
+          // Shared Scene 2 metadata (Roadrunner, Hardcore Punk) on surviving Bad Religion / Biohazard stays bright & interactive
           const roadrunnerEls = allNodeEls.filter(el => el.textContent?.includes('Roadrunner'));
           expect(roadrunnerEls.length).toBe(2);
-          // Twin preference illuminates Scene 1 Roadrunner + Scene 1 Madball spoke while Scene 2 Roadrunner stays dimmed & unclickable
-          expect(roadrunnerEls[0].getAttribute('cursor')).toBe('pointer');
-          expect((roadrunnerEls[0].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('all');
-          expect(roadrunnerEls[1].getAttribute('cursor')).toBe('default');
-          expect((roadrunnerEls[1].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('none');
+          expect(roadrunnerEls[1].getAttribute('cursor')).toBe('pointer');
+          expect((roadrunnerEls[1].querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('all');
 
           // Unique Scene 2 artists remain bright & interactive
           const badReligionEl = allNodeEls.find(el => el.textContent?.includes('Bad Religion'))!;
           expect(badReligionEl.getAttribute('cursor')).toBe('pointer');
           expect((badReligionEl.querySelector('circle.hit-box') as HTMLElement | null)?.style.pointerEvents).toBe('all');
 
-          // Cross-scene bridge touching dimmed scene-2::roadrunner drops cleanly to 0.05 neutral grey
-          const bridgePath = container.querySelector('path.bridge-visual-line');
-          expect(bridgePath?.getAttribute('stroke')).toBe('#e4e4e7');
-          expect(Number(bridgePath?.getAttribute('stroke-opacity'))).toBeCloseTo(0.05, 2);
+          // Bridge touching orphaned Scene 2 label drops to 0.05 neutral grey, while surviving Roadrunner bridge stays 0.35+
+          const bridgePaths = Array.from(container.querySelectorAll('path.bridge-visual-line'));
+          expect(bridgePaths.length).toBe(2);
+          expect(Number(bridgePaths[0].getAttribute('stroke-opacity'))).toBeGreaterThanOrEqual(0.3);
+          expect(bridgePaths[1].getAttribute('stroke')).toBe('#e4e4e7');
+          expect(Number(bridgePaths[1].getAttribute('stroke-opacity'))).toBeCloseTo(0.05, 2);
 
-          // Lit Scene 1 spoke proves Deep Cuts twin resolution lit Scene 1 Roadrunner
+          // Lit Scene 1 spokes confirm Deep Cuts twin resolution illuminated Scene 1 Sick of It All
           const litSpokes = Array.from(container.querySelectorAll('line.visual-line')).filter(
             l => l.getAttribute('stroke') === '#F6E468'
           );
           expect(litSpokes.length).toBeGreaterThan(0);
         });
 
-        // Clicking Scene 1 Hardcore Punk shoots zero transient metadata arcs into dimmed Scene 2 Hardcore Punk
+        // Clicking Scene 1 Hardcore Punk STILL lights its transient yellow metadata arc to surviving Scene 2 Hardcore Punk!
         const hcNodes = Array.from(container.querySelectorAll('g.node-element')).filter(
           el => el.textContent?.includes('Hardcore Punk')
         );
         fireEvent.click(hcNodes[0]);
         await waitFor(() => {
-          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
+          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(1);
         });
       });
 

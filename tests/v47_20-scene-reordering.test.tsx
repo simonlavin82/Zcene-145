@@ -1042,7 +1042,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
       const zeroDupBtn = screen.getByTestId('toggle-dim-duplicates-scene-2');
       expect(zeroDupBtn).toBeDisabled();
-      expect(zeroDupBtn).toHaveAttribute('title', 'No shared nodes with other scenes');
+      expect(zeroDupBtn).toHaveAttribute('title', 'No shared artists with other scenes');
 
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
       const guestDupBtn = screen.getByTestId('toggle-dim-duplicates-scene-1');
@@ -1053,7 +1053,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       const pill1 = screen.getByTestId('scene-pill-scene-1');
       expect(pill1.getAttribute('data-dim-duplicates')).toBe('true');
       const undimDupBtn1 = screen.getByTestId('scene-undim-duplicates-button-scene-1');
-      expect(undimDupBtn1).toHaveAttribute('aria-label', 'Show NYC Hardcore Duplicates on Map');
+      expect(undimDupBtn1).toHaveAttribute('aria-label', 'Show NYC Hardcore Duplicate Artists on Map');
 
       // Re-opening Scene 1 menu flips label to Show Duplicates
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
@@ -1287,48 +1287,74 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
   });
 
-  it('21. MusicGraph Scene Dimming & Duplicate Dimming compute 6-type canonical duplicates with homonym safety, mirror 0.05 legend opacity, disable hit-box pointer-events, dim connected bridges, guard dimmed selectedNode, exclude search hits, and keep layoutSignature physics-free', () => {
-    const dupMap = computeSceneDuplicateNodeMap([
-      // Root in Scene 1 vs Peer Artist in Scene 2 (diacritic folding + leading The + base-to-suffixed ISO parity)
-      { id: 'scene-1::sigur-rós', canonicalId: 'sigur-rós', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Sigur Rós', group: 0, isSceneSeed: true },
-      { id: 'scene-2::sigur-ros-is', canonicalId: 'sigur-ros-is', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Sigur Ros', group: 1 },
-      { id: 'scene-1::the-murder-city-devils-us', canonicalId: 'the-murder-city-devils-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'The Murder City Devils', group: 1 },
-      { id: 'scene-2::murder-city-devils', canonicalId: 'murder-city-devils', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Murder City Devils', group: 1 },
-      { id: 'scene-1::end-it', canonicalId: 'end-it', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'End It', group: 1 },
-      { id: 'scene-2::end-it-us', canonicalId: 'end-it-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'End It', group: 1 },
-      { id: 'scene-3::end', canonicalId: 'end', sceneId: 'scene-3', sceneIndex: 2, type: 'artist', label: 'END', group: 1 },
-      // Homonym guard: Paradox TH vs Paradox DE must NOT collide
-      { id: 'scene-1::paradox-th', canonicalId: 'paradox-th', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Paradox', origin: 'Thailand', group: 1 },
-      { id: 'scene-2::paradox-de', canonicalId: 'paradox-de', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Paradox', origin: 'Germany', group: 1 },
-      // Labels, Genres, Origins, Founded
-      { id: 'scene-1::warner-bros', canonicalId: 'warner-bros', sceneId: 'scene-1', sceneIndex: 0, type: 'label', label: 'Warner Bros.', group: 2 },
-      { id: 'scene-2::warner-brothers-records', canonicalId: 'warner-brothers-records', sceneId: 'scene-2', sceneIndex: 1, type: 'label', label: 'Warner Brothers Records', group: 2 },
-      { id: 'scene-1::nyhc', canonicalId: 'nyhc', sceneId: 'scene-1', sceneIndex: 0, type: 'genre', label: 'NYHC', group: 3 },
-      { id: 'scene-2::new-york-hardcore', canonicalId: 'new-york-hardcore', sceneId: 'scene-2', sceneIndex: 1, type: 'genre', label: 'New York Hardcore', group: 3 },
-      { id: 'scene-1::usa', canonicalId: 'usa', sceneId: 'scene-1', sceneIndex: 0, type: 'country', label: 'USA', group: 4 },
-      { id: 'scene-2::united-states', canonicalId: 'united-states', sceneId: 'scene-2', sceneIndex: 1, type: 'country', label: 'United States', group: 4 },
-      { id: 'scene-1::1980', canonicalId: '1980', sceneId: 'scene-1', sceneIndex: 0, type: 'founded', label: '1980', group: 5 },
-      { id: 'scene-2::1980', canonicalId: '1980', sceneId: 'scene-2', sceneIndex: 1, type: 'founded', label: '1980', group: 5 },
-      { id: 'scene-2::unique-artist', canonicalId: 'unique-artist', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Unique Artist', group: 1 },
-    ]);
-    expect(dupMap.get('scene-1')?.has('scene-1::sigur-rós')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::sigur-ros-is')).toBe(true);
-    expect(dupMap.get('scene-1')?.has('scene-1::the-murder-city-devils-us')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::murder-city-devils')).toBe(true);
-    expect(dupMap.get('scene-1')?.has('scene-1::end-it')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::end-it-us')).toBe(true);
-    expect(dupMap.get('scene-3')?.has('scene-3::end')).toBe(false);
-    expect(dupMap.get('scene-1')?.has('scene-1::paradox-th')).toBe(false);
-    expect(dupMap.get('scene-2')?.has('scene-2::paradox-de')).toBe(false);
-    expect(dupMap.get('scene-1')?.has('scene-1::warner-bros')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::warner-brothers-records')).toBe(true);
-    expect(dupMap.get('scene-1')?.has('scene-1::nyhc')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::new-york-hardcore')).toBe(true);
-    expect(dupMap.get('scene-1')?.has('scene-1::usa')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::united-states')).toBe(true);
-    expect(dupMap.get('scene-1')?.has('scene-1::1980')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::1980')).toBe(true);
-    expect(dupMap.get('scene-2')?.has('scene-2::unique-artist')).toBe(false);
+  it('21. MusicGraph Scene Dimming & Artist-Only Duplicate Dimming compute overlapping artists with homonym safety, cascade only orphaned intra-scene metadata while keeping shared metadata bright on surviving artists, mirror 0.05 legend opacity, disable hit-box pointer-events, dim connected bridges, guard dimmed selectedNode, exclude search hits, and keep layoutSignature physics-free', () => {
+    const dupMap = computeSceneDuplicateNodeMap(
+      [
+        // Root in Scene 1 vs Peer Artist in Scene 2 (diacritic folding + leading The + base-to-suffixed ISO parity)
+        { id: 'scene-1::sigur-rós', canonicalId: 'sigur-rós', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Sigur Rós', group: 0, isSceneSeed: true },
+        { id: 'scene-2::sigur-ros-is', canonicalId: 'sigur-ros-is', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Sigur Ros', group: 1 },
+        { id: 'scene-1::the-murder-city-devils-us', canonicalId: 'the-murder-city-devils-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'The Murder City Devils', group: 1 },
+        { id: 'scene-2::murder-city-devils', canonicalId: 'murder-city-devils', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Murder City Devils', group: 1 },
+        { id: 'scene-1::end-it', canonicalId: 'end-it', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'End It', group: 1 },
+        { id: 'scene-2::end-it-us', canonicalId: 'end-it-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'End It', group: 1 },
+        { id: 'scene-3::end', canonicalId: 'end', sceneId: 'scene-3', sceneIndex: 2, type: 'artist', label: 'END', group: 1 },
+        // Homonym guard: Paradox TH vs Paradox DE must NOT collide
+        { id: 'scene-1::paradox-th', canonicalId: 'paradox-th', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Paradox', origin: 'Thailand', group: 1 },
+        { id: 'scene-2::paradox-de', canonicalId: 'paradox-de', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Paradox', origin: 'Germany', group: 1, isSeed: true },
+        // Shared Labels, Genres, Origins, Founded + Unique artist in Scene 2
+        { id: 'scene-1::warner-bros', canonicalId: 'warner-bros', sceneId: 'scene-1', sceneIndex: 0, type: 'label', label: 'Warner Bros.', group: 2 },
+        { id: 'scene-2::warner-brothers-records', canonicalId: 'warner-brothers-records', sceneId: 'scene-2', sceneIndex: 1, type: 'label', label: 'Warner Brothers Records', group: 2 },
+        { id: 'scene-1::nyhc', canonicalId: 'nyhc', sceneId: 'scene-1', sceneIndex: 0, type: 'genre', label: 'NYHC', group: 3 },
+        { id: 'scene-2::new-york-hardcore', canonicalId: 'new-york-hardcore', sceneId: 'scene-2', sceneIndex: 1, type: 'genre', label: 'New York Hardcore', group: 3 },
+        { id: 'scene-3::nyhc', canonicalId: 'nyhc', sceneId: 'scene-3', sceneIndex: 2, type: 'genre', label: 'NYHC', group: 3 },
+        { id: 'scene-1::usa', canonicalId: 'usa', sceneId: 'scene-1', sceneIndex: 0, type: 'country', label: 'USA', group: 4 },
+        { id: 'scene-2::united-states', canonicalId: 'united-states', sceneId: 'scene-2', sceneIndex: 1, type: 'country', label: 'United States', group: 4 },
+        { id: 'scene-1::1980', canonicalId: '1980', sceneId: 'scene-1', sceneIndex: 0, type: 'founded', label: '1980', group: 5 },
+        { id: 'scene-2::1980', canonicalId: '1980', sceneId: 'scene-2', sceneIndex: 1, type: 'founded', label: '1980', group: 5 },
+        { id: 'scene-1::iceland', canonicalId: 'iceland', sceneId: 'scene-1', sceneIndex: 0, type: 'country', label: 'Iceland', group: 4 },
+        { id: 'scene-2::iceland', canonicalId: 'iceland', sceneId: 'scene-2', sceneIndex: 1, type: 'country', label: 'Iceland', group: 4 },
+        { id: 'scene-2::unique-artist', canonicalId: 'unique-artist', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Unique Artist', group: 1 },
+      ],
+      [
+        // Orphan metadata in Scene 1 & Scene 2 attached ONLY to dimmed duplicates (+ D3-mutated object ref check)
+        { source: 'scene-1::sigur-rós', target: 'scene-1::iceland', value: 1 },
+        { source: { id: 'scene-2::sigur-ros-is' } as any, target: { id: 'scene-2::iceland' } as any, value: 1 },
+        // Shared metadata in Scene 2 attached to BOTH dimmed duplicate & surviving bright artist (stays bright!)
+        { source: 'scene-2::murder-city-devils', target: 'scene-2::united-states', value: 1 },
+        { source: 'scene-2::unique-artist', target: 'scene-2::united-states', value: 1 },
+        // Founded 1980 attached to surviving Root homonym Paradox DE (stays bright!)
+        { source: 'scene-2::paradox-de', target: 'scene-2::1980', value: 1 },
+        // Orphaned Label in Scene 2 attached ONLY to dimmed duplicate, plus a cross-scene bridge (must still cascade as orphan!)
+        { source: 'scene-2::sigur-ros-is', target: 'scene-2::warner-brothers-records', value: 1 },
+        { source: 'scene-1::warner-bros', target: 'scene-2::warner-brothers-records', value: 1, isCrossSceneBridge: true },
+        // Non-artist intra-scene link between orphaned label & genre cannot keep genre bright
+        { source: 'scene-2::warner-brothers-records', target: 'scene-2::new-york-hardcore', value: 1 },
+        // Scene 3 has 0 duplicate artists -> shared NYHC badge never dims or counts as duplicate
+        { source: 'scene-3::end', target: 'scene-3::nyhc', value: 1 },
+      ]
+    );
+    expect(dupMap.get('scene-1')?.duplicateArtistIds.has('scene-1::sigur-rós')).toBe(true);
+    expect(dupMap.get('scene-2')?.duplicateArtistIds.has('scene-2::sigur-ros-is')).toBe(true);
+    expect(dupMap.get('scene-1')?.duplicateArtistIds.has('scene-1::the-murder-city-devils-us')).toBe(true);
+    expect(dupMap.get('scene-2')?.duplicateArtistIds.has('scene-2::murder-city-devils')).toBe(true);
+    expect(dupMap.get('scene-1')?.duplicateArtistIds.has('scene-1::end-it')).toBe(true);
+    expect(dupMap.get('scene-2')?.duplicateArtistIds.has('scene-2::end-it-us')).toBe(true);
+    expect(dupMap.get('scene-3')?.duplicateArtistIds.has('scene-3::end')).toBe(false);
+    expect(dupMap.get('scene-1')?.duplicateArtistIds.has('scene-1::paradox-th')).toBe(false);
+    expect(dupMap.get('scene-2')?.duplicateArtistIds.has('scene-2::paradox-de')).toBe(false);
+    // Metadata NEVER enters duplicateArtistIds
+    expect(dupMap.get('scene-2')?.duplicateArtistIds.has('scene-2::warner-brothers-records')).toBe(false);
+    expect(dupMap.get('scene-2')?.duplicateArtistIds.has('scene-2::united-states')).toBe(false);
+    expect(dupMap.get('scene-3')?.duplicateArtistIds.size).toBe(0);
+    expect(dupMap.get('scene-3')?.dimmedNodeIds.size).toBe(0);
+    // Orphan metadata cascades ONLY when every connected intra-scene artist is a dimmed duplicate
+    expect(dupMap.get('scene-1')?.dimmedNodeIds.has('scene-1::iceland')).toBe(true);
+    expect(dupMap.get('scene-2')?.dimmedNodeIds.has('scene-2::iceland')).toBe(true);
+    expect(dupMap.get('scene-2')?.dimmedNodeIds.has('scene-2::warner-brothers-records')).toBe(true);
+    // Shared metadata connected to surviving bright artists or Roots stays 100% bright
+    expect(dupMap.get('scene-2')?.dimmedNodeIds.has('scene-2::united-states')).toBe(false);
+    expect(dupMap.get('scene-2')?.dimmedNodeIds.has('scene-2::1980')).toBe(false);
+    expect(dupMap.get('scene-2')?.dimmedNodeIds.has('scene-2::unique-artist')).toBe(false);
 
     const mgSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf-8');
 
