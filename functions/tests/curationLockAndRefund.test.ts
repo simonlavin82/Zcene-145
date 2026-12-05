@@ -509,4 +509,32 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
   it('rejects unauthenticated requests via requireAuthenticatedCaller', () => {
     expect(() => requireAuthenticatedCaller({ auth: undefined } as any)).toThrow(/Please sign in/);
   });
+
+  it('clamps refreshCurationLock at maxExpiresAtMs and prevents stale reaper while heartbeat is active', async () => {
+    const now = Date.now();
+    const initialExpiry = now + 5 * 60 * 1000;
+    store.set('curationLocks/user-heartbeat', {
+      uid: 'user-heartbeat',
+      jobId: 'job-hb',
+      curationSessionId: 'sess-hb',
+      status: 'running',
+      expiresAt: { toMillis: () => initialExpiry, seconds: Math.floor(initialExpiry / 1000) },
+      projectId: 'proj-hb',
+    });
+
+    const maxExpiresAtMs = now + 660_000;
+    // Extending with default STALE_LOCK_TTL_MS (~600s) stays <= maxExpiresAtMs (660s)
+    await refreshCurationLock('user-heartbeat', 'sess-hb', 'job-hb', maxExpiresAtMs);
+    const updated1 = store.get('curationLocks/user-heartbeat');
+    const exp1 = typeof updated1?.expiresAt?.toMillis === 'function' ? updated1.expiresAt.toMillis() : updated1?.expiresAt;
+    expect(exp1).toBeGreaterThan(initialExpiry);
+    expect(exp1).toBeLessThanOrEqual(maxExpiresAtMs);
+
+    // Extending against a tighter maxExpiresAtMs ceiling clamps cleanly at that ceiling
+    const tightCapMs = now + 540_000;
+    await refreshCurationLock('user-heartbeat', 'sess-hb', undefined, tightCapMs);
+    const updated2 = store.get('curationLocks/user-heartbeat');
+    const exp2 = typeof updated2?.expiresAt?.toMillis === 'function' ? updated2.expiresAt.toMillis() : updated2?.expiresAt;
+    expect(exp2).toBe(tightCapMs);
+  });
 });

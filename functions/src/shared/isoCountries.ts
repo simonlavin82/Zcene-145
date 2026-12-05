@@ -1043,15 +1043,6 @@ export function isEntitySeedMatch(seedNorm: string, candidateNorm: string): bool
 
   if (strippedS === strippedC) return true;
   if (noTheS && noTheC && noTheS === noTheC) return true;
-  if (strippedS.startsWith(`${strippedC}-`) || strippedC.startsWith(`${strippedS}-`)) return true;
-  if (
-    strippedS.includes(`-${strippedC}-`) ||
-    strippedS.endsWith(`-${strippedC}`) ||
-    strippedC.includes(`-${strippedS}-`) ||
-    strippedC.endsWith(`-${strippedS}`)
-  ) {
-    return true;
-  }
   return false;
 }
 

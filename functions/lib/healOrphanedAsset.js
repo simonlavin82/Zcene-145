@@ -171,7 +171,13 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                 ? (originHint || resolvedCountryIso.toUpperCase())
                 : (candidateOrigin || originHint || "");
             try {
-                const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(searchArtistName, 'artist', genre, summary, lockedOrigin, synthesizedDetails.discography || [], resolvedCountryIso, synthesizedDetails.details?.founded);
+                const jitItunesPacer = (0, curatorService_1.createItunesPacer)({
+                    minIntervalMs: 1000,
+                    cooldownMs: 12_000,
+                    maxCooldownRetries: 1,
+                    deadlineMs: Date.now() + 30_000,
+                });
+                const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(searchArtistName, 'artist', genre, summary, lockedOrigin, synthesizedDetails.discography || [], resolvedCountryIso, synthesizedDetails.details?.founded, { pacer: jitItunesPacer });
                 if (scrapeResult && scrapeResult.imageUrl) {
                     synthesizedDetails.imageUrl = scrapeResult.imageUrl;
                     if (Array.isArray(scrapeResult.reconciledDiscography)) {
@@ -193,7 +199,9 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                         ? scrapeResult.reconciledDiscography
                         : (0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography);
                     synthesizedDetails.itunesArtistId = null;
-                    synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                    if (!scrapeResult?.rateLimited) {
+                        synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                    }
                 }
             }
             catch (scrapeErr) {

@@ -2733,19 +2733,32 @@ export function compactDetailsCacheToCanonical(
   // ISO country suffix pattern (matches e.g. -us, -gb, -de, etc.)
   const ISO_SUFFIX_REGEX = /-(?:us|gb|uk|de|fr|ca|au|jp|se|no|fi|nl|be|ch|at|es|it|br|mx|nz|ie|pl|za)$/i;
 
-  // Index any canonical node IDs passed in
-  const nodeCanonicalMap = new Map<string, string>();
+  // Index any canonical node IDs passed in, partitioned by entity type (artist vs label)
+  const artistNodeCanonicalMap = new Map<string, string>();
+  const labelNodeCanonicalMap = new Map<string, string>();
+  const artistNodeIds = new Set<string>();
+  const labelNodeIds = new Set<string>();
   if (Array.isArray(nodes)) {
     for (const n of nodes) {
       if (!n) continue;
+      const nType = String(n.type || 'artist').toLowerCase();
+      if (nType !== 'artist' && nType !== 'label') continue;
+      const isLbl = nType === 'label';
+      const targetMap = isLbl ? labelNodeCanonicalMap : artistNodeCanonicalMap;
+      const targetSet = isLbl ? labelNodeIds : artistNodeIds;
       const cleanId = stripSceneNamespace(n.id || '').trim().toLowerCase();
       const cleanCanon = stripSceneNamespace(n.canonicalId || '').trim().toLowerCase();
-      const cleanName = normalizeCanonicalEntityId(n.name || n.details?.artist || '');
+      const cleanName = isLbl
+        ? normalizeCanonicalLabelId(n.name || n.label || n.details?.artist || '')
+        : normalizeCanonicalEntityId(n.name || n.details?.artist || '');
+      if (cleanId) targetSet.add(cleanId);
+      if (cleanCanon) targetSet.add(cleanCanon);
+      if (cleanName) targetSet.add(cleanName);
       if (cleanCanon) {
-        if (cleanId) nodeCanonicalMap.set(cleanId, cleanCanon);
-        if (cleanName) nodeCanonicalMap.set(cleanName, cleanCanon);
-        const canonBaseSlug = cleanCanon.replace(ISO_SUFFIX_REGEX, '');
-        if (canonBaseSlug) nodeCanonicalMap.set(canonBaseSlug, cleanCanon);
+        if (cleanId) targetMap.set(cleanId, cleanCanon);
+        if (cleanName) targetMap.set(cleanName, cleanCanon);
+        const canonBaseSlug = isLbl ? cleanCanon : cleanCanon.replace(ISO_SUFFIX_REGEX, '');
+        if (canonBaseSlug) targetMap.set(canonBaseSlug, cleanCanon);
       }
     }
   }
@@ -2755,7 +2768,7 @@ export function compactDetailsCacheToCanonical(
     profile: any;
     score: number;
   }
-  const groups = new Map<string, GroupedCandidate[]>();
+  const groups = new Map<string, { isLabel: boolean; baseGroupKey: string; candidates: GroupedCandidate[] }>();
 
   for (const [rawKey, profile] of entries) {
     if (!rawKey || !profile || typeof profile !== 'object') continue;
@@ -2766,11 +2779,36 @@ export function compactDetailsCacheToCanonical(
     const artistName = profile.details?.artist || profile.artist || profile.name || profile.title || '';
     const nameNorm = normalizeCanonicalEntityId(artistName);
 
-    // Base slug stripped of ISO suffix
-    const baseSlug = lowerKey.replace(ISO_SUFFIX_REGEX, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    const canonicalOverride = nodeCanonicalMap.get(lowerKey) || nodeCanonicalMap.get(baseSlug) || (nameNorm ? nodeCanonicalMap.get(nameNorm) : undefined);
-    const groupKey = canonicalOverride ? canonicalOverride.replace(ISO_SUFFIX_REGEX, '') : (baseSlug || nameNorm);
-    if (!groupKey) continue;
+    const hasArtistMarkers = Boolean(
+      profile.sonicDna ||
+      (typeof profile.details?.style === 'string' && profile.details.style.trim().length > 0) ||
+      (typeof profile.imageUrl === 'string' && profile.imageUrl.trim().length > 0) ||
+      profile._isStub === true
+    );
+    const hasExplicitLabelMarkers = Boolean(
+      profile.type === 'label' ||
+      profile.entityType === 'label' ||
+      (!hasArtistMarkers && profile.imageUrl === null)
+    );
+    const isLabelEntry = hasArtistMarkers
+      ? false
+      : (hasExplicitLabelMarkers || (labelNodeIds.has(lowerKey) && !artistNodeIds.has(lowerKey)));
+
+    const activeNodeCanonMap = isLabelEntry ? labelNodeCanonicalMap : artistNodeCanonicalMap;
+    // Base slug stripped of ISO suffix for artists, or canonical label slug for labels
+    const baseSlug = isLabelEntry
+      ? (normalizeCanonicalLabelId(cleanKey) || lowerKey.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
+      : lowerKey.replace(ISO_SUFFIX_REGEX, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const labelNameNorm = isLabelEntry ? normalizeCanonicalLabelId(artistName) : nameNorm;
+    const canonicalOverride =
+      activeNodeCanonMap.get(lowerKey) ||
+      activeNodeCanonMap.get(baseSlug) ||
+      (labelNameNorm ? activeNodeCanonMap.get(labelNameNorm) : undefined);
+    const baseGroupKey = canonicalOverride
+      ? (isLabelEntry ? canonicalOverride : canonicalOverride.replace(ISO_SUFFIX_REGEX, ''))
+      : (baseSlug || labelNameNorm);
+    if (!baseGroupKey) continue;
+    const groupKey = `${isLabelEntry ? 'label' : 'artist'}::${baseGroupKey}`;
 
     // Calculate score for canonical key selection:
     // 3: Contains valid ISO country suffix (e.g. sense-field-us)
@@ -2778,23 +2816,25 @@ export function compactDetailsCacheToCanonical(
     // 1: Is a hyphenated slug (e.g. sense-field)
     // 0: Contains spaces or uppercase
     let score = 0;
-    if (ISO_SUFFIX_REGEX.test(lowerKey)) {
+    if (!isLabelEntry && ISO_SUFFIX_REGEX.test(lowerKey)) {
       score = 3;
-    } else if (nodeCanonicalMap.has(lowerKey) || (cleanKey === nodeCanonicalMap.get(groupKey))) {
+    } else if (activeNodeCanonMap.has(lowerKey) || (cleanKey === activeNodeCanonMap.get(baseGroupKey))) {
       score = 2;
     } else if (!cleanKey.includes(' ') && cleanKey === lowerKey) {
       score = 1;
     }
 
     if (!groups.has(groupKey)) {
-      groups.set(groupKey, []);
+      groups.set(groupKey, { isLabel: isLabelEntry, baseGroupKey, candidates: [] });
     }
-    groups.get(groupKey)!.push({ key: cleanKey, profile, score });
+    groups.get(groupKey)!.candidates.push({ key: cleanKey, profile, score });
   }
 
   const result: [string, any][] = [];
 
-  for (const [groupKey, candidates] of groups.entries()) {
+  for (const group of groups.values()) {
+    const { isLabel, baseGroupKey, candidates } = group;
+    const activeNodeCanonMap = isLabel ? labelNodeCanonicalMap : artistNodeCanonicalMap;
     // Sort candidates by score desc (highest priority key first)
     candidates.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
@@ -2805,8 +2845,8 @@ export function compactDetailsCacheToCanonical(
     });
 
     let bestKey = candidates[0].key.toLowerCase();
-    if (nodeCanonicalMap.has(groupKey)) {
-      const explicitCanon = nodeCanonicalMap.get(groupKey)!;
+    if (activeNodeCanonMap.has(baseGroupKey)) {
+      const explicitCanon = activeNodeCanonMap.get(baseGroupKey)!;
       if (explicitCanon) bestKey = explicitCanon;
     }
 

@@ -479,7 +479,8 @@ async function resolveSceneTopologyBackend(params) {
             const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
             const resolvedSeed = resolvedSeedArray.find(r => (0, isoCountries_1.isEntitySeedMatch)(r.id, seedNorm) || (0, curatorService_1.normalizeArtistId)(r.name) === seedNorm || r.id === seedNorm);
             const sluggedSeedNorm = resolvedSeed ? resolvedSeed.id : seedNorm;
-            const seedNode = finalGraph.nodes.find((n) => (0, isoCountries_1.isEntitySeedMatch)(sluggedSeedNorm, n.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, n.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, n.label || ''));
+            const seedNode = finalGraph.nodes.find((n) => (n.type === 'artist' || !n.type) &&
+                ((0, isoCountries_1.isEntitySeedMatch)(sluggedSeedNorm, n.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, n.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, n.label || '')));
             if (seedNode) {
                 if (resolvedSeed?.name) {
                     seedNode.label = resolvedSeed.name;
@@ -803,7 +804,8 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
             const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
             const resolvedSeed = resolvedSeedArray.find(r => (0, isoCountries_1.isEntitySeedMatch)(r.id, seedNorm) || (0, curatorService_1.normalizeArtistId)(r.name) === seedNorm);
             const targetSeedId = resolvedSeed ? resolvedSeed.id : seed;
-            const exists = recommendedEntities.some((e) => (0, isoCountries_1.isEntitySeedMatch)(targetSeedId, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name));
+            const exists = recommendedEntities.some((e) => e.type === 'artist' &&
+                ((0, isoCountries_1.isEntitySeedMatch)(targetSeedId, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name)));
             if (!exists) {
                 recommendedEntities.unshift({
                     id: targetSeedId,

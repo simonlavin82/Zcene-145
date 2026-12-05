@@ -12,6 +12,7 @@ import {
   inspectSlugDedupAmbiguity,
   isEntitySeedMatch,
 } from '../../shared/isoCountries';
+import { compactDetailsCacheToCanonical } from '../../shared/multiSceneUtils';
 import {
   buildDisambiguationSnippet,
   upsertBareRouterStub,
@@ -1031,6 +1032,51 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(fetchMock.mock.calls[0][0]).toContain('&country=SE&lang=en_us');
       expect(fetchMock.mock.calls[1][0]).toContain('&country=SE&lang=en_us');
+    });
+
+    it('prevents artist vs label substring collapse (evolution vs dj-force-the-evolution-gb) in isEntitySeedMatch and compactDetailsCacheToCanonical', () => {
+      // 1. Substring collapse must never happen between distinct artist and label slugs
+      expect(isEntitySeedMatch('evolution', 'dj-force-the-evolution')).toBe(false);
+      expect(isEntitySeedMatch('evolution', 'dj-force-the-evolution-gb')).toBe(false);
+      expect(isEntitySeedMatch('evolution-gb', 'dj-force-the-evolution-gb')).toBe(false);
+
+      // Exact, country-suffix, and leading-"The" equivalence remains intact
+      expect(isEntitySeedMatch('evolution', 'evolution-gb')).toBe(true);
+      expect(isEntitySeedMatch('the-evolution', 'evolution-gb')).toBe(true);
+      expect(isEntitySeedMatch('slipmatt', 'slipmatt-gb')).toBe(true);
+
+      // 2. compactDetailsCacheToCanonical partitions artist and label keys cleanly
+      const graphNodes = [
+        { id: 'scene-1::dj-force-the-evolution-gb', type: 'artist', label: 'DJ Force & The Evolution' },
+        { id: 'scene-1::evolution', type: 'label', label: 'Evolution' },
+      ];
+      const artistProfile = {
+        summary: 'DJ Force & The Evolution was a UK hardcore duo.',
+        imageUrl: 'not-found',
+        discography: [{ albumName: 'Fall Down On Me', releaseYear: '1993' }],
+        details: { artist: 'DJ Force & The Evolution', genre: 'Happy Hardcore', origin: 'UK', founded: '1992' },
+        sonicDna: { aggression: 7, atmosphere: 6, melody: 8, experimentation: 5, electronic: 10, drive: 9 },
+      };
+      const labelProfile = {
+        summary: 'Evolution Records was a Scottish happy hardcore imprint.',
+        imageUrl: null,
+        discography: [{ albumName: 'High On Life', releaseYear: '1994' }],
+        details: { genre: 'Happy Hardcore', style: 'Bouncy Techno', origin: 'UK', founded: '1993' },
+      };
+
+      const compacted = compactDetailsCacheToCanonical(
+        [
+          ['dj-force-the-evolution-gb', artistProfile],
+          ['evolution', labelProfile],
+        ],
+        graphNodes
+      );
+
+      const map = new Map(compacted);
+      expect(map.get('dj-force-the-evolution-gb')?.details?.artist).toBe('DJ Force & The Evolution');
+      expect(map.get('dj-force-the-evolution-gb')?.sonicDna).toBeDefined();
+      expect(map.get('evolution')?.imageUrl).toBeNull();
+      expect(map.get('evolution')?.details?.style).toBe('Bouncy Techno');
     });
   });
 });

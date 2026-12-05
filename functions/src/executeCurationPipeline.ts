@@ -594,7 +594,10 @@ export async function resolveSceneTopologyBackend(
       const resolvedSeed = resolvedSeedArray.find(r => isEntitySeedMatch(r.id, seedNorm) || normalizeArtistId(r.name) === seedNorm || r.id === seedNorm);
       const sluggedSeedNorm = resolvedSeed ? resolvedSeed.id : seedNorm;
 
-      const seedNode = finalGraph.nodes.find((n: any) => isEntitySeedMatch(sluggedSeedNorm, n.id) || isEntitySeedMatch(seedNorm, n.id) || isEntitySeedMatch(seedNorm, n.label || ''));
+      const seedNode = finalGraph.nodes.find((n: any) =>
+        (n.type === 'artist' || !n.type) &&
+        (isEntitySeedMatch(sluggedSeedNorm, n.id) || isEntitySeedMatch(seedNorm, n.id) || isEntitySeedMatch(seedNorm, n.label || ''))
+      );
       if (seedNode) {
          if (resolvedSeed?.name) {
             seedNode.label = resolvedSeed.name;
@@ -973,7 +976,10 @@ export const executeCurationPipeline = onCall({
     const seedNorm = normalizeArtistId(seed);
     const resolvedSeed = resolvedSeedArray.find(r => isEntitySeedMatch(r.id, seedNorm) || normalizeArtistId(r.name) === seedNorm);
     const targetSeedId = resolvedSeed ? resolvedSeed.id : seed;
-    const exists = recommendedEntities.some((e: any) => isEntitySeedMatch(targetSeedId, e.id) || isEntitySeedMatch(seedNorm, e.name));
+    const exists = recommendedEntities.some((e: any) =>
+      e.type === 'artist' &&
+      (isEntitySeedMatch(targetSeedId, e.id) || isEntitySeedMatch(seedNorm, e.name))
+    );
     if (!exists) {
        recommendedEntities.unshift({
          id: targetSeedId,

@@ -28,7 +28,7 @@
  *   Column 2 (executeCurationPipeline) and Column 3 (worker) MUST NOT be invoked.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sanitizeDiscoveryFilters = exports.hasActiveDiscoveryFilters = exports.hasActiveTier3Filters = exports.hasActiveTier2Filters = exports.sanitizeAnchorLabelInput = exports.V30_ERA_MAX = exports.getDynamicEraMax = exports.SCENE_MATURITY_BUFFER_YEARS = exports.V30_ERA_MIN = exports.redactSensitive = exports.deriveRoutingDecision = exports.isLocallyRenderable = exports.qualifyCacheEntry = exports.isFullyQualifiedEntityProfile = exports.parseGraphField = exports.extractSeedProfile = exports.MIN_RATIONALE_LENGTH = exports.MIN_BIO_LENGTH = exports.extractTrailingCountryIso = exports.doesOriginMatchExpectedIso = void 0;
+exports.sanitizeDiscoveryFilters = exports.hasActiveDiscoveryFilters = exports.hasActiveTier3Filters = exports.hasActiveTier2Filters = exports.sanitizeAnchorLabelInput = exports.V30_ERA_MAX = exports.getDynamicEraMax = exports.SCENE_MATURITY_BUFFER_YEARS = exports.V30_ERA_MIN = exports.redactSensitive = exports.deriveRoutingDecision = exports.isLocallyRenderable = exports.qualifyCacheEntry = exports.isFullyQualifiedEntityProfile = exports.isDisallowedArtistImageHost = exports.parseGraphField = exports.extractSeedProfile = exports.MIN_RATIONALE_LENGTH = exports.MIN_BIO_LENGTH = exports.extractTrailingCountryIso = exports.doesOriginMatchExpectedIso = void 0;
 exports.classifyCurationSpeed = classifyCurationSpeed;
 const isoCountries_1 = require("../shared/isoCountries");
 Object.defineProperty(exports, "doesOriginMatchExpectedIso", { enumerable: true, get: function () { return isoCountries_1.doesOriginMatchExpectedIso; } });
@@ -112,6 +112,24 @@ exports.parseGraphField = parseGraphField;
  */
 const hasTerminalScrapeMissImage = (profile) => (profile?.imageUrl === null || profile?.imageUrl === '') &&
     Number(profile?.itunesScrapeVersion) >= 4;
+const isDisallowedArtistImageHost = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string')
+        return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed || trimmed === 'not-found')
+        return false;
+    try {
+        const host = new URL(trimmed).hostname.toLowerCase();
+        return (host === 'wikimedia.org' ||
+            host.endsWith('.wikimedia.org') ||
+            host === 'wikipedia.org' ||
+            host.endsWith('.wikipedia.org'));
+    }
+    catch {
+        return false;
+    }
+};
+exports.isDisallowedArtistImageHost = isDisallowedArtistImageHost;
 const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEntityId, options) => {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile))
         return false;
@@ -166,6 +184,9 @@ const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEn
         const imageUrl = typeof profile.imageUrl === 'string'
             ? profile.imageUrl.trim()
             : (typeof profile.image === 'string' ? profile.image.trim() : '');
+        if ((0, exports.isDisallowedArtistImageHost)(imageUrl)) {
+            return false;
+        }
         if (imageUrl.length === 0 && !hasTerminalScrapeMissImage(profile)) {
             return false;
         }
@@ -262,13 +283,16 @@ const qualifyCacheEntry = (data, seedId) => {
         originStr.toLowerCase() !== 'unknown' &&
         !(0, isoCountries_1.doesOriginMatchExpectedIso)(originStr, expectedIso);
     const imageUrl = profile?.imageUrl || profile?.image || '';
+    const trimmedImageUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
     const recReason = String(profile?.recommendationReason || '').trim();
     const isProseFallback = recReason.toLowerCase().includes('synthesised from live cultural archives');
     const hasInvalidDiscography = !isLabel && profile?.discography !== undefined && !Array.isArray(profile.discography);
     const hasBio = typeof bio === 'string' && bio.trim().length > exports.MIN_BIO_LENGTH && !bio.toLowerCase().includes('sandbox mock') && !isProseFallback;
     const hasGenre = typeof genre === 'string' && genre.trim().length > 0 && genre.trim().toLowerCase() !== 'unknown';
     const hasStyle = isLabel || (typeof style === 'string' && style.trim().length > 0 && style.trim().toLowerCase() !== 'unknown');
-    const hasImage = isLabel || (typeof imageUrl === 'string' && imageUrl.trim().length > 0) || hasTerminalScrapeMissImage(profile);
+    const hasImage = isLabel ||
+        (trimmedImageUrl.length > 0 && !(0, exports.isDisallowedArtistImageHost)(trimmedImageUrl)) ||
+        hasTerminalScrapeMissImage(profile);
     const hasSonicDna = isLabel || Boolean((0, gravity_1.sanitizeSonicDna)(profile?.sonicDna));
     if (!hasBio)
         missing.push('bio');

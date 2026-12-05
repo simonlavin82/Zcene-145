@@ -655,7 +655,8 @@ export async function updateCurationLockJobId(
 export async function refreshCurationLock(
   uid: string,
   curationSessionId: string | undefined | null,
-  nextJobId?: string | null
+  nextJobId?: string | null,
+  maxExpiresAtMs?: number
 ): Promise<void> {
   if (!uid || !curationSessionId) return;
   const lockRef = db.collection("curationLocks").doc(uid);
@@ -665,10 +666,15 @@ export async function refreshCurationLock(
       if (!snap.exists) return;
       const data = snap.data() || {};
       if (data.curationSessionId !== curationSessionId) return;
+      const candidateExpiresMs = Date.now() + STALE_LOCK_TTL_MS;
+      const nextExpiresMs =
+        typeof maxExpiresAtMs === "number" && Number.isFinite(maxExpiresAtMs)
+          ? Math.min(candidateExpiresMs, maxExpiresAtMs)
+          : candidateExpiresMs;
       tx.update(lockRef, {
         ...(nextJobId ? { jobId: nextJobId } : {}),
         updatedAt: FieldValue.serverTimestamp(),
-        expiresAt: Timestamp.fromMillis(Date.now() + STALE_LOCK_TTL_MS),
+        expiresAt: Timestamp.fromMillis(nextExpiresMs),
       });
     });
   } catch (err: any) {

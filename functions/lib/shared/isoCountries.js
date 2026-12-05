@@ -1008,14 +1008,6 @@ function isEntitySeedMatch(seedNorm, candidateNorm) {
         return true;
     if (noTheS && noTheC && noTheS === noTheC)
         return true;
-    if (strippedS.startsWith(`${strippedC}-`) || strippedC.startsWith(`${strippedS}-`))
-        return true;
-    if (strippedS.includes(`-${strippedC}-`) ||
-        strippedS.endsWith(`-${strippedC}`) ||
-        strippedC.includes(`-${strippedS}-`) ||
-        strippedC.endsWith(`-${strippedS}`)) {
-        return true;
-    }
     return false;
 }
 /**

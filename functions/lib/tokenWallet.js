@@ -462,7 +462,7 @@ async function updateCurationLockJobId(uid, curationSessionId, jobId) {
         console.warn(`[CurationLock] Failed to stamp jobId=${jobId} for uid=${uid}:`, err?.message || err);
     }
 }
-async function refreshCurationLock(uid, curationSessionId, nextJobId) {
+async function refreshCurationLock(uid, curationSessionId, nextJobId, maxExpiresAtMs) {
     if (!uid || !curationSessionId)
         return;
     const lockRef = db.collection("curationLocks").doc(uid);
@@ -474,10 +474,14 @@ async function refreshCurationLock(uid, curationSessionId, nextJobId) {
             const data = snap.data() || {};
             if (data.curationSessionId !== curationSessionId)
                 return;
+            const candidateExpiresMs = Date.now() + exports.STALE_LOCK_TTL_MS;
+            const nextExpiresMs = typeof maxExpiresAtMs === "number" && Number.isFinite(maxExpiresAtMs)
+                ? Math.min(candidateExpiresMs, maxExpiresAtMs)
+                : candidateExpiresMs;
             tx.update(lockRef, {
                 ...(nextJobId ? { jobId: nextJobId } : {}),
                 updatedAt: firestore_1.FieldValue.serverTimestamp(),
-                expiresAt: firestore_1.Timestamp.fromMillis(Date.now() + exports.STALE_LOCK_TTL_MS),
+                expiresAt: firestore_1.Timestamp.fromMillis(nextExpiresMs),
             });
         });
     }

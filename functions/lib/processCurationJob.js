@@ -244,7 +244,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
         return;
     }
     console.log(`[Curation Backend] Successfully claimed job ${jobId} (CloudEvent ID: ${event.id || 'unknown'}). Status transitioned to 'processing'.`);
+    const jobStartMs = Date.now();
+    const maxLockExpiresAtMs = jobStartMs + 660_000;
+    let lastLockRefreshMs = jobStartMs;
     const { jobType, inputPayload } = jobData;
+    await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
     if (inputPayload?.projectId && jobData.userId) {
         await updateProjectStatus(jobData.userId, inputPayload.projectId, { status: "curating" });
     }
@@ -305,6 +309,28 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             }
         }
         const existingProjectDetailsMap = new Map();
+        const existingArtistDetailsMap = new Map();
+        const existingLabelDetailsMap = new Map();
+        const inferIsLabelProfile = (profile) => {
+            if (!profile || typeof profile !== "object")
+                return false;
+            if (profile.type === "label" || profile.entityType === "label")
+                return true;
+            const hasArtistMarkers = Boolean(profile.sonicDna ||
+                (typeof profile.details?.style === "string" && profile.details.style.trim().length > 0) ||
+                (typeof profile.imageUrl === "string" && profile.imageUrl.trim().length > 0) ||
+                profile._isStub === true);
+            return !hasArtistMarkers && profile.imageUrl === null;
+        };
+        const storeTypedDetailsEntry = (key, profile, isLabelHint) => {
+            if (!key || !profile)
+                return;
+            existingProjectDetailsMap.set(key, profile);
+            const isLbl = typeof isLabelHint === "boolean" ? isLabelHint : inferIsLabelProfile(profile);
+            const targetMap = isLbl ? existingLabelDetailsMap : existingArtistDetailsMap;
+            targetMap.set(key, profile);
+            targetMap.set(isLbl ? (0, curatorService_1.normalizeLabelId)(key) : (0, curatorService_1.normalizeArtistId)(key), profile);
+        };
         const ingestDetailsCacheIntoMap = (rawCache, targetEntityId) => {
             if (!rawCache)
                 return;
@@ -314,7 +340,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     for (const item of parsed) {
                         if (Array.isArray(item) && item.length === 2 && item[0] && item[1]) {
                             const key = (0, multiSceneUtils_1.stripSceneNamespace)(String(item[0]));
-                            existingProjectDetailsMap.set(key, item[1]);
+                            storeTypedDetailsEntry(key, item[1]);
                             existingProjectDetailsMap.set((0, curatorService_1.normalizeArtistId)(key), item[1]);
                         }
                     }
@@ -328,17 +354,17 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         if (canonicalId) {
                             const norm = (0, curatorService_1.normalizeArtistId)((0, multiSceneUtils_1.stripSceneNamespace)(canonicalId));
                             const bare = (0, isoCountries_1.stripCountrySlug)(norm);
-                            existingProjectDetailsMap.set(canonicalId, parsed);
+                            storeTypedDetailsEntry(canonicalId, parsed);
                             existingProjectDetailsMap.set(norm, parsed);
                             if (bare)
-                                existingProjectDetailsMap.set(bare, parsed);
+                                storeTypedDetailsEntry(bare, parsed);
                         }
                     }
                     else {
                         for (const [k, v] of Object.entries(parsed)) {
                             if (k && v) {
                                 const key = (0, multiSceneUtils_1.stripSceneNamespace)(k);
-                                existingProjectDetailsMap.set(key, v);
+                                storeTypedDetailsEntry(key, v);
                                 existingProjectDetailsMap.set((0, curatorService_1.normalizeArtistId)(key), v);
                             }
                         }
@@ -383,18 +409,18 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             }
             if (profile && (profile.summary || profile.details)) {
                 const norm = isLabel ? (0, curatorService_1.normalizeLabelId)(docId) : (0, curatorService_1.normalizeArtistId)(docId);
-                const bare = (0, isoCountries_1.stripCountrySlug)(norm);
-                existingProjectDetailsMap.set(docId, profile);
-                existingProjectDetailsMap.set(norm, profile);
+                const bare = isLabel ? norm : (0, isoCountries_1.stripCountrySlug)(norm);
+                storeTypedDetailsEntry(docId, profile, isLabel);
+                storeTypedDetailsEntry(norm, profile, isLabel);
                 if (bare)
-                    existingProjectDetailsMap.set(bare, profile);
+                    storeTypedDetailsEntry(bare, profile, isLabel);
                 if (redirectTo) {
                     const redirNorm = isLabel ? (0, curatorService_1.normalizeLabelId)(redirectTo) : (0, curatorService_1.normalizeArtistId)(redirectTo);
-                    const redirBare = (0, isoCountries_1.stripCountrySlug)(redirNorm);
-                    existingProjectDetailsMap.set(redirectTo, profile);
-                    existingProjectDetailsMap.set(redirNorm, profile);
+                    const redirBare = isLabel ? redirNorm : (0, isoCountries_1.stripCountrySlug)(redirNorm);
+                    storeTypedDetailsEntry(redirectTo, profile, isLabel);
+                    storeTypedDetailsEntry(redirNorm, profile, isLabel);
                     if (redirBare)
-                        existingProjectDetailsMap.set(redirBare, profile);
+                        storeTypedDetailsEntry(redirBare, profile, isLabel);
                 }
             }
         };
@@ -1008,7 +1034,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
                     const cleanName = seedNamesMap[canonicalSeedId] || seedNamesMap[seedNorm] || (0, isoCountries_1.stripCountrySlug)(seed);
                     const missingSeedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
-                    const exists = recommendedEntities.some((e) => (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name));
+                    const exists = recommendedEntities.some((e) => e.type !== 'label' && ((0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name)));
                     if (!exists) {
                         recommendedEntities.unshift({
                             id: canonicalSeedId,
@@ -1024,9 +1050,19 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 }
                 console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e) => `${e.name} (${e.type})`));
                 const detailsCacheEntries = [];
+                const stagedEntries = [];
                 // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
                 // (1 text + 1 image req per node = ~6 requests per batch)
                 const batchSize = 3;
+                const labelCount = recommendedEntities.filter((e) => e.type === 'label').length;
+                const remainingLabelBatches = Math.ceil(labelCount / batchSize);
+                const itunesDeadlineMs = Math.max(jobStartMs + 180_000, jobStartMs + 540_000 - (remainingLabelBatches * 26_000 + 150_000));
+                const jobItunesPacer = (0, curatorService_1.createItunesPacer)({
+                    minIntervalMs: 3500,
+                    cooldownMs: 50_000,
+                    maxCooldownRetries: 1,
+                    deadlineMs: itunesDeadlineMs
+                });
                 for (let i = 0; i < recommendedEntities.length; i += batchSize) {
                     const chunk = recommendedEntities.slice(i, i + batchSize);
                     console.log(`[Curation Backend] Hydrating batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(recommendedEntities.length / batchSize)} (${chunk.length} entities)...`);
@@ -1124,8 +1160,10 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         // 0. V43 Cross-Scene Project Cache Reuse ([Rule 44]):
                         // Check existing project detailsCache (from prior Scenes) FIRST before querying Firestore or calling 3.6 Flash.
                         let details = null;
-                        const priorSceneCached = existingProjectDetailsMap.get(artistNormId) ||
-                            existingProjectDetailsMap.get((0, curatorService_1.normalizeArtistId)(artistNormId));
+                        const typedProjectDetailsMap = isLabel ? existingLabelDetailsMap : existingArtistDetailsMap;
+                        const typedNormKey = isLabel ? (0, curatorService_1.normalizeLabelId)(artistNormId) : (0, curatorService_1.normalizeArtistId)(artistNormId);
+                        const priorSceneCached = typedProjectDetailsMap.get(artistNormId) ||
+                            typedProjectDetailsMap.get(typedNormKey);
                         if (priorSceneCached && (0, cacheQualification_1.isFullyQualifiedEntityProfile)(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true })) {
                             details = { ...priorSceneCached, _isReadOnly: true };
                             hadExistingCachedDoc = true;
@@ -1202,12 +1240,16 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             let isReadOnly = true;
                             const needsRule38Upgrade = (0, curatorService_1.shouldRunRule38NotFoundUpgrade)(details, isLabel) ||
                                 (0, curatorService_1.shouldRunRule38ArtistNameUpgrade)(details, isLabel);
+                            const hasUnverifiedWikimediaImage = !isLabel && (0, curatorService_1.isUnverifiedWikimediaUrl)(details.imageUrl);
                             const hasTerminalNullScrape = !details.imageUrl && Number(details.itunesScrapeVersion) >= 4;
-                            if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade) && !isLabel) {
+                            if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade || hasUnverifiedWikimediaImage) && !isLabel) {
                                 requiresImageScraping = true;
                                 isReadOnly = false;
                                 if (needsRule38Upgrade) {
                                     console.log(`[Image Scraper / Rule 38 V47.8] Queuing one-time $0.00 iTunes-only upgrade for legacy not-found doc: ${artistNormId}`);
+                                }
+                                else if (hasUnverifiedWikimediaImage) {
+                                    console.log(`[Image Scraper / Rule 38] Queuing iTunes re-scrape to replace unverified Wikimedia/Wikipedia URL on: ${artistNormId}`);
                                 }
                             }
                             if (isReadOnly) {
@@ -1277,15 +1319,15 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             let verifiedItunesArtistName = null;
                             // 4. Scrape dedicated Image URL & Reconcile Discography (Artists Only, Rule 38)
                             if (requiresImageScraping && searchArtistName && !isLabel) {
-                                const hadExistingVerifiedArtwork = Boolean(details.imageUrl &&
-                                    typeof details.imageUrl === 'string' &&
-                                    details.imageUrl.startsWith('http'));
+                                const hadExistingVerifiedArtwork = Boolean(!requiresTextHydration &&
+                                    hadExistingCachedDoc &&
+                                    (0, curatorService_1.isVerifiedItunesArtworkUrl)(details.imageUrl));
                                 try {
                                     let attemptName = searchArtistName;
                                     const lockedOriginForScrape = (expectedNodeIso && !(0, isoCountries_1.doesOriginMatchExpectedIso)(details.details.origin, expectedNodeIso))
                                         ? (resolvedOriginHint || isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] || details.details.origin)
                                         : (details.details.origin || resolvedOriginHint || "");
-                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded);
+                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, { pacer: jobItunesPacer });
                                     if (scrapeResult && scrapeResult.imageUrl) {
                                         details.imageUrl = scrapeResult.imageUrl;
                                         if (Array.isArray(scrapeResult.reconciledDiscography)) {
@@ -1306,7 +1348,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         }
                                     }
                                     else {
-                                        // ⚠️ TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
+                                        // TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
                                         const preservedDiscography = Array.isArray(scrapeResult?.reconciledDiscography)
                                             ? scrapeResult.reconciledDiscography
                                             : (0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography);
@@ -1314,7 +1356,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         details.imageUrl = 'not-found';
                                         details.discography = preservedDiscography;
                                         details.itunesArtistId = null;
-                                        details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                                        if (!scrapeResult?.rateLimited) {
+                                            details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                                        }
                                     }
                                 }
                                 catch (e) {
@@ -1378,19 +1422,35 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         if (!details)
                             return null;
                         // Sync strictly to the topology node ID, ignoring any internal deduplication mutation.
-                        return [entityObj.id, details];
+                        return { isLabel, pair: [entityObj.id, details] };
                     }));
-                    console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${chunkResults.length} entities into detailsCacheEntries...`);
-                    for (const res of chunkResults) {
-                        if (res) {
-                            const existingIndex = detailsCacheEntries.findIndex((entry) => entry[0] === res[0] || (0, isoCountries_1.isEntitySeedMatch)((0, curatorService_1.normalizeArtistId)(res[0]), entry[0]));
-                            if (existingIndex !== -1) {
-                                detailsCacheEntries[existingIndex] = res;
+                    const nonNullChunkResults = chunkResults.filter((r) => Boolean(r));
+                    console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
+                    for (const res of nonNullChunkResults) {
+                        const existingStagedIdx = stagedEntries.findIndex((staged) => staged.isLabel === res.isLabel &&
+                            (staged.pair[0] === res.pair[0] ||
+                                (res.isLabel
+                                    ? (0, curatorService_1.normalizeLabelId)(res.pair[0]) === (0, curatorService_1.normalizeLabelId)(staged.pair[0])
+                                    : (0, isoCountries_1.isEntitySeedMatch)((0, curatorService_1.normalizeArtistId)(res.pair[0]), staged.pair[0]))));
+                        if (existingStagedIdx !== -1) {
+                            const prevPair = stagedEntries[existingStagedIdx].pair;
+                            stagedEntries[existingStagedIdx] = res;
+                            const cacheIdx = detailsCacheEntries.indexOf(prevPair);
+                            if (cacheIdx !== -1) {
+                                detailsCacheEntries[cacheIdx] = res.pair;
                             }
                             else {
-                                detailsCacheEntries.push(res);
+                                detailsCacheEntries.push(res.pair);
                             }
                         }
+                        else {
+                            stagedEntries.push(res);
+                            detailsCacheEntries.push(res.pair);
+                        }
+                    }
+                    if (Date.now() - lastLockRefreshMs >= 180_000) {
+                        await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
+                        lastLockRefreshMs = Date.now();
                     }
                     // ── Dynamic Rate-Limit Cooldown ──────────────────────────────────────────────
                     // The Gemini 15 RPM quota requires a minimum 25-second window between full batches
@@ -1415,35 +1475,53 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         }
                     }
                 }
-                // Change 3 — Hydration Completeness Audit Log.
-                // Identifies any nodes that failed hydration (null result) and logs a warning.
-                // This provides operational visibility for monitoring the zero-miss hydration mandate.
+                // Change 3: Hydration Completeness Audit Log.
+                // Identifies any nodes that failed hydration (null result) and logs a warning
+                // consistently against the exact type-partitioned staged set.
                 const failedHydrationIds = recommendedEntities
-                    .filter((e) => !detailsCacheEntries.some(entry => entry[0] === e.id || (0, isoCountries_1.isEntitySeedMatch)((0, curatorService_1.normalizeArtistId)(e.name), entry[0])))
+                    .filter((e) => {
+                    const isLabel = e.type === 'label';
+                    const eNorm = isLabel ? (0, curatorService_1.normalizeLabelId)(e.name) : (0, curatorService_1.normalizeArtistId)(e.name);
+                    return !stagedEntries.some((staged) => {
+                        if (staged.isLabel !== isLabel)
+                            return false;
+                        const entryKey = staged.pair[0];
+                        if (entryKey === e.id)
+                            return true;
+                        return isLabel
+                            ? (0, curatorService_1.normalizeLabelId)(entryKey) === eNorm
+                            : (0, isoCountries_1.isEntitySeedMatch)(eNorm, entryKey);
+                    });
+                })
                     .map((e) => e.name);
-                console.log(`[Curation Backend] Hydration complete. Success: ${detailsCacheEntries.length}/${recommendedEntities.length} entities.`);
+                const hydratedSuccessCount = recommendedEntities.length - failedHydrationIds.length;
+                console.log(`[Curation Backend] Hydration complete. Success: ${hydratedSuccessCount}/${recommendedEntities.length} entities (${detailsCacheEntries.length} staged entries).`);
                 if (failedHydrationIds.length > 0) {
-                    console.warn(`[Curation Backend] ⚠️ HYDRATION INCOMPLETE — ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
+                    console.warn(`[Curation Backend] HYDRATION INCOMPLETE: ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
                 }
                 else {
-                    console.log(`[Curation Backend] ✅ All ${recommendedEntities.length} entities hydrated successfully — zero-miss compliance confirmed.`);
+                    console.log(`[Curation Backend] All ${recommendedEntities.length} entities hydrated successfully: zero-miss compliance confirmed.`);
                 }
-                // ─── QUALITY BASELINE: Surgical Graph Pruning ────────────────────────────
+                // QUALITY BASELINE: Surgical Graph Pruning
                 // Any non-seed entity that completely failed text hydration (LLM could not
                 // generate a bio/genre after all retries) is excised from the graph topology
                 // right here, before the Roots Breakdown or any write-back. This prevents
                 // hollow nodes from appearing in the Spiderweb or polluting the database.
-                // Seeds are NOT pruned here — a missing seed causes a fatal throw below.
-                const hydratedNorms = new Set(detailsCacheEntries.map(entry => (0, curatorService_1.normalizeArtistId)(entry[0])));
+                // Seeds are NOT pruned here: a missing seed causes a fatal throw below.
+                const hydratedArtistNorms = new Set(stagedEntries.filter(s => !s.isLabel).map(s => (0, curatorService_1.normalizeArtistId)(s.pair[0])));
+                const hydratedLabelNorms = new Set(stagedEntries.filter(s => s.isLabel).map(s => (0, curatorService_1.normalizeLabelId)(s.pair[0])));
                 const seedNormSet = new Set(artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a)));
                 if (finalGraph.nodes) {
                     const prunedIds = new Set();
                     finalGraph.nodes = finalGraph.nodes.filter((node) => {
-                        const nodeNorm = (0, curatorService_1.normalizeArtistId)(node.id);
                         const typeLower = (node.type || 'artist').toLowerCase();
+                        const isLabelNode = typeLower === 'label';
                         const isStructural = !['artist', 'label'].includes(typeLower);
-                        const isSeedNode = Array.from(seedNormSet).some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, nodeNorm));
-                        const isHydrated = Array.from(hydratedNorms).some((h) => h === nodeNorm || (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, h));
+                        const nodeNorm = isLabelNode ? (0, curatorService_1.normalizeLabelId)(node.id) : (0, curatorService_1.normalizeArtistId)(node.id);
+                        const isSeedNode = !isLabelNode && Array.from(seedNormSet).some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, nodeNorm));
+                        const isHydrated = isLabelNode
+                            ? hydratedLabelNorms.has(nodeNorm)
+                            : Array.from(hydratedArtistNorms).some((h) => h === nodeNorm || (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, h));
                         if (!isHydrated && !isSeedNode && !isStructural) {
                             console.warn(`[Quality Baseline] Surgically pruning unhydratable node from graph topology: ${node.id}`);
                             prunedIds.add(node.id);
@@ -1497,9 +1575,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             continue;
                         const nodeNorm = (0, curatorService_1.normalizeArtistId)(node.id);
                         const nodeLabelNorm = (0, curatorService_1.normalizeArtistId)(node.label || node.id);
-                        const detailsEntry = detailsCacheEntries.find((entry) => entry[0] === node.id ||
-                            (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, entry[0]) ||
-                            (0, isoCountries_1.isEntitySeedMatch)(nodeLabelNorm, entry[0]));
+                        const detailsStaged = stagedEntries.find((staged) => !staged.isLabel &&
+                            (staged.pair[0] === node.id ||
+                                (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, staged.pair[0]) ||
+                                (0, isoCountries_1.isEntitySeedMatch)(nodeLabelNorm, staged.pair[0])));
+                        const detailsEntry = detailsStaged?.pair;
                         const meta = detailsEntry?.[1]?.details || {};
                         // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
                         const rawFounded = meta.founded ? String(meta.founded) : '';
@@ -1545,10 +1625,17 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             }
                             for (let i = detailsCacheEntries.length - 1; i >= 0; i--) {
                                 const entryKey = String(detailsCacheEntries[i]?.[0] || '');
+                                const matchingStaged = stagedEntries.find((s) => s.pair === detailsCacheEntries[i]);
+                                if (matchingStaged?.isLabel)
+                                    continue;
                                 const isViolatorEntry = level2Violators.has(entryKey) ||
                                     Array.from(level2ViolatorNorms).some((vNorm) => (0, isoCountries_1.isEntitySeedMatch)(vNorm, entryKey));
                                 if (isViolatorEntry) {
+                                    const removedPair = detailsCacheEntries[i];
                                     detailsCacheEntries.splice(i, 1);
+                                    const stagedIdx = stagedEntries.findIndex((s) => s.pair === removedPair);
+                                    if (stagedIdx !== -1)
+                                        stagedEntries.splice(stagedIdx, 1);
                                 }
                             }
                         }
@@ -1675,14 +1762,23 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             console.warn(`[Curation Backend] Step 4: Narrative parsing failed (non-fatal):`, reconcileErr);
                         }
                     }
+                    const artistIdRewriteMap = new Map();
+                    const labelIdRewriteMap = new Map();
                     for (const entityObj of recommendedEntities) {
                         const isLabel = entityObj.type === 'label';
                         const recNorm = isLabel ? (0, curatorService_1.normalizeLabelId)(entityObj.name) : (0, curatorService_1.normalizeArtistId)(entityObj.name);
-                        const matchingSeedNorm = seedNorms.find((s) => (0, isoCountries_1.isEntitySeedMatch)(s, recNorm) || (entityObj.id && (0, isoCountries_1.isEntitySeedMatch)(s, entityObj.id)));
-                        const recDetailsEntry = detailsCacheEntries.find((entry) => entry[0] === entityObj.id ||
-                            (entityObj.originalNodeId && entry[0] === entityObj.originalNodeId) ||
-                            (0, isoCountries_1.isEntitySeedMatch)(recNorm, entry[0]) ||
-                            (isLabel && (0, curatorService_1.normalizeLabelId)(entry[0]) === recNorm));
+                        const matchingSeedNorm = !isLabel
+                            ? seedNorms.find((s) => (0, isoCountries_1.isEntitySeedMatch)(s, recNorm) || (entityObj.id && (0, isoCountries_1.isEntitySeedMatch)(s, entityObj.id)))
+                            : undefined;
+                        const recStaged = stagedEntries.find((staged) => {
+                            if (staged.isLabel !== isLabel)
+                                return false;
+                            const entry = staged.pair;
+                            return (entry[0] === entityObj.id ||
+                                (entityObj.originalNodeId && entry[0] === entityObj.originalNodeId) ||
+                                (isLabel ? (0, curatorService_1.normalizeLabelId)(entry[0]) === recNorm : (0, isoCountries_1.isEntitySeedMatch)(recNorm, entry[0])));
+                        });
+                        const recDetailsEntry = recStaged?.pair;
                         // V47.18 (Gap 3): Derive the base slug from the slugDedup-adopted or Step 2 iTunes-canonicalized
                         // recDetailsEntry[0] (entityObj.id) so we never clobber an adopted/re-keyed canonical slug.
                         const entryKeyNorm = recDetailsEntry
@@ -1701,27 +1797,37 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             disambiguatedCanonicalId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(entryBareNorm, originStr || entryTrailingIso || undefined);
                         }
                         const finalCanonicalId = disambiguatedCanonicalId;
-                        idRewriteMap.set(recNorm, finalCanonicalId);
-                        idRewriteMap.set(entryKeyNorm, finalCanonicalId);
-                        idRewriteMap.set(entryBareNorm, finalCanonicalId);
+                        const targetRewriteMap = isLabel ? labelIdRewriteMap : artistIdRewriteMap;
+                        targetRewriteMap.set(recNorm, finalCanonicalId);
+                        targetRewriteMap.set(entryKeyNorm, finalCanonicalId);
+                        targetRewriteMap.set(entryBareNorm, finalCanonicalId);
+                        if (!isLabel) {
+                            idRewriteMap.set(recNorm, finalCanonicalId);
+                            idRewriteMap.set(entryKeyNorm, finalCanonicalId);
+                            idRewriteMap.set(entryBareNorm, finalCanonicalId);
+                        }
                         if (entityObj.originalNodeId) {
                             const origNorm = isLabel
                                 ? (0, curatorService_1.normalizeLabelId)(entityObj.originalNodeId)
                                 : (0, curatorService_1.normalizeArtistId)(entityObj.originalNodeId);
                             if (origNorm) {
-                                idRewriteMap.set(origNorm, finalCanonicalId);
+                                targetRewriteMap.set(origNorm, finalCanonicalId);
                                 if (!isLabel) {
+                                    idRewriteMap.set(origNorm, finalCanonicalId);
                                     const origIso = (0, isoCountries_1.extractTrailingCountryIso)(origNorm);
                                     const origBare = origIso ? (0, isoCountries_1.stripCountrySlug)(origNorm, origIso) : (0, isoCountries_1.stripCountrySlug)(origNorm);
-                                    if (origBare)
+                                    if (origBare) {
+                                        targetRewriteMap.set(origBare, finalCanonicalId);
                                         idRewriteMap.set(origBare, finalCanonicalId);
+                                    }
                                 }
                             }
                         }
                         if (isLabel) {
-                            idRewriteMap.set((0, curatorService_1.normalizeArtistId)(entityObj.name), finalCanonicalId);
+                            labelIdRewriteMap.set((0, curatorService_1.normalizeArtistId)(entityObj.name), finalCanonicalId);
                         }
                         if (matchingSeedNorm) {
+                            artistIdRewriteMap.set(matchingSeedNorm, finalCanonicalId);
                             idRewriteMap.set(matchingSeedNorm, finalCanonicalId);
                         }
                         entityObj.id = finalCanonicalId;
@@ -1734,33 +1840,52 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
                         const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
                         const finalCanonicalId = canonicalSeedId;
+                        if (!artistIdRewriteMap.has(seedNorm)) {
+                            artistIdRewriteMap.set(seedNorm, finalCanonicalId);
+                        }
                         if (!idRewriteMap.has(seedNorm)) {
                             idRewriteMap.set(seedNorm, finalCanonicalId);
+                        }
+                        if (canonicalSeedId !== seedNorm && !artistIdRewriteMap.has(canonicalSeedId)) {
+                            artistIdRewriteMap.set(canonicalSeedId, finalCanonicalId);
                         }
                         if (canonicalSeedId !== seedNorm && !idRewriteMap.has(canonicalSeedId)) {
                             idRewriteMap.set(canonicalSeedId, finalCanonicalId);
                         }
                     }
-                    // ── Apply Canonical ID Rewrite and Strict Deduplication to Graph Topology BEFORE Extraction ──
+                    const preRewriteNodeTypeMap = new Map();
+                    if (finalGraph.nodes) {
+                        for (const node of finalGraph.nodes) {
+                            if (node?.id) {
+                                preRewriteNodeTypeMap.set(node.id, node.type || 'artist');
+                                preRewriteNodeTypeMap.set((0, curatorService_1.normalizeArtistId)(node.id), node.type || 'artist');
+                            }
+                        }
+                    }
+                    // Apply Canonical ID Rewrite and Strict Deduplication to Graph Topology BEFORE Extraction
                     if (finalGraph.nodes) {
                         const uniqueNodesMap = new Map();
                         finalGraph.nodes.forEach((node) => {
                             const prevRawNodeId = node.id;
-                            const normId = (0, curatorService_1.normalizeArtistId)(node.id);
-                            const baseNormId = (0, isoCountries_1.stripCountrySlug)(normId);
-                            const nodeIso = (0, isoCountries_1.extractTrailingCountryIso)(normId);
-                            if (idRewriteMap.has(normId)) {
-                                node.id = idRewriteMap.get(normId);
+                            const isLabelNode = node.type === 'label';
+                            const normId = isLabelNode ? (0, curatorService_1.normalizeLabelId)(node.id) : (0, curatorService_1.normalizeArtistId)(node.id);
+                            const baseNormId = isLabelNode ? normId : (0, isoCountries_1.stripCountrySlug)(normId);
+                            const nodeIso = isLabelNode ? null : (0, isoCountries_1.extractTrailingCountryIso)(normId);
+                            const rewriteMapForNode = isLabelNode
+                                ? labelIdRewriteMap
+                                : (node.type === 'artist' || !node.type ? artistIdRewriteMap : idRewriteMap);
+                            if (rewriteMapForNode.has(normId)) {
+                                node.id = rewriteMapForNode.get(normId);
                             }
-                            else if (idRewriteMap.has(baseNormId)) {
-                                const candidateRewrite = idRewriteMap.get(baseNormId);
+                            else if (!isLabelNode && rewriteMapForNode.has(baseNormId)) {
+                                const candidateRewrite = rewriteMapForNode.get(baseNormId);
                                 if (!nodeIso || (0, isoCountries_1.areCountryIsosCompatible)(nodeIso, (0, isoCountries_1.extractTrailingCountryIso)(candidateRewrite))) {
                                     node.id = candidateRewrite;
                                 }
                             }
                             // V47.18 (Gap 2 + Polish): Sync narrativeSnippet under the rewritten canonical node.id
                             // and delete the superseded pre-rewrite key (origNorm / prevRawNodeId) so no orphaned snippet key persists.
-                            const rewrittenNormId = (0, curatorService_1.normalizeArtistId)(node.id);
+                            const rewrittenNormId = isLabelNode ? (0, curatorService_1.normalizeLabelId)(node.id) : (0, curatorService_1.normalizeArtistId)(node.id);
                             if (node.narrativeSnippet) {
                                 sceneArtistSnippetsMap[node.id] = node.narrativeSnippet;
                                 sceneArtistSnippetsMap[rewrittenNormId] = node.narrativeSnippet;
@@ -1772,9 +1897,10 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 }
                             }
                             // Gate D: Overwrite node.origin ONLY when hydrated profile's origin satisfies Origin-Suffix Parity
-                            const detailsEntry = detailsCacheEntries.find((entry) => entry[0] === node.id);
+                            const detailsStaged = stagedEntries.find((staged) => staged.isLabel === isLabelNode && staged.pair[0] === node.id);
+                            const detailsEntry = detailsStaged?.pair;
                             if (detailsEntry && detailsEntry[1]?.details?.origin) {
-                                const expectedIso = node.type === 'label'
+                                const expectedIso = isLabelNode
                                     ? null
                                     : ((0, isoCountries_1.extractTrailingCountryIso)(node.id) || getSeedLock(node.id)?.countryIso || null);
                                 if (!expectedIso || (0, isoCountries_1.doesOriginMatchExpectedIso)(detailsEntry[1].details.origin, expectedIso)) {
@@ -1795,28 +1921,34 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         finalGraph.links.forEach((link) => {
                             const sId = typeof link.source === 'string' ? link.source : link.source.id;
                             const tId = typeof link.target === 'string' ? link.target : link.target.id;
-                            const normS = (0, curatorService_1.normalizeArtistId)(sId);
-                            const normT = (0, curatorService_1.normalizeArtistId)(tId);
-                            const baseNormS = (0, isoCountries_1.stripCountrySlug)(normS);
-                            const baseNormT = (0, isoCountries_1.stripCountrySlug)(normT);
+                            const sType = preRewriteNodeTypeMap.get(sId) || preRewriteNodeTypeMap.get((0, curatorService_1.normalizeArtistId)(sId)) || 'artist';
+                            const tType = preRewriteNodeTypeMap.get(tId) || preRewriteNodeTypeMap.get((0, curatorService_1.normalizeArtistId)(tId)) || 'artist';
+                            const sIsLabel = sType === 'label';
+                            const tIsLabel = tType === 'label';
+                            const normS = sIsLabel ? (0, curatorService_1.normalizeLabelId)(sId) : (0, curatorService_1.normalizeArtistId)(sId);
+                            const normT = tIsLabel ? (0, curatorService_1.normalizeLabelId)(tId) : (0, curatorService_1.normalizeArtistId)(tId);
+                            const baseNormS = sIsLabel ? normS : (0, isoCountries_1.stripCountrySlug)(normS);
+                            const baseNormT = tIsLabel ? normT : (0, isoCountries_1.stripCountrySlug)(normT);
+                            const sRewriteMap = sIsLabel ? labelIdRewriteMap : artistIdRewriteMap;
+                            const tRewriteMap = tIsLabel ? labelIdRewriteMap : artistIdRewriteMap;
                             let finalS = sId;
                             let finalT = tId;
-                            const sIso = (0, isoCountries_1.extractTrailingCountryIso)(normS);
-                            const tIso = (0, isoCountries_1.extractTrailingCountryIso)(normT);
-                            if (idRewriteMap.has(normS)) {
-                                finalS = idRewriteMap.get(normS);
+                            const sIso = sIsLabel ? null : (0, isoCountries_1.extractTrailingCountryIso)(normS);
+                            const tIso = tIsLabel ? null : (0, isoCountries_1.extractTrailingCountryIso)(normT);
+                            if (sRewriteMap.has(normS)) {
+                                finalS = sRewriteMap.get(normS);
                             }
-                            else if (idRewriteMap.has(baseNormS)) {
-                                const candS = idRewriteMap.get(baseNormS);
+                            else if (!sIsLabel && sRewriteMap.has(baseNormS)) {
+                                const candS = sRewriteMap.get(baseNormS);
                                 if (!sIso || (0, isoCountries_1.areCountryIsosCompatible)(sIso, (0, isoCountries_1.extractTrailingCountryIso)(candS))) {
                                     finalS = candS;
                                 }
                             }
-                            if (idRewriteMap.has(normT)) {
-                                finalT = idRewriteMap.get(normT);
+                            if (tRewriteMap.has(normT)) {
+                                finalT = tRewriteMap.get(normT);
                             }
-                            else if (idRewriteMap.has(baseNormT)) {
-                                const candT = idRewriteMap.get(baseNormT);
+                            else if (!tIsLabel && tRewriteMap.has(baseNormT)) {
+                                const candT = tRewriteMap.get(baseNormT);
                                 if (!tIso || (0, isoCountries_1.areCountryIsosCompatible)(tIso, (0, isoCountries_1.extractTrailingCountryIso)(candT))) {
                                     finalT = candT;
                                 }
@@ -1861,8 +1993,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         // Snapshot of all artist nodes before in-place node array growth
                         const artistNodesSnapshot = finalGraph.nodes.filter((n) => n.type === 'artist');
                         artistNodesSnapshot.forEach((node) => {
-                            // Resolve metadata from detailsCacheEntries or node properties
-                            const detailsEntry = detailsCacheEntries.find((entry) => entry[0] === node.id || (0, isoCountries_1.isEntitySeedMatch)(node.id, entry[0]));
+                            // Resolve metadata from stagedEntries (artist-only) or node properties
+                            const detailsStaged = stagedEntries.find((staged) => !staged.isLabel && (staged.pair[0] === node.id || (0, isoCountries_1.isEntitySeedMatch)(node.id, staged.pair[0])));
+                            const detailsEntry = detailsStaged?.pair;
                             const meta = detailsEntry?.[1]?.details || {};
                             const rawOrigin = node.origin || meta.origin;
                             // Gate D / Rule 40: Prioritize canonical ISO suffix on node.id across all 249 ISO countries (e.g. "klear-th" -> "th", "nasty-be" -> "be")
@@ -2067,7 +2200,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             for (const node of finalGraph.nodes) {
                                 if (node.type !== 'artist' || isProtectedSeed(node.id))
                                     continue;
-                                const detailsEntry = detailsCacheEntries.find((entry) => entry[0] === node.id || (0, isoCountries_1.isEntitySeedMatch)(node.id, entry[0]));
+                                const detailsStaged = stagedEntries.find((staged) => !staged.isLabel && (staged.pair[0] === node.id || (0, isoCountries_1.isEntitySeedMatch)(node.id, staged.pair[0])));
+                                const detailsEntry = detailsStaged?.pair;
                                 const meta = detailsEntry?.[1]?.details || {};
                                 // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
                                 const rawFounded = meta.founded ? String(meta.founded) : '';
@@ -2645,13 +2779,18 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     const recArtist = entityObj.name;
                     const isLabel = entityObj.type === 'label';
                     const recNorm = isLabel ? (0, curatorService_1.normalizeLabelId)(recArtist) : (0, curatorService_1.normalizeArtistId)(recArtist);
-                    const matchingSeedNorm = seedNorms.find((s) => (0, isoCountries_1.isEntitySeedMatch)(s, recNorm));
+                    const matchingSeedNorm = !isLabel ? seedNorms.find((s) => (0, isoCountries_1.isEntitySeedMatch)(s, recNorm)) : undefined;
                     if (matchingSeedNorm) {
                         // Do NOT continue here. Let the seed fall through so it can be evaluated for partial hydration or missing assets during a cache upgrade.
                     }
-                    const recDetailsEntry = detailsCacheEntries.find((entry) => entry[0] === entityObj.id ||
-                        (0, isoCountries_1.isEntitySeedMatch)(recNorm, entry[0]) ||
-                        (isLabel && (0, curatorService_1.normalizeLabelId)(entry[0]) === recNorm));
+                    const recStaged = stagedEntries.find((staged) => {
+                        if (staged.isLabel !== isLabel)
+                            return false;
+                        const entry = staged.pair;
+                        return (entry[0] === entityObj.id ||
+                            (isLabel ? (0, curatorService_1.normalizeLabelId)(entry[0]) === recNorm : (0, isoCountries_1.isEntitySeedMatch)(recNorm, entry[0])));
+                    });
+                    const recDetailsEntry = recStaged?.pair;
                     let recDetails = recDetailsEntry ? recDetailsEntry[1] : null;
                     if (isLabel && !recDetails) {
                         console.warn(`[Curation Backend] Label cache write skipped for "${recNorm}" — missing detailsCache.`);
@@ -2890,7 +3029,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         if (node.type === 'artist' || !node.type) {
                             const nodeNorm = (0, curatorService_1.normalizeArtistId)(node.id);
                             const canonical = resolvedSeedNormMap.get(nodeNorm) ?? nodeNorm;
-                            const detailsEntry = detailsCacheEntries.find((entry) => entry[0] === node.id || entry[0] === canonical || (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, entry[0]));
+                            const detailsStaged = stagedEntries.find((staged) => !staged.isLabel &&
+                                (staged.pair[0] === node.id ||
+                                    staged.pair[0] === canonical ||
+                                    (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, staged.pair[0])));
+                            const detailsEntry = detailsStaged?.pair;
                             const hydratedArtistName = typeof detailsEntry?.[1]?.details?.artist === 'string' && detailsEntry[1].details.artist.trim()
                                 ? detailsEntry[1].details.artist.trim()
                                 : null;
@@ -3063,7 +3206,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             let url = null;
                             if (match && match[1]) {
                                 const candidate = match[1].imageUrl || match[1].details?.imageUrl || null;
-                                if (candidate && candidate !== 'not-found' && typeof candidate === 'string' && candidate.trim().length > 0) {
+                                if (candidate &&
+                                    candidate !== 'not-found' &&
+                                    typeof candidate === 'string' &&
+                                    candidate.trim().length > 0 &&
+                                    !(0, curatorService_1.isUnverifiedWikimediaUrl)(candidate)) {
                                     url = candidate.trim();
                                 }
                             }

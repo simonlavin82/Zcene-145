@@ -53,6 +53,7 @@ exports.shiftSceneClusterCoordinates = shiftSceneClusterCoordinates;
 exports.canonicalizeProjectScenes = canonicalizeProjectScenes;
 exports.canonicalizeCrossSceneLinks = canonicalizeCrossSceneLinks;
 exports.reorderProjectScenes = reorderProjectScenes;
+exports.computeSceneDuplicateNodeMap = computeSceneDuplicateNodeMap;
 const isoCountries_1 = require("./isoCountries");
 exports.SCENE_BASE_CENTER_X = 1000;
 exports.SCENE_BASE_CENTER_Y = 1000;
@@ -2596,23 +2597,40 @@ function compactDetailsCacheToCanonical(rawCache, nodes) {
         return [];
     // ISO country suffix pattern (matches e.g. -us, -gb, -de, etc.)
     const ISO_SUFFIX_REGEX = /-(?:us|gb|uk|de|fr|ca|au|jp|se|no|fi|nl|be|ch|at|es|it|br|mx|nz|ie|pl|za)$/i;
-    // Index any canonical node IDs passed in
-    const nodeCanonicalMap = new Map();
+    // Index any canonical node IDs passed in, partitioned by entity type (artist vs label)
+    const artistNodeCanonicalMap = new Map();
+    const labelNodeCanonicalMap = new Map();
+    const artistNodeIds = new Set();
+    const labelNodeIds = new Set();
     if (Array.isArray(nodes)) {
         for (const n of nodes) {
             if (!n)
                 continue;
+            const nType = String(n.type || 'artist').toLowerCase();
+            if (nType !== 'artist' && nType !== 'label')
+                continue;
+            const isLbl = nType === 'label';
+            const targetMap = isLbl ? labelNodeCanonicalMap : artistNodeCanonicalMap;
+            const targetSet = isLbl ? labelNodeIds : artistNodeIds;
             const cleanId = stripSceneNamespace(n.id || '').trim().toLowerCase();
             const cleanCanon = stripSceneNamespace(n.canonicalId || '').trim().toLowerCase();
-            const cleanName = normalizeCanonicalEntityId(n.name || n.details?.artist || '');
+            const cleanName = isLbl
+                ? normalizeCanonicalLabelId(n.name || n.label || n.details?.artist || '')
+                : normalizeCanonicalEntityId(n.name || n.details?.artist || '');
+            if (cleanId)
+                targetSet.add(cleanId);
+            if (cleanCanon)
+                targetSet.add(cleanCanon);
+            if (cleanName)
+                targetSet.add(cleanName);
             if (cleanCanon) {
                 if (cleanId)
-                    nodeCanonicalMap.set(cleanId, cleanCanon);
+                    targetMap.set(cleanId, cleanCanon);
                 if (cleanName)
-                    nodeCanonicalMap.set(cleanName, cleanCanon);
-                const canonBaseSlug = cleanCanon.replace(ISO_SUFFIX_REGEX, '');
+                    targetMap.set(cleanName, cleanCanon);
+                const canonBaseSlug = isLbl ? cleanCanon : cleanCanon.replace(ISO_SUFFIX_REGEX, '');
                 if (canonBaseSlug)
-                    nodeCanonicalMap.set(canonBaseSlug, cleanCanon);
+                    targetMap.set(canonBaseSlug, cleanCanon);
             }
         }
     }
@@ -2626,34 +2644,55 @@ function compactDetailsCacheToCanonical(rawCache, nodes) {
         const lowerKey = cleanKey.toLowerCase();
         const artistName = profile.details?.artist || profile.artist || profile.name || profile.title || '';
         const nameNorm = normalizeCanonicalEntityId(artistName);
-        // Base slug stripped of ISO suffix
-        const baseSlug = lowerKey.replace(ISO_SUFFIX_REGEX, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        const canonicalOverride = nodeCanonicalMap.get(lowerKey) || nodeCanonicalMap.get(baseSlug) || (nameNorm ? nodeCanonicalMap.get(nameNorm) : undefined);
-        const groupKey = canonicalOverride ? canonicalOverride.replace(ISO_SUFFIX_REGEX, '') : (baseSlug || nameNorm);
-        if (!groupKey)
+        const hasArtistMarkers = Boolean(profile.sonicDna ||
+            (typeof profile.details?.style === 'string' && profile.details.style.trim().length > 0) ||
+            (typeof profile.imageUrl === 'string' && profile.imageUrl.trim().length > 0) ||
+            profile._isStub === true);
+        const hasExplicitLabelMarkers = Boolean(profile.type === 'label' ||
+            profile.entityType === 'label' ||
+            (!hasArtistMarkers && profile.imageUrl === null));
+        const isLabelEntry = hasArtistMarkers
+            ? false
+            : (hasExplicitLabelMarkers || (labelNodeIds.has(lowerKey) && !artistNodeIds.has(lowerKey)));
+        const activeNodeCanonMap = isLabelEntry ? labelNodeCanonicalMap : artistNodeCanonicalMap;
+        // Base slug stripped of ISO suffix for artists, or canonical label slug for labels
+        const baseSlug = isLabelEntry
+            ? (normalizeCanonicalLabelId(cleanKey) || lowerKey.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
+            : lowerKey.replace(ISO_SUFFIX_REGEX, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        const labelNameNorm = isLabelEntry ? normalizeCanonicalLabelId(artistName) : nameNorm;
+        const canonicalOverride = activeNodeCanonMap.get(lowerKey) ||
+            activeNodeCanonMap.get(baseSlug) ||
+            (labelNameNorm ? activeNodeCanonMap.get(labelNameNorm) : undefined);
+        const baseGroupKey = canonicalOverride
+            ? (isLabelEntry ? canonicalOverride : canonicalOverride.replace(ISO_SUFFIX_REGEX, ''))
+            : (baseSlug || labelNameNorm);
+        if (!baseGroupKey)
             continue;
+        const groupKey = `${isLabelEntry ? 'label' : 'artist'}::${baseGroupKey}`;
         // Calculate score for canonical key selection:
         // 3: Contains valid ISO country suffix (e.g. sense-field-us)
         // 2: Matches a known node's canonicalId
         // 1: Is a hyphenated slug (e.g. sense-field)
         // 0: Contains spaces or uppercase
         let score = 0;
-        if (ISO_SUFFIX_REGEX.test(lowerKey)) {
+        if (!isLabelEntry && ISO_SUFFIX_REGEX.test(lowerKey)) {
             score = 3;
         }
-        else if (nodeCanonicalMap.has(lowerKey) || (cleanKey === nodeCanonicalMap.get(groupKey))) {
+        else if (activeNodeCanonMap.has(lowerKey) || (cleanKey === activeNodeCanonMap.get(baseGroupKey))) {
             score = 2;
         }
         else if (!cleanKey.includes(' ') && cleanKey === lowerKey) {
             score = 1;
         }
         if (!groups.has(groupKey)) {
-            groups.set(groupKey, []);
+            groups.set(groupKey, { isLabel: isLabelEntry, baseGroupKey, candidates: [] });
         }
-        groups.get(groupKey).push({ key: cleanKey, profile, score });
+        groups.get(groupKey).candidates.push({ key: cleanKey, profile, score });
     }
     const result = [];
-    for (const [groupKey, candidates] of groups.entries()) {
+    for (const group of groups.values()) {
+        const { isLabel, baseGroupKey, candidates } = group;
+        const activeNodeCanonMap = isLabel ? labelNodeCanonicalMap : artistNodeCanonicalMap;
         // Sort candidates by score desc (highest priority key first)
         candidates.sort((a, b) => {
             if (b.score !== a.score)
@@ -2665,8 +2704,8 @@ function compactDetailsCacheToCanonical(rawCache, nodes) {
             return b.key.length - a.key.length;
         });
         let bestKey = candidates[0].key.toLowerCase();
-        if (nodeCanonicalMap.has(groupKey)) {
-            const explicitCanon = nodeCanonicalMap.get(groupKey);
+        if (activeNodeCanonMap.has(baseGroupKey)) {
+            const explicitCanon = activeNodeCanonMap.get(baseGroupKey);
             if (explicitCanon)
                 bestKey = explicitCanon;
         }
@@ -3366,5 +3405,196 @@ function reorderProjectScenes({ scenes, fromIndex, toIndex, canvasLayout, crossS
         reorderedCrossSceneLinks,
         sceneIdMap,
     };
+}
+const normalizeArtistDuplicateSlug = (raw) => {
+    if (!raw || typeof raw !== 'string')
+        return '';
+    return stripSceneNamespace(raw)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/['’‘`]/g, '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .substring(0, 256);
+};
+const buildArtistDuplicateDescriptor = (node, sceneId) => {
+    const lowerId = String(node.id || '').trim().toLowerCase();
+    if (!lowerId)
+        return null;
+    const rawCanon = stripSceneNamespace(String(node.canonicalId || node.id || '')).trim();
+    const norm = normalizeArtistDuplicateSlug(rawCanon || String(node.label || ''));
+    if (!norm)
+        return null;
+    const labelNorm = node.label ? normalizeArtistDuplicateSlug(node.label) : '';
+    const originIso = node.origin ? (0, isoCountries_1.normalizeIsoCode)((0, isoCountries_1.extractCountrySlug)(node.origin)) : null;
+    const trailingIso = (0, isoCountries_1.extractTrailingCountryIso)(norm);
+    // Only treat a trailing 2-letter ISO code as a disambiguation routing suffix when it is
+    // not literally part of the band's own name (protects "End It" vs "END" and "At the Drive-In")
+    // unless explicit node.origin confirms that trailing ISO.
+    const isTrailingPartOfBandName = Boolean(trailingIso &&
+        labelNorm &&
+        labelNorm === norm &&
+        (!originIso || !(0, isoCountries_1.areCountryIsosCompatible)(trailingIso, originIso)));
+    const effectiveOriginHint = node.origin || (trailingIso && !isTrailingPartOfBandName ? trailingIso : undefined);
+    const bare = isTrailingPartOfBandName
+        ? norm
+        : normalizeArtistDuplicateSlug((0, isoCountries_1.stripCountrySlug)(norm, effectiveOriginHint));
+    const resolvedBare = bare || norm;
+    const bareNoThe = (0, isoCountries_1.stripLeadingTheFromSlug)(resolvedBare) || resolvedBare;
+    const resolvedIso = originIso || (!isTrailingPartOfBandName ? trailingIso : null);
+    return {
+        sceneId,
+        lowerId,
+        norm,
+        bareNoThe,
+        iso: resolvedIso,
+    };
+};
+const isArtistLikeDuplicateNode = (node) => {
+    const nType = node?.type;
+    return !nType || nType === 'artist' || nType === 'root' || nType === 'seed' || Boolean(node?.isRoot);
+};
+/**
+ * Computes board-wide overlapping artists (Root Artist + Artist unified) per scene, plus
+ * intra-scene orphaned metadata (Label, Genre, Origin, Founded) whose connected artists in
+ * that scene are all dimmed duplicates. Surviving shared metadata connected to at least one
+ * non-duplicate artist stays bright to preserve bridge discovery context.
+ */
+function computeSceneDuplicateNodeMap(nodes, links = []) {
+    const duplicateMap = new Map();
+    if (!Array.isArray(nodes) || nodes.length === 0)
+        return duplicateMap;
+    const resolveNodeSceneId = (node) => {
+        if (node.sceneId && typeof node.sceneId === 'string' && node.sceneId.trim()) {
+            return node.sceneId.trim();
+        }
+        const fromId = extractSceneIdFromNodeId(String(node.id || ''));
+        if (fromId)
+            return fromId;
+        if (typeof node.sceneIndex === 'number' && Number.isFinite(node.sceneIndex) && node.sceneIndex >= 0) {
+            return `scene-${Math.floor(node.sceneIndex) + 1}`;
+        }
+        return null;
+    };
+    const sceneIdsPresent = new Set();
+    const artistBuckets = new Map();
+    const nodeSceneByLowerId = new Map();
+    const nodeIsArtistByLowerId = new Map();
+    const metadataNodesByScene = new Map();
+    for (const node of nodes) {
+        if (!node || !node.id)
+            continue;
+        const sceneId = resolveNodeSceneId(node);
+        if (!sceneId)
+            continue;
+        sceneIdsPresent.add(sceneId);
+        if (!duplicateMap.has(sceneId)) {
+            duplicateMap.set(sceneId, {
+                duplicateArtistIds: new Set(),
+                dimmedNodeIds: new Set(),
+            });
+        }
+        const lowerId = String(node.id).trim().toLowerCase();
+        const isArtist = isArtistLikeDuplicateNode(node);
+        nodeSceneByLowerId.set(lowerId, sceneId);
+        nodeIsArtistByLowerId.set(lowerId, isArtist);
+        if (isArtist) {
+            const desc = buildArtistDuplicateDescriptor(node, sceneId);
+            if (!desc)
+                continue;
+            const list = artistBuckets.get(desc.bareNoThe);
+            if (list)
+                list.push(desc);
+            else
+                artistBuckets.set(desc.bareNoThe, [desc]);
+            continue;
+        }
+        const metaList = metadataNodesByScene.get(sceneId);
+        if (metaList)
+            metaList.push(lowerId);
+        else
+            metadataNodesByScene.set(sceneId, [lowerId]);
+    }
+    if (sceneIdsPresent.size < 2) {
+        return duplicateMap;
+    }
+    for (const descriptors of artistBuckets.values()) {
+        if (descriptors.length < 2)
+            continue;
+        for (let i = 0; i < descriptors.length; i++) {
+            const a = descriptors[i];
+            for (let j = i + 1; j < descriptors.length; j++) {
+                const b = descriptors[j];
+                if (a.sceneId === b.sceneId)
+                    continue;
+                if (!(0, isoCountries_1.areCountryIsosCompatible)(a.iso, b.iso))
+                    continue;
+                const entryA = duplicateMap.get(a.sceneId);
+                const entryB = duplicateMap.get(b.sceneId);
+                entryA?.duplicateArtistIds.add(a.lowerId);
+                entryA?.dimmedNodeIds.add(a.lowerId);
+                entryB?.duplicateArtistIds.add(b.lowerId);
+                entryB?.dimmedNodeIds.add(b.lowerId);
+            }
+        }
+    }
+    // Cascade intra-scene orphaned metadata: dim metadata badges in a scene only when the scene has
+    // at least one duplicate artist AND every connected intra-scene artist for that badge is a duplicate.
+    const metadataArtistsInScene = new Map();
+    for (const link of Array.isArray(links) ? links : []) {
+        if (!link || link.isCrossSceneBridge)
+            continue;
+        const rawSource = link.source;
+        const rawTarget = link.target;
+        const sLower = String(typeof rawSource === 'object' && rawSource !== null ? rawSource.id : rawSource || '').trim().toLowerCase();
+        const tLower = String(typeof rawTarget === 'object' && rawTarget !== null ? rawTarget.id : rawTarget || '').trim().toLowerCase();
+        if (!sLower || !tLower || sLower === tLower)
+            continue;
+        const sScene = nodeSceneByLowerId.get(sLower);
+        const tScene = nodeSceneByLowerId.get(tLower);
+        if (!sScene || !tScene || sScene !== tScene)
+            continue;
+        const sIsArtist = nodeIsArtistByLowerId.get(sLower) ?? false;
+        const tIsArtist = nodeIsArtistByLowerId.get(tLower) ?? false;
+        if (sIsArtist && !tIsArtist) {
+            const set = metadataArtistsInScene.get(tLower);
+            if (set)
+                set.add(sLower);
+            else
+                metadataArtistsInScene.set(tLower, new Set([sLower]));
+        }
+        else if (tIsArtist && !sIsArtist) {
+            const set = metadataArtistsInScene.get(sLower);
+            if (set)
+                set.add(tLower);
+            else
+                metadataArtistsInScene.set(sLower, new Set([tLower]));
+        }
+    }
+    for (const [sceneId, entry] of duplicateMap.entries()) {
+        if (entry.duplicateArtistIds.size === 0)
+            continue;
+        const sceneMetadata = metadataNodesByScene.get(sceneId);
+        if (!sceneMetadata || sceneMetadata.length === 0)
+            continue;
+        for (const metaId of sceneMetadata) {
+            const connectedArtists = metadataArtistsInScene.get(metaId);
+            if (!connectedArtists || connectedArtists.size === 0)
+                continue;
+            let allConnectedArtistsAreDuplicates = true;
+            for (const artistId of connectedArtists) {
+                if (!entry.duplicateArtistIds.has(artistId)) {
+                    allConnectedArtistsAreDuplicates = false;
+                    break;
+                }
+            }
+            if (allConnectedArtistsAreDuplicates) {
+                entry.dimmedNodeIds.add(metaId);
+            }
+        }
+    }
+    return duplicateMap;
 }
 //# sourceMappingURL=multiSceneUtils.js.map

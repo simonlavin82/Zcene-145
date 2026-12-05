@@ -120,6 +120,23 @@ const hasTerminalScrapeMissImage = (profile: any): boolean =>
   (profile?.imageUrl === null || profile?.imageUrl === '') &&
   Number(profile?.itunesScrapeVersion) >= 4;
 
+export const isDisallowedArtistImageHost = (rawUrl?: string | null): boolean => {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed === 'not-found') return false;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    return (
+      host === 'wikimedia.org' ||
+      host.endsWith('.wikimedia.org') ||
+      host === 'wikipedia.org' ||
+      host.endsWith('.wikipedia.org')
+    );
+  } catch {
+    return false;
+  }
+};
+
 export interface CacheQualificationOptions {
   requireMembersAndPeers?: boolean;
 }
@@ -186,6 +203,9 @@ export const isFullyQualifiedEntityProfile = (
     const imageUrl = typeof profile.imageUrl === 'string'
       ? profile.imageUrl.trim()
       : (typeof profile.image === 'string' ? profile.image.trim() : '');
+    if (isDisallowedArtistImageHost(imageUrl)) {
+      return false;
+    }
     if (imageUrl.length === 0 && !hasTerminalScrapeMissImage(profile)) {
       return false;
     }
@@ -288,6 +308,7 @@ export const qualifyCacheEntry = (data: any, seedId?: string): CacheQualificatio
     originStr.toLowerCase() !== 'unknown' &&
     !doesOriginMatchExpectedIso(originStr, expectedIso);
   const imageUrl = profile?.imageUrl || profile?.image || '';
+  const trimmedImageUrl = typeof imageUrl === 'string' ? imageUrl.trim() : '';
   const recReason = String(profile?.recommendationReason || '').trim();
   const isProseFallback = recReason.toLowerCase().includes('synthesised from live cultural archives');
   const hasInvalidDiscography = !isLabel && profile?.discography !== undefined && !Array.isArray(profile.discography);
@@ -295,7 +316,10 @@ export const qualifyCacheEntry = (data: any, seedId?: string): CacheQualificatio
   const hasBio = typeof bio === 'string' && bio.trim().length > MIN_BIO_LENGTH && !bio.toLowerCase().includes('sandbox mock') && !isProseFallback;
   const hasGenre = typeof genre === 'string' && genre.trim().length > 0 && genre.trim().toLowerCase() !== 'unknown';
   const hasStyle = isLabel || (typeof style === 'string' && style.trim().length > 0 && style.trim().toLowerCase() !== 'unknown');
-  const hasImage = isLabel || (typeof imageUrl === 'string' && imageUrl.trim().length > 0) || hasTerminalScrapeMissImage(profile);
+  const hasImage =
+    isLabel ||
+    (trimmedImageUrl.length > 0 && !isDisallowedArtistImageHost(trimmedImageUrl)) ||
+    hasTerminalScrapeMissImage(profile);
   const hasSonicDna = isLabel || Boolean(sanitizeSonicDna(profile?.sonicDna));
   if (!hasBio) missing.push('bio');
   if (!hasGenre) missing.push('genre');

@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = void 0;
+exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.CURRENT_ITUNES_SCRAPE_VERSION = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -114,6 +114,42 @@ const extractValidYoutubeId = (rawUrlOrId) => {
     return cand && cand.length === 11 ? cand : undefined;
 };
 exports.extractValidYoutubeId = extractValidYoutubeId;
+const isVerifiedItunesArtworkUrl = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string')
+        return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed)
+        return false;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'https:')
+            return false;
+        const host = parsed.hostname.toLowerCase();
+        return host.endsWith('.mzstatic.com') || host === 'mzstatic.com' || host.endsWith('.phobos.apple.com');
+    }
+    catch {
+        return false;
+    }
+};
+exports.isVerifiedItunesArtworkUrl = isVerifiedItunesArtworkUrl;
+const isUnverifiedWikimediaUrl = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string')
+        return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed)
+        return false;
+    try {
+        const host = new URL(trimmed).hostname.toLowerCase();
+        return (host === 'wikimedia.org' ||
+            host.endsWith('.wikimedia.org') ||
+            host === 'wikipedia.org' ||
+            host.endsWith('.wikipedia.org'));
+    }
+    catch {
+        return false;
+    }
+};
+exports.isUnverifiedWikimediaUrl = isUnverifiedWikimediaUrl;
 const sanitizeImageUrl = (rawUrl, sanitizeStrFn) => {
     if (!rawUrl || typeof rawUrl !== 'string')
         return "";
@@ -126,18 +162,15 @@ const sanitizeImageUrl = (rawUrl, sanitizeStrFn) => {
         cleaned.toLowerCase().includes('example.com') ||
         cleaned.toLowerCase().includes('path/to/') ||
         cleaned.endsWith('/Special:FilePath/') ||
-        cleaned === 'https://en.wikipedia.org/wiki/Special:FilePath/') {
+        cleaned === 'https://en.wikipedia.org/wiki/Special:FilePath/' ||
+        (0, exports.isUnverifiedWikimediaUrl)(cleaned)) {
         return "";
     }
-    // Two-Tier Domain-Aware Image URL Validator — Genre-Contextual Edition.
-    // Tier A: Expanded allowlist covering both Contemporary/Indie/Punk and Classical/Institutional domains.
-    //         Always accepted if URL structure is valid. Covers CDN paths that lack image file extensions.
-    // Tier B: Any domain, but path MUST contain a recognizable image extension or image-suggestive segment.
-    // Reject: Any URL that passes neither tier is discarded as potential web noise.
+    // Two-Tier Domain-Aware Image URL Validator (Genre-Contextual Edition).
+    // Tier A: Allowlist covering contemporary and classical label/music CDNs.
+    // Tier B: Any non-Wikimedia/Wikipedia domain with a recognizable image extension or path segment.
     const TRUSTED_IMAGE_DOMAINS = [
-        // ── CONTEMPORARY / INDIE / ELECTRONIC / PUNK / HIP-HOP ──
-        'upload.wikimedia.org', // Wikimedia Commons
-        'commons.wikimedia.org',
+        // CONTEMPORARY / INDIE / ELECTRONIC / PUNK / HIP-HOP
         'f4.bcbits.com', // Bandcamp CDN (all variants)
         'f1.bcbits.com',
         'f2.bcbits.com',
@@ -149,7 +182,7 @@ const sanitizeImageUrl = (rawUrl, sanitizeStrFn) => {
         'coverartarchive.org', // MusicBrainz Cover Art Archive
         'assets.bandcamp.com',
         'cdn.allmusic.com', // AllMusic
-        // ── CLASSICAL / ORCHESTRAL / TRADITIONAL / JAZZ / OPERA ──
+        // CLASSICAL / ORCHESTRAL / TRADITIONAL / JAZZ / OPERA
         'images.hyperion-records.co.uk', // Hyperion Records (major British classical label)
         'cdn.naxos.com', // Naxos (world's largest classical label)
         'www.naxos.com',
@@ -160,7 +193,7 @@ const sanitizeImageUrl = (rawUrl, sanitizeStrFn) => {
         'images.bis.se', // BIS Records (Nordic classical label)
         'cdn.prestomusic.com', // Presto Music CDN
         'images.chandos.net', // Chandos Records
-        'cdn.britannica.com', // Britannica (composer & musician portraits — no ext.)
+        'cdn.britannica.com', // Britannica (composer & musician portraits)
     ];
     const IMAGE_EXTENSIONS = /\.(jpg|jpeg|png|webp|gif|avif|bmp|tiff?)(\?|#|$)/i;
     const IMAGE_PATH_SEGMENTS = /\/(img|image|images|photo|photos|media|assets|thumbnail|thumb|artwork)\//i;
@@ -2301,10 +2334,6 @@ exports.ARTIST_NODE_DETAILS_SCHEMA = {
             type: genai_1.Type.STRING,
             description: "A scannable bio (approx. 100 words) using Markdown: short paragraphs, bolding for key terms, and bullet points for lists. Focus on style and significance."
         },
-        imageUrl: {
-            type: genai_1.Type.STRING,
-            description: "A direct HTTPS image URL representing the artist or label, extracted from the authoritative genre-appropriate biographical source context (e.g., Wikimedia Commons, Wikipedia, Bandcamp, Discogs, Spotify, or genre-specific archives). Under the Contextual Image Trust Rule, valid images from verified biographical sources are trusted by default."
-        },
         members: {
             type: genai_1.Type.ARRAY,
             items: { type: genai_1.Type.STRING },
@@ -2992,7 +3021,7 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
         members: rawMembers,
         recommendationReason: sanitizeString(details.recommendationReason || ""),
         youtubeVideoId: (0, exports.extractValidYoutubeId)(details.youtubeVideoId),
-        imageUrl: isLabelNode ? null : (0, exports.sanitizeImageUrl)(details.imageUrl, sanitizeString),
+        imageUrl: isLabelNode ? null : "",
         youtubeSearchQuery: typeof details.youtubeSearchQuery === 'string' && details.youtubeSearchQuery.trim().length > 0
             ? sanitizeString(details.youtubeSearchQuery.trim())
             : `${details.details?.artist || details.artist || ''} ${details.details?.genre || details.genre || ''} official music video`.trim(),
@@ -3445,43 +3474,159 @@ const evaluateGenreDistanceScore = (itunesGenreRaw, zceneGenreRaw, summaryRaw) =
     return 0;
 };
 exports.evaluateGenreDistanceScore = evaluateGenreDistanceScore;
-const ITUNES_RETRY_DELAY_RANGES_MS = [
-    [1200, 1800],
-    [2500, 3500],
-];
 const SOUNDTRACK_ALBUM_RE = /\b(original motion picture soundtrack|motion picture soundtrack|original soundtrack|original score|film score|soundtrack|o\.?s\.?t\.?)\b/i;
 const HOLIDAY_ALBUM_RE = /\b(christmas|x-?mas|holiday|yuletide|noel)\b/i;
 const SECONDARY_RELEASE_RE = /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|unplugged|remixes|remix)\b|\s*-\s*single\b|\(single\)/i;
 exports.COMPILATION_COLLECTION_RE = /\b(discography|anthology|complete|collection|retrospective|singles)\b/i;
 /**
- * Shared rate-limit-resilient iTunes JSON fetch helper (V45.10).
- * Zero delay on HTTP 200; on transient HTTP 403 / 429 responses only, executes up to 2 jittered retries
- * (1200-1800ms, then 2500-3500ms) with a 4000ms per-attempt timeout before falling through.
+ * Shared serializing pacer + single cooldown gate for iTunes Search/Lookup requests.
+ * Enforces minimum dispatch spacing across concurrent artist hydrations and pauses the shared
+ * queue when HTTP 403/429 rate limiting triggers so parallel retry storms never occur.
  */
-const fetchItunesJsonWithRetry = async (url, timeoutMs = 4000) => {
-    const maxAttempts = ITUNES_RETRY_DELAY_RANGES_MS.length + 1;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            const res = await fetch(url, { signal: controller.signal });
-            if (res.ok) {
-                return await res.json();
-            }
-            if ((res.status === 403 || res.status === 429) && attempt < ITUNES_RETRY_DELAY_RANGES_MS.length) {
-                const [minMs, maxMs] = ITUNES_RETRY_DELAY_RANGES_MS[attempt];
-                const delayMs = minMs + Math.floor(Math.random() * (maxMs - minMs + 1));
-                console.warn(`[iTunes Fetch] Transient HTTP ${res.status} on attempt ${attempt + 1}/${maxAttempts}. Backing off ${delayMs}ms...`);
-                await new Promise((resolve) => setTimeout(resolve, delayMs));
-                continue;
-            }
-            return null;
+const createItunesPacer = (options) => {
+    const minIntervalMs = Math.max(0, options?.minIntervalMs ?? 3500);
+    const cooldownMs = Math.max(0, options?.cooldownMs ?? 50_000);
+    const maxCooldownRetries = Math.max(0, options?.maxCooldownRetries ?? 1);
+    const deadlineMs = options?.deadlineMs;
+    const sleepFn = options?.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    const nowFn = options?.nowFn ?? (() => Date.now());
+    let queue = Promise.resolve();
+    let nextSlotMs = 0;
+    let cooldownUntilMs = 0;
+    const isPastDeadline = (extraWaitMs = 0) => {
+        if (deadlineMs === undefined)
+            return false;
+        return nowFn() + Math.max(0, extraWaitMs) >= deadlineMs;
+    };
+    const triggerCooldown = (waitMs = cooldownMs) => {
+        const target = nowFn() + Math.max(0, waitMs);
+        if (target > cooldownUntilMs) {
+            cooldownUntilMs = target;
         }
-        finally {
-            clearTimeout(timeoutId);
+    };
+    const waitIfCoolingDown = async () => {
+        const remaining = cooldownUntilMs - nowFn();
+        if (remaining <= 0)
+            return !isPastDeadline();
+        if (isPastDeadline(remaining))
+            return false;
+        await sleepFn(remaining);
+        return !isPastDeadline();
+    };
+    const markDispatch = () => {
+        nextSlotMs = nowFn() + minIntervalMs;
+    };
+    const schedule = (fn, onSkip) => {
+        const run = async () => {
+            if (onSkip) {
+                const skipped = onSkip();
+                if (skipped !== undefined)
+                    return skipped;
+            }
+            const now = nowFn();
+            const targetTime = Math.max(nextSlotMs, cooldownUntilMs);
+            const waitMs = targetTime - now;
+            if (waitMs > 0) {
+                if (isPastDeadline(waitMs)) {
+                    if (onSkip) {
+                        const deadlineSkipped = onSkip();
+                        if (deadlineSkipped !== undefined)
+                            return deadlineSkipped;
+                    }
+                    return await fn();
+                }
+                await sleepFn(waitMs);
+            }
+            if (onSkip) {
+                const skippedAfterWait = onSkip();
+                if (skippedAfterWait !== undefined)
+                    return skippedAfterWait;
+            }
+            return await fn();
+        };
+        const chained = queue.then(run, run);
+        queue = chained.then(() => undefined, () => undefined);
+        return chained;
+    };
+    return {
+        schedule,
+        triggerCooldown,
+        waitIfCoolingDown,
+        markDispatch,
+        isPastDeadline,
+        cooldownMs,
+        maxCooldownRetries,
+    };
+};
+exports.createItunesPacer = createItunesPacer;
+/**
+ * Shared rate-limit-resilient iTunes JSON fetch helper routed through ItunesPacer.
+ * Uses a single shared cooldown pause on HTTP 403/429 and returns explicit rateLimited state
+ * so upstream callers can short-circuit remaining tiers and duplicate storefront sweeps.
+ */
+const fetchItunesJsonWithRetryDetailed = async (url, timeoutMs = 4000, pacer, artistRateState) => {
+    const effectivePacer = pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
+    return effectivePacer.schedule(async () => {
+        if (artistRateState?.rateLimited || effectivePacer.isPastDeadline()) {
+            if (artistRateState)
+                artistRateState.rateLimited = true;
+            return { data: null, rateLimited: true };
         }
-    }
-    return null;
+        const maxAttempts = Math.max(1, effectivePacer.maxCooldownRetries + 1);
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            if (artistRateState?.rateLimited || effectivePacer.isPastDeadline()) {
+                if (artistRateState)
+                    artistRateState.rateLimited = true;
+                return { data: null, rateLimited: true };
+            }
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+            effectivePacer.markDispatch();
+            try {
+                const res = await fetch(url, { signal: controller.signal });
+                if (res && res.ok) {
+                    return { data: await res.json(), rateLimited: false, status: res.status };
+                }
+                const status = res?.status;
+                if (status === 403 || status === 429) {
+                    const retryAfterRaw = typeof res?.headers?.get === 'function' ? res.headers.get('retry-after') : null;
+                    const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+                    const headerWaitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : 0;
+                    const cooldownWaitMs = Math.min(65_000, Math.max(effectivePacer.cooldownMs, headerWaitMs));
+                    effectivePacer.triggerCooldown(cooldownWaitMs);
+                    if (attempt < maxAttempts - 1 && !effectivePacer.isPastDeadline(cooldownWaitMs)) {
+                        console.warn(`[iTunes Fetch] HTTP ${status} on attempt ${attempt + 1}/${maxAttempts}. Pausing shared iTunes queue for ${cooldownWaitMs}ms...`);
+                        const cooled = await effectivePacer.waitIfCoolingDown();
+                        if (!cooled) {
+                            if (artistRateState)
+                                artistRateState.rateLimited = true;
+                            return { data: null, rateLimited: true, status };
+                        }
+                        continue;
+                    }
+                    console.warn(`[iTunes Fetch] HTTP ${status} persisted or exceeded deadline. Short-circuiting remaining iTunes lookups.`);
+                    if (artistRateState)
+                        artistRateState.rateLimited = true;
+                    return { data: null, rateLimited: true, status };
+                }
+                return { data: null, rateLimited: false, status };
+            }
+            catch {
+                return { data: null, rateLimited: false };
+            }
+            finally {
+                clearTimeout(timeoutId);
+            }
+        }
+        return { data: null, rateLimited: false };
+    }, () => {
+        if (artistRateState?.rateLimited || effectivePacer.isPastDeadline()) {
+            if (artistRateState)
+                artistRateState.rateLimited = true;
+            return { data: null, rateLimited: true };
+        }
+        return undefined;
+    });
 };
 exports.CURRENT_ITUNES_SCRAPE_VERSION = 4;
 /**
@@ -3919,16 +4064,22 @@ const selectBestArtistArtwork = (itunesAlbums, reconciledDiscography = [], conte
     return scored[0].alb.artworkUrl100.replace('100x100bb', '600x600bb');
 };
 exports.selectBestArtistArtwork = selectBestArtistArtwork;
-const fetchArtistCollections = async (artistId, countryIso, context) => {
+const fetchArtistCollections = async (artistId, countryIso, context, options) => {
     const normIso = (0, isoCountries_1.normalizeIsoCode)(countryIso);
     const storefrontsToTry = normIso && normIso !== 'us' ? [normIso.toUpperCase(), undefined] : [undefined];
     for (const storefront of storefrontsToTry) {
+        if (options?.artistRateState?.rateLimited) {
+            return { artwork: null, albums: [], rateLimited: true };
+        }
         try {
             const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}&lang=en_us` : '';
             const lookupUrl = `https://itunes.apple.com/lookup?id=${artistId}&entity=album&limit=200${countryParam}`;
-            const data = await fetchItunesJsonWithRetry(lookupUrl, 4000);
-            if (data) {
-                const albums = (data.results || []).filter((r) => r.wrapperType === 'collection' && String(r.artistId) === String(artistId));
+            const fetchRes = await fetchItunesJsonWithRetryDetailed(lookupUrl, 4000, options?.pacer, options?.artistRateState);
+            if (fetchRes.rateLimited) {
+                return { artwork: null, albums: [], rateLimited: true };
+            }
+            if (fetchRes.data) {
+                const albums = (fetchRes.data.results || []).filter((r) => r.wrapperType === 'collection' && String(r.artistId) === String(artistId));
                 if (albums.length > 0) {
                     const artwork = (0, exports.selectBestArtistArtwork)(albums, [], context);
                     return { artwork, albums, resolvedStorefront: storefront };
@@ -3976,18 +4127,65 @@ const normalizeSymbolTitle = (title) => {
     return cleaned.replace(/\s+/g, '').toLowerCase();
 };
 exports.normalizeSymbolTitle = normalizeSymbolTitle;
+const MIXED_LATIN_CJK_GLITCH_RE = /(?:[A-Za-z][\u3040-\u30ff\u4e00-\u9fff]|[\u3040-\u30ff\u4e00-\u9fff][A-Za-z])/;
+const stripSingleFormatDescriptors = (title) => {
+    if (!title)
+        return "";
+    return (0, exports.cleanCollectionTitle)(title)
+        .replace(/\s*[\(\[][^\)\]]*\b(ep|lp|single|album|demo|demos|7"|7''|7\s*-?\s*inch|12"|12''|12\s*-?\s*inch)\b[^\)\]]*[\)\]]\s*$/i, '')
+        .replace(/(?:\s+-\s+|\s+)(7"|7''|7\s*-?\s*inch|12"|12''|12\s*-?\s*inch|ep|lp|single|album|demos?)(?:\s+(ep|lp|single))?\s*$/i, '')
+        .trim();
+};
+const stripMixedScriptGlitch = (segment) => {
+    if (!MIXED_LATIN_CJK_GLITCH_RE.test(segment))
+        return segment.trim();
+    return segment
+        .replace(/[\u3040-\u30ff\u4e00-\u9fff]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+};
+const getCleanVinylSideVariants = (title) => {
+    if (!title)
+        return [];
+    const rawTrimmed = title.trim();
+    const hasSpacedSlash = /\s+\/\s+/.test(rawTrimmed);
+    const rawSides = hasSpacedSlash
+        ? rawTrimmed.split(/\s+\/\s+/).map(s => s.trim()).filter(Boolean)
+        : [rawTrimmed];
+    const cleanSides = [];
+    const repairedGlitchSides = [];
+    for (const side of rawSides) {
+        const stripped = stripSingleFormatDescriptors(side) || side;
+        if (MIXED_LATIN_CJK_GLITCH_RE.test(stripped)) {
+            const repaired = stripMixedScriptGlitch(stripped);
+            if (normalizeAlbumTitle(repaired).length >= 3) {
+                repairedGlitchSides.push(repaired);
+            }
+        }
+        else if (normalizeAlbumTitle(stripped).length >= 3 || stripped.length >= 2) {
+            cleanSides.push(stripped);
+        }
+    }
+    return cleanSides.length > 0 ? cleanSides : repairedGlitchSides;
+};
 /**
- * V47.12: Strips trailing/parenthetical vinyl & format descriptors ("EP", "LP", "Single", "Album", "Demo(s)", "7\"", "7-inch", "12\"", "12-inch")
- * so Apple's strict token-AND `entity=song` search doesn't return 0 hits when matching compilation tracks.
+ * V47.12 / V49: Strips trailing/parenthetical vinyl & format descriptors ("EP", "LP", "Single", "Album", "Demo(s)", "7\"", "7-inch", "12\"", "12-inch"),
+ * splits spaced 12" vinyl A/B-side slashes ("Sunshine / Crowd Control" -> "Sunshine"),
+ * and prefers clean Latin B-sides when Gemini leaks mixed-script CJK tokens ("Disセンス / Don't Do It" -> "Don't Do It").
  */
 const cleanSongQueryAlbumTitle = (title) => {
     if (!title)
         return "";
-    const cleaned = (0, exports.cleanCollectionTitle)(title)
-        .replace(/\s*[\(\[][^\)\]]*\b(ep|lp|single|album|demo|demos|7"|7''|7\s*-?\s*inch|12"|12''|12\s*-?\s*inch)\b[^\)\]]*[\)\]]\s*$/i, '')
-        .replace(/(?:\s+-\s+|\s+)(7"|7''|7\s*-?\s*inch|12"|12''|12\s*-?\s*inch|ep|lp|single|album|demos?)(?:\s+(ep|lp|single))?\s*$/i, '')
-        .trim();
-    return cleaned.length >= 2 ? cleaned : title.trim();
+    const rawTrimmed = title.trim();
+    if (/\s+\/\s+/.test(rawTrimmed)) {
+        const variants = getCleanVinylSideVariants(rawTrimmed);
+        if (variants.length > 0 && variants[0].length >= 2) {
+            return variants[0];
+        }
+    }
+    const stripped = stripSingleFormatDescriptors(rawTrimmed);
+    const cleaned = MIXED_LATIN_CJK_GLITCH_RE.test(stripped) ? stripMixedScriptGlitch(stripped) : stripped;
+    return cleaned.length >= 2 ? cleaned : rawTrimmed;
 };
 exports.cleanSongQueryAlbumTitle = cleanSongQueryAlbumTitle;
 /**
@@ -4244,7 +4442,22 @@ const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cl
                 if (isItunesAlbConsumed(itunesAlb))
                     continue;
                 const itunesYear = itunesAlb.year ? parseInt(itunesAlb.year, 10) : undefined;
-                if (titlesMatchFuzzy(itunesAlb.rawTitle, entry.item.albumName, itunesYear, entry.zceneYear)) {
+                let isMatch = titlesMatchFuzzy(itunesAlb.rawTitle, entry.item.albumName, itunesYear, entry.zceneYear);
+                if (!isMatch && /\s+\/\s+/.test(entry.item.albumName)) {
+                    const sides = getCleanVinylSideVariants(entry.item.albumName);
+                    for (const side of sides) {
+                        const sideNorm = normalizeAlbumTitle(side);
+                        if (sideNorm.length < 3 || GENERIC_ALBUM_TITLES.has(side.toLowerCase().trim()))
+                            continue;
+                        if (isSelfTitledAlbumMatch(sideNorm, cleanArtistName) && !hasQualifyingDescriptor(side))
+                            continue;
+                        if (titlesMatchFuzzy(itunesAlb.rawTitle, side, itunesYear, entry.zceneYear)) {
+                            isMatch = true;
+                            break;
+                        }
+                    }
+                }
+                if (isMatch) {
                     matchedItunes = itunesAlb;
                     break;
                 }
@@ -4398,13 +4611,14 @@ exports.reconcileDiscographyWithITunes = reconcileDiscographyWithITunes;
  * without modifying the already-verified `itunesArtistId` or `imageUrl` and without weakening anti-hallucination.
  */
 const finalizeVerifiedDiscographyWithSecondaryStorefront = async (params) => {
-    const { artistId, resolvedPrimaryStorefront, primaryAlbums, primaryResult, llmDiscography, artistNameForReconcile, cleanArtistName, sanityContext, } = params;
+    const { artistId, resolvedPrimaryStorefront, primaryAlbums, primaryResult, llmDiscography, artistNameForReconcile, cleanArtistName, sanityContext, pacer, artistRateState, } = params;
     const emitWarnings = (warnings) => {
         for (const w of warnings) {
             console.warn(w);
         }
     };
-    if (primaryResult.reconciled.length < 1 ||
+    if (artistRateState?.rateLimited ||
+        primaryResult.reconciled.length < 1 ||
         primaryResult.unmatchedLlmCount <= 0 ||
         !Array.isArray(llmDiscography) ||
         llmDiscography.length === 0) {
@@ -4425,7 +4639,8 @@ const finalizeVerifiedDiscographyWithSecondaryStorefront = async (params) => {
             ? `&country=${encodeURIComponent(secondaryStorefront)}&lang=en_us`
             : '';
         const lookupUrl = `https://itunes.apple.com/lookup?id=${numericArtistId}&entity=album&limit=200${countryParam}`;
-        const data = await fetchItunesJsonWithRetry(lookupUrl, 4000);
+        const fetchRes = await fetchItunesJsonWithRetryDetailed(lookupUrl, 4000, pacer, artistRateState);
+        const data = fetchRes.data;
         if (data && Array.isArray(data.results)) {
             const secondaryAlbums = data.results.filter((r) => r && r.wrapperType === 'collection' && String(r.artistId) === String(numericArtistId));
             if (secondaryAlbums.length > 0) {
@@ -4446,18 +4661,25 @@ const finalizeVerifiedDiscographyWithSecondaryStorefront = async (params) => {
     emitWarnings(primaryResult.dropWarnings);
     return primaryResult.reconciled;
 };
-const verifyCandidateDiscography = async (candidate, cleanArtistName, discography, storefrontCountry, context) => {
+const verifyCandidateDiscography = async (candidate, cleanArtistName, discography, storefrontCountry, context, options) => {
     const validZceneAlbums = (0, exports.getQualifyingDiscographyTitles)(discography, cleanArtistName);
     const targetGenre = (context?.genre || '').trim();
     const targetSummary = (context?.summary || '').trim();
     const parsedFoundedYear = parseFoundedYear(context?.foundedYear);
+    if (options?.artistRateState?.rateLimited) {
+        return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [], rateLimited: true };
+    }
     if (validZceneAlbums.length === 0) {
         return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [] };
     }
     try {
         const countryParam = storefrontCountry ? `&country=${encodeURIComponent(storefrontCountry)}&lang=en_us` : '';
         const lookupUrl = `https://itunes.apple.com/lookup?id=${candidate.artistId}&entity=album&limit=200${countryParam}`;
-        const data = await fetchItunesJsonWithRetry(lookupUrl, 4000);
+        const fetchRes = await fetchItunesJsonWithRetryDetailed(lookupUrl, 4000, options?.pacer, options?.artistRateState);
+        if (fetchRes.rateLimited) {
+            return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [], rateLimited: true };
+        }
+        const data = fetchRes.data;
         if (data) {
             const albums = (data.results || []).filter((r) => r.wrapperType === 'collection' && String(r.artistId) === String(candidate.artistId));
             const matchedZceneTitles = new Set();
@@ -4484,7 +4706,22 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
                     continue;
                 }
                 for (const zceneAlb of validZceneAlbums) {
-                    if (titlesMatchFuzzy(albTitle, zceneAlb.raw, albYear, zceneAlb.year)) {
+                    let isMatch = titlesMatchFuzzy(albTitle, zceneAlb.raw, albYear, zceneAlb.year);
+                    if (!isMatch && /\s+\/\s+/.test(zceneAlb.raw)) {
+                        const sides = getCleanVinylSideVariants(zceneAlb.raw);
+                        for (const side of sides) {
+                            const sideNorm = normalizeAlbumTitle(side);
+                            if (sideNorm.length < 3 || GENERIC_ALBUM_TITLES.has(side.toLowerCase().trim()))
+                                continue;
+                            if (isSelfTitledAlbumMatch(sideNorm, cleanArtistName) && !hasQualifyingDescriptor(side))
+                                continue;
+                            if (titlesMatchFuzzy(albTitle, side, albYear, zceneAlb.year)) {
+                                isMatch = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (isMatch) {
                         matchedZceneTitles.add(zceneAlb.raw);
                         if (!bestArtwork && alb.artworkUrl100) {
                             bestArtwork = alb.artworkUrl100.replace('100x100bb', '600x600bb');
@@ -4519,11 +4756,13 @@ const isQualifyingMatch = (verification) => {
         return true;
     return verification.matchCount >= 2;
 };
-const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, discography, countryIso, foundedYear) => {
+const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, discography, countryIso, foundedYear, options) => {
     // Strategy: High-Speed Deterministic iTunes API (Artists Only)
     if (type === 'label') {
         return { imageUrl: null, reconciledDiscography: discography || [], itunesArtistId: null };
     }
+    const effectivePacer = options?.pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
+    const artistRateState = { rateLimited: false };
     // Rule 35 & Rule 38 Regional Storefront Routing:
     // Non-US artists query their regional ISO-3166-1 alpha-2 storefront (&country=ISO, e.g. TH, GB, JP)
     // FIRST before falling back to the default US storefront.
@@ -4540,6 +4779,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
     const requiresCatalogCorroboration = qualifyingDiscography.length > 0;
     const storefrontsToTry = resolvedIso && resolvedIso !== 'us' ? [resolvedIso.toUpperCase(), undefined] : [undefined];
     for (const storefront of storefrontsToTry) {
+        if (artistRateState.rateLimited)
+            break;
         const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}&lang=en_us` : '';
         const storefrontLabel = storefront || 'US(default)';
         // --- Tier 1: Base Query & Strict Taxonomy Match ---
@@ -4549,12 +4790,16 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         const targetNorm = normName(cleanArtistName);
         const hasLeadingThe = /^the\s+/i.test(cleanArtistName);
         const bareWithoutThe = cleanArtistName.replace(/^the\s+/i, '').trim();
+        const skipPrependingThe = /^(?:dj|mc)\s+/i.test(cleanArtistName) || /[&,\/]/.test(cleanArtistName);
         const articleVariantName = hasLeadingThe
             ? (normName(bareWithoutThe).length >= 3 && normName(bareWithoutThe) !== 'the' ? bareWithoutThe : null)
-            : (targetNorm.length >= 3 ? `The ${cleanArtistName}` : null);
+            : (!skipPrependingThe && targetNorm.length >= 3 ? `The ${cleanArtistName}` : null);
         try {
             const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanArtistName)}&entity=musicArtist&limit=20${countryParam}`;
-            const data = await fetchItunesJsonWithRetry(itunesUrl, 4000);
+            const fetchRes = await fetchItunesJsonWithRetryDetailed(itunesUrl, 4000, effectivePacer, artistRateState);
+            if (fetchRes.rateLimited || artistRateState.rateLimited)
+                break;
+            const data = fetchRes.data;
             if (data) {
                 const results = data.results || [];
                 baseExactMatches = results.filter((r) => normName(r.artistName) === targetNorm);
@@ -4567,13 +4812,20 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         catch (err) {
             console.warn(`[scrapeImageUrlBackend] iTunes search failed for "${cleanArtistName}" (${storefrontLabel}):`, err.message);
         }
-        // V45.10 Spacing-collapsed fallback (e.g. "Lung Leg" -> "LungLeg") strictly gated by normName exact match
-        if (baseExactMatches.length === 0 && cleanArtistName.includes(' ')) {
+        // V45.10 Spacing-collapsed fallback (e.g. "Lung Leg" -> "LungLeg") for clean 2-word names only
+        const nameWords = cleanArtistName.trim().split(/\s+/).filter(Boolean);
+        if (!artistRateState.rateLimited &&
+            baseExactMatches.length === 0 &&
+            nameWords.length === 2 &&
+            !/[&,\/]/.test(cleanArtistName)) {
             const collapsedName = cleanArtistName.replace(/\s+/g, '');
             if (collapsedName && collapsedName !== cleanArtistName) {
                 try {
                     const collapsedUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(collapsedName)}&entity=musicArtist&limit=20${countryParam}`;
-                    const collapsedData = await fetchItunesJsonWithRetry(collapsedUrl, 4000);
+                    const collapsedRes = await fetchItunesJsonWithRetryDetailed(collapsedUrl, 4000, effectivePacer, artistRateState);
+                    if (collapsedRes.rateLimited || artistRateState.rateLimited)
+                        break;
+                    const collapsedData = collapsedRes.data;
                     if (collapsedData) {
                         baseExactMatches = (collapsedData.results || []).filter((r) => normName(r.artistName) === targetNorm);
                         if (baseExactMatches.length > 0) {
@@ -4587,12 +4839,14 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             }
         }
         const evaluateTier1CandidateGroup = async (candidates, candidateArtistName) => {
-            if (candidates.length === 0)
+            if (candidates.length === 0 || artistRateState.rateLimited)
                 return null;
             const strictMatches = candidates.filter(r => (0, exports.evaluateGenreMatch)(r.primaryGenreName, genre, summary));
             if (strictMatches.length === 1) {
                 const winner = strictMatches[0];
-                const { artwork, albums, resolvedStorefront } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext);
+                const { artwork, albums, resolvedStorefront, rateLimited } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                if (rateLimited)
+                    return null;
                 if (artwork) {
                     const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, candidateArtistName, sanityContext, { emitDropLogs: false });
                     const reconciled = primaryResult.reconciled;
@@ -4611,6 +4865,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                             artistNameForReconcile: candidateArtistName,
                             cleanArtistName,
                             sanityContext,
+                            pacer: effectivePacer,
+                            artistRateState,
                         });
                         const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([winner.artistName, ...albums.map((a) => a?.artistName)], cleanArtistName);
                         console.log(`[scrapeImageUrlBackend] [Tier 1 Hit | ${storefrontLabel}] "${cleanArtistName}" verified via strict taxonomy overlap. (iTunes ID: ${winner.artistId}, Genre: '${winner.primaryGenreName}')`);
@@ -4640,7 +4896,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 // If top candidate has direct taxonomy match (>= 8) and runner-up is distant bridge (<= 4)
                 if (top.score >= 8 && runnerUp.score <= 4) {
                     const winner = top.candidate;
-                    const { artwork, albums, resolvedStorefront } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext);
+                    const { artwork, albums, resolvedStorefront, rateLimited } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited)
+                        return null;
                     if (artwork) {
                         const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, candidateArtistName, sanityContext, { emitDropLogs: false });
                         const reconciled = primaryResult.reconciled;
@@ -4659,6 +4917,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                                 artistNameForReconcile: candidateArtistName,
                                 cleanArtistName,
                                 sanityContext,
+                                pacer: effectivePacer,
+                                artistRateState,
                             });
                             const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([winner.artistName, ...albums.map((a) => a?.artistName)], cleanArtistName);
                             console.log(`[scrapeImageUrlBackend] [Tier 1 Genre-Distance Hit | ${storefrontLabel}] "${cleanArtistName}" resolved among ${strictMatches.length} candidates via taxonomic distance (Score: ${top.score} vs ${runnerUp.score}). Winner iTunes ID: ${winner.artistId} ('${winner.primaryGenreName}')`);
@@ -4683,14 +4943,17 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             }
             return null;
         };
-        if (baseExactMatches.length > 0) {
+        if (baseExactMatches.length > 0 && !artistRateState.rateLimited) {
             const primaryTier1Hit = await evaluateTier1CandidateGroup(baseExactMatches, cleanArtistName);
             if (primaryTier1Hit)
                 return primaryTier1Hit;
+            if (artistRateState.rateLimited)
+                break;
         }
         // V47.10 / V47.16 Bidirectional Leading "The " fallback (e.g. "Murder City Devils" <-> "The Murder City Devils")
         // Fires when primary exact matches are empty OR when primary exact matches failed to resolve a Tier 1 winner (e.g. 0-album stub).
-        const canTryOptionalTheInTier1 = Boolean(articleVariantName) &&
+        const canTryOptionalTheInTier1 = !artistRateState.rateLimited &&
+            Boolean(articleVariantName) &&
             (0, exports.artistNamesMatchWithOptionalThe)(articleVariantName, cleanArtistName, {
                 requireMultiWordForOptionalThe: !requiresCatalogCorroboration,
             });
@@ -4702,7 +4965,10 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 const variantTargetNorm = normName(articleVariantName);
                 try {
                     const theUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(articleVariantName)}&entity=musicArtist&limit=20${countryParam}`;
-                    const theData = await fetchItunesJsonWithRetry(theUrl, 4000);
+                    const theRes = await fetchItunesJsonWithRetryDetailed(theUrl, 4000, effectivePacer, artistRateState);
+                    if (theRes.rateLimited || artistRateState.rateLimited)
+                        break;
+                    const theData = theRes.data;
                     if (theData) {
                         articleVariantMatches = (theData.results || []).filter((r) => normName(r.artistName) === variantTargetNorm);
                     }
@@ -4711,24 +4977,29 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     console.warn(`[scrapeImageUrlBackend] Leading-The iTunes search failed for "${articleVariantName}" (${storefrontLabel}):`, err.message);
                 }
             }
-            if (articleVariantMatches.length > 0) {
+            if (articleVariantMatches.length > 0 && !artistRateState.rateLimited) {
                 console.log(`[scrapeImageUrlBackend] [Tier 1 Leading-The Fallback | ${storefrontLabel}] "${cleanArtistName}" recovered ${articleVariantMatches.length} match(es) via "${articleVariantName}".`);
                 const articleTier1Hit = await evaluateTier1CandidateGroup(articleVariantMatches, articleVariantName);
                 if (articleTier1Hit)
                     return articleTier1Hit;
+                if (artistRateState.rateLimited)
+                    break;
             }
         }
         // --- Tier 2: Geographic Fallback (e.g., "Darko US", "Klear TH") ---
         let geoExactMatches = [];
         const tier2Iso = resolvedIso || (origin ? (0, isoCountries_1.normalizeIsoCode)((0, exports.extractCountrySlug)(origin)) : null);
-        if (tier2Iso) {
+        if (tier2Iso && !artistRateState.rateLimited) {
             let suffix = tier2Iso.toUpperCase();
             if (suffix === 'GB')
                 suffix = 'UK';
             const fallbackName = `${cleanArtistName} ${suffix}`;
             try {
                 const geoUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(fallbackName)}&entity=musicArtist&limit=20${countryParam}`;
-                const data = await fetchItunesJsonWithRetry(geoUrl, 4000);
+                const geoRes = await fetchItunesJsonWithRetryDetailed(geoUrl, 4000, effectivePacer, artistRateState);
+                if (geoRes.rateLimited || artistRateState.rateLimited)
+                    break;
+                const data = geoRes.data;
                 if (data) {
                     const targetGeoNorm = normName(fallbackName);
                     geoExactMatches = (data.results || []).filter((r) => normName(r.artistName) === targetGeoNorm);
@@ -4737,11 +5008,13 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             catch (err) {
                 console.warn(`[scrapeImageUrlBackend] Geographic iTunes search failed for "${fallbackName}" (${storefrontLabel}):`, err.message);
             }
-            if (geoExactMatches.length > 0) {
+            if (geoExactMatches.length > 0 && !artistRateState.rateLimited) {
                 const geoStrictMatches = geoExactMatches.filter(r => (0, exports.evaluateGenreMatch)(r.primaryGenreName, genre, summary));
                 if (geoStrictMatches.length === 1) {
                     const winner = geoStrictMatches[0];
-                    const { artwork, albums, resolvedStorefront } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext);
+                    const { artwork, albums, resolvedStorefront, rateLimited } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited)
+                        break;
                     if (artwork) {
                         const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false });
                         const reconciled = primaryResult.reconciled;
@@ -4760,6 +5033,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                                 artistNameForReconcile: cleanArtistName,
                                 cleanArtistName,
                                 sanityContext,
+                                pacer: effectivePacer,
+                                artistRateState,
                             });
                             const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([...albums.map((a) => a?.artistName), winner.artistName], cleanArtistName);
                             console.log(`[scrapeImageUrlBackend] [Tier 2 Hit | ${storefrontLabel}] "${cleanArtistName}" verified via geographic fallback "${fallbackName}". (iTunes ID: ${winner.artistId}, Genre: '${winner.primaryGenreName}')`);
@@ -4778,10 +5053,12 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     }
                 }
             }
-            else {
+            else if (!artistRateState.rateLimited) {
                 console.log(`[scrapeImageUrlBackend] [Tier 2 Miss | ${storefrontLabel}] Geographic query "${fallbackName}" returned 0 exact matches.`);
             }
         }
+        if (artistRateState.rateLimited)
+            break;
         // --- Tier 3A: Discography Tie-Breaker & Verification ---
         const allCandidatesMap = new Map();
         for (const c of [...baseExactMatches, ...articleVariantMatches, ...geoExactMatches]) {
@@ -4802,7 +5079,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 hostileProfileArtistIds.add(candId);
             }
         }
-        if (allCandidates.length > 0 && qualifyingDiscography.length > 0) {
+        if (allCandidates.length > 0 && qualifyingDiscography.length > 0 && !artistRateState.rateLimited) {
             allCandidates.sort((a, b) => {
                 const aMatch = (0, exports.evaluateGenreMatch)(a.primaryGenreName, genre, summary) ? 1 : 0;
                 const bMatch = (0, exports.evaluateGenreMatch)(b.primaryGenreName, genre, summary) ? 1 : 0;
@@ -4810,13 +5087,26 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             });
             const cappedCandidates = allCandidates.slice(0, 5);
             console.log(`[scrapeImageUrlBackend] [Tier 3 Escalation | ${storefrontLabel}] "${cleanArtistName}": Evaluating ${cappedCandidates.length} candidate(s) against ${discography.length} known album(s).`);
-            const verificationResults = await Promise.allSettled(cappedCandidates.map(cand => verifyCandidateDiscography(cand, cleanArtistName, discography, storefront, sanityContext)));
+            const verificationResults = await Promise.allSettled(cappedCandidates.map(cand => verifyCandidateDiscography(cand, cleanArtistName, discography, storefront, sanityContext, {
+                pacer: effectivePacer,
+                artistRateState,
+            })));
+            if (artistRateState.rateLimited)
+                break;
             const verifiedWinners = [];
             for (const res of verificationResults) {
-                if (res.status === 'fulfilled' && isQualifyingMatch(res.value)) {
-                    verifiedWinners.push(res.value);
+                if (res.status === 'fulfilled') {
+                    if (res.value.rateLimited) {
+                        artistRateState.rateLimited = true;
+                        break;
+                    }
+                    if (isQualifyingMatch(res.value)) {
+                        verifiedWinners.push(res.value);
+                    }
                 }
             }
+            if (artistRateState.rateLimited)
+                break;
             let finalWinner = null;
             if (verifiedWinners.length === 1) {
                 const candidate = verifiedWinners[0].candidate;
@@ -4868,12 +5158,17 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             else {
                 console.warn(`[scrapeImageUrlBackend] [Tier 3 Miss | ${storefrontLabel}] "${cleanArtistName}": 0 candidates matched discography.`);
             }
-            if (finalWinner) {
+            if (finalWinner && !artistRateState.rateLimited) {
                 let artwork = finalWinner.bestArtwork;
                 let albums = finalWinner.albums || [];
                 let resolvedStorefront = storefront;
                 if (!artwork || albums.length === 0) {
-                    const fetched = await (0, exports.fetchArtistCollections)(finalWinner.candidate.artistId, storefront, sanityContext);
+                    const fetched = await (0, exports.fetchArtistCollections)(finalWinner.candidate.artistId, storefront, sanityContext, {
+                        pacer: effectivePacer,
+                        artistRateState,
+                    });
+                    if (fetched.rateLimited)
+                        break;
                     if (!artwork)
                         artwork = fetched.artwork;
                     if (albums.length === 0) {
@@ -4895,6 +5190,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                             artistNameForReconcile: cleanArtistName,
                             cleanArtistName,
                             sanityContext,
+                            pacer: effectivePacer,
+                            artistRateState,
                         });
                         const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([finalWinner.candidate?.artistName, ...albums.map((a) => a?.artistName)], cleanArtistName);
                         console.log(`[scrapeImageUrlBackend] [Tier 3 Hit | ${storefrontLabel}] "${cleanArtistName}" (iTunes ID: ${finalWinner.candidate.artistId}) verified via ${finalWinner.matchCount} album matches: [${finalWinner.matchedTitles.map(t => `"${t}"`).join(', ')}]`);
@@ -4931,8 +5228,23 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 if (titlesMatchFuzzy(itunesTitle, qAlb.raw, itunesYear, zceneYear))
                     return true;
                 const strippedQueryTitle = (0, exports.cleanSongQueryAlbumTitle)(qAlb.raw);
-                if (strippedQueryTitle !== qAlb.raw) {
-                    return titlesMatchFuzzy(itunesTitle, strippedQueryTitle, itunesYear, zceneYear);
+                if (strippedQueryTitle !== qAlb.raw && titlesMatchFuzzy(itunesTitle, strippedQueryTitle, itunesYear, zceneYear)) {
+                    return true;
+                }
+                if (/\s+\/\s+/.test(qAlb.raw)) {
+                    const sideVariants = getCleanVinylSideVariants(qAlb.raw);
+                    for (const side of sideVariants) {
+                        if (side === qAlb.raw || side === strippedQueryTitle)
+                            continue;
+                        const sideNorm = normalizeAlbumTitle(side);
+                        if (sideNorm.length < 3 || isSelfTitledAlbumMatch(sideNorm, cleanArtistName))
+                            continue;
+                        if (GENERIC_ALBUM_TITLES.has(side.toLowerCase().trim()))
+                            continue;
+                        if (titlesMatchFuzzy(itunesTitle, side, itunesYear, zceneYear)) {
+                            return true;
+                        }
+                    }
                 }
                 return false;
             };
@@ -4959,11 +5271,18 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             // and collection-title album norms corroborated on the exact same compilation release.
             const compilationCandidates = new Map();
             for (const alb of cappedAlbums) {
+                if (artistRateState.rateLimited)
+                    break;
                 const cleanQueryAlb = (0, exports.cleanSongQueryAlbumTitle)(alb.raw);
                 const queryTerm = `${cleanArtistName} ${cleanQueryAlb}`.trim();
                 try {
                     const songUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&entity=song&limit=15${countryParam}`;
-                    const data = await fetchItunesJsonWithRetry(songUrl, 4000);
+                    const songRes = await fetchItunesJsonWithRetryDetailed(songUrl, 4000, effectivePacer, artistRateState);
+                    if (songRes.rateLimited || artistRateState.rateLimited) {
+                        tier3bDiagnostics.push(`"${alb.raw}"(q="${cleanQueryAlb}"):rateLimited`);
+                        break;
+                    }
+                    const data = songRes.data;
                     if (!data || !Array.isArray(data.results)) {
                         tier3bDiagnostics.push(`"${alb.raw}"(q="${cleanQueryAlb}"):noData`);
                         continue;
@@ -5105,11 +5424,13 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     console.warn(`[scrapeImageUrlBackend] [Tier 3B Error | ${storefrontLabel}] Album-anchored lookup failed for "${queryTerm}":`, err?.message || err);
                 }
             }
-            if (!hasPerQueryAmbiguity && verifiedArtistIds.size === 1) {
+            if (!artistRateState.rateLimited && !hasPerQueryAmbiguity && verifiedArtistIds.size === 1) {
                 const [verifiedArtistId] = Array.from(verifiedArtistIds);
                 const isHostileConflatedProfile = hostileProfileArtistIds.has(verifiedArtistId);
                 const minRequiredReconciled = isHostileConflatedProfile ? 2 : 1;
-                const { artwork, albums, resolvedStorefront } = await (0, exports.fetchArtistCollections)(verifiedArtistId, storefront, sanityContext);
+                const { artwork, albums, resolvedStorefront, rateLimited } = await (0, exports.fetchArtistCollections)(verifiedArtistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                if (rateLimited)
+                    break;
                 if (artwork && albums.length > 0) {
                     const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false });
                     const reconciled = primaryResult.reconciled;
@@ -5124,6 +5445,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                             artistNameForReconcile: cleanArtistName,
                             cleanArtistName,
                             sanityContext,
+                            pacer: effectivePacer,
+                            artistRateState,
                         });
                         const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([...albums.map((a) => a?.artistName), matchedTrackArtistNameById.get(verifiedArtistId)], cleanArtistName);
                         console.log(`[scrapeImageUrlBackend] [Tier 3B Album-Anchored Hit | ${storefrontLabel}] "${cleanArtistName}" recovered verified iTunes artistId #${verifiedArtistId} with ${finalDiscography.length} reconciled release(s).`);
@@ -5141,12 +5464,16 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             else if (verifiedArtistIds.size > 1) {
                 console.warn(`[scrapeImageUrlBackend] [Tier 3B Cross-Query Ambiguity | ${storefrontLabel}] "${cleanArtistName}" matched ${verifiedArtistIds.size} distinct artistIds across album queries. Aborting fail-closed.`);
             }
+            if (artistRateState.rateLimited)
+                break;
             // V47.10 Fallback 1: Multi-Album Reissue Year-Drift Relaxation (>=2 distinct albums on 1 unambiguous artistId)
             if (tier3bQualifying.length >= 2 && !hasReissuePerQueryAmbiguity && verifiedArtistIds.size <= 1) {
                 const reissueWinners = Array.from(reissueArtistAlbums.entries()).filter(([_, set]) => set.size >= 2);
                 if (reissueWinners.length === 1) {
                     const [reissueArtistId] = reissueWinners[0];
-                    const { artwork, albums, resolvedStorefront } = await (0, exports.fetchArtistCollections)(reissueArtistId, storefront, sanityContext);
+                    const { artwork, albums, resolvedStorefront, rateLimited } = await (0, exports.fetchArtistCollections)(reissueArtistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited)
+                        break;
                     if (artwork && albums.length > 0) {
                         const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false });
                         const reconciled = primaryResult.reconciled;
@@ -5161,6 +5488,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                                 artistNameForReconcile: cleanArtistName,
                                 cleanArtistName,
                                 sanityContext,
+                                pacer: effectivePacer,
+                                artistRateState,
                             });
                             const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([...albums.map((a) => a?.artistName), matchedTrackArtistNameById.get(reissueArtistId)], cleanArtistName);
                             console.log(`[scrapeImageUrlBackend] [Tier 3B Multi-Album Reissue Hit | ${storefrontLabel}] "${cleanArtistName}" recovered verified iTunes artistId #${reissueArtistId} across ${finalDiscography.length} reissued releases.`);
@@ -5173,6 +5502,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     }
                 }
             }
+            if (artistRateState.rateLimited)
+                break;
             // V47.10 / V47.11 Fallback 2: Conflation-Pinned Compilation Track-Match Rescue
             if (tier3bQualifying.length >= 2) {
                 const compilationWinners = Array.from(compilationCandidates.values()).filter((c) => {
@@ -5188,7 +5519,10 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     const { artistId: compArtistId, collectionId: compCollectionId } = compilationWinners[0];
                     try {
                         const lookupUrl = `https://itunes.apple.com/lookup?id=${compCollectionId}&entity=album${countryParam}`;
-                        const lookupData = await fetchItunesJsonWithRetry(lookupUrl, 4000);
+                        const lookupRes = await fetchItunesJsonWithRetryDetailed(lookupUrl, 4000, effectivePacer, artistRateState);
+                        if (lookupRes.rateLimited || artistRateState.rateLimited)
+                            break;
+                        const lookupData = lookupRes.data;
                         const coll = (lookupData?.results || []).find((r) => r &&
                             r.wrapperType === 'collection' &&
                             Number(r.collectionId) === compCollectionId &&
@@ -5245,14 +5579,21 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 `raw=[${(discography || []).map((d) => `"${d.albumName}"(${d.releaseYear || ''})`).join(', ')}] ` +
                 `queries=[${tier3bDiagnostics.join('; ') || 'none'}] comp=[${compSummary || 'none'}]`);
         }
+        if (artistRateState.rateLimited)
+            break;
         if (storefront) {
             console.log(`[scrapeImageUrlBackend] Regional storefront '${storefront}' yielded 0 verified winners for "${cleanArtistName}". Falling back to default US storefront...`);
         }
     }
     // --- Tier 4: Reject Unverified Lone Wolves / Fail-Fast (Rule 38 Text-Only Discography Preservation) ---
     const preservedTextDiscography = (0, exports.sanitizeTextOnlyDiscography)(discography);
-    console.warn(`[scrapeImageUrlBackend] [Tier 4 Reject] "${cleanArtistName}" failed all verification tiers. Rejecting unverified image asset and preserving ${preservedTextDiscography.length} text-only discography item(s).`);
-    return { imageUrl: null, reconciledDiscography: preservedTextDiscography, itunesArtistId: null };
+    console.warn(`[scrapeImageUrlBackend] [Tier 4 Reject] "${cleanArtistName}" failed all verification tiers${artistRateState.rateLimited ? ' (rate-limited)' : ''}. Rejecting unverified image asset and preserving ${preservedTextDiscography.length} text-only discography item(s).`);
+    return {
+        imageUrl: null,
+        reconciledDiscography: preservedTextDiscography,
+        itunesArtistId: null,
+        ...(artistRateState.rateLimited ? { rateLimited: true } : {}),
+    };
 };
 exports.scrapeImageUrlBackend = scrapeImageUrlBackend;
 const generateSemanticLinkWeights = async (apiKey, detailsCacheEntries, links, usageCollector, seedIds = []) => {

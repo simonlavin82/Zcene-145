@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { isFullyQualifiedEntityProfile } from '../src/services/cacheQualification';
+import { isFullyQualifiedEntityProfile, qualifyCacheEntry } from '../src/services/cacheQualification';
 import { shouldRunRule38NotFoundUpgrade } from '../src/services/curatorService';
 
 describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
@@ -327,6 +327,59 @@ describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
       expect(workerSrc).toContain('if (idx > 0 && (requiresTextHydration || requiresImageScraping))');
       expect(workerSrc).toContain('[Step 3: In-Memory Staging] Batch hydration complete.');
       expect(workerSrc).toContain('Math.ceil((batchAiCallsCount / 3) * 25000)');
+      expect(workerSrc).toContain('minIntervalMs: 3500');
+      expect(workerSrc).toContain('!requiresTextHydration &&');
+      expect(workerSrc).toContain('isVerifiedItunesArtworkUrl(details.imageUrl)');
+      expect(workerSrc).toContain('isUnverifiedWikimediaUrl(details.imageUrl)');
+      expect(workerSrc).toContain('if (!scrapeResult?.rateLimited)');
+      expect(workerSrc).toContain('hydratedSuccessCount');
+    });
+
+    it('rejects Wikimedia and Wikipedia URLs in cacheQualification and prevents Rule 38 false preservation', () => {
+      const wikimediaArtist = {
+        summary: 'Slipmatt is a pioneering British rave and happy hardcore DJ from Essex.',
+        imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/5/51/Slipmatt.jpg',
+        recommendationReason: 'Co-founder of SL2 and key early-90s UK rave architect.',
+        members: ['Matthew Nelson (DJ, Producer)'],
+        discography: [{ albumName: 'On a Ragga Tip', releaseYear: '1992' }],
+        details: {
+          artist: 'Slipmatt',
+          genre: 'Happy Hardcore',
+          style: 'Anthemic',
+          origin: 'Essex, United Kingdom',
+          founded: '1989',
+          notableArtists: ['Hixxy', 'Dougal', 'DJ Sy'],
+        },
+        sonicDna: {
+          aggression: 6,
+          atmosphere: 6,
+          melody: 8,
+          experimentation: 4,
+          electronic: 10,
+          drive: 9,
+        },
+      };
+
+      expect(isFullyQualifiedEntityProfile(wikimediaArtist, false, 'gb')).toBe(false);
+      const qualResult = qualifyCacheEntry({
+        detailsCache: [['slipmatt-gb', wikimediaArtist]],
+        graphData: {
+          nodes: [
+            { id: 'slipmatt-gb', type: 'artist', label: 'Slipmatt' },
+            { id: 'hixxy-gb', type: 'artist', label: 'Hixxy' },
+          ],
+          links: [{ source: 'slipmatt-gb', target: 'hixxy-gb' }],
+        },
+        synthesisRationale: 'A sufficiently detailed synthesis rationale exceeding fifty characters for qualification.',
+      } as any, 'slipmatt-gb');
+      expect(qualResult.isFullyQualified).toBe(false);
+      expect(qualResult.missing).toContain('imageUrl');
+
+      const wikipediaArtist = {
+        ...wikimediaArtist,
+        imageUrl: 'https://en.wikipedia.org/wiki/Special:FilePath/Hixxy_2008.jpg',
+      };
+      expect(isFullyQualifiedEntityProfile(wikipediaArtist, false, 'gb')).toBe(false);
     });
   });
 });

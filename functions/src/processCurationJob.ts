@@ -11,6 +11,9 @@ import {
   normalizeLabelId,
   fetchNodeDetailsBackend,
   scrapeImageUrlBackend,
+  createItunesPacer,
+  isVerifiedItunesArtworkUrl,
+  isUnverifiedWikimediaUrl,
   CURRENT_ITUNES_SCRAPE_VERSION,
   shouldRunRule38NotFoundUpgrade,
   shouldRunRule38ArtistNameUpgrade,
@@ -327,7 +330,11 @@ export const processCurationJob = onDocumentCreated({
 
   console.log(`[Curation Backend] Successfully claimed job ${jobId} (CloudEvent ID: ${event.id || 'unknown'}). Status transitioned to 'processing'.`);
 
+  const jobStartMs = Date.now();
+  const maxLockExpiresAtMs = jobStartMs + 660_000;
+  let lastLockRefreshMs = jobStartMs;
   const { jobType, inputPayload } = jobData;
+  await refreshCurationLock(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
   if (inputPayload?.projectId && jobData.userId) {
     await updateProjectStatus(jobData.userId, inputPayload.projectId, { status: "curating" });
   }
@@ -395,6 +402,29 @@ export const processCurationJob = onDocumentCreated({
       }
     }
     const existingProjectDetailsMap = new Map<string, any>();
+    const existingArtistDetailsMap = new Map<string, any>();
+    const existingLabelDetailsMap = new Map<string, any>();
+
+    const inferIsLabelProfile = (profile: any): boolean => {
+      if (!profile || typeof profile !== "object") return false;
+      if (profile.type === "label" || profile.entityType === "label") return true;
+      const hasArtistMarkers = Boolean(
+        profile.sonicDna ||
+        (typeof profile.details?.style === "string" && profile.details.style.trim().length > 0) ||
+        (typeof profile.imageUrl === "string" && profile.imageUrl.trim().length > 0) ||
+        profile._isStub === true
+      );
+      return !hasArtistMarkers && profile.imageUrl === null;
+    };
+
+    const storeTypedDetailsEntry = (key: string, profile: any, isLabelHint?: boolean) => {
+      if (!key || !profile) return;
+      existingProjectDetailsMap.set(key, profile);
+      const isLbl = typeof isLabelHint === "boolean" ? isLabelHint : inferIsLabelProfile(profile);
+      const targetMap = isLbl ? existingLabelDetailsMap : existingArtistDetailsMap;
+      targetMap.set(key, profile);
+      targetMap.set(isLbl ? normalizeLabelId(key) : normalizeArtistId(key), profile);
+    };
 
     const ingestDetailsCacheIntoMap = (rawCache: any, targetEntityId?: string) => {
       if (!rawCache) return;
@@ -404,7 +434,7 @@ export const processCurationJob = onDocumentCreated({
           for (const item of parsed) {
             if (Array.isArray(item) && item.length === 2 && item[0] && item[1]) {
               const key = stripSceneNamespace(String(item[0]));
-              existingProjectDetailsMap.set(key, item[1]);
+              storeTypedDetailsEntry(key, item[1]);
               existingProjectDetailsMap.set(normalizeArtistId(key), item[1]);
             }
           }
@@ -419,15 +449,15 @@ export const processCurationJob = onDocumentCreated({
             if (canonicalId) {
               const norm = normalizeArtistId(stripSceneNamespace(canonicalId));
               const bare = stripCountrySlug(norm);
-              existingProjectDetailsMap.set(canonicalId, parsed);
+              storeTypedDetailsEntry(canonicalId, parsed);
               existingProjectDetailsMap.set(norm, parsed);
-              if (bare) existingProjectDetailsMap.set(bare, parsed);
+              if (bare) storeTypedDetailsEntry(bare, parsed);
             }
           } else {
             for (const [k, v] of Object.entries(parsed)) {
               if (k && v) {
                 const key = stripSceneNamespace(k);
-                existingProjectDetailsMap.set(key, v);
+                storeTypedDetailsEntry(key, v);
                 existingProjectDetailsMap.set(normalizeArtistId(key), v);
               }
             }
@@ -470,16 +500,16 @@ export const processCurationJob = onDocumentCreated({
       }
       if (profile && (profile.summary || profile.details)) {
         const norm = isLabel ? normalizeLabelId(docId) : normalizeArtistId(docId);
-        const bare = stripCountrySlug(norm);
-        existingProjectDetailsMap.set(docId, profile);
-        existingProjectDetailsMap.set(norm, profile);
-        if (bare) existingProjectDetailsMap.set(bare, profile);
+        const bare = isLabel ? norm : stripCountrySlug(norm);
+        storeTypedDetailsEntry(docId, profile, isLabel);
+        storeTypedDetailsEntry(norm, profile, isLabel);
+        if (bare) storeTypedDetailsEntry(bare, profile, isLabel);
         if (redirectTo) {
           const redirNorm = isLabel ? normalizeLabelId(redirectTo) : normalizeArtistId(redirectTo);
-          const redirBare = stripCountrySlug(redirNorm);
-          existingProjectDetailsMap.set(redirectTo, profile);
-          existingProjectDetailsMap.set(redirNorm, profile);
-          if (redirBare) existingProjectDetailsMap.set(redirBare, profile);
+          const redirBare = isLabel ? redirNorm : stripCountrySlug(redirNorm);
+          storeTypedDetailsEntry(redirectTo, profile, isLabel);
+          storeTypedDetailsEntry(redirNorm, profile, isLabel);
+          if (redirBare) storeTypedDetailsEntry(redirBare, profile, isLabel);
         }
       }
     };
@@ -1137,7 +1167,9 @@ export const processCurationJob = onDocumentCreated({
           const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
           const cleanName = seedNamesMap[canonicalSeedId] || seedNamesMap[seedNorm] || stripCountrySlug(seed);
           const missingSeedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
-          const exists = recommendedEntities.some((e: any) => isEntitySeedMatch(seedNorm, e.id) || isEntitySeedMatch(seedNorm, e.name));
+          const exists = recommendedEntities.some(
+            (e: any) => e.type !== 'label' && (isEntitySeedMatch(seedNorm, e.id) || isEntitySeedMatch(seedNorm, e.name))
+          );
           if (!exists) {
             recommendedEntities.unshift({
               id: canonicalSeedId,
@@ -1155,10 +1187,23 @@ export const processCurationJob = onDocumentCreated({
         console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e: any) => `${e.name} (${e.type})`));
 
         const detailsCacheEntries: [string, any][] = [];
+        const stagedEntries: Array<{ isLabel: boolean; pair: [string, any] }> = [];
 
         // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
         // (1 text + 1 image req per node = ~6 requests per batch)
         const batchSize = 3;
+        const labelCount = recommendedEntities.filter((e: any) => e.type === 'label').length;
+        const remainingLabelBatches = Math.ceil(labelCount / batchSize);
+        const itunesDeadlineMs = Math.max(
+          jobStartMs + 180_000,
+          jobStartMs + 540_000 - (remainingLabelBatches * 26_000 + 150_000)
+        );
+        const jobItunesPacer = createItunesPacer({
+          minIntervalMs: 3500,
+          cooldownMs: 50_000,
+          maxCooldownRetries: 1,
+          deadlineMs: itunesDeadlineMs
+        });
         for (let i = 0; i < recommendedEntities.length; i += batchSize) {
           const chunk = recommendedEntities.slice(i, i + batchSize);
           console.log(`[Curation Backend] Hydrating batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(recommendedEntities.length / batchSize)} (${chunk.length} entities)...`);
@@ -1264,9 +1309,11 @@ export const processCurationJob = onDocumentCreated({
               // 0. V43 Cross-Scene Project Cache Reuse ([Rule 44]):
               // Check existing project detailsCache (from prior Scenes) FIRST before querying Firestore or calling 3.6 Flash.
               let details: any = null;
+              const typedProjectDetailsMap = isLabel ? existingLabelDetailsMap : existingArtistDetailsMap;
+              const typedNormKey = isLabel ? normalizeLabelId(artistNormId) : normalizeArtistId(artistNormId);
               const priorSceneCached =
-                existingProjectDetailsMap.get(artistNormId) ||
-                existingProjectDetailsMap.get(normalizeArtistId(artistNormId));
+                typedProjectDetailsMap.get(artistNormId) ||
+                typedProjectDetailsMap.get(typedNormKey);
               if (priorSceneCached && isFullyQualifiedEntityProfile(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true })) {
                 details = { ...priorSceneCached, _isReadOnly: true };
                 hadExistingCachedDoc = true;
@@ -1346,12 +1393,15 @@ export const processCurationJob = onDocumentCreated({
                 const needsRule38Upgrade =
                   shouldRunRule38NotFoundUpgrade(details, isLabel) ||
                   shouldRunRule38ArtistNameUpgrade(details, isLabel);
+                const hasUnverifiedWikimediaImage = !isLabel && isUnverifiedWikimediaUrl(details.imageUrl);
                 const hasTerminalNullScrape = !details.imageUrl && Number(details.itunesScrapeVersion) >= 4;
-                if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade) && !isLabel) {
+                if (((!details.imageUrl && !hasTerminalNullScrape) || needsRule38Upgrade || hasUnverifiedWikimediaImage) && !isLabel) {
                   requiresImageScraping = true;
                   isReadOnly = false;
                   if (needsRule38Upgrade) {
                     console.log(`[Image Scraper / Rule 38 V47.8] Queuing one-time $0.00 iTunes-only upgrade for legacy not-found doc: ${artistNormId}`);
+                  } else if (hasUnverifiedWikimediaImage) {
+                    console.log(`[Image Scraper / Rule 38] Queuing iTunes re-scrape to replace unverified Wikimedia/Wikipedia URL on: ${artistNormId}`);
                   }
                 }
                 if (isReadOnly) {
@@ -1426,9 +1476,9 @@ export const processCurationJob = onDocumentCreated({
                 // 4. Scrape dedicated Image URL & Reconcile Discography (Artists Only, Rule 38)
                 if (requiresImageScraping && searchArtistName && !isLabel) {
                   const hadExistingVerifiedArtwork = Boolean(
-                    details.imageUrl &&
-                    typeof details.imageUrl === 'string' &&
-                    details.imageUrl.startsWith('http')
+                    !requiresTextHydration &&
+                    hadExistingCachedDoc &&
+                    isVerifiedItunesArtworkUrl(details.imageUrl)
                   );
                   try {
                     let attemptName = searchArtistName;
@@ -1443,7 +1493,8 @@ export const processCurationJob = onDocumentCreated({
                       lockedOriginForScrape,
                       details.discography || [],
                       expectedNodeIso,
-                      details.details.founded
+                      details.details.founded,
+                      { pacer: jobItunesPacer }
                     );
                     if (scrapeResult && scrapeResult.imageUrl) {
                       details.imageUrl = scrapeResult.imageUrl;
@@ -1463,7 +1514,7 @@ export const processCurationJob = onDocumentCreated({
                         details._isReadOnly = true;
                       }
                     } else {
-                      // ⚠️ TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
+                      // TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
                       const preservedDiscography = Array.isArray(scrapeResult?.reconciledDiscography)
                         ? scrapeResult.reconciledDiscography
                         : sanitizeTextOnlyDiscography(details.discography);
@@ -1471,7 +1522,9 @@ export const processCurationJob = onDocumentCreated({
                       details.imageUrl = 'not-found';
                       details.discography = preservedDiscography;
                       details.itunesArtistId = null;
-                      details.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
+                      if (!scrapeResult?.rateLimited) {
+                        details.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
+                      }
                     }
                   } catch (e) {
                     if (hadExistingVerifiedArtwork) {
@@ -1539,21 +1592,40 @@ export const processCurationJob = onDocumentCreated({
               }
               if (!details) return null;
               // Sync strictly to the topology node ID, ignoring any internal deduplication mutation.
-              return [entityObj.id, details] as [string, any];
+              return { isLabel, pair: [entityObj.id, details] as [string, any] };
             })
           );
 
-          console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${chunkResults.length} entities into detailsCacheEntries...`);
+          const nonNullChunkResults = chunkResults.filter((r): r is { isLabel: boolean; pair: [string, any] } => Boolean(r));
+          console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
 
-          for (const res of chunkResults) {
-            if (res) {
-              const existingIndex = detailsCacheEntries.findIndex((entry: any) => entry[0] === res[0] || isEntitySeedMatch(normalizeArtistId(res[0]), entry[0]));
-              if (existingIndex !== -1) {
-                detailsCacheEntries[existingIndex] = res;
+          for (const res of nonNullChunkResults) {
+            const existingStagedIdx = stagedEntries.findIndex(
+              (staged) =>
+                staged.isLabel === res.isLabel &&
+                (staged.pair[0] === res.pair[0] ||
+                  (res.isLabel
+                    ? normalizeLabelId(res.pair[0]) === normalizeLabelId(staged.pair[0])
+                    : isEntitySeedMatch(normalizeArtistId(res.pair[0]), staged.pair[0])))
+            );
+            if (existingStagedIdx !== -1) {
+              const prevPair = stagedEntries[existingStagedIdx].pair;
+              stagedEntries[existingStagedIdx] = res;
+              const cacheIdx = detailsCacheEntries.indexOf(prevPair);
+              if (cacheIdx !== -1) {
+                detailsCacheEntries[cacheIdx] = res.pair;
               } else {
-                detailsCacheEntries.push(res);
+                detailsCacheEntries.push(res.pair);
               }
+            } else {
+              stagedEntries.push(res);
+              detailsCacheEntries.push(res.pair);
             }
+          }
+
+          if (Date.now() - lastLockRefreshMs >= 180_000) {
+            await refreshCurationLock(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
+            lastLockRefreshMs = Date.now();
           }
 
           // ── Dynamic Rate-Limit Cooldown ──────────────────────────────────────────────
@@ -1578,39 +1650,57 @@ export const processCurationJob = onDocumentCreated({
           }
         }
 
-        // Change 3 — Hydration Completeness Audit Log.
-        // Identifies any nodes that failed hydration (null result) and logs a warning.
-        // This provides operational visibility for monitoring the zero-miss hydration mandate.
+        // Change 3: Hydration Completeness Audit Log.
+        // Identifies any nodes that failed hydration (null result) and logs a warning
+        // consistently against the exact type-partitioned staged set.
         const failedHydrationIds = recommendedEntities
-          .filter((e: any) => !detailsCacheEntries.some(entry => entry[0] === e.id || isEntitySeedMatch(normalizeArtistId(e.name), entry[0])))
+          .filter((e: any) => {
+            const isLabel = e.type === 'label';
+            const eNorm = isLabel ? normalizeLabelId(e.name) : normalizeArtistId(e.name);
+            return !stagedEntries.some((staged) => {
+              if (staged.isLabel !== isLabel) return false;
+              const entryKey = staged.pair[0];
+              if (entryKey === e.id) return true;
+              return isLabel
+                ? normalizeLabelId(entryKey) === eNorm
+                : isEntitySeedMatch(eNorm, entryKey);
+            });
+          })
           .map((e: any) => e.name);
+        const hydratedSuccessCount = recommendedEntities.length - failedHydrationIds.length;
 
-        console.log(`[Curation Backend] Hydration complete. Success: ${detailsCacheEntries.length}/${recommendedEntities.length} entities.`);
+        console.log(`[Curation Backend] Hydration complete. Success: ${hydratedSuccessCount}/${recommendedEntities.length} entities (${detailsCacheEntries.length} staged entries).`);
         if (failedHydrationIds.length > 0) {
-          console.warn(`[Curation Backend] ⚠️ HYDRATION INCOMPLETE — ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
+          console.warn(`[Curation Backend] HYDRATION INCOMPLETE: ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
         } else {
-          console.log(`[Curation Backend] ✅ All ${recommendedEntities.length} entities hydrated successfully — zero-miss compliance confirmed.`);
+          console.log(`[Curation Backend] All ${recommendedEntities.length} entities hydrated successfully: zero-miss compliance confirmed.`);
         }
 
-        // ─── QUALITY BASELINE: Surgical Graph Pruning ────────────────────────────
+        // QUALITY BASELINE: Surgical Graph Pruning
         // Any non-seed entity that completely failed text hydration (LLM could not
         // generate a bio/genre after all retries) is excised from the graph topology
         // right here, before the Roots Breakdown or any write-back. This prevents
         // hollow nodes from appearing in the Spiderweb or polluting the database.
-        // Seeds are NOT pruned here — a missing seed causes a fatal throw below.
-        const hydratedNorms = new Set<string>(
-          detailsCacheEntries.map(entry => normalizeArtistId(entry[0]))
+        // Seeds are NOT pruned here: a missing seed causes a fatal throw below.
+        const hydratedArtistNorms = new Set<string>(
+          stagedEntries.filter(s => !s.isLabel).map(s => normalizeArtistId(s.pair[0]))
+        );
+        const hydratedLabelNorms = new Set<string>(
+          stagedEntries.filter(s => s.isLabel).map(s => normalizeLabelId(s.pair[0]))
         );
         const seedNormSet = new Set<string>(artistList.map((a: string) => normalizeArtistId(a)));
 
         if (finalGraph.nodes) {
           const prunedIds = new Set<string>();
           finalGraph.nodes = finalGraph.nodes.filter((node: any) => {
-            const nodeNorm = normalizeArtistId(node.id);
             const typeLower = (node.type || 'artist').toLowerCase();
+            const isLabelNode = typeLower === 'label';
             const isStructural = !['artist', 'label'].includes(typeLower);
-            const isSeedNode = Array.from(seedNormSet).some((s: string) => isEntitySeedMatch(s, nodeNorm));
-            const isHydrated = Array.from(hydratedNorms).some((h: string) => h === nodeNorm || isEntitySeedMatch(nodeNorm, h));
+            const nodeNorm = isLabelNode ? normalizeLabelId(node.id) : normalizeArtistId(node.id);
+            const isSeedNode = !isLabelNode && Array.from(seedNormSet).some((s: string) => isEntitySeedMatch(s, nodeNorm));
+            const isHydrated = isLabelNode
+              ? hydratedLabelNorms.has(nodeNorm)
+              : Array.from(hydratedArtistNorms).some((h: string) => h === nodeNorm || isEntitySeedMatch(nodeNorm, h));
             if (!isHydrated && !isSeedNode && !isStructural) {
               console.warn(`[Quality Baseline] Surgically pruning unhydratable node from graph topology: ${node.id}`);
               prunedIds.add(node.id);
@@ -1667,12 +1757,14 @@ export const processCurationJob = onDocumentCreated({
             if (node.type !== 'artist' || isProtectedSeed(node.id)) continue;
             const nodeNorm = normalizeArtistId(node.id);
             const nodeLabelNorm = normalizeArtistId(node.label || node.id);
-            const detailsEntry = detailsCacheEntries.find(
-              (entry: any) =>
-                entry[0] === node.id ||
-                isEntitySeedMatch(nodeNorm, entry[0]) ||
-                isEntitySeedMatch(nodeLabelNorm, entry[0])
+            const detailsStaged = stagedEntries.find(
+              (staged) =>
+                !staged.isLabel &&
+                (staged.pair[0] === node.id ||
+                  isEntitySeedMatch(nodeNorm, staged.pair[0]) ||
+                  isEntitySeedMatch(nodeLabelNorm, staged.pair[0]))
             );
+            const detailsEntry = detailsStaged?.pair;
             const meta = detailsEntry?.[1]?.details || {};
 
             // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
@@ -1721,11 +1813,16 @@ export const processCurationJob = onDocumentCreated({
               }
               for (let i = detailsCacheEntries.length - 1; i >= 0; i--) {
                 const entryKey = String(detailsCacheEntries[i]?.[0] || '');
+                const matchingStaged = stagedEntries.find((s) => s.pair === detailsCacheEntries[i]);
+                if (matchingStaged?.isLabel) continue;
                 const isViolatorEntry =
                   level2Violators.has(entryKey) ||
                   Array.from(level2ViolatorNorms).some((vNorm) => isEntitySeedMatch(vNorm, entryKey));
                 if (isViolatorEntry) {
+                  const removedPair = detailsCacheEntries[i];
                   detailsCacheEntries.splice(i, 1);
+                  const stagedIdx = stagedEntries.findIndex((s) => s.pair === removedPair);
+                  if (stagedIdx !== -1) stagedEntries.splice(stagedIdx, 1);
                 }
               }
             }
@@ -1876,16 +1973,25 @@ export const processCurationJob = onDocumentCreated({
           }
 
 
+          const artistIdRewriteMap = new Map<string, string>();
+          const labelIdRewriteMap = new Map<string, string>();
+
           for (const entityObj of recommendedEntities) {
             const isLabel = entityObj.type === 'label';
             const recNorm = isLabel ? normalizeLabelId(entityObj.name) : normalizeArtistId(entityObj.name);
-            const matchingSeedNorm = seedNorms.find((s: string) => isEntitySeedMatch(s, recNorm) || (entityObj.id && isEntitySeedMatch(s, entityObj.id)));
-            const recDetailsEntry = detailsCacheEntries.find((entry: any) =>
-              entry[0] === entityObj.id ||
-              (entityObj.originalNodeId && entry[0] === entityObj.originalNodeId) ||
-              isEntitySeedMatch(recNorm, entry[0]) ||
-              (isLabel && normalizeLabelId(entry[0]) === recNorm)
-            );
+            const matchingSeedNorm = !isLabel
+              ? seedNorms.find((s: string) => isEntitySeedMatch(s, recNorm) || (entityObj.id && isEntitySeedMatch(s, entityObj.id)))
+              : undefined;
+            const recStaged = stagedEntries.find((staged) => {
+              if (staged.isLabel !== isLabel) return false;
+              const entry = staged.pair;
+              return (
+                entry[0] === entityObj.id ||
+                (entityObj.originalNodeId && entry[0] === entityObj.originalNodeId) ||
+                (isLabel ? normalizeLabelId(entry[0]) === recNorm : isEntitySeedMatch(recNorm, entry[0]))
+              );
+            });
+            const recDetailsEntry = recStaged?.pair;
 
             // V47.18 (Gap 3): Derive the base slug from the slugDedup-adopted or Step 2 iTunes-canonicalized
             // recDetailsEntry[0] (entityObj.id) so we never clobber an adopted/re-keyed canonical slug.
@@ -1909,27 +2015,38 @@ export const processCurationJob = onDocumentCreated({
             }
 
             const finalCanonicalId = disambiguatedCanonicalId;
-            idRewriteMap.set(recNorm, finalCanonicalId);
-            idRewriteMap.set(entryKeyNorm, finalCanonicalId);
-            idRewriteMap.set(entryBareNorm, finalCanonicalId);
+            const targetRewriteMap = isLabel ? labelIdRewriteMap : artistIdRewriteMap;
+            targetRewriteMap.set(recNorm, finalCanonicalId);
+            targetRewriteMap.set(entryKeyNorm, finalCanonicalId);
+            targetRewriteMap.set(entryBareNorm, finalCanonicalId);
+            if (!isLabel) {
+              idRewriteMap.set(recNorm, finalCanonicalId);
+              idRewriteMap.set(entryKeyNorm, finalCanonicalId);
+              idRewriteMap.set(entryBareNorm, finalCanonicalId);
+            }
             if (entityObj.originalNodeId) {
               const origNorm = isLabel
                 ? normalizeLabelId(entityObj.originalNodeId)
                 : normalizeArtistId(entityObj.originalNodeId);
               if (origNorm) {
-                idRewriteMap.set(origNorm, finalCanonicalId);
+                targetRewriteMap.set(origNorm, finalCanonicalId);
                 if (!isLabel) {
+                  idRewriteMap.set(origNorm, finalCanonicalId);
                   const origIso = extractTrailingCountryIso(origNorm);
                   const origBare = origIso ? stripCountrySlug(origNorm, origIso) : stripCountrySlug(origNorm);
-                  if (origBare) idRewriteMap.set(origBare, finalCanonicalId);
+                  if (origBare) {
+                    targetRewriteMap.set(origBare, finalCanonicalId);
+                    idRewriteMap.set(origBare, finalCanonicalId);
+                  }
                 }
               }
             }
             if (isLabel) {
-              idRewriteMap.set(normalizeArtistId(entityObj.name), finalCanonicalId);
+              labelIdRewriteMap.set(normalizeArtistId(entityObj.name), finalCanonicalId);
             }
 
             if (matchingSeedNorm) {
+              artistIdRewriteMap.set(matchingSeedNorm, finalCanonicalId);
               idRewriteMap.set(matchingSeedNorm, finalCanonicalId);
             }
             entityObj.id = finalCanonicalId;
@@ -1943,27 +2060,47 @@ export const processCurationJob = onDocumentCreated({
             const seedNorm = normalizeArtistId(seed);
             const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
             const finalCanonicalId = canonicalSeedId;
+            if (!artistIdRewriteMap.has(seedNorm)) {
+              artistIdRewriteMap.set(seedNorm, finalCanonicalId);
+            }
             if (!idRewriteMap.has(seedNorm)) {
               idRewriteMap.set(seedNorm, finalCanonicalId);
+            }
+            if (canonicalSeedId !== seedNorm && !artistIdRewriteMap.has(canonicalSeedId)) {
+              artistIdRewriteMap.set(canonicalSeedId, finalCanonicalId);
             }
             if (canonicalSeedId !== seedNorm && !idRewriteMap.has(canonicalSeedId)) {
               idRewriteMap.set(canonicalSeedId, finalCanonicalId);
             }
           }
 
-          // ── Apply Canonical ID Rewrite and Strict Deduplication to Graph Topology BEFORE Extraction ──
+          const preRewriteNodeTypeMap = new Map<string, string>();
+          if (finalGraph.nodes) {
+            for (const node of finalGraph.nodes) {
+              if (node?.id) {
+                preRewriteNodeTypeMap.set(node.id, node.type || 'artist');
+                preRewriteNodeTypeMap.set(normalizeArtistId(node.id), node.type || 'artist');
+              }
+            }
+          }
+
+          // Apply Canonical ID Rewrite and Strict Deduplication to Graph Topology BEFORE Extraction
           if (finalGraph.nodes) {
             const uniqueNodesMap = new Map<string, any>();
             finalGraph.nodes.forEach((node: any) => {
               const prevRawNodeId = node.id;
-              const normId = normalizeArtistId(node.id);
-              const baseNormId = stripCountrySlug(normId);
-              const nodeIso = extractTrailingCountryIso(normId);
+              const isLabelNode = node.type === 'label';
+              const normId = isLabelNode ? normalizeLabelId(node.id) : normalizeArtistId(node.id);
+              const baseNormId = isLabelNode ? normId : stripCountrySlug(normId);
+              const nodeIso = isLabelNode ? null : extractTrailingCountryIso(normId);
+              const rewriteMapForNode = isLabelNode
+                ? labelIdRewriteMap
+                : (node.type === 'artist' || !node.type ? artistIdRewriteMap : idRewriteMap);
 
-              if (idRewriteMap.has(normId)) {
-                node.id = idRewriteMap.get(normId);
-              } else if (idRewriteMap.has(baseNormId)) {
-                const candidateRewrite = idRewriteMap.get(baseNormId)!;
+              if (rewriteMapForNode.has(normId)) {
+                node.id = rewriteMapForNode.get(normId);
+              } else if (!isLabelNode && rewriteMapForNode.has(baseNormId)) {
+                const candidateRewrite = rewriteMapForNode.get(baseNormId)!;
                 if (!nodeIso || areCountryIsosCompatible(nodeIso, extractTrailingCountryIso(candidateRewrite))) {
                   node.id = candidateRewrite;
                 }
@@ -1971,7 +2108,7 @@ export const processCurationJob = onDocumentCreated({
 
               // V47.18 (Gap 2 + Polish): Sync narrativeSnippet under the rewritten canonical node.id
               // and delete the superseded pre-rewrite key (origNorm / prevRawNodeId) so no orphaned snippet key persists.
-              const rewrittenNormId = normalizeArtistId(node.id);
+              const rewrittenNormId = isLabelNode ? normalizeLabelId(node.id) : normalizeArtistId(node.id);
               if (node.narrativeSnippet) {
                 sceneArtistSnippetsMap[node.id] = node.narrativeSnippet;
                 sceneArtistSnippetsMap[rewrittenNormId] = node.narrativeSnippet;
@@ -1984,9 +2121,12 @@ export const processCurationJob = onDocumentCreated({
               }
 
               // Gate D: Overwrite node.origin ONLY when hydrated profile's origin satisfies Origin-Suffix Parity
-              const detailsEntry = detailsCacheEntries.find((entry: any) => entry[0] === node.id);
+              const detailsStaged = stagedEntries.find(
+                (staged) => staged.isLabel === isLabelNode && staged.pair[0] === node.id
+              );
+              const detailsEntry = detailsStaged?.pair;
               if (detailsEntry && detailsEntry[1]?.details?.origin) {
-                const expectedIso = node.type === 'label'
+                const expectedIso = isLabelNode
                   ? null
                   : (extractTrailingCountryIso(node.id) || getSeedLock(node.id)?.countryIso || null);
                 if (!expectedIso || doesOriginMatchExpectedIso(detailsEntry[1].details.origin, expectedIso)) {
@@ -2008,30 +2148,36 @@ export const processCurationJob = onDocumentCreated({
             finalGraph.links.forEach((link: any) => {
               const sId = typeof link.source === 'string' ? link.source : (link.source as any).id;
               const tId = typeof link.target === 'string' ? link.target : (link.target as any).id;
-              const normS = normalizeArtistId(sId);
-              const normT = normalizeArtistId(tId);
-              const baseNormS = stripCountrySlug(normS);
-              const baseNormT = stripCountrySlug(normT);
+              const sType = preRewriteNodeTypeMap.get(sId) || preRewriteNodeTypeMap.get(normalizeArtistId(sId)) || 'artist';
+              const tType = preRewriteNodeTypeMap.get(tId) || preRewriteNodeTypeMap.get(normalizeArtistId(tId)) || 'artist';
+              const sIsLabel = sType === 'label';
+              const tIsLabel = tType === 'label';
+              const normS = sIsLabel ? normalizeLabelId(sId) : normalizeArtistId(sId);
+              const normT = tIsLabel ? normalizeLabelId(tId) : normalizeArtistId(tId);
+              const baseNormS = sIsLabel ? normS : stripCountrySlug(normS);
+              const baseNormT = tIsLabel ? normT : stripCountrySlug(normT);
+              const sRewriteMap = sIsLabel ? labelIdRewriteMap : artistIdRewriteMap;
+              const tRewriteMap = tIsLabel ? labelIdRewriteMap : artistIdRewriteMap;
 
               let finalS = sId;
               let finalT = tId;
 
-              const sIso = extractTrailingCountryIso(normS);
-              const tIso = extractTrailingCountryIso(normT);
+              const sIso = sIsLabel ? null : extractTrailingCountryIso(normS);
+              const tIso = tIsLabel ? null : extractTrailingCountryIso(normT);
 
-              if (idRewriteMap.has(normS)) {
-                finalS = idRewriteMap.get(normS);
-              } else if (idRewriteMap.has(baseNormS)) {
-                const candS = idRewriteMap.get(baseNormS)!;
+              if (sRewriteMap.has(normS)) {
+                finalS = sRewriteMap.get(normS);
+              } else if (!sIsLabel && sRewriteMap.has(baseNormS)) {
+                const candS = sRewriteMap.get(baseNormS)!;
                 if (!sIso || areCountryIsosCompatible(sIso, extractTrailingCountryIso(candS))) {
                   finalS = candS;
                 }
               }
 
-              if (idRewriteMap.has(normT)) {
-                finalT = idRewriteMap.get(normT);
-              } else if (idRewriteMap.has(baseNormT)) {
-                const candT = idRewriteMap.get(baseNormT)!;
+              if (tRewriteMap.has(normT)) {
+                finalT = tRewriteMap.get(normT);
+              } else if (!tIsLabel && tRewriteMap.has(baseNormT)) {
+                const candT = tRewriteMap.get(baseNormT)!;
                 if (!tIso || areCountryIsosCompatible(tIso, extractTrailingCountryIso(candT))) {
                   finalT = candT;
                 }
@@ -2079,10 +2225,11 @@ export const processCurationJob = onDocumentCreated({
             const artistNodesSnapshot = finalGraph.nodes.filter((n: any) => n.type === 'artist');
 
             artistNodesSnapshot.forEach((node: any) => {
-              // Resolve metadata from detailsCacheEntries or node properties
-              const detailsEntry = detailsCacheEntries.find(
-                (entry: any) => entry[0] === node.id || isEntitySeedMatch(node.id, entry[0])
+              // Resolve metadata from stagedEntries (artist-only) or node properties
+              const detailsStaged = stagedEntries.find(
+                (staged) => !staged.isLabel && (staged.pair[0] === node.id || isEntitySeedMatch(node.id, staged.pair[0]))
               );
+              const detailsEntry = detailsStaged?.pair;
               const meta = detailsEntry?.[1]?.details || {};
               const rawOrigin = node.origin || meta.origin;
 
@@ -2303,9 +2450,10 @@ export const processCurationJob = onDocumentCreated({
               const level2Violators = new Set<string>();
               for (const node of finalGraph.nodes) {
                 if (node.type !== 'artist' || isProtectedSeed(node.id)) continue;
-                const detailsEntry = detailsCacheEntries.find(
-                  (entry: any) => entry[0] === node.id || isEntitySeedMatch(node.id, entry[0])
+                const detailsStaged = stagedEntries.find(
+                  (staged) => !staged.isLabel && (staged.pair[0] === node.id || isEntitySeedMatch(node.id, staged.pair[0]))
                 );
+                const detailsEntry = detailsStaged?.pair;
                 const meta = detailsEntry?.[1]?.details || {};
 
                 // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
@@ -2924,16 +3072,20 @@ export const processCurationJob = onDocumentCreated({
           const isLabel = entityObj.type === 'label';
           const recNorm = isLabel ? normalizeLabelId(recArtist) : normalizeArtistId(recArtist);
 
-          const matchingSeedNorm = seedNorms.find((s: string) => isEntitySeedMatch(s, recNorm));
+          const matchingSeedNorm = !isLabel ? seedNorms.find((s: string) => isEntitySeedMatch(s, recNorm)) : undefined;
           if (matchingSeedNorm) {
             // Do NOT continue here. Let the seed fall through so it can be evaluated for partial hydration or missing assets during a cache upgrade.
           }
 
-          const recDetailsEntry = detailsCacheEntries.find((entry: any) =>
-            entry[0] === entityObj.id ||
-            isEntitySeedMatch(recNorm, entry[0]) ||
-            (isLabel && normalizeLabelId(entry[0]) === recNorm)
-          );
+          const recStaged = stagedEntries.find((staged) => {
+            if (staged.isLabel !== isLabel) return false;
+            const entry = staged.pair;
+            return (
+              entry[0] === entityObj.id ||
+              (isLabel ? normalizeLabelId(entry[0]) === recNorm : isEntitySeedMatch(recNorm, entry[0]))
+            );
+          });
+          const recDetailsEntry = recStaged?.pair;
           let recDetails = recDetailsEntry ? (recDetailsEntry as any)[1] : null;
 
           if (isLabel && !recDetails) {
@@ -3190,9 +3342,14 @@ export const processCurationJob = onDocumentCreated({
             if (node.type === 'artist' || !node.type) {
               const nodeNorm = normalizeArtistId(node.id);
               const canonical = resolvedSeedNormMap.get(nodeNorm) ?? nodeNorm;
-              const detailsEntry = detailsCacheEntries.find(
-                (entry: any) => entry[0] === node.id || entry[0] === canonical || isEntitySeedMatch(nodeNorm, entry[0])
+              const detailsStaged = stagedEntries.find(
+                (staged) =>
+                  !staged.isLabel &&
+                  (staged.pair[0] === node.id ||
+                    staged.pair[0] === canonical ||
+                    isEntitySeedMatch(nodeNorm, staged.pair[0]))
               );
+              const detailsEntry = detailsStaged?.pair;
               const hydratedArtistName =
                 typeof detailsEntry?.[1]?.details?.artist === 'string' && detailsEntry[1].details.artist.trim()
                   ? detailsEntry[1].details.artist.trim()
@@ -3404,7 +3561,13 @@ export const processCurationJob = onDocumentCreated({
               let url: string | null = null;
               if (match && match[1]) {
                 const candidate = match[1].imageUrl || match[1].details?.imageUrl || null;
-                if (candidate && candidate !== 'not-found' && typeof candidate === 'string' && candidate.trim().length > 0) {
+                if (
+                  candidate &&
+                  candidate !== 'not-found' &&
+                  typeof candidate === 'string' &&
+                  candidate.trim().length > 0 &&
+                  !isUnverifiedWikimediaUrl(candidate)
+                ) {
                   url = candidate.trim();
                 }
               }

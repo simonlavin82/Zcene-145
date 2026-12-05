@@ -7,6 +7,7 @@ import {
   normalizeLabelId, 
   titleCaseArtistId,
   scrapeImageUrlBackend,
+  createItunesPacer,
   CURRENT_ITUNES_SCRAPE_VERSION,
   sanitizeTextOnlyDiscography,
   fetchNodeDetailsBackend,
@@ -213,6 +214,12 @@ export const healOrphanedAsset = onCall({
         : (candidateOrigin || originHint || "");
 
       try {
+        const jitItunesPacer = createItunesPacer({
+          minIntervalMs: 1000,
+          cooldownMs: 12_000,
+          maxCooldownRetries: 1,
+          deadlineMs: Date.now() + 30_000,
+        });
         const scrapeResult = await scrapeImageUrlBackend(
           searchArtistName,
           'artist',
@@ -221,7 +228,8 @@ export const healOrphanedAsset = onCall({
           lockedOrigin,
           synthesizedDetails.discography || [],
           resolvedCountryIso,
-          synthesizedDetails.details?.founded
+          synthesizedDetails.details?.founded,
+          { pacer: jitItunesPacer }
         );
         if (scrapeResult && scrapeResult.imageUrl) {
           synthesizedDetails.imageUrl = scrapeResult.imageUrl;
@@ -243,7 +251,9 @@ export const healOrphanedAsset = onCall({
             ? scrapeResult.reconciledDiscography
             : sanitizeTextOnlyDiscography(synthesizedDetails.discography);
           synthesizedDetails.itunesArtistId = null;
-          synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
+          if (!scrapeResult?.rateLimited) {
+            synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
+          }
         }
       } catch (scrapeErr: any) {
         console.warn(`[JIT Healer] Image scraper error for "${searchArtistName}":`, scrapeErr.message);

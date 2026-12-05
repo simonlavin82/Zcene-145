@@ -23,6 +23,10 @@ import {
   resolveItunesCanonicalArtistNameBackend,
   artistNamesMatchWithOptionalThe,
   sanitizeTextOnlyDiscography,
+  createItunesPacer,
+  isVerifiedItunesArtworkUrl,
+  isUnverifiedWikimediaUrl,
+  sanitizeImageUrl,
 } from '../src/services/curatorService';
 import {
   stripCountrySlug,
@@ -3900,6 +3904,242 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         expect(resComplete.reconciledDiscography.map((d) => d.albumName)).toEqual(['Dummy']);
       } finally {
         ukFetchSpy.mockRestore();
+      }
+    });
+
+    it('Shared ItunesPacer serializes parallel scrapes, pauses once on 429/403 cooldown, and short-circuits US fallback on persistent block', async () => {
+      let nowMs = 10_000;
+      const sleeps: number[] = [];
+      const pacer = createItunesPacer({
+        minIntervalMs: 3500,
+        cooldownMs: 50_000,
+        maxCooldownRetries: 1,
+        sleepFn: async (ms: number) => {
+          sleeps.push(ms);
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      const dispatchTimes: number[] = [];
+      const requestedUrls: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        dispatchTimes.push(nowMs);
+        requestedUrls.push(String(input));
+        if (dispatchTimes.length === 1) {
+          return {
+            ok: false,
+            status: 429,
+            headers: { get: () => null },
+            json: async () => ({ results: [] }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const [res1, res2] = await Promise.all([
+          scrapeImageUrlBackend(
+            'Ramos, Supreme & Sunset Regime',
+            'artist',
+            'Happy Hardcore',
+            'UK 90s happy hardcore collective from London.',
+            'London, UK',
+            [
+              { albumName: 'Sunshine / Crowd Control', releaseYear: '1994' },
+              { albumName: "Disセンス / Don't Do It", releaseYear: '1995' },
+            ],
+            'gb',
+            '1993',
+            { pacer }
+          ),
+          scrapeImageUrlBackend(
+            'DJ Vibes',
+            'artist',
+            'Happy Hardcore',
+            'UK 90s happy hardcore producer and DJ.',
+            'London, UK',
+            [{ albumName: 'Obsession', releaseYear: '1994' }],
+            'gb',
+            '1993',
+            { pacer }
+          ),
+        ]);
+
+        // Cooldown pause triggered cleanly at least once for 429
+        expect(sleeps.some((ms) => ms >= 50_000)).toBe(true);
+        // Verified spacing >= 3500ms between consecutive dispatches across parallel callers
+        expect(dispatchTimes.length).toBeGreaterThanOrEqual(4);
+        for (let idx = 1; idx < dispatchTimes.length; idx++) {
+          expect(dispatchTimes[idx] - dispatchTimes[idx - 1]).toBeGreaterThanOrEqual(3500);
+        }
+        // Tier 1 collaborative/DJ variant trimming: no spacing-collapsed or "The ..." queries
+        expect(requestedUrls.some((u) => decodeURIComponent(u).includes('Ramos,Supreme&SunsetRegime'))).toBe(false);
+        expect(requestedUrls.some((u) => decodeURIComponent(u).includes('The Ramos'))).toBe(false);
+        expect(res1.imageUrl).toBeNull();
+        expect(res2.imageUrl).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('Persistent 403/429 short-circuits Tier 3A tracks and skips duplicate US(default) sweep with rateLimited: true', async () => {
+      let nowMs = 0;
+      const pacer = createItunesPacer({
+        minIntervalMs: 3500,
+        cooldownMs: 50_000,
+        maxCooldownRetries: 1,
+        sleepFn: async (ms: number) => {
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      const requestedUrls: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        requestedUrls.push(String(input));
+        return {
+          ok: false,
+          status: 403,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'DJ Red Alert & Mike Slammer',
+          'artist',
+          'Breakbeat Hardcore',
+          'UK breakbeat hardcore duo.',
+          'London, UK',
+          [
+            { albumName: 'In Effect', releaseYear: '1993' },
+            { albumName: 'Ruffer!!', releaseYear: '1993' },
+            { albumName: 'Ganja Man', releaseYear: '1993' },
+            { albumName: "Disセンス / Don't Do It", releaseYear: '1994' },
+          ],
+          'gb',
+          '1992',
+          { pacer }
+        );
+
+        expect(res.rateLimited).toBe(true);
+        expect(res.imageUrl).toBeNull();
+        // Should stop quickly on the initial 403 + 1 cooldown retry (2 HTTP calls total),
+        // without running Tier 2/3A/3B or a duplicate US(default) fallback sweep.
+        expect(requestedUrls.length).toBeLessThanOrEqual(2);
+        expect(requestedUrls.every((u) => u.includes('country=GB'))).toBe(true);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('Tier 3B vinyl A/B-side slash & mixed-script cleanup recovers clean 12-inch sides while blocking Wikimedia URLs', async () => {
+      let nowMs = 0;
+      const pacer = createItunesPacer({
+        minIntervalMs: 0,
+        cooldownMs: 1000,
+        maxCooldownRetries: 1,
+        sleepFn: async (ms: number) => {
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      expect(cleanSongQueryAlbumTitle("Disセンス / Don't Do It")).not.toMatch(/センス/);
+      expect(cleanSongQueryAlbumTitle('Sunshine / Crowd Control')).toBe('Sunshine');
+
+      expect(isUnverifiedWikimediaUrl('https://upload.wikimedia.org/wikipedia/commons/b/b6/Vinyl_record.svg')).toBe(true);
+      expect(isUnverifiedWikimediaUrl('https://en.wikipedia.org/wiki/File:Slipmatt.jpg')).toBe(true);
+      expect(isVerifiedItunesArtworkUrl('https://is1-ssl.mzstatic.com/image/thumb/Music124/rave/600x600bb.jpg')).toBe(true);
+      expect(isVerifiedItunesArtworkUrl('https://upload.wikimedia.org/wikipedia/commons/b/b6/Vinyl_record.svg')).toBe(false);
+      expect(sanitizeImageUrl('https://upload.wikimedia.org/wikipedia/commons/b/b6/Vinyl_record.svg')).toBe('');
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('lookup?id=777123')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 777123,
+                  artistName: 'Jimmy J & Cru-L-T',
+                  primaryGenreName: 'Electronic',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 777123,
+                  artistName: 'Jimmy J & Cru-L-T',
+                  collectionId: 999111,
+                  collectionName: 'Sunshine / Crowd Control - Single',
+                  primaryGenreName: 'Electronic',
+                  releaseDate: '1994-05-01T07:00:00Z',
+                  trackCount: 2,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/rave1994/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('entity=song') && decodeURIComponent(url).includes('Sunshine')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 777123,
+                  artistName: 'Jimmy J & Cru-L-T',
+                  collectionId: 999111,
+                  collectionName: 'Sunshine / Crowd Control - Single',
+                  trackName: 'Sunshine',
+                  primaryGenreName: 'Electronic',
+                  releaseDate: '1994-05-01T07:00:00Z',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/rave1994/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Jimmy J & Cru-L-T',
+          'artist',
+          'Happy Hardcore',
+          'UK electronic happy hardcore duo active in 1994.',
+          'London, UK',
+          [{ albumName: 'Sunshine / Crowd Control', releaseYear: '1994' }],
+          'gb',
+          '1993',
+          { pacer }
+        );
+
+        expect(res.imageUrl).toContain('600x600bb.jpg');
+        expect(isVerifiedItunesArtworkUrl(res.imageUrl)).toBe(true);
+      } finally {
+        fetchSpy.mockRestore();
       }
     });
   });
