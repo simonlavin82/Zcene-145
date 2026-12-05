@@ -1009,12 +1009,12 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
       </button>
     </div>
     <div className="mt-3 text-zinc-400 text-xs space-y-4">
-      <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Crossover between them to map how worlds connect across genres, labels, origins, and eras.</p>
+      <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Bridge Scene between them to map how worlds connect across genres, labels, origins, and eras.</p>
       <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
         <p className="font-medium text-zinc-200 mb-2">How it works</p>
         <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
           <li>Add a root artist to build Scene 1 (or pick from your library).</li>
-          <li>Add another scene and click + Add Crossover to connect two worlds.</li>
+          <li>Add another scene and click + Add Bridge Scene to connect two worlds.</li>
           <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
         </ol>
       </div>
@@ -3265,7 +3265,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                     : 'text-zinc-300 group-hover:text-primary'
                                 }`}
                               >
-                                Add Crossover
+                                Add Bridge Scene
                               </div>
                               <p className="text-[11px] text-zinc-400 truncate mt-0.5">
                                 {crossoverSlot.subline}
@@ -3926,7 +3926,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             backgroundPosition: 'center'
         }}
     >
-        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add a root artist to start Scene 1 — type a name or pick from your library. Add more scenes or a Crossover below to connect worlds." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
+        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add a root artist to start Scene 1: type a name or pick from your library. Add more scenes or a Bridge Scene below to connect worlds." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
         <OnboardingTooltip isVisible={visibleTooltips.step2} content="Click here to create your Zcene from your selected artists and see the connections visually." position="top" anchorRef={createZceneBtnRef} onDismiss={() => updateOnboarding('step2')} />
         <OnboardingTooltip isVisible={visibleTooltips.step3} content="Pan, zoom and toggle node types to focus on what matters most: Roots, Artists, Genres, Labels, Origins, Founded." position={isSmallScreen ? "top" : "bottom"} anchorRef={isSmallScreen ? mobileLegendAreaRef : desktopLegendAreaRef} onDismiss={() => updateOnboarding('step3')} />
         <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />

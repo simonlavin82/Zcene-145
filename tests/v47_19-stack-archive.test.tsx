@@ -1712,7 +1712,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('picture_as_pdf');
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('Route / Stops Scene Cards');
-    expect(dsSrc).toContain('Add Crossover');
+    expect(dsSrc).toContain('Add Bridge Scene');
     expect(dsSrc).toContain('Placement Strategy: Pinned Split-Flex Footer');
     expect(dsSrc).not.toContain('Square root-count pills appear only on multi-root scenes');
     expect(dsSrc).not.toContain('Dynamic Inline CTA');
@@ -1779,7 +1779,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('p-4 rounded-xl bg-zinc-950/40 border border-zinc-800');
 
     expect(helpSrc).toContain('DocsPageShell');
-    expect(helpSrc).toContain('Add Crossover');
+    expect(helpSrc).toContain('Add Bridge Scene');
     expect(helpSrc).toContain('useSectionScrollSpy');
     expect(helpSrc).toContain('syncHash: true');
     expect(helpSrc).toContain('view="subpage"');

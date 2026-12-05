@@ -535,5 +535,58 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       // maxTop = 900 - 440 - 16 = 444
       expect(bottomClamped.top).toBe(444);
     });
+
+    it('flips desktop tooltip to the left inside Connections container bounds so right-edge nodes never cross into Deep Cuts', () => {
+      // Connections panel occupies [80, 900] inside a 1440px viewport (Deep Cuts sits at [916, 1424]).
+      // Node near Connections right edge at nodeScreenX = 820 has plenty of window width,
+      // but MUST flip left against boundsRight = 900 so it never covers Deep Cuts.
+      const pos = computeDesktopTooltipPosition({
+        nodeScreenX: 820,
+        nodeScreenY: 360,
+        tooltipHeight: 320,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        margin: 16,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        minTop: 72,
+        boundsLeft: 80,
+        boundsRight: 900,
+        boundsTop: 112,
+        boundsBottom: 860,
+      });
+
+      expect(pos.isFlipped).toBe(true);
+      // Flipped left: 820 - 35 - 16 - 320 = 449
+      expect(pos.left).toBe(449);
+      expect(pos.left + 320).toBeLessThanOrEqual(900 - 16);
+      expect(pos.left).toBeGreaterThanOrEqual(80 + 16);
+      expect(pos.top).toBeGreaterThanOrEqual(112 + 16);
+    });
+
+    it('clamps desktop tooltip strictly inside a tight 3-column Connections container without crossing either divider', () => {
+      // Narrow 3-column Connections canvas [360, 860] (width 500px), node near center at x = 620.
+      const pos = computeDesktopTooltipPosition({
+        nodeScreenX: 620,
+        nodeScreenY: 120,
+        tooltipHeight: 300,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        margin: 16,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        minTop: 72,
+        boundsLeft: 360,
+        boundsRight: 860,
+        boundsTop: 110,
+        boundsBottom: 820,
+      });
+
+      expect(pos.isFlipped).toBe(true);
+      expect(pos.left).toBeGreaterThanOrEqual(360 + 16);
+      expect(pos.left + pos.maxWidth).toBeLessThanOrEqual(860 - 16);
+      // Vertical clamp respects boundsTop + margin (126px > minTop 72px)
+      expect(pos.top).toBe(126);
+    });
   });
 });

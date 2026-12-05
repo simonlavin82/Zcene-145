@@ -30,8 +30,9 @@ import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
 import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
-import MusicGraph from '../components/MusicGraph';
+import MusicGraph, { splitSnippetSubjectHighlight } from '../components/MusicGraph';
 import { GravityReadout, computeSnippetGravityRows } from '../components/GravityReadout';
+import HelpPage from '../components/HelpPage';
 import { GraphData, Node as ZceneNode, NodeDetails, ProjectScene, CrossSceneLink } from '../types';
 
 const readRepoFile = (relPath: string): string =>
@@ -1113,10 +1114,19 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       expect(markersHeading.className).toContain('uppercase');
       expect(markersHeading.className).toContain('tracking-[0.2em]');
 
-      // Print safeguard classes present on relocated Markers block and bar segments
+      // Print safeguard classes & slimline 6px (h-1.5) bars with invisible vertical hit-area padding
       expect(markersSection.className).toContain('zine-print-keep');
       const markerBars = container.querySelectorAll('.zine-print-marker-bar');
       expect(markerBars.length).toBe(5);
+      markerBars.forEach((bar) => {
+        expect(bar.className).toContain('h-1.5');
+        expect(bar.className).not.toContain('h-2');
+      });
+      const hitArea = screen.getByTestId('marker-bar-hit-area-m-1');
+      expect(hitArea.className).toContain('py-1');
+      expect(hitArea.className).toContain('-my-1');
+      expect(hitArea.className).toContain('print:py-0');
+      expect(hitArea.className).toContain('print:my-0');
 
       // Country-only Origin alias ("United States" <-> "Syracuse, USA") hits alongside Genre, Style, Founded -> 4/4 Hits
       expect(screen.getByText('4/4 Hits')).toBeInTheDocument();
@@ -2494,6 +2504,266 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
 
       fireEvent.click(expandBtn);
       expect(within(mobileBanner).getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+    });
+  });
+
+  // ── Part 11: Polish Audit (Snippet Highlighting, Gravity Explainer, Help #gravity & Slimline Mobile Markers) ──
+  describe('Part 11: Snippet Subject Highlighting, Deep Cuts Gravity Explainer, Help #gravity & Mobile Markers Hit Ergonomics', () => {
+    it('highlights only the first valid case-aware boundary-safe occurrence of the subject name', () => {
+      // Common English word band ("Breakdown"): highlights capitalized subject, skips lowercase descriptive word
+      const breakdownSegments = splitSnippetSubjectHighlight(
+        'Breakdown forged the heavy chugging that later became the standard metalcore breakdown.',
+        'Breakdown'
+      );
+      expect(breakdownSegments.filter((s) => s.isMatch).map((s) => s.text)).toEqual(['Breakdown']);
+      expect(breakdownSegments.map((s) => s.text).join('')).toBe(
+        'Breakdown forged the heavy chugging that later became the standard metalcore breakdown.'
+      );
+
+      // Lowercase-only usage with no proper-noun mention highlights nothing
+      const lowercaseOnly = splitSnippetSubjectHighlight(
+        'Forged the heavy chugging that later became the standard metalcore breakdown.',
+        'Breakdown'
+      );
+      expect(lowercaseOnly.filter((s) => s.isMatch)).toHaveLength(0);
+
+      // Stylized all-caps, mixed-case, and punctuation-ending names highlight reliably
+      for (const [sentence, target, expected] of [
+        ['KETTAMA channels raw Belfast club energy alongside Kettama edits.', 'KETTAMA', 'KETTAMA'],
+        ['Kettama channels raw Belfast club energy.', 'KETTAMA', 'Kettama'],
+        ['BICEP forged euphoric breakbeats.', 'BICEP', 'BICEP'],
+        ['R.E.M. defined American college rock.', 'R.E.M.', 'R.E.M.'],
+        ["X CLUB.'s warehouse techno rattles rooms.", 'X CLUB.', 'X CLUB.'],
+        ['Skin on Skin pairs gritty drums with warehouse bass.', 'Skin On Skin', 'Skin on Skin'],
+        ['deadmau5 pioneered progressive electro house.', 'deadmau5', 'deadmau5'],
+      ] as const) {
+        const segs = splitSnippetSubjectHighlight(sentence, target);
+        expect(segs.filter((s) => s.isMatch).map((s) => s.text)).toEqual([expected]);
+      }
+
+      // Short word band ("Low") never matches inside unrelated words ("following", "slows")
+      const shortWord = splitSnippetSubjectHighlight(
+        'The following track slows down the tempo.',
+        'Low'
+      );
+      expect(shortWord.filter((s) => s.isMatch)).toHaveLength(0);
+    });
+
+    it('renders portaled Deep Cuts Gravity InfoTooltip with exact 43-word zero-em-dash copy and omits it in Zine View', () => {
+      const rootNode: ZceneNode = {
+        id: 'scene-1::radiohead-gb',
+        canonicalId: 'radiohead-gb',
+        label: 'Radiohead',
+        type: 'artist',
+        group: 1,
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        isSeed: true,
+        isSceneSeed: true,
+      };
+      const peerNode: ZceneNode = {
+        id: 'scene-1::modeselektor-de',
+        canonicalId: 'modeselektor-de',
+        label: 'Modeselektor',
+        type: 'artist',
+        group: 2,
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+      };
+      const graphData: GraphData = {
+        nodes: [rootNode, peerNode],
+        links: [{ source: rootNode.id, target: peerNode.id, value: 1, weight: 0.72, sceneId: 'scene-1' }],
+      };
+      const detailsCache = new Map<string, NodeDetails>([
+        [
+          'radiohead-gb',
+          {
+            summary: 'Oxford art rock.',
+            links: [],
+            sonicDna: { aggression: 4, atmosphere: 9, melody: 8, experimentation: 9, electronic: 7, drive: 6 },
+            details: { artist: 'Radiohead', genre: 'Alternative Rock', origin: 'Oxford, UK', founded: '1985' },
+          },
+        ],
+        [
+          'modeselektor-de',
+          {
+            summary: 'Berlin electronic duo.',
+            links: [],
+            sonicDna: { aggression: 6, atmosphere: 8, melody: 6, experimentation: 8, electronic: 10, drive: 8 },
+            details: { artist: 'Modeselektor', genre: 'Electronic', origin: 'Berlin, Germany', founded: '1996' },
+          },
+        ],
+      ]);
+
+      // 1. Deep Cuts mode (showInfoTooltip=true): renders 14px trigger, opens portaled tooltip on hover/click, closes on Escape
+      const { unmount } = render(
+        <GravityReadout
+          artistNode={peerNode}
+          artistDetails={detailsCache.get('modeselektor-de')!}
+          graphData={graphData}
+          detailsCache={detailsCache}
+          seedArtists={['Radiohead']}
+          activeSceneId="scene-1"
+          showInfoTooltip={true}
+        />
+      );
+
+      const trigger = screen.getByTestId('gravity-info-tooltip-trigger');
+      expect(trigger).toBeInTheDocument();
+      expect(trigger.innerHTML).toContain('!text-[14px]');
+
+      fireEvent.click(trigger);
+      const panel = screen.getByTestId('gravity-info-tooltip-panel');
+      expect(panel.parentElement).toBe(document.body);
+      expect(panel).toHaveTextContent(
+        'Gravity: How closely this artist pulls toward the selected root (up to 5 dots).'
+      );
+      expect(panel).toHaveTextContent(
+        'Lineage: How close they sit in the artist network through direct links and cross-scene bridges.'
+      );
+      expect(panel).toHaveTextContent(
+        'Sound: How alike they sound across intensity, atmosphere, melody, drive, experimentation, and electronic texture.'
+      );
+      expect(panel.textContent).not.toContain('\u2014');
+      expect(panel.textContent).not.toContain('shared labels');
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('gravity-info-tooltip-panel')).toBeNull();
+      unmount();
+
+      // 2. Zine View mode (showInfoTooltip omitted/false): strictly omitted so it never repeats across Zine cards
+      render(
+        <GravityReadout
+          artistNode={peerNode}
+          artistDetails={detailsCache.get('modeselektor-de')!}
+          graphData={graphData}
+          detailsCache={detailsCache}
+          seedArtists={['Radiohead']}
+          activeSceneId="scene-1"
+          showInfoTooltip={false}
+        />
+      );
+      expect(screen.queryByTestId('gravity-info-tooltip-trigger')).toBeNull();
+    });
+
+    it('renders HelpPage #gravity section with all Lineage & Sound tiers and Bridge Scene copy', () => {
+      const { container } = render(
+        <HelpPage
+          onNavigate={vi.fn()}
+          isActive={true}
+          user={null}
+          onLogoClick={vi.fn()}
+          isSmallScreen={false}
+          stackCount={0}
+          isStackNew={false}
+          onOpenStack={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      const gravitySection = container.querySelector('#gravity') as HTMLElement;
+      expect(gravitySection).not.toBeNull();
+      for (const tier of [
+        'Inner Circle',
+        'Close Peer',
+        'Scene Peer',
+        'Outer Orbit',
+        'Far Edge',
+        'Unlinked',
+        'Sonic Twin',
+        'Close DNA',
+        'Shared Pulse',
+        'Distant Echo',
+        'Sonic Contrast',
+      ]) {
+        expect(gravitySection).toHaveTextContent(tier);
+      }
+      expect(gravitySection).toHaveTextContent('When Lineage and Sound Contrast');
+      expect(gravitySection).toHaveTextContent('Bridge Scene');
+      expect(gravitySection.textContent).not.toContain('\u2014');
+      expect(container.textContent).toContain('Add Bridge Scene');
+      expect(container.textContent).not.toContain('Add Crossover');
+    });
+
+    it('keeps mobile Markers tap-to-expand ergonomic with slimline h-1.5 bars and py-1.5 -my-1.5 hit padding', () => {
+      const artistNode: ZceneNode = {
+        id: 'title-fight-us',
+        canonicalId: 'title-fight-us',
+        label: 'Title Fight',
+        type: 'artist',
+        group: 1,
+      };
+      const details: NodeDetails = {
+        summary: 'Kingston post-hardcore band.',
+        links: [],
+        details: {
+          artist: 'Title Fight',
+          genre: 'Post-Hardcore',
+          style: 'Melodic',
+          origin: 'Kingston, USA',
+          founded: '2003',
+        },
+        sonicDna: { aggression: 7, atmosphere: 7, melody: 8, experimentation: 5, electronic: 1, drive: 8 },
+      };
+
+      const { container } = render(
+        <NodeDetailsCard
+          node={artistNode}
+          details={details}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [artistNode], links: [] }}
+          libraryArtists={[]}
+          seedArtists={[]}
+          onAddArtist={vi.fn()}
+          isSmallScreen={true}
+          onTogglePin={vi.fn()}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          userTaste={[
+            {
+              id: 'm-mobile',
+              name: 'US Melodic',
+              color: 'purple',
+              isActive: true,
+              favoriteLabel: '',
+              favoriteGenre: 'Post-Hardcore',
+              favoriteStyle: 'Melodic',
+              favoriteOrigin: 'United States',
+              eraMin: 2000,
+              eraMax: 2010,
+            },
+          ]}
+        />
+      );
+
+      const hitArea = screen.getByTestId('marker-bar-hit-area-m-mobile');
+      expect(hitArea.className).toContain('py-1.5');
+      expect(hitArea.className).toContain('-my-1.5');
+      expect(hitArea.getAttribute('aria-expanded')).toBe('false');
+
+      const bars = container.querySelectorAll('.zine-print-marker-bar');
+      expect(bars.length).toBe(5);
+      bars.forEach((b) => expect(b.className).toContain('h-1.5'));
+
+      fireEvent.click(hitArea);
+      expect(hitArea.getAttribute('aria-expanded')).toBe('true');
+      expect(within(hitArea).getByText('Post-Hardcore')).toBeInTheDocument();
     });
   });
 });

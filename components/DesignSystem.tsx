@@ -776,7 +776,7 @@ const DEMO_LEGEND_ENTITY_ITEMS = [
 
 const DEMO_LEGEND_SCENES = [
     { sceneKey: 'scene-1', displayName: 'Radiohead', duplicateCount: 6 },
-    { sceneKey: 'scene-2', displayName: 'Crossover', duplicateCount: 12 },
+    { sceneKey: 'scene-2', displayName: 'Bridge Scene', duplicateCount: 12 },
     { sceneKey: 'scene-3', displayName: 'Madball', duplicateCount: 0 },
 ];
 
@@ -998,15 +998,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const demoZineScenes: ZineSceneOption[] = useMemo(
         () => [
             { sceneKey: 'scene-1', label: 'NYCHC', count: 19 },
-            { sceneKey: 'scene-2', label: 'Crossover', count: 12 },
+            { sceneKey: 'scene-2', label: 'Bridge Scene', count: 12 },
             { sceneKey: 'scene-3', label: 'Brit Indie', count: 17 },
         ],
         []
     );
     const demoZineOverlaps: ZineOverlapOption[] = useMemo(
         () => [
-            { overlapKey: 'overlap:scene-1+scene-2', sceneKeys: ['scene-1', 'scene-2'], label: 'NYCHC & Crossover', count: 3 },
-            { overlapKey: 'overlap:scene-2+scene-3', sceneKeys: ['scene-2', 'scene-3'], label: 'Crossover & Brit Indie', count: 3 },
+            { overlapKey: 'overlap:scene-1+scene-2', sceneKeys: ['scene-1', 'scene-2'], label: 'NYCHC & Bridge Scene', count: 3 },
+            { overlapKey: 'overlap:scene-2+scene-3', sceneKeys: ['scene-2', 'scene-3'], label: 'Bridge Scene & Brit Indie', count: 3 },
         ],
         []
     );
@@ -1399,7 +1399,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">add</span>} name="Zoom In / Create" pxSize="18px" description="Increases graph magnification or creates a new Zcene / scene." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">remove</span>} name="Zoom Out" pxSize="18px" description="Decreases graph magnification on the Connections canvas." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility_off</span>} name="Dim on Map" pxSize="18px" description="Ephemerally dims a scene cluster on the canvas without mutating saved data." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">join_inner</span>} name="Dim Duplicates" pxSize="18px" description="Ephemerally dims duplicate artists (and orphaned metadata) inside a multi-scene cluster or marks scene crossover." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">join_inner</span>} name="Dim Duplicates" pxSize="18px" description="Ephemerally dims duplicate artists (and orphaned metadata) inside a multi-scene cluster or marks a Bridge Scene." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">visibility</span>} name="Restore / Inspect" pxSize="18px" description="Restores a dimmed scene or opens Admin read-only wallet inspection." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Scene Move Up" pxSize="18px" description="Reorders a curated Scene card one stop earlier (left on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_downward</span>} name="Scene Move Down" pxSize="18px" description="Reorders a curated Scene card one stop later (right on canvas) in ROOTS." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -2256,7 +2256,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery actions (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, <strong>Added</strong> tags, and the 32x32 <strong>Add Crossover</strong> <code className="text-xs text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">+</code> action).
+                                    Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery actions (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, <strong>Added</strong> tags, and the 32x32 <strong>Add Bridge Scene</strong> <code className="text-xs text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">+</code> action).
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="space-y-4">
@@ -3320,7 +3320,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             name="Spaced"
                                             origin="Buffalo, USA"
                                             genre="Hardcore Punk"
-                                            sceneLabels={['Scene 1', 'Crossover']}
+                                            sceneLabels={['Scene 1', 'Bridge Scene']}
                                             showCacheHit={true}
                                             isEditing={demoVerifyEscapeOpen}
                                             onNotThisArtist={() => setDemoVerifyEscapeOpen(true)}
@@ -3648,7 +3648,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                 </div>
 
-                                                {/* Elevated Dashed "+ Add Crossover" Via Slot */}
+                                                {/* Elevated Dashed "+ Add Bridge Scene" Via Slot */}
                                                 <div className="flex flex-col items-stretch">
                                                     <div className="pl-[13px]">
                                                         <div className="w-5 flex justify-center">
@@ -3661,7 +3661,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                                                             </span>
                                                             <div className="min-w-0 flex-1">
-                                                                <div className="text-xs font-medium text-primary truncate">Add Crossover</div>
+                                                                <div className="text-xs font-medium text-primary truncate">Add Bridge Scene</div>
                                                                 <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect NYCHC &amp; Brit Indie</p>
                                                             </div>
                                                         </div>
@@ -3809,7 +3809,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Route / Stops Scene Cards &amp; Portaled Kebab Menu</h4>
-                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as circular numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-full 1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Crossover</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Scene cards act as full-card accordions (clicking or pressing Enter/Space toggles expansion without header chevrons, while right-side actions and the expanded body stop propagation). Card headers lock stop circles, titles, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> actions to a top rail (omitting per-card root-count pills so board-wide totals live strictly in <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">ROOTS [N]</code> and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene [N]</code>) so collapsed cards can wrap root artists up to 3 lines (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">line-clamp-3</code>) with a quiet borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">N ANCHORS</code> micro-line without vertical jump on expand/collapse. Expanded cards render slimmer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-8</code> (32px) nested root rows beneath the <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> input with an internal <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">close</code> button aligned beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">+</code> and a clean <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Anchors</code> drawer (whose hairline divider appears only when expanded) using the canonical square Contextual Indicator (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-5 min-w-5 rounded-md</code>). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
+                                            <p className="text-sm text-zinc-400">ROOTS stacks scenes vertically as circular numbered stops (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">rounded-full 1, 2, 3</code>) inside a 3-zone split-flex shell (pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes + Library</code> header, scrollable card stack with contextual dashed <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Add Bridge Scene</code> slots, and a permanently pinned <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene</code> footer). Scene cards act as full-card accordions (clicking or pressing Enter/Space toggles expansion without header chevrons, while right-side actions and the expanded body stop propagation). Card headers lock stop circles, titles, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> actions to a top rail (omitting per-card root-count pills so board-wide totals live strictly in <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">ROOTS [N]</code> and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Create / Update Zcene [N]</code>) so collapsed cards can wrap root artists up to 3 lines (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">line-clamp-3</code>) with a quiet borderless <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">N ANCHORS</code> micro-line without vertical jump on expand/collapse. Expanded cards render slimmer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-8</code> (32px) nested root rows beneath the <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-10</code> input with an internal <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">close</code> button aligned beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">+</code> and a clean <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Anchors</code> drawer (whose hairline divider appears only when expanded) using the canonical square Contextual Indicator (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-5 min-w-5 rounded-md</code>). Both the <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-48</code> <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">more_vert</code> menu (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Move Up / Move Down</code>) and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">#seed-autocomplete-list</code> portal to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[90]</code> with auto flip-up near the pinned footer to eliminate scroll clipping.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header Utility Button Parity</h4>
@@ -4156,7 +4156,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </span>
                                                 <span className="h-10 rounded-xl border border-primary/60 bg-primary/10 text-primary text-sm pl-3 pr-2 inline-flex items-center gap-1.5 font-medium">
                                                     <span className="material-symbols-outlined !text-[18px] text-primary">tune</span>
-                                                    Crossover
+                                                    Bridge Scene
                                                     <span className="text-[10px] font-mono bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded leading-none">2</span>
                                                     <span className="material-symbols-outlined !text-[18px] text-primary">arrow_drop_down</span>
                                                 </span>
@@ -5743,7 +5743,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter and illuminates yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets render a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Crossover artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click (where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter, container-bounded left-flip clamping inside Connections, single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets render a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click (where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
@@ -5951,8 +5951,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         trigger: 'On Entry',
                                         position: 'bottom',
                                         anchor: 'artistInputRef (Scene 1 Add Artist Input)',
-                                        content: 'Add a root artist to start Scene 1 — type a name or pick from your library. Add more scenes or a Crossover below to connect worlds.',
-                                        description: 'Instructs the user where to enter Scene 1 roots and surfaces the multi-scene Crossover workflow.'
+                                        content: 'Add a root artist to start Scene 1: type a name or pick from your library. Add more scenes or a Bridge Scene below to connect worlds.',
+                                        description: 'Instructs the user where to enter Scene 1 roots and surfaces the multi-scene Bridge Scene workflow.'
                                     },
                                     {
                                         id: 'step2',
@@ -6148,7 +6148,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Map Snippet Zone 1.5</span>
-                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Crossover artists).
+                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Bridge Scene artists). In Deep Cuts (omitted in Zine View and PDF print), a subtle <code>14px</code> portaled <code>&lt;InfoTooltip placement=&quot;bottom&quot; /&gt;</code> next to <code>GRAVITY</code> explains Gravity, Lineage, and Sound on hover, focus, or tap.
                                         </li>
                                     </ul>
                                 </div>
@@ -6231,25 +6231,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-4">
                                         <div className="flex items-center gap-3">
                                             <div className="flex items-center gap-1 shrink-0">
-                                                <div className="w-4 h-2 bg-[#a855f7] border border-[#a855f7]"></div>
-                                                <div className="w-4 h-2 bg-[#2dd4bf] border border-[#2dd4bf]"></div>
-                                                <div className="w-4 h-2 bg-[#f59e0b] border border-[#f59e0b]"></div>
+                                                <div className="w-4 h-1.5 bg-[#a855f7] border border-[#a855f7]"></div>
+                                                <div className="w-4 h-1.5 bg-[#2dd4bf] border border-[#2dd4bf]"></div>
+                                                <div className="w-4 h-1.5 bg-[#f59e0b] border border-[#f59e0b]"></div>
                                             </div>
-                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Matched:</strong> Filled with the Marker&apos;s assigned accent color.</span>
+                                            <span className="text-sm text-zinc-300"><strong>Active &amp; Matched:</strong> Filled with the Marker&apos;s assigned accent color (<code>h-1.5</code> / 6px slimline bar matching 6px Gravity dots, wrapped in invisible hit padding).</span>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-12 h-2 bg-transparent border border-[#52525b] border-solid"></div>
+                                            <div className="w-12 h-1.5 bg-transparent border border-[#52525b] border-solid"></div>
                                             <span className="text-sm text-zinc-300"><strong>Active &amp; Unmatched:</strong> Solid zinc-600 outline.</span>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-12 h-2 bg-transparent border border-[#52525b] border-dashed"></div>
+                                            <div className="w-12 h-1.5 bg-transparent border border-[#52525b] border-dashed"></div>
                                             <span className="text-sm text-zinc-300"><strong>Unconfigured Criterion:</strong> Dashed outline.</span>
                                         </div>
                                     </div>
                                     <div className="pt-4 border-t border-zinc-800/80">
                                         <h5 className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">Live 5-Bar Markers Specimen</h5>
                                         <div className="flex flex-col gap-2 max-w-xs bg-zinc-900 p-3 border border-zinc-800">
-                                            <div className="flex flex-col gap-2">
+                                            <div className="flex flex-col gap-1.5">
                                                 <div className="flex flex-col gap-1 group">
                                                     <div className="flex justify-between items-center text-[10px]">
                                                         <span className="text-zinc-300 font-medium">Midwest Emo</span>
@@ -6262,16 +6262,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             </button>
                                                         </div>
                                                     </div>
-                                                    <div className="grid grid-cols-5 gap-1.5 w-full relative group">
-                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7] transition-all duration-300 relative">
+                                                    <div className="grid grid-cols-5 gap-1.5 w-full relative group py-1 -my-1">
+                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7] transition-all duration-300 relative">
                                                             <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-1 left-1/2 -translate-x-1/2 w-max max-w-[150px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-50 text-center truncate">
                                                                 Vagrant
                                                             </div>
                                                         </div>
-                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7]" />
-                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7]" />
-                                                        <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-2 bg-[#a855f7] border border-[#a855f7]" />
+                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
+                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
+                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
+                                                        <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-col gap-1">
@@ -6281,12 +6281,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             1/5 Hits
                                                         </span>
                                                     </div>
-                                                    <div className="grid grid-cols-5 gap-1.5 w-full">
-                                                        <div className="h-2 bg-transparent border border-[#52525b] border-dashed" />
-                                                        <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-2 bg-transparent border border-[#52525b] border-solid" />
-                                                        <div className="h-2 bg-[#2dd4bf] border border-[#2dd4bf]" />
+                                                    <div className="grid grid-cols-5 gap-1.5 w-full py-1 -my-1">
+                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-dashed" />
+                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
+                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
+                                                        <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
+                                                        <div className="h-1.5 bg-[#2dd4bf] border border-[#2dd4bf]" />
                                                     </div>
                                                 </div>
                                                 <div className="grid grid-cols-5 gap-1.5 text-[8px] font-mono tracking-wider uppercase select-none text-zinc-500 mt-0.5 text-center">

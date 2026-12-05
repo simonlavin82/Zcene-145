@@ -298,12 +298,12 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
             </button>
         </div>
         <div className="mt-3 text-zinc-400 text-xs space-y-4">
-            <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Crossover between them to map how worlds connect across genres, labels, origins, and eras.</p>
+            <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Bridge Scene between them to map how worlds connect across genres, labels, origins, and eras.</p>
             <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
                 <p className="font-medium text-zinc-200 mb-2">How it works</p>
                 <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
                     <li>Add a root artist to build Scene 1 (or pick from your library).</li>
-                    <li>Add another scene and click + Add Crossover to connect two worlds.</li>
+                    <li>Add another scene and click + Add Bridge Scene to connect two worlds.</li>
                     <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
                 </ol>
             </div>
@@ -678,9 +678,10 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                     </button>
                 </div>
             </div>
-            {/* Bar grid: tappable on mobile to reveal criterion labels */}
+            {/* Bar grid: slimline 6px visual bars with invisible vertical hit-area padding */}
             <div
-                className={`grid grid-cols-5 gap-1.5 w-full relative ${isSmallScreen ? 'cursor-pointer' : 'group'
+                data-testid={`marker-bar-hit-area-${data.profile.id}`}
+                className={`grid grid-cols-5 gap-1.5 w-full relative print:py-0 print:my-0 ${isSmallScreen ? 'cursor-pointer py-1.5 -my-1.5' : 'group py-1 -my-1'
                     }`}
                 onClick={isSmallScreen ? onToggle : undefined}
                 role={isSmallScreen ? 'button' : undefined}
@@ -716,7 +717,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                     return (
                         <div
                             key={c.id}
-                            className="h-2 border transition-all duration-300 relative zine-print-marker-bar"
+                            className="h-1.5 border transition-all duration-300 relative zine-print-marker-bar"
                             style={{ ...bgStyle, ...borderStyle }}
                         >
                             {isActive && c.value && (
@@ -1831,6 +1832,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                     activeSceneId={activeSceneId}
                                     selectedRootId={selectedGravityRootId}
                                     onSelectRoot={onSelectGravityRoot}
+                                    showInfoTooltip={!isFullScreenMode && !isStaticMockup}
                                 />
                             )}
 
@@ -2038,7 +2040,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                     className="flex flex-col gap-2 w-full pb-4 border-b border-zinc-800/50 zine-print-keep"
                                 >
                                     <h4 className="font-semibold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Markers</h4>
-                                    <div className="flex flex-col gap-2">
+                                    <div className={`flex flex-col ${isSmallScreen ? 'gap-2' : 'gap-1.5'}`}>
                                         {activeTasteProfilesData.map((data) => {
                                             const hexMap: Record<string, string> = {
                                                 purple: '#a855f7',
@@ -2066,7 +2068,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                             );
                                         })}
                                         {/* Single Master Header for Sub-labels */}
-                                        <div className="grid grid-cols-5 gap-1.5 w-full text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 mt-0">
+                                        <div className="grid grid-cols-5 gap-1.5 w-full text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 mt-0.5 pointer-events-none">
                                             <span className="text-center truncate">LABEL</span>
                                             <span className="text-center truncate">GENRE</span>
                                             <span className="text-center truncate">STYLE</span>

@@ -16,6 +16,7 @@ import {
 } from '../shared/gravity';
 import { stripSceneNamespace, normalizeCanonicalEntityId } from '../shared/multiSceneUtils';
 import { normalizeArtistId, stripCountrySlug } from '../services/artistCacheService';
+import { InfoTooltip } from './ui/InfoTooltip';
 
 export interface SnippetGravityRow {
   rootCanonicalId: string;
@@ -295,7 +296,11 @@ export interface GravityReadoutProps {
   activeSceneId?: string;
   selectedRootId?: string | null;
   onSelectRoot?: (rootCanonicalId: string | null) => void;
+  showInfoTooltip?: boolean;
 }
+
+const GRAVITY_EXPLAINER_ARIA_LABEL =
+  'Gravity: How closely this artist pulls toward the selected root (up to 5 dots). Lineage: How close they sit in the artist network through direct links and cross-scene bridges. Sound: How alike they sound across intensity, atmosphere, melody, drive, experimentation, and electronic texture.';
 
 export const GravityReadout: React.FC<GravityReadoutProps> = ({
   artistNode,
@@ -308,6 +313,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
   activeSceneId,
   selectedRootId,
   onSelectRoot,
+  showInfoTooltip = false,
 }) => {
   const [localSelectedRootCanonId, setLocalSelectedRootCanonId] = useState<string | null>(null);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
@@ -528,21 +534,44 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
     >
       {/* Row 1: Quiet Gravity Label + Static Root (single-root) or Interactive Buttons (multi-root) */}
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
           <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500 shrink-0">
             Gravity
           </span>
+          {showInfoTooltip && (
+            <InfoTooltip
+              portal
+              align="left"
+              placement="bottom"
+              testId="gravity-info-tooltip"
+              iconClassName="!text-[14px] leading-none"
+              ariaLabel={GRAVITY_EXPLAINER_ARIA_LABEL}
+              content={
+                <div className="space-y-1.5 text-left">
+                  <p className="m-0">
+                    <strong className="font-semibold text-zinc-100">Gravity:</strong> How closely this artist pulls toward the selected root (up to 5 dots).
+                  </p>
+                  <p className="m-0">
+                    <strong className="font-semibold text-zinc-100">Lineage:</strong> How close they sit in the artist network through direct links and cross-scene bridges.
+                  </p>
+                  <p className="m-0">
+                    <strong className="font-semibold text-zinc-100">Sound:</strong> How alike they sound across intensity, atmosphere, melody, drive, experimentation, and electronic texture.
+                  </p>
+                </div>
+              }
+            />
+          )}
           {!isMultiRoot ? (
             <span
               data-testid="gravity-single-root-label"
-              className="text-[10px] font-medium leading-snug text-zinc-400 truncate"
+              className="text-[10px] font-medium leading-snug text-zinc-400 truncate ml-0.5"
             >
               vs. {activeRoot.displayName}
             </span>
           ) : (
             <span
               data-testid="gravity-print-root-label"
-              className="hidden print:inline text-[10px] font-medium text-zinc-600"
+              className="hidden print:inline text-[10px] font-medium text-zinc-600 ml-0.5"
             >
               vs. {activeRoot.displayName}
             </span>

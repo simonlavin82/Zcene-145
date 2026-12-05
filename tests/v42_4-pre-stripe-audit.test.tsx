@@ -284,7 +284,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(rootsVisualSrc).not.toContain("from 'lucide-react'");
     expect(rootsVisualSrc).toContain('Scenes');
     expect(rootsVisualSrc).toContain('Add Scene');
-    expect(rootsVisualSrc).toContain('Add Crossover');
+    expect(rootsVisualSrc).toContain('Add Bridge Scene');
     expect(rootsVisualSrc).toContain('join_inner');
     expect(rootsVisualSrc).toContain('Scene 1');
     expect(rootsVisualSrc).toContain('Scene 2');

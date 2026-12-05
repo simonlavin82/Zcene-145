@@ -870,7 +870,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(dsSrc).toContain('Move Down');
     expect(dsSrc).toContain('arrow_upward');
     expect(dsSrc).toContain('arrow_downward');
-    expect(dsSrc).toContain('Add Crossover');
+    expect(dsSrc).toContain('Add Bridge Scene');
 
     const rootUtils = fs.readFileSync(path.resolve(__dirname, '../shared/multiSceneUtils.ts'), 'utf-8');
     const fnUtils = fs.readFileSync(path.resolve(__dirname, '../functions/src/shared/multiSceneUtils.ts'), 'utf-8');
@@ -1590,6 +1590,13 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     const flankerComposite = buildCompositeCanvasGraph(flankerBoard, [], []);
     const flankerDupMap = computeSceneDuplicateNodeMap(flankerComposite.nodes, flankerComposite.links);
     expect(computeDefaultDimmedCrossoverSceneIds(flankerBoard, flankerDupMap)).toEqual(['scene-2']);
+
+    // (b2) Renamed "Bridge Scene" default customName behaves identically to legacy Firestore "Crossover"
+    const bridgeNamedBoard = flankerBoard.map((sc, idx) =>
+      idx === 1 ? { ...sc, customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene' } : sc
+    );
+    expect(isCrossoverSceneOnBoard(bridgeNamedBoard[1], bridgeNamedBoard)).toBe(true);
+    expect(computeDefaultDimmedCrossoverSceneIds(bridgeNamedBoard, flankerDupMap)).toEqual(['scene-2']);
 
     // (c) Zero-duplicate gate: crossover with empty duplicateMap is never auto-dimmed
     expect(computeDefaultDimmedCrossoverSceneIds(triptych, new Map())).toEqual([]);

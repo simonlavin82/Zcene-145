@@ -126,7 +126,7 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                                         <span className="material-symbols-outlined !text-[14px]">join_inner</span>
                                     </span>
                                     <div className="min-w-0 flex-1">
-                                        <div className="text-xs font-medium text-primary truncate">Add Crossover</div>
+                                        <div className="text-xs font-medium text-primary truncate">Add Bridge Scene</div>
                                         <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect Scene 1 &amp; Scene 2</p>
                                     </div>
                                 </div>
