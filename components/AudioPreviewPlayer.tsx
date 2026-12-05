@@ -756,23 +756,40 @@ export const AlbumAudioPreviewButton: React.FC<AlbumAudioPreviewButtonProps> = (
   const remainingSeconds = Math.max(1, Math.ceil(duration - currentTime));
   const showProgressRing = !isUnavailable && !isLoading && (isPlaying || currentTime > 0);
 
+  if (isUnavailable) {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label={ariaLabel}
+        title={titleText}
+        data-testid={`album-preview-btn-${albumIndex}`}
+        className={`h-6 px-2 rounded-full inline-flex items-center gap-1 whitespace-nowrap shrink-0 bg-zinc-900/70 border border-zinc-800/80 text-zinc-500 text-[10px] font-medium cursor-not-allowed select-none ${className}`}
+      >
+        <svg className="w-2.5 h-2.5 shrink-0 stroke-current fill-none" viewBox="0 0 16 16" strokeWidth="1.6" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" />
+          <line x1="4" y1="12" x2="12" y2="4" />
+        </svg>
+        <span className="leading-none tracking-tight">No preview</span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={handleTogglePlay}
-      disabled={isUnavailable}
+      disabled={false}
       aria-label={ariaLabel}
       aria-pressed={isPlaying}
       title={titleText}
       data-testid={`album-preview-btn-${albumIndex}`}
       className={`group/album-play relative w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-transform duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset ${
-        isUnavailable
-          ? 'text-zinc-600 opacity-35 cursor-not-allowed'
-          : isLoading
-            ? 'text-primary animate-pulse cursor-wait'
-            : isPlaying
-              ? 'text-primary cursor-pointer hover:scale-105 active:scale-95'
-              : 'text-zinc-400 hover:text-primary cursor-pointer hover:scale-105 active:scale-95'
+        isLoading
+          ? 'text-primary animate-pulse cursor-wait'
+          : isPlaying
+            ? 'text-primary cursor-pointer hover:scale-105 active:scale-95'
+            : 'text-zinc-400 hover:text-primary cursor-pointer hover:scale-105 active:scale-95'
       } ${className}`}
     >
       {/* Concentric SVG Disk + Yellow Countdown Progress Ring (Parity with Hero AudioPreviewPlayer) */}
@@ -782,15 +799,13 @@ export const AlbumAudioPreviewButton: React.FC<AlbumAudioPreviewButtonProps> = (
           cy="16"
           r={ringRadius}
           className={`transition-colors duration-150 ${
-            isUnavailable
-              ? 'fill-zinc-900/40 stroke-zinc-800/60'
-              : isLoading
-                ? 'fill-zinc-800/80 stroke-primary/40'
-                : isPlaying
-                  ? 'fill-black/75 stroke-primary/35'
-                  : currentTime > 0
-                    ? 'fill-black/60 stroke-primary/25'
-                    : 'fill-zinc-900/80 stroke-zinc-700/60 group-hover/album-play:fill-zinc-800 group-hover/album-play:stroke-primary/50'
+            isLoading
+              ? 'fill-zinc-800/80 stroke-primary/40'
+              : isPlaying
+                ? 'fill-black/75 stroke-primary/35'
+                : currentTime > 0
+                  ? 'fill-black/60 stroke-primary/25'
+                  : 'fill-zinc-900/80 stroke-zinc-700/60 group-hover/album-play:fill-zinc-800 group-hover/album-play:stroke-primary/50'
           }`}
           strokeWidth="1.25"
         />

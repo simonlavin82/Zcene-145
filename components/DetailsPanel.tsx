@@ -2240,13 +2240,21 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                 const isAlbumCopied = copiedKey === `album:${i}`;
                                                 const displayName = getArtistDisplayName(details, node);
                                                 const copyString = `${displayName} ${album.albumName}`.trim();
+                                                const hasVerifiedArtistImage =
+                                                    typeof details.imageUrl === 'string' &&
+                                                    details.imageUrl.startsWith('http') &&
+                                                    details.imageUrl !== 'not-found';
+                                                const hasVerifiedItunesAnchor =
+                                                    (typeof album.itunesCollectionId === 'number' && album.itunesCollectionId > 0) ||
+                                                    (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
+                                                    hasVerifiedArtistImage;
                                                 return (
                                                     <div
                                                         key={i}
                                                         className="group/album w-full flex items-center gap-2 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors"
                                                     >
-                                                        {!isLabelNode && (
-                                                            <span className="print:hidden flex items-center">
+                                                        {!isLabelNode && hasVerifiedItunesAnchor && (
+                                                            <span className="print:hidden flex items-center shrink-0">
                                                                 <AlbumAudioPreviewButton
                                                                     nodeId={node.id}
                                                                     albumIndex={i}

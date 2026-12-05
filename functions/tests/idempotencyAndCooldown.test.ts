@@ -331,7 +331,7 @@ describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
       expect(workerSrc).toContain('!requiresTextHydration &&');
       expect(workerSrc).toContain('isVerifiedItunesArtworkUrl(details.imageUrl)');
       expect(workerSrc).toContain('isUnverifiedWikimediaUrl(details.imageUrl)');
-      expect(workerSrc).toContain('if (!scrapeResult?.rateLimited)');
+      expect(workerSrc).toContain('if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached)');
       expect(workerSrc).toContain('hydratedSuccessCount');
     });
 

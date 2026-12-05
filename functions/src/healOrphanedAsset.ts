@@ -251,7 +251,7 @@ export const healOrphanedAsset = onCall({
             ? scrapeResult.reconciledDiscography
             : sanitizeTextOnlyDiscography(synthesizedDetails.discography);
           synthesizedDetails.itunesArtistId = null;
-          if (!scrapeResult?.rateLimited) {
+          if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
             synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
           }
         }

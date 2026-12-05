@@ -1136,5 +1136,70 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=150160&entity=song&limit=1');
       expect(screen.getByRole('button', { name: /Play 30s Audio Preview: Infected/i })).toBeDefined();
     });
+
+    it('renders compact No preview unavailable pill when a verified Essential Listening album lookup returns 0 preview streams and splits vinyl slash fallback queries', async () => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('id=998877&entity=song')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [{ wrapperType: 'collection', collectionId: 998877, collectionName: 'Six Days' }],
+            }),
+          };
+        }
+        if (url.includes('entity=song') && decodeURIComponent(url).includes('Jimmy J & Cru-L-T Six Days')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [{
+                wrapperType: 'track',
+                kind: 'song',
+                artistId: 1458396908,
+                collectionId: 1458397001,
+                trackName: 'Take Me Away',
+                collectionName: 'Six Days - EP',
+                previewUrl: 'https://audio-ssl.itunes.apple.com/take-me-away.m4a',
+              }],
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) };
+      });
+      global.fetch = fetchMock;
+
+      render(
+        <AlbumAudioPreviewButton
+          nodeId="jimmy-j-cru-l-t-gb"
+          albumIndex={0}
+          artistName="Jimmy J & Cru-L-T"
+          albumName="Six Days / Take Me Away"
+          itunesArtistId={1458396908}
+          itunesCollectionId={998877}
+        />
+      );
+
+      const btn = screen.getByTestId('album-preview-btn-0');
+      await act(async () => {
+        btn.click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      const unavailableBtn = screen.getByTestId('album-preview-btn-0') as HTMLButtonElement;
+      expect(unavailableBtn.disabled).toBe(true);
+      expect(unavailableBtn.textContent).toContain('No preview');
+      expect(unavailableBtn.className).toContain('whitespace-nowrap');
+      expect(unavailableBtn.className).toContain('shrink-0');
+
+      const vinylPreview = await resolveAlbumAudioPreview({
+        nodeId: 'jimmy-j-cru-l-t-gb',
+        artistName: 'Jimmy J & Cru-L-T',
+        albumName: 'Six Days / Take Me Away',
+        itunesArtistId: 1458396908,
+        countryIso: 'gb',
+      });
+      expect(vinylPreview?.previewUrl).toBe('https://audio-ssl.itunes.apple.com/take-me-away.m4a');
+    });
   });
 });

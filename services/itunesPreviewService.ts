@@ -379,7 +379,22 @@ export async function resolveAlbumAudioPreview(
       }
 
       // Path 2A: Legacy fallback direct search with strict artistId + normalized collectionName verification
-      const term = encodeURIComponent(`${cleanArtist} ${cleanAlbum}`);
+      const albumTitleCandidates = /\s+\/\s+/.test(cleanAlbum)
+        ? Array.from(
+            new Set([
+              cleanAlbum,
+              ...cleanAlbum
+                .split(/\s+\/\s+/)
+                .map((s) => s.trim())
+                .filter((s) => s.length >= 2),
+            ])
+          )
+        : [cleanAlbum];
+      const primaryQueryAlbum =
+        /\s+\/\s+/.test(cleanAlbum) && albumTitleCandidates.length > 1
+          ? albumTitleCandidates[1]
+          : cleanAlbum;
+      const term = encodeURIComponent(`${cleanArtist} ${primaryQueryAlbum}`);
       for (const storefront of storefrontsToTry) {
         if (signal?.aborted) return null;
         const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}` : '';
@@ -394,7 +409,11 @@ export async function resolveAlbumAudioPreview(
               ? Number(r.artistId) === numericArtistId
               : normalizeArtistForMatch(String(r.artistName || '')) === normArtistTarget;
             if (!artistMatches) return false;
-            return doesCollectionTitleMatch(String(r.collectionName || ''), cleanAlbum);
+            const colName = String(r.collectionName || '');
+            const trkName = String(r.trackName || '');
+            return albumTitleCandidates.some(
+              (cand) => doesCollectionTitleMatch(colName, cand) || (/\s+\/\s+/.test(cleanAlbum) && doesCollectionTitleMatch(trkName, cand))
+            );
           });
           if (matchedTrack) {
             const result = buildTrackResult(matchedTrack);
@@ -420,7 +439,9 @@ export async function resolveAlbumAudioPreview(
           anySucceededWithoutTrack = true;
           const matchedEntry =
             catalog.entries.find((e) => e.normName === normAlbumTarget) ||
-            catalog.entries.find((e) => doesCollectionTitleMatch(e.rawName, cleanAlbum));
+            catalog.entries.find((e) =>
+              albumTitleCandidates.some((cand) => doesCollectionTitleMatch(e.rawName, cand))
+            );
 
           if (matchedEntry) {
             const lookup = await lookupByCollectionId(matchedEntry.collectionId, storefront);

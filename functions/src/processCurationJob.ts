@@ -1518,11 +1518,16 @@ export const processCurationJob = onDocumentCreated({
                       const preservedDiscography = Array.isArray(scrapeResult?.reconciledDiscography)
                         ? scrapeResult.reconciledDiscography
                         : sanitizeTextOnlyDiscography(details.discography);
-                      console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
+                      const skipReason = scrapeResult?.rateLimited
+                        ? 'rate-limited'
+                        : scrapeResult?.deadlineReached
+                          ? 'deadline-budget-reached'
+                          : null;
+                      console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
                       details.imageUrl = 'not-found';
                       details.discography = preservedDiscography;
                       details.itunesArtistId = null;
-                      if (!scrapeResult?.rateLimited) {
+                      if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
                         details.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
                       }
                     }

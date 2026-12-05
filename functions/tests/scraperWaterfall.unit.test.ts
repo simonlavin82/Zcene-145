@@ -27,6 +27,7 @@ import {
   isVerifiedItunesArtworkUrl,
   isUnverifiedWikimediaUrl,
   sanitizeImageUrl,
+  resolveGenreFamilies,
 } from '../src/services/curatorService';
 import {
   stripCountrySlug,
@@ -4138,6 +4139,297 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
 
         expect(res.imageUrl).toContain('600x600bb.jpg');
         expect(isVerifiedItunesArtworkUrl(res.imageUrl)).toBe(true);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('21-category compound-first genre taxonomy cleanly separates electronic hardcore from rock/metal and supports unlisted micro-genres', () => {
+      // Check 1: Electronic hardcore compounds map strictly to electronic and never rock/metal/punk
+      for (const electronicCompound of [
+        'Happy Hardcore',
+        'Breakbeat Hardcore',
+        'UK Hardcore',
+        'Hardcore Techno',
+        'Gabber',
+      ]) {
+        const resolved = resolveGenreFamilies(electronicCompound.toLowerCase());
+        expect(resolved.families.has('electronic')).toBe(true);
+        expect(resolved.families.has('punk')).toBe(false);
+        expect(resolved.families.has('rock')).toBe(false);
+        expect(resolved.families.has('metal')).toBe(false);
+
+        expect(evaluateGenreMatch('Dance', electronicCompound, 'UK rave producer.')).toBe(true);
+        expect(evaluateGenreMatch('Electronic', electronicCompound, 'UK rave producer.')).toBe(true);
+        expect(evaluateGenreMatch('Hardcore', electronicCompound, 'UK rave producer.')).toBe(true);
+        expect(evaluateGenreMatch('Metal', electronicCompound, 'UK rave duo.')).toBe(false);
+        expect(evaluateGenreMatch('Rock', electronicCompound, 'UK rave DJ.')).toBe(false);
+        expect(evaluateGenreMatch('Punk', electronicCompound, 'UK rave act.')).toBe(false);
+      }
+
+      // Guitar hardcore and bare hardcore with rock/punk/band context stay in rock/punk/metal and reject Apple ID 1050 Hardcore
+      for (const guitarHardcore of ['Hardcore Punk', 'Post-Hardcore', 'Metalcore', 'NYHC']) {
+        expect(evaluateGenreMatch('Rock', guitarHardcore, 'Underground band.')).toBe(true);
+        expect(evaluateGenreMatch('Punk', guitarHardcore, 'Underground band.')).toBe(true);
+        expect(evaluateGenreMatch('Hardcore', guitarHardcore, 'Underground punk band.')).toBe(false);
+      }
+      expect(evaluateGenreMatch('Punk', 'Hardcore', 'New York hardcore band active in 1984.')).toBe(true);
+      expect(evaluateGenreMatch('Rock', 'Hardcore', 'New York hardcore band active in 1984.')).toBe(true);
+      expect(evaluateGenreMatch('Hardcore', 'Hardcore', 'New York hardcore band active in 1984.')).toBe(false);
+      expect(evaluateGenreMatch('Hardcore', 'Hardcore', '1993 UK rave breakbeat hardcore DJ and vinyl producer.')).toBe(true);
+
+      // Apple 21-category taxonomy + compound crossovers
+      expect(evaluateGenreMatch('Blues', 'Delta Blues', '')).toBe(true);
+      expect(evaluateGenreMatch('Folk', 'Folk Metal', '')).toBe(true);
+      expect(evaluateGenreMatch('Metal', 'Folk Metal', '')).toBe(true);
+      expect(evaluateGenreMatch('Country', 'Country Rock', '')).toBe(true);
+      expect(evaluateGenreMatch('Rock', 'Country Rock', '')).toBe(true);
+      expect(evaluateGenreMatch('Jazz', 'Jazz Rap', '')).toBe(true);
+      expect(evaluateGenreMatch('Hip-Hop/Rap', 'Jazz Rap', '')).toBe(true);
+      expect(evaluateGenreMatch('Pop', 'Synth Pop', '')).toBe(true);
+      expect(evaluateGenreMatch('Electronic', 'Synth Pop', '')).toBe(true);
+      expect(evaluateGenreMatch('Reggae', 'Dub', '')).toBe(true);
+      expect(evaluateGenreMatch('Latin', 'Bossa Nova', '')).toBe(true);
+      expect(evaluateGenreMatch('Worldwide', 'Afrobeat', '')).toBe(true);
+      expect(evaluateGenreMatch('Classical', 'Chamber Music', '')).toBe(true);
+      expect(evaluateGenreMatch('Soundtrack', 'Film Score', '')).toBe(true);
+      expect(evaluateGenreMatch('New Age', 'Meditation', '')).toBe(true);
+      expect(evaluateGenreMatch('Singer/Songwriter', 'Acoustic', '')).toBe(true);
+
+      // Obscure / unlisted micro-genres
+      expect(evaluateGenreMatch('Dance', 'Bouncy Techno', '')).toBe(true);
+      expect(evaluateGenreMatch('Electronic', 'Dungeon Synth', '')).toBe(true);
+      expect(evaluateGenreMatch('Electronic', 'Hauntology', '')).toBe(true);
+      expect(isCatalogCorroboratedNonHostileGenre('Dance', 'Dungeon Synth')).toBe(true);
+      expect(isCatalogCorroboratedNonHostileGenre('Electronic', 'Hauntology')).toBe(true);
+      expect(isCatalogCorroboratedNonHostileGenre('Dance', 'Sasscore')).toBe(false);
+    });
+
+    it('Tier 3B recovers Jimmy J & Cru-L-T (Dance) vinyl slash tracks and Tier 1 backfills Dougal & pre-digital DJ Sy safely', async () => {
+      // Case A: Jimmy J & Cru-L-T (#1458396908, iTunes 'Dance', vinyl slash titles)
+      const jimmySpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=song') && decodeURIComponent(url).includes('Six Days')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 1458396908,
+                  artistName: 'Jimmy J & Cru-L-T',
+                  collectionId: 1458397001,
+                  collectionName: 'Six Days',
+                  trackName: 'Six Days',
+                  primaryGenreName: 'Dance',
+                  releaseDate: '1994-06-01T07:00:00Z',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/sixdays/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=1458396908')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 1458396908, artistName: 'Jimmy J & Cru-L-T', primaryGenreName: 'Dance' },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1458396908,
+                  collectionId: 1458397001,
+                  collectionName: 'Six Days - Single',
+                  primaryGenreName: 'Dance',
+                  releaseDate: '1994-06-01T07:00:00Z',
+                  trackCount: 2,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/sixdays/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const jimmyRes = await scrapeImageUrlBackend(
+          'Jimmy J & Cru-L-T',
+          'artist',
+          'Happy Hardcore',
+          'Early 1990s UK happy hardcore and breakbeat rave production duo.',
+          'UK',
+          [{ albumName: 'Six Days / Take Me Away', releaseYear: '1994' }],
+          'gb',
+          '1993'
+        );
+        expect(jimmyRes.itunesArtistId).toBe(1458396908);
+        expect(jimmyRes.imageUrl).toContain('600x600bb.jpg');
+        expect(jimmyRes.reconciledDiscography[0].itunesCollectionId).toBe(1458397001);
+      } finally {
+        jimmySpy.mockRestore();
+      }
+
+      // Case B: DJ Sy (#1586516742, Apple 'Hardcore', foundedYear='1989') with 2010s digital solo releases
+      // plus Dougal (#256685011, 'Hardcore') whose Gemini titles are mix compilations ("Bonkers")
+      const djSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=DJ%20Sy&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 1586516742, artistName: 'DJ Sy', primaryGenreName: 'Hardcore' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=1586516742')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 1586516742,
+                  collectionId: 1586516801,
+                  collectionName: 'Ready to Go',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2012-03-01T08:00:00Z',
+                  trackCount: 4,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/djsy1/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1586516742,
+                  collectionId: 1586516802,
+                  collectionName: 'Haunted Memories',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2014-06-01T07:00:00Z',
+                  trackCount: 4,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/djsy2/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('term=Dougal&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 256685011, artistName: 'Dougal', primaryGenreName: 'Hardcore' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=256685011')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 256685011,
+                  collectionId: 256685101,
+                  collectionName: 'Focus',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '1996-05-01T07:00:00Z',
+                  trackCount: 2,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/dougal1/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 256685011,
+                  collectionId: 256685102,
+                  collectionName: 'Collected Anthems',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2010-08-01T07:00:00Z',
+                  trackCount: 12,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/dougal2/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const syRes = await scrapeImageUrlBackend(
+          'DJ Sy',
+          'artist',
+          'Happy Hardcore',
+          'Veteran UK hardcore DJ.',
+          'Birmingham, UK',
+          [{ albumName: 'Quosh Records 1995 Mix', releaseYear: '1995' }],
+          'gb',
+          '1989'
+        );
+        expect(syRes.itunesArtistId).toBe(1586516742);
+        expect(syRes.imageUrl).toContain('600x600bb.jpg');
+        expect(syRes.reconciledDiscography).toHaveLength(2);
+
+        const dougalRes = await scrapeImageUrlBackend(
+          'Dougal',
+          'artist',
+          'Happy Hardcore',
+          'UK happy hardcore pioneer behind Bonkers.',
+          'UK',
+          [{ albumName: 'Bonkers Vol. 1', releaseYear: '1996' }],
+          'gb',
+          '1991'
+        );
+        expect(dougalRes.itunesArtistId).toBe(256685011);
+        expect(dougalRes.imageUrl).toContain('600x600bb.jpg');
+        expect(dougalRes.reconciledDiscography).toHaveLength(2);
+      } finally {
+        djSpy.mockRestore();
+      }
+    });
+
+    it('Pacer deadlineReached is reported distinctly from rateLimited when budget expires with 0 HTTP 403/429s', async () => {
+      let nowMs = 500_000;
+      const pacer = createItunesPacer({
+        minIntervalMs: 3500,
+        cooldownMs: 50_000,
+        maxCooldownRetries: 1,
+        deadlineMs: 499_000,
+        sleepFn: async (ms: number) => {
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        throw new Error('should not dispatch past deadline');
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Billy Bunter',
+          'artist',
+          'Happy Hardcore',
+          'UK rave DJ.',
+          'London, UK',
+          [{ albumName: 'Keep On Reaching', releaseYear: '1995' }],
+          'gb',
+          '1993',
+          { pacer }
+        );
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(res.imageUrl).toBeNull();
+        expect(res.deadlineReached).toBe(true);
+        expect(res.rateLimited).toBeUndefined();
       } finally {
         fetchSpy.mockRestore();
       }

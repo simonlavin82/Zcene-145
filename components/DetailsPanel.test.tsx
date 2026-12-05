@@ -3948,6 +3948,35 @@ describe('DetailsPanel', () => {
                 }
             });
 
+            it('omits Essential Listening play button on Tier 4 text-only artists (imageUrl not-found, no itunes IDs) while keeping one-tap copy functional', async () => {
+                const writeTextMock = navigator.clipboard.writeText as ReturnType<typeof vi.fn>;
+                writeTextMock.mockClear();
+
+                render(
+                    <NodeDetailsCard
+                        {...baseCardProps({
+                            imageUrl: 'not-found',
+                            itunesArtistId: null,
+                            discography: [
+                                { albumName: 'Six Days / Take Me Away', releaseYear: '1994' },
+                            ],
+                        })}
+                        node={{
+                            id: 'billy-bunter-gb',
+                            type: 'artist',
+                            label: 'Billy Bunter',
+                        } as any}
+                    />
+                );
+
+                expect(screen.queryByTestId('album-preview-btn-0')).toBeNull();
+                const copyBtn = screen.getByLabelText('Copy album Six Days / Take Me Away');
+                await act(async () => {
+                    fireEvent.click(copyBtn);
+                });
+                expect(writeTextMock).toHaveBeenCalledWith('Korn Six Days / Take Me Away');
+            });
+
             it('aligns artwork-overlaid hero AudioPreviewPlayer with verified discography[0].itunesCollectionId (V45.19)', async () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();

@@ -199,7 +199,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                         ? scrapeResult.reconciledDiscography
                         : (0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography);
                     synthesizedDetails.itunesArtistId = null;
-                    if (!scrapeResult?.rateLimited) {
+                    if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
                         synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                     }
                 }
