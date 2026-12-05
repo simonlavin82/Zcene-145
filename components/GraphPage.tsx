@@ -16,7 +16,7 @@ import {
   getPrimaryGenreLabel,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds } from '../shared/multiSceneUtils';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
 import Header from './Header';
@@ -1597,31 +1597,64 @@ const GraphPage: React.FC<GraphPageProps> = ({
     [projectId, projectName, scenes]
   );
 
-  useEffect(() => {
-    setDimmedSceneIds([]);
-    setDimmedDuplicateSceneIds([]);
-  }, [boardIdentityKey]);
+  const prevBoardIdentityKeyRef = useRef<string>(boardIdentityKey);
+  const autoInitializedCrossoverKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    const isBoardSwitch = prevBoardIdentityKeyRef.current !== boardIdentityKey;
+    if (isBoardSwitch) {
+      prevBoardIdentityKeyRef.current = boardIdentityKey;
+      autoInitializedCrossoverKeysRef.current = new Set();
+    }
+
     const curatedIds = new Set(
       scenes
         .filter(s => (s.graphData?.nodes?.length ?? 0) > 0)
         .map((s, i) => s.sceneId || s.id || `scene-${i + 1}`)
     );
+
+    autoInitializedCrossoverKeysRef.current.forEach((key) => {
+      if (!curatedIds.has(key)) {
+        autoInitializedCrossoverKeysRef.current.delete(key);
+      }
+    });
+
+    const defaultCrossoverKeys = computeDefaultDimmedCrossoverSceneIds(scenes, sceneDuplicateMap);
+    const newlyArrivedCrossoverKeys = defaultCrossoverKeys.filter(
+      (key) => !autoInitializedCrossoverKeysRef.current.has(key)
+    );
+    newlyArrivedCrossoverKeys.forEach((key) => {
+      autoInitializedCrossoverKeysRef.current.add(key);
+    });
+
     setDimmedSceneIds(prev => {
+      if (isBoardSwitch) return prev.length === 0 ? prev : [];
       if (prev.length === 0) return prev;
       if (curatedIds.size < 2) return [];
       const filtered = prev.filter(id => curatedIds.has(id));
       if (filtered.length >= curatedIds.size) return [];
       return filtered.length === prev.length ? prev : filtered;
     });
+
     setDimmedDuplicateSceneIds(prev => {
-      if (prev.length === 0) return prev;
-      if (curatedIds.size < 2) return [];
-      const filtered = prev.filter(id => curatedIds.has(id));
-      return filtered.length === prev.length ? prev : filtered;
+      const base = isBoardSwitch
+        ? []
+        : curatedIds.size < 2
+          ? []
+          : prev.filter(id => curatedIds.has(id));
+      if (newlyArrivedCrossoverKeys.length === 0) {
+        if (isBoardSwitch) return prev.length === 0 ? prev : [];
+        return base.length === prev.length ? prev : base;
+      }
+      const nextSet = new Set(base);
+      newlyArrivedCrossoverKeys.forEach((key) => nextSet.add(key));
+      const next = Array.from(nextSet);
+      if (!isBoardSwitch && next.length === prev.length && next.every((id, idx) => id === prev[idx])) {
+        return prev;
+      }
+      return next;
     });
-  }, [scenes]);
+  }, [boardIdentityKey, scenes, sceneDuplicateMap]);
 
   const toggleDimScene = useCallback((targetSceneKey: string) => {
     const curatedKeys = scenes
@@ -3661,12 +3694,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   if (didSwap === true) {
                     const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
                     const swappedKey = scenes[targetIdx]?.sceneId || scenes[targetIdx]?.id || `scene-${targetIdx + 1}`;
-                    setDimmedSceneIds(prev =>
-                      prev.map(id => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id))
+                    const remapSwap = (id: string) => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id);
+                    autoInitializedCrossoverKeysRef.current = new Set(
+                      Array.from(autoInitializedCrossoverKeysRef.current).map(remapSwap)
                     );
-                    setDimmedDuplicateSceneIds(prev =>
-                      prev.map(id => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id))
-                    );
+                    setDimmedSceneIds(prev => prev.map(remapSwap));
+                    setDimmedDuplicateSceneIds(prev => prev.map(remapSwap));
                     reorderCameraNonceRef.current += 1;
                     setReorderCameraSignal({
                       nonce: reorderCameraNonceRef.current,
@@ -3934,6 +3967,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             onOverwrite={() => {
               const sid = sceneRemovalIntercept?.sceneId;
               setSceneRemovalIntercept(null);
+              autoInitializedCrossoverKeysRef.current = new Set();
               setDimmedSceneIds([]);
               setDimmedDuplicateSceneIds([]);
               if (sid) onRemoveScene?.(sid, 'overwrite');
@@ -3941,6 +3975,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             onSaveAsNew={() => {
               const sid = sceneRemovalIntercept?.sceneId;
               setSceneRemovalIntercept(null);
+              autoInitializedCrossoverKeysRef.current = new Set();
               setDimmedSceneIds([]);
               setDimmedDuplicateSceneIds([]);
               if (sid) onRemoveScene?.(sid, 'fork');

@@ -3863,3 +3863,103 @@ export function computeSceneDuplicateNodeMap(
 
   return duplicateMap;
 }
+
+const resolveDeduplicatedSceneSeeds = (scene: {
+  curatedSeedArtists?: string;
+  seedArtists?: string;
+  seedIds?: string[];
+  seedArtistIds?: string[];
+}): string[] => {
+  const raw = resolveSceneSeedList(scene);
+  const unique: string[] = [];
+  for (const seed of raw) {
+    const trimmed = typeof seed === 'string' ? seed.trim() : '';
+    if (!trimmed) continue;
+    if (!isCanonicalSeedMatch(trimmed, unique)) {
+      unique.push(trimmed);
+    }
+  }
+  return unique;
+};
+
+/**
+ * Deterministically identifies whether a curated scene is a structural Crossover scene
+ * on a multi-scene board (>= 2 curated scenes), independent of customName:
+ *   1. Multi-root (at least 2 distinct canonical roots, excluding standalone single-root scenes).
+ *   2. Not a proper root-subset of another curated scene (protects multi-root anchor scenes).
+ *   3. Bridges roots across >= 2 distinct sibling curated scenes, OR is a strict root superset
+ *      of a sibling curated scene (covers 2-scene boards such as Scene A + Crossover(A, B)).
+ */
+export function isCrossoverSceneOnBoard(
+  scene: ProjectScene,
+  curatedScenes: ProjectScene[]
+): boolean {
+  if (!scene || !Array.isArray(curatedScenes)) return false;
+  const curated = curatedScenes.filter((s) => (s?.graphData?.nodes?.length ?? 0) > 0);
+  if (curated.length < 2) return false;
+
+  const targetSeeds = resolveDeduplicatedSceneSeeds(scene);
+  if (targetSeeds.length < 2) return false;
+
+  const targetKey = scene.sceneId || scene.id || '';
+  let matchedSiblingCount = 0;
+  let isStrictSupersetOfSibling = false;
+
+  for (const sibling of curated) {
+    if (sibling === scene) continue;
+    const siblingKey = sibling.sceneId || sibling.id || '';
+    if (targetKey && siblingKey && siblingKey === targetKey) continue;
+
+    const siblingSeeds = resolveDeduplicatedSceneSeeds(sibling);
+    if (siblingSeeds.length === 0) continue;
+
+    const isProperSubsetOfSibling =
+      siblingSeeds.length > targetSeeds.length &&
+      targetSeeds.every((seed) => isCanonicalSeedMatch(seed, siblingSeeds));
+    if (isProperSubsetOfSibling) {
+      return false;
+    }
+
+    const sharesAnyRoot = targetSeeds.some((seed) => isCanonicalSeedMatch(seed, siblingSeeds));
+    if (sharesAnyRoot) {
+      matchedSiblingCount += 1;
+    }
+
+    const isStrictSuperset =
+      targetSeeds.length > siblingSeeds.length &&
+      siblingSeeds.every((seed) => isCanonicalSeedMatch(seed, targetSeeds));
+    if (isStrictSuperset) {
+      isStrictSupersetOfSibling = true;
+    }
+  }
+
+  return matchedSiblingCount >= 2 || isStrictSupersetOfSibling;
+}
+
+/**
+ * Returns the canonical scene keys of curated Crossover scenes that should have
+ * duplicate-dimming activated by default on board load (strictly gated on duplicateCount > 0).
+ */
+export function computeDefaultDimmedCrossoverSceneIds(
+  scenes: ProjectScene[],
+  sceneDuplicateMap: Map<string, SceneDuplicateEntry>
+): string[] {
+  if (!Array.isArray(scenes) || scenes.length < 2) return [];
+  const curatedEntries = scenes
+    .map((scene, idx) => ({
+      scene,
+      sceneKey: scene.sceneId || scene.id || `scene-${idx + 1}`,
+    }))
+    .filter(({ scene }) => (scene?.graphData?.nodes?.length ?? 0) > 0);
+
+  if (curatedEntries.length < 2) return [];
+
+  const curatedScenes = curatedEntries.map(({ scene }) => scene);
+  return curatedEntries
+    .filter(
+      ({ scene, sceneKey }) =>
+        (sceneDuplicateMap.get(sceneKey)?.duplicateArtistIds.size ?? 0) > 0 &&
+        isCrossoverSceneOnBoard(scene, curatedScenes)
+    )
+    .map(({ sceneKey }) => sceneKey);
+}

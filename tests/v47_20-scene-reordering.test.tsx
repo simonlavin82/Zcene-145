@@ -19,6 +19,8 @@ import {
   generateProjectTitleFromScenes,
   getAllProjectSeedArtistsString,
   computeSceneDuplicateNodeMap,
+  isCrossoverSceneOnBoard,
+  computeDefaultDimmedCrossoverSceneIds,
   SCENE_HORIZONTAL_STRIDE,
 } from '../shared/multiSceneUtils';
 import type { ProjectScene, CrossSceneLink, CanvasNodeRef, NodeDetails } from '../types';
@@ -1109,11 +1111,11 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       const searchContainer = screen.getByTestId('musicgraph-search-container');
       expect(searchContainer).toHaveStyle({ top: '84px' });
 
-      // Unified Expandable Desktop Legend Console syncs 1:1 with ROOTS (hug-width LegendCompoundPill, single polarity, zero stop numbers / active-scene coupling / Reset)
+      // Unified Expandable Desktop Legend Console syncs 1:1 with ROOTS (hug-width LegendCompoundPill, single polarity, zero stop numbers / active-scene coupling / Reset / noisy yellow dots)
       await waitFor(() => {
         expect(screen.getByTestId('legend-scene-console-toggle')).toBeInTheDocument();
       });
-      expect(screen.getByTestId('legend-scene-active-dot')).toBeInTheDocument(); // Scene 2 is still dimmed
+      expect(screen.queryByTestId('legend-scene-active-dot')).not.toBeInTheDocument(); // No yellow dot even while Scene 2 is dimmed
       fireEvent.click(screen.getByTestId('legend-scene-console-toggle'));
       const desktopConsole = screen.getByTestId('legend-scene-console-desktop');
       expect(desktopConsole).toHaveAttribute('data-expanded', 'true');
@@ -1185,16 +1187,44 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(compactDup1).toHaveTextContent('join_inner');
       fireEvent.click(compactDup1);
       expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('true');
-      fireEvent.click(compactDup1);
-      expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
-
-      // Explicit-only compact dismissal: outside mousedown keeps drawer open; Less keeps drawer open while collapsing scenes; X button closes drawer
-      fireEvent.mouseDown(document.body);
-      expect(compactPopup.className).toContain('opacity-100');
+      expect(screen.getByTestId('scene-undim-duplicates-button-scene-1')).toBeInTheDocument();
+      // Collapsing More to Less keeps drawer open and shows zero yellow active dots
       fireEvent.click(compactToggleBtn);
       expect(compactToggleBtn).toHaveAttribute('aria-expanded', 'false');
       expect(compactPopup.className).toContain('opacity-100');
-      fireEvent.click(screen.getByTestId('legend-compact-filter-button'));
+      expect(screen.queryByTestId('legend-scene-active-dot-compact')).not.toBeInTheDocument();
+
+      // Clicking X closes compact popup cleanly without double-toggling, and collapsed filter button has zero yellow dot
+      const compactTriggerBtn = screen.getByTestId('legend-compact-filter-button');
+      fireEvent.mouseDown(compactTriggerBtn);
+      fireEvent.click(compactTriggerBtn);
+      expect(compactPopup.className).toContain('opacity-0');
+      expect(screen.queryByTestId('legend-compact-active-dot')).not.toBeInTheDocument();
+
+      // Re-open, expand More, and verify clicking inside keeps popup open while clicking outside collapses it and resets More
+      fireEvent.click(compactTriggerBtn);
+      expect(compactPopup.className).toContain('opacity-100');
+      fireEvent.click(compactToggleBtn);
+      expect(compactToggleBtn).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(screen.getByTestId('legend-dim-duplicates-scene-1-compact'));
+      expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
+      expect(compactPopup.className).toContain('opacity-100');
+
+      fireEvent.mouseDown(document.body);
+      expect(compactPopup.className).toContain('opacity-0');
+      expect(compactToggleBtn).toHaveAttribute('aria-expanded', 'false');
+
+      // Re-open and verify pointerdown on outside canvas SVG and Escape both collapse cleanly
+      fireEvent.click(compactTriggerBtn);
+      expect(compactPopup.className).toContain('opacity-100');
+      const canvasSvg = document.querySelector('svg');
+      expect(canvasSvg).toBeTruthy();
+      fireEvent.pointerDown(canvasSvg as Element);
+      expect(compactPopup.className).toContain('opacity-0');
+
+      fireEvent.click(compactTriggerBtn);
+      expect(compactPopup.className).toContain('opacity-100');
+      fireEvent.keyDown(window, { key: 'Escape' });
       expect(compactPopup.className).toContain('opacity-0');
     } finally {
       global.ResizeObserver = origResizeObserver;
@@ -1430,5 +1460,409 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
     expect(appSrc).not.toContain('dimmedSceneIds');
     expect(appSrc).not.toContain('dimmedDuplicateSceneIds');
+  });
+
+  it('23. computeDefaultDimmedCrossoverSceneIds & isCrossoverSceneOnBoard deterministically auto-dim structural Crossover scenes while skipping standalone and zero-duplicate scenes', () => {
+    const makeMultiRootScene = (opts: {
+      idx: number;
+      seeds: Array<{ name: string; canonId: string }>;
+      peers?: Array<{ name: string; canonId: string }>;
+      customName?: string;
+    }): ProjectScene => {
+      const sceneId = `scene-${opts.idx + 1}`;
+      const cx = 1000 + opts.idx * SCENE_HORIZONTAL_STRIDE;
+      const cy = 1000;
+      const nodes: any[] = opts.seeds.map((s, sIdx) => ({
+        id: `${sceneId}::${s.canonId}`,
+        canonicalId: s.canonId,
+        sceneId,
+        sceneIndex: opts.idx,
+        label: s.name,
+        type: 'artist',
+        group: 0,
+        isSeed: true,
+        isSceneSeed: true,
+        x: cx + sIdx * 60,
+        y: cy,
+        fx: cx + sIdx * 60,
+        fy: cy,
+      }));
+      const links: any[] = [];
+      for (const peer of opts.peers || []) {
+        nodes.push({
+          id: `${sceneId}::${peer.canonId}`,
+          canonicalId: peer.canonId,
+          sceneId,
+          sceneIndex: opts.idx,
+          label: peer.name,
+          type: 'artist',
+          group: 1,
+          x: cx + 120,
+          y: cy - 80,
+          fx: cx + 120,
+          fy: cy - 80,
+        });
+        links.push({
+          source: `${sceneId}::${opts.seeds[0].canonId}`,
+          target: `${sceneId}::${peer.canonId}`,
+          value: 1,
+          sceneId,
+        });
+      }
+      const seedStr = opts.seeds.map((s) => s.name).join('::');
+      const seedIds = opts.seeds.map((s) => s.canonId);
+      return {
+        id: sceneId,
+        sceneId,
+        sceneIndex: opts.idx,
+        title: opts.customName || opts.seeds.map((s) => s.name).join(' + '),
+        name: opts.customName || opts.seeds.map((s) => s.name).join(' + '),
+        ...(opts.customName ? { customName: opts.customName } : {}),
+        seedArtists: seedStr,
+        curatedSeedArtists: seedStr,
+        seedIds,
+        seedArtistIds: seedIds,
+        discoveryFilters: {} as any,
+        graphData: { nodes, links },
+        synthesisRationale: '',
+        centerOffset: { x: cx, y: cy },
+        status: 'completed',
+        updatedAt: 1700000000000,
+      };
+    };
+
+    // (a) Classic 3-scene triptych: British Indie (Radiohead) + renamed Crossover (Radiohead, Madball) + NYCH (Madball)
+    const triptych = [
+      makeMultiRootScene({
+        idx: 0,
+        seeds: [{ name: 'Radiohead', canonId: 'radiohead-gb' }],
+        peers: [{ name: 'Blur', canonId: 'blur-gb' }],
+        customName: 'British Indie',
+      }),
+      makeMultiRootScene({
+        idx: 1,
+        seeds: [
+          { name: 'Radiohead', canonId: 'radiohead-gb' },
+          { name: 'Madball', canonId: 'madball-us' },
+        ],
+        peers: [{ name: 'Deftones', canonId: 'deftones-us' }],
+        customName: 'Alt-HC Bridge',
+      }),
+      makeMultiRootScene({
+        idx: 2,
+        seeds: [{ name: 'Madball', canonId: 'madball-us' }],
+        peers: [{ name: 'Agnostic Front', canonId: 'agnostic-front-us' }],
+        customName: 'NYCH',
+      }),
+    ];
+    const triptychComposite = buildCompositeCanvasGraph(triptych, [], []);
+    const triptychDupMap = computeSceneDuplicateNodeMap(triptychComposite.nodes, triptychComposite.links);
+    expect(isCrossoverSceneOnBoard(triptych[0], triptych)).toBe(false);
+    expect(isCrossoverSceneOnBoard(triptych[1], triptych)).toBe(true);
+    expect(isCrossoverSceneOnBoard(triptych[2], triptych)).toBe(false);
+    expect(computeDefaultDimmedCrossoverSceneIds(triptych, triptychDupMap)).toEqual(['scene-2']);
+
+    // (b) 3-scene board with multi-root flanker (A, B) + Crossover (A, B, C) + (C): only Crossover matches (flanker is proper subset)
+    const flankerBoard = [
+      makeMultiRootScene({
+        idx: 0,
+        seeds: [
+          { name: 'Radiohead', canonId: 'radiohead-gb' },
+          { name: 'Blur', canonId: 'blur-gb' },
+        ],
+        customName: 'UK 90s',
+      }),
+      makeMultiRootScene({
+        idx: 1,
+        seeds: [
+          { name: 'Radiohead', canonId: 'radiohead-gb' },
+          { name: 'Blur', canonId: 'blur-gb' },
+          { name: 'Madball', canonId: 'madball-us' },
+        ],
+        customName: 'Crossover',
+      }),
+      makeMultiRootScene({
+        idx: 2,
+        seeds: [{ name: 'Madball', canonId: 'madball-us' }],
+        customName: 'NYCH',
+      }),
+    ];
+    const flankerComposite = buildCompositeCanvasGraph(flankerBoard, [], []);
+    const flankerDupMap = computeSceneDuplicateNodeMap(flankerComposite.nodes, flankerComposite.links);
+    expect(computeDefaultDimmedCrossoverSceneIds(flankerBoard, flankerDupMap)).toEqual(['scene-2']);
+
+    // (c) Zero-duplicate gate: crossover with empty duplicateMap is never auto-dimmed
+    expect(computeDefaultDimmedCrossoverSceneIds(triptych, new Map())).toEqual([]);
+
+    // (d) 2-scene boards:
+    //   - Single-root pair (A) + (B) -> []
+    const twoSingle = [triptych[0], { ...triptych[2], id: 'scene-2', sceneId: 'scene-2', sceneIndex: 1 }];
+    const twoSingleComp = buildCompositeCanvasGraph(twoSingle, [], []);
+    expect(
+      computeDefaultDimmedCrossoverSceneIds(twoSingle, computeSceneDuplicateNodeMap(twoSingleComp.nodes, twoSingleComp.links))
+    ).toEqual([]);
+
+    //   - Disjoint multi-root pair (A, B) + (C, D) -> []
+    const twoDisjointMulti = [
+      makeMultiRootScene({
+        idx: 0,
+        seeds: [
+          { name: 'Radiohead', canonId: 'radiohead-gb' },
+          { name: 'Blur', canonId: 'blur-gb' },
+        ],
+        peers: [{ name: 'Deftones', canonId: 'deftones-us' }],
+      }),
+      makeMultiRootScene({
+        idx: 1,
+        seeds: [
+          { name: 'Madball', canonId: 'madball-us' },
+          { name: 'Sick of It All', canonId: 'sick-of-it-all-us' },
+        ],
+        peers: [{ name: 'Deftones', canonId: 'deftones-us' }],
+      }),
+    ];
+    const twoDisjointComp = buildCompositeCanvasGraph(twoDisjointMulti, [], []);
+    expect(
+      computeDefaultDimmedCrossoverSceneIds(
+        twoDisjointMulti,
+        computeSceneDuplicateNodeMap(twoDisjointComp.nodes, twoDisjointComp.links)
+      )
+    ).toEqual([]);
+
+    //   - Symmetric overlapping multi-root pair (A, B) + (A, C) -> []
+    const twoSymmetric = [
+      makeMultiRootScene({
+        idx: 0,
+        seeds: [
+          { name: 'Radiohead', canonId: 'radiohead-gb' },
+          { name: 'Blur', canonId: 'blur-gb' },
+        ],
+      }),
+      makeMultiRootScene({
+        idx: 1,
+        seeds: [
+          { name: 'Radiohead', canonId: 'radiohead-gb' },
+          { name: 'Madball', canonId: 'madball-us' },
+        ],
+      }),
+    ];
+    const twoSymComp = buildCompositeCanvasGraph(twoSymmetric, [], []);
+    expect(
+      computeDefaultDimmedCrossoverSceneIds(twoSymmetric, computeSceneDuplicateNodeMap(twoSymComp.nodes, twoSymComp.links))
+    ).toEqual([]);
+
+    //   - Strict root superset pair (A) + renamed (A, B) -> ['scene-2']
+    const twoSuperset = [triptych[0], triptych[1]];
+    const twoSupComp = buildCompositeCanvasGraph(twoSuperset, [], []);
+    expect(
+      computeDefaultDimmedCrossoverSceneIds(twoSuperset, computeSceneDuplicateNodeMap(twoSupComp.nodes, twoSupComp.links))
+    ).toEqual(['scene-2']);
+  });
+
+  it('24. GraphPage auto-dims Crossover duplicates on load, async hydration, leave/re-enter, project switch, and scene removal while respecting manual toggle OFF across re-renders and reorders', () => {
+    const buildCrossoverTriptych = () => {
+      const s1: ProjectScene = {
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'British Indie',
+        name: 'British Indie',
+        customName: 'British Indie',
+        seedArtists: 'Radiohead',
+        curatedSeedArtists: 'Radiohead',
+        seedIds: ['radiohead-gb'],
+        seedArtistIds: ['radiohead-gb'],
+        discoveryFilters: {} as any,
+        graphData: {
+          nodes: [
+            { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', sceneIndex: 0, label: 'Radiohead', type: 'artist', group: 0, isSeed: true, isSceneSeed: true, x: 1000, y: 1000, fx: 1000, fy: 1000 },
+            { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-1', sceneIndex: 0, label: 'Blur', type: 'artist', group: 1, x: 1120, y: 940, fx: 1120, fy: 940 },
+          ],
+          links: [{ source: 'scene-1::radiohead-gb', target: 'scene-1::blur-gb', value: 1, sceneId: 'scene-1' }],
+        },
+        synthesisRationale: 'UK indie.',
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'completed',
+        updatedAt: 1700000001000,
+      };
+      const s2: ProjectScene = {
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        sceneIndex: 1,
+        title: 'Crossover',
+        name: 'Crossover',
+        customName: 'Crossover',
+        seedArtists: 'Radiohead::Madball',
+        curatedSeedArtists: 'Radiohead::Madball',
+        seedIds: ['radiohead-gb', 'madball-us'],
+        seedArtistIds: ['radiohead-gb', 'madball-us'],
+        discoveryFilters: {} as any,
+        graphData: {
+          nodes: [
+            { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', sceneIndex: 1, label: 'Radiohead', type: 'artist', group: 0, isSeed: true, isSceneSeed: true, x: 2050, y: 1000, fx: 2050, fy: 1000 },
+            { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Madball', type: 'artist', group: 0, isSeed: true, isSceneSeed: true, x: 2150, y: 1000, fx: 2150, fy: 1000 },
+            { id: 'scene-2::deftones-us', canonicalId: 'deftones-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Deftones', type: 'artist', group: 1, x: 2100, y: 890, fx: 2100, fy: 890 },
+          ],
+          links: [
+            { source: 'scene-2::radiohead-gb', target: 'scene-2::deftones-us', value: 1, sceneId: 'scene-2' },
+            { source: 'scene-2::madball-us', target: 'scene-2::deftones-us', value: 1, sceneId: 'scene-2' },
+          ],
+        },
+        synthesisRationale: 'Crossover bridge.',
+        centerOffset: { x: 2050, y: 1000 },
+        status: 'completed',
+        updatedAt: 1700000002000,
+      };
+      const s3: ProjectScene = {
+        id: 'scene-3',
+        sceneId: 'scene-3',
+        sceneIndex: 2,
+        title: 'NYCH',
+        name: 'NYCH',
+        customName: 'NYCH',
+        seedArtists: 'Madball',
+        curatedSeedArtists: 'Madball',
+        seedIds: ['madball-us'],
+        seedArtistIds: ['madball-us'],
+        discoveryFilters: {} as any,
+        graphData: {
+          nodes: [
+            { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', sceneIndex: 2, label: 'Madball', type: 'artist', group: 0, isSeed: true, isSceneSeed: true, x: 3100, y: 1000, fx: 3100, fy: 1000 },
+            { id: 'scene-3::agnostic-front-us', canonicalId: 'agnostic-front-us', sceneId: 'scene-3', sceneIndex: 2, label: 'Agnostic Front', type: 'artist', group: 1, x: 3220, y: 940, fx: 3220, fy: 940 },
+          ],
+          links: [{ source: 'scene-3::madball-us', target: 'scene-3::agnostic-front-us', value: 1, sceneId: 'scene-3' }],
+        },
+        synthesisRationale: 'NYHC.',
+        centerOffset: { x: 3100, y: 1000 },
+        status: 'completed',
+        updatedAt: 1700000003000,
+      };
+      const scenes = [s1, s2, s3];
+      const composite = buildCompositeCanvasGraph(scenes, [], []);
+      return { scenes, composite };
+    };
+
+    const { scenes: initialScenes, composite: initialComposite } = buildCrossoverTriptych();
+    const onRemoveScene = vi.fn();
+
+    const Harness: React.FC<{ projectId?: string; isGuest?: boolean; hydrated?: boolean; version?: number }> = ({
+      projectId = 'proj-crossover-1',
+      isGuest = false,
+      hydrated = true,
+    }) => {
+      const [scenes, setScenes] = useState<ProjectScene[]>(hydrated ? initialScenes : []);
+      const [activeSceneId, setActiveSceneId] = useState('scene-1');
+
+      React.useEffect(() => {
+        if (hydrated && scenes.length === 0) {
+          setScenes(initialScenes);
+        }
+      }, [hydrated, scenes.length]);
+
+      const handleReorder = (sceneId: string, dir: 'left' | 'right'): boolean => {
+        const fromIdx = scenes.findIndex((s) => s.sceneId === sceneId);
+        const toIdx = dir === 'left' ? fromIdx - 1 : fromIdx + 1;
+        const res = reorderProjectScenes({
+          scenes,
+          fromIndex: fromIdx,
+          toIndex: toIdx,
+          canvasLayout: [],
+          crossSceneLinks: [],
+        });
+        if (!res.didReorder) return false;
+        setScenes(res.reorderedScenes);
+        setActiveSceneId(res.sceneIdMap[activeSceneId] || activeSceneId);
+        return true;
+      };
+
+      const composite = scenes.length > 0 ? buildCompositeCanvasGraph(scenes, [], []) : { nodes: [], links: [] };
+      return (
+        <GraphPage
+          {...buildGraphPageProps({
+            projectId,
+            isGuest,
+            projectName: 'Radiohead + Madball',
+            data: composite,
+            scenes,
+            activeSceneId,
+            crossSceneLinks: [],
+            activeNodes: scenes.length > 0 ? buildCanonicalDeduplicatedNodesFromScenes(scenes) : [],
+            onReorderScene: handleReorder,
+            onRemoveScene,
+          })}
+        />
+      );
+    };
+
+    // (a) Async hydration on guest /z/:id share route: mounts empty, then populates -> Crossover auto-dims, standalone scenes stay bright
+    const guestRender = render(<Harness projectId={undefined} isGuest hydrated={false} />);
+    guestRender.rerender(<Harness projectId={undefined} isGuest hydrated />);
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('true');
+    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-dim-duplicates')).toBe('false');
+    expect(screen.getByTestId('scene-undim-duplicates-button-scene-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('legend-scene-active-dot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('legend-compact-active-dot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('legend-scene-active-dot-compact')).not.toBeInTheDocument();
+    guestRender.unmount();
+
+    // (b) Owner load: Crossover auto-dims by default; manual toggle OFF via ROOTS card restore icon persists across re-renders and reorders
+    const ownerRender = render(<Harness projectId="proj-crossover-1" />);
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('true');
+    fireEvent.click(screen.getByTestId('scene-undim-duplicates-button-scene-2'));
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('false');
+
+    // Re-render same project does not re-enable dimming
+    ownerRender.rerender(<Harness projectId="proj-crossover-1" version={2} />);
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('false');
+
+    // Reordering un-dimmed Crossover up to Scene 1 keeps it OFF under its new slot key
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
+    fireEvent.click(screen.getByTestId('move-scene-left-scene-2'));
+    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Crossover');
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('false');
+
+    // (c) Switching projectId re-initializes default Crossover auto-dim cleanly
+    ownerRender.rerender(<Harness projectId="proj-crossover-2" />);
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('true');
+
+    // (d) Leave and re-enter same project (unmount -> remount) re-activates Crossover default auto-dim
+    fireEvent.click(screen.getByTestId('scene-undim-duplicates-button-scene-1'));
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
+    ownerRender.unmount();
+
+    const reentryRender = render(<Harness projectId="proj-crossover-2" />);
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('true');
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
+    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-dim-duplicates')).toBe('false');
+
+    // (e) Confirming curated scene removal resets ref so surviving Crossover on the updated 2-scene board re-evaluates cleanly
+    fireEvent.click(screen.getByTestId('scene-undim-duplicates-button-scene-2'));
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('false');
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
+    fireEvent.click(screen.getByTestId('remove-scene-scene-3'));
+    fireEvent.click(screen.getByRole('button', { name: /save as new zcene/i }));
+    expect(onRemoveScene).toHaveBeenCalledWith('scene-3', 'fork');
+    const twoSceneRemaining = initialScenes.slice(0, 2);
+    const twoSceneComp = buildCompositeCanvasGraph(twoSceneRemaining, [], []);
+    reentryRender.rerender(
+      <GraphPage
+        {...buildGraphPageProps({
+          projectId: 'proj-crossover-2',
+          projectName: 'Radiohead + Madball',
+          data: twoSceneComp,
+          scenes: twoSceneRemaining,
+          activeSceneId: 'scene-1',
+          crossSceneLinks: [],
+          activeNodes: buildCanonicalDeduplicatedNodesFromScenes(twoSceneRemaining),
+          onRemoveScene,
+        })}
+      />
+    );
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-dim-duplicates')).toBe('false');
+    expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('true');
+    expect(initialComposite.nodes.length).toBeGreaterThan(0);
+    reentryRender.unmount();
   });
 });

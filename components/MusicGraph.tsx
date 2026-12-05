@@ -660,6 +660,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const [isSceneConsoleExpanded, setIsSceneConsoleExpanded] = useState(false);
     const [isSearchExpanded, setIsSearchExpanded] = useState(false);
     const graphSearchInputRef = useRef<HTMLInputElement>(null);
+    const compactLegendWrapperRef = useRef<HTMLDivElement | null>(null);
     const [isCompactMode, setIsCompactMode] = useState(false);
     const [hoveredLink, setHoveredLink] = useState<{
         sourceId: string;
@@ -919,6 +920,34 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [isLegendExpanded]);
 
+    useEffect(() => {
+        if (!isCompactMode || !isLegendExpanded) return;
+        const handleOutsideInteraction = (e: Event) => {
+            const target = e.target as globalThis.Node | null;
+            if (compactLegendWrapperRef.current && target && compactLegendWrapperRef.current.contains(target)) {
+                return;
+            }
+            setIsLegendExpanded(false);
+        };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                if (e.defaultPrevented || document.querySelector('[data-modal-backdrop="true"], [data-zine-overlay="true"]')) {
+                    return;
+                }
+                e.preventDefault();
+                setIsLegendExpanded(false);
+            }
+        };
+        document.addEventListener('pointerdown', handleOutsideInteraction, true);
+        document.addEventListener('mousedown', handleOutsideInteraction, true);
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            document.removeEventListener('pointerdown', handleOutsideInteraction, true);
+            document.removeEventListener('mousedown', handleOutsideInteraction, true);
+            window.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [isCompactMode, isLegendExpanded]);
+
     const handleZoomIn = () => {
         if (svgRef.current && zoomRef.current) {
             d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 1.5);
@@ -1021,13 +1050,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const visibleCuratedScenesCount = useMemo(
         () => curatedSceneItems.filter((item) => !dimmedSceneIdsSet.has(item.sceneKey)).length,
         [curatedSceneItems, dimmedSceneIdsSet]
-    );
-    const hasActiveSceneVisibilityFilter = useMemo(
-        () =>
-            hasMultiSceneControls &&
-            (curatedSceneItems.some((item) => dimmedSceneIdsSet.has(item.sceneKey)) ||
-                curatedSceneItems.some((item) => dimmedDuplicateSceneIdsSet.has(item.sceneKey))),
-        [hasMultiSceneControls, curatedSceneItems, dimmedSceneIdsSet, dimmedDuplicateSceneIdsSet]
     );
 
     useEffect(() => {
@@ -4131,12 +4153,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                     <span className={`material-symbols-outlined !text-[18px] transition-transform duration-200 ${isSceneConsoleExpanded ? 'rotate-180' : ''}`}>
                                         expand_more
                                     </span>
-                                    {!isSceneConsoleExpanded && hasActiveSceneVisibilityFilter && (
-                                        <span
-                                            data-testid="legend-scene-active-dot"
-                                            className={LegendPillTokens.drawerToggleActiveDot}
-                                        />
-                                    )}
                                 </button>
                             )}
                         </div>
@@ -4161,11 +4177,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     </div>
                 ) : (
                     /* Narrow canvas: tap-to-reveal drawer (mobile OR compressed desktop panels) */
-                    <div className="flex flex-col items-start gap-4 pointer-events-none w-full relative">
+                    <div
+                        ref={compactLegendWrapperRef}
+                        className="flex flex-col items-start gap-4 pointer-events-none w-full relative"
+                    >
                         <button
                             type="button"
                             data-testid="legend-compact-filter-button"
-                            onClick={(e) => { e.stopPropagation(); setIsLegendExpanded(!isLegendExpanded); if (onLegendInteraction) onLegendInteraction(); }}
+                            onClick={(e) => { e.stopPropagation(); setIsLegendExpanded(prev => !prev); if (onLegendInteraction) onLegendInteraction(); }}
                             className={`${CanvasControlStyles} pointer-events-auto relative z-40 ${
                                 isLegendExpanded
                                     ? 'bg-zinc-800 border-zinc-600 text-white'
@@ -4173,12 +4192,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             }`}
                         >
                             <span className="material-symbols-outlined !text-[20px]">{isLegendExpanded ? 'close' : 'filter_list'}</span>
-                            {!isLegendExpanded && hasActiveSceneVisibilityFilter && (
-                                <span
-                                    data-testid="legend-compact-active-dot"
-                                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary/80 pointer-events-none"
-                                />
-                            )}
                         </button>
 
                         <div
@@ -4239,12 +4252,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                             }}
                                         >
                                             <span>{isSceneConsoleExpanded ? 'Less' : 'More'}</span>
-                                            {!isSceneConsoleExpanded && hasActiveSceneVisibilityFilter && (
-                                                <span
-                                                    data-testid="legend-scene-active-dot-compact"
-                                                    className="w-1.5 h-1.5 rounded-full bg-primary/80 shrink-0"
-                                                />
-                                            )}
                                         </Button>
                                     </div>
                                 </>

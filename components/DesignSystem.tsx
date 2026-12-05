@@ -62,7 +62,6 @@ export const LegendPillTokens = {
   drawerToggleBase: 'relative w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer shrink-0',
   drawerToggleExpanded: 'bg-zinc-800 border-zinc-600 text-white',
   drawerToggleIdle: 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
-  drawerToggleActiveDot: 'absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary/80 pointer-events-none',
   compactDrawer: `w-[304px] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-3 shadow-2xl ${LayoutSizes.panelRadius}`,
   compactEntityGrid: 'grid grid-cols-2 gap-2',
   compactEntityItemBase: 'h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all cursor-pointer',
@@ -807,7 +806,6 @@ const InteractiveLegendConsoleDemo: React.FC = () => {
     };
 
     const visibleScenesCount = DEMO_LEGEND_SCENES.length - dimmedScenes.length;
-    const hasActiveDims = dimmedScenes.length > 0 || dimmedDups.length > 0;
 
     return (
         <div className="space-y-8">
@@ -851,7 +849,6 @@ const InteractiveLegendConsoleDemo: React.FC = () => {
                                 <span className={`material-symbols-outlined !text-[18px] transition-transform duration-200 ${desktopExpanded ? 'rotate-180' : ''}`}>
                                     expand_more
                                 </span>
-                                {!desktopExpanded && hasActiveDims && <span className={LegendPillTokens.drawerToggleActiveDot} />}
                             </button>
                         </div>
                         {desktopExpanded && (
@@ -5019,7 +5016,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li className="flex items-start gap-2">
                                             <span className="text-primary font-bold">•</span>
-                                            <span><strong>Compact/Mobile:</strong> Collapses into a single <code className="text-zinc-300">filter_list</code> <code>CanvasControlStyles</code> toggle positioned at the <strong>bottom-left</strong> (carrying a subtle active dot when any scene or duplicate filter is dimmed). The <code>w-[304px]</code> drawer expands explicitly via its toggle button (unaffected by canvas clicks or pans), displaying a 2-column entity pill grid, a matching 2-column grid of <code>fullWidth</code> <code>LegendCompoundPill</code> controls with ellipsis truncation, and a slimline <code>&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot; fullWidth&gt;</code> <code>More</code> / <code>Less</code> toggle underneath.</span>
+                                            <span><strong>Compact/Mobile:</strong> Collapses into a single <code className="text-zinc-300">filter_list</code> <code>CanvasControlStyles</code> toggle positioned at the <strong>bottom-left</strong> (without notification dots). The <code>w-[304px]</code> floating drawer opens via its toggle button and collapses cleanly on outside clicks, <code>Escape</code>, or the bottom-left <code>close</code> button, displaying a 2-column entity pill grid, a matching 2-column grid of <code>fullWidth</code> <code>LegendCompoundPill</code> controls with ellipsis truncation, and a slimline <code>&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot; fullWidth&gt;</code> <code>More</code> / <code>Less</code> toggle underneath.</span>
                                         </li>
                                     </ul>
                                 </div>
