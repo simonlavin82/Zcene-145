@@ -300,7 +300,7 @@ export interface GravityReadoutProps {
 }
 
 const GRAVITY_EXPLAINER_ARIA_LABEL =
-  'Gravity: How closely this artist pulls toward the selected root (up to 5 dots). Lineage: How close they sit in the artist network through direct links and cross-scene bridges. Sound: How alike they sound across intensity, atmosphere, melody, drive, experimentation, and electronic texture.';
+  'Lineage: How closely their histories connect on the map (e.g. shared members, tours, or direct influence). Sound: How alike their music actually feels across energy, mood, melody, and instrumentation, even across different genres.';
 
 export const GravityReadout: React.FC<GravityReadoutProps> = ({
   artistNode,
@@ -532,9 +532,9 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
       data-testid="gravity-readout"
       className="@container flex flex-col gap-2 w-full -mt-1.5 zine-print-keep"
     >
-      {/* Row 1: Quiet Gravity Label + Static Root (single-root) or Interactive Buttons (multi-root) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* Row 1: Quiet Gravity Label + Right-Aligned Static Root (single-root) or Monochrome Utility Pills (multi-root) */}
+      <div className={`flex ${isMultiRoot ? 'flex-wrap' : 'flex-nowrap'} items-center justify-between gap-x-2 gap-y-1.5 min-w-0`}>
+        <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500 shrink-0">
             Gravity
           </span>
@@ -549,83 +549,83 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
               content={
                 <div className="space-y-1.5 text-left">
                   <p className="m-0">
-                    <strong className="font-semibold text-zinc-100">Gravity:</strong> How closely this artist pulls toward the selected root (up to 5 dots).
+                    <strong className="font-semibold text-zinc-100">Lineage:</strong> How closely their histories connect on the map (e.g. shared members, tours, or direct influence).
                   </p>
                   <p className="m-0">
-                    <strong className="font-semibold text-zinc-100">Lineage:</strong> How close they sit in the artist network through direct links and cross-scene bridges.
-                  </p>
-                  <p className="m-0">
-                    <strong className="font-semibold text-zinc-100">Sound:</strong> How alike they sound across intensity, atmosphere, melody, drive, experimentation, and electronic texture.
+                    <strong className="font-semibold text-zinc-100">Sound:</strong> How alike their music actually feels across energy, mood, melody, and instrumentation, even across different genres.
                   </p>
                 </div>
               }
             />
           )}
-          {!isMultiRoot ? (
-            <span
-              data-testid="gravity-single-root-label"
-              className="text-[10px] font-medium leading-snug text-zinc-400 truncate ml-0.5"
-            >
-              vs. {activeRoot.displayName}
-            </span>
-          ) : (
-            <span
-              data-testid="gravity-print-root-label"
-              className="hidden print:inline text-[10px] font-medium text-zinc-600 ml-0.5"
-            >
-              vs. {activeRoot.displayName}
-            </span>
-          )}
         </div>
 
-        {isMultiRoot && (
-          <div
-            data-testid="gravity-root-chips"
-            className="flex flex-wrap items-center gap-1 min-w-0 print:hidden"
+        {!isMultiRoot ? (
+          <span
+            data-testid="gravity-single-root-label"
+            className="inline-flex items-baseline justify-end gap-1 text-[10px] leading-snug min-w-0"
           >
-            {visibleChips.map((root) => {
-              const isSelected = root.canonicalId === activeRoot.canonicalId;
-              return (
-                <button
-                  key={root.canonicalId}
-                  type="button"
-                  data-testid={`gravity-root-chip-${root.canonicalId}`}
-                  aria-pressed={isSelected}
-                  onClick={() => handleSelectRoot(root.canonicalId)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer max-w-[100px] truncate leading-snug ${
-                    isSelected
-                      ? 'bg-primary/10 text-primary border-primary/60 hover:bg-primary/15 hover:border-primary'
-                      : 'bg-zinc-900 text-zinc-400 border-zinc-700/80 hover:text-white hover:bg-zinc-800 hover:border-zinc-600'
-                  }`}
-                  title={`Compare Gravity against ${root.displayName}`}
-                >
-                  {root.displayName}
-                </button>
-              );
-            })}
+            <span className="text-zinc-500 font-normal shrink-0">vs.</span>{' '}
+            <span className="text-zinc-100 font-medium truncate print:text-zinc-700">
+              {activeRoot.displayName}
+            </span>
+          </span>
+        ) : (
+          <>
+            <span
+              data-testid="gravity-print-root-label"
+              className="hidden print:inline text-[10px] font-medium text-zinc-600"
+            >
+              vs. {activeRoot.displayName}
+            </span>
+            <div
+              data-testid="gravity-root-chips"
+              className="flex flex-wrap items-center gap-1 min-w-0 print:hidden"
+            >
+              {visibleChips.map((root) => {
+                const isSelected = root.canonicalId === activeRoot.canonicalId;
+                return (
+                  <button
+                    key={root.canonicalId}
+                    type="button"
+                    data-testid={`gravity-root-chip-${root.canonicalId}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectRoot(root.canonicalId)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer max-w-[100px] truncate leading-snug ${
+                      isSelected
+                        ? 'bg-zinc-800 text-white border-zinc-500 hover:bg-zinc-700/80 hover:border-zinc-400'
+                        : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800/70 hover:border-zinc-600'
+                    }`}
+                    title={`Compare Gravity against ${root.displayName}`}
+                  >
+                    {root.displayName}
+                  </button>
+                );
+              })}
 
-            {overflowCount > 0 && (
-              <button
-                ref={overflowBtnRef}
-                type="button"
-                data-testid="gravity-root-overflow-btn"
-                aria-haspopup="listbox"
-                aria-expanded={isOverflowOpen}
-                onClick={() => setIsOverflowOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer leading-tight ${
-                  isOverflowOpen
-                    ? 'bg-zinc-800 text-white border-zinc-600'
-                    : 'bg-zinc-900 text-zinc-400 border-zinc-700/80 hover:text-white hover:bg-zinc-800 hover:border-zinc-600'
-                }`}
-                title="Compare against other project roots"
-              >
-                <span>+{overflowCount}</span>
-                <span className="material-symbols-outlined !text-[13px] leading-none">
-                  expand_more
-                </span>
-              </button>
-            )}
-          </div>
+              {overflowCount > 0 && (
+                <button
+                  ref={overflowBtnRef}
+                  type="button"
+                  data-testid="gravity-root-overflow-btn"
+                  aria-haspopup="listbox"
+                  aria-expanded={isOverflowOpen}
+                  onClick={() => setIsOverflowOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer leading-tight ${
+                    isOverflowOpen
+                      ? 'bg-zinc-800 text-white border-zinc-500'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800/70 hover:border-zinc-600'
+                  }`}
+                  title="Compare against other project roots"
+                >
+                  <span>+{overflowCount}</span>
+                  <span className="material-symbols-outlined !text-[13px] leading-none">
+                    expand_more
+                  </span>
+                </button>
+              )}
+            </div>
+          </>
         )}
       </div>
 
@@ -702,7 +702,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
                 onClick={() => handleSelectRoot(root.canonicalId)}
                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-zinc-800/90 text-primary font-medium'
+                    ? 'bg-zinc-800 text-white font-medium'
                     : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
                 }`}
               >

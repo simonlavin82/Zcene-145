@@ -26,10 +26,6 @@ export interface DesktopTooltipPositionParams {
     viewportWidth?: number;
     viewportHeight?: number;
     minTop?: number;
-    boundsLeft?: number;
-    boundsRight?: number;
-    boundsTop?: number;
-    boundsBottom?: number;
 }
 
 export function computeDesktopTooltipPosition({
@@ -42,64 +38,20 @@ export function computeDesktopTooltipPosition({
     viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1200,
     viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800,
     minTop = 72,
-    boundsLeft,
-    boundsRight,
-    boundsTop,
-    boundsBottom,
-}: DesktopTooltipPositionParams): { left: number; top: number; isFlipped: boolean; maxWidth: number } {
-    const hasContainerX =
-        typeof boundsLeft === 'number' &&
-        typeof boundsRight === 'number' &&
-        boundsRight > boundsLeft;
-    const containerLeft = hasContainerX ? Math.max(0, boundsLeft!) : 0;
-    const containerRight = hasContainerX ? Math.min(viewportWidth, boundsRight!) : viewportWidth;
-    const availableWidth = Math.max(0, containerRight - containerLeft - margin * 2);
-    const effectiveMaxWidth = hasContainerX
-        ? Math.min(tooltipWidth, Math.max(220, availableWidth))
-        : tooltipWidth;
-    const effectiveTooltipWidth = Math.min(tooltipWidth, effectiveMaxWidth);
+}: DesktopTooltipPositionParams): { left: number; top: number; isFlipped: boolean } {
+    // Default: anchor +16px to right of node circle hit radius (nodeScreenX + 35 + 16)
+    const defaultLeft = nodeScreenX + nodeRadius + margin;
+    const isFlipped = defaultLeft + tooltipWidth > viewportWidth - margin;
+    const left = isFlipped
+        ? Math.max(margin, nodeScreenX - nodeRadius - margin - tooltipWidth)
+        : defaultLeft;
 
-    const minLeft = containerLeft + margin;
-    const maxRight = containerRight - margin;
-    const maxLeft = Math.max(minLeft, maxRight - effectiveTooltipWidth);
-
-    // Default: anchor +margin to right of node circle hit radius (nodeScreenX + nodeRadius + margin)
-    const rightAnchor = nodeScreenX + nodeRadius + margin;
-    const leftAnchor = nodeScreenX - nodeRadius - margin - effectiveTooltipWidth;
-
-    const fitsRight = rightAnchor + effectiveTooltipWidth <= maxRight;
-    const fitsLeft = leftAnchor >= minLeft;
-
-    let isFlipped = false;
-    let left = rightAnchor;
-
-    if (fitsRight) {
-        isFlipped = false;
-        left = Math.max(minLeft, rightAnchor);
-    } else if (fitsLeft) {
-        isFlipped = true;
-        left = leftAnchor;
-    } else {
-        // Tight container where neither side clears nodeRadius without crossing a panel divider:
-        // prefer the side with more horizontal room and clamp strictly inside container bounds.
-        const spaceLeft = nodeScreenX - containerLeft;
-        const spaceRight = containerRight - nodeScreenX;
-        isFlipped = spaceLeft >= spaceRight;
-        left = Math.max(minLeft, Math.min(isFlipped ? leftAnchor : rightAnchor, maxLeft));
-    }
-
-    // Vertically center relative to nodeScreenY, clamped inside container and viewport bounds
-    const hasContainerY =
-        typeof boundsTop === 'number' &&
-        typeof boundsBottom === 'number' &&
-        boundsBottom > boundsTop;
-    const effectiveMinTop = hasContainerY ? Math.max(minTop, boundsTop! + margin) : minTop;
-    const effectiveBottom = hasContainerY ? Math.min(viewportHeight, boundsBottom!) : viewportHeight;
+    // Vertically center relative to nodeScreenY, clamped between minTop (72px) and viewport bottom
     const targetTop = nodeScreenY - tooltipHeight / 2;
-    const maxTop = Math.max(effectiveMinTop, effectiveBottom - tooltipHeight - margin);
-    const top = Math.max(effectiveMinTop, Math.min(targetTop, maxTop));
+    const maxTop = Math.max(minTop, viewportHeight - tooltipHeight - margin);
+    const top = Math.max(minTop, Math.min(targetTop, maxTop));
 
-    return { left, top, isFlipped, maxWidth: effectiveMaxWidth };
+    return { left, top, isFlipped };
 }
 
 // Define static virtual space to isolate physics from container resizes
@@ -797,14 +749,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
     const measuredTooltipHeightRef = useRef<number>(380);
     const desktopTooltipCoordsRef = useRef<{ screenX: number; screenY: number } | null>(null);
-    const zoomViewportCacheRef = useRef<{
-        left: number;
-        top: number;
-        right: number;
-        bottom: number;
-        viewportWidth: number;
-        viewportHeight: number;
-    } | null>(null);
+    const zoomViewportCacheRef = useRef<{ left: number; top: number; viewportWidth: number; viewportHeight: number } | null>(null);
 
     useEffect(() => {
         if (!hoveredLink || isSmallScreen) return;
@@ -936,15 +881,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         let viewport = zoomViewportCacheRef.current;
         if (!viewport) {
             const rect = containerRef.current?.getBoundingClientRect();
-            const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1200;
-            const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
             viewport = {
                 left: rect ? rect.left : 0,
                 top: rect ? rect.top : 0,
-                right: rect ? rect.right : viewportWidth,
-                bottom: rect ? rect.bottom : viewportHeight,
-                viewportWidth,
-                viewportHeight,
+                viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1200,
+                viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
             };
         }
 
@@ -956,9 +897,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         desktopTooltipCoordsRef.current = { screenX, screenY };
 
         const measuredWidth = desktopTooltipRef.current.offsetWidth || 320;
-        const hasValidContainerX = viewport.right > viewport.left;
-        const hasValidContainerY = viewport.bottom > viewport.top;
-        const { left, top, maxWidth } = computeDesktopTooltipPosition({
+        const { left, top } = computeDesktopTooltipPosition({
             nodeScreenX: screenX,
             nodeScreenY: screenY,
             tooltipHeight: measuredTooltipHeightRef.current || 380,
@@ -968,15 +907,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             viewportWidth: viewport.viewportWidth,
             viewportHeight: viewport.viewportHeight,
             minTop: 72,
-            boundsLeft: hasValidContainerX ? viewport.left : undefined,
-            boundsRight: hasValidContainerX ? viewport.right : undefined,
-            boundsTop: hasValidContainerY ? viewport.top : undefined,
-            boundsBottom: hasValidContainerY ? viewport.bottom : undefined,
         });
 
         desktopTooltipRef.current.style.left = `${left}px`;
         desktopTooltipRef.current.style.top = `${top}px`;
-        desktopTooltipRef.current.style.maxWidth = `${maxWidth}px`;
     }, []);
 
     const onNodeClickRef = useRef(onNodeClick);
@@ -2359,8 +2293,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         zoomViewportCacheRef.current = {
                             left: rect.left,
                             top: rect.top,
-                            right: rect.right,
-                            bottom: rect.bottom,
                             viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1200,
                             viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
                         };
@@ -3875,13 +3807,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const liveCoords = desktopTooltipCoordsRef.current;
                 const resolvedX = liveCoords?.screenX ?? hoveredLink.screenX;
                 const resolvedY = liveCoords?.screenY ?? hoveredLink.screenY;
-                const containerRect = containerRef.current?.getBoundingClientRect();
+                const containerRect = (resolvedX === undefined || resolvedY === undefined)
+                    ? containerRef.current?.getBoundingClientRect()
+                    : undefined;
                 const nodeScreenX = resolvedX ?? (containerRect ? containerRect.left + hoveredLink.x : hoveredLink.x);
                 const nodeScreenY = resolvedY ?? (containerRect ? containerRect.top + hoveredLink.y : hoveredLink.y);
-                const hasValidContainerX = Boolean(containerRect && containerRect.right > containerRect.left);
-                const hasValidContainerY = Boolean(containerRect && containerRect.bottom > containerRect.top);
 
-                const { left: portalLeft, top: portalTop, maxWidth: portalMaxWidth } = computeDesktopTooltipPosition({
+                const { left: portalLeft, top: portalTop } = computeDesktopTooltipPosition({
                     nodeScreenX,
                     nodeScreenY,
                     tooltipHeight,
@@ -3889,10 +3821,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     nodeRadius: 35,
                     margin: 16,
                     minTop: 72,
-                    boundsLeft: hasValidContainerX ? containerRect!.left : undefined,
-                    boundsRight: hasValidContainerX ? containerRect!.right : undefined,
-                    boundsTop: hasValidContainerY ? containerRect!.top : undefined,
-                    boundsBottom: hasValidContainerY ? containerRect!.bottom : undefined,
                 });
 
                 const isPinnedDesktop = Boolean(hoveredLink.isPinned);
@@ -3904,8 +3832,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             position: 'fixed',
                             left: `${portalLeft}px`,
                             top: `${portalTop}px`,
-                            width: isCompactMetadataCard ? 'auto' : `${portalMaxWidth}px`,
-                            maxWidth: `${portalMaxWidth}px`,
+                            width: isCompactMetadataCard ? 'auto' : '320px',
+                            maxWidth: '320px',
                             pointerEvents: isPinnedDesktop ? 'auto' : 'none',
                             zIndex: 60,
                         }}

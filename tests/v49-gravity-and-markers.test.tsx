@@ -1371,8 +1371,12 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(gravityBlock.className).toContain('@container');
       expect(gravityBlock.className).not.toContain('border-b');
       expect(gravityBlock.className).not.toContain('pb-3');
-      expect(screen.getByTestId('gravity-single-root-label')).toHaveTextContent('vs. Title Fight');
-      expect(screen.getByTestId('gravity-single-root-label').className).toContain('text-[10px]');
+      const singleRootLabel = screen.getByTestId('gravity-single-root-label');
+      expect(singleRootLabel).toHaveTextContent('vs. Title Fight');
+      expect(singleRootLabel.className).toContain('text-[10px]');
+      expect(within(singleRootLabel).getByText('vs.').className).toContain('text-zinc-500');
+      expect(within(singleRootLabel).getByText('Title Fight').className).toContain('text-zinc-100');
+      expect(singleRootLabel.parentElement?.className).toContain('justify-between');
       expect(screen.queryByTestId('gravity-root-chips')).toBeNull();
       const metersRow = screen.getByTestId('gravity-meters-grid');
       expect(metersRow.className).toContain('grid');
@@ -1808,8 +1812,11 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const inactiveRootBtn = screen.getByTestId('gravity-root-chip-turnstile-us');
       const overflowBtn = screen.getByTestId('gravity-root-overflow-btn');
       expect(activeRootBtn.className).toContain('rounded-md');
-      expect(activeRootBtn.className).toContain('bg-primary/10');
-      expect(activeRootBtn.className).toContain('text-primary');
+      expect(activeRootBtn.className).toContain('bg-zinc-800');
+      expect(activeRootBtn.className).toContain('border-zinc-500');
+      expect(activeRootBtn.className).toContain('text-white');
+      expect(activeRootBtn.className).not.toContain('text-primary');
+      expect(activeRootBtn.className).not.toContain('bg-primary/10');
       expect(activeRootBtn.className).toContain('max-w-[100px]');
       expect(activeRootBtn.className).not.toContain('rounded-full');
       expect(inactiveRootBtn.className).toContain('rounded-md');
@@ -1846,6 +1853,9 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const popover = screen.getByTestId('gravity-root-overflow-popover');
       expect(popover.parentElement).toBe(document.body);
       expect(popover).toHaveStyle({ position: 'fixed', zIndex: '70' });
+      const selectedOverflowOpt = within(popover).getByTestId('gravity-overflow-option-turnstile-us');
+      expect(selectedOverflowOpt.className).toContain('text-white');
+      expect(selectedOverflowOpt.className).not.toContain('text-primary');
 
       // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast in @container grid
       fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
@@ -2616,14 +2626,12 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const panel = screen.getByTestId('gravity-info-tooltip-panel');
       expect(panel.parentElement).toBe(document.body);
       expect(panel).toHaveTextContent(
-        'Gravity: How closely this artist pulls toward the selected root (up to 5 dots).'
+        'Lineage: How closely their histories connect on the map (e.g. shared members, tours, or direct influence).'
       );
       expect(panel).toHaveTextContent(
-        'Lineage: How close they sit in the artist network through direct links and cross-scene bridges.'
+        'Sound: How alike their music actually feels across energy, mood, melody, and instrumentation, even across different genres.'
       );
-      expect(panel).toHaveTextContent(
-        'Sound: How alike they sound across intensity, atmosphere, melody, drive, experimentation, and electronic texture.'
-      );
+      expect(panel.textContent).not.toContain('Gravity:');
       expect(panel.textContent).not.toContain('\u2014');
       expect(panel.textContent).not.toContain('shared labels');
 

@@ -5743,7 +5743,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter, container-bounded left-flip clamping inside Connections, single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets render a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click (where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter, browser-viewport left-flip clamping, single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets render a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click (where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
@@ -6136,7 +6136,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <ul className="space-y-4 text-sm text-zinc-400">
                                         <li>
                                             <span className="text-white font-semibold block">In-Flow Placement &amp; Visual Grammar</span>
-                                            Mounted in-flow above the album cover inside both Deep Cuts and Zine (never pinned into the sticky Deep Cuts action header). Uses a container-responsive 1-to-2 column grid (aligned dot columns via fixed mono labels below 350px, 50/50 split at 350px+) with 8px mono labels, restrained 6px neutral white 5-dot meters (<code className="text-xs font-mono text-zinc-300">&lt;GravityDots /&gt;</code>), concise 10px tier labels, and zero raw percentages, orbital rings, or bottom divider hairlines. Brand Yellow (<code className="text-xs font-mono text-primary">#F6E468</code>) stays reserved exclusively for the active root toggle button.
+                                            Mounted in-flow above the album cover inside both Deep Cuts and Zine (never pinned into the sticky Deep Cuts action header). Uses a container-responsive 1-to-2 column grid (aligned dot columns via fixed mono labels below 350px, 50/50 split at 350px+) with 8px mono labels, restrained 6px neutral white 5-dot meters (<code className="text-xs font-mono text-zinc-300">&lt;GravityDots /&gt;</code>), concise 10px tier labels, and zero raw percentages, orbital rings, or bottom divider hairlines. All three Gravity surfaces (hover snippet, right-aligned single-root header with muted <code>vs.</code> + crisp white root, and multi-root switcher) share a monochrome white Utility Pill active state (<code className="text-xs font-mono text-zinc-200">bg-zinc-800 border-zinc-500 text-white</code>) so active root buttons never compete with primary yellow or the floating white Zine CTA.
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Dual Signals: Lineage &amp; Sound</span>
@@ -6148,7 +6148,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Map Snippet Zone 1.5</span>
-                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Bridge Scene artists). In Deep Cuts (omitted in Zine View and PDF print), a subtle <code>14px</code> portaled <code>&lt;InfoTooltip placement=&quot;bottom&quot; /&gt;</code> next to <code>GRAVITY</code> explains Gravity, Lineage, and Sound on hover, focus, or tap.
+                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Bridge Scene artists). In Deep Cuts (omitted in Zine View and PDF print), a subtle <code>14px</code> portaled <code>&lt;InfoTooltip placement=&quot;bottom&quot; /&gt;</code> next to <code>GRAVITY</code> explains Lineage and Sound in plain English on hover, focus, or tap.
                                         </li>
                                     </ul>
                                 </div>
@@ -6159,13 +6159,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex items-center justify-between gap-2 flex-wrap">
                                             <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Gravity</span>
                                             <div className="flex items-center gap-1">
-                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-primary/10 text-primary border border-primary/60">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-800 text-white border border-zinc-500">
                                                     Jimmy Eat World
                                                 </span>
-                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-700/80">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">
                                                     Jawbreaker
                                                 </span>
-                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-700/80">
+                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 text-zinc-400 border border-zinc-800">
                                                     +3 &#9662;
                                                 </span>
                                             </div>
@@ -6186,7 +6186,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="pt-3 border-t border-zinc-800/80 space-y-2">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Map Snippet Zone 1.5 (Read-Only)</p>
                                         <div className="rounded-lg bg-zinc-900/70 border border-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-[10px]">
-                                            <span className="text-zinc-400 truncate">vs. Jimmy Eat World</span>
+                                            <span className="truncate"><span className="text-zinc-500">vs.</span> <span className="text-zinc-100 font-medium">Jimmy Eat World</span></span>
                                             <div className="flex items-center gap-2.5 shrink-0">
                                                 <span className="inline-flex items-center gap-1 text-zinc-300">
                                                     <span className="text-zinc-500">L</span>

@@ -1164,7 +1164,7 @@ const Dashboard: React.FC<DashboardProps> = ({
 
             <ModalBody className="space-y-4">
               <p className="leading-relaxed text-zinc-300">
-                Are you sure you want to move <span className="font-semibold text-white">{projects.find(p => p.id === projectToDelete)?.name || 'this Zcene'}</span> to Trash? Your canvas mapping, node coordinates, and audio details will be safely preserved for 30 days and can be restored at zero token cost (0T). After 30 days, mapping data will be permanently purged to conserve storage, while historical curation telemetry remains preserved in your lifetime Discovery Ledger.
+                Move <span className="font-semibold text-white">{projects.find(p => p.id === projectToDelete)?.name || 'this Zcene'}</span> to Trash? You can restore it free (0T) anytime within 30 days. After that, it&apos;s permanently deleted.
               </p>
             </ModalBody>
 

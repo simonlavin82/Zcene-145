@@ -241,6 +241,52 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
     });
 
+    it('renders concise "Move to 30-Day Trash" confirmation copy with dynamic bold project name and 0T restore', () => {
+      const onTrashProject = vi.fn();
+      render(
+        <Dashboard
+          user={{ uid: 'user-1', email: 'member@zcene.online' } as any}
+          projects={[mockActiveProject]}
+          stack={[]}
+          isStackNew={false}
+          onSelectProject={vi.fn()}
+          onCreateProject={vi.fn()}
+          onDeleteProject={vi.fn()}
+          onTrashProject={onTrashProject}
+          onRestoreProject={vi.fn()}
+          onPermanentDeleteProject={vi.fn()}
+          onLogoClick={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isSmallScreen={false}
+          onOpenStack={vi.fn()}
+          onNavigate={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      // Open project card overflow menu -> click Move to Trash
+      fireEvent.click(screen.getByRole('button', { name: 'more_vert' }));
+      fireEvent.click(screen.getByRole('button', { name: /Move to Trash/i }));
+
+      expect(screen.getByRole('heading', { name: 'Move to 30-Day Trash' })).toBeInTheDocument();
+      const modalBody = screen.getByText(/You can restore it free \(0T\) anytime within 30 days/i);
+      expect(modalBody).toHaveTextContent(
+        "Move Turnstile to Trash? You can restore it free (0T) anytime within 30 days. After that, it's permanently deleted."
+      );
+      expect(modalBody.textContent).not.toContain('conserve storage');
+      expect(modalBody.textContent).not.toContain('\u2014');
+
+      // Confirm triggers onTrashProject cleanly
+      fireEvent.click(screen.getByRole('button', { name: 'Move to Trash' }));
+      expect(onTrashProject).toHaveBeenCalledWith('proj-turnstile');
+    });
+
     it('renders dedicated TrashPage with full-width layout template, back button, trashed projects, and 0T restore', () => {
       const onRestoreProject = vi.fn();
       const onPermanentDeleteProject = vi.fn();

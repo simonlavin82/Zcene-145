@@ -277,7 +277,10 @@ const DeepCutMock = () => (
         <div className="@container px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
             <div className="flex items-center justify-between text-[10px]">
                 <span className="font-semibold uppercase tracking-[0.2em] text-zinc-500">Gravity</span>
-                <span className="text-[10px] font-medium text-zinc-400">vs. The Get Up Kids</span>
+                <span className="text-[10px] leading-snug">
+                    <span className="text-zinc-500 font-normal">vs.</span>{' '}
+                    <span className="text-zinc-100 font-medium">The Get Up Kids</span>
+                </span>
             </div>
             <div className="grid grid-cols-1 @[350px]:grid-cols-2 gap-x-3 gap-y-1.5 w-full min-w-0">
                 <span className="flex items-center gap-1.5 min-w-0">
@@ -827,7 +830,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* GRAVITY (LINEAGE & SOUND) */}
                     <HelpSection id="gravity" title="Gravity (Lineage & Sound)">
                         <p className="text-zinc-400 max-w-3xl mb-8 text-base leading-relaxed">
-                            <strong>Gravity</strong> measures how closely any artist pulls toward your selected root on two independent 5-dot scales: <strong>Lineage</strong> (network closeness) and <strong>Sound</strong> (sonic similarity). Hover or tap the info icon beside <strong>GRAVITY</strong> in Deep Cuts anytime for a quick reminder.
+                            <strong>Gravity</strong> shows how closely any artist connects to your selected root on two independent 5-dot scales: <strong>Lineage</strong> (shared history on the map) and <strong>Sound</strong> (how alike their music feels). Hover or tap the info icon beside <strong>GRAVITY</strong> in Deep Cuts anytime for a quick reminder.
                         </p>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
@@ -835,7 +838,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <div>
                                     <h4 className="text-lg font-medium text-white mb-1.5">Lineage (0 to 5 Dots)</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Tracks how close two artists sit inside the artist network through direct links and cross-scene bridges. Direct peers score highest, while artists separated by multiple hops or unbridged scenes fall toward the outer edge.
+                                        Shows how closely two artists&apos; histories connect on the map through shared members, tours, direct influence, and cross-scene bridges. Immediate peers score highest, while artists separated by multiple hops or unbridged scenes sit toward the outer edge.
                                     </p>
                                 </div>
                                 <div className="divide-y divide-zinc-800/80 border-t border-zinc-800/80">
@@ -862,7 +865,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <div>
                                     <h4 className="text-lg font-medium text-white mb-1.5">Sound (1 to 5 Dots)</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Compares how alike two artists actually sound across six calibrated Sonic DNA axes: <strong>intensity</strong>, <strong>atmosphere</strong>, <strong>melody</strong>, <strong>drive</strong>, <strong>experimentation</strong>, and <strong>electronic texture</strong>, even across different genres or eras.
+                                        Captures how alike two artists&apos; music actually feels across <strong>energy</strong>, <strong>mood</strong>, <strong>melody</strong>, and <strong>instrumentation</strong> (spanning organic, acoustic playing through electronic texture), even across completely different genres or eras.
                                     </p>
                                 </div>
                                 <div className="divide-y divide-zinc-800/80 border-t border-zinc-800/80">
