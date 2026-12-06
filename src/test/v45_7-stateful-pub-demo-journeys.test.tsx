@@ -590,7 +590,16 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     const scene1Cards = screen.queryAllByTestId('scene-pill-scene-1').filter(isInActiveView);
     expect(scene1Cards.length).toBeGreaterThan(0);
     if (scene1Cards[0].getAttribute('data-expanded') !== 'true') {
-      fireEvent.click(scene1Cards[0]);
+      let expandBtns = screen.queryAllByTestId('edit-roots-scene-scene-1');
+      if (expandBtns.length === 0) {
+        const scene1MenuTriggers = screen.queryAllByTestId('scene-menu-trigger-scene-1').filter(isInActiveView);
+        expect(scene1MenuTriggers.length).toBeGreaterThan(0);
+        fireEvent.click(scene1MenuTriggers[0]);
+        await flushMicrotasks(2);
+        expandBtns = screen.queryAllByTestId('edit-roots-scene-scene-1');
+      }
+      expect(expandBtns.length).toBeGreaterThan(0);
+      fireEvent.click(expandBtns[0]);
       await flushMicrotasks(4);
     }
 

@@ -142,13 +142,13 @@ const ArtistManagementMock = () => (
                     <div className="w-px h-1.5 bg-zinc-700/80" />
                 </div>
             </div>
-            <div className="rounded-xl border border-dashed border-zinc-700/80 bg-zinc-950/45">
+            <div className="rounded-xl border border-dashed border-zinc-600/80 bg-zinc-800/60">
                 <div className="pl-3 pr-4 py-3">
                     <div className="flex items-center justify-between gap-2 min-h-[20px]">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900/80 border border-dashed border-zinc-700/80 text-zinc-400 shrink-0">2</span>
+                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-dashed border-zinc-600/80 text-zinc-300 shrink-0">2</span>
                             <span className="material-symbols-outlined !text-[14px] text-zinc-400 shrink-0">join_inner</span>
-                            <span className="text-xs font-medium text-zinc-300 truncate">Bridge Scene</span>
+                            <span className="text-xs font-medium text-zinc-200 truncate">Bridge Scene</span>
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0 -my-1">
                             <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">

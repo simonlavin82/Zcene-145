@@ -8,6 +8,7 @@ import GraphPage from '../components/GraphPage';
 import { InputSizes } from '../components/DesignSystem';
 import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel } from '../services/artistCacheService';
 import {
+  graduateCustomizedBridgeSceneTitle,
   reconcileDraftBridgeScenes,
   renumberDefaultBridgeScenes,
   pruneDanglingAutoBridgesAfterRemoval,
@@ -1074,12 +1075,12 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
 
-      // 1. Untouched unselected Bridge Scene uses monochrome dashed charcoal surface (no yellow while unselected)
+      // 1. Untouched unselected Bridge Scene uses WCAG AA monochrome dashed charcoal surface (no yellow while unselected)
       const bridgeCard = screen.getByTestId('scene-pill-scene-2');
       expect(bridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
-      expect(bridgeCard.className).toContain('bg-zinc-950/45');
+      expect(bridgeCard.className).toContain('bg-zinc-800/60');
       expect(bridgeCard.className).toContain('border-dashed');
-      expect(bridgeCard.className).toContain('border-zinc-700/80');
+      expect(bridgeCard.className).toContain('border-zinc-600/80');
       expect(bridgeCard.className).not.toContain('border-primary');
 
       // Legacy "Crossover" scene with pure bridged neighbor roots also adopts untouched bridge styling
@@ -1183,6 +1184,74 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
       expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('false');
+    });
+
+    it('reverts default Bridge Scene titles to Scene N upon customization while preserving custom titles and smart numbering', () => {
+      const s1 = { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Miles Davis' };
+      const bridgeDraft = {
+        ...createEmptyProjectScene(1),
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        customName: 'Bridge Scene',
+        title: 'Bridge Scene',
+        name: 'Bridge Scene',
+        seedArtists: 'Miles Davis::Willie Nelson',
+      };
+      const s3 = { ...createEmptyProjectScene(2), id: 'scene-3', sceneId: 'scene-3', seedArtists: 'Willie Nelson' };
+
+      // 1. Adding a discovery anchor on a default Bridge Scene clears customName -> Scene 2
+      const anchored = graduateCustomizedBridgeSceneTitle({
+        scenes: [s1, { ...bridgeDraft, discoveryFilters: { includeOrigins: ['United States'] } }, s3],
+        editedSceneId: 'scene-2',
+        activeFilters: { includeOrigins: ['United States'] },
+      });
+      expect(anchored[1].customName).toBeUndefined();
+      expect(anchored[1].title).not.toMatch(/^bridge\s+scene/i);
+
+      // 2. Adding a 3rd root on either draft or curated Bridge Scene clears customName -> Scene 2
+      const curatedBridge = {
+        ...bridgeDraft,
+        seedArtists: 'Miles Davis::Willie Nelson::John Coltrane',
+        curatedSeedArtists: 'Miles Davis::Willie Nelson',
+        graphData: { nodes: [{ id: 'scene-2::miles-davis', label: 'Miles Davis', type: 'artist' as const, group: 1 }], links: [] },
+      };
+      const editedCurated = graduateCustomizedBridgeSceneTitle({
+        scenes: [s1, curatedBridge, s3],
+        editedSceneId: 'scene-2',
+      });
+      expect(editedCurated[1].customName).toBeUndefined();
+      expect(editedCurated[1].title).not.toMatch(/^bridge\s+scene/i);
+
+      // 3. When 2 default bridges exist, customizing Bridge Scene 1 smart-renumbers Bridge Scene 2 -> Bridge Scene
+      const s4 = {
+        ...createEmptyProjectScene(3),
+        id: 'scene-4',
+        sceneId: 'scene-4',
+        customName: 'Bridge Scene 2',
+        title: 'Bridge Scene 2',
+        name: 'Bridge Scene 2',
+        seedArtists: 'Willie Nelson::Johnny Cash',
+      };
+      const s5 = { ...createEmptyProjectScene(4), id: 'scene-5', sceneId: 'scene-5', seedArtists: 'Johnny Cash' };
+      const twoBridges = graduateCustomizedBridgeSceneTitle({
+        scenes: [
+          s1,
+          { ...bridgeDraft, customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1', seedArtists: 'Miles Davis::Willie Nelson::John Coltrane' },
+          s3,
+          s4,
+          s5,
+        ],
+        editedSceneId: 'scene-2',
+      });
+      expect(twoBridges[1].customName).toBeUndefined();
+      expect(twoBridges[3].customName).toBe('Bridge Scene');
+
+      // 4. User-typed custom names are preserved verbatim on root or anchor customization
+      const customNamed = graduateCustomizedBridgeSceneTitle({
+        scenes: [s1, { ...bridgeDraft, customName: 'Jazz & Country', seedArtists: 'Miles Davis::Willie Nelson::John Coltrane' }, s3],
+        editedSceneId: 'scene-2',
+      });
+      expect(customNamed[1].customName).toBe('Jazz & Country');
     });
   });
 });

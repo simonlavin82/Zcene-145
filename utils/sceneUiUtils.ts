@@ -1,4 +1,4 @@
-import { GraphData, Node, ProjectScene } from '../types';
+import { DiscoveryFilters, ERA_MAX_BOUND, ERA_MIN_BOUND, GraphData, Node, ProjectScene } from '../types';
 import {
   MAX_SCENES_PER_PROJECT,
   ProjectCardMetrics,
@@ -859,6 +859,22 @@ export function resolveActiveNodesFromGraph(
   });
 }
 
+export function countActiveDiscoveryAnchors(f?: DiscoveryFilters): number {
+  if (!f) return 0;
+  const eraActive =
+    (f.foundedAfter !== undefined && Number(f.foundedAfter) > ERA_MIN_BOUND) ||
+    (f.foundedBefore !== undefined && Number(f.foundedBefore) < ERA_MAX_BOUND);
+  const originCount =
+    Array.isArray(f.includeOrigins) && f.includeOrigins.length > 0
+      ? f.includeOrigins.length
+      : Array.isArray(f.excludeOrigins)
+        ? f.excludeOrigins.length
+        : 0;
+  const genreCount = Array.isArray(f.includeGenres) ? f.includeGenres.length : 0;
+  const labelCount = Array.isArray(f.anchorLabels) ? f.anchorLabels.length : 0;
+  return (eraActive ? 1 : 0) + originCount + genreCount + labelCount;
+}
+
 export interface UntouchedBridgeCheckParams {
   scene: Partial<ProjectScene> | null | undefined;
   sceneSeeds: string[];
@@ -897,4 +913,73 @@ export function isUntouchedBridgeScene({
     if (!expectedSlugs.has(slug)) return false;
   }
   return true;
+}
+
+/**
+ * Reverts a default-named Bridge Scene (or legacy Crossover) back to automatic
+ * 'Scene N' numbering when the user customizes its roots or discovery anchors
+ * away from its pure untouched bridge state. User-typed custom titles are
+ * never overwritten. Re-runs smart bridge numbering on the remaining bridges.
+ */
+export function graduateCustomizedBridgeSceneTitle({
+  scenes,
+  editedSceneId,
+  activeFilters,
+}: {
+  scenes: ProjectScene[];
+  editedSceneId: string;
+  activeFilters?: DiscoveryFilters;
+}): ProjectScene[] {
+  const idx = scenes.findIndex(s => (s.sceneId || s.id) === editedSceneId);
+  if (idx === -1) return scenes;
+
+  const target = scenes[idx];
+  const candidateCustom = typeof target.customName === 'string' ? target.customName.trim() : '';
+  const hasDefaultBridgeCustom =
+    isDefaultBridgeSceneName(candidateCustom) || isLegacyCrossoverSceneName(candidateCustom);
+  if (!hasDefaultBridgeCustom) {
+    return scenes;
+  }
+
+  const getEditedSeedList = (s?: ProjectScene): string[] => {
+    if (!s) return [];
+    const draftSeeds = toSeedArtistsArray(s.seedArtists);
+    return draftSeeds.length > 0 ? draftSeeds : resolveSceneSeedList(s);
+  };
+
+  const sceneSeeds = getEditedSeedList(target);
+  const leftSeeds = idx > 0 ? getEditedSeedList(scenes[idx - 1]) : [];
+  const rightSeeds = idx < scenes.length - 1 ? getEditedSeedList(scenes[idx + 1]) : [];
+  const effectiveFilters = activeFilters !== undefined ? activeFilters : target.discoveryFilters;
+  const activeAnchorCount = countActiveDiscoveryAnchors(effectiveFilters);
+
+  if (
+    isUntouchedBridgeScene({
+      scene: target,
+      sceneSeeds,
+      leftSeeds,
+      rightSeeds,
+      activeAnchorCount,
+    })
+  ) {
+    return scenes;
+  }
+
+  const next = [...scenes];
+  const rawTitle = typeof target.title === 'string' ? target.title.trim() : '';
+  const rawName = typeof target.name === 'string' ? target.name.trim() : '';
+  const shouldClearTitle = isDefaultBridgeSceneName(rawTitle) || isLegacyCrossoverSceneName(rawTitle);
+  const shouldClearName = isDefaultBridgeSceneName(rawName) || isLegacyCrossoverSceneName(rawName);
+
+  next[idx] = normalizeProjectScene(
+    {
+      ...target,
+      customName: undefined,
+      title: shouldClearTitle ? '' : target.title,
+      name: shouldClearName ? '' : target.name,
+    },
+    target.sceneIndex ?? idx
+  );
+
+  return renumberDefaultBridgeScenes(next);
 }

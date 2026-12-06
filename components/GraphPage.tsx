@@ -17,7 +17,7 @@ import {
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
 import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds } from '../shared/multiSceneUtils';
-import { isUntouchedBridgeScene } from '../utils/sceneUiUtils';
+import { countActiveDiscoveryAnchors, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
@@ -172,22 +172,6 @@ const COLLAPSED_WIDTH = 64;
 const MIN_GRAPH_WIDTH = 400;
 
 // --- Components ---
-
-const countActiveAnchors = (f?: DiscoveryFilters): number => {
-  if (!f) return 0;
-  const eraActive =
-    (f.foundedAfter !== undefined && Number(f.foundedAfter) > ERA_MIN_BOUND) ||
-    (f.foundedBefore !== undefined && Number(f.foundedBefore) < ERA_MAX_BOUND);
-  const originCount =
-    Array.isArray(f.includeOrigins) && f.includeOrigins.length > 0
-      ? f.includeOrigins.length
-      : Array.isArray(f.excludeOrigins)
-        ? f.excludeOrigins.length
-        : 0;
-  const genreCount = Array.isArray(f.includeGenres) ? f.includeGenres.length : 0;
-  const labelCount = Array.isArray(f.anchorLabels) ? f.anchorLabels.length : 0;
-  return (eraActive ? 1 : 0) + originCount + genreCount + labelCount;
-};
 
 const ALL_ORIGIN_COUNTRIES: readonly string[] = (() => {
   const seen = new Set<string>();
@@ -540,7 +524,7 @@ const DiscoveryFiltersPanel: React.FC<{
     !allLabelSuggestions.some(s => normalizeLabelId(s) === normalizeLabelId(cleanedTypedLabel) || s.toLowerCase() === cleanedTypedLabel.toLowerCase());
 
   const hasActiveFilters = hasActiveDiscoveryFilters(filters);
-  const activeAnchorCount = countActiveAnchors(filters);
+  const activeAnchorCount = countActiveDiscoveryAnchors(filters);
 
   return (
     <div className={compact ? 'pt-2.5' : 'px-4 mb-2'}>
@@ -1542,6 +1526,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const prevActiveSceneKeyRef = useRef<string>(
     activeSceneId || scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'
   );
+  const prevProjectIdRef = useRef<string | undefined>(projectId);
 
   useEffect(() => {
     if (!expandedSceneId) {
@@ -2706,9 +2691,18 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const activeKey = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
     const didActiveKeyChange = activeKey !== prevActiveSceneKeyRef.current;
     prevActiveSceneKeyRef.current = activeKey;
+    const didProjectChange = projectId !== prevProjectIdRef.current;
+    prevProjectIdRef.current = projectId;
 
     if (justCurated) {
       setExpandedSceneId(null);
+      return;
+    }
+
+    if (didProjectChange) {
+      const targetObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
+      const isTargetMapped = (targetObj?.graphData?.nodes?.length ?? 0) > 0;
+      setExpandedSceneId(isTargetMapped || hasAnyMappedScene ? null : activeKey);
       return;
     }
 
@@ -2723,10 +2717,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const isActiveMapped = (activeObj?.graphData?.nodes?.length ?? 0) > 0;
     if (!isActiveMapped && didActiveKeyChange) {
       setExpandedSceneId(activeKey);
+    } else if (isActiveMapped && didActiveKeyChange && expandedSceneId !== activeKey) {
+      setExpandedSceneId(null);
     } else if (expandedSceneId && !scenes.some(s => (s.sceneId || s.id) === expandedSceneId)) {
       setExpandedSceneId(null);
     }
-  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene, expandedSceneId]);
+  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene, expandedSceneId, projectId]);
 
   const effectiveScenesForList: ProjectScene[] = useMemo(() => {
     if (scenes.length > 0) return scenes;
@@ -2942,7 +2938,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
               ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
               : 'Add a root artist';
             const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
-            const sceneActiveAnchorCount = countActiveAnchors(sceneFiltersForSummary);
+            const sceneActiveAnchorCount = countActiveDiscoveryAnchors(sceneFiltersForSummary);
             const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
             const rightSeeds = nextEntry ? getSceneSeedNames(nextEntry.scene, nextEntry.sceneKey) : [];
             const isUntouchedBridge = isUntouchedBridgeScene({
@@ -2958,15 +2954,19 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 onSelectScene?.(sceneKey);
                 if (isCurrentMapped) {
                   setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
-                }
-                if (!isGuest) {
+                  if (!isGuest) {
+                    setExpandedSceneId(null);
+                  }
+                } else if (!isGuest) {
                   setExpandedSceneId(sceneKey);
                 }
               } else {
                 if (isCurrentMapped) {
                   setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
-                }
-                if (!isGuest) {
+                  if (!isGuest) {
+                    setExpandedSceneId(null);
+                  }
+                } else if (!isGuest) {
                   setExpandedSceneId(prev => (prev === sceneKey ? null : sceneKey));
                 }
               }
@@ -3000,7 +3000,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       : isCurrent
                         ? 'bg-zinc-950 border-primary shadow-sm'
                         : isUntouchedBridge
-                          ? 'bg-zinc-950/45 border-dashed border-zinc-700/80 hover:border-zinc-600 hover:bg-zinc-950/65'
+                          ? 'bg-zinc-800/60 border-dashed border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
                           : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
@@ -3014,7 +3014,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             isCurrent
                               ? 'bg-primary/15 border-primary/40 text-primary'
                               : isUntouchedBridge
-                                ? 'bg-zinc-900/80 border-dashed border-zinc-700/80 text-zinc-400'
+                                ? 'bg-zinc-900 border-dashed border-zinc-600/80 text-zinc-300'
                                 : 'bg-zinc-900 border-zinc-800 text-zinc-500'
                           } ${isSceneDimmed ? 'opacity-60' : ''}`}
                         >
@@ -3029,9 +3029,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 : 'text-zinc-500 opacity-70'
                               : isCurrent
                                 ? 'text-primary'
-                                : isUntouchedBridge
-                                  ? 'text-zinc-300'
-                                  : 'text-zinc-200'
+                                : 'text-zinc-200'
                           }`}
                         >
                           {displayName}

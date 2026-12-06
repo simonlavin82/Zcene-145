@@ -17,6 +17,7 @@ export { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extract
 import {
   findEntityNodeById,
   formatDismissedGapKey,
+  graduateCustomizedBridgeSceneTitle,
   isDefaultBridgeSceneName,
   isSceneStructuralOrNamedBridge,
   pruneDanglingAutoBridgesAfterRemoval,
@@ -2122,10 +2123,16 @@ const App: React.FC = () => {
       autoManagedBridgeIdsRef.current.delete(activeId);
     }
 
+    const graduated = graduateCustomizedBridgeSceneTitle({
+      scenes: updated,
+      editedSceneId: activeId,
+      activeFilters: discoveryFiltersRef.current,
+    });
+
     const isDraftScene = (current.graphData?.nodes?.length ?? 0) === 0;
     if (isDraftScene) {
       const reconciled = reconcileDraftBridgeScenes({
-        scenes: updated,
+        scenes: graduated,
         activeSceneId: activeId,
         editedSceneId: activeId,
         autoManagedBridgeIds: autoManagedBridgeIdsRef.current,
@@ -2143,8 +2150,40 @@ const App: React.FC = () => {
       return;
     }
 
-    scenesRef.current = updated;
-    setScenes(updated);
+    scenesRef.current = graduated;
+    setScenes(graduated);
+  }, []);
+
+  const handleUpdateDiscoveryFilters = useCallback((newFilters: DiscoveryFilters) => {
+    setDiscoveryFilters(newFilters);
+    discoveryFiltersRef.current = newFilters;
+
+    const activeId = activeSceneIdRef.current;
+    const prevScenes = scenesRef.current;
+    if (!activeId || prevScenes.length === 0) return;
+
+    const idx = prevScenes.findIndex(s => (s.sceneId || s.id) === activeId);
+    if (idx === -1) return;
+    const current = prevScenes[idx];
+    if (areFiltersEqual(current.discoveryFilters, newFilters)) return;
+
+    const updated = [...prevScenes];
+    updated[idx] = normalizeProjectScene({
+      ...current,
+      discoveryFilters: newFilters || {},
+    }, idx);
+
+    if (autoManagedBridgeIdsRef.current.has(activeId)) {
+      autoManagedBridgeIdsRef.current.delete(activeId);
+    }
+
+    const graduated = graduateCustomizedBridgeSceneTitle({
+      scenes: updated,
+      editedSceneId: activeId,
+      activeFilters: newFilters,
+    });
+    scenesRef.current = graduated;
+    setScenes(graduated);
   }, []);
 
   const handleSelectScene = useCallback((targetSceneId: string, syncDeepCuts: boolean = true) => {
@@ -12902,7 +12941,7 @@ const App: React.FC = () => {
               onDeleteAccount={handleDeleteAccount}
               isAdmin={isAdmin}
               lastViewedStackCount={lastViewedStackCount} onUpdateLastViewedStackCount={setLastViewedStackCount}
-              discoveryFilters={discoveryFilters} onUpdateDiscoveryFilters={setDiscoveryFilters}
+              discoveryFilters={discoveryFilters} onUpdateDiscoveryFilters={handleUpdateDiscoveryFilters}
               isMagazineViewOpen={isMagazineViewOpen} onUpdateIsMagazineViewOpen={setIsMagazineViewOpen}
               onRemoveNode={handleRemoveNode}
               user={user} isGuest={isGuest}
