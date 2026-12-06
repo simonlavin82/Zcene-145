@@ -1023,6 +1023,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoCardMenuId, setDemoCardMenuId] = useState<string | null>(null);
     const [demoCrateCardMenuId, setDemoCrateCardMenuId] = useState<string | null>(null);
     const [demoRouteMenuOpen, setDemoRouteMenuOpen] = useState<boolean>(false);
+    const [demoRouteActiveStop, setDemoRouteActiveStop] = useState<1 | 2>(1);
+    const [demoRouteAnchorsOpen, setDemoRouteAnchorsOpen] = useState<boolean>(true);
     const [demoFilterCountry, setDemoFilterCountry] = useState<string>('United Kingdom');
     const [demoSelectedCandidateId, setDemoSelectedCandidateId] = useState<string>('spaced-us-buffalo');
     const [demoVerifyEscapeOpen, setDemoVerifyEscapeOpen] = useState<boolean>(false);
@@ -3566,96 +3568,266 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Route / Stops Scene Cards &amp; Action Menu</h3>
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 w-full relative">
-                                        <div className="w-full max-w-sm mx-auto space-y-3">
-                                            {/* Global Top Strip: Scenes + Single Global Library Utility Button */}
-                                            <div className="pb-2.5 border-b border-zinc-800/80 flex items-center justify-between">
-                                                <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Scenes</h4>
-                                                <button type="button" className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer group">
-                                                    <span className="material-symbols-outlined !text-[14px]">queue_music</span>
-                                                    <span>Library</span>
-                                                    <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">1084</span>
-                                                </button>
-                                            </div>
-
-                                            {/* Vertical Route / Stops Stack */}
-                                            <div className="flex flex-col">
-                                                {/* Stop 1: Compact Curated Scene Card with Interactive Kebab Menu */}
-                                                <div className={`relative rounded-xl border border-primary bg-zinc-950 shadow-sm pl-3 pr-4 py-3 ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}>
-                                                    <div className="flex items-center justify-between gap-2 min-h-[20px]">
-                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-primary/15 border border-primary/40 text-primary shrink-0">1</span>
-                                                            <span className="text-xs font-medium text-primary truncate">NYCHC</span>
-                                                        </div>
-                                                        <div className="flex items-center gap-0.5 shrink-0 -my-1">
-                                                            <div className="relative z-20">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setDemoRouteMenuOpen(prev => !prev)}
-                                                                    aria-expanded={demoRouteMenuOpen}
-                                                                    aria-label="Options for NYCHC"
-                                                                    className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                                                                        demoRouteMenuOpen
-                                                                            ? 'text-white bg-zinc-800'
-                                                                            : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
-                                                                    }`}
-                                                                >
-                                                                    <span className="material-symbols-outlined !text-[16px]">more_vert</span>
-                                                                </button>
-                                                                {demoRouteMenuOpen && (
-                                                                    <>
-                                                                        <div
-                                                                            className="fixed inset-0 z-10"
-                                                                            onClick={() => setDemoRouteMenuOpen(false)}
-                                                                        />
-                                                                        <div className="absolute right-0 top-full mt-1.5 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
-                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">expand_all</span>
-                                                                                Expand
-                                                                            </button>
-                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
-                                                                                Rename
-                                                                            </button>
-                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
-                                                                                Dim on Map
-                                                                            </button>
-                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">join_inner</span>
-                                                                                Dim Duplicates
-                                                                            </button>
-                                                                            <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
-                                                                                Move Up
-                                                                            </button>
-                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
-                                                                                Move Down
-                                                                            </button>
-                                                                            <div className="my-2 border-t border-zinc-800/80" />
-                                                                            <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-red-500/10 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
-                                                                                <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete</span>
-                                                                                Remove
-                                                                            </button>
-                                                                        </div>
-                                                                    </>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <div className="pl-[30px] mt-1 space-y-1.5">
-                                                        <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball</p>
-                                                        <p className="text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none">2 Anchors</p>
-                                                    </div>
+                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                                            {/* Left Column: Live ROOTS Rail Preview (Core + Auto-Inserted Bridge + Expanded Anchors) */}
+                                            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-4 space-y-3 w-full max-w-sm mx-auto lg:mx-0">
+                                                {/* Global Top Strip: Scenes + Single Global Library Utility Button */}
+                                                <div className="pb-2.5 border-b border-zinc-800/80 flex items-center justify-between">
+                                                    <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Scenes</h4>
+                                                    <button type="button" className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer group">
+                                                        <span className="material-symbols-outlined !text-[14px]">queue_music</span>
+                                                        <span>Library</span>
+                                                        <span className="text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400 group-hover:text-zinc-200">1084</span>
+                                                    </button>
                                                 </div>
 
-                                                {/* Elevated Dashed "+ Add Bridge Scene" Via Slot */}
-                                                <div className="flex flex-col items-stretch">
+                                                {/* Vertical Route / Stops Stack */}
+                                                <div className="flex flex-col">
+                                                    {/* Stop 1: Compact Curated Core Scene Card with Interactive Kebab Menu */}
+                                                    <div
+                                                        role="button"
+                                                        tabIndex={0}
+                                                        onClick={() => setDemoRouteActiveStop(1)}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDemoRouteActiveStop(1); } }}
+                                                        className={`relative rounded-xl border bg-zinc-950 pl-3 pr-4 py-3 transition-all cursor-pointer select-none ${
+                                                            demoRouteActiveStop === 1 ? 'border-primary shadow-sm' : 'border-zinc-800 hover:border-zinc-700'
+                                                        } ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border shrink-0 ${
+                                                                    demoRouteActiveStop === 1
+                                                                        ? 'bg-primary/15 border-primary/40 text-primary'
+                                                                        : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                                                                }`}>1</span>
+                                                                <span className={`text-xs font-medium truncate ${demoRouteActiveStop === 1 ? 'text-primary' : 'text-zinc-200'}`}>NYCHC</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-0.5 shrink-0 -my-1" onClick={(e) => e.stopPropagation()}>
+                                                                <div className="relative z-20">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setDemoRouteMenuOpen(prev => !prev)}
+                                                                        aria-expanded={demoRouteMenuOpen}
+                                                                        aria-label="Options for NYCHC"
+                                                                        className={`w-8 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                                                                            demoRouteMenuOpen
+                                                                                ? 'text-white bg-zinc-800'
+                                                                                : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                                                                        }`}
+                                                                    >
+                                                                        <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                                    </button>
+                                                                    {demoRouteMenuOpen && (
+                                                                        <>
+                                                                            <div
+                                                                                className="fixed inset-0 z-10"
+                                                                                onClick={() => setDemoRouteMenuOpen(false)}
+                                                                            />
+                                                                            <div className="absolute right-0 top-full mt-1.5 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black text-left space-y-0.5">
+                                                                                <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">expand_all</span>
+                                                                                    Expand
+                                                                                </button>
+                                                                                <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">edit</span>
+                                                                                    Rename
+                                                                                </button>
+                                                                                <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">visibility_off</span>
+                                                                                    Dim on Map
+                                                                                </button>
+                                                                                <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">join_inner</span>
+                                                                                    Dim Duplicates
+                                                                                </button>
+                                                                                <button type="button" disabled className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-500 opacity-40 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-not-allowed">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_upward</span>
+                                                                                    Move Up
+                                                                                </button>
+                                                                                <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">arrow_downward</span>
+                                                                                    Move Down
+                                                                                </button>
+                                                                                <div className="my-2 border-t border-zinc-800/80" />
+                                                                                <button type="button" onClick={() => setDemoRouteMenuOpen(false)} className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-red-500/10 rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer">
+                                                                                    <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete</span>
+                                                                                    Remove
+                                                                                </button>
+                                                                            </div>
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <div className="pl-[30px] mt-1 space-y-1.5">
+                                                            <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball</p>
+                                                            <p className="text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none">2 Anchors</p>
+                                                        </div>
+                                                    </div>
+
                                                     <div className="pl-[13px]">
                                                         <div className="w-5 flex justify-center">
                                                             <div className="w-px h-2.5 bg-zinc-700/80" />
                                                         </div>
                                                     </div>
+
+                                                    {/* Stop 2: Auto-Inserted Collapsed Bridge Scene (Interactive Unselected <-> Active) */}
+                                                    <div
+                                                        role="button"
+                                                        tabIndex={0}
+                                                        onClick={() => setDemoRouteActiveStop(2)}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDemoRouteActiveStop(2); } }}
+                                                        className={`rounded-xl border border-dashed bg-zinc-800/60 pl-3 pr-4 py-3 transition-all cursor-pointer select-none ${
+                                                            demoRouteActiveStop === 2
+                                                                ? 'border-primary shadow-sm'
+                                                                : 'border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border border-dashed shrink-0 ${
+                                                                    demoRouteActiveStop === 2
+                                                                        ? 'bg-primary/15 border-primary/60 text-primary'
+                                                                        : 'bg-zinc-900 border-zinc-600/80 text-zinc-300'
+                                                                }`}>2</span>
+                                                                <span className={`text-xs font-medium truncate ${demoRouteActiveStop === 2 ? 'text-primary' : 'text-zinc-200'}`}>Bridge Scene</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-0.5 shrink-0 -my-1">
+                                                                <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                                                    <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="pl-[30px] mt-1">
+                                                            <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball · Radiohead</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="pl-[13px]">
+                                                        <div className="w-5 flex justify-center">
+                                                            <div className="w-px h-2.5 bg-zinc-700/80" />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Stop 3: Expanded Scene Card with Nested Roots & Live ANCHORS Accordion */}
+                                                    <div className="rounded-xl border border-zinc-800 bg-zinc-950">
+                                                        <div className="pl-3 pr-4 py-3 flex items-center justify-between gap-2 min-h-[20px]">
+                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">3</span>
+                                                                <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-0.5 shrink-0 -my-1">
+                                                                <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                                                    <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
+                                                            <div className="relative pt-1.5">
+                                                                <div className="relative">
+                                                                    <input
+                                                                        readOnly
+                                                                        value=""
+                                                                        placeholder="Add root artist"
+                                                                        className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-11 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
+                                                                    />
+                                                                    <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                                                        <div className="flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 bg-transparent text-zinc-500 leading-none">
+                                                                            <span className="material-symbols-outlined !text-lg">add</span>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white">
+                                                                <span className="text-[13px] font-normal select-none truncate">Radiohead</span>
+                                                                <div className="text-zinc-400 w-8 h-7 flex items-center justify-center rounded-lg shrink-0">
+                                                                    <span className="material-symbols-outlined !text-[16px]">close</span>
+                                                                </div>
+                                                            </div>
+
+                                                            {/* Interactive ANCHORS Accordion inside Expanded Card */}
+                                                            <div className="pt-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setDemoRouteAnchorsOpen(prev => !prev)}
+                                                                    className="flex items-center gap-2 text-[10px] font-medium text-zinc-400 hover:text-zinc-200 transition-colors uppercase tracking-widest cursor-pointer"
+                                                                >
+                                                                    <span className={`material-symbols-outlined !text-sm transition-transform duration-200 ${demoRouteAnchorsOpen ? 'rotate-180' : ''}`}>expand_more</span>
+                                                                    <span>Anchors</span>
+                                                                    <ContextualIndicator size="md" state="action">1</ContextualIndicator>
+                                                                </button>
+                                                                {demoRouteAnchorsOpen && (
+                                                                    <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 space-y-2.5">
+                                                                        <div className="flex items-center justify-between text-[9px] font-mono uppercase tracking-widest text-zinc-500">
+                                                                            <span>Hard Guardrails</span>
+                                                                            <span className="text-primary">1985 - 2026</span>
+                                                                        </div>
+                                                                        <div className="flex flex-wrap gap-1.5">
+                                                                            <span className="text-[10px] px-2 py-0.5 rounded-md border border-primary/40 bg-primary/10 text-primary font-medium">United Kingdom</span>
+                                                                            <span className="text-[10px] px-2 py-0.5 rounded-md border border-zinc-800 bg-zinc-900 text-zinc-400">Genre</span>
+                                                                            <span className="text-[10px] px-2 py-0.5 rounded-md border border-zinc-800 bg-zinc-900 text-zinc-400">Label</span>
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <Button type="button" variant="secondary" iconPosition="left" fullWidth className="cursor-pointer">
+                                                    <span className="material-symbols-outlined !text-[18px]">add</span>
+                                                    <span>Add Scene</span>
+                                                </Button>
+                                            </div>
+
+                                            {/* Right Column: Bridge Scene States & Dismissed-Gap Fallback */}
+                                            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-4 space-y-4 w-full max-w-sm mx-auto lg:mx-0">
+                                                <div className="pb-2.5 border-b border-zinc-800/80 flex items-center justify-between">
+                                                    <h4 className="text-[10px] font-medium uppercase tracking-widest text-zinc-500">Bridge Scene States</h4>
+                                                    <span className="text-[10px] font-mono text-zinc-500">Auto &amp; Manual</span>
+                                                </div>
+
+                                                {/* State 1: Untouched Unselected Bridge Scene */}
+                                                <div className="space-y-1.5">
+                                                    <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">Untouched · Unselected</span>
+                                                    <div className="rounded-xl border border-dashed border-zinc-600/80 bg-zinc-800/60 pl-3 pr-4 py-3 select-none">
+                                                        <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border border-dashed bg-zinc-900 border-zinc-600/80 text-zinc-300 shrink-0">2</span>
+                                                                <span className="text-xs font-medium text-zinc-200 truncate">Bridge Scene</span>
+                                                            </div>
+                                                            <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0 -my-1">
+                                                                <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                            </span>
+                                                        </div>
+                                                        <div className="pl-[30px] mt-1">
+                                                            <p className="text-[11px] leading-snug text-zinc-400 truncate">Madball · Radiohead</p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* State 2: Untouched Active Bridge Scene */}
+                                                <div className="space-y-1.5">
+                                                    <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">Untouched · Active (Charcoal + Yellow Dashed)</span>
+                                                    <div className="rounded-xl border border-dashed border-primary bg-zinc-800/60 shadow-sm pl-3 pr-4 py-3 select-none">
+                                                        <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border border-dashed bg-primary/15 border-primary/60 text-primary shrink-0">2</span>
+                                                                <span className="text-xs font-medium text-primary truncate">Bridge Scene</span>
+                                                            </div>
+                                                            <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0 -my-1">
+                                                                <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                                            </span>
+                                                        </div>
+                                                        <div className="pl-[30px] mt-1">
+                                                            <p className="text-[11px] leading-snug text-zinc-400 truncate">Madball · Radiohead</p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* State 3: Dismissed-Gap Manual "+ Add Bridge Scene" Fallback */}
+                                                <div className="space-y-1.5">
+                                                    <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">Dismissed-Gap Fallback (Inserts Collapsed)</span>
                                                     <div className="pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70 flex items-center justify-between gap-2 text-left transition-all group">
                                                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                                             <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
@@ -3670,52 +3842,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             <span className="material-symbols-outlined !text-lg">add</span>
                                                         </span>
                                                     </div>
-                                                    <div className="pl-[13px]">
-                                                        <div className="w-5 flex justify-center">
-                                                            <div className="w-px h-2.5 bg-zinc-700/80" />
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                {/* Stop 2: Expanded Scene Card (Draft or Inline Edit) */}
-                                                <div className="rounded-xl border border-zinc-800 bg-zinc-950">
-                                                    <div className="pl-3 pr-4 py-3 flex items-center justify-between gap-2 min-h-[20px]">
-                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
-                                                            <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
-                                                        </div>
-                                                        <div className="flex items-center gap-0.5 shrink-0 -my-1"><span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0"><span className="material-symbols-outlined !text-[16px]">more_vert</span></span></div>
-                                                    </div>
-                                                    <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2">
-                                                        <div className="relative pt-1.5">
-                                                            <div className="relative">
-                                                            <input
-                                                                readOnly
-                                                                value=""
-                                                                placeholder="Add root artist"
-                                                                className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 pr-11 text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none"
-                                                            />
-                                                            <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                                                                <div className="flex items-center justify-center rounded-xl w-8 h-8 flex-shrink-0 bg-transparent text-zinc-500 leading-none">
-                                                                    <span className="material-symbols-outlined !text-lg">add</span>
-                                                                </div>
-                                                            </div>
-                                                            </div>
-                                                        </div>
-                                                        <div className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white">
-                                                            <span className="text-[13px] font-normal select-none truncate">Radiohead</span>
-                                                            <div className="text-zinc-400 w-8 h-7 flex items-center justify-center rounded-lg shrink-0">
-                                                                <span className="material-symbols-outlined !text-[16px]">close</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
                                                 </div>
                                             </div>
-
-                                            <Button type="button" variant="secondary" iconPosition="left" fullWidth className="cursor-pointer">
-                                                <span className="material-symbols-outlined !text-[18px]">add</span>
-                                                <span>Add Scene</span>
-                                            </Button>
                                         </div>
                                     </div>
 

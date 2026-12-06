@@ -1333,5 +1333,107 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(bridgeCard.getAttribute('data-expanded')).toBe('true');
       expect(screen.getByTestId('seed-input')).toBeInTheDocument();
     });
+
+    it('renders zero 1-frame subtitle flicker or Bridge Scene solid-black flash when switching between curated scenes', () => {
+      const curatedScenes = [
+        {
+          ...createEmptyProjectScene(0),
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          seedArtists: 'Miles Davis',
+          curatedSeedArtists: 'Miles Davis',
+          seedIds: ['miles-davis'],
+          graphData: { nodes: [{ id: 'scene-1::miles-davis', label: 'Miles Davis', type: 'artist' as const, group: 1 }], links: [] },
+        },
+        {
+          ...createEmptyProjectScene(1),
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          customName: 'Bridge Scene',
+          title: 'Bridge Scene',
+          name: 'Bridge Scene',
+          seedArtists: 'Miles Davis::Willie Nelson',
+          curatedSeedArtists: 'Miles Davis::Willie Nelson',
+          seedIds: ['miles-davis', 'willie-nelson'],
+          graphData: { nodes: [{ id: 'scene-2::miles-davis', label: 'Miles Davis', type: 'artist' as const, group: 1 }], links: [] },
+        },
+        {
+          ...createEmptyProjectScene(2),
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          seedArtists: 'Willie Nelson',
+          curatedSeedArtists: 'Willie Nelson',
+          seedIds: ['willie-nelson'],
+          graphData: { nodes: [{ id: 'scene-3::willie-nelson', label: 'Willie Nelson', type: 'artist' as const, group: 1 }], links: [] },
+        },
+      ];
+
+      const snapshots: Array<{
+        s1Text: string | null | undefined;
+        s2Text: string | null | undefined;
+        s3Text: string | null | undefined;
+        bridgeUntouched: string | null | undefined;
+        bridgeClass: string | undefined;
+      }> = [];
+
+      const containerRef: { current: HTMLElement | null } = { current: null };
+
+      const SceneSwitchHarness: React.FC = () => {
+        const [activeSceneIdState, setActiveSceneIdState] = React.useState('scene-1');
+        const [seedArtistsState, setSeedArtistsState] = React.useState('Miles Davis');
+
+        const handleSelectScene = (targetId: string) => {
+          const target = curatedScenes.find(s => s.sceneId === targetId);
+          setActiveSceneIdState(targetId);
+          setSeedArtistsState(target?.seedArtists || '');
+        };
+
+        return (
+          <React.Profiler
+            id="roots-switch-profiler"
+            onRender={() => {
+              const rootEl = containerRef.current;
+              if (!rootEl) return;
+              const bridgeEl = rootEl.querySelector('[data-testid="scene-pill-scene-2"]');
+              snapshots.push({
+                s1Text: rootEl.querySelector('[data-testid="scene-roots-subtitle-scene-1"]')?.textContent,
+                s2Text: rootEl.querySelector('[data-testid="scene-roots-subtitle-scene-2"]')?.textContent,
+                s3Text: rootEl.querySelector('[data-testid="scene-roots-subtitle-scene-3"]')?.textContent,
+                bridgeUntouched: bridgeEl?.getAttribute('data-untouched-bridge'),
+                bridgeClass: bridgeEl?.className,
+              });
+            }}
+          >
+            <GraphPage
+              {...baseProps}
+              data={curatedScenes[0].graphData}
+              scenes={curatedScenes}
+              activeSceneId={activeSceneIdState}
+              seedArtists={seedArtistsState}
+              onSelectScene={handleSelectScene}
+            />
+          </React.Profiler>
+        );
+      };
+
+      const { container } = render(<SceneSwitchHarness />);
+      containerRef.current = container;
+
+      // Capture initial frame explicitly and then toggle Scene 1 -> Bridge Scene -> Scene 3 -> Scene 1
+      fireEvent.click(screen.getByTestId('scene-pill-scene-2'));
+      fireEvent.click(screen.getByTestId('scene-pill-scene-3'));
+      fireEvent.click(screen.getByTestId('scene-pill-scene-1'));
+
+      expect(snapshots.length).toBeGreaterThanOrEqual(3);
+      for (const snap of snapshots) {
+        expect(snap.s1Text).toBe('Miles Davis');
+        expect(snap.s2Text).toBe('Miles Davis · Willie Nelson');
+        expect(snap.s3Text).toBe('Willie Nelson');
+        expect(snap.bridgeUntouched).toBe('true');
+        expect(snap.bridgeClass).toContain('bg-zinc-800/60');
+        expect(snap.bridgeClass).toContain('border-dashed');
+        expect(snap.bridgeClass).not.toContain('bg-zinc-950');
+      }
+    });
   });
 });

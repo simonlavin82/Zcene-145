@@ -1374,12 +1374,40 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [viewedRationale, setViewedRationale] = useState<string | null>(null);
   
+  const parseSeedArtistsList = (raw: string): SelectedArtist[] =>
+    raw.split('::').map(a => a.trim()).filter(Boolean).map(name => ({ name, enabled: true }));
+
   const [selectedSeedArtists, setSelectedSeedArtists] = useState<SelectedArtist[]>(() =>
-    seedArtists.split('::').map(a => a.trim()).filter(Boolean).map(name => ({ name, enabled: true }))
+    parseSeedArtistsList(seedArtists)
   );
+  const [syncedSeedProps, setSyncedSeedProps] = useState<{
+    activeSceneId: string | undefined;
+    seedArtists: string;
+  }>({ activeSceneId, seedArtists });
 
   const lastEmittedSeedsRef = useRef<string>(seedArtists);
   const prevActiveSceneIdRef = useRef<string | undefined>(activeSceneId);
+
+  if (
+    syncedSeedProps.activeSceneId !== activeSceneId ||
+    syncedSeedProps.seedArtists !== seedArtists
+  ) {
+    const sceneChanged = syncedSeedProps.activeSceneId !== activeSceneId;
+    const seedPropChanged = syncedSeedProps.seedArtists !== seedArtists;
+    setSyncedSeedProps({ activeSceneId, seedArtists });
+    if (sceneChanged) {
+      const targetSceneObj = scenes.find(s => (s.sceneId || s.id) === activeSceneId);
+      const nextParsed =
+        !seedPropChanged && targetSceneObj && typeof targetSceneObj.seedArtists === 'string'
+          ? toSeedArtistsArray(targetSceneObj.seedArtists).map(name => ({ name, enabled: true }))
+          : parseSeedArtistsList(seedArtists);
+      lastEmittedSeedsRef.current = nextParsed.map(a => a.name).join('::');
+      setSelectedSeedArtists(nextParsed);
+    } else if (seedArtists !== lastEmittedSeedsRef.current) {
+      lastEmittedSeedsRef.current = seedArtists;
+      setSelectedSeedArtists(parseSeedArtistsList(seedArtists));
+    }
+  }
 
   const notifySeedArtistsChange = useCallback((artists: SelectedArtist[]) => {
     const seedString = artists.filter(a => a.enabled).map(a => a.name.trim()).filter(Boolean).join('::');
@@ -1390,27 +1418,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
   useEffect(() => {
     const sceneChanged = activeSceneId !== prevActiveSceneIdRef.current;
     prevActiveSceneIdRef.current = activeSceneId;
-
-    if (sceneChanged) {
-      lastEmittedSeedsRef.current = seedArtists;
-      const parsedSeeds = seedArtists.split('::').map(a => a.trim()).filter(Boolean).map(name => ({ name, enabled: true }));
-      setSelectedSeedArtists(parsedSeeds);
-      // V45.1 (Phase B2.4): Auto-focus Add artist input if switching to a new empty scene
-      if (parsedSeeds.length === 0) {
-        requestAnimationFrame(() => {
-          artistInputRef.current?.focus();
-        });
-      }
-      return;
+    // V45.1 (Phase B2.4): Auto-focus Add artist input if switching to a new empty scene
+    if (sceneChanged && selectedSeedArtists.length === 0) {
+      requestAnimationFrame(() => {
+        artistInputRef.current?.focus();
+      });
     }
-
-    if (seedArtists !== lastEmittedSeedsRef.current) {
-      lastEmittedSeedsRef.current = seedArtists;
-      setSelectedSeedArtists(
-        seedArtists.split('::').map(a => a.trim()).filter(Boolean).map(name => ({ name, enabled: true }))
-      );
-    }
-  }, [seedArtists, activeSceneId]);
+  }, [activeSceneId, selectedSeedArtists.length]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isSeedDropdownOpen, setIsSeedDropdownOpen] = useState(false);
