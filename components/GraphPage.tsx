@@ -2683,47 +2683,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
     return hasAnyMappedScene ? 'Update Zcene' : 'Create Zcene';
   }, [searchTerm, hasAnyMappedScene, isPreFlightChecking]);
 
-  // Option 1 ("Draft-Expanded, Curated-Compact"): auto-expand newly activated draft scenes; collapse cleanly when curation settles
-  useEffect(() => {
-    const justCurated = !prevHasAnyMappedRef.current && hasAnyMappedScene;
-    prevHasAnyMappedRef.current = hasAnyMappedScene;
-
-    const activeKey = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
-    const didActiveKeyChange = activeKey !== prevActiveSceneKeyRef.current;
-    prevActiveSceneKeyRef.current = activeKey;
-    const didProjectChange = projectId !== prevProjectIdRef.current;
-    prevProjectIdRef.current = projectId;
-
-    if (justCurated) {
-      setExpandedSceneId(null);
-      return;
-    }
-
-    if (didProjectChange) {
-      const targetObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
-      const isTargetMapped = (targetObj?.graphData?.nodes?.length ?? 0) > 0;
-      setExpandedSceneId(isTargetMapped || hasAnyMappedScene ? null : activeKey);
-      return;
-    }
-
-    if (scenes.length === 0) {
-      if (didActiveKeyChange) {
-        setExpandedSceneId('scene-1');
-      }
-      return;
-    }
-
-    const activeObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
-    const isActiveMapped = (activeObj?.graphData?.nodes?.length ?? 0) > 0;
-    if (!isActiveMapped && didActiveKeyChange) {
-      setExpandedSceneId(activeKey);
-    } else if (isActiveMapped && didActiveKeyChange && expandedSceneId !== activeKey) {
-      setExpandedSceneId(null);
-    } else if (expandedSceneId && !scenes.some(s => (s.sceneId || s.id) === expandedSceneId)) {
-      setExpandedSceneId(null);
-    }
-  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene, expandedSceneId, projectId]);
-
   const effectiveScenesForList: ProjectScene[] = useMemo(() => {
     if (scenes.length > 0) return scenes;
     return [
@@ -2773,6 +2732,70 @@ const GraphPage: React.FC<GraphPageProps> = ({
       stopNumber: visualIdx + 1,
     }));
   }, [effectiveScenesForList, pendingMiddleInsert]);
+
+  // Option 1 ("Draft-Expanded, Curated-Compact"): auto-expand newly activated draft standalone scenes; keep untouched Bridge Scenes and curated scenes collapsed on activation
+  useEffect(() => {
+    const justCurated = !prevHasAnyMappedRef.current && hasAnyMappedScene;
+    prevHasAnyMappedRef.current = hasAnyMappedScene;
+
+    const activeKey = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
+    const didActiveKeyChange = activeKey !== prevActiveSceneKeyRef.current;
+    prevActiveSceneKeyRef.current = activeKey;
+    const didProjectChange = projectId !== prevProjectIdRef.current;
+    prevProjectIdRef.current = projectId;
+
+    const activeEntryIdx = orderedSceneEntries.findIndex(e => e.sceneKey === activeKey);
+    const activeEntryObj = activeEntryIdx !== -1 ? orderedSceneEntries[activeEntryIdx] : null;
+    const prevEntryObj = activeEntryIdx > 0 ? orderedSceneEntries[activeEntryIdx - 1] : null;
+    const nextEntryObj =
+      activeEntryIdx !== -1 && activeEntryIdx < orderedSceneEntries.length - 1
+        ? orderedSceneEntries[activeEntryIdx + 1]
+        : null;
+    const isActiveUntouchedBridge = activeEntryObj
+      ? isUntouchedBridgeScene({
+          scene: activeEntryObj.scene,
+          sceneSeeds: toSeedArtistsArray(activeEntryObj.scene.seedArtists),
+          leftSeeds: prevEntryObj ? toSeedArtistsArray(prevEntryObj.scene.seedArtists) : [],
+          rightSeeds: nextEntryObj ? toSeedArtistsArray(nextEntryObj.scene.seedArtists) : [],
+          activeAnchorCount: countActiveDiscoveryAnchors(activeEntryObj.scene.discoveryFilters),
+        })
+      : false;
+
+    if (justCurated) {
+      setExpandedSceneId(null);
+      return;
+    }
+
+    if (didProjectChange) {
+      const targetObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
+      const isTargetMapped = (targetObj?.graphData?.nodes?.length ?? 0) > 0;
+      setExpandedSceneId(isTargetMapped || hasAnyMappedScene || isActiveUntouchedBridge ? null : activeKey);
+      return;
+    }
+
+    if (scenes.length === 0) {
+      if (didActiveKeyChange) {
+        setExpandedSceneId('scene-1');
+      }
+      return;
+    }
+
+    const activeObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
+    const isActiveMapped = (activeObj?.graphData?.nodes?.length ?? 0) > 0;
+    if (!isActiveMapped && didActiveKeyChange) {
+      if (isActiveUntouchedBridge) {
+        if (expandedSceneId && expandedSceneId !== activeKey) {
+          setExpandedSceneId(null);
+        }
+      } else {
+        setExpandedSceneId(activeKey);
+      }
+    } else if (isActiveMapped && didActiveKeyChange && expandedSceneId !== activeKey) {
+      setExpandedSceneId(null);
+    } else if (expandedSceneId && !scenes.some(s => (s.sceneId || s.id) === expandedSceneId)) {
+      setExpandedSceneId(null);
+    }
+  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene, expandedSceneId, projectId, orderedSceneEntries]);
 
   const getSceneSeedNames = useCallback((scene: ProjectScene, sceneKey: string): string[] => {
     if (sceneKey === activeSceneKeyResolved) {
@@ -2998,7 +3021,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         ? 'bg-zinc-950/70 border-dashed border-primary/50 shadow-sm'
                         : 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
                       : isCurrent
-                        ? 'bg-zinc-950 border-primary shadow-sm'
+                        ? isUntouchedBridge
+                          ? 'bg-zinc-800/60 border-dashed border-primary shadow-sm'
+                          : 'bg-zinc-950 border-primary shadow-sm'
                         : isUntouchedBridge
                           ? 'bg-zinc-800/60 border-dashed border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
                           : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
@@ -3012,7 +3037,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           data-testid={`scene-stop-badge-${sceneKey}`}
                           className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
                             isCurrent
-                              ? 'bg-primary/15 border-primary/40 text-primary'
+                              ? isUntouchedBridge
+                                ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
+                                : 'bg-primary/15 border-primary/40 text-primary'
                               : isUntouchedBridge
                                 ? 'bg-zinc-900 border-dashed border-zinc-600/80 text-zinc-300'
                                 : 'bg-zinc-900 border-zinc-800 text-zinc-500'
@@ -3262,7 +3289,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           data-testid={`add-crossover-after-${sceneKey}`}
                           data-crossover-tier={crossoverSlot.tier}
                           disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
-                          onClick={() => onInsertCrossoverScene?.(sceneKey, nextEntry.sceneKey)}
+                          onClick={() => {
+                            setExpandedSceneId(null);
+                            onInsertCrossoverScene?.(sceneKey, nextEntry.sceneKey);
+                          }}
                           className={`w-full pl-3 pr-4 py-2.5 rounded-xl border border-dashed flex items-center justify-between gap-2 text-left transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group ${
                             crossoverSlot.tier === 'elevated'
                               ? 'border-primary/45 bg-primary/[0.05] hover:bg-primary/[0.10] hover:border-primary/70'

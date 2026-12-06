@@ -1126,7 +1126,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       );
       expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('true');
 
-      // Selecting the untouched Bridge Scene uses standard solid active yellow outline
+      // Selecting the untouched Bridge Scene keeps knocked-back charcoal fill + dashed border with yellow active accents (staying collapsed)
       rerender(
         <GraphPage
           {...baseProps}
@@ -1135,8 +1135,17 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
           activeSceneId="scene-2"
         />
       );
-      expect(screen.getByTestId('scene-pill-scene-2').className).toContain('border-primary');
-      expect(screen.getByTestId('scene-pill-scene-2').className).not.toContain('border-dashed');
+      const activeBridgeCard = screen.getByTestId('scene-pill-scene-2');
+      expect(activeBridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
+      expect(activeBridgeCard.getAttribute('data-expanded')).toBe('false');
+      expect(activeBridgeCard.className).toContain('bg-zinc-800/60');
+      expect(activeBridgeCard.className).toContain('border-dashed');
+      expect(activeBridgeCard.className).toContain('border-primary');
+      expect(activeBridgeCard.className).not.toContain('bg-zinc-950');
+      const activeStopBadge = screen.getByTestId('scene-stop-badge-scene-2');
+      expect(activeStopBadge.className).toContain('border-dashed');
+      expect(activeStopBadge.className).toContain('border-primary/60');
+      expect(activeStopBadge.className).toContain('text-primary');
 
       // 2. Graduation rules (custom rename, discovery anchors, altered roots) -> solid bg-zinc-950 border-zinc-800
       rerender(
@@ -1252,6 +1261,77 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         editedSceneId: 'scene-2',
       });
       expect(customNamed[1].customName).toBe('Jazz & Country');
+    });
+
+    it('inserts manual + Add Bridge Scene fallback collapsed and keeps it active with charcoal dashed yellow outline', () => {
+      const ManualBridgeHarness: React.FC = () => {
+        const [scenesState, setScenesState] = React.useState([
+          { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Miles Davis', seedIds: ['miles-davis'] },
+          { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', seedArtists: 'Willie Nelson', seedIds: ['willie-nelson'] },
+        ]);
+        const [activeSceneIdState, setActiveSceneIdState] = React.useState('scene-2');
+        const [seedArtistsState, setSeedArtistsState] = React.useState('Willie Nelson');
+
+        const handleManualInsert = () => {
+          const bridgeScene = {
+            ...createEmptyProjectScene(1),
+            id: 'scene-2',
+            sceneId: 'scene-2',
+            customName: 'Bridge Scene',
+            title: 'Bridge Scene',
+            name: 'Bridge Scene',
+            seedArtists: 'Miles Davis::Willie Nelson',
+            seedIds: ['miles-davis', 'willie-nelson'],
+          };
+          const shiftedRight = {
+            ...scenesState[1],
+            id: 'scene-3',
+            sceneId: 'scene-3',
+            sceneIndex: 2,
+            title: 'Scene 3',
+            name: 'Scene 3',
+          };
+          setScenesState([scenesState[0], bridgeScene, shiftedRight]);
+          setActiveSceneIdState('scene-2');
+          setSeedArtistsState('Miles Davis::Willie Nelson');
+        };
+
+        return (
+          <GraphPage
+            {...baseProps}
+            scenes={scenesState}
+            activeSceneId={activeSceneIdState}
+            seedArtists={seedArtistsState}
+            onSelectScene={setActiveSceneIdState}
+            onInsertCrossoverScene={handleManualInsert}
+          />
+        );
+      };
+
+      render(<ManualBridgeHarness />);
+
+      // Before manual bridge insertion: scene-2 (Willie Nelson) starts active and expanded
+      expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-expanded')).toBe('true');
+      expect(screen.getByTestId('seed-input')).toBeInTheDocument();
+
+      // Click manual + Add Bridge Scene card in dismissed gap
+      fireEvent.click(screen.getByTestId('add-crossover-after-scene-1'));
+
+      // Newly inserted Bridge Scene becomes active (scene-2) in collapsed state with charcoal dashed + yellow accent
+      const bridgeCard = screen.getByTestId('scene-pill-scene-2');
+      expect(bridgeCard.textContent).toContain('Bridge Scene');
+      expect(bridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
+      expect(bridgeCard.getAttribute('data-expanded')).toBe('false');
+      expect(bridgeCard.getAttribute('aria-expanded')).toBe('false');
+      expect(bridgeCard.className).toContain('bg-zinc-800/60');
+      expect(bridgeCard.className).toContain('border-dashed');
+      expect(bridgeCard.className).toContain('border-primary');
+      expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
+
+      // Clicking the active Bridge Scene card in draft builder mode still expands it cleanly
+      fireEvent.click(bridgeCard);
+      expect(bridgeCard.getAttribute('data-expanded')).toBe('true');
+      expect(screen.getByTestId('seed-input')).toBeInTheDocument();
     });
   });
 });

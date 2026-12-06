@@ -2506,8 +2506,29 @@ const App: React.FC = () => {
         )
       );
 
-      dismissedBridgeGapsRef.current.delete(formatDismissedGapKey(afterSceneId, beforeSceneId));
       const newSceneId = `scene-${insertIdx + 1}`;
+      const shiftSceneId = (id: string) => {
+        const m = id.match(/^scene-(\d+)$/);
+        if (!m) return id;
+        const num = Number(m[1]);
+        return num >= insertIdx + 1 ? `scene-${num + 1}` : id;
+      };
+      dismissedBridgeGapsRef.current.delete(formatDismissedGapKey(afterSceneId, beforeSceneId));
+      const shiftedDismissed = new Set<string>();
+      dismissedBridgeGapsRef.current.forEach((gapKey) => {
+        const [left, right] = gapKey.split('|');
+        if (left && right) {
+          shiftedDismissed.add(formatDismissedGapKey(shiftSceneId(left), shiftSceneId(right)));
+        }
+      });
+      dismissedBridgeGapsRef.current = shiftedDismissed;
+
+      const shiftedAutoManaged = new Set<string>();
+      autoManagedBridgeIdsRef.current.forEach((id) => {
+        shiftedAutoManaged.add(shiftSceneId(id));
+      });
+      autoManagedBridgeIdsRef.current = shiftedAutoManaged;
+
       updatePendingMiddleInsert(null);
       scenesRef.current = reindexed;
       setScenes(reindexed);
