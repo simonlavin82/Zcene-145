@@ -26,6 +26,7 @@ import {
   remapDismissedBridgeGapsAfterSwap,
   renumberDefaultBridgeScenes,
   resolveActiveNodesFromGraph,
+  resolveClientDirectHitCuratedSceneName,
 } from './utils/sceneUiUtils';
 import { auth, signInWithGoogle, reauthenticateWithGoogle, logout, onAuthStateChanged, User, db, functions, handleFirestoreError, OperationType } from './services/firebase';
 import { translateError, translateToast } from './services/errorTranslationLayer';
@@ -3680,10 +3681,6 @@ const App: React.FC = () => {
         customName: resolvedCustomName,
         zineTitle: undefined,
       }));
-      if (overarchingZineTitleRef.current) {
-        overarchingZineTitleRef.current = '';
-        setOverarchingZineTitle('');
-      }
       return;
     }
 
@@ -3700,10 +3697,6 @@ const App: React.FC = () => {
 
     scenesRef.current = nextScenes;
     setScenes(nextScenes);
-    if (nextScenes.length < 2 && overarchingZineTitleRef.current) {
-      overarchingZineTitleRef.current = '';
-      setOverarchingZineTitle('');
-    }
   }, [applySceneZineTransform, syncOverarchingHistoryCustomizations]);
 
   const handleUpdateChatHistories = useCallback((
@@ -5516,6 +5509,19 @@ const App: React.FC = () => {
       }
     }
 
+    let unwrappedHitDetails = parsedDetails;
+    if (Array.isArray(unwrappedHitDetails) && unwrappedHitDetails.length > 0) {
+      unwrappedHitDetails = Array.isArray(unwrappedHitDetails[0]) ? unwrappedHitDetails[0][1] : unwrappedHitDetails[0];
+    }
+    const directHitCuratedSceneName = resolveClientDirectHitCuratedSceneName({
+      cacheDocData: data,
+      unwrappedDetails: unwrappedHitDetails,
+      primaryNodeGenre: (primaryNode as any)?.genre,
+      seedNames: humanSeedNames,
+      siblingScenes: currentScenesList,
+      targetSceneId,
+    });
+
     const updatedScene: ProjectScene = normalizeProjectScene({
       ...currentScenesList[targetSceneIdx],
       id: targetSceneId,
@@ -5523,6 +5529,7 @@ const App: React.FC = () => {
       sceneIndex: targetSceneIdx,
       title: humanSceneTitle || currentScenesList[targetSceneIdx]?.title || currentScenesList[targetSceneIdx]?.name || `Scene ${targetSceneIdx + 1}`,
       name: humanSceneTitle || currentScenesList[targetSceneIdx]?.name || currentScenesList[targetSceneIdx]?.title || `Scene ${targetSceneIdx + 1}`,
+      ...(directHitCuratedSceneName ? { curatedSceneName: directHitCuratedSceneName } : {}),
       seedArtists: humanSeedString,
       curatedSeedArtists: humanSeedString,
       seedIds: normSeedIds,
@@ -5790,6 +5797,24 @@ const App: React.FC = () => {
             if (normNodeId && !previewSnippets[normNodeId]) previewSnippets[normNodeId] = (n as any).narrativeSnippet;
           }
         }
+        let previewUnwrappedDetails: any = null;
+        if (directHitCacheDocData?.detailsCache) {
+          try {
+            previewUnwrappedDetails = parseDetailsCacheSafely(directHitCacheDocData.detailsCache);
+            if (Array.isArray(previewUnwrappedDetails) && previewUnwrappedDetails.length > 0) {
+              previewUnwrappedDetails = Array.isArray(previewUnwrappedDetails[0]) ? previewUnwrappedDetails[0][1] : previewUnwrappedDetails[0];
+            }
+          } catch {}
+        }
+        const previewSeedLabel = displaySeedLabel || seedSlug;
+        const previewSeedNames = toSeedArtistsArray(previewSeedLabel).map(s => cleanArtistDisplayName(s, normG.nodes) || titleCaseArtistId(stripCountrySlug(s)));
+        const previewCuratedSceneName = resolveClientDirectHitCuratedSceneName({
+          cacheDocData: directHitCacheDocData,
+          unwrappedDetails: previewUnwrappedDetails,
+          seedNames: previewSeedNames,
+          siblingScenes: previewScenes,
+          targetSceneId,
+        });
         previewScenes[idx] = normalizeProjectScene({
           ...previewScenes[idx],
           id: targetSceneId,
@@ -5797,6 +5822,7 @@ const App: React.FC = () => {
           sceneIndex: idx,
           title: previewScenes[idx]?.title || previewScenes[idx]?.name || `Scene ${idx + 1}`,
           name: previewScenes[idx]?.name || previewScenes[idx]?.title || `Scene ${idx + 1}`,
+          ...(previewCuratedSceneName ? { curatedSceneName: previewCuratedSceneName } : {}),
           seedArtists: displaySeedLabel || seedSlug,
           seedIds: [normalizeArtistId(seedSlug)],
           seedArtistIds: [normalizeArtistId(seedSlug)],

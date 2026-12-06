@@ -2602,7 +2602,7 @@ describe('DetailsPanel', () => {
             expect(onUpdateZineTitle).toHaveBeenCalledWith('overarching', null);
         });
 
-        it('supports customizable Scene H2 chapter headings and single-scene H1 fallback', () => {
+        it('supports Option A single-scene Zine H1 masthead + H2 scene subhead hierarchy, hides empty H2 in reading mode, and exposes + Add Scene Name in Edit mode', () => {
             const onUpdateZineTitle = vi.fn();
             const mockScene = {
                 id: 'scene-1',
@@ -2625,18 +2625,63 @@ describe('DetailsPanel', () => {
                 updatedAt: Date.now(),
             };
 
-            // Single-scene mode (scenes.length === 1)
-            render(
+            // 1. Single-scene mode with custom scene title: H1 = projectName, H2 = scene-1 subhead
+            const { rerender } = render(
                 <DetailsPanel
                     {...baseProps({
+                        projectName: 'American Football',
                         scenes: [mockScene],
                         onUpdateZineTitle,
                     })}
                 />
             );
-
-            // Single-scene H1 reads from scenes[0]?.zineTitle
+            expect(screen.getByTestId('zine-heading-overarching').tagName).toBe('H1');
+            expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('American Football');
+            expect(screen.getByTestId('zine-heading-scene-1').tagName).toBe('H2');
             expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('Midwest Emo Foundational Blueprint');
+
+            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, H2 = Trip-Hop Noir with 40-char editor
+            rerender(
+                <DetailsPanel
+                    {...baseProps({
+                        projectName: 'Massive Attack',
+                        scenes: [{ ...mockScene, zineTitle: undefined, curatedSceneName: 'Trip-Hop Noir' }],
+                        onUpdateZineTitle,
+                        onUpdateZineImages: vi.fn(),
+                    })}
+                />
+            );
+            expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('Massive Attack');
+            const subhead = screen.getByTestId('zine-heading-scene-1');
+            expect(subhead.tagName).toBe('H2');
+            expect(subhead).toHaveTextContent('Trip-Hop Noir');
+            expect(subhead.className).toContain('text-zinc-400');
+
+            fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+            fireEvent.click(screen.getByTestId('zine-heading-edit-btn-overarching'));
+            expect(screen.getByTestId('zine-heading-input-overarching')).toHaveAttribute('maxLength', '120');
+            fireEvent.click(screen.getByTestId('zine-heading-cancel-btn-overarching'));
+            fireEvent.click(screen.getByTestId('zine-heading-edit-btn-scene-1'));
+            expect(screen.getByTestId('zine-heading-input-scene-1')).toHaveAttribute('maxLength', '40');
+            fireEvent.click(screen.getByTestId('zine-heading-cancel-btn-scene-1'));
+
+            // 3. Legacy single-scene doc with NO curatedSceneName and NO customName: hides empty H2 in Reading Mode, shows + Add Scene Name in Edit Mode
+            rerender(
+                <DetailsPanel
+                    {...baseProps({
+                        projectName: 'Radiohead',
+                        scenes: [{ ...mockScene, zineTitle: undefined, curatedSceneName: undefined, customName: undefined }],
+                        onUpdateZineTitle,
+                        onUpdateZineImages: vi.fn(),
+                    })}
+                />
+            );
+            expect(screen.queryByTestId('zine-heading-scene-1')).not.toBeInTheDocument();
+            expect(screen.getByTestId('zine-heading-add-scene-1')).toHaveTextContent('+ Add Scene Name');
+
+            fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+            expect(screen.queryByTestId('zine-heading-scene-1')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('zine-heading-add-scene-1')).not.toBeInTheDocument();
         });
 
         describe('Zine Editorial Image Curation Assistant (Block-Aware Search Chips & Contextual Indicator Badge)', () => {
@@ -3398,10 +3443,10 @@ describe('DetailsPanel', () => {
                 fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
 
                 // Open headline editor
-                const editTitleBtn = screen.getByTestId('zine-heading-edit-btn-scene-1');
+                const editTitleBtn = screen.getByTestId('zine-heading-edit-btn-overarching');
                 fireEvent.click(editTitleBtn);
 
-                const headlineInput = screen.getByTestId('zine-heading-input-scene-1') as HTMLInputElement;
+                const headlineInput = screen.getByTestId('zine-heading-input-overarching') as HTMLInputElement;
                 expect(headlineInput.value).not.toBe('');
 
                 const clearHeadlineBtn = screen.getByLabelText('Clear headline');

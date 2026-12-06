@@ -249,6 +249,10 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     expect(cssSrc).toContain('background: #ffffff !important;');
     expect(cssSrc).toContain('.zine-print-card > div');
     expect(cssSrc).toContain('opacity: 1 !important;');
+    // Multi-column widow & list-intro protections (Pass 3C)
+    expect(cssSrc).toMatch(/\.markdown-bio p\s*\{[\s\S]*orphans:\s*3;[\s\S]*widows:\s*3;/);
+    expect(cssSrc).toContain('.markdown-bio p:has(+ ul)');
+    expect(cssSrc).toMatch(/\.markdown-bio li\s*\{[\s\S]*break-inside:\s*avoid;/);
 
     // GraphPage desktop magazine <aside> must not use !fixed / !h-screen (which beat unlayered @media print in CSS Cascade Level 5)
     const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf-8');

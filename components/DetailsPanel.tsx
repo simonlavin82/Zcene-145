@@ -3138,6 +3138,9 @@ interface ZineEditorialHeadingProps {
     sectionKey: 'overarching' | string;
     customTitle?: string;
     defaultTitle: string;
+    variant?: 'default' | 'subhead';
+    compactBottomMargin?: boolean;
+    emptyAddLabel?: string;
     maxLength?: number;
     isEditingZine: boolean;
     onSaveTitle?: (title: string | null) => void;
@@ -3148,6 +3151,9 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     sectionKey,
     customTitle,
     defaultTitle,
+    variant = 'default',
+    compactBottomMargin = false,
+    emptyAddLabel,
     maxLength,
     isEditingZine,
     onSaveTitle,
@@ -3190,19 +3196,26 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         e.preventDefault();
         const normalized = normalizeZineTitle(draftTitle)?.slice(0, effectiveMaxLength).trim();
         setIsEditorOpen(false);
-        if (!normalized || normalized === defaultTitle) {
+        if (!normalized || (defaultTitle && normalized === defaultTitle)) {
             onSaveTitle?.(null);
         } else {
             onSaveTitle?.(normalized);
         }
     };
 
-    const headingClasses = level === 'h1'
-        ? "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-6 lg:mb-8 leading-tight"
-        : "text-3xl lg:text-5xl font-bold tracking-tight text-white mb-5 lg:mb-6 leading-tight";
+    const headingClasses = variant === 'subhead'
+        ? "text-lg lg:text-2xl font-medium tracking-tight text-zinc-400 mb-6 lg:mb-8 leading-snug"
+        : level === 'h1'
+            ? (compactBottomMargin
+                ? "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-2 lg:mb-3 leading-tight"
+                : "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-6 lg:mb-8 leading-tight")
+            : "text-3xl lg:text-5xl font-bold tracking-tight text-white mb-5 lg:mb-6 leading-tight";
 
     // Reading Mode or Guest Mode
     if (!isEditingZine || !onSaveTitle) {
+        if (!displayTitle) {
+            return null;
+        }
         if (level === 'h1') {
             return (
                 <h1
@@ -3244,7 +3257,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         type="text"
                         maxLength={effectiveMaxLength}
                         data-testid={`zine-heading-input-${sectionKey}`}
-                        placeholder={defaultTitle}
+                        placeholder={defaultTitle || 'Add scene name...'}
                         value={draftTitle}
                         onChange={(e) => setDraftTitle(e.target.value.slice(0, effectiveMaxLength))}
                         className="w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white font-bold text-lg lg:text-2xl p-3 pr-12 placeholder:text-zinc-600 focus:ring-1 focus:ring-primary focus:outline-none"
@@ -3292,9 +3305,30 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         );
     }
 
+    // Edit Mode, Empty Baseline (e.g., Single-Scene Subhead with no curatedSceneName / customName)
+    if (!displayTitle) {
+        if (!emptyAddLabel) return null;
+        return (
+            <div className="mb-6 lg:mb-8" data-testid={`zine-heading-container-${sectionKey}`}>
+                <button
+                    type="button"
+                    data-testid={`zine-heading-add-${sectionKey}`}
+                    onClick={handleOpenEdit}
+                    className="rounded-xl border border-dashed border-zinc-700/80 bg-zinc-900/40 hover:border-primary/60 hover:bg-zinc-900/70 transition-colors px-3.5 py-2 text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                    <span className="material-symbols-outlined !text-[16px]">edit</span>
+                    <span>{emptyAddLabel}</span>
+                </button>
+            </div>
+        );
+    }
+
     // Edit Mode, Resting State: Heading + Edit/Reset buttons
     return (
-        <div className="group mb-6 lg:mb-8" data-testid={`zine-heading-container-${sectionKey}`}>
+        <div
+            className={compactBottomMargin ? "group mb-2 lg:mb-3" : "group mb-6 lg:mb-8"}
+            data-testid={`zine-heading-container-${sectionKey}`}
+        >
             <div className="flex items-baseline flex-wrap gap-3">
                 {level === 'h1' ? (
                     <h1
@@ -5332,9 +5366,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         if (activeOverlapFilterEntry) {
             return formatZinePrintDocumentTitle(activeOverlapFilterEntry.label);
         }
-        const customEditorialTitle = scenes.length >= 2
-            ? normalizeZineTitle(overarchingZineTitle)
-            : normalizeZineTitle(resolveZineChapterCustomTitle(scenes[0]) || overarchingZineTitle);
+        const customEditorialTitle = normalizeZineTitle(overarchingZineTitle);
         const fallbackTitle = projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(', ') : '');
         const baseTitle = customEditorialTitle || fallbackTitle;
         if (isAllBridgesFilterActive) {
@@ -5862,7 +5894,17 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                             </div>
                             );
                         })()}
-                        {isMagazineViewOpen && scenes.length < 2 && sanitizedRationaleText && (
+                        {isMagazineViewOpen && scenes.length < 2 && sanitizedRationaleText && (() => {
+                            const singleScene = scenes[0];
+                            const singleSceneKey = singleScene?.sceneId || singleScene?.id || 'scene-1';
+                            const singleSceneCustomTitle = resolveZineChapterCustomTitle(singleScene);
+                            const singleSceneCuratedName =
+                                typeof singleScene?.curatedSceneName === 'string'
+                                    ? singleScene.curatedSceneName.trim()
+                                    : '';
+                            const hasSingleSceneSubhead = Boolean(singleSceneCustomTitle || singleSceneCuratedName);
+
+                            return (
                             <div className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0">
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
                                     <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
@@ -5882,23 +5924,35 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 </div>
                                 <ZineEditorialHeading
                                     level="h1"
-                                    sectionKey={scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'}
-                                    customTitle={resolveZineChapterCustomTitle(scenes[0]) || overarchingZineTitle}
+                                    sectionKey="overarching"
+                                    customTitle={overarchingZineTitle}
                                     defaultTitle={projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(' / ') : 'Zine')}
-                                    maxLength={scenes[0] ? INPUT_LIMITS.SCENE_NAME : INPUT_LIMITS.ZINE_TITLE}
+                                    maxLength={INPUT_LIMITS.ZINE_TITLE}
+                                    compactBottomMargin={hasSingleSceneSubhead || Boolean(isEditingZine && onUpdateZineTitle)}
                                     isEditingZine={isEditingZine}
-                                    onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(scenes[0]?.sceneId || scenes[0]?.id || 'overarching', nextTitle) : undefined}
+                                    onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
+                                />
+                                <ZineEditorialHeading
+                                    level="h2"
+                                    variant="subhead"
+                                    sectionKey={singleSceneKey}
+                                    customTitle={singleSceneCustomTitle}
+                                    defaultTitle={singleSceneCuratedName}
+                                    emptyAddLabel="+ Add Scene Name"
+                                    maxLength={INPUT_LIMITS.SCENE_NAME}
+                                    isEditingZine={isEditingZine}
+                                    onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(singleSceneKey, nextTitle) : undefined}
                                 />
                                 <ZineIntroNote
-                                    sectionKey={scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'}
-                                    intro={scenes[0]?.zineIntro}
+                                    sectionKey={singleSceneKey}
+                                    intro={singleScene?.zineIntro}
                                     isEditingZine={isEditingZine}
-                                    onSaveIntro={onUpdateZineIntro ? (nextIntro) => onUpdateZineIntro(scenes[0]?.sceneId || scenes[0]?.id || 'scene-1', nextIntro) : undefined}
+                                    onSaveIntro={onUpdateZineIntro ? (nextIntro) => onUpdateZineIntro(singleSceneKey, nextIntro) : undefined}
                                 />
                                 <ZineEditorialColumns
-                                    sectionKey={scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'}
+                                    sectionKey={singleSceneKey}
                                     markdown={sanitizedRationaleText}
-                                    images={scenes[0]?.zineImages}
+                                    images={singleScene?.zineImages}
                                     viewportTier={zineViewportTier}
                                     isEditingZine={isEditingZine}
                                     failedUrls={failedZineImageUrls}
@@ -5906,12 +5960,13 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     detailsCache={detailsCache}
                                     priorityArtistNames={allScenesSeedArtists.length > 0 ? allScenesSeedArtists : toSeedArtistsArray(seedArtists)}
                                     onMarkFailed={handleMarkZineImageFailed}
-                                    onSaveSlot={(slotIndex, entry) => handleSaveZineImageSlot(scenes[0]?.sceneId || scenes[0]?.id || 'scene-1', slotIndex, entry)}
-                                    onSwapSlots={onSwapZineImages ? (idxA, idxB) => onSwapZineImages(scenes[0]?.sceneId || scenes[0]?.id || 'scene-1', idxA, idxB) : undefined}
+                                    onSaveSlot={(slotIndex, entry) => handleSaveZineImageSlot(singleSceneKey, slotIndex, entry)}
+                                    onSwapSlots={onSwapZineImages ? (idxA, idxB) => onSwapZineImages(singleSceneKey, idxA, idxB) : undefined}
                                     renderMarkdown={renderZineMarkdown}
                                 />
                             </div>
-                        )}
+                            );
+                        })()}
                         {/* 4) DEEP CUT CARDS GRID (Z-INDEX 10) */}
                         {isMagazineViewOpen && filteredAndSortedNodes.length > 0 && (
                             <h2

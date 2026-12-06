@@ -115,6 +115,13 @@
   /* Markdown Bio Styles */
   .markdown-bio p {
     @apply mb-4 last:mb-0;
+    orphans: 3;
+    widows: 3;
+  }
+  .markdown-bio p:has(+ ul),
+  .markdown-bio p:has(+ ol) {
+    break-after: avoid;
+    page-break-after: avoid;
   }
   .markdown-bio strong, .markdown-bio b {
     @apply text-white font-medium;
@@ -124,6 +131,8 @@
   }
   .markdown-bio li {
     @apply text-zinc-400;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   .markdown-bio hr {
     display: none;
@@ -353,6 +362,17 @@
       color: #27272a !important;
       orphans: 3;
       widows: 3;
+    }
+
+    .zine-print-root .markdown-bio p:has(+ ul),
+    .zine-print-root .markdown-bio p:has(+ ol) {
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    .zine-print-root .markdown-bio li {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
 
     .zine-print-root h4,

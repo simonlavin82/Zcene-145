@@ -9,9 +9,11 @@ import {
   isCrossoverSceneOnBoard,
   normalizeCanonicalEntityId,
   normalizeCanonicalLabelId,
+  normalizeCuratedSceneName,
   normalizeProjectScene,
   normalizeZineTitle,
   parseProjectScenes,
+  resolveFallbackCuratedSceneNameFromGenre,
   resolveSceneSeedList,
   stripSceneNamespace,
   toSeedArtistsArray,
@@ -728,6 +730,52 @@ export function applyUnifiedSceneRename(
     didMatch: true,
     shouldRemoveAutoManagedBridge,
   };
+}
+
+/**
+ * Resolves `curatedSceneName` on client-side Zero Cost Direct Hits with 1:1 parity
+ * to backend Step 0: prefers normalized `cacheDocData.curatedSceneName`, falling
+ * back to `resolveFallbackCuratedSceneNameFromGenre` for pre-Pass-3 cached docs,
+ * while avoiding duplicates against sibling scenes on the same board.
+ */
+export function resolveClientDirectHitCuratedSceneName({
+  cacheDocData,
+  unwrappedDetails,
+  primaryNodeGenre,
+  seedNames,
+  siblingScenes,
+  targetSceneId,
+}: {
+  cacheDocData?: any;
+  unwrappedDetails?: any;
+  primaryNodeGenre?: unknown;
+  seedNames?: string[];
+  siblingScenes?: ProjectScene[];
+  targetSceneId?: string;
+}): string | undefined {
+  const existingNames = new Set(
+    (Array.isArray(siblingScenes) ? siblingScenes : [])
+      .filter((other) => !targetSceneId || (other?.sceneId || other?.id) !== targetSceneId)
+      .flatMap((other) => [other?.customName, other?.curatedSceneName])
+      .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+      .map((n) => n.trim().toLowerCase())
+  );
+
+  const rawGenre =
+    unwrappedDetails?.details?.genre ||
+    unwrappedDetails?.genre ||
+    unwrappedDetails?.genres ||
+    primaryNodeGenre ||
+    cacheDocData?.details?.genre;
+
+  const candidate =
+    normalizeCuratedSceneName(cacheDocData?.curatedSceneName, seedNames) ||
+    resolveFallbackCuratedSceneNameFromGenre(rawGenre, seedNames);
+
+  if (!candidate || existingNames.has(candidate.toLowerCase())) {
+    return undefined;
+  }
+  return candidate;
 }
 
 function getGraphSurvivingNodes(

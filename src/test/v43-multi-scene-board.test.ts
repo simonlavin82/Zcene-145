@@ -51,7 +51,7 @@ import {
   canonicalizeProjectScenes,
   reorderProjectScenes,
 } from '../../shared/multiSceneUtils';
-import { graduateCustomizedBridgeSceneTitle, applyUnifiedSceneRename, isUntouchedBridgeScene } from '../../utils/sceneUiUtils';
+import { graduateCustomizedBridgeSceneTitle, applyUnifiedSceneRename, isUntouchedBridgeScene, resolveClientDirectHitCuratedSceneName } from '../../utils/sceneUiUtils';
 import { normalizeArtistId, normalizeLabelId, normalizeGraphData, stripCountrySlug, stripLeadingTheFromSlug, cleanArtistDisplayName, isNodeInSeedList, getProjectDisplayTitle, getEntityDocWithRedirect } from '../../services/artistCacheService';
 import { TOKEN_PRICING, computeBaseProjectTokenCost } from '../../shared/tokenEconomy';
 import { sanitizeDiscoveryFilters, hasActiveDiscoveryFilters } from '../../services/cacheQualification';
@@ -5765,6 +5765,48 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       const resetGraduatedMid = applyUnifiedSceneRename([s1, graduatedMid, s3], 'scene-2', null);
       expect(resetGraduatedMid.scenes[1].customName).toBeUndefined();
       expect(resetGraduatedMid.scenes[1].curatedSceneName).toBe('Dub Pioneers');
+    });
+
+    it('Pass 3C: resolveClientDirectHitCuratedSceneName hydrates curatedSceneName with Step 0 parity on zero-cost direct hits', () => {
+      // 1. Hydrates cached curatedSceneName directly (e.g. Massive Attack -> Trip-Hop Noir)
+      expect(resolveClientDirectHitCuratedSceneName({
+        cacheDocData: { curatedSceneName: 'Trip-Hop Noir' },
+        unwrappedDetails: { details: { genre: 'Electronic / Trip-Hop' } },
+        seedNames: ['Massive Attack'],
+      })).toBe('Trip-Hop Noir');
+
+      // 2. Falls back to slash-genre subgenre on legacy pre-Pass-3 cached docs (e.g. Radiohead -> Alternative Rock)
+      expect(resolveClientDirectHitCuratedSceneName({
+        cacheDocData: {},
+        unwrappedDetails: { details: { genre: 'Rock / Alternative Rock / Art Rock' } },
+        seedNames: ['Radiohead'],
+      })).toBe('Alternative Rock');
+
+      // 3. Rejects broad 1-word generic genre fallback
+      expect(resolveClientDirectHitCuratedSceneName({
+        cacheDocData: {},
+        unwrappedDetails: { details: { genre: 'Rock' } },
+        seedNames: ['Radiohead'],
+      })).toBeUndefined();
+
+      // 4. Deduplicates against sibling scene names on multi-scene boards
+      const sibling = normalizeProjectScene({
+        ...createEmptyProjectScene(0, 'Portishead'),
+        curatedSceneName: 'Trip-Hop Noir',
+        status: 'completed',
+      }, 0);
+      expect(resolveClientDirectHitCuratedSceneName({
+        cacheDocData: { curatedSceneName: 'Trip-Hop Noir' },
+        unwrappedDetails: { details: { genre: 'Trip-Hop' } },
+        seedNames: ['Massive Attack'],
+        siblingScenes: [sibling],
+        targetSceneId: 'scene-2',
+      })).toBeUndefined();
+
+      // 5. Source lock: both client direct-hit assembly sites wire resolveClientDirectHitCuratedSceneName
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+      const matches = appSrc.match(/resolveClientDirectHitCuratedSceneName\(/g) || [];
+      expect(matches.length).toBeGreaterThanOrEqual(2);
     });
   });
 });
