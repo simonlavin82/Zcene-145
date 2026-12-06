@@ -4434,5 +4434,329 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         fetchSpy.mockRestore();
       }
     });
+
+    it('5. Tier-1 Phase 1.5 triple-locked exact-title + exact-year rescue recovers all 6 observed landmark albums while keeping homonyms, 1-yr drift, live/karaoke/tribute, and backfills strictly blocked', async () => {
+      // Positive rescues across all 6 observed Miles Davis + Willie Nelson Tier-1 cases:
+      const positiveCases = [
+        {
+          artist: 'Willie Nelson',
+          artistId: 71676,
+          artistGenre: 'Country',
+          zceneGenre: 'Country',
+          foundedYear: '1956',
+          corroborated: { collectionId: 7167601, collectionName: 'Red Headed Stranger', primaryGenreName: 'Country', releaseDate: '1975-05-01T07:00:00Z', trackCount: 15 },
+          rescuedLlm: { albumName: 'Stardust', releaseYear: '1978' },
+          rescuedItunes: { collectionId: 7167602, collectionName: 'Stardust', primaryGenreName: 'Pop', releaseDate: '1978-04-01T07:00:00Z', trackCount: 10 },
+          expectedAlbumName: 'Stardust',
+        },
+        {
+          artist: 'George Jones',
+          artistId: 17488,
+          artistGenre: 'Country',
+          zceneGenre: 'Country',
+          foundedYear: '1954',
+          corroborated: { collectionId: 1748801, collectionName: 'I Am What I Am', primaryGenreName: 'Country', releaseDate: '1980-09-01T07:00:00Z', trackCount: 10 },
+          rescuedLlm: { albumName: 'Cold Hard Truth', releaseYear: '1999' },
+          rescuedItunes: { collectionId: 1748802, collectionName: 'Cold Hard Truth', primaryGenreName: 'Pop', releaseDate: '1999-06-22T07:00:00Z', trackCount: 10 },
+          expectedAlbumName: 'Cold Hard Truth',
+        },
+        {
+          artist: 'Jerry Jeff Walker',
+          artistId: 25410,
+          artistGenre: 'Country',
+          zceneGenre: 'Outlaw Country',
+          foundedYear: '1967',
+          corroborated: { collectionId: 2541001, collectionName: 'Viva Terlingua', primaryGenreName: 'Country', releaseDate: '1973-09-01T07:00:00Z', trackCount: 9 },
+          rescuedLlm: { albumName: "Driftin' Way of Life", releaseYear: '1969' },
+          rescuedItunes: { collectionId: 2541002, collectionName: "Driftin' Way of Life", primaryGenreName: 'Singer/Songwriter', releaseDate: '1969-05-01T07:00:00Z', trackCount: 11 },
+          expectedAlbumName: "Driftin' Way of Life",
+        },
+        {
+          artist: 'Ray Wylie Hubbard',
+          artistId: 2563259,
+          artistGenre: 'Country',
+          zceneGenre: 'Outlaw Country',
+          foundedYear: '1975',
+          corroborated: { collectionId: 256325901, collectionName: 'Loco Gringo\'s Lament', primaryGenreName: 'Country', releaseDate: '1994-01-01T08:00:00Z', trackCount: 11 },
+          rescuedLlm: { albumName: 'Eternal & Lowdown', releaseYear: '2001' },
+          rescuedItunes: { collectionId: 256325902, collectionName: 'Eternal and Lowdown', primaryGenreName: 'Folk', releaseDate: '2001-09-18T07:00:00Z', trackCount: 10 },
+          expectedAlbumName: 'Eternal and Lowdown',
+        },
+        {
+          artist: 'Guy Clark',
+          artistId: 193674,
+          artistGenre: 'Country',
+          zceneGenre: 'Outlaw Country',
+          foundedYear: '1971',
+          corroborated: { collectionId: 19367401, collectionName: 'Old No. 1', primaryGenreName: 'Country', releaseDate: '1975-11-01T08:00:00Z', trackCount: 10 },
+          rescuedLlm: { albumName: 'Dublin Blues', releaseYear: '1995' },
+          rescuedItunes: { collectionId: 19367402, collectionName: 'Dublin Blues', primaryGenreName: 'New Age', releaseDate: '1995-05-02T07:00:00Z', trackCount: 10 },
+          expectedAlbumName: 'Dublin Blues',
+        },
+        {
+          artist: 'Jessi Colter',
+          artistId: 330917,
+          artistGenre: 'Country',
+          zceneGenre: 'Outlaw Country',
+          foundedYear: '1970',
+          corroborated: { collectionId: 33091701, collectionName: "I'm Jessi Colter", primaryGenreName: 'Country', releaseDate: '1975-01-01T08:00:00Z', trackCount: 10 },
+          rescuedLlm: { albumName: 'Edge of Forever', releaseYear: '2023' },
+          rescuedItunes: { collectionId: 33091702, collectionName: 'Edge of Forever', primaryGenreName: 'Rock', releaseDate: '2023-10-27T07:00:00Z', trackCount: 10 },
+          expectedAlbumName: 'Edge of Forever',
+        },
+      ];
+
+      for (const tc of positiveCases) {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+          const url = String(input);
+          if (url.includes('entity=musicArtist')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [{ wrapperType: 'artist', artistId: tc.artistId, artistName: tc.artist, primaryGenreName: tc.artistGenre }],
+              }),
+            } as any;
+          }
+          if (url.includes(`lookup?id=${tc.artistId}&entity=album`)) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: tc.artistId, artistName: tc.artist },
+                  { wrapperType: 'collection', artistId: tc.artistId, ...tc.corroborated, artworkUrl100: 'https://example.com/ok/100x100bb.jpg' },
+                  { wrapperType: 'collection', artistId: tc.artistId, ...tc.rescuedItunes, artworkUrl100: 'https://example.com/rescued/100x100bb.jpg' },
+                ],
+              }),
+            } as any;
+          }
+          return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+        });
+
+        try {
+          const res = await scrapeImageUrlBackend(
+            tc.artist,
+            'artist',
+            tc.zceneGenre,
+            `${tc.artist} country pioneer.`,
+            'Texas, USA',
+            [
+              { albumName: tc.corroborated.collectionName, releaseYear: tc.corroborated.releaseDate.slice(0, 4) },
+              tc.rescuedLlm,
+            ],
+            'us',
+            tc.foundedYear
+          );
+          expect(res.itunesArtistId).toBe(tc.artistId);
+          expect(res.reconciledDiscography.some((d) => d.albumName === tc.expectedAlbumName && d.releaseYear === tc.rescuedLlm.releaseYear)).toBe(true);
+        } finally {
+          fetchSpy.mockRestore();
+        }
+      }
+
+      // Fail-closed negative checks:
+      // 1) Jerry Jeff Walker self-titled (1972) vs 2013 Live album remains blocked
+      // 2) +-1 year drift (1998 vs 1999) is strictly rejected under delta === 0
+      // 3) Karaoke, Tribute, Live parenthetical, 1-track conflated single, and fuzzy partial title remain blocked
+      // 4) Unprompted backfill never pulls rescued/wrong-genre albums
+      const negativeFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 25410, artistName: 'Jerry Jeff Walker', primaryGenreName: 'Country' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=25410&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 25410, artistName: 'Jerry Jeff Walker' },
+                { wrapperType: 'collection', artistId: 25410, collectionId: 9001, collectionName: 'Viva Terlingua', primaryGenreName: 'Country', releaseDate: '1973-09-01T07:00:00Z', trackCount: 9, artworkUrl100: 'https://example.com/vt/100x100bb.jpg' },
+                // Wrong-era live self-titled (2013 vs 1972)
+                { wrapperType: 'collection', artistId: 25410, collectionId: 9002, collectionName: "Jerry Jeff Walker (Live at Dixie's Bar & Bus Stop)", primaryGenreName: 'Rock & Roll', releaseDate: '2013-01-01T08:00:00Z', trackCount: 12, artworkUrl100: 'https://example.com/live/100x100bb.jpg' },
+                // 1-year drift (1970 vs 1969) -> rejected by delta === 0
+                { wrapperType: 'collection', artistId: 25410, collectionId: 9003, collectionName: 'Bein Free', primaryGenreName: 'Folk', releaseDate: '1970-01-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/bf/100x100bb.jpg' },
+                // Karaoke/Tribute disguised under matching year
+                { wrapperType: 'collection', artistId: 25410, collectionId: 9004, collectionName: 'Mr Bojangles (Karaoke Version)', primaryGenreName: 'Pop', releaseDate: '1968-01-01T08:00:00Z', trackCount: 8, artworkUrl100: 'https://example.com/kar/100x100bb.jpg' },
+                // 1-track conflated single on hostile genre with matching year
+                { wrapperType: 'collection', artistId: 25410, collectionId: 9005, collectionName: 'Gypsy Songman', primaryGenreName: 'New Age', releaseDate: '1989-01-01T08:00:00Z', trackCount: 1, artworkUrl100: 'https://example.com/1tr/100x100bb.jpg' },
+                // Wrong-genre album NOT proposed by LLM (must NEVER be pulled into unprompted backfill)
+                { wrapperType: 'collection', artistId: 25410, collectionId: 9006, collectionName: 'Unprompted Pop Album', primaryGenreName: 'Pop', releaseDate: '1974-01-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/up/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const negRes = await scrapeImageUrlBackend(
+          'Jerry Jeff Walker',
+          'artist',
+          'Outlaw Country',
+          'Outlaw country pioneer.',
+          'Austin, Texas, USA',
+          [
+            { albumName: 'Viva Terlingua', releaseYear: '1973' },
+            { albumName: 'Jerry Jeff Walker', releaseYear: '1972' },
+            { albumName: 'Bein Free', releaseYear: '1969' },
+            { albumName: 'Mr Bojangles', releaseYear: '1968' },
+            { albumName: 'Gypsy Songman', releaseYear: '1989' },
+          ],
+          'us',
+          '1967'
+        );
+        expect(negRes.reconciledDiscography).toEqual([
+          { albumName: 'Viva Terlingua', releaseYear: '1973', itunesCollectionId: 9001 },
+        ]);
+      } finally {
+        negativeFetchSpy.mockRestore();
+      }
+
+      // Direct reconcileDiscographyWithITunes() without Tier-1 flag stays 100% strict (0 rescues)
+      const directStrict = reconcileDiscographyWithITunes(
+        [
+          { albumName: 'I Am What I Am', releaseYear: '1980' },
+          { albumName: 'Cold Hard Truth', releaseYear: '1999' },
+        ],
+        [
+          { wrapperType: 'collection', artistId: 17488, collectionId: 1748801, collectionName: 'I Am What I Am', primaryGenreName: 'Country', releaseDate: '1980-09-01T07:00:00Z', trackCount: 10 },
+          { wrapperType: 'collection', artistId: 17488, collectionId: 1748802, collectionName: 'Cold Hard Truth', primaryGenreName: 'Pop', releaseDate: '1999-06-22T07:00:00Z', trackCount: 10 },
+        ],
+        'George Jones',
+        { genre: 'Country', summary: 'Country singer.', foundedYear: '1954' }
+      );
+      expect(directStrict.map((d) => d.albumName)).toEqual(['I Am What I Am']);
+    });
+
+    it('6. eliminates duplicate Reconciled/Backfilled logs when GB returns identical collections (Tompall Glaser) while preserving novel GB recovery (Jessi Colter)', async () => {
+      // Case A: Tompall Glaser - US has 1 match + 2 backfill collections; GB returns identical collectionIds
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const tompallFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 534505, artistName: 'Tompall Glaser', primaryGenreName: 'Country' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=534505&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 534505, artistName: 'Tompall Glaser' },
+                { wrapperType: 'collection', artistId: 534505, collectionId: 5341, collectionName: 'Nights on the Borderline (Remastered)', primaryGenreName: 'Country', releaseDate: '1975-01-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/tg1/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 534505, collectionId: 5342, collectionName: 'Take the Singer with the Song (Live in London, England 1974)', primaryGenreName: 'Country', releaseDate: '1974-01-01T08:00:00Z', trackCount: 12, artworkUrl100: 'https://example.com/tg2/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 534505, collectionId: 5343, collectionName: 'Tompall Sings the Songs of Shel Silverstein Flight 741', primaryGenreName: 'Country', releaseDate: '1974-06-01T07:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/tg3/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const tgRes = await scrapeImageUrlBackend(
+          'Tompall Glaser',
+          'artist',
+          'Outlaw Country',
+          'Outlaw country pioneer.',
+          'Spalding, Nebraska, USA',
+          [
+            { albumName: 'Nights on the Borderline', releaseYear: '1975' },
+            { albumName: 'Charlie', releaseYear: '1973' },
+          ],
+          'us',
+          '1957'
+        );
+        expect(tgRes.reconciledDiscography).toHaveLength(3);
+        const backfillLogs = logSpy.mock.calls
+          .map((c) => String(c[0]))
+          .filter((m) => m.includes('Reconciled/Backfilled 3 verified collections from iTunes for Tompall Glaser'));
+        expect(backfillLogs).toHaveLength(1);
+      } finally {
+        tompallFetchSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+
+      // Case B: Jessi Colter - GB returns a novel collectionId matching an unmatched LLM album -> recovers +1 release
+      const jessiLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const jessiFetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 330917, artistName: 'Jessi Colter', primaryGenreName: 'Country' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=330917&entity=album')) {
+          const base = [
+            { wrapperType: 'artist', artistId: 330917, artistName: 'Jessi Colter' },
+            { wrapperType: 'collection', artistId: 330917, collectionId: 3301, collectionName: "I'm Jessi Colter", primaryGenreName: 'Country', releaseDate: '1975-01-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/jc1/100x100bb.jpg' },
+            { wrapperType: 'collection', artistId: 330917, collectionId: 3302, collectionName: 'Edge of Forever', primaryGenreName: 'Rock', releaseDate: '2023-10-27T07:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/jc2/100x100bb.jpg' },
+          ];
+          if (url.includes('country=GB')) {
+            base.push({ wrapperType: 'collection', artistId: 330917, collectionId: 3303, collectionName: 'Diamond in the Rough', primaryGenreName: 'Country', releaseDate: '1976-01-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://example.com/jc3/100x100bb.jpg' });
+          }
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({ results: base }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const jcRes = await scrapeImageUrlBackend(
+          'Jessi Colter',
+          'artist',
+          'Outlaw Country',
+          'Outlaw country pioneer.',
+          'Phoenix, Arizona, USA',
+          [
+            { albumName: "I'm Jessi Colter", releaseYear: '1975' },
+            { albumName: 'Diamond in the Rough', releaseYear: '1976' },
+            { albumName: 'Edge of Forever', releaseYear: '2023' },
+          ],
+          'us',
+          '1970'
+        );
+        expect(jcRes.reconciledDiscography.map((d) => d.albumName)).toEqual([
+          "I'm Jessi Colter",
+          'Diamond in the Rough',
+          'Edge of Forever',
+        ]);
+        expect(
+          jessiLogSpy.mock.calls.some((c) => String(c[0]).includes('[Secondary Storefront Reconciliation | GB]') && String(c[0]).includes('recovered 1 additional verified release(s)'))
+        ).toBe(true);
+      } finally {
+        jessiFetchSpy.mockRestore();
+        jessiLogSpy.mockRestore();
+      }
+    });
   });
 });

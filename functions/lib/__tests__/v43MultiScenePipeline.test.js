@@ -14,9 +14,25 @@ vitest_1.vi.mock('@google/genai', async (importOriginal) => {
         },
     };
 });
+vitest_1.vi.mock('firebase-functions/v2/firestore', () => ({
+    onDocumentCreated: vitest_1.vi.fn((_opts, handler) => handler),
+}));
+vitest_1.vi.mock('firebase-functions/v2/https', () => ({
+    onCall: vitest_1.vi.fn((_opts, handler) => handler),
+    HttpsError: class MockHttpsError extends Error {
+        code;
+        constructor(code, message) {
+            super(message);
+            this.code = code;
+        }
+    },
+}));
 vitest_1.vi.mock('firebase-admin/app', () => ({
     getApps: () => [{ name: 'mock' }],
     initializeApp: vitest_1.vi.fn(),
+}));
+vitest_1.vi.mock('firebase-admin/auth', () => ({
+    getAuth: () => ({}),
 }));
 vitest_1.vi.mock('firebase-admin/firestore', () => ({
     getFirestore: () => ({
@@ -27,11 +43,15 @@ vitest_1.vi.mock('firebase-admin/firestore', () => ({
         serverTimestamp: () => ({ __sentinel: 'serverTimestamp' }),
         increment: (amount) => ({ __sentinel: 'increment', amount }),
     },
+    Timestamp: {
+        fromMillis: (ms) => ({ toMillis: () => ms }),
+    },
 }));
 const curatorService_1 = require("../services/curatorService");
 const executeCurationPipeline_1 = require("../executeCurationPipeline");
 const isoCountries_1 = require("../shared/isoCountries");
 const multiSceneUtils_1 = require("../shared/multiSceneUtils");
+const processCurationJob_1 = require("../processCurationJob");
 const tokenEconomy_1 = require("../shared/tokenEconomy");
 (0, vitest_1.describe)('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 24], [Rule 40], [Rule 43], [Rule 44])', () => {
     (0, vitest_1.beforeEach)(() => {
@@ -1614,6 +1634,86 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 ['Simon & Garfunkel'],
                 ['Simon & Garfunkel', 'Earth, Wind & Fire'],
             ])).toBe('Simon & Garfunkel + Earth, Wind & Fire');
+        });
+        (0, vitest_1.it)('Pass 2: canonicalizeAndPruneSceneGraph and derivePersistedProjectEntityLists normalize RCA Victor -> rca, prune Degree-0 ghosts, and strip metadata from persisted lists', () => {
+            const legacyCachedDirectHit = {
+                nodes: [
+                    { id: 'willie-nelson-us', canonicalId: 'willie-nelson-us', label: 'Willie Nelson', type: 'artist', origin: 'Abbott, Texas, USA', isSeed: true },
+                    { id: 'waylon-jennings-us', canonicalId: 'waylon-jennings-us', label: 'Waylon Jennings', type: 'artist', origin: 'Littlefield, Texas, USA' },
+                    { id: 'rca-victor', canonicalId: 'rca-victor', label: 'RCA Victor', type: 'label' },
+                    { id: 'columbia-records', canonicalId: 'columbia-records', label: 'Columbia Records', type: 'label' },
+                    { id: 'orphan-ghost-label', canonicalId: 'orphan-ghost-label', label: 'Orphan Ghost Label', type: 'label' },
+                    { id: 'country', label: 'Outlaw Country', type: 'genre' },
+                    { id: 'united-states', label: 'United States', type: 'country' },
+                    { id: 'france', label: 'France', type: 'country' },
+                    { id: '1956', label: '1956', type: 'founded' },
+                ],
+                links: [
+                    { source: 'willie-nelson-us', target: 'waylon-jennings-us' },
+                    { source: 'willie-nelson-us', target: 'rca-victor' },
+                    { source: 'waylon-jennings-us', target: 'columbia-records' },
+                    { source: 'willie-nelson-us', target: 'country' },
+                    { source: 'willie-nelson-us', target: 'united-states' },
+                    { source: 'willie-nelson-us', target: '1956' },
+                ],
+            };
+            const cleaned = (0, processCurationJob_1.canonicalizeAndPruneSceneGraph)(legacyCachedDirectHit, new Set(['willie-nelson-us']));
+            (0, vitest_1.expect)(cleaned.nodes.map((n) => n.id)).toEqual([
+                'willie-nelson-us',
+                'waylon-jennings-us',
+                'rca',
+                'columbia',
+                'country',
+                'united-states',
+                '1956',
+            ]);
+            (0, vitest_1.expect)(cleaned.nodes.some((n) => n.id === 'orphan-ghost-label')).toBe(false);
+            (0, vitest_1.expect)(cleaned.nodes.some((n) => n.id === 'france')).toBe(false);
+            (0, vitest_1.expect)(cleaned.links.some((l) => l.target === 'rca' && l.source === 'willie-nelson-us')).toBe(true);
+            (0, vitest_1.expect)(cleaned.links.some((l) => l.target === 'columbia' && l.source === 'waylon-jennings-us')).toBe(true);
+            // Single-scene persistence parity: excludes metadata nodes and Degree-0 ghosts, collapses labels
+            const singleScene = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Willie Nelson'),
+                seedIds: ['willie-nelson-us'],
+                status: 'ready',
+                graphData: legacyCachedDirectHit,
+            };
+            const singleLists = (0, processCurationJob_1.derivePersistedProjectEntityLists)([singleScene], singleScene.graphData, 'Willie Nelson');
+            (0, vitest_1.expect)(singleLists.artistEntityIds).toEqual(['willie-nelson-us', 'waylon-jennings-us']);
+            (0, vitest_1.expect)(singleLists.labelEntityIds).toEqual(['rca', 'columbia']);
+            (0, vitest_1.expect)(singleLists.hoistedActiveNodes).toEqual(['willie-nelson-us', 'waylon-jennings-us', 'rca', 'columbia']);
+            // Multi-scene persistence parity: Scene 1 has `rca` + Scene 2 has `rca-victor` -> 1 canonical `rca` label
+            const scene1 = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Miles Davis'),
+                seedIds: ['miles-davis-us'],
+                status: 'ready',
+                graphData: {
+                    nodes: [
+                        { id: 'miles-davis-us', canonicalId: 'miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1, isSeed: true },
+                        { id: 'rca', canonicalId: 'rca', label: 'RCA', type: 'label', group: 3 },
+                        { id: 'jazz', label: 'Jazz', type: 'genre', group: 2 },
+                    ],
+                    links: [
+                        { source: 'miles-davis-us', target: 'rca', value: 1 },
+                        { source: 'miles-davis-us', target: 'jazz', value: 1 },
+                    ],
+                },
+            };
+            const scene2 = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(1, 'Willie Nelson'),
+                seedIds: ['willie-nelson-us'],
+                status: 'ready',
+                graphData: legacyCachedDirectHit,
+            };
+            const multiLists = (0, processCurationJob_1.derivePersistedProjectEntityLists)([scene1, scene2], null, 'Miles Davis::Willie Nelson');
+            (0, vitest_1.expect)(multiLists.labelEntityIds).toEqual(['rca', 'columbia']);
+            (0, vitest_1.expect)(multiLists.hoistedActiveNodes).toEqual([
+                'miles-davis-us',
+                'willie-nelson-us',
+                'waylon-jennings-us',
+                'rca',
+                'columbia',
+            ]);
         });
     });
 });

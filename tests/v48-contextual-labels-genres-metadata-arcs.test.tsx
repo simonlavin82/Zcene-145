@@ -335,6 +335,18 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(normalizeBackendLabelId(variant)).toBe('warner-bros');
       }
       expect(normalizeCanonicalLabelId('Century Records')).toBe('century-media');
+      // RCA / RCA Victor unambiguous alias collapse while preserving distinct imprints & labels
+      for (const rcaVariant of ['RCA', 'RCA Records', 'RCA Victor', 'RCA Victor Records', 'RCA Victor Music']) {
+        expect(normalizeCanonicalLabelId(rcaVariant)).toBe('rca');
+        expect(normalizeClientLabelId(rcaVariant)).toBe('rca');
+        expect(normalizeBackendLabelId(rcaVariant)).toBe('rca');
+      }
+      expect(normalizeCanonicalLabelId('RCA Red Seal')).toBe('rca-red-seal');
+      expect(normalizeCanonicalLabelId('RCA Camden')).toBe('rca-camden');
+      expect(normalizeCanonicalLabelId('RCA Nashville')).toBe('rca-nashville');
+      expect(normalizeCanonicalLabelId('Victor')).toBe('victor');
+      expect(normalizeCanonicalLabelId('Island')).not.toBe(normalizeCanonicalLabelId('Def Jam'));
+      expect(normalizeCanonicalLabelId('Columbia')).not.toBe(normalizeCanonicalLabelId('Epic'));
       // Distinct Warner imprints MUST NEVER over-merge
       expect(normalizeCanonicalLabelId('Warner Classics')).toBe('warner-classics');
       expect(normalizeCanonicalLabelId('Warner Chappell')).toBe('warner-chappell');

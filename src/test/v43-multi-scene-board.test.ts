@@ -305,6 +305,61 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
     expect(canonicalNodes.find((n) => n.id === 'shai-hulud')?.isSeed).toBe(false);
   });
 
+  it('deduplicates RCA/RCA Victor and Columbia/Columbia Records aliases and prunes Degree-0 orphans across computeDeduplicatedActiveNodes, buildCanonicalDeduplicatedNodesFromScenes, and computeProjectCardMetrics', () => {
+    const s1: ProjectScene = {
+      ...createEmptyProjectScene(0, 'Miles Davis'),
+      seedIds: ['miles-davis-us'],
+      status: 'ready',
+      graphData: {
+        nodes: [
+          { id: 'scene-1::miles-davis-us', canonicalId: 'miles-davis-us', label: 'Miles Davis', type: 'artist', isSeed: true, group: 1 },
+          { id: 'scene-1::columbia', canonicalId: 'columbia', label: 'Columbia', type: 'label', group: 3 },
+          { id: 'scene-1::rca', canonicalId: 'rca', label: 'RCA', type: 'label', group: 3 },
+          { id: 'scene-1::ghost-orphan', canonicalId: 'ghost-orphan', label: 'Ghost Orphan', type: 'label', group: 3 },
+        ],
+        links: [
+          { source: 'scene-1::miles-davis-us', target: 'scene-1::columbia', value: 1 },
+          { source: 'scene-1::miles-davis-us', target: 'scene-1::rca', value: 1 },
+        ],
+      },
+    };
+    const s2: ProjectScene = {
+      ...createEmptyProjectScene(1, 'Willie Nelson'),
+      seedIds: ['willie-nelson-us'],
+      status: 'ready',
+      graphData: {
+        nodes: [
+          { id: 'scene-2::willie-nelson-us', canonicalId: 'willie-nelson-us', label: 'Willie Nelson', type: 'artist', isSeed: true, group: 1 },
+          { id: 'scene-2::columbia-records', canonicalId: 'columbia-records', label: 'Columbia Records', type: 'label', group: 3 },
+          { id: 'scene-2::rca-victor', canonicalId: 'rca-victor', label: 'RCA Victor', type: 'label', group: 3 },
+        ],
+        links: [
+          { source: 'scene-2::willie-nelson-us', target: 'scene-2::columbia-records', value: 1 },
+          { source: 'scene-2::willie-nelson-us', target: 'scene-2::rca-victor', value: 1 },
+        ],
+      },
+    };
+
+    expect(computeDeduplicatedActiveNodes([s1, s2])).toEqual([
+      'miles-davis-us',
+      'willie-nelson-us',
+      'columbia',
+      'rca',
+      'ghost-orphan',
+    ]);
+
+    const canonicalNodes = buildCanonicalDeduplicatedNodesFromScenes([s1, s2]);
+    expect(canonicalNodes.filter((n) => n.type === 'label').map((n) => n.id)).toEqual(['columbia', 'rca', 'ghost-orphan']);
+
+    const metrics = computeProjectCardMetrics({
+      scenes: [s1, s2],
+      seedArtists: 'Miles Davis::Willie Nelson',
+      activeNodes: ['miles-davis-us', 'willie-nelson-us', 'columbia', 'columbia-records', 'rca', 'rca-victor', 'ghost-orphan'],
+    });
+    expect(metrics.labelCount).toBe(2);
+    expect(metrics.deepCutsCount).toBe(4);
+  });
+
   it('strips coordinates from both composite graphData and per-scene graphData during Share Blacklist Mutation ([Rule 25])', () => {
     const sharePayload: any = {
       canvasLayout: JSON.stringify([{ nodeId: 'scene-1::sense-field-us', x: 1000, y: 1000, fx: 1000, fy: 1000 }]),

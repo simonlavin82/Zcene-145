@@ -16,9 +16,28 @@ vi.mock('@google/genai', async (importOriginal) => {
   };
 });
 
+vi.mock('firebase-functions/v2/firestore', () => ({
+  onDocumentCreated: vi.fn((_opts: any, handler: any) => handler),
+}));
+
+vi.mock('firebase-functions/v2/https', () => ({
+  onCall: vi.fn((_opts: any, handler: any) => handler),
+  HttpsError: class MockHttpsError extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
+}));
+
 vi.mock('firebase-admin/app', () => ({
   getApps: () => [{ name: 'mock' }],
   initializeApp: vi.fn(),
+}));
+
+vi.mock('firebase-admin/auth', () => ({
+  getAuth: () => ({}),
 }));
 
 vi.mock('firebase-admin/firestore', () => ({
@@ -29,6 +48,9 @@ vi.mock('firebase-admin/firestore', () => ({
   FieldValue: {
     serverTimestamp: () => ({ __sentinel: 'serverTimestamp' }),
     increment: (amount: number) => ({ __sentinel: 'increment', amount }),
+  },
+  Timestamp: {
+    fromMillis: (ms: number) => ({ toMillis: () => ms }),
   },
 }));
 
@@ -54,6 +76,10 @@ import {
   buildCompositeCanvasGraph,
   computeDeduplicatedActiveNodes,
 } from '../shared/multiSceneUtils';
+import {
+  canonicalizeAndPruneSceneGraph,
+  derivePersistedProjectEntityLists,
+} from '../processCurationJob';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 
 describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 24], [Rule 40], [Rule 43], [Rule 44])', () => {
@@ -1838,6 +1864,90 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
           ['Simon & Garfunkel', 'Earth, Wind & Fire'],
         ])
       ).toBe('Simon & Garfunkel + Earth, Wind & Fire');
+    });
+
+    it('Pass 2: canonicalizeAndPruneSceneGraph and derivePersistedProjectEntityLists normalize RCA Victor -> rca, prune Degree-0 ghosts, and strip metadata from persisted lists', () => {
+      const legacyCachedDirectHit = {
+        nodes: [
+          { id: 'willie-nelson-us', canonicalId: 'willie-nelson-us', label: 'Willie Nelson', type: 'artist', origin: 'Abbott, Texas, USA', isSeed: true },
+          { id: 'waylon-jennings-us', canonicalId: 'waylon-jennings-us', label: 'Waylon Jennings', type: 'artist', origin: 'Littlefield, Texas, USA' },
+          { id: 'rca-victor', canonicalId: 'rca-victor', label: 'RCA Victor', type: 'label' },
+          { id: 'columbia-records', canonicalId: 'columbia-records', label: 'Columbia Records', type: 'label' },
+          { id: 'orphan-ghost-label', canonicalId: 'orphan-ghost-label', label: 'Orphan Ghost Label', type: 'label' },
+          { id: 'country', label: 'Outlaw Country', type: 'genre' },
+          { id: 'united-states', label: 'United States', type: 'country' },
+          { id: 'france', label: 'France', type: 'country' },
+          { id: '1956', label: '1956', type: 'founded' },
+        ],
+        links: [
+          { source: 'willie-nelson-us', target: 'waylon-jennings-us' },
+          { source: 'willie-nelson-us', target: 'rca-victor' },
+          { source: 'waylon-jennings-us', target: 'columbia-records' },
+          { source: 'willie-nelson-us', target: 'country' },
+          { source: 'willie-nelson-us', target: 'united-states' },
+          { source: 'willie-nelson-us', target: '1956' },
+        ],
+      };
+
+      const cleaned = canonicalizeAndPruneSceneGraph(legacyCachedDirectHit, new Set(['willie-nelson-us']));
+      expect(cleaned.nodes.map((n) => n.id)).toEqual([
+        'willie-nelson-us',
+        'waylon-jennings-us',
+        'rca',
+        'columbia',
+        'country',
+        'united-states',
+        '1956',
+      ]);
+      expect(cleaned.nodes.some((n) => n.id === 'orphan-ghost-label')).toBe(false);
+      expect(cleaned.nodes.some((n) => n.id === 'france')).toBe(false);
+      expect(cleaned.links.some((l) => l.target === 'rca' && l.source === 'willie-nelson-us')).toBe(true);
+      expect(cleaned.links.some((l) => l.target === 'columbia' && l.source === 'waylon-jennings-us')).toBe(true);
+
+      // Single-scene persistence parity: excludes metadata nodes and Degree-0 ghosts, collapses labels
+      const singleScene: ProjectScene = {
+        ...createEmptyProjectScene(0, 'Willie Nelson'),
+        seedIds: ['willie-nelson-us'],
+        status: 'ready',
+        graphData: legacyCachedDirectHit as any,
+      };
+      const singleLists = derivePersistedProjectEntityLists([singleScene], singleScene.graphData, 'Willie Nelson');
+      expect(singleLists.artistEntityIds).toEqual(['willie-nelson-us', 'waylon-jennings-us']);
+      expect(singleLists.labelEntityIds).toEqual(['rca', 'columbia']);
+      expect(singleLists.hoistedActiveNodes).toEqual(['willie-nelson-us', 'waylon-jennings-us', 'rca', 'columbia']);
+
+      // Multi-scene persistence parity: Scene 1 has `rca` + Scene 2 has `rca-victor` -> 1 canonical `rca` label
+      const scene1: ProjectScene = {
+        ...createEmptyProjectScene(0, 'Miles Davis'),
+        seedIds: ['miles-davis-us'],
+        status: 'ready',
+        graphData: {
+          nodes: [
+            { id: 'miles-davis-us', canonicalId: 'miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1, isSeed: true },
+            { id: 'rca', canonicalId: 'rca', label: 'RCA', type: 'label', group: 3 },
+            { id: 'jazz', label: 'Jazz', type: 'genre', group: 2 },
+          ],
+          links: [
+            { source: 'miles-davis-us', target: 'rca', value: 1 },
+            { source: 'miles-davis-us', target: 'jazz', value: 1 },
+          ],
+        },
+      };
+      const scene2: ProjectScene = {
+        ...createEmptyProjectScene(1, 'Willie Nelson'),
+        seedIds: ['willie-nelson-us'],
+        status: 'ready',
+        graphData: legacyCachedDirectHit as any,
+      };
+      const multiLists = derivePersistedProjectEntityLists([scene1, scene2], null, 'Miles Davis::Willie Nelson');
+      expect(multiLists.labelEntityIds).toEqual(['rca', 'columbia']);
+      expect(multiLists.hoistedActiveNodes).toEqual([
+        'miles-davis-us',
+        'willie-nelson-us',
+        'waylon-jennings-us',
+        'rca',
+        'columbia',
+      ]);
     });
   });
 });

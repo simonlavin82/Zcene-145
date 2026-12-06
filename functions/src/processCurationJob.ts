@@ -68,6 +68,9 @@ import {
   getAllProjectSeedIds,
   getAllProjectSeedArtistsString,
   stripSceneNamespace,
+  extractSceneIdFromNodeId,
+  namespaceSceneNodeId,
+  resolveSceneSeedList,
   normalizeProjectScene,
   buildCompositeCanvasGraph,
   generateProjectTitleFromScenes,
@@ -98,6 +101,277 @@ try {
   db.settings({ ignoreUndefinedProperties: true });
 } catch (e) {
   // Ignore if already set by another function module
+}
+
+/**
+ * Canonicalizes label node IDs (collapsing suffix and alias variants such as `rca-victor` -> `rca`),
+ * remaps and deduplicates edges, and prunes Degree-0 orphaned ghost nodes and non-canonical country nodes
+ * whenever the graph carries links (preserving minimal `links: []` fixtures).
+ */
+export function canonicalizeAndPruneSceneGraph(
+  graph: { nodes?: any[]; links?: any[]; [key: string]: any } | null | undefined,
+  protectedSeedIds: Set<string> = new Set()
+): { nodes: any[]; links: any[]; prunedNodesCount: number; prunedLinksCount: number } {
+  const rawNodes = Array.isArray(graph?.nodes) ? graph!.nodes : [];
+  const rawLinks = Array.isArray(graph?.links) ? graph!.links : [];
+  if (rawNodes.length === 0) {
+    return { nodes: [], links: [], prunedNodesCount: 0, prunedLinksCount: 0 };
+  }
+
+  // Pass A: Canonical Label ID Normalization & Node/Link Deduplication
+  const labelRemap = new Map<string, string>();
+  const dedupedNodesMap = new Map<string, any>();
+
+  for (const rawNode of rawNodes) {
+    if (!rawNode || !rawNode.id) continue;
+    const node = { ...rawNode };
+    if (node.type === 'label') {
+      const rawId = stripSceneNamespace(String(node.id));
+      const rawCanon = stripSceneNamespace(String(node.canonicalId || node.id));
+      const canonicalLabelId = normalizeLabelId(rawCanon) || normalizeLabelId(node.label || rawId) || rawId;
+      const scenePrefix = extractSceneIdFromNodeId(String(node.id));
+      const targetNodeId = scenePrefix ? namespaceSceneNodeId(scenePrefix, canonicalLabelId) : canonicalLabelId;
+
+      labelRemap.set(String(node.id), targetNodeId);
+      if (rawId) labelRemap.set(rawId, canonicalLabelId);
+      if (rawCanon) labelRemap.set(rawCanon, canonicalLabelId);
+      const normRaw = normalizeArtistId(rawId);
+      if (normRaw) labelRemap.set(normRaw, canonicalLabelId);
+
+      node.id = targetNodeId;
+      if (node.canonicalId || scenePrefix) {
+        node.canonicalId = canonicalLabelId;
+      }
+    }
+
+    if (!dedupedNodesMap.has(node.id)) {
+      dedupedNodesMap.set(node.id, node);
+    } else if (node.type === 'label') {
+      const existing = dedupedNodesMap.get(node.id);
+      if (!existing.narrativeSnippet && node.narrativeSnippet) {
+        existing.narrativeSnippet = node.narrativeSnippet;
+      }
+    }
+  }
+
+  let nodes = Array.from(dedupedNodesMap.values());
+
+  const resolveEndpointId = (rawEndpointId: string): string => {
+    if (labelRemap.has(rawEndpointId)) return labelRemap.get(rawEndpointId)!;
+    const stripped = stripSceneNamespace(rawEndpointId);
+    const mappedStripped = labelRemap.get(stripped) || labelRemap.get(normalizeArtistId(stripped));
+    if (!mappedStripped) return rawEndpointId;
+    const scenePrefix = extractSceneIdFromNodeId(rawEndpointId);
+    return scenePrefix ? namespaceSceneNodeId(scenePrefix, mappedStripped) : mappedStripped;
+  };
+
+  const uniqueLinksMap = new Map<string, any>();
+  for (const rawLink of rawLinks) {
+    if (!rawLink) continue;
+    const link = { ...rawLink };
+    const sRaw = typeof link.source === 'object' && link.source !== null ? String(link.source.id || '') : String(link.source || '');
+    const tRaw = typeof link.target === 'object' && link.target !== null ? String(link.target.id || '') : String(link.target || '');
+    if (!sRaw || !tRaw) continue;
+
+    const finalS = resolveEndpointId(sRaw);
+    const finalT = resolveEndpointId(tRaw);
+    if (!finalS || !finalT || finalS === finalT) continue;
+
+    if (typeof link.source === 'object' && link.source !== null) {
+      link.source = { ...link.source, id: finalS };
+    } else {
+      link.source = finalS;
+    }
+    if (typeof link.target === 'object' && link.target !== null) {
+      link.target = { ...link.target, id: finalT };
+    } else {
+      link.target = finalT;
+    }
+
+    const linkKey = [finalS, finalT].sort().join('--');
+    if (!uniqueLinksMap.has(linkKey)) {
+      uniqueLinksMap.set(linkKey, link);
+    }
+  }
+
+  let links = Array.from(uniqueLinksMap.values());
+  let prunedNodesCount = 0;
+  let prunedLinksCount = 0;
+
+  // Pass B: Degree-0 Cleanup (runs whenever graph has links; preserves links: [] fixtures)
+  if (links.length > 0) {
+    const validNodeIds = new Set<string>(nodes.map((n: any) => n.id));
+    const connectedNodeIds = new Set<string>();
+    for (const link of links) {
+      const sId = typeof link.source === 'string' ? link.source : (link.source as any).id;
+      const tId = typeof link.target === 'string' ? link.target : (link.target as any).id;
+      if (validNodeIds.has(sId) && validNodeIds.has(tId)) {
+        connectedNodeIds.add(sId);
+        connectedNodeIds.add(tId);
+      }
+    }
+
+    const isProtectedSeed = (nodeId: string): boolean => {
+      if (protectedSeedIds.has(nodeId)) return true;
+      const stripped = stripSceneNamespace(nodeId);
+      return protectedSeedIds.has(stripped) || protectedSeedIds.has(normalizeArtistId(stripped));
+    };
+
+    const originalNodeCount = nodes.length;
+    nodes = nodes.filter((node: any) => {
+      if (node.type === 'country') {
+        let isRequired = false;
+        for (const n of nodes) {
+          if (n.type === 'artist' || n.type === 'label') {
+            const stripped = stripSceneNamespace(String(n.canonicalId || n.id || ''));
+            const suffixIso = extractTrailingCountryIso(stripped);
+            const canonSlug = suffixIso || (n.origin ? extractCountrySlug(n.origin) : 'global');
+            if (canonSlug !== 'global') {
+              const canonCountryName = ISO_TO_COUNTRY_NAME[canonSlug] || canonSlug;
+              if (normalizeArtistId(canonCountryName) === stripSceneNamespace(String(node.id))) {
+                isRequired = true;
+                break;
+              }
+            }
+          }
+        }
+        if (!isRequired) {
+          return false;
+        }
+      }
+
+      return connectedNodeIds.has(node.id) || isProtectedSeed(node.id);
+    });
+    prunedNodesCount = originalNodeCount - nodes.length;
+
+    const finalValidNodes = new Set<string>(nodes.map((n: any) => n.id));
+    const originalLinkCount = links.length;
+    links = links.filter((link: any) => {
+      const sId = typeof link.source === 'string' ? link.source : (link.source as any).id;
+      const tId = typeof link.target === 'string' ? link.target : (link.target as any).id;
+      return finalValidNodes.has(sId) && finalValidNodes.has(tId);
+    });
+    prunedLinksCount = originalLinkCount - links.length;
+  }
+
+  return { nodes, links, prunedNodesCount, prunedLinksCount };
+}
+
+/**
+ * Derives persisted `artistIds`, `labelIds`, and `activeNodes` strictly from surviving
+ * canonical artist and label nodes after Degree-0 cleanup and label alias canonicalization.
+ */
+export function derivePersistedProjectEntityLists(
+  finalProjectScenes: ProjectScene[],
+  graphObj: { nodes?: any[]; links?: any[] } | null | undefined,
+  fallbackArtistsStr: string = ''
+): {
+  artistEntityIds: string[];
+  labelEntityIds: string[];
+  hoistedActiveNodes: string[];
+} {
+  const fallbackSeedNorms = (fallbackArtistsStr || '')
+    .split('::')
+    .map((a: string) => normalizeArtistId(a.trim()))
+    .filter(Boolean);
+
+  const populatedScenes = (finalProjectScenes || []).filter(
+    (s) => Array.isArray(s?.graphData?.nodes) && s.graphData!.nodes.length > 0
+  );
+
+  const survivingScenes: ProjectScene[] = populatedScenes.map((scene) => {
+    const protectedSeeds = new Set<string>(fallbackSeedNorms);
+    for (const s of resolveSceneSeedList(scene)) {
+      const norm = normalizeArtistId(stripSceneNamespace(s));
+      if (norm) protectedSeeds.add(norm);
+    }
+    for (const sId of scene.seedIds || []) {
+      const norm = normalizeArtistId(stripSceneNamespace(sId));
+      if (norm) protectedSeeds.add(norm);
+    }
+    const cleaned = canonicalizeAndPruneSceneGraph(scene.graphData, protectedSeeds);
+    return {
+      ...scene,
+      graphData: {
+        ...(scene.graphData || {}),
+        nodes: cleaned.nodes,
+        links: cleaned.links,
+      },
+    };
+  });
+
+  const fallbackProtected = new Set<string>(fallbackSeedNorms);
+  const survivingFallbackGraph = survivingScenes.length === 0
+    ? canonicalizeAndPruneSceneGraph(graphObj, fallbackProtected)
+    : null;
+
+  const allSurvivingNodes = survivingScenes.length >= 1
+    ? survivingScenes.flatMap((s) => s.graphData?.nodes || [])
+    : (survivingFallbackGraph?.nodes || []);
+
+  const artistEntityIds = Array.from(
+    new Set<string>(
+      allSurvivingNodes
+        .filter((n: any) => n && (n.type === 'artist' || !n.type))
+        .map((n: any) => normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)))
+        .filter(Boolean)
+    )
+  );
+
+  const labelEntityIds = Array.from(
+    new Set<string>(
+      allSurvivingNodes
+        .filter((n: any) => n && n.type === 'label')
+        .map((n: any) => normalizeLabelId(stripSceneNamespace(n.canonicalId || n.id)))
+        .filter(Boolean)
+    )
+  );
+
+  let hoistedActiveNodes: string[] = [];
+  if (survivingScenes.length >= 1) {
+    hoistedActiveNodes = computeDeduplicatedActiveNodes(survivingScenes);
+  } else if (allSurvivingNodes.length > 0) {
+    const isSeedNode = (nodeId: string): boolean => {
+      const normId = normalizeArtistId(stripSceneNamespace(nodeId));
+      return fallbackSeedNorms.some(
+        (s: string) => normId === s || normId.startsWith(s + '-') || s.startsWith(normId + '-')
+      );
+    };
+    const seen = new Set<string>();
+    const orderedArtists: string[] = [];
+    const orderedLabels: string[] = [];
+
+    for (const n of allSurvivingNodes) {
+      if (!n || !n.id || (n.type !== 'artist' && n.type)) continue;
+      const canonId = stripSceneNamespace(n.canonicalId || n.id);
+      const norm = normalizeArtistId(canonId);
+      if (isSeedNode(canonId) && norm && !seen.has(`artist:${norm}`)) {
+        seen.add(`artist:${norm}`);
+        orderedArtists.push(canonId);
+      }
+    }
+    for (const n of allSurvivingNodes) {
+      if (!n || !n.id || (n.type !== 'artist' && n.type)) continue;
+      const canonId = stripSceneNamespace(n.canonicalId || n.id);
+      const norm = normalizeArtistId(canonId);
+      if (norm && !seen.has(`artist:${norm}`)) {
+        seen.add(`artist:${norm}`);
+        orderedArtists.push(canonId);
+      }
+    }
+    for (const n of allSurvivingNodes) {
+      if (!n || !n.id || n.type !== 'label') continue;
+      const canonId = stripSceneNamespace(n.canonicalId || n.id);
+      const labelNorm = normalizeLabelId(n.label || canonId) || normalizeArtistId(canonId);
+      if (labelNorm && !seen.has(`label:${labelNorm}`)) {
+        seen.add(`label:${labelNorm}`);
+        orderedLabels.push(canonId);
+      }
+    }
+    hoistedActiveNodes = [...orderedArtists, ...orderedLabels];
+  }
+
+  return { artistEntityIds, labelEntityIds, hoistedActiveNodes };
 }
 
 /**
@@ -588,26 +862,35 @@ export const processCurationJob = onDocumentCreated({
               }
 
               if (parsedGraph?.nodes?.length >= 2 && isFullyQualifiedEntityProfile(cachedDetails, false, null, { requireMembersAndPeers: true })) {
+                const cleanedDirectHit = canonicalizeAndPruneSceneGraph(
+                  parsedGraph,
+                  new Set([resolvedCanonicalId, seedNorm])
+                );
+                const cleanParsedGraph = {
+                  ...parsedGraph,
+                  nodes: cleanedDirectHit.nodes,
+                  links: cleanedDirectHit.links,
+                };
                 const hydratedDirectHitSnippets: Record<string, string> = {
                   ...(sCache.artistSnippets && typeof sCache.artistSnippets === 'object' ? sCache.artistSnippets : {}),
                 };
-                for (const node of (parsedGraph.nodes || [])) {
+                for (const node of (cleanParsedGraph.nodes || [])) {
                   if (node?.narrativeSnippet && typeof node.narrativeSnippet === 'string' && node.narrativeSnippet.trim()) {
                     const rawNodeId = stripSceneNamespace(node.canonicalId || node.id || '');
-                    const normNodeId = normalizeArtistId(rawNodeId);
+                    const normNodeId = node.type === 'label' ? normalizeLabelId(rawNodeId) : normalizeArtistId(rawNodeId);
                     if (rawNodeId && !hydratedDirectHitSnippets[rawNodeId]) hydratedDirectHitSnippets[rawNodeId] = node.narrativeSnippet;
                     if (normNodeId && !hydratedDirectHitSnippets[normNodeId]) hydratedDirectHitSnippets[normNodeId] = node.narrativeSnippet;
                   }
                 }
-                s.graphData = parsedGraph;
-                s.synthesisRationale = sCache.synthesisRationale || parsedGraph.synthesisRationale || "";
+                s.graphData = cleanParsedGraph;
+                s.synthesisRationale = sCache.synthesisRationale || cleanParsedGraph.synthesisRationale || "";
                 s.artistSnippets = hydratedDirectHitSnippets;
                 s.status = "ready";
                 s.pathway = "direct_hit";
                 s.curatedSeedArtists = s.seedArtists;
                 s.seedIds = [resolvedCanonicalId];
                 s.seedArtistIds = [resolvedCanonicalId];
-                s.activeNodes = parsedGraph.nodes.map((n: any) => n.id);
+                s.activeNodes = computeDeduplicatedActiveNodes([s]);
                 ingestDetailsCacheIntoMap(sCache.detailsCache, resolvedCanonicalId);
                 const stepZeroSceneKey = s.sceneId || s.id || `scene-${i + 1}`;
                 stepZeroHydratedSceneIds.add(stepZeroSceneKey);
@@ -618,16 +901,18 @@ export const processCurationJob = onDocumentCreated({
                 // collections for this Direct Hit scene so existingProjectDetailsMap is 100% complete.
                 // Eliminates client-side net::ERR_INSUFFICIENT_RESOURCES storm on project load.
                 const missingNodeIds: { id: string; type: string; rawId: string }[] = [];
-                for (const node of (parsedGraph.nodes || [])) {
+                for (const node of (cleanParsedGraph.nodes || [])) {
+                  if (node.type !== 'artist' && node.type !== 'label' && node.type) continue;
+                  const isLbl = node.type === 'label';
                   const rawId = stripSceneNamespace(node.id || node.canonicalId || '');
-                  const normId = normalizeArtistId(rawId);
-                  if (rawId && !existingProjectDetailsMap.has(rawId) && !existingProjectDetailsMap.has(normId)) {
-                    missingNodeIds.push({ id: node.id, type: node.type || 'artist', rawId });
+                  const normId = isLbl ? normalizeLabelId(rawId) : normalizeArtistId(rawId);
+                  if (rawId && !existingProjectDetailsMap.has(rawId) && (!normId || !existingProjectDetailsMap.has(normId))) {
+                    missingNodeIds.push({ id: node.id, type: isLbl ? 'label' : 'artist', rawId });
                   }
                 }
 
                 if (missingNodeIds.length > 0) {
-                  const artistNodes = missingNodeIds.filter(n => n.type !== 'label');
+                  const artistNodes = missingNodeIds.filter(n => n.type === 'artist');
                   const labelNodes = missingNodeIds.filter(n => n.type === 'label');
 
                   if (artistNodes.length > 0) {
@@ -754,7 +1039,7 @@ export const processCurationJob = onDocumentCreated({
           .filter(Boolean);
         const uningestedArtists = allPopulatedNodes.filter(n => {
           const rawId = stripSceneNamespace(n.id || n.canonicalId || '');
-          return n.type !== 'label' && rawId && !existingProjectDetailsMap.has(rawId) && !existingProjectDetailsMap.has(normalizeArtistId(rawId));
+          return (n.type === 'artist' || !n.type) && rawId && !existingProjectDetailsMap.has(rawId) && !existingProjectDetailsMap.has(normalizeArtistId(rawId));
         });
         const uningestedLabels = allPopulatedNodes.filter(n => {
           const rawId = stripSceneNamespace(n.id || n.canonicalId || '');
@@ -1158,6 +1443,21 @@ export const processCurationJob = onDocumentCreated({
             group: n.group || 1
           };
         });
+
+        // Deduplicate colliding label aliases in the hydration queue (e.g. "RCA" and "RCA Victor" -> "rca")
+        {
+          const seenLabelNormsInQueue = new Set<string>();
+          const dedupedRecommendedEntities = recommendedEntities.filter((e: any) => {
+            if (e.type !== 'label') return true;
+            const normLbl = normalizeLabelId(e.id) || normalizeLabelId(e.name);
+            if (!normLbl) return true;
+            if (seenLabelNormsInQueue.has(normLbl)) return false;
+            seenLabelNormsInQueue.add(normLbl);
+            return true;
+          });
+          recommendedEntities.length = 0;
+          recommendedEntities.push(...dedupedRecommendedEntities);
+        }
 
         // CRITICAL FIX: Ensure all seed artists are explicitly placed into the hydration queue.
         // The architectural design dictates that seeds must go through the gap-filling phase just like deep cuts,
@@ -2104,6 +2404,8 @@ export const processCurationJob = onDocumentCreated({
 
               if (rewriteMapForNode.has(normId)) {
                 node.id = rewriteMapForNode.get(normId);
+              } else if (isLabelNode && normId && normId !== node.id) {
+                node.id = normId;
               } else if (!isLabelNode && rewriteMapForNode.has(baseNormId)) {
                 const candidateRewrite = rewriteMapForNode.get(baseNormId)!;
                 if (!nodeIso || areCountryIsosCompatible(nodeIso, extractTrailingCountryIso(candidateRewrite))) {
@@ -2172,6 +2474,8 @@ export const processCurationJob = onDocumentCreated({
 
               if (sRewriteMap.has(normS)) {
                 finalS = sRewriteMap.get(normS);
+              } else if (sIsLabel && normS && normS !== finalS) {
+                finalS = normS;
               } else if (!sIsLabel && sRewriteMap.has(baseNormS)) {
                 const candS = sRewriteMap.get(baseNormS)!;
                 if (!sIso || areCountryIsosCompatible(sIso, extractTrailingCountryIso(candS))) {
@@ -2181,6 +2485,8 @@ export const processCurationJob = onDocumentCreated({
 
               if (tRewriteMap.has(normT)) {
                 finalT = tRewriteMap.get(normT);
+              } else if (tIsLabel && normT && normT !== finalT) {
+                finalT = normT;
               } else if (!tIsLabel && tRewriteMap.has(baseNormT)) {
                 const candT = tRewriteMap.get(baseNormT)!;
                 if (!tIso || areCountryIsosCompatible(tIso, extractTrailingCountryIso(candT))) {
@@ -2506,20 +2812,6 @@ export const processCurationJob = onDocumentCreated({
 
           // --- Degree-0 Cleanup Phase ---
           if (finalGraph.nodes && finalGraph.links) {
-            // Build a set of ALL valid node IDs currently in the graph
-            const validNodeIds = new Set<string>(finalGraph.nodes.map((n: any) => n.id));
-
-            const connectedNodeIds = new Set<string>();
-            finalGraph.links.forEach((link: any) => {
-              const sId = typeof link.source === 'string' ? link.source : (link.source as any).id;
-              const tId = typeof link.target === 'string' ? link.target : (link.target as any).id;
-              if (validNodeIds.has(sId) && validNodeIds.has(tId)) {
-                connectedNodeIds.add(sId);
-                connectedNodeIds.add(tId);
-              }
-            });
-
-            // Ensure all resolved seed IDs are protected from pruning
             const protectedSeedIds = new Set<string>();
             for (const seedNorm of seedNorms) {
               protectedSeedIds.add(seedNorm);
@@ -2527,51 +2819,15 @@ export const processCurationJob = onDocumentCreated({
                 protectedSeedIds.add(resolvedSeedNormMap.get(seedNorm)!);
               }
             }
+            const cleanedGraph = canonicalizeAndPruneSceneGraph(finalGraph, protectedSeedIds);
+            finalGraph.nodes = cleanedGraph.nodes;
+            finalGraph.links = cleanedGraph.links;
 
-            // Filter out nodes that have 0 degrees, are not protected seeds, or are orphaned country nodes
-            const originalNodeCount = finalGraph.nodes.length;
-            finalGraph.nodes = finalGraph.nodes.filter((node: any) => {
-              // Force prune any country node that isn't a canonical target for an active artist
-              if (node.type === 'country') {
-                let isRequired = false;
-                for (const n of finalGraph.nodes) {
-                  if (n.type === 'artist' || n.type === 'label') {
-                    const suffixIso = typeof n.id === 'string' ? extractTrailingCountryIso(n.id) : null;
-                    const canonSlug = suffixIso || (n.origin ? extractCountrySlug(n.origin) : 'global');
-                    if (canonSlug !== 'global') {
-                      const canonCountryName = ISO_TO_COUNTRY_NAME[canonSlug] || canonSlug;
-                      if (normalizeArtistId(canonCountryName) === node.id) {
-                        isRequired = true;
-                        break;
-                      }
-                    }
-                  }
-                }
-                if (!isRequired) {
-                  return false; // Drop non-canonical or unverified country node
-                }
-              }
-
-              return connectedNodeIds.has(node.id) || protectedSeedIds.has(node.id);
-            });
-
-            const prunedCount = originalNodeCount - finalGraph.nodes.length;
-            if (prunedCount > 0) {
-              console.log(`[Curation Backend] Degree-0 Cleanup Phase: Pruned ${prunedCount} orphaned ghost node(s).`);
+            if (cleanedGraph.prunedNodesCount > 0) {
+              console.log(`[Curation Backend] Degree-0 Cleanup Phase: Pruned ${cleanedGraph.prunedNodesCount} orphaned ghost node(s).`);
             }
-
-            // Clean up any phantom links that referenced pruned nodes
-            const finalValidNodes = new Set<string>(finalGraph.nodes.map((n: any) => n.id));
-            const originalLinkCount = finalGraph.links.length;
-            finalGraph.links = finalGraph.links.filter((link: any) => {
-              const sId = typeof link.source === 'string' ? link.source : (link.source as any).id;
-              const tId = typeof link.target === 'string' ? link.target : (link.target as any).id;
-              return finalValidNodes.has(sId) && finalValidNodes.has(tId);
-            });
-
-            const prunedLinkCount = originalLinkCount - finalGraph.links.length;
-            if (prunedLinkCount > 0) {
-              console.log(`[Curation Backend] Degree-0 Cleanup Phase: Pruned ${prunedLinkCount} phantom edge(s).`);
+            if (cleanedGraph.prunedLinksCount > 0) {
+              console.log(`[Curation Backend] Degree-0 Cleanup Phase: Pruned ${cleanedGraph.prunedLinksCount} phantom edge(s).`);
             }
           }
 
@@ -3494,53 +3750,11 @@ export const processCurationJob = onDocumentCreated({
         : existingProjectScenes;
       const isMultiSceneProject = finalProjectScenes.length >= 2;
 
-      const allNodesAcrossScenes = isMultiSceneProject
-        ? finalProjectScenes.flatMap((s) => s.graphData?.nodes || [])
-        : (graphObj.nodes || []);
-
-      const artistEntityIds = Array.from(
-        new Set<string>(
-          allNodesAcrossScenes
-            .filter((n: any) => n.type === 'artist' || !n.type)
-            .map((n: any) => normalizeArtistId(stripSceneNamespace(n.id)))
-        )
-      );
-      const labelEntityIds = Array.from(
-        new Set<string>(
-          allNodesAcrossScenes
-            .filter((n: any) => n.type === 'label')
-            .map((n: any) => normalizeLabelId(stripSceneNamespace(n.id)))
-        )
-      );
-
-      // Phase 2B — Canonical Seed Pinning & V43 Multi-Scene Deduplication ([Rule 29], [Rule 44])
-      const seedNormList = (inputPayload.artists || '')
-        .split('::')
-        .map((a: string) => normalizeArtistId(a.trim()))
-        .filter(Boolean);
-
-      const isSeedNode = (nodeId: string): boolean => {
-        const normId = normalizeArtistId(nodeId);
-        return seedNormList.some(
-          (s: string) => normId === s || normId.startsWith(s + '-') || s.startsWith(normId + '-')
-        );
-      };
-
-      let hoistedActiveNodes: string[] = [];
-      if (isMultiSceneProject) {
-        hoistedActiveNodes = computeDeduplicatedActiveNodes(finalProjectScenes);
-      } else if (graphObj.nodes) {
-        // 1. Seeds first — in the order they appear in the graph topology
-        graphObj.nodes.forEach((n: any) => {
-          if (isSeedNode(n.id)) hoistedActiveNodes.push(n.id);
-        });
-        // 2. All remaining non-seed nodes
-        graphObj.nodes.forEach((n: any) => {
-          if (!isSeedNode(n.id) && !hoistedActiveNodes.includes(n.id)) {
-            hoistedActiveNodes.push(n.id);
-          }
-        });
-      }
+      const {
+        artistEntityIds,
+        labelEntityIds,
+        hoistedActiveNodes,
+      } = derivePersistedProjectEntityLists(finalProjectScenes, graphObj, inputPayload.artists || '');
       console.log(`[Curation Backend] [Phase 2B] Hoisted activeNodes: seed at [0]="${hoistedActiveNodes[0]}", total=${hoistedActiveNodes.length}`);
 
       // Column 3, Node 7 (Architecture V29 / V43): Extract and freeze seedImageUrls array from isolated detailsCache snapshot to project root

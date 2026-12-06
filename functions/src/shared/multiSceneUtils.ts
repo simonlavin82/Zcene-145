@@ -242,6 +242,7 @@ export const CANONICAL_LABEL_SLUG_ALIASES: Record<string, string> = {
   century: 'century-media',
   warner: 'warner-bros',
   'warner-brothers': 'warner-bros',
+  'rca-victor': 'rca',
 };
 
 /**
@@ -2108,8 +2109,9 @@ export function computeDeduplicatedActiveNodes(scenes: ProjectScene[]): string[]
       if (!isSeed) continue;
 
       const norm = normalizeCanonicalEntityId(canonId);
-      if (norm && !seenCanonicalNorms.has(norm)) {
-        seenCanonicalNorms.add(norm);
+      const dedupKey = norm ? `artist:${norm}` : '';
+      if (dedupKey && !seenCanonicalNorms.has(dedupKey)) {
+        seenCanonicalNorms.add(dedupKey);
         orderedArtists.push(canonId);
       }
     }
@@ -2119,8 +2121,9 @@ export function computeDeduplicatedActiveNodes(scenes: ProjectScene[]): string[]
       if (node.type !== 'artist') continue;
       const canonId = stripSceneNamespace(node.canonicalId || node.id);
       const norm = normalizeCanonicalEntityId(canonId);
-      if (norm && !seenCanonicalNorms.has(norm)) {
-        seenCanonicalNorms.add(norm);
+      const dedupKey = norm ? `artist:${norm}` : '';
+      if (dedupKey && !seenCanonicalNorms.has(dedupKey)) {
+        seenCanonicalNorms.add(dedupKey);
         orderedArtists.push(canonId);
       }
     }
@@ -2129,9 +2132,10 @@ export function computeDeduplicatedActiveNodes(scenes: ProjectScene[]): string[]
     for (const node of nodes) {
       if (node.type !== 'label') continue;
       const canonId = stripSceneNamespace(node.canonicalId || node.id);
-      const norm = normalizeCanonicalEntityId(canonId);
-      if (norm && !seenCanonicalNorms.has(norm)) {
-        seenCanonicalNorms.add(norm);
+      const labelNorm = normalizeCanonicalLabelId(node.label || canonId) || normalizeCanonicalEntityId(canonId);
+      const dedupKey = labelNorm ? `label:${labelNorm}` : '';
+      if (dedupKey && !seenCanonicalNorms.has(dedupKey)) {
+        seenCanonicalNorms.add(dedupKey);
         orderedLabels.push(canonId);
       }
     }
@@ -2158,8 +2162,12 @@ export function buildCanonicalDeduplicatedNodesFromScenes(scenes: ProjectScene[]
   const registerNode = (rawNode: any, scene: ProjectScene, isArtist: boolean, isLabel: boolean) => {
     if (!rawNode || !rawNode.id) return;
     const canonId = stripSceneNamespace(rawNode.canonicalId || rawNode.id);
-    const norm = normalizeCanonicalEntityId(canonId);
-    if (!norm) return;
+    const entityNorm = normalizeCanonicalEntityId(canonId);
+    const labelNorm = isLabel ? (normalizeCanonicalLabelId(rawNode.label || canonId) || entityNorm) : '';
+    const mapKey = isLabel
+      ? (labelNorm ? `label:${labelNorm}` : '')
+      : (entityNorm ? `artist:${entityNorm}` : '');
+    if (!mapKey) return;
 
     const isRootInAnyScene =
       isArtist &&
@@ -2170,16 +2178,17 @@ export function buildCanonicalDeduplicatedNodesFromScenes(scenes: ProjectScene[]
 
     const snippet =
       scene.artistSnippets?.[canonId] ||
-      scene.artistSnippets?.[norm] ||
+      scene.artistSnippets?.[entityNorm] ||
+      (labelNorm ? scene.artistSnippets?.[labelNorm] : undefined) ||
       rawNode.narrativeSnippet;
 
-    if (!canonicalNodeMap.has(norm)) {
+    if (!canonicalNodeMap.has(mapKey)) {
       if (isLabel) {
-        orderedLabelKeys.push(norm);
+        orderedLabelKeys.push(mapKey);
       } else {
-        orderedArtistKeys.push(norm);
+        orderedArtistKeys.push(mapKey);
       }
-      canonicalNodeMap.set(norm, {
+      canonicalNodeMap.set(mapKey, {
         ...rawNode,
         id: canonId,
         canonicalId: canonId,
@@ -2190,7 +2199,7 @@ export function buildCanonicalDeduplicatedNodesFromScenes(scenes: ProjectScene[]
         ...(snippet ? { narrativeSnippet: snippet } : {}),
       });
     } else {
-      const existing = canonicalNodeMap.get(norm)!;
+      const existing = canonicalNodeMap.get(mapKey)!;
       if (isRootInAnyScene && !existing.isSeed) {
         existing.isSeed = true;
         existing.isSceneSeed = true;
@@ -2314,6 +2323,55 @@ export interface ProjectCardMetrics {
   deepCutsCount: number;
 }
 
+function getSurvivingGraphNodesForMetrics(
+  graph: { nodes?: any[]; links?: any[] } | null | undefined,
+  seedNorms: string[]
+): any[] {
+  const nodes = Array.isArray(graph?.nodes) ? graph!.nodes : [];
+  if (nodes.length === 0) return [];
+  const links = Array.isArray(graph?.links) ? graph!.links : [];
+  if (links.length === 0) return nodes;
+
+  const connectedExact = new Set<string>();
+  const connectedCanon = new Set<string>();
+  for (const link of links) {
+    if (!link) continue;
+    const rawS = typeof link.source === 'object' ? link.source?.id : link.source;
+    const rawT = typeof link.target === 'object' ? link.target?.id : link.target;
+    for (const raw of [rawS, rawT]) {
+      if (typeof raw !== 'string' || !raw.trim()) continue;
+      connectedExact.add(raw.trim().toLowerCase());
+      const stripped = stripSceneNamespace(raw.trim());
+      connectedExact.add(stripped.toLowerCase());
+      const norm = normalizeCanonicalEntityId(stripped);
+      if (norm) connectedCanon.add(norm);
+    }
+  }
+
+  return nodes.filter((n) => {
+    if (!n || !n.id) return false;
+    const rawId = String(n.id).trim().toLowerCase();
+    const stripped = stripSceneNamespace(n.canonicalId || n.id).trim();
+    const canon = normalizeCanonicalEntityId(stripped);
+    if (
+      connectedExact.has(rawId) ||
+      connectedExact.has(stripped.toLowerCase()) ||
+      (canon && connectedCanon.has(canon))
+    ) {
+      return true;
+    }
+    if (n.type === 'artist' || !n.type) {
+      return (
+        Boolean(n.isSeed) ||
+        Boolean(n.isSceneSeed) ||
+        (canon ? isCanonicalSeedMatch(canon, seedNorms) : false) ||
+        (n.label ? isCanonicalSeedMatch(n.label, seedNorms) : false)
+      );
+    }
+    return false;
+  });
+}
+
 /**
  * Pure, scene-aware Dashboard card metrics. Strips `scene-k::` namespaces, deduplicates
  * canonical entities across all Scenes, counts Root Artists across every Scene, and matches
@@ -2345,27 +2403,35 @@ export function computeProjectCardMetrics(project: {
     )
   );
   const seedList = getAllProjectSeedArtistsList(scenes, project.seedArtists);
+  const seedNorms = seedList.map((s) => normalizeCanonicalEntityId(s));
 
   // Prefer authoritative per-scene topology; fall back to the composite / legacy graphData.
-  let nodes: any[] = mappedScenes.flatMap((s) => s.graphData?.nodes || []);
+  let nodes: any[] = mappedScenes.flatMap((s) => getSurvivingGraphNodesForMetrics(s.graphData, seedNorms));
   if (nodes.length === 0 && project.graphData) {
     try {
       const pg = typeof project.graphData === 'string' ? JSON.parse(project.graphData) : project.graphData;
-      if (pg && Array.isArray(pg.nodes)) nodes = pg.nodes;
+      nodes = getSurvivingGraphNodesForMetrics(pg, seedNorms);
     } catch {
       nodes = [];
     }
   }
 
-  const seedNorms = seedList.map((s) => normalizeCanonicalEntityId(s));
   const artistCanon = new Map<string, any>();
   const labelCanon = new Set<string>();
+  const rawLabelToCanon = new Map<string, string>();
   for (const n of nodes) {
     if (!n || !n.id) continue;
-    const canon = normalizeCanonicalEntityId(stripSceneNamespace(n.canonicalId || n.id));
+    const strippedId = stripSceneNamespace(n.canonicalId || n.id);
+    const canon = normalizeCanonicalEntityId(strippedId);
     if (!canon) continue;
-    if (n.type === 'label') labelCanon.add(canon);
-    else if (n.type === 'artist' || !n.type) {
+    if (n.type === 'label') {
+      const labelKey = normalizeCanonicalLabelId(n.label || strippedId) || canon;
+      labelCanon.add(labelKey);
+      rawLabelToCanon.set(canon, labelKey);
+      const idLabelKey = normalizeCanonicalLabelId(strippedId);
+      if (idLabelKey) rawLabelToCanon.set(idLabelKey, labelKey);
+      rawLabelToCanon.set(labelKey, labelKey);
+    } else if (n.type === 'artist' || !n.type) {
       if (!artistCanon.has(canon)) artistCanon.set(canon, n);
     }
   }
@@ -2381,18 +2447,32 @@ export function computeProjectCardMetrics(project: {
   });
 
   const rawActive = Array.isArray(project.activeNodes) ? project.activeNodes : [];
-  const activeCanon = new Set(
-    rawActive.map((id) => normalizeCanonicalEntityId(stripSceneNamespace(String(id)))).filter(Boolean)
-  );
+  const activeStripped = rawActive
+    .map((id) => stripSceneNamespace(String(id)))
+    .filter(Boolean);
   let deepCutsCount: number;
-  if (activeCanon.size > 0 && artistCanon.size + labelCanon.size > 0) {
-    deepCutsCount = 0;
-    activeCanon.forEach((id) => {
-      if (artistCanon.has(id) || labelCanon.has(id)) deepCutsCount++;
-    });
+  if (activeStripped.length > 0 && artistCanon.size + labelCanon.size > 0) {
+    const matchedKeys = new Set<string>();
+    for (const rawId of activeStripped) {
+      const entityCanon = normalizeCanonicalEntityId(rawId);
+      if (entityCanon && artistCanon.has(entityCanon)) {
+        matchedKeys.add(`artist:${entityCanon}`);
+        continue;
+      }
+      const labelCandidate =
+        (entityCanon && rawLabelToCanon.get(entityCanon)) ||
+        normalizeCanonicalLabelId(rawId);
+      if (labelCandidate && labelCanon.has(labelCandidate)) {
+        matchedKeys.add(`label:${labelCandidate}`);
+      }
+    }
+    deepCutsCount = matchedKeys.size;
   } else if (artistCanon.size + labelCanon.size > 0) {
     deepCutsCount = artistCanon.size + labelCanon.size;
   } else {
+    const activeCanon = new Set(
+      activeStripped.map((id) => normalizeCanonicalEntityId(id)).filter(Boolean)
+    );
     deepCutsCount = activeCanon.size;
   }
 

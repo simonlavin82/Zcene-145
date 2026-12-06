@@ -2790,17 +2790,18 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(metrics.deepCutsCount).toBe(4);
     });
 
-    it('5. resolveActiveNodesFromGraph uses exact-first lookup so prefix-overlapping labels (rca vs rca-victor) never drop while ISO-suffixed artists (madball -> madball-us) still resolve', () => {
+    it('5. resolveActiveNodesFromGraph uses exact-first lookup so prefix-overlapping labels (rca vs rca-red-seal) never drop while ISO-suffixed artists (madball -> madball-us) still resolve and rca + rca-victor collapse to 1 canonical label', async () => {
+      const { computeDeduplicatedActiveNodes, buildCanonicalDeduplicatedNodesFromScenes, computeProjectCardMetrics } = await import('../shared/multiSceneUtils');
       const graphData: any = {
         nodes: [
           { id: 'scene-1::miles-davis-us', canonicalId: 'miles-davis-us', label: 'Miles Davis', type: 'artist', isSeed: true },
           { id: 'scene-1::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist' },
           { id: 'scene-2::rca', canonicalId: 'rca', label: 'RCA', type: 'label' },
-          { id: 'scene-2::rca-victor', canonicalId: 'rca-victor', label: 'RCA Victor', type: 'label' },
+          { id: 'scene-2::rca-red-seal', canonicalId: 'rca-red-seal', label: 'RCA Red Seal', type: 'label' },
         ],
         links: [
           { source: 'scene-1::miles-davis-us', target: 'scene-2::rca' },
-          { source: 'scene-1::miles-davis-us', target: 'scene-2::rca-victor' },
+          { source: 'scene-1::miles-davis-us', target: 'scene-2::rca-red-seal' },
           { source: 'scene-1::miles-davis-us', target: 'scene-1::madball-us' },
         ],
       };
@@ -2810,25 +2811,63 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
         { sceneId: 'scene-2', sceneIndex: 1, seedArtists: 'Willie Nelson', graphData: { nodes: graphData.nodes.slice(2), links: [] } },
       ];
 
-      // Even when `rca` appears before `rca-victor` in graphData.nodes, `rca-victor` resolves cleanly to itself
+      // Even when `rca` appears before `rca-red-seal` in graphData.nodes, `rca-red-seal` resolves cleanly to itself
       const resolved = resolveActiveNodesFromGraph(
-        ['miles-davis-us', 'madball', 'rca', 'rca-victor'],
+        ['miles-davis-us', 'madball', 'rca', 'rca-red-seal'],
         graphData,
         scenes,
         'Miles Davis'
       );
-      expect(resolved.map(n => n.id)).toEqual(['miles-davis-us', 'madball-us', 'rca', 'rca-victor']);
+      expect(resolved.map(n => n.id)).toEqual(['miles-davis-us', 'madball-us', 'rca', 'rca-red-seal']);
 
       const cardMetrics = computeDisplayProjectCardMetrics({
         scenes,
         graphData,
         seedArtists: 'Miles Davis',
-        activeNodes: ['miles-davis-us', 'madball', 'rca', 'rca-victor'],
+        activeNodes: ['miles-davis-us', 'madball', 'rca', 'rca-red-seal'],
       });
       expect(cardMetrics.labelCount).toBe(2);
       expect(cardMetrics.deepCutsCount).toBe(4);
       expect(resolved.filter(n => n.type === 'label')).toHaveLength(cardMetrics.labelCount);
       expect(resolved).toHaveLength(cardMetrics.deepCutsCount);
+
+      // Alias parity across shared utils and UI helpers: rca + rca-victor collapse to 1 canonical label (`rca`)
+      const aliasScenes: any[] = [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          seedArtists: 'Miles Davis',
+          graphData: {
+            nodes: [
+              { id: 'scene-1::miles-davis-us', canonicalId: 'miles-davis-us', label: 'Miles Davis', type: 'artist', isSeed: true },
+              { id: 'scene-1::rca', canonicalId: 'rca', label: 'RCA', type: 'label' },
+            ],
+            links: [{ source: 'scene-1::miles-davis-us', target: 'scene-1::rca' }],
+          },
+        },
+        {
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          seedArtists: 'Willie Nelson',
+          graphData: {
+            nodes: [
+              { id: 'scene-2::willie-nelson-us', canonicalId: 'willie-nelson-us', label: 'Willie Nelson', type: 'artist', isSeed: true },
+              { id: 'scene-2::rca-victor', canonicalId: 'rca-victor', label: 'RCA Victor', type: 'label' },
+            ],
+            links: [{ source: 'scene-2::willie-nelson-us', target: 'scene-2::rca-victor' }],
+          },
+        },
+      ];
+      const dedupIds = computeDeduplicatedActiveNodes(aliasScenes);
+      const dedupNodes = buildCanonicalDeduplicatedNodesFromScenes(aliasScenes);
+      const sharedMetrics = computeProjectCardMetrics({ scenes: aliasScenes, activeNodes: ['miles-davis-us', 'willie-nelson-us', 'rca', 'rca-victor'] });
+      const displayMetrics = computeDisplayProjectCardMetrics({ scenes: aliasScenes, activeNodes: ['miles-davis-us', 'willie-nelson-us', 'rca', 'rca-victor'] });
+      expect(dedupIds).toEqual(['miles-davis-us', 'willie-nelson-us', 'rca']);
+      expect(dedupNodes.map(n => n.id)).toEqual(['miles-davis-us', 'willie-nelson-us', 'rca']);
+      expect(sharedMetrics.labelCount).toBe(1);
+      expect(sharedMetrics.deepCutsCount).toBe(3);
+      expect(displayMetrics.labelCount).toBe(1);
+      expect(displayMetrics.deepCutsCount).toBe(3);
     });
   });
 });

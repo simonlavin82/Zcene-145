@@ -769,7 +769,7 @@ export function computeDisplayProjectCardMetrics(
 /**
  * 2-pass exact-first, type-safe entity lookup inside a graph node array:
  * 1) Exact match across all artist/label nodes (prevents shorter prefixes like
- *    `rca` from shadowing `rca-victor`).
+ *    `rca` from shadowing `rca-red-seal`).
  * 2) Artist-only `isArtistIdMatch` fallback for ISO country-suffixed artists
  *    (e.g. `madball` <-> `madball-us`).
  */
@@ -806,7 +806,7 @@ export function findEntityNodeById(nodes: Node[], rawId: string): Node | undefin
 /**
  * Resolves deduplicated canonical `activeNodes` from `activeNodeIds` + `graphData.nodes`
  * using exact-first matching and artist-only prefix fallback so labels like `rca` and
- * `rca-victor` never collide, keeping Deep Cuts & Zine in 1:1 parity with Dashboard.
+ * `rca-red-seal` never collide, keeping Deep Cuts & Zine in 1:1 parity with Dashboard.
  */
 export function resolveActiveNodesFromGraph(
   activeNodeIds: string[],
