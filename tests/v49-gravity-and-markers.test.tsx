@@ -30,7 +30,14 @@ import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
 import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
-import MusicGraph, { splitSnippetSubjectHighlight } from '../components/MusicGraph';
+import MusicGraph, {
+  splitSnippetSubjectHighlight,
+  computeCameraFraming,
+  ZOOM_IN_STEP_MULTIPLIER,
+  ZOOM_OUT_STEP_MULTIPLIER,
+  SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP,
+  SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE,
+} from '../components/MusicGraph';
 import { GravityReadout, computeSnippetGravityRows } from '../components/GravityReadout';
 import HelpPage from '../components/HelpPage';
 import { GraphData, Node as ZceneNode, NodeDetails, ProjectScene, CrossSceneLink } from '../types';
@@ -2772,6 +2779,215 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       fireEvent.click(hitArea);
       expect(hitArea.getAttribute('aria-expanded')).toBe('true');
       expect(within(hitArea).getByText('Post-Hardcore')).toBeInTheDocument();
+    });
+  });
+
+  // ── Part 11: Connections Camera Framing (+1 Notch Initial/Focus vs 1.0x Fit to View) ──
+  describe('Part 11: Connections Camera Framing (+1 Notch Initial/Focus vs 1.0x Fit to View)', () => {
+    it('locks zoom step and focus multiplier constants', () => {
+      expect(ZOOM_IN_STEP_MULTIPLIER).toBe(1.5);
+      expect(ZOOM_OUT_STEP_MULTIPLIER).toBe(0.75);
+      expect(SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP).toBe(1.25);
+      expect(SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE).toBe(1.5);
+    });
+
+    it('frames Desktop Wide (+32px Y offset below 74px legend bar) at 1.25x in focus mode and 1.0x in fit mode', () => {
+      const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780 scene centered at (1000, 1000)
+      const cx = (sceneBox.minX + sceneBox.maxX) / 2;
+      const cy = (sceneBox.minY + sceneBox.maxY) / 2;
+
+      for (const viewport of [
+        { viewportWidth: 750, viewportHeight: 600 },
+        { viewportWidth: 920, viewportHeight: 760 },
+      ]) {
+        const fit = computeCameraFraming({
+          ...viewport,
+          ...sceneBox,
+          isSmallScreen: false,
+          isCompactMode: false,
+          mode: 'fit',
+        });
+        const focus = computeCameraFraming({
+          ...viewport,
+          ...sceneBox,
+          isSmallScreen: false,
+          isCompactMode: false,
+          mode: 'focus',
+        });
+
+        expect(focus.k).toBeGreaterThan(fit.k);
+        expect(focus.k).toBeCloseTo(Math.min(fit.k * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP, 1.35), 5);
+        expect(fit.tx + cx * fit.k).toBeCloseTo(viewport.viewportWidth / 2, 5);
+        expect(fit.ty + cy * fit.k).toBeCloseTo(viewport.viewportHeight / 2 + 32, 5);
+        expect(focus.tx + cx * focus.k).toBeCloseTo(viewport.viewportWidth / 2, 5);
+        expect(focus.ty + cy * focus.k).toBeCloseTo(viewport.viewportHeight / 2 + 32, 5);
+      }
+    });
+
+    it('centers Desktop Compact symmetrically at viewportHeight / 2 when top legend bar is collapsed', () => {
+      const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 };
+      const cy = (sceneBox.minY + sceneBox.maxY) / 2;
+
+      const focus = computeCameraFraming({
+        viewportWidth: 560,
+        viewportHeight: 600,
+        ...sceneBox,
+        isSmallScreen: false,
+        isCompactMode: true,
+        mode: 'focus',
+      });
+      const fit = computeCameraFraming({
+        viewportWidth: 560,
+        viewportHeight: 600,
+        ...sceneBox,
+        isSmallScreen: false,
+        isCompactMode: true,
+        mode: 'fit',
+      });
+
+      expect(focus.k).toBeGreaterThan(fit.k);
+      expect(focus.ty + cy * focus.k).toBeCloseTo(600 / 2, 5);
+      expect(fit.ty + cy * fit.k).toBeCloseTo(600 / 2, 5);
+    });
+
+    it('frames Mobile portrait (375x611 and 390x788) at 1.5x with -24px Y offset and scaleY * 1.05 vertical safety cap', () => {
+      const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780
+      const cy = (sceneBox.minY + sceneBox.maxY) / 2;
+
+      const seFocus = computeCameraFraming({
+        viewportWidth: 375,
+        viewportHeight: 611,
+        ...sceneBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'focus',
+      });
+      // availableWidth = 375 - 80 = 295 -> fitScale = 295 / 820 = 0.359756... -> * 1.5 = 0.539634...
+      expect(seFocus.k).toBeCloseTo((295 / 820) * 1.5, 4);
+      expect(seFocus.ty + cy * seFocus.k).toBeCloseTo(611 / 2 - 24, 5);
+
+      const modernFocus = computeCameraFraming({
+        viewportWidth: 390,
+        viewportHeight: 788,
+        ...sceneBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'focus',
+      });
+      expect(modernFocus.k).toBeCloseTo(((390 - 80) / 820) * 1.5, 4);
+      expect(modernFocus.ty + cy * modernFocus.k).toBeCloseTo(788 / 2 - 24, 5);
+
+      // Tall/narrow scene: scaleX * 1.5 would clip vertically, so scaleY * 1.05 caps k
+      const tallBox = { minX: 850, maxX: 1150, minY: 500, maxY: 1500 }; // 300 x 1000
+      const tallFocus = computeCameraFraming({
+        viewportWidth: 375,
+        viewportHeight: 611,
+        ...tallBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'focus',
+      });
+      const availableHeight = 611 - 28 - 76; // 507
+      const expectedScaleYCap = (availableHeight / 1000) * 1.05;
+      expect(tallFocus.k).toBeCloseTo(expectedScaleYCap, 5);
+    });
+
+    it('keeps Mobile Fit to View as true 1.0x overview without 1.5x clipping on single-scene and 3-scene boards', () => {
+      const singleBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780
+      const singleFit = computeCameraFraming({
+        viewportWidth: 375,
+        viewportHeight: 611,
+        ...singleBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'fit',
+      });
+      expect(singleFit.k).toBeCloseTo(295 / 820, 5);
+      expect(singleFit.tx + singleBox.minX * singleFit.k).toBeGreaterThanOrEqual(39.9);
+      expect(singleFit.tx + singleBox.maxX * singleFit.k).toBeLessThanOrEqual(375 - 39.9);
+
+      const threeSceneBox = { minX: 590, maxX: 3510, minY: 610, maxY: 1390 }; // 2920 x 780
+      const threeFit = computeCameraFraming({
+        viewportWidth: 375,
+        viewportHeight: 611,
+        ...threeSceneBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'fit',
+      });
+      expect(threeFit.k).toBeCloseTo(295 / 2920, 5);
+      expect(threeFit.tx + threeSceneBox.minX * threeFit.k).toBeGreaterThanOrEqual(39.9);
+      expect(threeFit.tx + threeSceneBox.maxX * threeFit.k).toBeLessThanOrEqual(375 - 39.9);
+    });
+
+    it('clamps sparse small clusters to focus and fit maxScale bounds', () => {
+      const tinyBox = { minX: 980, maxX: 1020, minY: 980, maxY: 1020 };
+
+      expect(
+        computeCameraFraming({
+          viewportWidth: 920,
+          viewportHeight: 760,
+          ...tinyBox,
+          isSmallScreen: false,
+          isCompactMode: false,
+          mode: 'focus',
+        }).k
+      ).toBe(1.35);
+
+      expect(
+        computeCameraFraming({
+          viewportWidth: 375,
+          viewportHeight: 611,
+          ...tinyBox,
+          isSmallScreen: true,
+          isCompactMode: true,
+          mode: 'focus',
+        }).k
+      ).toBe(1.15);
+
+      expect(
+        computeCameraFraming({
+          viewportWidth: 920,
+          viewportHeight: 760,
+          ...tinyBox,
+          isSmallScreen: false,
+          isCompactMode: false,
+          mode: 'fit',
+        }).k
+      ).toBe(1);
+
+      expect(
+        computeCameraFraming({
+          viewportWidth: 375,
+          viewportHeight: 611,
+          ...tinyBox,
+          isSmallScreen: true,
+          isCompactMode: true,
+          mode: 'fit',
+        }).k
+      ).toBe(0.75);
+    });
+
+    it('unifies single-scene and multi-scene initial centering on focusSceneCluster and keeps fitGraphToScreen unboosted', () => {
+      const mgSrc = readRepoFile('components/MusicGraph.tsx');
+
+      // Initial mount centering calls focusSceneCluster directly for all scene counts
+      expect(mgSrc).toContain("const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);");
+
+      // simulation.on('end') uses focusSceneClusterRef with activeSceneIdRef and zero delayed scaleBy(1.5) jump
+      expect(mgSrc).toContain("return focusSceneClusterRef.current(activeSceneIdRef.current || 'scene-1', 0);");
+      const simEndIdx = mgSrc.indexOf('const attemptInitialCentering = () => {');
+      const simEndBlock = mgSrc.slice(simEndIdx, simEndIdx + 600);
+      expect(simEndBlock).not.toContain('scaleBy, 1.5');
+      expect(simEndBlock).not.toContain('detectedSceneCount');
+
+      // Legacy 1.5x mobile distortion removed from fitGraphToScreen
+      expect(mgSrc).not.toContain('window.innerWidth < 768');
+
+      // focusSceneCluster includes legacy un-namespaced single-scene nodes
+      expect(mgSrc).toContain(
+        "if (targetIndex === 0 && !n.sceneId && n.sceneIndex === undefined && !String(n.id || '').includes('::')) return true;"
+      );
     });
   });
 });

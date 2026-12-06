@@ -54,6 +54,86 @@ export function computeDesktopTooltipPosition({
     return { left, top, isFlipped };
 }
 
+export const ZOOM_IN_STEP_MULTIPLIER = 1.5;
+export const ZOOM_OUT_STEP_MULTIPLIER = 0.75;
+export const SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP = 1.25;
+export const SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE = 1.5;
+
+export interface CameraFramingParams {
+    viewportWidth: number;
+    viewportHeight: number;
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    isSmallScreen: boolean;
+    isCompactMode: boolean;
+    mode: 'fit' | 'focus';
+}
+
+export interface CameraFramingResult {
+    k: number;
+    tx: number;
+    ty: number;
+}
+
+/**
+ * Computes D3 zoom scale and translation with viewport-aware chrome insets:
+ * - Desktop wide (!isSmallScreen && !isCompactMode): shifts downward (+32px) below the 74px top legend bar.
+ * - Desktop compact (!isSmallScreen && isCompactMode): centers symmetrically with top legend collapsed.
+ * - Mobile (isSmallScreen): shifts upward (-24px) above the bottom floating navigation bar.
+ * Applies +1 reading notch in 'focus' mode and keeps 'fit' at true 1.0x full-board overview.
+ */
+export function computeCameraFraming({
+    viewportWidth,
+    viewportHeight,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    isSmallScreen,
+    isCompactMode,
+    mode,
+}: CameraFramingParams): CameraFramingResult {
+    const rawWidth = maxX - minX;
+    const rawHeight = maxY - minY;
+    const contentWidth = mode === 'focus' ? Math.max(300, rawWidth) : (rawWidth || 1);
+    const contentHeight = mode === 'focus' ? Math.max(300, rawHeight) : (rawHeight || 1);
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+
+    const paddingX = isSmallScreen ? 40 : (isCompactMode ? 48 : 64);
+    const paddingTop = isSmallScreen ? 28 : (isCompactMode ? 48 : 92);
+    const paddingBottom = isSmallScreen ? 76 : (isCompactMode ? 48 : 28);
+
+    const availableWidth = Math.max(50, viewportWidth - paddingX * 2);
+    const availableHeight = Math.max(50, viewportHeight - paddingTop - paddingBottom);
+    const scaleX = availableWidth / contentWidth;
+    const scaleY = availableHeight / contentHeight;
+    const fitScale = Math.min(scaleX, scaleY);
+
+    let k: number;
+    if (mode === 'focus') {
+        const minScale = 0.3;
+        const maxScale = isSmallScreen ? 1.15 : 1.35;
+        const boostedScale = isSmallScreen
+            ? Math.min(fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE, scaleY * 1.05)
+            : fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP;
+        k = Math.max(minScale, Math.min(boostedScale, maxScale));
+    } else {
+        const maxScale = isSmallScreen ? 0.75 : 1;
+        const minScale = Math.min(0.22, Math.max(0.05, fitScale));
+        k = Math.max(minScale, Math.min(fitScale, maxScale));
+    }
+
+    const targetCenterX = viewportWidth / 2;
+    const targetCenterY = paddingTop + availableHeight / 2;
+    const tx = targetCenterX - cx * k;
+    const ty = targetCenterY - cy * k;
+
+    return { k, tx, ty };
+}
+
 // Define static virtual space to isolate physics from container resizes
 const VIRTUAL_WIDTH = 2000;
 const VIRTUAL_HEIGHT = 2000;
@@ -687,6 +767,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const dimmedSceneIdsRef = useRef<Set<string>>(dimmedSceneIdsSet);
     dimmedSceneIdsRef.current = dimmedSceneIdsSet;
     const dimmedDuplicateSceneIdsSet = useMemo(() => new Set(dimmedDuplicateSceneIds), [dimmedDuplicateSceneIds]);
+    const activeSceneIdRef = useRef(activeSceneId);
+    activeSceneIdRef.current = activeSceneId;
     const isPassiveSelectionRef = useRef(isPassiveSelection);
     useEffect(() => {
         isPassiveSelectionRef.current = isPassiveSelection;
@@ -1002,14 +1084,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const handleZoomIn = () => {
         if (svgRef.current && zoomRef.current) {
-            d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 1.5);
+            d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, ZOOM_IN_STEP_MULTIPLIER);
         }
     };
 
     const handleZoomOut = () => {
         if (svgRef.current && zoomRef.current) {
             stopTracking();
-            d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 0.75);
+            d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, ZOOM_OUT_STEP_MULTIPLIER);
         }
     };
 
@@ -1327,6 +1409,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     const threshold = hasMultiSceneControlsRef.current ? 680 : 620;
                     setIsCompactMode(prev => {
                         const next = width < threshold;
+                        isCompactModeRef.current = next;
                         return prev === next ? prev : next;
                     });
                 }
@@ -1340,6 +1423,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (dimensions.width <= 0) return;
         const threshold = hasMultiSceneControls ? 680 : 620;
         const next = dimensions.width < threshold;
+        isCompactModeRef.current = next;
         setIsCompactMode(prev => (prev === next ? prev : next));
     }, [dimensions.width, hasMultiSceneControls]);
 
@@ -1347,6 +1431,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     useEffect(() => {
         dimensionsRef.current = dimensions;
     }, [dimensions]);
+
+    const isCompactModeRef = useRef(isCompactMode);
+    useEffect(() => {
+        isCompactModeRef.current = isCompactMode;
+    }, [isCompactMode]);
 
     const isSmallScreenRef = useRef(isSmallScreen);
     useEffect(() => {
@@ -1386,28 +1475,23 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         if (validNodesCount === 0) return false;
 
-        const contentWidth = maxX - minX;
-        const contentHeight = maxY - minY;
-        const cx = (minX + maxX) / 2;
-        const cy = (minY + maxY) / 2;
+        const { k, tx, ty } = computeCameraFraming({
+            viewportWidth: width,
+            viewportHeight: height,
+            minX,
+            maxX,
+            minY,
+            maxY,
+            isSmallScreen: isSmallScreenRef.current,
+            isCompactMode: isCompactModeRef.current,
+            mode: 'fit',
+        });
 
-        const padding = isSmallScreenRef.current ? 40 : 80;
-        const scaleX = (width - padding * 2) / (contentWidth || 1);
-        const scaleY = (height - padding * 2) / (contentHeight || 1);
-
-        const maxScale = isSmallScreenRef.current ? 0.75 : 1;
-        const fitScale = Math.min(scaleX, scaleY);
-        const minScale = Math.min(0.22, Math.max(0.05, fitScale));
-        let k = Math.max(minScale, Math.min(fitScale, maxScale));
-
-        if (typeof window !== 'undefined' && window.innerWidth < 768) {
-            k = k * 1.5;
+        if (duration === 0) {
+            zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
+        } else {
+            d3.select(svgRef.current).transition().duration(duration).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         }
-
-        const tx = width / 2 - cx * k;
-        const ty = height / 2 - cy * k;
-
-        d3.select(svgRef.current).transition().duration(duration).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         return true;
     }, []);
 
@@ -1430,6 +1514,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             if (n.sceneId && n.sceneId === targetSceneId) return true;
             if (n.id && n.id.startsWith(targetSceneId + '::')) return true;
             if (targetIndex >= 0 && n.sceneIndex === targetIndex) return true;
+            if (targetIndex === 0 && !n.sceneId && n.sceneIndex === undefined && !String(n.id || '').includes('::')) return true;
             return false;
         });
 
@@ -1445,17 +1530,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         });
 
-        let cx: number;
-        let cy: number;
-        let contentWidth: number;
-        let contentHeight: number;
-
-        if (validCount > 0) {
-            cx = (minX + maxX) / 2;
-            cy = (minY + maxY) / 2;
-            contentWidth = Math.max(300, maxX - minX);
-            contentHeight = Math.max(300, maxY - minY);
-        } else {
+        if (validCount === 0) {
             // V45 / Rule 44: When target scene has 0 nodes (uncurated / idle) and settled nodes exist,
             // fit the existing settled scenes to screen so the constellation remains visible.
             const settledNodes = visibleNodesRef.current.filter(n => n.x !== undefined && n.y !== undefined && !isNaN(n.x) && !isNaN(n.y));
@@ -1464,22 +1539,23 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
             const fallbackIdx = targetIndex >= 0 ? targetIndex : 0;
             const center = getSceneCenterOffset(fallbackIdx);
-            cx = center.x;
-            cy = center.y;
-            contentWidth = 700;
-            contentHeight = 700;
+            minX = center.x - 350;
+            maxX = center.x + 350;
+            minY = center.y - 350;
+            maxY = center.y + 350;
         }
 
-        const padding = isSmallScreenRef.current ? 40 : 80;
-        const scaleX = (width - padding * 2) / (contentWidth || 1);
-        const scaleY = (height - padding * 2) / (contentHeight || 1);
-        const maxScale = isSmallScreenRef.current ? 1.0 : 1.25;
-        const fitScale = Math.min(scaleX, scaleY);
-        const minScale = 0.3;
-        let k = Math.max(minScale, Math.min(fitScale, maxScale));
-
-        const tx = width / 2 - cx * k;
-        const ty = height / 2 - cy * k;
+        const { k, tx, ty } = computeCameraFraming({
+            viewportWidth: width,
+            viewportHeight: height,
+            minX,
+            maxX,
+            minY,
+            maxY,
+            isSmallScreen: isSmallScreenRef.current,
+            isCompactMode: isCompactModeRef.current,
+            mode: 'focus',
+        });
 
         if (duration === 0) {
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
@@ -2304,15 +2380,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             svg.call(zoom).on("dblclick.zoom", null);
             zoomRef.current = zoom;
 
-            // V45.1 (Phase B2.4): Execute initial camera centering immediately AFTER zoomRef.current is bound
+            // Execute initial camera centering immediately AFTER zoomRef.current is bound
             if (!hasInitialCentered.current && visibleNodes.length > 0) {
-                const sceneCount = detectedSceneCount;
-                let centered = false;
-                if (sceneCount > 1) {
-                    centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
-                } else {
-                    centered = fitGraphToScreen(0);
-                }
+                const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
                 if (centered) {
                     hasInitialCentered.current = true;
                 }
@@ -2493,21 +2563,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         if (dimensionsRef.current.width === 0 || !svgRef.current || !zoomRef.current) {
                             return false;
                         }
-                        const sceneCount = detectedSceneCount;
-                        let centered = false;
-                        if (sceneCount > 1 && focusSceneClusterRef.current) {
-                            centered = focusSceneClusterRef.current(activeSceneId || 'scene-1', 0);
-                        } else if (fitGraphToScreenRef.current) {
-                            centered = fitGraphToScreenRef.current(0);
-                            if (sceneCount <= 1) {
-                                setTimeout(() => {
-                                    if (svgRef.current && zoomRef.current) {
-                                        d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 1.5);
-                                    }
-                                }, 50);
-                            }
+                        if (focusSceneClusterRef.current) {
+                            return focusSceneClusterRef.current(activeSceneIdRef.current || 'scene-1', 0);
                         }
-                        return centered;
+                        return false;
                     };
 
                     if (!hasInitialCentered.current) {
