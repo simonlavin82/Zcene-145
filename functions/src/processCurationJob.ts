@@ -79,6 +79,8 @@ import {
   computeSceneSetSignature,
   parseOverarchingHistory,
   pruneOverarchingHistory,
+  normalizeCuratedSceneName,
+  resolveFallbackCuratedSceneNameFromGenre,
 } from "./shared/multiSceneUtils";
 import { sanitizeSonicDna } from "./shared/gravity";
 import {
@@ -885,6 +887,21 @@ export const processCurationJob = onDocumentCreated({
                 s.graphData = cleanParsedGraph;
                 s.synthesisRationale = sCache.synthesisRationale || cleanParsedGraph.synthesisRationale || "";
                 s.artistSnippets = hydratedDirectHitSnippets;
+                {
+                  const otherSceneNamesLower = new Set(
+                    existingProjectScenes
+                      .filter((_, otherIdx) => otherIdx !== i)
+                      .flatMap((other) => [other?.customName, other?.curatedSceneName])
+                      .map((n) => (typeof n === 'string' ? n.trim().toLowerCase() : ''))
+                      .filter(Boolean)
+                  );
+                  const rawDirectHitSceneName =
+                    normalizeCuratedSceneName(sCache.curatedSceneName, sSeeds) ||
+                    resolveFallbackCuratedSceneNameFromGenre(cachedDetails?.details?.genre, sSeeds);
+                  if (rawDirectHitSceneName && !otherSceneNamesLower.has(rawDirectHitSceneName.toLowerCase())) {
+                    s.curatedSceneName = rawDirectHitSceneName;
+                  }
+                }
                 s.status = "ready";
                 s.pathway = "direct_hit";
                 s.curatedSeedArtists = s.seedArtists;
@@ -2137,6 +2154,7 @@ export const processCurationJob = onDocumentCreated({
         await checkpointPartialApiUsage();
 
         let rootBreakdownStr = "";
+        let curatedSceneNameStr: string | undefined = undefined;
         const sceneArtistSnippetsMap: Record<string, string> = {};
         try {
           // V48.0 ([Law 49]): Build compact label-to-artist adjacency roster for Step 3 mandatory label hooks
@@ -2169,17 +2187,30 @@ export const processCurationJob = onDocumentCreated({
           }
 
           // Step 3A (V10/V43/V48): Native JSON Generation (Scene Root Breakdown + Artist & Label 1-Sentence Hooks)
+          const existingBoardSceneNames = existingProjectScenes
+            .filter((s) => (s.sceneId || s.id) !== targetSceneId)
+            .map((s) => (typeof s.customName === 'string' && s.customName.trim() ? s.customName.trim() : s.curatedSceneName?.trim() || ''))
+            .filter((n) => Boolean(n) && !/^scene\s+\d+$/i.test(n) && !/^bridge\s+scene(?:\s+\d+)?$/i.test(n));
+
           const rootBreakdownPayload = await generateRootsBreakdownBackend(
             inputPayload.artists,
             detailsCacheEntries,
             usageCollector,
             inputPayload.filters,
-            labelRosterLines
+            labelRosterLines,
+            existingBoardSceneNames
           );
 
           if (rootBreakdownPayload) {
             rootBreakdownStr = rootBreakdownPayload.editorialMarkdown;
             finalGraph.synthesisRationale = rootBreakdownStr;
+            const candidateSceneName = normalizeCuratedSceneName(rootBreakdownPayload.sceneName, artistList);
+            if (candidateSceneName) {
+              const existingBoardNamesLower = new Set(existingBoardSceneNames.map((n) => n.toLowerCase()));
+              if (!existingBoardNamesLower.has(candidateSceneName.toLowerCase())) {
+                curatedSceneNameStr = candidateSceneName;
+              }
+            }
 
             // Apply native 1-sentence hooks for tooltips ([Rule 26], [Law 49])
             if (rootBreakdownPayload.artistSnippets && Array.isArray(rootBreakdownPayload.artistSnippets)) {
@@ -3493,6 +3524,9 @@ export const processCurationJob = onDocumentCreated({
               detailsCache: finalRecDetails, // Save as structured object!
               filters: (matchingSeedNorm && !isLabel && !isComplexGeneration) ? inputPayload.filters || null : null,
               synthesisRationale: (matchingSeedNorm && hasValidRationale && !isComplexGeneration) ? finalGraph.synthesisRationale : null,
+              ...(matchingSeedNorm && hasValidRationale && !isComplexGeneration && curatedSceneNameStr
+                ? { curatedSceneName: curatedSceneNameStr }
+                : {}),
               artistSnippets: (matchingSeedNorm && !isLabel && !isComplexGeneration && Object.keys(sceneArtistSnippetsMap).length > 0) ? sceneArtistSnippetsMap : null,
               cacheVersion: 4,
               createdAt: FieldValue.serverTimestamp(),
@@ -3561,6 +3595,9 @@ export const processCurationJob = onDocumentCreated({
                   updatePayload.filters = inputPayload.filters || null;
                   if (hasValidRationale) {
                     updatePayload.synthesisRationale = finalGraph.synthesisRationale;
+                    if (curatedSceneNameStr) {
+                      updatePayload.curatedSceneName = curatedSceneNameStr;
+                    }
                   }
                   if (Object.keys(sceneArtistSnippetsMap).length > 0) {
                     updatePayload.artistSnippets = sceneArtistSnippetsMap;
@@ -3668,6 +3705,7 @@ export const processCurationJob = onDocumentCreated({
           title: completedSceneTitle || `Scene ${targetSceneIndex + 1}`,
           name: completedSceneTitle || `Scene ${targetSceneIndex + 1}`,
           ...(prevTargetScene?.customName ? { customName: prevTargetScene.customName } : {}),
+          ...(curatedSceneNameStr ? { curatedSceneName: curatedSceneNameStr } : {}),
           seedArtists: cleanHumanSeedString || cleanSeedArtistsContext,
           curatedSeedArtists: cleanHumanSeedString || cleanSeedArtistsContext,
           seedIds: resolvedSeedArray.map((s: any) => s.id),

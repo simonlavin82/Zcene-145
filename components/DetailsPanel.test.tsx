@@ -1318,6 +1318,34 @@ describe('DetailsPanel', () => {
                 expect(screen.getByText('PTW & SCENE 2')).toBeInTheDocument();
             });
 
+            it('renders curatedSceneName for Deep Cuts membership badges and Zine chapter headlines while keeping SCENE N pill non-repetitive', () => {
+                const curatedNamedScenes = [
+                    { ...multiScenes[0], curatedSceneName: '90s NYHC' },
+                    { ...multiScenes[1], customName: 'Bridge Scene', curatedSceneName: 'Heavy Bridge' },
+                    multiScenes[2],
+                ];
+
+                render(
+                    <DetailsPanel
+                        {...defaultProps}
+                        selectedNode={ptw}
+                        activeNodes={[ptw, shai, harms, bridgeLabel]}
+                        detailsCache={detailsCache}
+                        seedArtists={['Poison The Well']}
+                        scenes={curatedNamedScenes}
+                        isMagazineViewOpen={true}
+                    />
+                );
+
+                // Zine pill stays SCENE 1 while headline shows 90s NYHC (zero repetition)
+                expect(screen.getByText('SCENE 1')).toBeInTheDocument();
+                expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('90s NYHC');
+                // Bridge Scene preserves customName ('Bridge Scene') ahead of curatedSceneName
+                expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent('Bridge Scene');
+                // Deep Cuts membership badge uses curatedSceneName + Bridge Scene
+                expect(screen.getByText('90S NYHC & BRIDGE SCENE')).toBeInTheDocument();
+            });
+
             it('renders ROOT badge for seed artists across all scenes (multi-scene ROOT badge parity)', () => {
                 render(
                     <DetailsPanel
@@ -4876,6 +4904,23 @@ describe('DetailsPanel', () => {
                             ['Miles Davis']
                         )
                     ).toBe('Miles Davis');
+                    expect(
+                        resolveZineChapterDefaultTitle(
+                            { ...bridgeScenes[0], curatedSceneName: 'Modal Jazz' },
+                            0,
+                            bridgeScenes,
+                            ['Miles Davis']
+                        )
+                    ).toBe('Modal Jazz');
+                    // User customName takes precedence when seeds are empty
+                    expect(
+                        resolveZineChapterDefaultTitle(
+                            { ...bridgeScenes[0], customName: 'Trumpet Pioneers', curatedSceneName: 'Modal Jazz' },
+                            0,
+                            bridgeScenes,
+                            ['Miles Davis']
+                        )
+                    ).toBe('Modal Jazz');
                 });
             });
         });

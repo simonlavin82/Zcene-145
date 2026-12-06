@@ -1713,6 +1713,12 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('Route / Stops Scene Cards');
     expect(dsSrc).toContain('Add Bridge Scene');
+    expect(dsSrc).toContain('curatedSceneName');
+    const routeSectionStart = dsSrc.indexOf('Route / Stops Scene Cards &amp; Action Menu');
+    const routeSectionEnd = dsSrc.indexOf('Sectioned Toolbar Popover &amp; Audio-Safe Sheet');
+    const routeSectionSlice = dsSrc.slice(routeSectionStart, routeSectionEnd);
+    expect(routeSectionSlice).toContain('flex flex-col gap-6 items-start');
+    expect(routeSectionSlice).not.toContain('lg:grid-cols-2');
     expect(dsSrc).toContain('Placement Strategy: Pinned Split-Flex Footer');
     expect(dsSrc).not.toContain('Square root-count pills appear only on multi-root scenes');
     expect(dsSrc).not.toContain('Dynamic Inline CTA');

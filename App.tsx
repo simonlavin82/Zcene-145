@@ -1530,6 +1530,7 @@ const App: React.FC = () => {
   const [supportsLabelDeepCuts, setSupportsLabelDeepCuts] = useState<boolean>(true);
   const [scenes, setScenes] = useState<ProjectScene[]>([]);
   const [activeSceneId, setActiveSceneId] = useState<string>('scene-1');
+  const [curationCompleteFocusSignal, setCurationCompleteFocusSignal] = useState<{ sceneId: string; timestamp: number } | undefined>(undefined);
   const [overarchingRationale, setOverarchingRationale] = useState<string>('');
   const [overarchingZineTitle, setOverarchingZineTitle] = useState<string>('');
   const [overarchingZineIntro, setOverarchingZineIntro] = useState<string>('');
@@ -6077,8 +6078,9 @@ const App: React.FC = () => {
       const sSeeds = toSeedArtistsArray(sc.seedArtists);
       const scIndex = allTargetScenes.findIndex(s => (s.sceneId || s.id) === (sc.sceneId || sc.id));
       const sceneNumber = scIndex >= 0 ? scIndex + 1 : scIdx + 1;
-      const sceneLabel = sc.customName
-        ? `Scene ${sceneNumber} • ${sc.customName}`
+      const resolvedSceneLabel = sc.customName?.trim() || sc.curatedSceneName?.trim();
+      const sceneLabel = resolvedSceneLabel
+        ? `Scene ${sceneNumber} • ${resolvedSceneLabel}`
         : `Scene ${sceneNumber}`;
       sSeeds.forEach(raw => {
         const trimmed = raw.trim();
@@ -9677,6 +9679,7 @@ const App: React.FC = () => {
           urls: data.seedImageUrls,
         };
       }
+      const prevProjectStatus = projectStatusRef.current;
       projectStatusRef.current = incomingStatus;
       setProjectStatus(incomingStatus);
       activeJobIdRef.current = incomingJobId;
@@ -9688,6 +9691,8 @@ const App: React.FC = () => {
       }
 
       // Always restore non-graph metadata (available in both new and legacy formats)
+      let didLiveCurationCompleteInSnapshot = prevProjectStatus === 'curating' && incomingStatus === 'completed';
+      let completionLandingSceneIdFromSnapshot = activeSceneIdRef.current || 'scene-1';
       if (data.scenes !== undefined) {
         try {
           let parsedScenes: ProjectScene[] = parseProjectScenes(data.scenes);
@@ -9702,7 +9707,7 @@ const App: React.FC = () => {
             }
             const isCurating = incomingStatus === 'curating' || !!data.activeJobId;
             const isInitialLoad = isProjectLoadingRef.current;
-            const isCurationJustCompleted = projectStatusRef.current === 'curating' && incomingStatus === 'completed';
+            const isCurationJustCompleted = prevProjectStatus === 'curating' && incomingStatus === 'completed';
             const isUnconfirmedForkOrPreFlight = pendingUnconfirmedForkIdRef.current === currentProjectId || isPreFlightCheckingRef.current || isPreFlightChecking;
             const resolvedActiveSceneId = isUnconfirmedForkOrPreFlight && (data.activeSceneId || activeSceneIdRef.current) && parsedScenes.some(s => (s.sceneId || s.id) === (data.activeSceneId || activeSceneIdRef.current))
               ? (data.activeSceneId && parsedScenes.some(s => (s.sceneId || s.id) === data.activeSceneId) ? data.activeSceneId : (activeSceneIdRef.current || 'scene-1'))
@@ -9715,6 +9720,10 @@ const App: React.FC = () => {
                     : (parsedScenes[0].sceneId || parsedScenes[0].id || 'scene-1');
             activeSceneIdRef.current = resolvedActiveSceneId;
             setActiveSceneId(resolvedActiveSceneId);
+            completionLandingSceneIdFromSnapshot = resolvedActiveSceneId;
+            if (isCurationJustCompleted) {
+              setCurationCompleteFocusSignal({ sceneId: resolvedActiveSceneId, timestamp: Date.now() });
+            }
             const activeIdxInParsed = parsedScenes.findIndex(s => (s.sceneId || s.id) === resolvedActiveSceneId);
             const targetScene = activeIdxInParsed !== -1 ? parsedScenes[activeIdxInParsed] : parsedScenes[0];
             if (targetScene?.seedArtists !== undefined) {
@@ -10327,26 +10336,49 @@ const App: React.FC = () => {
           }
         }
 
-        // Deterministic seed selection for Deep Cut routing on project load
+        // Deterministic seed selection for Deep Cut routing on project load or live completion
         if (hydratedNodes.length > 0 && incomingStatus === 'completed') {
           const searchParams = new URLSearchParams(window.location.search);
           const urlSelected = searchParams.get('selected');
           const isUnconfirmedForkOrPreFlight = pendingUnconfirmedForkIdRef.current === currentProjectId || isPreFlightCheckingRef.current || isPreFlightChecking;
-          if (!urlSelected && !isUnconfirmedForkOrPreFlight && hasAutoSelectedRef.current !== currentProjectId) {
-            const seedIds = (data.seedArtists ? data.seedArtists.split('::') : [...(data.artistIds || []), ...(data.labelIds || [])])
-              .map((s: string) => normalizeArtistId(s.trim()))
-              .filter(Boolean);
-            const primaryActiveId = populatedScenesFromDoc.length >= 2
-              ? computeDeduplicatedActiveNodes(populatedScenesFromDoc)[0]
-              : ((data.activeNodes && Array.isArray(data.activeNodes) && data.activeNodes.length > 0)
-                  ? data.activeNodes[0]
-                  : null);
-            const seedNode = primaryActiveId
-              ? findEntityNodeById(hydratedNodes, primaryActiveId)
-              : null;
-            const fallbackSeedNode = seedNode || hydratedNodes.find((n: any) => seedIds.includes(normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)))) || hydratedNodes[0];
+          const shouldAutoSelect = !urlSelected && !isUnconfirmedForkOrPreFlight && (
+            hasAutoSelectedRef.current !== currentProjectId || didLiveCurationCompleteInSnapshot
+          );
+          if (shouldAutoSelect) {
+            const targetSceneObj = (scenesRef.current || []).find(
+              (s) => (s.sceneId || s.id) === completionLandingSceneIdFromSnapshot
+            );
+            const targetSceneSeeds = targetSceneObj ? toSeedArtistsArray(targetSceneObj.seedArtists) : [];
+            let fallbackSeedNode: any = null;
+
+            if (didLiveCurationCompleteInSnapshot && completionLandingSceneIdFromSnapshot !== 'scene-1' && targetSceneObj) {
+              fallbackSeedNode =
+                hydratedNodes.find(
+                  (n: any) =>
+                    n.sceneId === completionLandingSceneIdFromSnapshot &&
+                    (n.type === 'artist' || !n.type) &&
+                    (n.isSceneSeed || n.isSeed || isNodeInSeedList(stripSceneNamespace(n.canonicalId || n.id), targetSceneSeeds))
+                ) ||
+                hydratedNodes.find((n: any) => n.sceneId === completionLandingSceneIdFromSnapshot && (n.type === 'artist' || n.type === 'label'));
+            }
+
+            if (!fallbackSeedNode) {
+              const seedIds = (data.seedArtists ? data.seedArtists.split('::') : [...(data.artistIds || []), ...(data.labelIds || [])])
+                .map((s: string) => normalizeArtistId(s.trim()))
+                .filter(Boolean);
+              const primaryActiveId = populatedScenesFromDoc.length >= 2
+                ? computeDeduplicatedActiveNodes(populatedScenesFromDoc)[0]
+                : ((data.activeNodes && Array.isArray(data.activeNodes) && data.activeNodes.length > 0)
+                    ? data.activeNodes[0]
+                    : null);
+              const seedNode = primaryActiveId
+                ? findEntityNodeById(hydratedNodes, primaryActiveId)
+                : null;
+              fallbackSeedNode = seedNode || hydratedNodes.find((n: any) => seedIds.includes(normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)))) || hydratedNodes[0];
+            }
+
             if (fallbackSeedNode) {
-              console.log(`[ProjectLoader] Auto-selecting primary seed node on initial load:`, fallbackSeedNode.id);
+              console.log(`[ProjectLoader] Auto-selecting primary seed node on load/completion:`, fallbackSeedNode.id);
               hasAutoSelectedRef.current = currentProjectId;
               setSelectedNode(fallbackSeedNode);
               setIsPassiveSelection(true);
@@ -10548,9 +10580,18 @@ const App: React.FC = () => {
         projectStatusRef.current = 'completed';
         isHydratingSessionRef.current = false;
 
+        const isFullBoardOrChainedBatch = Boolean(
+          job.inputPayload?.isChainedHop || job.inputPayload?.deferPhase1ToWorker
+        );
+        const targetLandingSceneId = isFullBoardOrChainedBatch
+          ? (scenesRef.current[0]?.sceneId || scenesRef.current[0]?.id || 'scene-1')
+          : (job.inputPayload?.targetSceneId || activeSceneIdRef.current || 'scene-1');
+
         if ((scenesRef.current?.length ?? 0) > 1) {
-          const defaultScene = scenesRef.current[0];
-          const defaultSceneId = defaultScene?.sceneId || defaultScene?.id || 'scene-1';
+          const defaultScene =
+            scenesRef.current.find((s) => (s.sceneId || s.id) === targetLandingSceneId) ||
+            scenesRef.current[0];
+          const defaultSceneId = defaultScene?.sceneId || defaultScene?.id || targetLandingSceneId;
           activeSceneIdRef.current = defaultSceneId;
           setActiveSceneId(defaultSceneId);
           const defaultSeeds = toSeedArtistsString(defaultScene?.seedArtists || defaultScene?.curatedSeedArtists || '');
@@ -10564,6 +10605,23 @@ const App: React.FC = () => {
           );
           lastAppliedFiltersRef.current = defaultCuratedFilters;
           setLastAppliedFilters(defaultCuratedFilters);
+        }
+        setCurationCompleteFocusSignal({ sceneId: targetLandingSceneId, timestamp: Date.now() });
+        if (!isFullBoardOrChainedBatch && targetLandingSceneId !== 'scene-1' && graphDataRef.current?.nodes?.length > 0) {
+          const targetSceneObj = scenesRef.current.find((s) => (s.sceneId || s.id) === targetLandingSceneId);
+          const targetSeeds = targetSceneObj ? toSeedArtistsArray(targetSceneObj.seedArtists) : [];
+          const targetSeedNode =
+            graphDataRef.current.nodes.find(
+              (n: any) =>
+                n.sceneId === targetLandingSceneId &&
+                (n.type === 'artist' || !n.type) &&
+                (n.isSceneSeed || n.isSeed || isNodeInSeedList(stripSceneNamespace(n.canonicalId || n.id), targetSeeds))
+            ) ||
+            graphDataRef.current.nodes.find((n: any) => n.sceneId === targetLandingSceneId && (n.type === 'artist' || n.type === 'label'));
+          if (targetSeedNode) {
+            setSelectedNode(targetSeedNode);
+            setIsPassiveSelection(true);
+          }
         }
 
         // Direct In-Memory Overarching Hydration: Pipe overarching editorial, archive, & bridges directly into React memory
@@ -12612,6 +12670,7 @@ const App: React.FC = () => {
               onUpdateSeedArtists={handleUpdateSeedArtists}
               scenes={scenes}
               activeSceneId={activeSceneId}
+              curationCompleteFocusSignal={curationCompleteFocusSignal}
               onSelectScene={handleSelectScene}
               onAddScene={handleAddScene}
               onInsertCrossoverScene={handleInsertCrossoverScene}

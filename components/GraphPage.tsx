@@ -16,7 +16,7 @@ import {
   getPrimaryGenreLabel,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
 import { countActiveDiscoveryAnchors, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
@@ -161,6 +161,7 @@ interface GraphPageProps {
   isPassiveSelection?: boolean;
   projectStatus?: string | null;
   expectedCurationSpeed?: 'instant' | 'partial' | 'deep';
+  curationCompleteFocusSignal?: { sceneId: string; timestamp: number };
 }
 
 const DEFAULT_LEFT_PANEL_WIDTH = 320;
@@ -1348,6 +1349,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   isPassiveSelection = false,
   projectStatus,
   expectedCurationSpeed,
+  curationCompleteFocusSignal,
 }) => {
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(() => {
     const seedCount = seedArtists.split('::').filter(Boolean).length;
@@ -1436,24 +1438,43 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [isSharing, setIsSharing] = useState(false);
   const [isSimulationSettling, setIsSimulationSettling] = useState(true);
   const hasFocusedInitialClusterRef = useRef(false);
+  const lastCompletionFocusTimestampRef = useRef<number>(0);
+  const pendingCompletionFocusSceneIdRef = useRef<string | null>(null);
+  const prevProjectStatusRef = useRef(projectStatus);
 
-  // V45.1 (Phase B2.4): Automatically focus Scene 1 cluster on project load or curation completion
+  useEffect(() => {
+    const prevStatus = prevProjectStatusRef.current;
+    prevProjectStatusRef.current = projectStatus;
+    if (curationCompleteFocusSignal && curationCompleteFocusSignal.timestamp > lastCompletionFocusTimestampRef.current) {
+      lastCompletionFocusTimestampRef.current = curationCompleteFocusSignal.timestamp;
+      pendingCompletionFocusSceneIdRef.current = curationCompleteFocusSignal.sceneId || activeSceneId || 'scene-1';
+      hasFocusedInitialClusterRef.current = false;
+    } else if (prevStatus === 'curating' && projectStatus === 'completed') {
+      pendingCompletionFocusSceneIdRef.current = activeSceneId || 'scene-1';
+      hasFocusedInitialClusterRef.current = false;
+    }
+  }, [curationCompleteFocusSignal, projectStatus, activeSceneId]);
+
+  // V45.1 (Phase B2.4) + Pass 3: Automatically focus landing scene cluster on project load or live curation completion
   useEffect(() => {
     if (isLoading || isHydrating || data.nodes.length === 0) {
       hasFocusedInitialClusterRef.current = false;
       return;
     }
-    if (!hasFocusedInitialClusterRef.current && data.nodes.length > 0) {
+    const pendingCompletionSceneId = pendingCompletionFocusSceneIdRef.current;
+    if (!hasFocusedInitialClusterRef.current || pendingCompletionSceneId) {
       const timer = setTimeout(() => {
+        const targetScene = pendingCompletionFocusSceneIdRef.current || activeSceneId || 'scene-1';
+        const hadCompletionPending = Boolean(pendingCompletionFocusSceneIdRef.current);
+        pendingCompletionFocusSceneIdRef.current = null;
         hasFocusedInitialClusterRef.current = true;
-        if (scenes.length > 1) {
-          const targetScene = activeSceneId || 'scene-1';
+        if (scenes.length > 1 || hadCompletionPending) {
           setFocusedSceneCluster({ sceneId: targetScene, timestamp: Date.now() });
         }
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [isLoading, isHydrating, data.nodes.length, activeSceneId, scenes.length]);
+  }, [isLoading, isHydrating, data.nodes.length, activeSceneId, scenes.length, curationCompleteFocusSignal]);
 
   // Simulation Settling Safety Timeout: If not loading, not hydrating, and nodes are present,
   // ensure the connections overlay blur/spinner never deadlocks longer than 2.5s.
@@ -2839,8 +2860,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
     const isMappedA = (entryA.scene.graphData?.nodes?.length ?? 0) > 0;
     const isMappedB = (entryB.scene.graphData?.nodes?.length ?? 0) > 0;
-    const labelA = entryA.scene.customName || `Scene ${entryA.stopNumber}`;
-    const labelB = entryB.scene.customName || `Scene ${entryB.stopNumber}`;
+    const labelA = getSceneDisplayName(entryA.scene, entryA.stopNumber - 1);
+    const labelB = getSceneDisplayName(entryB.scene, entryB.stopNumber - 1);
 
     if (isMappedA && isMappedB) {
       const extractEntityKeys = (sc: ProjectScene): Set<string> => {
@@ -2900,7 +2921,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
     const duplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.duplicateArtistIds.size ?? 0;
     const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(entry.sceneKey);
-    const displayName = entry.scene.customName || `Scene ${entry.stopNumber}`;
+    const displayName = getSceneDisplayName(entry.scene, entry.stopNumber - 1);
     return {
       ...entry,
       displayName,
@@ -2961,7 +2982,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const isCurrentMapped = (scene.graphData?.nodes?.length ?? 0) > 0;
             const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(sceneKey);
             const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(sceneKey);
-            const displayName = scene.customName || `Scene ${stopNumber}`;
+            const displayName = getSceneDisplayName(scene, stopNumber - 1);
             const sceneSeeds = getSceneSeedNames(scene, sceneKey);
             const seedCount = sceneSeeds.length;
             const isCardExpanded = !isGuest && isCurrent && expandedSceneId === sceneKey;
@@ -3671,7 +3692,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 onClick={() => {
                   const ctx = activeSceneMenuContext;
                   setActiveSceneMenuId(null);
-                  setSceneRenameInput(ctx.scene.customName || '');
+                  setSceneRenameInput(ctx.scene.customName || ctx.scene.curatedSceneName || '');
                   setSceneToRename({ sceneId: ctx.sceneKey, currentName: ctx.displayName, index: ctx.stopNumber });
                 }}
                 className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group cursor-pointer"
@@ -3791,9 +3812,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         fitAll: !isSmallScreen,
                       });
                     }
-                    const customLabel = ctx.scene.customName?.trim();
-                    const toastMsg = customLabel
-                      ? `Moved "${customLabel}" to Scene ${targetIdx + 1}`
+                    const sceneLabel = ctx.scene.customName?.trim() || ctx.scene.curatedSceneName?.trim();
+                    const toastMsg = sceneLabel
+                      ? `Moved "${sceneLabel}" to Scene ${targetIdx + 1}`
                       : `Moved Scene ${idx + 1} to Scene ${targetIdx + 1}`;
                     onShowToast?.(toastMsg);
                   }
@@ -3872,7 +3893,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       setConfirmRemoveOverwrite(false);
                       setSceneRemovalIntercept({
                         sceneId: ctx.sceneKey,
-                        title: targetScene?.customName || targetScene?.title || targetScene?.name || `Scene ${ctx.stopNumber}`,
+                        title: targetScene?.customName || targetScene?.curatedSceneName || targetScene?.title || targetScene?.name || `Scene ${ctx.stopNumber}`,
                         index: ctx.stopNumber,
                         mode,
                       });
@@ -3918,6 +3939,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [onboardingProgress.step3, updateOnboarding]);
   const handleSimulationComplete = useCallback(() => {
     setIsSimulationSettling(false);
+    if (pendingCompletionFocusSceneIdRef.current) {
+      const targetScene = pendingCompletionFocusSceneIdRef.current;
+      pendingCompletionFocusSceneIdRef.current = null;
+      hasFocusedInitialClusterRef.current = true;
+      setFocusedSceneCluster({ sceneId: targetScene, timestamp: Date.now() });
+    }
   }, []);
 
   const displayBadgeCount = systemError ? 0 : activeNodes.length;

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
@@ -1185,7 +1185,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                 if (!matchingScenes.some(m => m.displayNum === displayNum)) {
                     matchingScenes.push({
                         displayNum,
-                        customName: scene.customName?.trim() || undefined,
+                        customName: scene.customName?.trim() || scene.curatedSceneName?.trim() || undefined,
                     });
                 }
             }
@@ -4285,7 +4285,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                 scene,
                 idx,
                 sceneKey: scene.sceneId || scene.id || `scene-${idx + 1}`,
-                label: scene.customName?.trim() || `Scene ${idx + 1}`,
+                label: getSceneDisplayName(scene, idx),
             }))
             .filter(({ scene }) => (scene.graphData?.nodes?.length ?? 0) > 0);
     }, [scenes]);

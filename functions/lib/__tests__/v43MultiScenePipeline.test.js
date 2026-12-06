@@ -1715,6 +1715,44 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 'columbia',
             ]);
         });
+        (0, vitest_1.it)('Pass 3: generateRootsBreakdownBackend piggybacks and validates short sceneName (0 extra API calls) and Step 0 slash-genre fallback', async () => {
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    sceneName: '  "Modal Jazz"  ',
+                    editorialMarkdown: 'Miles Davis pioneered modal jazz with **John Coltrane** on **Columbia**.',
+                    artistSnippets: [
+                        { id: 'Miles Davis', snippet: 'Miles Davis reshaped modern jazz phrasing.' },
+                    ],
+                }),
+                usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50, totalTokenCount: 150 },
+            });
+            const okRes = await (0, curatorService_1.generateRootsBreakdownBackend)('Miles Davis', [['miles-davis-us', { details: { artist: 'Miles Davis', genre: 'Jazz' } }]], { push: vitest_1.vi.fn() }, {}, ['- Columbia: Miles Davis'], ['Outlaw Country']);
+            (0, vitest_1.expect)(okRes?.sceneName).toBe('Modal Jazz');
+            const promptPassed = mockGenerateContent.mock.calls[0][0].contents;
+            (0, vitest_1.expect)(promptPassed).toContain('AVOID DUPLICATING EXISTING SCENE NAMES ON THIS BOARD: [Outlaw Country]');
+            // Rejects over-length (> 20 chars) and generic single-word scene names cleanly
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    sceneName: 'Extremely Long Verbose Jazz Scene Title',
+                    editorialMarkdown: 'Miles Davis reshaped jazz.',
+                    artistSnippets: [],
+                }),
+            });
+            const overLenRes = await (0, curatorService_1.generateRootsBreakdownBackend)('Miles Davis', []);
+            (0, vitest_1.expect)(overLenRes?.sceneName).toBeUndefined();
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    sceneName: 'Jazz',
+                    editorialMarkdown: 'Miles Davis reshaped jazz.',
+                    artistSnippets: [],
+                }),
+            });
+            const genericRes = await (0, curatorService_1.generateRootsBreakdownBackend)('Miles Davis', []);
+            (0, vitest_1.expect)(genericRes?.sceneName).toBeUndefined();
+            // Step 0 slash-genre fallback picks first valid non-generic segment
+            (0, vitest_1.expect)((0, multiSceneUtils_1.resolveFallbackCuratedSceneNameFromGenre)('Jazz / Jazz Fusion', ['Miles Davis'])).toBe('Jazz Fusion');
+            (0, vitest_1.expect)((0, multiSceneUtils_1.resolveFallbackCuratedSceneNameFromGenre)('Jazz', ['Miles Davis'])).toBeUndefined();
+        });
     });
 });
 //# sourceMappingURL=v43MultiScenePipeline.test.js.map

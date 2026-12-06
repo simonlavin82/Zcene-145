@@ -394,6 +394,101 @@ export function validateZineImageUrl(raw: unknown): string | null {
 }
 
 export const MAX_ZINE_IMAGE_SLOTS = 8;
+export const MAX_CURATED_SCENE_NAME_LENGTH = 20;
+
+const GENERIC_SCENE_NAME_SINGLETONS = new Set([
+  'rock',
+  'pop',
+  'jazz',
+  'country',
+  'metal',
+  'punk',
+  'folk',
+  'blues',
+  'soul',
+  'funk',
+  'rap',
+  'hip hop',
+  'hip-hop',
+  'electronic',
+  'dance',
+  'indie',
+  'alternative',
+  'classical',
+  'music',
+  'sound',
+  'sounds',
+  'scene',
+  'various',
+  'unknown',
+]);
+
+/**
+ * Normalizes and validates a concise AI-generated micro-scene name (1-3 words, max 20 chars).
+ * Rejects generic single-word parent genres, "Scene N" / "Bridge Scene" labels, slash-joined
+ * strings, and exact seed-artist echoes.
+ */
+export function normalizeCuratedSceneName(
+  raw: unknown,
+  seedNames?: string[]
+): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  if (raw.includes('/')) return undefined;
+
+  const cleaned = raw
+    .replace(/[\u2013\u2014]+/g, ' ')
+    .replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, '')
+    .replace(/^scene\s*:\s*/i, '')
+    .replace(/[.,;:!?-]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return undefined;
+  if (/^scene(?:\s+\d+)?$/i.test(cleaned)) return undefined;
+  if (/^bridge\s+scene(?:\s+\d+)?$/i.test(cleaned)) return undefined;
+  if (/^crossover(?:\s+\d+)?$/i.test(cleaned)) return undefined;
+  if (GENERIC_SCENE_NAME_SINGLETONS.has(cleaned.toLowerCase())) return undefined;
+
+  if (Array.isArray(seedNames) && seedNames.length > 0) {
+    const cleanedNorm = normalizeCanonicalEntityId(cleaned);
+    if (cleanedNorm) {
+      const matchesSeed = seedNames.some((seed) => {
+        if (!seed || typeof seed !== 'string') return false;
+        const bareSeedNorm = normalizeCanonicalEntityId(stripCountrySlug(seed));
+        const rawSeedNorm = normalizeCanonicalEntityId(seed);
+        return cleanedNorm === bareSeedNorm || cleanedNorm === rawSeedNorm;
+      });
+      if (matchesSeed) return undefined;
+    }
+  }
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length < 1 || words.length > 3) return undefined;
+  if (cleaned.length > MAX_CURATED_SCENE_NAME_LENGTH) return undefined;
+
+  return cleaned;
+}
+
+/**
+ * Zero-cost Step 0 Direct Hit fallback for legacy cached artist docs lacking `curatedSceneName`.
+ * Splits slash/comma-separated genres (e.g. "Jazz / Jazz Fusion", "Hard Bop / Soul Jazz")
+ * and returns the first segment passing `normalizeCuratedSceneName`.
+ */
+export function resolveFallbackCuratedSceneNameFromGenre(
+  rawGenre: unknown,
+  seedNames?: string[]
+): string | undefined {
+  if (typeof rawGenre !== 'string' || !rawGenre.trim()) return undefined;
+  const segments = rawGenre
+    .split(/[\/,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const seg of segments) {
+    const valid = normalizeCuratedSceneName(seg, seedNames);
+    if (valid) return valid;
+  }
+  return undefined;
+}
 
 /**
  * Resolves either a plain https:// string or a { url, caption } object
@@ -709,6 +804,7 @@ export function normalizeProjectScene(
   const normalizedZineTitle = normalizeZineTitle((s as any).zineTitle);
   const normalizedZineIntro = normalizeZineIntro((s as any).zineIntro);
   const normalizedZineImages = normalizeZineImages((s as any).zineImages);
+  const normalizedCuratedSceneName = normalizeCuratedSceneName((s as any).curatedSceneName);
 
   return {
     id: sceneId,
@@ -719,6 +815,7 @@ export function normalizeProjectScene(
     ...(s.customName && typeof s.customName === 'string' && s.customName.trim()
       ? { customName: s.customName.trim() }
       : {}),
+    ...(normalizedCuratedSceneName ? { curatedSceneName: normalizedCuratedSceneName } : {}),
     seedArtists: resolvedSeedArtists,
     curatedSeedArtists,
     seedIds,
@@ -765,7 +862,7 @@ export const createEmptyScene = createEmptyProjectScene;
 
 /**
  * Returns the resolved display name for a Scene.
- * Uses `scene.customName` if set, otherwise falls back to `Scene ${index + 1}`.
+ * Precedence: `scene.customName` > `scene.curatedSceneName` (when curated) > `Scene ${index + 1}`.
  */
 export function getSceneDisplayName(
   scene: Partial<ProjectScene> | null | undefined,
@@ -776,6 +873,17 @@ export function getSceneDisplayName(
   }
   if (scene.customName && typeof scene.customName === 'string' && scene.customName.trim()) {
     return scene.customName.trim();
+  }
+  const curated = typeof scene.curatedSceneName === 'string' ? scene.curatedSceneName.trim() : '';
+  const hasExplicitEmptyDraftGraph = Boolean(
+    scene.graphData &&
+    Array.isArray(scene.graphData.nodes) &&
+    scene.graphData.nodes.length === 0 &&
+    scene.status !== 'ready' &&
+    scene.status !== 'completed'
+  );
+  if (curated && !hasExplicitEmptyDraftGraph) {
+    return curated;
   }
   const idx = typeof scene.sceneIndex === 'number'
     ? scene.sceneIndex

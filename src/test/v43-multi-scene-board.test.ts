@@ -46,7 +46,12 @@ import {
   isCanonicalSeedMatch,
   getAllProjectSeedIds,
   computeSceneSetSignature,
+  normalizeCuratedSceneName,
+  resolveFallbackCuratedSceneNameFromGenre,
+  canonicalizeProjectScenes,
+  reorderProjectScenes,
 } from '../../shared/multiSceneUtils';
+import { graduateCustomizedBridgeSceneTitle } from '../../utils/sceneUiUtils';
 import { normalizeArtistId, normalizeLabelId, normalizeGraphData, stripCountrySlug, stripLeadingTheFromSlug, cleanArtistDisplayName, isNodeInSeedList, getProjectDisplayTitle, getEntityDocWithRedirect } from '../../services/artistCacheService';
 import { TOKEN_PRICING, computeBaseProjectTokenCost } from '../../shared/tokenEconomy';
 import { sanitizeDiscoveryFilters, hasActiveDiscoveryFilters } from '../../services/cacheQualification';
@@ -5586,6 +5591,111 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       const sigAfterHeal = computeSceneSetSignature([healedScene1, scene2Single]);
       expect(sigAfterHeal).toBe(sigBeforeHeal);
       expect(sigAfterHeal).toBe('the-hives+the-murder-city-devils');
+    });
+
+    it('Pass 3: normalizeCuratedSceneName, resolveFallbackCuratedSceneNameFromGenre, getSceneDisplayName precedence, preservation, and live-completion recenter guards', () => {
+      // 1. Strict 1-3 word, <= 20 char AI scene name normalizer
+      expect(normalizeCuratedSceneName('Modal Jazz', ['Miles Davis'])).toBe('Modal Jazz');
+      expect(normalizeCuratedSceneName('Outlaw Country', ['Willie Nelson'])).toBe('Outlaw Country');
+      expect(normalizeCuratedSceneName('"90s NYHC"', ['Madball'])).toBe('90s NYHC');
+      expect(normalizeCuratedSceneName('Oxford Art Rock', ['Radiohead'])).toBe('Oxford Art Rock');
+      expect(normalizeCuratedSceneName('DC\u2014Post-Hardcore', ['Fugazi'])).toBe('DC Post-Hardcore');
+
+      // Rejects > 20 chars, > 3 words, generic 1-word genres, Scene N, Bridge Scene, slashes, and seed echoes
+      expect(normalizeCuratedSceneName('Experimental Electronic Krautrock', ['Can'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Four Word Scene Title', ['Miles Davis'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Jazz', ['Miles Davis'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Country', ['Willie Nelson'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Scene 1', ['Miles Davis'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Bridge Scene', ['Miles Davis'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Jazz / Jazz Fusion', ['Miles Davis'])).toBeUndefined();
+      expect(normalizeCuratedSceneName('Miles Davis', ['Miles Davis'])).toBeUndefined();
+
+      // 2. Step 0 Direct Hit slash-separated genre fallback
+      expect(resolveFallbackCuratedSceneNameFromGenre('Jazz / Jazz Fusion', ['Miles Davis'])).toBe('Jazz Fusion');
+      expect(resolveFallbackCuratedSceneNameFromGenre('Hard Bop / Soul Jazz', ['Miles Davis'])).toBe('Hard Bop');
+      expect(resolveFallbackCuratedSceneNameFromGenre('Rock', ['Radiohead'])).toBeUndefined();
+
+      // 3. getSceneDisplayName precedence: customName > curatedSceneName (curated only) > Scene N
+      const draftWithStale = {
+        ...createEmptyProjectScene(0, 'Miles Davis'),
+        curatedSceneName: 'Modal Jazz',
+        status: 'unmapped' as const,
+      };
+      expect(getSceneDisplayName(draftWithStale, 0)).toBe('Scene 1');
+
+      const curatedStandalone = normalizeProjectScene({
+        ...createEmptyProjectScene(0, 'Miles Davis'),
+        curatedSceneName: 'Modal Jazz',
+        status: 'ready',
+        graphData: {
+          nodes: [{ id: 'miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1, isSeed: true }],
+          links: [],
+        },
+      }, 0);
+      expect(getSceneDisplayName(curatedStandalone, 0)).toBe('Modal Jazz');
+      expect(formatZineSceneBadgeLabel(curatedStandalone, 0)).toBe('SCENE 1');
+      expect(resolveCrossSceneTargetName(
+        { id: 'scene-1::miles-davis-us', sceneId: 'scene-1', sceneIndex: 0, label: 'Miles Davis' },
+        [curatedStandalone],
+        'Miles Davis'
+      )).toBe('Miles Davis (Modal Jazz)');
+
+      // User customName always overrides curatedSceneName
+      const userRenamed = { ...curatedStandalone, customName: 'Kind of Blue' };
+      expect(getSceneDisplayName(userRenamed, 0)).toBe('Kind of Blue');
+      expect(formatZineSceneBadgeLabel(userRenamed, 0)).toBe('SCENE: KIND OF BLUE');
+
+      // 4. Preserved across canonicalizeProjectScenes & reorderProjectScenes, cleared on Bridge graduation
+      const secondScene = normalizeProjectScene({
+        ...createEmptyProjectScene(1, 'Willie Nelson'),
+        curatedSceneName: 'Outlaw Country',
+        status: 'ready',
+        graphData: {
+          nodes: [{ id: 'willie-nelson-us', label: 'Willie Nelson', type: 'artist', group: 1, isSeed: true }],
+          links: [],
+        },
+      }, 1);
+      const reordered = reorderProjectScenes({
+        scenes: [curatedStandalone, secondScene],
+        fromIndex: 0,
+        toIndex: 1,
+      });
+      expect(reordered.didReorder).toBe(true);
+      expect(reordered.reorderedScenes[0].curatedSceneName).toBe('Outlaw Country');
+      expect(reordered.reorderedScenes[1].curatedSceneName).toBe('Modal Jazz');
+
+      const canonicalized = canonicalizeProjectScenes([secondScene], []);
+      expect(canonicalized.canonicalScenes[0].curatedSceneName).toBe('Outlaw Country');
+
+      const graduated = graduateCustomizedBridgeSceneTitle({
+        scenes: [
+          createEmptyProjectScene(0, 'Miles Davis'),
+          {
+            ...createEmptyProjectScene(1, 'Miles Davis::Willie Nelson'),
+            customName: 'Bridge Scene',
+            curatedSceneName: 'Jazz Country',
+          },
+          createEmptyProjectScene(2, 'Willie Nelson'),
+        ],
+        editedSceneId: 'scene-2',
+        activeFilters: { foundedAfter: 1970 },
+      });
+      expect(graduated[1].customName).toBeUndefined();
+      expect(graduated[1].curatedSceneName).toBeUndefined();
+
+      // 5. App.tsx + GraphPage.tsx live-completion camera recenter regression locks
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+      const prevCaptureIdx = appSrc.indexOf('const prevProjectStatus = projectStatusRef.current;');
+      const refAssignIdx = appSrc.indexOf('projectStatusRef.current = incomingStatus;');
+      expect(prevCaptureIdx).toBeGreaterThan(-1);
+      expect(refAssignIdx).toBeGreaterThan(prevCaptureIdx);
+      expect(appSrc).toContain('prevProjectStatus === \'curating\' && incomingStatus === \'completed\'');
+      expect(appSrc).toContain('curationCompleteFocusSignal={curationCompleteFocusSignal}');
+
+      const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../../components/GraphPage.tsx'), 'utf-8');
+      expect(graphPageSrc).toContain('curationCompleteFocusSignal');
+      expect(graphPageSrc).toContain('pendingCompletionFocusSceneIdRef');
     });
   });
 });

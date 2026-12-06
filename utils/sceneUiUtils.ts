@@ -566,6 +566,12 @@ export function resolveZineChapterDefaultTitle(
     return hasNonDefaultCustom ? trimmedCustom : 'Bridge Scene';
   }
 
+  const trimmedCuratedName =
+    typeof scene?.curatedSceneName === 'string' ? scene.curatedSceneName.trim() : '';
+  if (trimmedCuratedName) {
+    return trimmedCuratedName;
+  }
+
   if (sceneSeeds.length > 0) {
     return sceneSeeds.join(', ');
   }
@@ -975,6 +981,7 @@ export function graduateCustomizedBridgeSceneTitle({
     {
       ...target,
       customName: undefined,
+      curatedSceneName: undefined,
       title: shouldClearTitle ? '' : target.title,
       name: shouldClearName ? '' : target.name,
     },

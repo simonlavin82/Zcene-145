@@ -162,6 +162,7 @@ export interface ProjectScene {
   title: string;                      // Default: seed names joined by ' + '
   name?: string;                      // Alias of title for UI/legacy compatibility
   customName?: string;                // Optional user-defined display name (overrides 'Scene N' in UI)
+  curatedSceneName?: string;          // Optional short AI-generated micro-scene name (1-3 words, <= 20 chars; separate from user customName)
   seedArtists: string;                // '::'-delimited seeds for this Scene
   curatedSeedArtists?: string;        // Frozen baseline seeds used to curate this scene's graphData
   seedIds: string[];                  // Canonical geographically-suffixed IDs
@@ -227,6 +228,7 @@ export interface ArtistCacheEntry {
   filters?: DiscoveryFilters;
   isDeep?: boolean;
   synthesisRationale?: string;
+  curatedSceneName?: string;
   // --- Evolved Stub Routing Fields ---
   _isStub?: boolean;
   isAmbiguous?: boolean;

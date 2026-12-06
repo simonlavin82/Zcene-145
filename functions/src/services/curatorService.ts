@@ -31,6 +31,7 @@ import {
   namespaceSceneNodeId,
   normalizeCanonicalEntityId,
   normalizeCanonicalLabelId,
+  normalizeCuratedSceneName,
   stripSceneNamespace,
 } from "../shared/multiSceneUtils";
 import { sanitizeSonicDna } from "../shared/gravity";
@@ -994,8 +995,9 @@ export const generateRootsBreakdownBackend = async (
   detailsCacheEntries: any[],
   usageCollector?: UsageCollector,
   filters?: any,
-  labelRosterLines?: string[]
-): Promise<{ editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[] } | null> => {
+  labelRosterLines?: string[],
+  existingSceneNames?: string[]
+): Promise<{ editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[]; sceneName?: string } | null> => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not defined in environment secrets.");
@@ -1018,6 +1020,7 @@ FORMATTING RULES (non-negotiable):
 - For the artistSnippets field, generate an array of objects. Each object must have an 'id' (the exact canonical artist or record label name) and a 'snippet' containing a dedicated, punchy, standalone 1-sentence epicenter hook naming that artist or label clearly so the reader immediately sees why they matter in THIS exact scene (e.g. "Radiohead stared straight into the static on the television screen, turning guitar rock anxiety into fractured electronic architecture." or "Roadrunner scaled underground metallic hardcore out of New York basements onto international festival stages through Madball and Biohazard.").
 - MANDATORY LABEL COVERAGE: You MUST generate a dedicated 1-sentence scene-contextual hook in artistSnippets for EVERY Record Label listed in the Scene Label Roster below, explaining why that imprint anchors its specific connected artists in this scene.
 - Generate a hook for EVERY seed artist, EVERY satellite artist, and EVERY record label in this scene.
+- For the sceneName field, output a punchy, evocative 2 to 3 word micro-scene, movement, or era name in US English Title Case (target <= 18 characters, hard max 20 characters, zero em-dashes, no quotes, no slashes), such as "Modal Jazz", "Outlaw Country", "90s NYHC", "Oxford Art Rock", or "DC Post-Hardcore". NEVER repeat a seed artist's name, NEVER output "Scene N" or "Bridge Scene", and NEVER output a broad single-word parent genre like "Rock", "Jazz", "Country", "Pop", or "Metal".
 
 NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or clause separation. Use standard US English editorial punctuation (commas, colons, semicolons, or periods).`;
 
@@ -1045,7 +1048,14 @@ NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or 
     ? `\n\nSCENE LABEL ROSTER (MANDATORY: generate a scene-contextual artistSnippets entry for EVERY label listed here, explaining its specific role for these connected artists in this scene):\n${labelRosterLines.join('\n')}`
     : '';
 
-  const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}
+  const cleanExistingNames = Array.isArray(existingSceneNames)
+    ? existingSceneNames.map((n) => String(n || '').trim()).filter(Boolean)
+    : [];
+  const existingSceneNamesConstraint = cleanExistingNames.length > 0
+    ? `\n\nAVOID DUPLICATING EXISTING SCENE NAMES ON THIS BOARD: [${cleanExistingNames.join(', ')}]. Choose a distinct sub-scene or era label.`
+    : '';
+
+  const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}${existingSceneNamesConstraint}
 
 Here is the fully enriched context of all nodes (seeds, deep cuts, and record labels) in their generated ecosystem:
 ${JSON.stringify(detailsCacheEntries, null, 2)}`;
@@ -1053,6 +1063,10 @@ ${JSON.stringify(detailsCacheEntries, null, 2)}`;
   const responseSchema = {
     type: Type.OBJECT,
     properties: {
+      sceneName: {
+        type: Type.STRING,
+        description: "A punchy 2-3 word micro-scene or era title (<= 18 chars, max 20 chars, zero em-dashes, no slashes, never a seed artist name or generic 1-word genre) such as 'Modal Jazz', 'Outlaw Country', or '90s NYHC'.",
+      },
       editorialMarkdown: {
         type: Type.STRING,
         description: "The main Roots Breakdown narrative in Markdown format (US English, zero em-dashes).",
@@ -1070,7 +1084,7 @@ ${JSON.stringify(detailsCacheEntries, null, 2)}`;
         }
       }
     },
-    required: ["editorialMarkdown", "artistSnippets"]
+    required: ["sceneName", "editorialMarkdown", "artistSnippets"]
   };
 
   const executeSynthesis = async (model: string, thinkingLevel: ThinkingLevel, timeoutMs: number) => {
@@ -1114,7 +1128,7 @@ ${JSON.stringify(detailsCacheEntries, null, 2)}`;
 
       const text = response.text;
       if (!text) return null;
-      const parsed = JSON.parse(text) as { editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[] };
+      const parsed = JSON.parse(text) as { editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[]; sceneName?: string };
       // V11.6 Fix 1 + V48.0 zero-em-dash sanitizer
       if (parsed?.editorialMarkdown) {
         parsed.editorialMarkdown = stripEmDashes(parsed.editorialMarkdown.replace(/\\n/g, '\n'));
@@ -1124,6 +1138,15 @@ ${JSON.stringify(detailsCacheEntries, null, 2)}`;
           id: typeof item?.id === 'string' ? item.id.trim() : '',
           snippet: typeof item?.snippet === 'string' ? stripEmDashes(item.snippet) : '',
         })).filter((item) => item.id && item.snippet);
+      }
+      const sanitizedSceneName = normalizeCuratedSceneName(
+        parsed?.sceneName,
+        artists.split('::').map((a) => a.trim()).filter(Boolean)
+      );
+      if (sanitizedSceneName) {
+        parsed.sceneName = sanitizedSceneName;
+      } else {
+        delete parsed.sceneName;
       }
       return parsed;
     } finally {

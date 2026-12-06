@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_ZINE_IMAGE_SLOTS = exports.CANONICAL_LABEL_SLUG_ALIASES = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = void 0;
+exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_CURATED_SCENE_NAME_LENGTH = exports.MAX_ZINE_IMAGE_SLOTS = exports.CANONICAL_LABEL_SLUG_ALIASES = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = void 0;
 exports.getSceneCenterOffset = getSceneCenterOffset;
 exports.detectLegacyStrideShiftX = detectLegacyStrideShiftX;
 exports.migrateLegacyCanvasLayout = migrateLegacyCanvasLayout;
@@ -17,6 +17,8 @@ exports.toSeedArtistsString = toSeedArtistsString;
 exports.isCanonicalSeedMatch = isCanonicalSeedMatch;
 exports.resolveSceneSeedList = resolveSceneSeedList;
 exports.validateZineImageUrl = validateZineImageUrl;
+exports.normalizeCuratedSceneName = normalizeCuratedSceneName;
+exports.resolveFallbackCuratedSceneNameFromGenre = resolveFallbackCuratedSceneNameFromGenre;
 exports.resolveZineImageSlot = resolveZineImageSlot;
 exports.serializeZineImageEntry = serializeZineImageEntry;
 exports.normalizeZineImages = normalizeZineImages;
@@ -430,6 +432,100 @@ function validateZineImageUrl(raw) {
     }
 }
 exports.MAX_ZINE_IMAGE_SLOTS = 8;
+exports.MAX_CURATED_SCENE_NAME_LENGTH = 20;
+const GENERIC_SCENE_NAME_SINGLETONS = new Set([
+    'rock',
+    'pop',
+    'jazz',
+    'country',
+    'metal',
+    'punk',
+    'folk',
+    'blues',
+    'soul',
+    'funk',
+    'rap',
+    'hip hop',
+    'hip-hop',
+    'electronic',
+    'dance',
+    'indie',
+    'alternative',
+    'classical',
+    'music',
+    'sound',
+    'sounds',
+    'scene',
+    'various',
+    'unknown',
+]);
+/**
+ * Normalizes and validates a concise AI-generated micro-scene name (1-3 words, max 20 chars).
+ * Rejects generic single-word parent genres, "Scene N" / "Bridge Scene" labels, slash-joined
+ * strings, and exact seed-artist echoes.
+ */
+function normalizeCuratedSceneName(raw, seedNames) {
+    if (typeof raw !== 'string')
+        return undefined;
+    if (raw.includes('/'))
+        return undefined;
+    const cleaned = raw
+        .replace(/[\u2013\u2014]+/g, ' ')
+        .replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, '')
+        .replace(/^scene\s*:\s*/i, '')
+        .replace(/[.,;:!?-]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!cleaned)
+        return undefined;
+    if (/^scene(?:\s+\d+)?$/i.test(cleaned))
+        return undefined;
+    if (/^bridge\s+scene(?:\s+\d+)?$/i.test(cleaned))
+        return undefined;
+    if (/^crossover(?:\s+\d+)?$/i.test(cleaned))
+        return undefined;
+    if (GENERIC_SCENE_NAME_SINGLETONS.has(cleaned.toLowerCase()))
+        return undefined;
+    if (Array.isArray(seedNames) && seedNames.length > 0) {
+        const cleanedNorm = normalizeCanonicalEntityId(cleaned);
+        if (cleanedNorm) {
+            const matchesSeed = seedNames.some((seed) => {
+                if (!seed || typeof seed !== 'string')
+                    return false;
+                const bareSeedNorm = normalizeCanonicalEntityId((0, isoCountries_1.stripCountrySlug)(seed));
+                const rawSeedNorm = normalizeCanonicalEntityId(seed);
+                return cleanedNorm === bareSeedNorm || cleanedNorm === rawSeedNorm;
+            });
+            if (matchesSeed)
+                return undefined;
+        }
+    }
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    if (words.length < 1 || words.length > 3)
+        return undefined;
+    if (cleaned.length > exports.MAX_CURATED_SCENE_NAME_LENGTH)
+        return undefined;
+    return cleaned;
+}
+/**
+ * Zero-cost Step 0 Direct Hit fallback for legacy cached artist docs lacking `curatedSceneName`.
+ * Splits slash/comma-separated genres (e.g. "Jazz / Jazz Fusion", "Hard Bop / Soul Jazz")
+ * and returns the first segment passing `normalizeCuratedSceneName`.
+ */
+function resolveFallbackCuratedSceneNameFromGenre(rawGenre, seedNames) {
+    if (typeof rawGenre !== 'string' || !rawGenre.trim())
+        return undefined;
+    const segments = rawGenre
+        .split(/[\/,;]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    for (const seg of segments) {
+        const valid = normalizeCuratedSceneName(seg, seedNames);
+        if (valid)
+            return valid;
+    }
+    return undefined;
+}
 /**
  * Resolves either a plain https:// string or a { url, caption } object
  * into a normalized ZineImageSlot, or null if invalid (stripping deprecated blockOffset).
@@ -708,6 +804,7 @@ function normalizeProjectScene(raw, fallbackIndex = 0) {
     const normalizedZineTitle = normalizeZineTitle(s.zineTitle);
     const normalizedZineIntro = normalizeZineIntro(s.zineIntro);
     const normalizedZineImages = normalizeZineImages(s.zineImages);
+    const normalizedCuratedSceneName = normalizeCuratedSceneName(s.curatedSceneName);
     return {
         id: sceneId,
         sceneId,
@@ -717,6 +814,7 @@ function normalizeProjectScene(raw, fallbackIndex = 0) {
         ...(s.customName && typeof s.customName === 'string' && s.customName.trim()
             ? { customName: s.customName.trim() }
             : {}),
+        ...(normalizedCuratedSceneName ? { curatedSceneName: normalizedCuratedSceneName } : {}),
         seedArtists: resolvedSeedArtists,
         curatedSeedArtists,
         seedIds,
@@ -753,7 +851,7 @@ function createEmptyProjectScene(sceneIndex, seedArtists = '', discoveryFilters 
 exports.createEmptyScene = createEmptyProjectScene;
 /**
  * Returns the resolved display name for a Scene.
- * Uses `scene.customName` if set, otherwise falls back to `Scene ${index + 1}`.
+ * Precedence: `scene.customName` > `scene.curatedSceneName` (when curated) > `Scene ${index + 1}`.
  */
 function getSceneDisplayName(scene, fallbackIndex) {
     if (!scene) {
@@ -761,6 +859,15 @@ function getSceneDisplayName(scene, fallbackIndex) {
     }
     if (scene.customName && typeof scene.customName === 'string' && scene.customName.trim()) {
         return scene.customName.trim();
+    }
+    const curated = typeof scene.curatedSceneName === 'string' ? scene.curatedSceneName.trim() : '';
+    const hasExplicitEmptyDraftGraph = Boolean(scene.graphData &&
+        Array.isArray(scene.graphData.nodes) &&
+        scene.graphData.nodes.length === 0 &&
+        scene.status !== 'ready' &&
+        scene.status !== 'completed');
+    if (curated && !hasExplicitEmptyDraftGraph) {
+        return curated;
     }
     const idx = typeof scene.sceneIndex === 'number'
         ? scene.sceneIndex
