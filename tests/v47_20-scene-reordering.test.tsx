@@ -690,10 +690,12 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       'zine-scene-section-scene-2',
       'zine-scene-section-scene-3',
     ]);
-    expect(sections[0].textContent).toContain('SCENE: NYC HARDCORE');
-    expect(sections[1].textContent).toContain('SCENE: MIX');
+    expect(sections[0].textContent).toContain('SCENE 1');
+    expect(sections[0].textContent).toContain('Lower East Side Velocity');
+    expect(sections[1].textContent).toContain('SCENE 2');
     expect(sections[1].textContent).toContain('The Bridge Mixtape');
-    expect(sections[2].textContent).toContain('SCENE: BRIT INDIE');
+    expect(sections[2].textContent).toContain('SCENE 3');
+    expect(sections[2].textContent).toContain('Camden Art-Pop');
     unmountPanel?.();
   });
 

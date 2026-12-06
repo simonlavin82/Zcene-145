@@ -15,6 +15,7 @@ import { normalizeCountry } from './utils/normalization';
 import { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature } from './utils/projectHydrationFingerprint';
 export { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature };
 import {
+  applyUnifiedSceneRename,
   findEntityNodeById,
   formatDismissedGapKey,
   graduateCustomizedBridgeSceneTitle,
@@ -2585,26 +2586,17 @@ const App: React.FC = () => {
   }, [updatePendingMiddleInsert]);
 
   const handleRenameScene = useCallback((sceneIdToRename: string, newCustomName: string) => {
-    const trimmed = clampText(newCustomName.trim(), INPUT_LIMITS.SCENE_NAME).trim();
-    // Guardrail 3: If user clears the input or enters default "Scene N", clear customName so it reverts to Scene N
-    const isDefaultLabel = /^scene\s+\d+$/i.test(trimmed);
-    const resolvedCustomName = (!trimmed || isDefaultLabel) ? undefined : trimmed;
+    const { scenes: nextScenes, didMatch, shouldRemoveAutoManagedBridge } = applyUnifiedSceneRename(
+      scenesRef.current,
+      sceneIdToRename,
+      newCustomName
+    );
+    if (!didMatch) return;
 
-    if (resolvedCustomName && !isDefaultBridgeSceneName(resolvedCustomName)) {
+    if (shouldRemoveAutoManagedBridge) {
       autoManagedBridgeIdsRef.current.delete(sceneIdToRename);
     }
 
-    const mappedScenes = scenesRef.current.map((s, idx) => {
-      const match = (s.sceneId || s.id) === sceneIdToRename;
-      if (match) {
-        return normalizeProjectScene({
-          ...s,
-          customName: resolvedCustomName,
-        }, s.sceneIndex ?? idx);
-      }
-      return s;
-    });
-    const nextScenes = renumberDefaultBridgeScenes(mappedScenes);
     scenesRef.current = nextScenes;
     setScenes(nextScenes);
   }, []);
@@ -3670,17 +3662,48 @@ const App: React.FC = () => {
     target: 'overarching' | string,
     title: string | null
   ) => {
-    const normalizedTitle = normalizeZineTitle(title) || '';
     if (target === 'overarching') {
+      const normalizedTitle = normalizeZineTitle(title) || '';
       overarchingZineTitleRef.current = normalizedTitle;
       setOverarchingZineTitle(normalizedTitle);
       syncOverarchingHistoryCustomizations({ title: normalizedTitle });
       return;
     }
 
-    applySceneZineTransform(target, () => ({
-      zineTitle: normalizedTitle || undefined,
-    }));
+    if (scenesRef.current.length === 0) {
+      const collapsed = typeof title === 'string'
+        ? title.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
+        : '';
+      const clamped = clampText(collapsed, INPUT_LIMITS.SCENE_NAME).trim();
+      const resolvedCustomName = (!clamped || /^scene\s+\d+$/i.test(clamped)) ? undefined : clamped;
+      applySceneZineTransform(target, () => ({
+        customName: resolvedCustomName,
+        zineTitle: undefined,
+      }));
+      if (overarchingZineTitleRef.current) {
+        overarchingZineTitleRef.current = '';
+        setOverarchingZineTitle('');
+      }
+      return;
+    }
+
+    const { scenes: nextScenes, didMatch, shouldRemoveAutoManagedBridge } = applyUnifiedSceneRename(
+      scenesRef.current,
+      target,
+      title
+    );
+    if (!didMatch) return;
+
+    if (shouldRemoveAutoManagedBridge) {
+      autoManagedBridgeIdsRef.current.delete(target);
+    }
+
+    scenesRef.current = nextScenes;
+    setScenes(nextScenes);
+    if (nextScenes.length < 2 && overarchingZineTitleRef.current) {
+      overarchingZineTitleRef.current = '';
+      setOverarchingZineTitle('');
+    }
   }, [applySceneZineTransform, syncOverarchingHistoryCustomizations]);
 
   const handleUpdateChatHistories = useCallback((

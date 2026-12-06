@@ -894,10 +894,10 @@ export function getSceneDisplayName(
 }
 
 /**
- * Formats the uppercase Scene badge pill for per-scene Zine editorial headers:
- * - Default / un-renamed (`!customName` or matches `Scene N`): `"SCENE 1"`, `"SCENE 2"`, etc. (no colon)
- * - Renamed (`scene.customName` is set): `"SCENE: DASHBOARD"`, `"SCENE: AMERICAN FOOTBALL"`, etc.
- *   (strips any user-typed leading `"Scene:"` prefix to prevent `"SCENE: SCENE: ..."`).
+ * Formats the uppercase positional Scene badge pill for per-scene Zine editorial headers.
+ * Always returns strictly positional labels (`"SCENE 1"`, `"SCENE 2"`, `"SCENE 3"`, etc.)
+ * regardless of customName or curatedSceneName, mapping back to ROOTS stop circles while
+ * the chapter H1/H2 headline directly below displays the unified scene name.
  */
 export function formatZineSceneBadgeLabel(
   scene: Partial<ProjectScene> | null | undefined,
@@ -907,12 +907,7 @@ export function formatZineSceneBadgeLabel(
     typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex) && scene.sceneIndex >= 0
       ? Math.floor(scene.sceneIndex)
       : Math.max(0, Math.floor(fallbackIndex));
-  const rawCustom = typeof scene?.customName === 'string' ? scene.customName.trim() : '';
-  const strippedCustom = rawCustom.replace(/^scene\s*:\s*/i, '').trim();
-  if (!strippedCustom || /^scene\s+\d+$/i.test(strippedCustom)) {
-    return `SCENE ${idx + 1}`;
-  }
-  return `SCENE: ${strippedCustom.toUpperCase()}`;
+  return `SCENE ${idx + 1}`;
 }
 
 /**

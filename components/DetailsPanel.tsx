@@ -16,7 +16,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
-import { resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
+import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './DesignSystem';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
@@ -3138,6 +3138,7 @@ interface ZineEditorialHeadingProps {
     sectionKey: 'overarching' | string;
     customTitle?: string;
     defaultTitle: string;
+    maxLength?: number;
     isEditingZine: boolean;
     onSaveTitle?: (title: string | null) => void;
 }
@@ -3147,13 +3148,15 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     sectionKey,
     customTitle,
     defaultTitle,
+    maxLength,
     isEditingZine,
     onSaveTitle,
 }) => {
+    const effectiveMaxLength = maxLength ?? INPUT_LIMITS.ZINE_TITLE;
     const cleanCustom = normalizeZineTitle(customTitle) || '';
     const displayTitle = cleanCustom || defaultTitle;
     const [isEditorOpen, setIsEditorOpen] = useState(false);
-    const [draftTitle, setDraftTitle] = useState(cleanCustom || defaultTitle);
+    const [draftTitle, setDraftTitle] = useState((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -3163,11 +3166,11 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     }, [isEditingZine]);
 
     useEffect(() => {
-        setDraftTitle(cleanCustom || defaultTitle);
-    }, [cleanCustom, defaultTitle]);
+        setDraftTitle((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
+    }, [cleanCustom, defaultTitle, effectiveMaxLength]);
 
     const handleOpenEdit = () => {
-        setDraftTitle(cleanCustom || defaultTitle);
+        setDraftTitle((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
         setIsEditorOpen(true);
         setTimeout(() => {
             if (inputRef.current) {
@@ -3179,13 +3182,13 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
 
     const handleReset = () => {
         setIsEditorOpen(false);
-        setDraftTitle(defaultTitle);
+        setDraftTitle(defaultTitle.slice(0, effectiveMaxLength));
         onSaveTitle?.(null);
     };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        const normalized = normalizeZineTitle(draftTitle);
+        const normalized = normalizeZineTitle(draftTitle)?.slice(0, effectiveMaxLength).trim();
         setIsEditorOpen(false);
         if (!normalized || normalized === defaultTitle) {
             onSaveTitle?.(null);
@@ -3229,12 +3232,9 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                 data-testid={`zine-heading-form-${sectionKey}`}
                 className="mb-8 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 max-w-3xl space-y-3"
             >
-                <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                        {level === 'h1' ? "Editorial Headline (H1)" : "Scene Chapter Title (H2)"}
-                    </span>
+                <div className="flex items-center justify-end">
                     <span className="text-[10px] font-mono text-zinc-500">
-                        {draftTitle.length}/{INPUT_LIMITS.ZINE_TITLE}
+                        {draftTitle.length}/{effectiveMaxLength}
                     </span>
                 </div>
                 <div className="relative">
@@ -3242,11 +3242,11 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         ref={inputRef}
                         autoFocus
                         type="text"
-                        maxLength={INPUT_LIMITS.ZINE_TITLE}
+                        maxLength={effectiveMaxLength}
                         data-testid={`zine-heading-input-${sectionKey}`}
-                        placeholder={`Default: ${defaultTitle}`}
+                        placeholder={defaultTitle}
                         value={draftTitle}
-                        onChange={(e) => setDraftTitle(e.target.value)}
+                        onChange={(e) => setDraftTitle(e.target.value.slice(0, effectiveMaxLength))}
                         className="w-full rounded-xl border border-zinc-700 bg-zinc-950 text-white font-bold text-lg lg:text-2xl p-3 pr-12 placeholder:text-zinc-600 focus:ring-1 focus:ring-primary focus:outline-none"
                     />
                     {draftTitle && (
@@ -3264,46 +3264,29 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         </button>
                     )}
                 </div>
-                <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
-                    <span className="text-[11px] text-zinc-500 min-w-0 break-words">
-                        Default: <strong className="text-zinc-400">{defaultTitle}</strong>
-                    </span>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            data-testid={`zine-heading-cancel-btn-${sectionKey}`}
-                            aria-label={`Cancel editing ${sectionKey} headline`}
-                            onClick={() => {
-                                setIsEditorOpen(false);
-                                setDraftTitle(cleanCustom || defaultTitle);
-                            }}
-                        >
-                            Cancel
-                        </Button>
-                        {cleanCustom && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                data-testid={`zine-heading-reset-btn-${sectionKey}`}
-                                onClick={handleReset}
-                                className="!text-amber-300 hover:!text-amber-200 !border-amber-500/30 hover:!border-amber-500/60 !bg-amber-500/10"
-                            >
-                                Reset to Default
-                            </Button>
-                        )}
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            size="sm"
-                            data-testid={`zine-heading-save-btn-${sectionKey}`}
-                            aria-label={`Save ${sectionKey} headline`}
-                        >
-                            Save
-                        </Button>
-                    </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-testid={`zine-heading-cancel-btn-${sectionKey}`}
+                        aria-label={`Cancel editing ${sectionKey} headline`}
+                        onClick={() => {
+                            setIsEditorOpen(false);
+                            setDraftTitle((cleanCustom || defaultTitle).slice(0, effectiveMaxLength));
+                        }}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        data-testid={`zine-heading-save-btn-${sectionKey}`}
+                        aria-label={`Save ${sectionKey} headline`}
+                    >
+                        Save
+                    </Button>
                 </div>
             </form>
         );
@@ -5336,7 +5319,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     const resolvedZinePrintTitle = useMemo(() => {
         if (activeSceneFilterEntry) {
             const { scene, idx } = activeSceneFilterEntry;
-            const sceneCustomTitle = normalizeZineTitle(scene.zineTitle);
+            const sceneCustomTitle = resolveZineChapterCustomTitle(scene);
             const rawSeeds = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
             const resolvedSeeds = rawSeeds.map(seed => {
                 return cleanArtistDisplayName(seed, scene.graphData?.nodes) ||
@@ -5351,7 +5334,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         }
         const customEditorialTitle = scenes.length >= 2
             ? normalizeZineTitle(overarchingZineTitle)
-            : normalizeZineTitle(scenes[0]?.zineTitle || overarchingZineTitle);
+            : normalizeZineTitle(resolveZineChapterCustomTitle(scenes[0]) || overarchingZineTitle);
         const fallbackTitle = projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(', ') : '');
         const baseTitle = customEditorialTitle || fallbackTitle;
         if (isAllBridgesFilterActive) {
@@ -5842,8 +5825,9 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                 <ZineEditorialHeading
                                                     level={isSingleChapterView ? 'h1' : 'h2'}
                                                     sectionKey={sceneKey}
-                                                    customTitle={scene.zineTitle}
+                                                    customTitle={resolveZineChapterCustomTitle(scene)}
                                                     defaultTitle={resolveZineChapterDefaultTitle(scene, idx, scenes, sceneSeeds)}
+                                                    maxLength={INPUT_LIMITS.SCENE_NAME}
                                                     isEditingZine={isEditingZine}
                                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(sceneKey, nextTitle) : undefined}
                                                 />
@@ -5899,8 +5883,9 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 <ZineEditorialHeading
                                     level="h1"
                                     sectionKey={scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'}
-                                    customTitle={scenes[0]?.zineTitle || overarchingZineTitle}
+                                    customTitle={resolveZineChapterCustomTitle(scenes[0]) || overarchingZineTitle}
                                     defaultTitle={projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(' / ') : 'Zine')}
+                                    maxLength={scenes[0] ? INPUT_LIMITS.SCENE_NAME : INPUT_LIMITS.ZINE_TITLE}
                                     isEditingZine={isEditingZine}
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(scenes[0]?.sceneId || scenes[0]?.id || 'overarching', nextTitle) : undefined}
                                 />

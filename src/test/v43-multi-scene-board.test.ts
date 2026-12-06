@@ -51,7 +51,7 @@ import {
   canonicalizeProjectScenes,
   reorderProjectScenes,
 } from '../../shared/multiSceneUtils';
-import { graduateCustomizedBridgeSceneTitle } from '../../utils/sceneUiUtils';
+import { graduateCustomizedBridgeSceneTitle, applyUnifiedSceneRename, isUntouchedBridgeScene } from '../../utils/sceneUiUtils';
 import { normalizeArtistId, normalizeLabelId, normalizeGraphData, stripCountrySlug, stripLeadingTheFromSlug, cleanArtistDisplayName, isNodeInSeedList, getProjectDisplayTitle, getEntityDocWithRedirect } from '../../services/artistCacheService';
 import { TOKEN_PRICING, computeBaseProjectTokenCost } from '../../shared/tokenEconomy';
 import { sanitizeDiscoveryFilters, hasActiveDiscoveryFilters } from '../../services/cacheQualification';
@@ -3934,25 +3934,17 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
   });
 
   describe('Zine Editorial Per-Scene Header Badge Formatting (formatZineSceneBadgeLabel)', () => {
-    it('renders SCENE N with no colon for un-renamed scenes or default Scene N names', () => {
+    it('renders strictly positional SCENE N across un-renamed, curatedSceneName, and customName scenes', () => {
       expect(formatZineSceneBadgeLabel({ sceneIndex: 0 })).toBe('SCENE 1');
       expect(formatZineSceneBadgeLabel({ sceneIndex: 1, customName: '' })).toBe('SCENE 2');
       expect(formatZineSceneBadgeLabel({ sceneIndex: 2, customName: '   ' })).toBe('SCENE 3');
       expect(formatZineSceneBadgeLabel({ sceneIndex: 0, customName: 'Scene 1' })).toBe('SCENE 1');
       expect(formatZineSceneBadgeLabel({ sceneIndex: 1, customName: 'scene   2' })).toBe('SCENE 2');
       expect(formatZineSceneBadgeLabel(null, 2)).toBe('SCENE 3');
-    });
-
-    it('prefixes renamed custom scene names with SCENE: in uppercase', () => {
-      expect(formatZineSceneBadgeLabel({ sceneIndex: 0, customName: 'Dashboard' })).toBe('SCENE: DASHBOARD');
-      expect(formatZineSceneBadgeLabel({ sceneIndex: 1, customName: '  Rocking Horse  ' })).toBe('SCENE: ROCKING HORSE');
-      expect(formatZineSceneBadgeLabel({ sceneIndex: 2, customName: 'American Football' })).toBe('SCENE: AMERICAN FOOTBALL');
-    });
-
-    it('strips any user-typed leading Scene: prefix to prevent double-prefixing', () => {
-      expect(formatZineSceneBadgeLabel({ sceneIndex: 0, customName: 'Scene: Dashboard' })).toBe('SCENE: DASHBOARD');
-      expect(formatZineSceneBadgeLabel({ sceneIndex: 1, customName: 'SCENE:Rocking Horse' })).toBe('SCENE: ROCKING HORSE');
-      expect(formatZineSceneBadgeLabel({ sceneIndex: 0, customName: 'Scene:' })).toBe('SCENE 1');
+      expect(formatZineSceneBadgeLabel({ sceneIndex: 0, customName: 'Dashboard' })).toBe('SCENE 1');
+      expect(formatZineSceneBadgeLabel({ sceneIndex: 1, customName: 'Bridge Scene' })).toBe('SCENE 2');
+      expect(formatZineSceneBadgeLabel({ sceneIndex: 2, curatedSceneName: 'Dub Architecture' })).toBe('SCENE 3');
+      expect(formatZineSceneBadgeLabel({ sceneIndex: 0, customName: 'Scene: Dashboard' })).toBe('SCENE 1');
     });
   });
 
@@ -5641,10 +5633,10 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
         'Miles Davis'
       )).toBe('Miles Davis (Modal Jazz)');
 
-      // User customName always overrides curatedSceneName
+      // User customName always overrides curatedSceneName while Zine pill stays strictly positional
       const userRenamed = { ...curatedStandalone, customName: 'Kind of Blue' };
       expect(getSceneDisplayName(userRenamed, 0)).toBe('Kind of Blue');
-      expect(formatZineSceneBadgeLabel(userRenamed, 0)).toBe('SCENE: KIND OF BLUE');
+      expect(formatZineSceneBadgeLabel(userRenamed, 0)).toBe('SCENE 1');
 
       // 4. Preserved across canonicalizeProjectScenes & reorderProjectScenes, cleared on Bridge graduation
       const secondScene = normalizeProjectScene({
@@ -5696,6 +5688,83 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../../components/GraphPage.tsx'), 'utf-8');
       expect(graphPageSrc).toContain('curationCompleteFocusSignal');
       expect(graphPageSrc).toContain('pendingCompletionFocusSceneIdRef');
+    });
+
+    it('Pass 3B: applyUnifiedSceneRename enforces two-way ROOTS/Zine synergy, 40-char clamp, Bridge graduation, and graduated-middle reset guardrail', () => {
+      const s1: ProjectScene = normalizeProjectScene({
+        ...createEmptyProjectScene(0, 'Massive Attack'),
+        curatedSceneName: 'Trip-Hop Noir',
+        zineTitle: 'Legacy Zine Subtitle',
+        status: 'completed',
+      }, 0);
+      const bridgeMid: ProjectScene = normalizeProjectScene({
+        ...createEmptyProjectScene(1, 'Massive Attack::King Tubby'),
+        customName: 'Bridge Scene 1',
+        title: 'Bridge Scene 1',
+        name: 'Bridge Scene 1',
+        status: 'completed',
+      }, 1);
+      const s3: ProjectScene = normalizeProjectScene({
+        ...createEmptyProjectScene(2, 'King Tubby'),
+        curatedSceneName: 'Dub Architecture',
+        status: 'completed',
+      }, 2);
+      const bridgeTwo: ProjectScene = normalizeProjectScene({
+        ...createEmptyProjectScene(3, 'King Tubby::Scientist'),
+        customName: 'Bridge Scene 2',
+        title: 'Bridge Scene 2',
+        name: 'Bridge Scene 2',
+        status: 'completed',
+      }, 3);
+      const s5: ProjectScene = normalizeProjectScene({
+        ...createEmptyProjectScene(4, 'Scientist'),
+        status: 'completed',
+      }, 4);
+
+      // 1. Renaming clears stale zineTitle and clamps to 40 chars while keeping curatedSceneName intact
+      const longRename = applyUnifiedSceneRename([s1, bridgeMid, s3], 'scene-1', 'X'.repeat(55));
+      expect(longRename.didMatch).toBe(true);
+      expect(longRename.scenes[0].customName).toBe('X'.repeat(40));
+      expect(longRename.scenes[0].zineTitle).toBeUndefined();
+      expect(longRename.scenes[0].curatedSceneName).toBe('Trip-Hop Noir');
+
+      // 2. Saving unchanged curatedSceneName reverts cleanly to un-renamed baseline (zero phantom Reset)
+      const sameAsCurated = applyUnifiedSceneRename(longRename.scenes, 'scene-1', '  Trip-Hop Noir  ');
+      expect(sameAsCurated.scenes[0].customName).toBeUndefined();
+
+      // 3. Zine Edit on a pure Bridge Scene sets customName, graduates untouched styling, and renumbers sibling bridge
+      const renamedBridge = applyUnifiedSceneRename(
+        [s1, bridgeMid, s3, bridgeTwo, s5],
+        'scene-2',
+        'Bristol to Kingston'
+      );
+      expect(renamedBridge.shouldRemoveAutoManagedBridge).toBe(true);
+      expect(renamedBridge.scenes[1].customName).toBe('Bristol to Kingston');
+      expect(renamedBridge.scenes[3].customName).toBe('Bridge Scene');
+      expect(isUntouchedBridgeScene({
+        scene: renamedBridge.scenes[1],
+        sceneSeeds: ['Massive Attack', 'King Tubby'],
+        leftSeeds: ['Massive Attack'],
+        rightSeeds: ['King Tubby'],
+        activeAnchorCount: 0,
+      })).toBe(false);
+
+      // 4. Bridge reset guardrail: pure structural bridge resets to Bridge Scene (and renumbers back to Bridge Scene 1/2)
+      const resetPureBridge = applyUnifiedSceneRename(renamedBridge.scenes, 'scene-2', null);
+      expect(resetPureBridge.scenes[1].customName).toBe('Bridge Scene 1');
+      expect(resetPureBridge.scenes[3].customName).toBe('Bridge Scene 2');
+
+      // 5. Bridge reset guardrail: middle scene graduated via 3rd root or discovery anchors clears customName instead of reverting to Bridge Scene
+      const graduatedMid: ProjectScene = normalizeProjectScene({
+        ...createEmptyProjectScene(1, 'Massive Attack::King Tubby::Lee Scratch Perry'),
+        customName: 'Black Ark Sessions',
+        curatedSceneName: 'Dub Pioneers',
+        discoveryFilters: { foundedAfter: 1972 },
+        status: 'completed',
+      }, 1);
+      const resetGraduatedMid = applyUnifiedSceneRename([s1, graduatedMid, s3], 'scene-2', null);
+      expect(resetGraduatedMid.scenes[1].customName).toBeUndefined();
+      expect(resetGraduatedMid.scenes[1].curatedSceneName).toBe('Dub Pioneers');
     });
   });
 });

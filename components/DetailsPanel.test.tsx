@@ -6,7 +6,7 @@ import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewServic
 import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
-import { resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
+import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import type { Node, NodeDetails, ProjectScene } from '../types';
 
 vi.mock('react-markdown', () => ({
@@ -1288,10 +1288,12 @@ describe('DetailsPanel', () => {
                     />
                 );
 
-                // Section header badges in Zine view prefix renamed scenes with SCENE: while un-renamed stay SCENE N
-                expect(screen.getByText('SCENE: PTW')).toBeInTheDocument();
-                expect(screen.getByText("SCENE: HARM'S WAY")).toBeInTheDocument();
+                // Section header badges in Zine view are strictly positional SCENE N while chapter headlines show customName
+                expect(screen.getAllByText('SCENE 1').length).toBeGreaterThan(0);
+                expect(screen.getAllByText('SCENE 2').length).toBeGreaterThan(0);
                 expect(screen.getAllByText('SCENE 3').length).toBeGreaterThan(0);
+                expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('PTW');
+                expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent("Harm's Way");
 
                 // Multi-scene bridge label on Deep Cut cards stays compact without prefix
                 expect(screen.getByText("PTW & HARM'S WAY")).toBeInTheDocument();
@@ -4871,7 +4873,7 @@ describe('DetailsPanel', () => {
                     expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent('Bridge Scene');
                     expect(screen.getByTestId('zine-heading-scene-3')).toHaveTextContent('Willie Nelson');
 
-                    // Unit checks for numbered bridges, custom bridge names, legacy Crossover, and standalone scenes
+                    // Unit checks: baseline defaults vs active custom overrides (ROOTS <-> Zine synergy)
                     expect(
                         resolveZineChapterDefaultTitle(
                             { ...bridgeScenes[1], customName: 'Bridge Scene 1' },
@@ -4887,7 +4889,9 @@ describe('DetailsPanel', () => {
                             bridgeScenes,
                             ['Miles Davis', 'Willie Nelson']
                         )
-                    ).toBe('Jazz & Country');
+                    ).toBe('Bridge Scene');
+                    expect(resolveZineChapterCustomTitle({ ...bridgeScenes[1], customName: 'Jazz & Country' })).toBe('Jazz & Country');
+                    expect(resolveZineChapterCustomTitle(bridgeScenes[1])).toBeUndefined();
                     expect(
                         resolveZineChapterDefaultTitle(
                             { ...bridgeScenes[1], customName: 'Crossover' },
@@ -4904,6 +4908,7 @@ describe('DetailsPanel', () => {
                             ['Miles Davis']
                         )
                     ).toBe('Miles Davis');
+                    expect(resolveZineChapterCustomTitle({ ...bridgeScenes[0], customName: 'Trumpet Pioneers' })).toBe('Trumpet Pioneers');
                     expect(
                         resolveZineChapterDefaultTitle(
                             { ...bridgeScenes[0], curatedSceneName: 'Modal Jazz' },
@@ -4912,7 +4917,7 @@ describe('DetailsPanel', () => {
                             ['Miles Davis']
                         )
                     ).toBe('Modal Jazz');
-                    // User customName takes precedence when seeds are empty
+                    // Baseline default stays Modal Jazz while active custom override returns Trumpet Pioneers
                     expect(
                         resolveZineChapterDefaultTitle(
                             { ...bridgeScenes[0], customName: 'Trumpet Pioneers', curatedSceneName: 'Modal Jazz' },
@@ -4921,6 +4926,40 @@ describe('DetailsPanel', () => {
                             ['Miles Davis']
                         )
                     ).toBe('Modal Jazz');
+                    expect(
+                        resolveZineChapterCustomTitle({ ...bridgeScenes[0], customName: 'Trumpet Pioneers', curatedSceneName: 'Modal Jazz' })
+                    ).toBe('Trumpet Pioneers');
+
+                    // Live Pass 3B check: ROOTS rename reflects immediately in H2, pills stay SCENE N, and Zine editor enforces maxLength=40 without jargon chrome
+                    const renamedStandaloneScenes: ProjectScene[] = [
+                        { ...bridgeScenes[0], curatedSceneName: 'Trip-Hop Noir' },
+                        { ...bridgeScenes[2], sceneId: 'scene-2', sceneIndex: 1, curatedSceneName: 'Dub Architecture', customName: 'Dub Architecture test' },
+                    ];
+                    const view = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isSmallScreen: false,
+                                scenes: renamedStandaloneScenes,
+                                overarchingRationale: 'Overarching essay.',
+                                onUpdateZineTitle: vi.fn(),
+                                onUpdateZineImages: vi.fn(),
+                            })}
+                        />
+                    );
+                    const scene2Section = view.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
+                    expect(scene2Section).toHaveTextContent('SCENE 2');
+                    expect(scene2Section).not.toHaveTextContent('SCENE: DUB ARCHITECTURE');
+                    expect(scene2Section.querySelector('[data-testid="zine-heading-scene-2"]')).toHaveTextContent('Dub Architecture test');
+
+                    const editToggleBtn = view.container.querySelector('[data-testid="zine-edit-toggle-btn"]') as HTMLButtonElement;
+                    fireEvent.click(editToggleBtn);
+                    const editScene2Btn = scene2Section.querySelector('[data-testid="zine-heading-edit-btn-scene-2"]') as HTMLButtonElement;
+                    fireEvent.click(editScene2Btn);
+                    const sceneInput = scene2Section.querySelector('[data-testid="zine-heading-input-scene-2"]') as HTMLInputElement;
+                    expect(sceneInput).toHaveAttribute('maxLength', '40');
+                    const sceneForm = scene2Section.querySelector('[data-testid="zine-heading-form-scene-2"]') as HTMLElement;
+                    expect(sceneForm.textContent).not.toContain('Scene Chapter Title (H2)');
+                    expect(sceneForm.textContent).not.toContain('Default:');
                 });
             });
         });

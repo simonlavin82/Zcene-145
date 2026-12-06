@@ -10,11 +10,13 @@ import {
   normalizeCanonicalEntityId,
   normalizeCanonicalLabelId,
   normalizeProjectScene,
+  normalizeZineTitle,
   parseProjectScenes,
   resolveSceneSeedList,
   stripSceneNamespace,
   toSeedArtistsArray,
 } from '../shared/multiSceneUtils';
+import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import {
   cleanArtistDisplayName,
   isArtistIdMatch,
@@ -540,12 +542,42 @@ export function reconcileDraftBridgeScenes(
   };
 }
 
+function isPureStructuralBridgeScene(
+  scenes: ProjectScene[],
+  targetIndex: number
+): boolean {
+  if (!Array.isArray(scenes) || targetIndex <= 0 || targetIndex >= scenes.length - 1) {
+    return false;
+  }
+  const target = scenes[targetIndex];
+  if (!target) return false;
+  const activeAnchorCount = Math.max(
+    countActiveDiscoveryAnchors(target.discoveryFilters),
+    countActiveDiscoveryAnchors(target.curatedDiscoveryFilters)
+  );
+  if (activeAnchorCount > 0) return false;
+
+  const getSeeds = (s?: ProjectScene): string[] => {
+    if (!s) return [];
+    const draft = toSeedArtistsArray(s.seedArtists);
+    return draft.length > 0 ? draft : resolveSceneSeedList(s);
+  };
+
+  return isUntouchedBridgeScene({
+    scene: { ...target, customName: 'Bridge Scene' },
+    sceneSeeds: getSeeds(target),
+    leftSeeds: getSeeds(scenes[targetIndex - 1]),
+    rightSeeds: getSeeds(scenes[targetIndex + 1]),
+    activeAnchorCount,
+  });
+}
+
 /**
- * Resolves the default Zine Chapter headline (H1/H2) without altering `shared/multiSceneUtils.ts`:
- * - Bridge Scenes ("Bridge Scene", "Bridge Scene 1", custom Bridge name, or legacy "Crossover")
- *   default to their Bridge Scene display name (never duplicating the ROOTS pill).
- * - Standalone scenes keep defaulting to their root artist name(s), or their custom scene name
- *   when renamed (with title/Scene N fallback when empty).
+ * Resolves the un-renamed baseline Zine Chapter headline (H1/H2) without altering `shared/multiSceneUtils.ts`:
+ * - Bridge Scenes ("Bridge Scene", "Bridge Scene 1", legacy "Crossover", or pure structural bridges)
+ *   default to their default Bridge Scene label (never duplicating the ROOTS pill).
+ * - Standalone or graduated scenes default to curatedSceneName, then root artist name(s),
+ *   then clean title/Scene N fallback when empty.
  */
 export function resolveZineChapterDefaultTitle(
   scene: Partial<ProjectScene> | null | undefined,
@@ -554,16 +586,31 @@ export function resolveZineChapterDefaultTitle(
   sceneSeeds: string[]
 ): string {
   const trimmedCustom = typeof scene?.customName === 'string' ? scene.customName.trim() : '';
-  const hasNonDefaultCustom =
-    Boolean(trimmedCustom) && !DEFAULT_STANDALONE_SCENE_NAME_RE.test(trimmedCustom);
+  if (isDefaultBridgeSceneName(trimmedCustom) || isLegacyCrossoverSceneName(trimmedCustom)) {
+    return trimmedCustom;
+  }
 
-  const isBridge =
-    isDefaultBridgeSceneName(trimmedCustom) ||
-    isLegacyCrossoverSceneName(trimmedCustom) ||
-    (Boolean(scene) && isCrossoverSceneOnBoard(scene as ProjectScene, allScenes));
-
-  if (isBridge) {
-    return hasNonDefaultCustom ? trimmedCustom : 'Bridge Scene';
+  const matchIdx =
+    scene && Array.isArray(allScenes)
+      ? allScenes.findIndex(
+          s =>
+            s === scene ||
+            Boolean((s.sceneId || s.id) && (s.sceneId || s.id) === (scene.sceneId || scene.id))
+        )
+      : -1;
+  const effectiveIdx = matchIdx !== -1 ? matchIdx : idx;
+  if (scene && isPureStructuralBridgeScene(allScenes, effectiveIdx)) {
+    return 'Bridge Scene';
+  }
+  if (
+    scene &&
+    Array.isArray(allScenes) &&
+    allScenes.length === 2 &&
+    countActiveDiscoveryAnchors(scene.discoveryFilters) === 0 &&
+    countActiveDiscoveryAnchors(scene.curatedDiscoveryFilters) === 0 &&
+    isCrossoverSceneOnBoard(scene as ProjectScene, allScenes)
+  ) {
+    return 'Bridge Scene';
   }
 
   const trimmedCuratedName =
@@ -575,13 +622,112 @@ export function resolveZineChapterDefaultTitle(
   if (sceneSeeds.length > 0) {
     return sceneSeeds.join(', ');
   }
-  if (hasNonDefaultCustom) {
-    return trimmedCustom;
-  }
   return (
     cleanArtistDisplayName(scene?.title || scene?.name, scene?.graphData?.nodes) ||
     `Scene ${idx + 1}`
   );
+}
+
+/**
+ * Resolves the active owner-customized Zine Chapter headline override for a scene:
+ * 1. Legacy Firestore `scene.zineTitle` override if present (backward compatibility).
+ * 2. Non-default `scene.customName` (ignoring auto-generated `Scene N`, `Bridge Scene [N]`, `Crossover`).
+ * 3. `undefined` when un-renamed so Zine displays `resolveZineChapterDefaultTitle` with zero Reset noise.
+ */
+export function resolveZineChapterCustomTitle(
+  scene: Partial<ProjectScene> | null | undefined
+): string | undefined {
+  const legacyZineTitle = normalizeZineTitle(scene?.zineTitle);
+  if (legacyZineTitle) {
+    return legacyZineTitle;
+  }
+  const trimmedCustom = typeof scene?.customName === 'string' ? scene.customName.trim() : '';
+  if (
+    !trimmedCustom ||
+    DEFAULT_STANDALONE_SCENE_NAME_RE.test(trimmedCustom) ||
+    isDefaultBridgeSceneName(trimmedCustom) ||
+    isLegacyCrossoverSceneName(trimmedCustom)
+  ) {
+    return undefined;
+  }
+  return trimmedCustom;
+}
+
+/**
+ * Applies a unified two-way scene rename across ROOTS Rename and Zine Edit chapter headlines:
+ * - Normalizes whitespace and clamps custom names to `INPUT_LIMITS.SCENE_NAME` (40 chars).
+ * - Clears any stale legacy `scene.zineTitle` so ROOTS and Zine never diverge again.
+ * - Reverts to clean un-renamed default (`customName: undefined`) when empty/null on standalone
+ *   or previously graduated scenes, typing `Scene N`, or matching `curatedSceneName`.
+ * - Guardrail: restores `customName: 'Bridge Scene'` on empty/null reset ONLY when the scene
+ *   is still a pure structural bridge (bridged neighbor roots + 0 discovery anchors).
+ */
+export function applyUnifiedSceneRename(
+  scenes: ProjectScene[],
+  targetSceneId: string,
+  rawTitle: string | null | undefined
+): { scenes: ProjectScene[]; didMatch: boolean; shouldRemoveAutoManagedBridge: boolean } {
+  if (!Array.isArray(scenes) || !targetSceneId) {
+    return { scenes, didMatch: false, shouldRemoveAutoManagedBridge: false };
+  }
+  const targetIdx = scenes.findIndex(s => (s.sceneId || s.id) === targetSceneId);
+  if (targetIdx === -1) {
+    return { scenes, didMatch: false, shouldRemoveAutoManagedBridge: false };
+  }
+
+  const collapsed =
+    typeof rawTitle === 'string'
+      ? rawTitle.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
+      : '';
+  const clamped = clampText(collapsed, INPUT_LIMITS.SCENE_NAME).trim();
+  const isExplicitDefaultStandalone = DEFAULT_STANDALONE_SCENE_NAME_RE.test(clamped);
+  const target = scenes[targetIdx];
+
+  let resolvedCustomName: string | undefined;
+  if (!clamped) {
+    resolvedCustomName = isPureStructuralBridgeScene(scenes, targetIdx)
+      ? 'Bridge Scene'
+      : undefined;
+  } else if (isExplicitDefaultStandalone) {
+    resolvedCustomName = undefined;
+  } else if (target.curatedSceneName && clamped === target.curatedSceneName.trim()) {
+    resolvedCustomName = undefined;
+  } else {
+    resolvedCustomName = clamped;
+  }
+
+  const shouldRemoveAutoManagedBridge = Boolean(
+    resolvedCustomName && !isDefaultBridgeSceneName(resolvedCustomName)
+  );
+
+  const mappedScenes = scenes.map((s, idx) => {
+    if (idx !== targetIdx) return s;
+    const rawTitleField = typeof s.title === 'string' ? s.title.trim() : '';
+    const rawNameField = typeof s.name === 'string' ? s.name.trim() : '';
+    const shouldClearBridgeFallbackTitle =
+      resolvedCustomName === undefined &&
+      (isDefaultBridgeSceneName(rawTitleField) || isLegacyCrossoverSceneName(rawTitleField));
+    const shouldClearBridgeFallbackName =
+      resolvedCustomName === undefined &&
+      (isDefaultBridgeSceneName(rawNameField) || isLegacyCrossoverSceneName(rawNameField));
+
+    return normalizeProjectScene(
+      {
+        ...s,
+        customName: resolvedCustomName,
+        zineTitle: undefined,
+        ...(shouldClearBridgeFallbackTitle ? { title: '' } : {}),
+        ...(shouldClearBridgeFallbackName ? { name: '' } : {}),
+      },
+      s.sceneIndex ?? idx
+    );
+  });
+
+  return {
+    scenes: renumberDefaultBridgeScenes(mappedScenes),
+    didMatch: true,
+    shouldRemoveAutoManagedBridge,
+  };
 }
 
 function getGraphSurvivingNodes(
