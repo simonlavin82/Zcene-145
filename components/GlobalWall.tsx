@@ -3,6 +3,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '../services/firebase';
 import { ZceneLogo, Spinner, VisibilityIcon, VisibilityOffIcon } from './Icons';
 import { Input, Button } from './DesignSystem';
+import { INPUT_LIMITS } from '../shared/inputLimits';
 import SplashScreen from './SplashScreen';
 import { AnimatePresence } from 'motion/react';
 
@@ -170,6 +171,7 @@ const GlobalWallGate: React.FC<GlobalWallProps> = ({ children }) => {
                 ref={inputRef}
                 id="global-wall-password"
                 type={showPassword ? 'text' : 'password'}
+                maxLength={INPUT_LIMITS.ACCESS_CODE}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);

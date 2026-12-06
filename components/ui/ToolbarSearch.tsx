@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { INPUT_LIMITS } from '../../shared/inputLimits';
 
 export interface ToolbarSearchProps {
   value: string;
@@ -28,6 +29,8 @@ export interface ToolbarSearchProps {
   ariaLabel?: string;
   /** Optional callback fired whenever the user explicitly clears the search query. */
   onClear?: () => void;
+  /** Maximum character cap for the search input (defaults to INPUT_LIMITS.SEARCH_QUERY). */
+  maxLength?: number;
   triggerTestId?: string;
   inputTestId?: string;
   overlayTestId?: string;
@@ -46,6 +49,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
   overlayClassName = 'z-20',
   ariaLabel,
   onClear,
+  maxLength = INPUT_LIMITS.SEARCH_QUERY,
   triggerTestId,
   inputTestId,
   overlayTestId,
@@ -91,6 +95,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
           data-1p-ignore="true"
           data-lpignore="true"
           type="search"
+          maxLength={maxLength}
           placeholder={placeholder}
           aria-label={resolvedAriaLabel}
           data-testid={inputTestId}
@@ -181,6 +186,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
             data-1p-ignore="true"
             data-lpignore="true"
             type="search"
+            maxLength={maxLength}
             placeholder={placeholder}
             aria-label={resolvedAriaLabel}
             data-testid={inputTestId}

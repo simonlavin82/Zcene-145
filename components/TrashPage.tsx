@@ -353,7 +353,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
               <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500 mb-4">
                 <span className="material-symbols-outlined !text-2xl">search_off</span>
               </div>
-              <h3 className="text-base font-semibold text-white mb-1">
+              <h3 className="text-base font-semibold text-white mb-1 max-w-full break-words">
                 No Zcenes found matching &ldquo;{searchQuery}&rdquo;
               </h3>
               <p className="text-sm text-zinc-400 max-w-md mb-6">
@@ -458,7 +458,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                     return (
                       <tr key={project.id} className={`group border-b border-zinc-800/30 last:border-b-0 ${activeMenuId === project.id ? 'relative z-40' : ''}`}>
                         <td className={`py-3.5 pl-4 pr-3 font-medium text-white ${tdClass}`}>
-                          <span className="block truncate max-w-[200px] xl:max-w-[280px] text-sm">{displayTitle}</span>
+                          <span title={displayTitle} className="block truncate max-w-[200px] xl:max-w-[280px] text-sm">{displayTitle}</span>
                         </td>
                         <td className={`py-3.5 px-3 text-zinc-400 text-xs font-mono font-normal whitespace-nowrap ${tdClass}`}>
                           {formattedDate}
@@ -515,7 +515,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
             </ModalHeader>
 
             <ModalBody className="space-y-4">
-              <p className="leading-relaxed text-zinc-300">
+              <p className="leading-relaxed text-zinc-300 break-words">
                 Are you sure you want to permanently delete <span className="font-semibold text-white">{projectToPurgeObj?.name || 'this Zcene'}</span>? Workspace mapping, node coordinates, and audio details will be immediately compacted to null and cannot be recovered. Lifetime curation telemetry and token receipts remain preserved in your Discovery Ledger.
               </p>
             </ModalBody>

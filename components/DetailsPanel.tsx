@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
@@ -653,10 +654,10 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
     return (
         <div className="flex flex-col gap-1 group">
             {/* Header: profile name | hits count | remove button */}
-            <div className="flex justify-between items-center text-[10px]">
-                <span className="text-zinc-300 font-medium">{data.profile.name}</span>
-                <div className="flex items-center relative z-[60]">
-                    <span className="font-mono font-bold" style={{ color: colorHex }}>
+            <div className="flex justify-between items-center gap-2 min-w-0 text-[10px]">
+                <span className="text-zinc-300 font-medium truncate min-w-0" title={data.profile.name}>{data.profile.name}</span>
+                <div className="flex items-center shrink-0 relative z-[60]">
+                    <span className="font-mono font-bold whitespace-nowrap" style={{ color: colorHex }}>
                         {data.matches}/{data.totalActive} Hits
                     </span>
                     {/* Remove button: hover-gated on desktop, visible when expanded on mobile */}
@@ -1458,14 +1459,14 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     }, [isPinned, isFullScreenMode, node.id]);
 
     const handleChatFinalTranscript = useCallback((chunk: string) => {
-        setChatInput((prev) => combineDictationText(prev, chunk));
+        setChatInput((prev) => combineDictationText(prev, chunk, INPUT_LIMITS.DEEP_WEB_CHAT));
     }, []);
 
     const chatDictation = useContinuousDictation({
         onFinalTranscript: handleChatFinalTranscript,
     });
 
-    const displayedChatInput = combineDictationText(chatInput, chatDictation.interimTranscript);
+    const displayedChatInput = combineDictationText(chatInput, chatDictation.interimTranscript, INPUT_LIMITS.DEEP_WEB_CHAT);
 
     useEffect(() => {
         if (chatMode !== 'live') {
@@ -1479,7 +1480,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
 
     const handleSend = () => {
         const flushed = chatDictation.stop({ flushInterim: false });
-        const finalMessage = combineDictationText(chatInput, flushed).trim();
+        const finalMessage = combineDictationText(chatInput, flushed, INPUT_LIMITS.DEEP_WEB_CHAT).trim();
         if (!finalMessage || isChatLoading) return;
         onSendMessage(finalMessage);
         setChatInput('');
@@ -1771,8 +1772,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                         {node.type === 'founded' ? 'calendar_today' : 'public'}
                                     </span>
                                 </div>
-                                <div className="space-y-2">
-                                    <h4 className="text-xl font-bold tracking-tight text-white">{node.label || node.id}</h4>
+                                <div className="space-y-2 max-w-full min-w-0">
+                                    <h4 className="text-xl font-bold tracking-tight text-white max-w-full break-words">{node.label || node.id}</h4>
                                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#F59E0B]">
                                         {node.type === 'founded' ? 'Founded Year' : 'Origin Location'}
                                     </p>
@@ -1805,8 +1806,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                         music_note
                                     </span>
                                 </div>
-                                <div className="space-y-2">
-                                    <h4 className="text-xl font-bold tracking-tight text-white">{node.label || node.id}</h4>
+                                <div className="space-y-2 max-w-full min-w-0">
+                                    <h4 className="text-xl font-bold tracking-tight text-white max-w-full break-words">{node.label || node.id}</h4>
                                     <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">
                                         Data Unavailable
                                     </p>
@@ -2439,7 +2440,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             {chatHistory.length === 0 ? null : (
                                                                 chatHistory.map((msg, i) => (
                                                                     <div key={i} className={`flex flex-col group relative ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-                                                                        <div className={`max-w-[90%] px-4 py-2 text-sm ${msg.role === 'user' ? 'bg-zinc-800 text-zinc-200 border-r-4 border-primary' : 'bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 shadow-sm'} rounded-xl`}>
+                                                                        <div className={`max-w-[90%] px-4 py-2 text-sm break-words ${msg.role === 'user' ? 'bg-zinc-800 text-zinc-200 border-r-4 border-primary' : 'bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 shadow-sm'} rounded-xl`}>
                                                                             {msg.text}
                                                                         </div>
                                                                         {msg.timestamp && (
@@ -2502,12 +2503,13 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                 <div className="flex flex-col flex-1 gap-2">
                                                                     <div className="relative flex-1 flex flex-col">
                                                                         <textarea
+                                                                            maxLength={INPUT_LIMITS.DEEP_WEB_CHAT}
                                                                             value={displayedChatInput}
                                                                             onChange={(e) => {
                                                                                 if (chatDictation.interimTranscript) {
                                                                                     chatDictation.clearInterim();
                                                                                 }
-                                                                                setChatInput(e.target.value);
+                                                                                setChatInput(e.target.value.slice(0, INPUT_LIMITS.DEEP_WEB_CHAT));
                                                                             }}
                                                                             onKeyDown={handleKeyDown}
                                                                             placeholder="Consult Zcene AI..."
@@ -2575,12 +2577,19 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                                 </div>
                                                                             );
                                                                         })()}
-                                                                        {chatDictation.isListening && (
-                                                                            <div className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
-                                                                                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
-                                                                                Listening...
-                                                                            </div>
-                                                                        )}
+                                                                        <div className="flex items-center gap-2">
+                                                                            {chatDictation.isListening && (
+                                                                                <div className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
+                                                                                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
+                                                                                    Listening...
+                                                                                </div>
+                                                                            )}
+                                                                            {displayedChatInput.length >= 400 && (
+                                                                                <span data-testid="deep-web-chat-counter" className="text-[10px] font-mono text-zinc-500">
+                                                                                    {displayedChatInput.length}/{INPUT_LIMITS.DEEP_WEB_CHAT}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
                                                                     </div>
                                                                 </div>
                                                             ) : (
@@ -3224,7 +3233,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         {level === 'h1' ? "Editorial Headline (H1)" : "Scene Chapter Title (H2)"}
                     </span>
                     <span className="text-[10px] font-mono text-zinc-500">
-                        {draftTitle.length}/120
+                        {draftTitle.length}/{INPUT_LIMITS.ZINE_TITLE}
                     </span>
                 </div>
                 <div className="relative">
@@ -3232,7 +3241,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                         ref={inputRef}
                         autoFocus
                         type="text"
-                        maxLength={120}
+                        maxLength={INPUT_LIMITS.ZINE_TITLE}
                         data-testid={`zine-heading-input-${sectionKey}`}
                         placeholder={`Default: ${defaultTitle}`}
                         value={draftTitle}
@@ -3255,7 +3264,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                     )}
                 </div>
                 <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
-                    <span className="text-[11px] text-zinc-500">
+                    <span className="text-[11px] text-zinc-500 min-w-0 break-words">
                         Default: <strong className="text-zinc-400">{defaultTitle}</strong>
                     </span>
                     <div className="flex items-center gap-2">
@@ -3366,14 +3375,14 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     const handleNoteFinalTranscript = useCallback((chunk: string) => {
-        setDraftIntro((prev) => combineDictationText(prev, chunk, 600));
+        setDraftIntro((prev) => combineDictationText(prev, chunk, INPUT_LIMITS.ZINE_INTRO));
     }, []);
 
     const noteDictation = useContinuousDictation({
         onFinalTranscript: handleNoteFinalTranscript,
     });
 
-    const displayedIntro = combineDictationText(draftIntro, noteDictation.interimTranscript, 600);
+    const displayedIntro = combineDictationText(draftIntro, noteDictation.interimTranscript, INPUT_LIMITS.ZINE_INTRO);
 
     useEffect(() => {
         if (!isEditingZine) {
@@ -3399,7 +3408,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
         return (
             <blockquote
                 data-testid={`zine-intro-note-${sectionKey}`}
-                className="mb-8 lg:mb-10 pl-4 md:pl-5 border-l-2 border-primary/70 text-base md:text-lg text-zinc-200 italic font-sans leading-relaxed max-w-3xl whitespace-pre-line"
+                className="mb-8 lg:mb-10 pl-4 md:pl-5 border-l-2 border-primary/70 text-base md:text-lg text-zinc-200 italic font-sans leading-relaxed max-w-3xl whitespace-pre-line break-words"
             >
                 {cleanIntro}
             </blockquote>
@@ -3409,7 +3418,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         const flushed = noteDictation.stop({ flushInterim: false });
-        const finalText = combineDictationText(draftIntro, flushed, 600);
+        const finalText = combineDictationText(draftIntro, flushed, INPUT_LIMITS.ZINE_INTRO);
         const normalized = normalizeZineIntro(finalText) || null;
         setDraftIntro(normalized || '');
         setIsEditorOpen(false);
@@ -3428,7 +3437,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         Curator&apos;s Note
                     </span>
                     <span className="text-[10px] font-mono text-zinc-500">
-                        {displayedIntro.length}/600
+                        {displayedIntro.length}/{INPUT_LIMITS.ZINE_INTRO}
                     </span>
                 </div>
                 <div className="relative">
@@ -3436,7 +3445,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         ref={textareaRef}
                         autoFocus
                         rows={4}
-                        maxLength={600}
+                        maxLength={INPUT_LIMITS.ZINE_INTRO}
                         data-testid={`zine-intro-input-${sectionKey}`}
                         placeholder="Add a curator's note below the title..."
                         value={displayedIntro}
@@ -3444,7 +3453,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                             if (noteDictation.interimTranscript) {
                                 noteDictation.clearInterim();
                             }
-                            setDraftIntro(e.target.value.slice(0, 600));
+                            setDraftIntro(e.target.value.slice(0, INPUT_LIMITS.ZINE_INTRO));
                         }}
                         className="w-full min-h-[112px] rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed pt-3 pb-11 pl-3.5 pr-11 placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none resize-y transition-colors"
                     />
@@ -3546,7 +3555,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
             <div className="mb-8 lg:mb-10 max-w-3xl space-y-2.5">
                 <blockquote
                     data-testid={`zine-intro-note-${sectionKey}`}
-                    className="pl-4 md:pl-5 border-l-2 border-primary/70 text-base md:text-lg text-zinc-200 italic font-sans leading-relaxed whitespace-pre-line"
+                    className="pl-4 md:pl-5 border-l-2 border-primary/70 text-base md:text-lg text-zinc-200 italic font-sans leading-relaxed whitespace-pre-line break-words"
                 >
                     {cleanIntro}
                 </blockquote>
@@ -3678,7 +3687,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                 {slot.caption && (
                     <figcaption
                         data-testid={`zine-image-caption-${sectionKey}-${slotIndex}`}
-                        className="px-3.5 py-2 bg-zinc-950/75 border-t border-zinc-800/80 text-xs text-zinc-300 font-medium tracking-tight leading-snug"
+                        className="px-3.5 py-2 bg-zinc-950/75 border-t border-zinc-800/80 text-xs text-zinc-300 font-medium tracking-tight leading-snug break-words"
                     >
                         {slot.caption}
                     </figcaption>
@@ -3706,7 +3715,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             setValidationError('URL must start with https:// (http:// and data: URLs are not allowed).');
             return;
         }
-        const cleanCaption = draftCaption.replace(/\s+/g, ' ').trim().slice(0, 140);
+        const cleanCaption = draftCaption.replace(/\s+/g, ' ').trim().slice(0, INPUT_LIMITS.ZINE_CAPTION);
         setValidationError(null);
         setIsInputOpen(false);
         onSaveSlot(
@@ -3758,6 +3767,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         ref={urlInputRef}
                         variant="md"
                         type="url"
+                        maxLength={INPUT_LIMITS.IMAGE_URL}
                         autoFocus
                         className="pr-10"
                         data-testid={`zine-slot-input-${sectionKey}-${slotIndex}`}
@@ -3788,7 +3798,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                     <Input
                         variant="md"
                         type="text"
-                        maxLength={140}
+                        maxLength={INPUT_LIMITS.ZINE_CAPTION}
                         className="pr-10"
                         data-testid={`zine-slot-caption-input-${sectionKey}-${slotIndex}`}
                         placeholder="Optional caption (e.g. American Football)"
@@ -5811,12 +5821,18 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                 data-testid={`zine-scene-section-${sceneKey}`}
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
-                                                <div className="flex items-center flex-wrap gap-2 mb-4">
-                                                    <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                                <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
+                                                    <span
+                                                        title={formatZineSceneBadgeLabel(scene, idx)}
+                                                        className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                                    >
                                                         {formatZineSceneBadgeLabel(scene, idx)}
                                                     </span>
                                                     {sceneSeeds.length > 0 && (
-                                                        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                                        <span
+                                                            title={`ROOTS: ${sceneSeeds.join(', ')}`}
+                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                                        >
                                                             ROOTS: {sceneSeeds.join(', ')}
                                                         </span>
                                                     )}
@@ -5951,8 +5967,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                         <div className="flex flex-col items-center gap-4">
                                             <ZceneEmptyState onNavigate={onNavigate} />
                                             {(magazineSearchQuery || isZineScopeFiltered || isZineTypeFiltered) && (
-                                                <div className="flex flex-col items-center gap-3 pointer-events-auto">
-                                                    <p className="text-zinc-500 text-sm">
+                                                <div className="flex flex-col items-center gap-3 pointer-events-auto max-w-full">
+                                                    <p className="text-zinc-500 text-sm max-w-full break-words">
                                                         {magazineSearchQuery && isZineScopeFiltered
                                                             ? `No results matching "${magazineSearchQuery}" in ${activeScopeLabel}`
                                                             : magazineSearchQuery

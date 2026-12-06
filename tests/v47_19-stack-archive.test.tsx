@@ -1816,4 +1816,77 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(analyticsSrc).toContain('subpageTitle="Discovery Ledger"');
     expect((analyticsSrc.match(/<BackButton\b/g) || []).length).toBe(0);
   });
+
+  it('enforces maxLength=80 on Header inline rename while preserving truncation and guards Stack Archive row/modal overflow', async () => {
+    const longArtist = 'X'.repeat(45);
+    const longSource = 'Y'.repeat(45);
+
+    const { unmount } = render(
+      <Header
+        user={{ uid: 'u-1', email: 'simon.lavin1@gmail.com' } as any}
+        onLogoClick={vi.fn()}
+        view="graph"
+        projectName="Initial Zcene"
+        onProjectNameChange={vi.fn()}
+        isSmallScreen={false}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+      />
+    );
+    const headerInput = screen.getByLabelText('Rename Project') as HTMLInputElement;
+    expect(headerInput).toHaveAttribute('maxLength', '80');
+    expect(headerInput.className).toContain('truncate');
+    unmount();
+
+    render(
+      <UsageAnalyticsPage
+        {...(makeBaseAnalyticsProps({
+          archivedStack: [
+            {
+              id: 'long-artist',
+              docId: 'doc-long-1',
+              displayName: longArtist,
+              type: 'artist',
+              status: 'archived',
+              dateSaved: 1700000000000,
+              archivedAt: 1700000100000,
+              discoveredVia: longSource,
+            } as StackItem,
+          ],
+          onPermanentDeleteStackItem: vi.fn().mockResolvedValue(undefined),
+        }) as any)}
+      />
+    );
+
+    const archiveTab = screen.getByTestId('ledger-tab-stack-archive');
+    fireEvent.click(archiveTab);
+
+    const row = await screen.findByTestId('archive-row-doc-long-1');
+    const titleEl = row.querySelector(`span[title="${longArtist}"]`);
+    expect(titleEl).not.toBeNull();
+    expect(titleEl?.className).toContain('truncate');
+    expect(titleEl?.className).toContain('max-w-[220px]');
+
+    const sourceEl = row.querySelector(`span[title="${longSource}"]`);
+    expect(sourceEl).not.toBeNull();
+    expect(sourceEl?.className).toContain('truncate');
+
+    // Trigger Permanent Delete modal and verify break-words guard
+    fireEvent.click(screen.getByTestId('archive-delete-doc-long-1'));
+    const deleteModal = await screen.findByTestId('stack-archive-delete-modal');
+    const modalBodyP = deleteModal.querySelector('p');
+    expect(modalBodyP?.className).toContain('break-words');
+  });
 });

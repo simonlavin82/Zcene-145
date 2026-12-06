@@ -14,6 +14,7 @@ import { DashboardProjectCard } from './DashboardProjectCard';
 import { CreateProjectCard } from './CreateProjectCard';
 import { PROFILE_COLORS } from './SharedModals';
 import { computeProjectCardMetrics, parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
+import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { ToolbarSearch } from './DesignSystem';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
@@ -643,7 +644,7 @@ const Dashboard: React.FC<DashboardProps> = ({
               <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500 mb-4">
                 <span className="material-symbols-outlined !text-2xl">search_off</span>
               </div>
-              <h3 className="text-base font-semibold text-white mb-1">
+              <h3 className="text-base font-semibold text-white mb-1 max-w-full break-words">
                 No Zcenes found matching &ldquo;{searchQuery}&rdquo;
               </h3>
               <p className="text-sm text-zinc-400 max-w-md mb-6">
@@ -1027,7 +1028,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                           >
                             <td className={`py-3.5 pl-4 pr-3 font-medium text-white group-hover:text-primary transition-colors ${tdClass}`}>
                               {index === 0 && <div className="absolute top-0 left-0 right-0 h-[1px] bg-zinc-800/80 z-20 pointer-events-none" />}
-                              <span className="block truncate max-w-[200px] xl:max-w-[280px] text-sm">{displayTitle}</span>
+                              <span title={displayTitle} className="block truncate max-w-[200px] xl:max-w-[280px] text-sm">{displayTitle}</span>
                             </td>
                             <td className={`py-3.5 px-3 text-zinc-400 text-xs font-mono font-normal whitespace-nowrap ${tdClass}`}>
                               {index === 0 && <div className="absolute top-0 left-0 right-0 h-[1px] bg-zinc-800/80 z-20 pointer-events-none" />}
@@ -1096,9 +1097,18 @@ const Dashboard: React.FC<DashboardProps> = ({
               </button>
             </ModalHeader>
 
-            <ModalBody>
+            <ModalBody className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">
+                  Name
+                </span>
+                <span className="text-[10px] font-mono text-zinc-500">
+                  {renameValue.length}/{INPUT_LIMITS.PROJECT_TITLE}
+                </span>
+              </div>
               <input 
                 type="text" 
+                maxLength={INPUT_LIMITS.PROJECT_TITLE}
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
                 autoFocus
@@ -1107,7 +1117,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 data-lpignore="true"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
-                    const trimmed = renameValue.trim();
+                    const trimmed = clampText(renameValue.trim(), INPUT_LIMITS.PROJECT_TITLE).trim();
                     if (trimmed && onRenameProject) {
                       onRenameProject(projectToRename.id, trimmed);
                       setProjectToRename(null);
@@ -1127,7 +1137,7 @@ const Dashboard: React.FC<DashboardProps> = ({
               </button>
               <button 
                 onClick={() => {
-                  const trimmed = renameValue.trim();
+                  const trimmed = clampText(renameValue.trim(), INPUT_LIMITS.PROJECT_TITLE).trim();
                   if (trimmed && onRenameProject) {
                     onRenameProject(projectToRename.id, trimmed);
                     setProjectToRename(null);
@@ -1163,7 +1173,7 @@ const Dashboard: React.FC<DashboardProps> = ({
             </ModalHeader>
 
             <ModalBody className="space-y-4">
-              <p className="leading-relaxed text-zinc-300">
+              <p className="leading-relaxed text-zinc-300 break-words">
                 Move <span className="font-semibold text-white">{projects.find(p => p.id === projectToDelete)?.name || 'this Zcene'}</span> to Trash? You can restore it free (0T) anytime within 30 days. After that, it&apos;s permanently deleted.
               </p>
             </ModalBody>

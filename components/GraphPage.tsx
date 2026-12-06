@@ -17,6 +17,7 @@ import {
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
 import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds } from '../shared/multiSceneUtils';
+import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
 import Header from './Header';
@@ -681,18 +682,18 @@ const DiscoveryFiltersPanel: React.FC<{
                   {selectedOrigins.map(country => (
                     <span
                       key={country}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
+                      className={`inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-lg text-[11px] font-medium border ${
                         originMode === 'exclude'
                           ? 'bg-red-950/40 border-red-800/50 text-red-200'
                           : 'bg-zinc-900 border-zinc-700 text-zinc-200'
                       }`}
                     >
-                      {originMode === 'exclude' && <span className="text-red-400 font-mono text-[10px]">−</span>}
-                      {country}
+                      {originMode === 'exclude' && <span className="text-red-400 font-mono text-[10px] shrink-0">−</span>}
+                      <span className="truncate">{country}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveOrigin(country)}
-                        className="text-zinc-400 hover:text-white ml-0.5 leading-none"
+                        className="text-zinc-400 hover:text-white ml-0.5 leading-none shrink-0"
                         aria-label={`Remove ${country}`}
                       >
                         ×
@@ -708,6 +709,7 @@ const DiscoveryFiltersPanel: React.FC<{
                   data-1p-ignore="true"
                   data-lpignore="true"
                   type="text"
+                  maxLength={INPUT_LIMITS.FILTER_TERM}
                   placeholder="Select origins..."
                   value={originQuery}
                   onFocus={() => setActiveDropdown('origin')}
@@ -757,13 +759,13 @@ const DiscoveryFiltersPanel: React.FC<{
                   {selectedGenres.map(genre => (
                     <span
                       key={genre}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-zinc-900 border border-zinc-700 text-zinc-200"
+                      className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-lg text-[11px] font-medium bg-zinc-900 border border-zinc-700 text-zinc-200"
                     >
-                      {genre}
+                      <span className="truncate">{genre}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveGenre(genre)}
-                        className="text-zinc-400 hover:text-white ml-0.5 leading-none"
+                        className="text-zinc-400 hover:text-white ml-0.5 leading-none shrink-0"
                         aria-label={`Remove ${genre}`}
                       >
                         ×
@@ -779,6 +781,7 @@ const DiscoveryFiltersPanel: React.FC<{
                   data-1p-ignore="true"
                   data-lpignore="true"
                   type="text"
+                  maxLength={INPUT_LIMITS.FILTER_TERM}
                   placeholder="Search genres..."
                   value={genreQuery}
                   onFocus={() => setActiveDropdown('genre')}
@@ -828,13 +831,13 @@ const DiscoveryFiltersPanel: React.FC<{
                   {selectedLabels.map(label => (
                     <span
                       key={label}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-zinc-900 border border-zinc-700 text-zinc-200"
+                      className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-lg text-[11px] font-medium bg-zinc-900 border border-zinc-700 text-zinc-200"
                     >
-                      {label}
+                      <span className="truncate">{label}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveLabel(label)}
-                        className="text-zinc-400 hover:text-white ml-0.5 leading-none"
+                        className="text-zinc-400 hover:text-white ml-0.5 leading-none shrink-0"
                         aria-label={`Remove ${label}`}
                       >
                         ×
@@ -850,6 +853,7 @@ const DiscoveryFiltersPanel: React.FC<{
                   data-1p-ignore="true"
                   data-lpignore="true"
                   type="text"
+                  maxLength={INPUT_LIMITS.FILTER_TERM}
                   placeholder="Search or add label..."
                   value={labelQuery}
                   onFocus={() => setActiveDropdown('label')}
@@ -938,7 +942,7 @@ const DiscoveryFiltersPanel: React.FC<{
                   onClick={() => handleAddGenre(trimmedGenreQuery)}
                   className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors border-b border-zinc-800/80 cursor-pointer"
                 >
-                  <span>Use custom genre &ldquo;{trimmedGenreQuery}&rdquo;</span>
+                  <span className="break-words">Use custom genre &ldquo;{trimmedGenreQuery}&rdquo;</span>
                 </button>
               )}
               {matchedGenreCategories.map(({ category, matches }) => (
@@ -972,7 +976,7 @@ const DiscoveryFiltersPanel: React.FC<{
                   onClick={() => handleAddLabel(cleanedTypedLabel)}
                   className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors border-b border-zinc-800/80 cursor-pointer"
                 >
-                  <span>Use custom label &ldquo;{cleanedTypedLabel}&rdquo;</span>
+                  <span className="break-words">Use custom label &ldquo;{cleanedTypedLabel}&rdquo;</span>
                 </button>
               )}
               {filteredLabelSuggestions.map(label => (
@@ -1206,6 +1210,7 @@ const LibraryDialog: React.FC<{
                     <span className={`material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-zinc-500 ${InputSizes.md.leftIcon}`}>search</span>
                     <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                         type="search"
+                        maxLength={INPUT_LIMITS.SEARCH_QUERY}
                         placeholder="Search your library..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -3001,6 +3006,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           {stopNumber}
                         </span>
                         <span
+                          title={displayName}
                           className={`text-xs font-medium truncate ${
                             isSceneDimmed
                               ? isCurrent
@@ -3138,6 +3144,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   }}
                                   onKeyDown={handleSeedInputKeyDown}
                                   type="search"
+                                  maxLength={INPUT_LIMITS.ROOT_ARTIST_QUERY}
                                   placeholder="Add root artist"
                                   value={searchTerm}
                                   onChange={(e) => {
@@ -3189,7 +3196,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                       data-testid="seed-artist-row"
                                       className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
                                     >
-                                      <span className="text-[13px] font-normal select-none truncate">
+                                      <span title={displayArtistName} className="text-[13px] font-normal select-none truncate min-w-0">
                                         {displayArtistName}
                                       </span>
                                       {!isGuest && (
@@ -3267,7 +3274,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                               >
                                 Add Bridge Scene
                               </div>
-                              <p className="text-[11px] text-zinc-400 truncate mt-0.5">
+                              <p title={crossoverSlot.subline} className="text-[11px] text-zinc-400 truncate mt-0.5">
                                 {crossoverSlot.subline}
                               </p>
                             </div>
@@ -3999,9 +4006,18 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 </button>
               </ModalHeader>
 
-              <ModalBody>
+              <ModalBody className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">
+                    Name
+                  </span>
+                  <span className="text-[10px] font-mono text-zinc-500">
+                    {sceneRenameInput.length}/{INPUT_LIMITS.SCENE_NAME}
+                  </span>
+                </div>
                 <input 
                   type="text" 
+                  maxLength={INPUT_LIMITS.SCENE_NAME}
                   value={sceneRenameInput}
                   onChange={(e) => setSceneRenameInput(e.target.value)}
                   autoFocus
@@ -4011,7 +4027,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   placeholder={`Scene ${sceneToRename.index}`}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      onRenameScene?.(sceneToRename.sceneId, sceneRenameInput);
+                      onRenameScene?.(sceneToRename.sceneId, clampText(sceneRenameInput, INPUT_LIMITS.SCENE_NAME));
                       setSceneToRename(null);
                     }
                   }}
@@ -4028,7 +4044,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 </button>
                 <button 
                   onClick={() => {
-                    onRenameScene?.(sceneToRename.sceneId, sceneRenameInput);
+                    onRenameScene?.(sceneToRename.sceneId, clampText(sceneRenameInput, INPUT_LIMITS.SCENE_NAME));
                     setSceneToRename(null);
                   }} 
                   className="px-4 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm transition-opacity hover:opacity-90 cursor-pointer"

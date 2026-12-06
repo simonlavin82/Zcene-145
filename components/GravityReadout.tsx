@@ -566,7 +566,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
             className="inline-flex items-baseline justify-end gap-1 text-[10px] leading-snug min-w-0"
           >
             <span className="text-zinc-500 font-normal shrink-0">vs.</span>{' '}
-            <span className="text-zinc-100 font-medium truncate print:text-zinc-700">
+            <span title={activeRoot.displayName} className="text-zinc-100 font-medium truncate print:text-zinc-700">
               {activeRoot.displayName}
             </span>
           </span>
@@ -574,7 +574,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
           <>
             <span
               data-testid="gravity-print-root-label"
-              className="hidden print:inline text-[10px] font-medium text-zinc-600"
+              className="hidden print:inline text-[10px] font-medium text-zinc-600 min-w-0 max-w-full truncate print:whitespace-normal print:break-words"
             >
               vs. {activeRoot.displayName}
             </span>
@@ -706,7 +706,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
                     : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
                 }`}
               >
-                <span className="truncate">{root.displayName}</span>
+                <span title={root.displayName} className="min-w-0 truncate">{root.displayName}</span>
                 <GravityDots
                   dots={root.lineage.dots}
                   tone="lineage"

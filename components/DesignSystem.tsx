@@ -33,6 +33,7 @@ export type { ZineViewMenuProps, ZineSortBy, ZineTypeFilter, ZineTypeCounts, Zin
 import { Check, ArrowLeft, Pin } from 'lucide-react';
 import { GravityDots } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
+import { INPUT_LIMITS } from '../shared/inputLimits';
 import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio } from './SharedModals';
 import { DashboardProjectCard } from './DashboardProjectCard';
 import { extractInitials, generateDeterministicGradient, nodeTypeColorMap } from '../utils/formatters';
@@ -4256,6 +4257,73 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 </div>`
                                         }</pre>
                                     </div>
+                                </div>
+                            </div>
+
+                            {/* Input Character Limits & Overflow Guardrails */}
+                            <div>
+                                <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
+                                    <h3 className="text-xl font-medium text-zinc-200">Input Character Limits &amp; Overflow Guardrails</h3>
+                                    <div className="flex flex-wrap gap-2">
+                                        <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Source: shared/inputLimits.ts</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Shared INPUT_LIMITS</span>
+                                    </div>
+                                </div>
+                                <p className="text-sm text-zinc-400 mb-6 leading-relaxed max-w-3xl">
+                                    Every user-editable text field binds to <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">INPUT_LIMITS</code> so UI <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">maxLength</code> caps, save-time clamping, and validation stay synchronized. Truncated dynamic headings pair <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-w-0</code> + <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">truncate</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">break-words</code> on wrapped prose/modals) with native <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">title</code> hover reveals where no custom tooltip or copy prompt exists.
+                                </p>
+                                <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-900/30">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead>
+                                            <tr className="border-b border-zinc-800 bg-zinc-950/60 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                                                <th className="py-3 px-4">Token</th>
+                                                <th className="py-3 px-4">Cap</th>
+                                                <th className="py-3 px-4">Surfaces Covered</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-zinc-800/60 text-zinc-300">
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">PROJECT_TITLE</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.PROJECT_TITLE}</td>
+                                                <td className="py-2.5 px-4">Header inline rename &amp; Dashboard Rename modal (live counter)</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">SCENE_NAME</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.SCENE_NAME}</td>
+                                                <td className="py-2.5 px-4">ROOTS Scene Rename modal (live counter) &amp; App rename clamp</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">MARKER_NAME</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.MARKER_NAME}</td>
+                                                <td className="py-2.5 px-4">Markers modal Name input (live counter, trim + Marker N fallback)</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">ZINE_TITLE / CAPTION / INTRO</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.ZINE_TITLE} / {INPUT_LIMITS.ZINE_CAPTION} / {INPUT_LIMITS.ZINE_INTRO}</td>
+                                                <td className="py-2.5 px-4">Zine headlines, image captions, and Curator&apos;s Note (with dictation clamp)</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">DEEP_WEB_CHAT</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.DEEP_WEB_CHAT}</td>
+                                                <td className="py-2.5 px-4">Deep Connections textarea (soft counter at 400+ chars, aligned with server.js)</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">ROOT_ARTIST_QUERY / SEARCH_QUERY</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.ROOT_ARTIST_QUERY} / {INPUT_LIMITS.SEARCH_QUERY}</td>
+                                                <td className="py-2.5 px-4">ROOTS artist entry, ToolbarSearch, Library search, and Connections search</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">FILTER_TERM / FILTER_LIST</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.FILTER_TERM} / {INPUT_LIMITS.FILTER_LIST}</td>
+                                                <td className="py-2.5 px-4">Discovery Filters, Markers criteria, Escape Hatch, and FilterGuidanceModal</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-2.5 px-4 font-mono text-primary">EMAIL / ADMIN_GRANT_REASON / IMAGE_URL / ACCESS_CODE</td>
+                                                <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.EMAIL} / {INPUT_LIMITS.ADMIN_GRANT_REASON} / {INPUT_LIMITS.IMAGE_URL} / {INPUT_LIMITS.ACCESS_CODE}</td>
+                                                <td className="py-2.5 px-4">Admin Grant &amp; Author search, Zine image URL, and GlobalWall access gate</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>

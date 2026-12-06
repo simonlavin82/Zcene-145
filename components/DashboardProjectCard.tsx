@@ -143,7 +143,8 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
             <div className="flex flex-row items-center gap-4 flex-1 min-w-0">
               <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                 <h3 
-                  className="text-base font-medium line-clamp-2 pr-2 transition-colors text-zinc-100" 
+                  title={displayTitle}
+                  className="text-base font-medium line-clamp-2 break-words pr-2 transition-colors text-zinc-100" 
                   style={hasAccentColor ? { color: 'var(--scene-accent-title, white)' } : undefined}
                 >
                   {displayTitle}

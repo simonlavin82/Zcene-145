@@ -29,6 +29,7 @@ import {
   ZCENE_SUPPORT_EMAIL,
   ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
+import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 
 // --- My Stack Dialog Component ---
 export const MyStackDialog: React.FC<{
@@ -316,7 +317,19 @@ export const MyTasteDialog: React.FC<{
   const handleSaveClick = async () => {
     setIsSaving(true);
     try {
-      await onSave(profiles);
+      const normalizedProfiles = profiles.map((p, idx) => {
+        const trimmedName = clampText((p.name || '').trim(), INPUT_LIMITS.MARKER_NAME).trim();
+        return {
+          ...p,
+          name: trimmedName || `Marker ${idx + 1}`,
+          favoriteLabel: clampText((p.favoriteLabel ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
+          favoriteGenre: clampText((p.favoriteGenre ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
+          style: clampText((p.style ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
+          favoriteOrigin: clampText((p.favoriteOrigin ?? '').trim(), INPUT_LIMITS.FILTER_TERM).trim(),
+        };
+      });
+      setProfiles(normalizedProfiles);
+      await onSave(normalizedProfiles);
       onClose();
     } catch (e) {
       console.error(e);
@@ -347,21 +360,22 @@ export const MyTasteDialog: React.FC<{
           {profiles.map(p => (
             <button
               key={p.id}
+              title={p.name}
               onClick={() => setActiveTabId(p.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`max-w-[160px] min-w-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 activeTabId === p.id 
                   ? `bg-zinc-800 text-white border border-zinc-600` 
                   : `text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 border border-transparent`
               }`}
             >
-              <div className="flex items-center gap-1.5">
-                <div className={`w-2 h-2 rounded-full ${getColorClass(p.color)} ${!p.isActive ? 'opacity-30' : ''}`} />
-                {p.name}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className={`w-2 h-2 rounded-full shrink-0 ${getColorClass(p.color)} ${!p.isActive ? 'opacity-30' : ''}`} />
+                <span className="truncate">{p.name}</span>
                 {activeTabId === p.id && (
                   <div 
                     onClick={(e) => { e.stopPropagation(); handleDeleteProfile(p.id); }}
                     title="Remove Marker"
-                    className="flex items-center justify-center rounded-full hover:bg-zinc-700/50 p-0.5 ml-1 transition-colors text-zinc-400 hover:text-white cursor-pointer"
+                    className="flex items-center justify-center rounded-full hover:bg-zinc-700/50 p-0.5 ml-1 shrink-0 transition-colors text-zinc-400 hover:text-white cursor-pointer"
                   >
                     <span className="material-symbols-outlined !text-[12px]">close</span>
                   </div>
@@ -413,9 +427,15 @@ export const MyTasteDialog: React.FC<{
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Marker Name</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Marker Name</label>
+                  <span className="text-[10px] font-mono text-zinc-500">
+                    {activeProfile.name.length}/{INPUT_LIMITS.MARKER_NAME}
+                  </span>
+                </div>
                 <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
                   type="text" 
+                  maxLength={INPUT_LIMITS.MARKER_NAME}
                   value={activeProfile.name}
                   onChange={(e) => updateProfile('name', e.target.value)}
                   className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all duration-200" 
@@ -429,6 +449,7 @@ export const MyTasteDialog: React.FC<{
                 <div className="relative">
                   <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
                     type="text" 
+                    maxLength={INPUT_LIMITS.FILTER_TERM}
                     placeholder="Search or add label (e.g. Sub Pop, 4AD, Atlantic)..."
                     value={activeProfile.favoriteLabel ?? ''}
                     onFocus={() => setIsLabelOpen(true)}
@@ -475,8 +496,8 @@ export const MyTasteDialog: React.FC<{
                             }}
                             className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-colors flex items-center justify-between border-b border-zinc-800/80"
                           >
-                            <span>Use custom label &ldquo;{cleanedTyped}&rdquo;</span>
-                            <span className="text-[10px] font-mono uppercase">Enter</span>
+                            <span className="min-w-0 break-words">Use custom label &ldquo;{cleanedTyped}&rdquo;</span>
+                            <span className="text-[10px] font-mono uppercase shrink-0">Enter</span>
                           </button>
                         )}
                         {filteredLabels.map(label => (
@@ -503,6 +524,7 @@ export const MyTasteDialog: React.FC<{
                 <div className="relative">
                   <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
                     type="text" 
+                    maxLength={INPUT_LIMITS.FILTER_TERM}
                     placeholder="Search or enter genre (e.g. Hardcore Punk, Alternative Rock)..."
                     value={activeProfile.favoriteGenre}
                     onFocus={() => setIsGenreOpen(true)}
@@ -557,6 +579,7 @@ export const MyTasteDialog: React.FC<{
                 <div className="relative">
                   <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
                     type="text" 
+                    maxLength={INPUT_LIMITS.FILTER_TERM}
                     placeholder="Search or enter style (e.g. Melodic, Lo-Fi, Math)..."
                     value={activeProfile.style}
                     onFocus={() => setIsStyleOpen(true)}
@@ -611,6 +634,7 @@ export const MyTasteDialog: React.FC<{
                 <div className="relative">
                   <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
                     type="text" 
+                    maxLength={INPUT_LIMITS.FILTER_TERM}
                     placeholder="Search country or enter origin (e.g. United States, Baltimore)..."
                     value={activeProfile.favoriteOrigin}
                     onFocus={() => setIsOriginOpen(true)}
@@ -1236,7 +1260,8 @@ export const TokenConfirmationDialog: React.FC<{
                   {allSelectedSubjects.map(subject => (
                     <span
                       key={subject}
-                      className="text-xs font-mono bg-zinc-800/90 text-zinc-200 px-2.5 py-0.5 border border-zinc-700/70 rounded-full"
+                      title={subject}
+                      className="text-xs font-mono bg-zinc-800/90 text-zinc-200 px-2.5 py-0.5 border border-zinc-700/70 rounded-full max-w-full truncate"
                     >
                       {subject}
                     </span>
@@ -1550,6 +1575,7 @@ export const CountryFilterDropdown: React.FC<CountryFilterDropdownProps> = ({ va
       <div className="relative flex items-center">
         <input autoComplete="off" data-1p-ignore="true" data-lpignore="true" 
           type="text" 
+          maxLength={INPUT_LIMITS.FILTER_TERM}
           placeholder="Type origin country..."
           value={value}
           onFocus={() => setIsOpen(true)}
@@ -1616,7 +1642,7 @@ export const CountryFilterDropdown: React.FC<CountryFilterDropdownProps> = ({ va
                 );
               })
             ) : (
-              <div className="px-4 py-2.5 text-xs text-zinc-500 font-mono italic">
+              <div className="px-4 py-2.5 text-xs text-zinc-500 font-mono italic break-words">
                 Custom region "{value}" (press Proceed to submit)
               </div>
             )}
@@ -1993,7 +2019,7 @@ export const FilterGuidanceModal: React.FC<{
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {seedArtists.map(artist => (
-                  <span key={artist} className="text-[10px] font-mono bg-zinc-800 text-zinc-300 px-2 py-0.5 border border-zinc-700/50 rounded-full">
+                  <span key={artist} title={artist} className="text-[10px] font-mono bg-zinc-800 text-zinc-300 px-2 py-0.5 border border-zinc-700/50 rounded-full max-w-full truncate">
                     {artist}
                   </span>
                 ))}
@@ -2008,6 +2034,8 @@ export const FilterGuidanceModal: React.FC<{
                 <div className="space-y-1">
                   <input
                     type="number"
+                    min={ERA_MIN_BOUND}
+                    max={ERA_MAX_BOUND}
                     placeholder="Min Year"
                     value={filters.foundedAfter || ''}
                     onChange={(e) => updateField('foundedAfter', e.target.value ? parseInt(e.target.value) : undefined)}
@@ -2017,6 +2045,8 @@ export const FilterGuidanceModal: React.FC<{
                 <div className="space-y-1">
                   <input
                     type="number"
+                    min={ERA_MIN_BOUND}
+                    max={ERA_MAX_BOUND}
                     placeholder="Max Year"
                     value={filters.foundedBefore || ''}
                     onChange={(e) => updateField('foundedBefore', e.target.value ? parseInt(e.target.value) : undefined)}
@@ -2030,6 +2060,7 @@ export const FilterGuidanceModal: React.FC<{
               <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest block">Include Genres</label>
               <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                 type="text"
+                maxLength={INPUT_LIMITS.FILTER_LIST}
                 placeholder="e.g. Hardcore Punk, Grunge"
                 value={filters.includeGenres?.join(', ') || ''}
                 onChange={(e) => updateField('includeGenres', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
@@ -2041,6 +2072,7 @@ export const FilterGuidanceModal: React.FC<{
               <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest block">Include Origins</label>
               <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                 type="text"
+                maxLength={INPUT_LIMITS.FILTER_LIST}
                 placeholder="e.g. Canada, UK"
                 value={filters.includeOrigins?.join(', ') || ''}
                 onChange={(e) => updateField('includeOrigins', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
@@ -2052,6 +2084,7 @@ export const FilterGuidanceModal: React.FC<{
               <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest block">Exclude Origins</label>
               <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                 type="text"
+                maxLength={INPUT_LIMITS.FILTER_LIST}
                 placeholder="e.g. Australia"
                 value={filters.excludeOrigins?.join(', ') || ''}
                 onChange={(e) => updateField('excludeOrigins', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
@@ -2063,6 +2096,7 @@ export const FilterGuidanceModal: React.FC<{
               <label className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest block">Anchor Labels</label>
               <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                 type="text"
+                maxLength={INPUT_LIMITS.FILTER_LIST}
                 placeholder="e.g. Sub Pop, Dischord Records"
                 value={filters.anchorLabels?.join(', ') || ''}
                 onChange={(e) => updateField('anchorLabels', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
@@ -2186,12 +2220,12 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
   return (
     <div className="flex flex-col gap-2 p-3 bg-zinc-900/50 border border-zinc-700/50 rounded-xl">
       <div className="flex flex-col">
-        <div className="flex items-center gap-2">
-          <span className="text-white font-medium text-base truncate">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-white font-medium text-base truncate min-w-0" title={name}>
             {name}
           </span>
           {showCacheHit && (
-            <span className="text-[9px] uppercase tracking-wider text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full font-semibold">CACHE HIT</span>
+            <span className="text-[9px] uppercase tracking-wider text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full font-semibold shrink-0">CACHE HIT</span>
           )}
         </div>
         {sceneLabels && sceneLabels.length > 0 && (
@@ -2199,7 +2233,8 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
             {sceneLabels.map((label) => (
               <span
                 key={label}
-                className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded-md"
+                title={label}
+                className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded-md max-w-full truncate"
               >
                 {label}
               </span>
@@ -2449,6 +2484,7 @@ export function ConsolidatedValidationModal({
             <input
               id={originInputId}
               type="text"
+              maxLength={INPUT_LIMITS.FILTER_TERM}
               autoFocus
               disabled={isVerifying}
               value={customOrigin}
@@ -2464,6 +2500,7 @@ export function ConsolidatedValidationModal({
             <input
               id={genreInputId}
               type="text"
+              maxLength={INPUT_LIMITS.FILTER_TERM}
               disabled={isVerifying}
               value={customGenre}
               onChange={e => setCustomGenre(e.target.value)}

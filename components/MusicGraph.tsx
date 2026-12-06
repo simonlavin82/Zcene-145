@@ -13,6 +13,7 @@ import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '
 import { extractCountrySlug } from '../shared/isoCountries';
 import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes } from '../shared/genreNormalization';
 import { getSceneCenterOffset, stripSceneNamespace, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, getSceneDisplayName } from '../shared/multiSceneUtils';
+import { INPUT_LIMITS } from '../shared/inputLimits';
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
 
@@ -3903,7 +3904,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             {isMetadataTooltip ? (
                                 <>
                                     <div className="relative pr-8 min-w-0 w-full shrink-0">
-                                        <div className="text-sm leading-snug min-w-0">
+                                        <div className="text-sm leading-snug min-w-0 break-words">
                                             <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
                                             {hoveredLink.metadataCue && (
                                                 <>
@@ -3959,7 +3960,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                         {hasDna && (
                                             <div data-testid="snippet-zone-1-dna" className="relative pr-8 min-w-0 w-full shrink-0">
-                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
+                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words">
                                                     {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
                                                         segment.isMatch ? (
                                                             <span key={i} className="text-primary font-normal">{segment.text}</span>
@@ -3992,9 +3993,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                 <div className="flex flex-col gap-1 min-w-0">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
                                                         hoveredLink.connections.map((c, i) => (
-                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
                                                                 <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                <span>
+                                                                <span className="min-w-0 break-words">
                                                                     <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
                                                                     <span className="text-primary font-normal">{c.targetName}</span>
                                                                 </span>
@@ -4047,7 +4048,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             {isMetadataBanner ? (
                                 <>
                                     <div className="flex items-start justify-between gap-2 shrink-0">
-                                        <div className="text-sm leading-snug min-w-0">
+                                        <div className="text-sm leading-snug min-w-0 break-words">
                                             <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
                                             {hoveredLink.metadataCue && (
                                                 <>
@@ -4095,7 +4096,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                         {hasDna && (
                                             <div data-testid="snippet-zone-1-dna" className="flex items-start justify-between gap-2 shrink-0">
-                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">
+                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words">
                                                     {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
                                                         segment.isMatch ? (
                                                             <span key={i} className="text-primary font-normal">{segment.text}</span>
@@ -4130,9 +4131,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                 <div className="flex flex-col gap-1 min-w-0 flex-1">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
                                                         (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => (
-                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
                                                                 <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                <span>
+                                                                <span className="min-w-0 break-words">
                                                                     <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
                                                                     <span className="text-primary font-normal">{c.targetName}</span>
                                                                 </span>
@@ -4369,6 +4370,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                         ref={graphSearchInputRef}
                         type="search"
+                        maxLength={INPUT_LIMITS.SEARCH_QUERY}
                         placeholder="Find in connections..."
                         value={searchQuery}
                         onChange={(e) => {

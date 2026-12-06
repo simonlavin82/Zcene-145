@@ -4,6 +4,8 @@ import { NodeDetailsCard, DetailsPanel, extractSearchGenre, buildYoutubeSearchUr
 import { audioController, stopGlobalAudio } from './AudioPreviewPlayer';
 import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewService';
 import { streamNodeChat } from '../services/geminiService';
+import { INPUT_LIMITS } from '../shared/inputLimits';
+import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
 import type { Node, NodeDetails, ProjectScene } from '../types';
 
 vi.mock('react-markdown', () => ({
@@ -1106,7 +1108,7 @@ describe('DetailsPanel', () => {
             );
 
             // Locate dot titles in the pagination track
-            const dotElements = container.querySelectorAll('[title]');
+            const dotElements = container.querySelectorAll('.scrollbar-hide [title]');
             const dotTitles = Array.from(dotElements)
                 .map(el => el.getAttribute('title'))
                 .filter(title => title && (title.includes('Spaced') || title.includes('Revelation') || title.includes('Scowl')));
@@ -4647,6 +4649,125 @@ describe('DetailsPanel', () => {
                     fireEvent.keyDown(input3, { key: 'Escape' });
                     expect(screen.queryByTestId('zine-search-overlay-mobile')).not.toBeInTheDocument();
                     expect(document.getElementById('magazine-card-fugazi-us')).toBeInTheDocument();
+                });
+            });
+
+            describe('Input Limits & Zine/Chat Overflow Guardrails', () => {
+                it('enforces shared INPUT_LIMITS on Zine editors (title/intro/url/caption) and truncates/wraps Zine scene & ROOTS pills safely', () => {
+                    const longSceneName = 'A'.repeat(40);
+                    const longRootName = 'King Gizzard & The Lizard Wizard';
+                    const scenesWithLongLabels: ProjectScene[] = [
+                        {
+                            id: 'scene-1',
+                            sceneId: 'scene-1',
+                            sceneIndex: 0,
+                            customName: longSceneName,
+                            title: longSceneName,
+                            seedArtists: longRootName,
+                            curatedSeedArtists: longRootName,
+                            synthesisRationale: 'Scene one rationale text.',
+                            graphData: {
+                                nodes: [{ id: 'scene-1::kg', canonicalId: 'kg', label: longRootName, type: 'artist' }],
+                                links: [],
+                            },
+                            status: 'completed',
+                        } as any,
+                        {
+                            id: 'scene-2',
+                            sceneId: 'scene-2',
+                            sceneIndex: 1,
+                            title: 'Scene 2',
+                            seedArtists: 'Turnstile',
+                            curatedSeedArtists: 'Turnstile',
+                            synthesisRationale: 'Scene two rationale text.',
+                            graphData: {
+                                nodes: [{ id: 'scene-2::ts', canonicalId: 'ts', label: 'Turnstile', type: 'artist' }],
+                                links: [],
+                            },
+                            status: 'completed',
+                        } as any,
+                    ];
+
+                    render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isMagazineViewOpen: true,
+                                isSmallScreen: true,
+                                scenes: scenesWithLongLabels,
+                                activeNodes: [
+                                    { id: 'scene-1::kg', canonicalId: 'kg', label: longRootName, type: 'artist' },
+                                    { id: 'scene-2::ts', canonicalId: 'ts', label: 'Turnstile', type: 'artist' },
+                                ],
+                                selectedNode: { id: 'scene-1::kg', canonicalId: 'kg', label: longRootName, type: 'artist' },
+                                onUpdateZineTitle: vi.fn(),
+                                onUpdateZineIntro: vi.fn(),
+                                onUpdateZineImages: vi.fn(),
+                            })}
+                        />
+                    );
+
+                    const rootsBadge = screen.getByText(`ROOTS: ${longRootName}`);
+                    expect(rootsBadge.className).toContain('max-w-full');
+                    expect(rootsBadge.className).toContain('truncate');
+                    expect(rootsBadge.className).toContain('print:whitespace-normal');
+                    expect(rootsBadge.className).toContain('print:break-words');
+                    expect(rootsBadge).toHaveAttribute('title', `ROOTS: ${longRootName}`);
+
+                    // Enter Edit Mode to verify title (120), intro (600), URL (1000), caption (140) limits
+                    fireEvent.click(screen.getByTestId('zine-edit-toggle-btn-mobile'));
+                    fireEvent.click(screen.getByTestId('zine-heading-edit-btn-overarching'));
+                    expect(screen.getByTestId('zine-heading-input-overarching')).toHaveAttribute('maxLength', '120');
+
+                    fireEvent.click(screen.getByTestId('zine-intro-add-overarching'));
+                    expect(screen.getByTestId('zine-intro-input-overarching')).toHaveAttribute('maxLength', '600');
+
+                    fireEvent.click(screen.getByTestId('zine-slot-add-overarching-0'));
+                    expect(screen.getByTestId('zine-slot-input-overarching-0')).toHaveAttribute('maxLength', '1000');
+                    expect(screen.getByTestId('zine-slot-caption-input-overarching-0')).toHaveAttribute('maxLength', '140');
+
+                    // Keep shared/multiSceneUtils.ts (functions-mirrored) caps in parity with INPUT_LIMITS
+                    expect(normalizeZineTitle('x'.repeat(200))?.length).toBe(INPUT_LIMITS.ZINE_TITLE);
+                    expect(normalizeZineIntro('y'.repeat(800))?.length).toBe(INPUT_LIMITS.ZINE_INTRO);
+                    expect(resolveZineImageSlot({ url: 'https://example.com/a.jpg', caption: 'z'.repeat(200) })?.caption?.length).toBe(INPUT_LIMITS.ZINE_CAPTION);
+                });
+
+                it('enforces maxLength=500, soft counter at 400+, and dictation clamp on Deep Web chat textarea', () => {
+                    const mockNode = { id: 'fiddlehead-us', type: 'artist' as const, label: 'Fiddlehead' };
+                    const mockDetails = { summary: 'Post-hardcore band', details: { artist: 'Fiddlehead' }, links: [] };
+
+                    render(
+                        <NodeDetailsCard
+                            node={mockNode}
+                            details={mockDetails as any}
+                            isLoading={false}
+                            isGlobalLoading={false}
+                            graphData={{ nodes: [mockNode], links: [] }}
+                            libraryArtists={[]}
+                            seedArtists={[]}
+                            onAddArtist={vi.fn()}
+                            isSmallScreen={false}
+                            onTogglePin={vi.fn()}
+                            isPinned={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            chatHistory={[]}
+                            onSendMessage={vi.fn()}
+                            isChatLoading={false}
+                            chatMode="live"
+                            onChatModeChange={vi.fn()}
+                        />
+                    );
+
+                    const textarea = screen.getByPlaceholderText('Consult Zcene AI...') as HTMLTextAreaElement;
+                    expect(textarea).toHaveAttribute('maxLength', '500');
+                    expect(screen.queryByTestId('deep-web-chat-counter')).not.toBeInTheDocument();
+
+                    fireEvent.change(textarea, { target: { value: 'a'.repeat(420) } });
+                    expect(screen.getByTestId('deep-web-chat-counter')).toHaveTextContent('420/500');
+
+                    fireEvent.change(textarea, { target: { value: 'b'.repeat(600) } });
+                    expect(textarea.value.length).toBe(500);
+                    expect(screen.getByTestId('deep-web-chat-counter')).toHaveTextContent('500/500');
                 });
             });
         });

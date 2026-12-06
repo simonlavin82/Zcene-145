@@ -455,4 +455,71 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(screen.getByTestId('ts-width-custom').parentElement?.className).not.toContain('max-w-64');
     unmountWidths();
   });
+
+  it('11. Enforces INPUT_LIMITS on ToolbarSearch and Dashboard Rename modal, and guards long unbroken titles on cards, empty states, and modals', () => {
+    const longTitle = 'A'.repeat(48);
+    const project = createMockProject({ id: 'proj-long', name: longTitle, seedArtists: 'Fugazi' });
+    const onRenameProject = vi.fn();
+
+    render(
+      <Dashboard
+        user={mockUser}
+        projects={[project]}
+        stack={[]}
+        isStackNew={false}
+        onSelectProject={vi.fn()}
+        onCreateProject={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onTrashProject={vi.fn()}
+        onRestoreProject={vi.fn()}
+        onPermanentDeleteProject={vi.fn()}
+        onRenameProject={onRenameProject}
+        onLogoClick={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isProfileOpen={false}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isSmallScreen={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByTestId('dashboard-search-input') as HTMLInputElement;
+    expect(searchInput).toHaveAttribute('maxLength', '100');
+
+    // Card heading uses break-words and exposes full title tooltip
+    const cardHeading = screen.getByRole('heading', { name: longTitle });
+    expect(cardHeading.className).toContain('break-words');
+    expect(cardHeading).toHaveAttribute('title', longTitle);
+
+    // Search empty state heading wraps unbroken queries
+    fireEvent.change(searchInput, { target: { value: 'Z'.repeat(45) } });
+    const emptyHeading = screen.getByRole('heading', { name: /No Zcenes found matching/i });
+    expect(emptyHeading.className).toContain('break-words');
+    expect(emptyHeading.className).toContain('max-w-full');
+    fireEvent.click(screen.getByText('Clear Search').closest('button')!);
+
+    // Open card kebab menu -> Rename modal has maxLength=80 & counter
+    const cardMenuBtn = screen.getByRole('button', { name: 'more_vert' });
+    fireEvent.click(cardMenuBtn);
+    fireEvent.click(screen.getByRole('button', { name: /rename/i }));
+    const renameModalInput = document.querySelector('input[maxlength="80"]') as HTMLInputElement;
+    expect(renameModalInput).not.toBeNull();
+    expect(screen.getByText(`${longTitle.length}/80`)).toBeInTheDocument();
+    fireEvent.change(renameModalInput, { target: { value: 'Short Name' } });
+    expect(screen.getByText('10/80')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onRenameProject).toHaveBeenCalledWith('proj-long', 'Short Name');
+
+    // Open card kebab menu -> Move to Trash modal wraps unbroken names
+    fireEvent.click(screen.getByRole('button', { name: 'more_vert' }));
+    fireEvent.click(screen.getByRole('button', { name: /move to trash/i }));
+    const trashPrompt = screen.getByText(/You can restore it free \(0T\) anytime within 30 days/i);
+    expect(trashPrompt.className).toContain('break-words');
+  });
 });

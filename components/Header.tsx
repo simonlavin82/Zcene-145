@@ -8,6 +8,7 @@ import { MoreVertical } from 'lucide-react';
 
 import { MyTasteDialog } from './SharedModals';
 import { ZCENE_INSTAGRAM_URL, isProtectedAdminIdentity } from '../shared/tokenEconomy';
+import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 
 interface HeaderProps {
   user: User | null;
@@ -160,13 +161,18 @@ const Header: React.FC<HeaderProps> = ({
 
   const handleCommit = React.useCallback(() => {
     setIsFocused(false);
-    const trimmed = localName.trim();
+    const trimmed = clampText(localName.trim(), INPUT_LIMITS.PROJECT_TITLE).trim();
     if (trimmed === "") {
       const fallback = "Untitled Zcene";
       setLocalName(fallback);
       onProjectNameChange?.(fallback);
-    } else if (trimmed !== projectName) {
-      onProjectNameChange?.(trimmed);
+    } else {
+      if (trimmed !== localName) {
+        setLocalName(trimmed);
+      }
+      if (trimmed !== projectName) {
+        onProjectNameChange?.(trimmed);
+      }
     }
   }, [localName, projectName, onProjectNameChange]);
 
@@ -241,6 +247,7 @@ const Header: React.FC<HeaderProps> = ({
                         </span>
                         <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
                           value={localName}
+                          maxLength={INPUT_LIMITS.PROJECT_TITLE}
                           onChange={(e) => setLocalName(e.target.value)}
                           onFocus={() => setIsFocused(true)}
                           onBlur={handleCommit}

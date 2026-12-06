@@ -856,4 +856,90 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(screen.getByRole('heading', { name: /^roots$/i })).toBeInTheDocument();
     });
   });
+
+  describe('Input Character Limits & Filter Chip Overflow Guards', () => {
+    beforeEach(() => {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: vi.fn().mockImplementation((query) => ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+    });
+
+    it('enforces shared INPUT_LIMITS on seed-input, Library search, Discovery Filters, and Scene Rename modal', () => {
+      const onRenameScene = vi.fn();
+      render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={[{ name: 'Dashboard Confessional', playCount: 10, dateAdded: new Date() }]}
+          projectId="limits-proj-1"
+          projectStatus="idle"
+          user={{ uid: 'u-1', email: 'test@zcene.online' }}
+          scenes={[
+            {
+              sceneId: 'scene-1',
+              title: 'Scene 1',
+              seedArtists: 'Dashboard Confessional',
+              graphData: { nodes: [], links: [] },
+            } as any,
+          ]}
+          activeSceneId="scene-1"
+          onRenameScene={onRenameScene}
+          discoveryFilters={{
+            foundedAfter: 1965,
+            foundedBefore: 2026,
+            includeOrigins: ['AnUnbrokenVeryLongOriginCountryNameWithNoSpacesForTestingOverflow'],
+            includeGenres: ['AnUnbrokenVeryLongGenreNameWithNoSpacesForTestingOverflow'],
+            anchorLabels: ['AnUnbrokenVeryLongRecordLabelNameWithNoSpacesForTestingOverflow'],
+          }}
+        />
+      );
+
+      // Root artist entry cap (160)
+      const seedInput = screen.getByTestId('seed-input') as HTMLInputElement;
+      expect(seedInput).toHaveAttribute('maxLength', '160');
+
+      // Discovery Filter inputs (80) & filter chip truncation guards
+      const anchorsBtn = screen.getByRole('button', { name: /anchors/i });
+      fireEvent.click(anchorsBtn);
+      expect(screen.getByPlaceholderText('Select origins...')).toHaveAttribute('maxLength', '80');
+      expect(screen.getByPlaceholderText('Search genres...')).toHaveAttribute('maxLength', '80');
+      expect(screen.getByPlaceholderText('Search or add label...')).toHaveAttribute('maxLength', '80');
+
+      const originChipText = screen.getByText('AnUnbrokenVeryLongOriginCountryNameWithNoSpacesForTestingOverflow');
+      expect(originChipText.className).toContain('truncate');
+      expect(originChipText.parentElement?.className).toContain('max-w-full');
+
+      const genreChipText = screen.getByText('AnUnbrokenVeryLongGenreNameWithNoSpacesForTestingOverflow');
+      expect(genreChipText.className).toContain('truncate');
+      expect(genreChipText.parentElement?.className).toContain('max-w-full');
+
+      const labelChipText = screen.getByText('AnUnbrokenVeryLongRecordLabelNameWithNoSpacesForTestingOverflow');
+      expect(labelChipText.className).toContain('truncate');
+      expect(labelChipText.parentElement?.className).toContain('max-w-full');
+
+      // Library modal search cap (100)
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      expect(screen.getByPlaceholderText('Search your library...')).toHaveAttribute('maxLength', '100');
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      // Scene Rename modal cap (40) + live counter
+      fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+      fireEvent.click(screen.getByText('Rename'));
+      const renameInput = screen.getByPlaceholderText('Scene 1') as HTMLInputElement;
+      expect(renameInput).toHaveAttribute('maxLength', '40');
+      fireEvent.change(renameInput, { target: { value: 'Shoegaze' } });
+      expect(screen.getByText('8/40')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(onRenameScene).toHaveBeenCalledWith('scene-1', 'Shoegaze');
+    });
+  });
 });

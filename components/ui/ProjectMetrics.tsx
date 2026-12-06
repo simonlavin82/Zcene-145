@@ -203,7 +203,7 @@ export const ProjectMobileListCard: React.FC<ProjectMobileListCardProps> = ({
       } ${isMenuOpen ? 'z-50' : 'z-0'} ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className={`${DATA_TABLE_TOKENS.primaryTitle} truncate leading-snug min-w-0 flex-1`}>
+        <span title={title} className={`${DATA_TABLE_TOKENS.primaryTitle} truncate leading-snug min-w-0 flex-1`}>
           {title}
         </span>
 

@@ -2990,4 +2990,135 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       );
     });
   });
+
+  describe('Marker Name & Overflow Hardening (P0/P1 Guardrails)', () => {
+    it('truncates long Marker names cleanly in Deep Cuts ProfileRow beside Hits/Remove and in MyTasteDialog tabs with 32-char cap + blank fallback', async () => {
+      const longMarkerName = 'SuperUnbrokenLongMarkerProfileNameTest40Ch';
+      const mockNode: ZceneNode = { id: 'fiddlehead-us', type: 'artist', label: 'Fiddlehead', group: 1 };
+      const mockDetails: NodeDetails = {
+        summary: 'Boston post-hardcore group.',
+        details: {
+          artist: 'Fiddlehead',
+          genre: 'Post-Hardcore',
+          style: 'Melodic',
+          origin: 'Boston, USA',
+          founded: '2014',
+        },
+        links: [],
+        discography: [],
+      };
+      const taste = [
+        {
+          id: 'm-long',
+          name: longMarkerName,
+          color: 'purple',
+          isActive: true,
+          favoriteLabel: '',
+          favoriteGenre: 'Post-Hardcore',
+          style: 'Melodic',
+          favoriteOrigin: 'United States',
+          eraMin: null,
+          eraMax: null,
+        },
+      ];
+
+      const { unmount } = render(
+        <NodeDetailsCard
+          node={mockNode}
+          details={mockDetails}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [mockNode], links: [] }}
+          libraryArtists={[]}
+          seedArtists={[]}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          onTogglePin={vi.fn()}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          onSendMessage={vi.fn()}
+          isChatLoading={false}
+          chatMode="instant"
+          onChatModeChange={vi.fn()}
+          userTaste={taste as any}
+        />
+      );
+
+      const markersSection = screen.getByTestId('markers-meter-section');
+      const nameEl = within(markersSection).getByText(longMarkerName);
+      expect(nameEl.className).toContain('truncate');
+      expect(nameEl.className).toContain('min-w-0');
+      expect(nameEl).toHaveAttribute('title', longMarkerName);
+      const hitsEl = within(markersSection).getByText(/\/3 Hits/);
+      expect(hitsEl.className).toContain('whitespace-nowrap');
+      expect(hitsEl.parentElement?.className).toContain('shrink-0');
+      unmount();
+
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      render(
+        <MyTasteDialog
+          isOpen={true}
+          onClose={vi.fn()}
+          taste={taste as any}
+          onSave={onSave}
+        />
+      );
+
+      const tabBtn = screen.getByRole('button', { name: new RegExp(longMarkerName) });
+      expect(tabBtn.className).toContain('max-w-[160px]');
+      expect(tabBtn.className).toContain('min-w-0');
+      expect(tabBtn).toHaveAttribute('title', longMarkerName);
+
+      const markerNameInput = document.querySelector('input[maxlength="32"]') as HTMLInputElement;
+      expect(markerNameInput).not.toBeNull();
+      expect(screen.getByText(`${longMarkerName.length}/32`)).toBeInTheDocument();
+
+      // Blank Marker Name falls back to Marker 1 on Done
+      fireEvent.change(markerNameInput, { target: { value: '   ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => {
+        expect(onSave).toHaveBeenCalledWith([
+          expect.objectContaining({
+            id: 'm-long',
+            name: 'Marker 1',
+          }),
+        ]);
+      });
+    });
+
+    it('guards multi-root GravityReadout print root label and MusicGraph tooltip cross-scene text with break-words', () => {
+      const longRootName = 'KingGizzardAndTheLizardWizardUnbrokenString';
+      const nodes: ZceneNode[] = [
+        { id: 'scene-1::root-a', canonicalId: 'root-a', sceneId: 'scene-1', label: longRootName, type: 'artist', group: 1, isSceneSeed: true },
+        { id: 'scene-1::root-b', canonicalId: 'root-b', sceneId: 'scene-1', label: 'Turnstile', type: 'artist', group: 1, isSceneSeed: true },
+        { id: 'scene-1::peer-a', canonicalId: 'peer-a', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist', group: 2 },
+      ];
+      const links = [
+        { source: 'scene-1::peer-a', target: 'scene-1::root-a', value: 1, weight: 0.9 },
+        { source: 'scene-1::peer-a', target: 'scene-1::root-b', value: 1, weight: 0.6 },
+      ];
+
+      render(
+        <GravityReadout
+          artistNode={nodes[2]}
+          graphData={{ nodes, links }}
+          seedArtists={[longRootName, 'Turnstile']}
+          activeSceneId="scene-1"
+        />
+      );
+
+      const printRootLabel = screen.getByTestId('gravity-print-root-label');
+      expect(printRootLabel.className).toContain('min-w-0');
+      expect(printRootLabel.className).toContain('max-w-full');
+      expect(printRootLabel.className).toContain('print:whitespace-normal');
+      expect(printRootLabel.className).toContain('print:break-words');
+
+      const mgSrc = readRepoFile('components/MusicGraph.tsx');
+      expect(mgSrc).toContain('className="text-sm leading-snug min-w-0 break-words"');
+      expect(mgSrc).toContain('className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words"');
+      expect(mgSrc).toContain('<span className="min-w-0 break-words">');
+    });
+  });
 });

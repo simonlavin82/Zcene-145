@@ -26,6 +26,7 @@ import {
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
 import { ToolbarSearch } from './DesignSystem';
+import { INPUT_LIMITS } from '../shared/inputLimits';
 
 export const DEFAULT_CUSTOMER_EMAIL = 'simon.lavin1@gmail.com';
 
@@ -3525,6 +3526,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 <input
                                     type="email"
                                     required
+                                    maxLength={INPUT_LIMITS.EMAIL}
                                     autoComplete="off"
                                     data-testid="admin-grant-email"
                                     value={grantEmail}
@@ -3554,7 +3556,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 />
                                 <input
                                     type="text"
-                                    maxLength={200}
+                                    maxLength={INPUT_LIMITS.ADMIN_GRANT_REASON}
                                     autoComplete="off"
                                     data-testid="admin-grant-reason"
                                     value={grantReason}
@@ -3867,7 +3869,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             <div className="w-11 h-11 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500 mb-3">
                                                 <span className="material-symbols-outlined !text-2xl">search_off</span>
                                             </div>
-                                            <h4 className="text-sm font-semibold text-white mb-1">
+                                            <h4 className="text-sm font-semibold text-white mb-1 max-w-full break-words">
                                                 No archived discoveries matching &ldquo;{archiveSearchQuery}&rdquo;
                                             </h4>
                                             <p className="text-xs text-zinc-400 max-w-md mb-5">
@@ -3901,12 +3903,12 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                         <div className="flex items-start justify-between gap-2">
                                                             <div className="min-w-0">
                                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                                    <span className={DATA_TABLE_TOKENS.primaryTitle}>{displayTitle}</span>
-                                                                    <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none">
+                                                                    <span className={`${DATA_TABLE_TOKENS.primaryTitle} break-words`}>{displayTitle}</span>
+                                                                    <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none shrink-0">
                                                                         {item.type}
                                                                     </span>
                                                                 </div>
-                                                                <p className="text-xs text-zinc-400 mt-1">
+                                                                <p className="text-xs text-zinc-400 mt-1 break-words">
                                                                     {item.discoveredVia ? `via ${item.discoveredVia}` : '—'}
                                                                 </p>
                                                             </div>
@@ -3978,15 +3980,17 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                 className={DATA_TABLE_TOKENS.getDesktopRowClass(idx)}
                                                             >
                                                                 <td className="py-3.5 px-3.5 text-sm text-zinc-200">
-                                                                    <div className="flex items-center gap-2 flex-wrap">
-                                                                        <span className={DATA_TABLE_TOKENS.primaryTitle}>{displayTitle}</span>
-                                                                        <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none">
+                                                                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                                                        <span title={displayTitle} className={`${DATA_TABLE_TOKENS.primaryTitle} block truncate max-w-[220px]`}>{displayTitle}</span>
+                                                                        <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none shrink-0">
                                                                             {item.type}
                                                                         </span>
                                                                     </div>
                                                                 </td>
                                                                 <td className="py-3.5 px-3.5 text-xs text-zinc-300">
-                                                                    {item.discoveredVia || '—'}
+                                                                    <span title={item.discoveredVia || undefined} className="block truncate max-w-[220px]">
+                                                                        {item.discoveredVia || '—'}
+                                                                    </span>
                                                                 </td>
                                                                 <td className={`py-3.5 px-3.5 ${DATA_TABLE_TOKENS.monoCell} text-zinc-400 whitespace-nowrap`}>
                                                                     {item.dateSaved ? formatTxTimestamp(item.dateSaved) : '—'}
@@ -4073,6 +4077,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         isMobile={false}
                                         size="control"
                                         width="wide"
+                                        maxLength={INPUT_LIMITS.EMAIL}
                                         inputTestId="admin-author-search-input"
                                     />
                                 </div>
@@ -4535,7 +4540,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             </ModalHeader>
 
                             <ModalBody className="space-y-3">
-                                <p className="leading-relaxed text-zinc-300">
+                                <p className="leading-relaxed text-zinc-300 break-words">
                                     Are you sure you want to permanently remove <span className="font-semibold text-white">{targetName}</span>
                                     {stackItemToDelete.discoveredVia ? (
                                         <> (discovered via <span className="text-white">{stackItemToDelete.discoveredVia}</span>)</>
