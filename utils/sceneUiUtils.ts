@@ -17,6 +17,7 @@ import {
 } from '../shared/multiSceneUtils';
 import {
   cleanArtistDisplayName,
+  isArtistIdMatch,
   normalizeArtistId,
   stripCountrySlug,
 } from '../services/artistCacheService';
@@ -729,6 +730,15 @@ export function computeDisplayProjectCardMetrics(
         normalizeCanonicalLabelId(rawId);
       if (labelCandidate && labelCanon.has(labelCandidate)) {
         matchedKeys.add(`label:${labelCandidate}`);
+        continue;
+      }
+      if (entityCanon) {
+        for (const artistKey of artistCanon.keys()) {
+          if (isArtistIdMatch(artistKey, entityCanon)) {
+            matchedKeys.add(`artist:${artistKey}`);
+            break;
+          }
+        }
       }
     }
     deepCutsCount = matchedKeys.size;
@@ -754,4 +764,137 @@ export function computeDisplayProjectCardMetrics(
     labelCount: labelCanon.size,
     deepCutsCount,
   };
+}
+
+/**
+ * 2-pass exact-first, type-safe entity lookup inside a graph node array:
+ * 1) Exact match across all artist/label nodes (prevents shorter prefixes like
+ *    `rca` from shadowing `rca-victor`).
+ * 2) Artist-only `isArtistIdMatch` fallback for ISO country-suffixed artists
+ *    (e.g. `madball` <-> `madball-us`).
+ */
+export function findEntityNodeById(nodes: Node[], rawId: string): Node | undefined {
+  if (!Array.isArray(nodes) || nodes.length === 0 || !rawId) return undefined;
+  const trimmedRaw = rawId.trim();
+  const id = stripSceneNamespace(trimmedRaw);
+  if (!id) return undefined;
+  const idLower = id.toLowerCase();
+  const idNorm = normalizeArtistId(id);
+  const idLabelNorm = normalizeCanonicalLabelId(id);
+
+  const entityNodes = nodes.filter((n) => n && (n.type === 'artist' || n.type === 'label'));
+
+  const exactMatch = entityNodes.find((n) => {
+    if (n.id === trimmedRaw) return true;
+    const nCanon = stripSceneNamespace(n.canonicalId || n.id);
+    if (nCanon.toLowerCase() === idLower) return true;
+    if (normalizeArtistId(nCanon) === idNorm) return true;
+    if (n.type === 'label' && idLabelNorm && normalizeCanonicalLabelId(n.label || nCanon) === idLabelNorm) {
+      return true;
+    }
+    return false;
+  });
+  if (exactMatch) return exactMatch;
+
+  return entityNodes.find((n) => {
+    if (n.type !== 'artist') return false;
+    const nCanon = stripSceneNamespace(n.canonicalId || n.id);
+    return isArtistIdMatch(nCanon, id);
+  });
+}
+
+/**
+ * Resolves deduplicated canonical `activeNodes` from `activeNodeIds` + `graphData.nodes`
+ * using exact-first matching and artist-only prefix fallback so labels like `rca` and
+ * `rca-victor` never collide, keeping Deep Cuts & Zine in 1:1 parity with Dashboard.
+ */
+export function resolveActiveNodesFromGraph(
+  activeNodeIds: string[],
+  graphData: GraphData | null | undefined,
+  scenes: ProjectScene[],
+  seedArtists: string
+): Node[] {
+  if (!graphData || !graphData.nodes || !Array.isArray(activeNodeIds)) return [];
+
+  const seenCanonical = new Set<string>();
+  const allScenesSeedLower = new Set<string>(
+    (scenes.length > 0
+      ? scenes.flatMap((s) => (s.seedArtists || '').split('::'))
+      : (seedArtists || '').split('::')
+    )
+      .map((s) => normalizeArtistId(s.trim()).toLowerCase())
+      .filter(Boolean)
+  );
+
+  const resolved = activeNodeIds
+    .map((rawId) => {
+      const match = findEntityNodeById(graphData.nodes, rawId);
+      if (!match || (match.type !== 'artist' && match.type !== 'label')) return null;
+      const canonId = stripSceneNamespace(match.canonicalId || match.id);
+      const dedupKey =
+        match.type === 'label'
+          ? `label:${normalizeCanonicalLabelId(match.label || canonId)}`
+          : `artist:${normalizeArtistId(canonId)}`;
+      if (seenCanonical.has(dedupKey)) return null;
+      seenCanonical.add(dedupKey);
+      const isRootInAnyScene =
+        match.type === 'artist' &&
+        (allScenesSeedLower.has(normalizeArtistId(canonId).toLowerCase()) ||
+          Array.from(allScenesSeedLower).some((seed) => isArtistIdMatch(canonId, seed)));
+      return {
+        ...match,
+        id: canonId,
+        canonicalId: canonId,
+        ...(isRootInAnyScene ? { isSeed: true } : {}),
+      } as Node;
+    })
+    .filter((n): n is Node => Boolean(n));
+
+  return [...resolved].sort((a, b) => {
+    const isLabelA = a.type === 'label';
+    const isLabelB = b.type === 'label';
+    if (!isLabelA && isLabelB) return -1;
+    if (isLabelA && !isLabelB) return 1;
+    return 0;
+  });
+}
+
+export interface UntouchedBridgeCheckParams {
+  scene: Partial<ProjectScene> | null | undefined;
+  sceneSeeds: string[];
+  leftSeeds: string[];
+  rightSeeds: string[];
+  activeAnchorCount: number;
+}
+
+/**
+ * Pure, reload-persistent check for whether a scene card should render in the
+ * knocked-back monochrome dashed connector aesthetic. Any user customization
+ * (custom title, discovery anchors, altered roots, or edge position) graduates
+ * the card permanently to the standard solid scene aesthetic.
+ */
+export function isUntouchedBridgeScene({
+  scene,
+  sceneSeeds,
+  leftSeeds,
+  rightSeeds,
+  activeAnchorCount,
+}: UntouchedBridgeCheckParams): boolean {
+  if (!scene) return false;
+  const custom = typeof scene.customName === 'string' ? scene.customName.trim() : '';
+  if (!isDefaultBridgeSceneName(custom) && !isLegacyCrossoverSceneName(custom)) {
+    return false;
+  }
+  if (activeAnchorCount > 0) return false;
+  if (!areAdjacentSeedListsDisjoint(leftSeeds, rightSeeds)) return false;
+
+  const expectedCombined = toSeedArtistsArray(combineBridgeSeeds(leftSeeds, rightSeeds).seedArtists);
+  const expectedSlugs = new Set(expectedCombined.map(getNormalizedSeedSlug).filter(Boolean));
+  const actualSlugs = new Set(sceneSeeds.map(getNormalizedSeedSlug).filter(Boolean));
+  if (expectedSlugs.size === 0 || actualSlugs.size !== expectedSlugs.size) return false;
+
+  for (const slug of actualSlugs) {
+    if (!expectedSlugs.has(slug)) return false;
+  }
+  return true;
 }

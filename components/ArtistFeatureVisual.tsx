@@ -123,16 +123,16 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                             <div
                                 role="tab"
                                 aria-selected={false}
-                                className="relative rounded-xl border border-zinc-800 bg-zinc-950 select-none"
+                                className="relative rounded-xl border border-dashed border-zinc-700/80 bg-zinc-950/45 select-none"
                             >
                                 <div className="pl-3 pr-4 py-3">
                                     <div className="flex items-center justify-between gap-2 min-h-[20px]">
                                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-500">
+                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border border-dashed bg-zinc-900/80 border-zinc-700/80 text-zinc-400">
                                                 2
                                             </span>
-                                            <span className="material-symbols-outlined !text-[14px] text-primary/80 shrink-0">join_inner</span>
-                                            <span className="text-xs font-medium truncate text-zinc-200">
+                                            <span className="material-symbols-outlined !text-[14px] text-zinc-400 shrink-0">join_inner</span>
+                                            <span className="text-xs font-medium truncate text-zinc-300">
                                                 Bridge Scene
                                             </span>
                                         </div>

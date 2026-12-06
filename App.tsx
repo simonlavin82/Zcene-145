@@ -15,6 +15,7 @@ import { normalizeCountry } from './utils/normalization';
 import { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature } from './utils/projectHydrationFingerprint';
 export { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature };
 import {
+  findEntityNodeById,
   formatDismissedGapKey,
   isDefaultBridgeSceneName,
   isSceneStructuralOrNamedBridge,
@@ -22,6 +23,7 @@ import {
   reconcileDraftBridgeScenes,
   remapDismissedBridgeGapsAfterSwap,
   renumberDefaultBridgeScenes,
+  resolveActiveNodesFromGraph,
 } from './utils/sceneUiUtils';
 import { auth, signInWithGoogle, reauthenticateWithGoogle, logout, onAuthStateChanged, User, db, functions, handleFirestoreError, OperationType } from './services/firebase';
 import { translateError, translateToast } from './services/errorTranslationLayer';
@@ -1535,56 +1537,10 @@ const App: React.FC = () => {
   const [crossSceneLinks, setCrossSceneLinks] = useState<CrossSceneLink[]>([]);
   const healedNodeIdsRef = useRef<Set<string>>(new Set());
 
-  const activeNodes = useMemo(() => {
-    if (!graphData || !graphData.nodes) return [];
-    const seenCanonical = new Set<string>();
-    const allScenesSeedLower = new Set<string>(
-      (scenes.length > 0
-        ? scenes.flatMap(s => (s.seedArtists || '').split('::'))
-        : (seedArtists || '').split('::')
-      )
-        .map(s => normalizeArtistId(s.trim()).toLowerCase())
-        .filter(Boolean)
-    );
-    const resolved = activeNodeIds
-      .map(rawId => {
-        const id = stripSceneNamespace(rawId);
-        const match = graphData.nodes.find(n => {
-          const nCanon = stripSceneNamespace(n.canonicalId || n.id);
-          return nCanon.toLowerCase() === id.toLowerCase() ||
-            normalizeArtistId(nCanon) === normalizeArtistId(id) ||
-            isArtistIdMatch(nCanon, id);
-        });
-        if (!match || (match.type !== 'artist' && match.type !== 'label')) return null;
-        const canonId = stripSceneNamespace(match.canonicalId || match.id);
-        const dedupKey = match.type === 'label'
-          ? `label:${normalizeLabelId(match.label || canonId)}`
-          : `artist:${normalizeArtistId(canonId)}`;
-        if (seenCanonical.has(dedupKey)) return null;
-        seenCanonical.add(dedupKey);
-        const isRootInAnyScene = match.type === 'artist' && (
-          allScenesSeedLower.has(normalizeArtistId(canonId).toLowerCase()) ||
-          Array.from(allScenesSeedLower).some(seed => isArtistIdMatch(canonId, seed))
-        );
-        return {
-          ...match,
-          id: canonId,
-          canonicalId: canonId,
-          ...(isRootInAnyScene ? { isSeed: true } : {})
-        } as Node;
-      })
-      .filter((n): n is Node => !!n);
-
-    // Canonical Presentation Sort (Audio Flow):
-    // Artists strictly precede Record Labels while preserving original graph traversal order.
-    return [...resolved].sort((a, b) => {
-      const isLabelA = a.type === 'label';
-      const isLabelB = b.type === 'label';
-      if (!isLabelA && isLabelB) return -1;
-      if (isLabelA && !isLabelB) return 1;
-      return 0; // Stable sort: preserves original discovery sequence
-    });
-  }, [activeNodeIds, graphData, scenes, seedArtists]);
+  const activeNodes = useMemo(
+    () => resolveActiveNodesFromGraph(activeNodeIds, graphData, scenes, seedArtists),
+    [activeNodeIds, graphData, scenes, seedArtists]
+  );
   const [isStackDialogOpen, setIsStackDialogOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isAdmin = useMemo(() => {
@@ -10326,7 +10282,7 @@ const App: React.FC = () => {
                   ? data.activeNodes[0]
                   : null);
             const seedNode = primaryActiveId
-              ? hydratedNodes.find((n: any) => n.id === primaryActiveId || normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)) === normalizeArtistId(stripSceneNamespace(primaryActiveId)) || isArtistIdMatch(stripSceneNamespace(n.canonicalId || n.id), stripSceneNamespace(primaryActiveId)))
+              ? findEntityNodeById(hydratedNodes, primaryActiveId)
               : null;
             const fallbackSeedNode = seedNode || hydratedNodes.find((n: any) => seedIds.includes(normalizeArtistId(stripSceneNamespace(n.canonicalId || n.id)))) || hydratedNodes[0];
             if (fallbackSeedNode) {

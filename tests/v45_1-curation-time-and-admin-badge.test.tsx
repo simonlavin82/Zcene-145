@@ -16,7 +16,7 @@ import {
 } from '../components/DetailsPanel';
 import { classifyCurationSpeed } from '../services/cacheQualification';
 import { computeProjectCardMetrics, computeSceneSetSignature, parseOverarchingHistory, pruneOverarchingHistory, shiftSceneClusterCoordinates, detectLegacyStrideShiftX, canonicalizeCrossSceneLinks, canonicalizeProjectScenes, buildCompositeCanvasGraph } from '../shared/multiSceneUtils';
-import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
+import { computeDisplayProjectCardMetrics, resolveActiveNodesFromGraph } from '../utils/sceneUiUtils';
 import { OVERARCHING_ZINE_SCHEMA, sanitizeOverarchingRationale } from '../functions/src/services/curatorService';
 import { calculateTelemetryForUser, buildUnifiedActivityRows } from '../components/UsageAnalyticsPage';
 import { httpsCallable } from 'firebase/functions';
@@ -2788,6 +2788,47 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(metrics.recommendedCount).toBe(1);
       expect(metrics.labelCount).toBe(1);
       expect(metrics.deepCutsCount).toBe(4);
+    });
+
+    it('5. resolveActiveNodesFromGraph uses exact-first lookup so prefix-overlapping labels (rca vs rca-victor) never drop while ISO-suffixed artists (madball -> madball-us) still resolve', () => {
+      const graphData: any = {
+        nodes: [
+          { id: 'scene-1::miles-davis-us', canonicalId: 'miles-davis-us', label: 'Miles Davis', type: 'artist', isSeed: true },
+          { id: 'scene-1::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist' },
+          { id: 'scene-2::rca', canonicalId: 'rca', label: 'RCA', type: 'label' },
+          { id: 'scene-2::rca-victor', canonicalId: 'rca-victor', label: 'RCA Victor', type: 'label' },
+        ],
+        links: [
+          { source: 'scene-1::miles-davis-us', target: 'scene-2::rca' },
+          { source: 'scene-1::miles-davis-us', target: 'scene-2::rca-victor' },
+          { source: 'scene-1::miles-davis-us', target: 'scene-1::madball-us' },
+        ],
+      };
+
+      const scenes: any[] = [
+        { sceneId: 'scene-1', sceneIndex: 0, seedArtists: 'Miles Davis', graphData: { nodes: graphData.nodes.slice(0, 2), links: [] } },
+        { sceneId: 'scene-2', sceneIndex: 1, seedArtists: 'Willie Nelson', graphData: { nodes: graphData.nodes.slice(2), links: [] } },
+      ];
+
+      // Even when `rca` appears before `rca-victor` in graphData.nodes, `rca-victor` resolves cleanly to itself
+      const resolved = resolveActiveNodesFromGraph(
+        ['miles-davis-us', 'madball', 'rca', 'rca-victor'],
+        graphData,
+        scenes,
+        'Miles Davis'
+      );
+      expect(resolved.map(n => n.id)).toEqual(['miles-davis-us', 'madball-us', 'rca', 'rca-victor']);
+
+      const cardMetrics = computeDisplayProjectCardMetrics({
+        scenes,
+        graphData,
+        seedArtists: 'Miles Davis',
+        activeNodes: ['miles-davis-us', 'madball', 'rca', 'rca-victor'],
+      });
+      expect(cardMetrics.labelCount).toBe(2);
+      expect(cardMetrics.deepCutsCount).toBe(4);
+      expect(resolved.filter(n => n.type === 'label')).toHaveLength(cardMetrics.labelCount);
+      expect(resolved).toHaveLength(cardMetrics.deepCutsCount);
     });
   });
 });

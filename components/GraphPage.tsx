@@ -17,6 +17,7 @@ import {
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
 import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds } from '../shared/multiSceneUtils';
+import { isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
 import HelpPage from './HelpPage';
@@ -2933,6 +2934,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const isCardExpanded = !isGuest && isCurrent && expandedSceneId === sceneKey;
             const isOverflowOpen = overflowVisibleSceneId === sceneKey;
             const isMenuOpen = activeSceneMenuId === sceneKey;
+            const prevEntry = visualIdx > 0 ? orderedSceneEntries[visualIdx - 1] : null;
             const nextEntry = visualIdx < orderedSceneEntries.length - 1 ? orderedSceneEntries[visualIdx + 1] : null;
             const crossoverSlot = nextEntry ? computeAdjacentCrossoverSlot(entry, nextEntry) : null;
 
@@ -2941,6 +2943,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
               : 'Add a root artist';
             const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
             const sceneActiveAnchorCount = countActiveAnchors(sceneFiltersForSummary);
+            const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
+            const rightSeeds = nextEntry ? getSceneSeedNames(nextEntry.scene, nextEntry.sceneKey) : [];
+            const isUntouchedBridge = isUntouchedBridgeScene({
+              scene,
+              sceneSeeds,
+              leftSeeds,
+              rightSeeds,
+              activeAnchorCount: sceneActiveAnchorCount,
+            });
 
             const handleSceneCardToggle = () => {
               if (!isCurrent) {
@@ -2972,6 +2983,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   data-dimmed={isSceneDimmed ? 'true' : 'false'}
                   data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
+                  data-untouched-bridge={isUntouchedBridge ? 'true' : 'false'}
                   onClick={handleSceneCardToggle}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return;
@@ -2987,7 +2999,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         : 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
                       : isCurrent
                         ? 'bg-zinc-950 border-primary shadow-sm'
-                        : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
+                        : isUntouchedBridge
+                          ? 'bg-zinc-950/45 border-dashed border-zinc-700/80 hover:border-zinc-600 hover:bg-zinc-950/65'
+                          : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
                   {/* Card Header Row — locked to top rail so expand/collapse and multi-line wrapping never shift badges or actions */}
@@ -2999,7 +3013,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
                             isCurrent
                               ? 'bg-primary/15 border-primary/40 text-primary'
-                              : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                              : isUntouchedBridge
+                                ? 'bg-zinc-900/80 border-dashed border-zinc-700/80 text-zinc-400'
+                                : 'bg-zinc-900 border-zinc-800 text-zinc-500'
                           } ${isSceneDimmed ? 'opacity-60' : ''}`}
                         >
                           {stopNumber}
@@ -3013,7 +3029,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 : 'text-zinc-500 opacity-70'
                               : isCurrent
                                 ? 'text-primary'
-                                : 'text-zinc-200'
+                                : isUntouchedBridge
+                                  ? 'text-zinc-300'
+                                  : 'text-zinc-200'
                           }`}
                         >
                           {displayName}

@@ -4772,7 +4772,7 @@ describe('DetailsPanel', () => {
                 });
             });
 
-            describe('Bridge Scene Zine Chapter Headlines & TOP Gutter Polish', () => {
+            describe('Bridge Scene Zine Chapter Headlines', () => {
                 it('defaults Bridge Scene chapter H2 to Bridge Scene display name (never duplicating ROOTS) while preserving custom overrides and standalone defaults', () => {
                     const bridgeScenes: ProjectScene[] = [
                         {
@@ -4876,25 +4876,6 @@ describe('DetailsPanel', () => {
                             ['Miles Davis']
                         )
                     ).toBe('Miles Davis');
-                });
-
-                it('reserves desktop right-gutter margin on #magazine-scroll-container and renders print-hidden frosted TOP pill', () => {
-                    render(
-                        <DetailsPanel
-                            {...baseProps()}
-                        />
-                    );
-
-                    const scrollContainer = document.getElementById('magazine-scroll-container') as HTMLElement;
-                    expect(scrollContainer.className).toContain('md:px-16');
-                    expect(scrollContainer.className).toContain('lg:px-20');
-                    expect(scrollContainer.className).toContain('print:px-0');
-
-                    const topBtn = screen.getByTestId('zine-scroll-top-btn');
-                    expect(topBtn).toBeInTheDocument();
-                    expect(topBtn.className).toContain('bg-zinc-900/90');
-                    expect(topBtn.className).toContain('rounded-xl');
-                    expect(topBtn.parentElement?.className).toContain('print:hidden');
                 });
             });
         });

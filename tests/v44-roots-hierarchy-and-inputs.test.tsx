@@ -1057,5 +1057,132 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.click(screen.getByText('Radiohead'));
       expect(onUpdateSeedArtists).toHaveBeenCalledWith('Radiohead');
     });
+
+    it('renders untouched Bridge Scenes with full-width monochrome dashed charcoal styling and graduates permanently on user edit', () => {
+      const baseScenes = [
+        { ...createEmptyProjectScene(0), seedArtists: 'Miles Davis', seedIds: ['miles-davis'] },
+        { ...createEmptyProjectScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Miles Davis::Willie Nelson', seedIds: ['miles-davis', 'willie-nelson'] },
+        { ...createEmptyProjectScene(2), seedArtists: 'Willie Nelson', seedIds: ['willie-nelson'] },
+      ];
+
+      const { rerender } = render(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={baseScenes}
+          activeSceneId="scene-1"
+        />
+      );
+
+      // 1. Untouched unselected Bridge Scene uses monochrome dashed charcoal surface (no yellow while unselected)
+      const bridgeCard = screen.getByTestId('scene-pill-scene-2');
+      expect(bridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
+      expect(bridgeCard.className).toContain('bg-zinc-950/45');
+      expect(bridgeCard.className).toContain('border-dashed');
+      expect(bridgeCard.className).toContain('border-zinc-700/80');
+      expect(bridgeCard.className).not.toContain('border-primary');
+
+      // Legacy "Crossover" scene with pure bridged neighbor roots also adopts untouched bridge styling
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={[
+            baseScenes[0],
+            { ...baseScenes[1], customName: 'Crossover', title: 'Crossover', name: 'Crossover' },
+            baseScenes[2],
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+      expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('true');
+
+      // Post-curation ISO-suffixed untouched Bridge Scene remains untouched when unselected
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={[
+            {
+              ...baseScenes[0],
+              seedArtists: 'miles-davis-us',
+              graphData: { nodes: [{ id: 'scene-1::miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1 }], links: [] },
+            },
+            {
+              ...baseScenes[1],
+              customName: 'Bridge Scene 1',
+              seedArtists: 'miles-davis-us::willie-nelson-us',
+              graphData: { nodes: [{ id: 'scene-2::miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1 }], links: [] },
+            },
+            {
+              ...baseScenes[2],
+              seedArtists: 'willie-nelson-us',
+              graphData: { nodes: [{ id: 'scene-3::willie-nelson-us', label: 'Willie Nelson', type: 'artist', group: 1 }], links: [] },
+            },
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+      expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('true');
+
+      // Selecting the untouched Bridge Scene uses standard solid active yellow outline
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis::Willie Nelson"
+          scenes={baseScenes}
+          activeSceneId="scene-2"
+        />
+      );
+      expect(screen.getByTestId('scene-pill-scene-2').className).toContain('border-primary');
+      expect(screen.getByTestId('scene-pill-scene-2').className).not.toContain('border-dashed');
+
+      // 2. Graduation rules (custom rename, discovery anchors, altered roots) -> solid bg-zinc-950 border-zinc-800
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={[
+            baseScenes[0],
+            { ...baseScenes[1], customName: 'Jazz & Country' },
+            baseScenes[2],
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+      const renamedCard = screen.getByTestId('scene-pill-scene-2');
+      expect(renamedCard.getAttribute('data-untouched-bridge')).toBe('false');
+      expect(renamedCard.className).toContain('bg-zinc-950');
+      expect(renamedCard.className).toContain('border-zinc-800');
+      expect(renamedCard.className).not.toContain('border-dashed');
+
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={[
+            baseScenes[0],
+            { ...baseScenes[1], discoveryFilters: { includeOrigins: ['United States'] } },
+            baseScenes[2],
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+      expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('false');
+
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis"
+          scenes={[
+            baseScenes[0],
+            { ...baseScenes[1], seedArtists: 'Miles Davis::Willie Nelson::John Coltrane' },
+            baseScenes[2],
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+      expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('false');
+    });
   });
 });
