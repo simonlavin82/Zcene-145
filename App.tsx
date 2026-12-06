@@ -22,6 +22,7 @@ import {
   isDefaultBridgeSceneName,
   isSceneStructuralOrNamedBridge,
   pruneDanglingAutoBridgesAfterRemoval,
+  pruneEmptyDraftScenes,
   reconcileDraftBridgeScenes,
   remapDismissedBridgeGapsAfterSwap,
   renumberDefaultBridgeScenes,
@@ -2049,6 +2050,17 @@ const App: React.FC = () => {
     setGraphData((prev: any) => mergeGraphDataWithRationale(prev, g));
   }, []);
 
+  const resolveUpdatedSceneTitleFields = (scene: ProjectScene): Partial<ProjectScene> => {
+    if (scene.customName && scene.customName.trim()) return {};
+    const isUncurated = (scene.graphData?.nodes?.length ?? 0) === 0;
+    const prevSeeds = toSeedArtistsArray(scene.seedArtists);
+    const titleStr = typeof scene.title === 'string' ? scene.title.trim() : '';
+    const matchesPrevAutoTitle =
+      prevSeeds.length > 0 &&
+      (titleStr === prevSeeds.join(', ') || titleStr === prevSeeds.join(' + '));
+    return isUncurated || matchesPrevAutoTitle ? { title: '', name: '' } : {};
+  };
+
   // Keep activeScene's seedArtists and discoveryFilters synced in scenes array as user edits ROOTS panel.
   // Never write departing seedArtists/discoveryFilters into a newly activated scene on scene switches or during pre-flight.
   const prevSyncedActiveSceneIdRef = useRef<string>(activeSceneId);
@@ -2080,6 +2092,7 @@ const App: React.FC = () => {
       });
       updated[idx] = normalizeProjectScene({
         ...current,
+        ...resolveUpdatedSceneTitleFields(current),
         seedArtists,
         seedIds: nextSeedIds,
         seedArtistIds: nextSeedIds,
@@ -2117,6 +2130,7 @@ const App: React.FC = () => {
     });
     updated[idx] = normalizeProjectScene({
       ...current,
+      ...resolveUpdatedSceneTitleFields(current),
       seedArtists: newSeeds,
       seedIds: nextSeedIds,
       seedArtistIds: nextSeedIds,
@@ -2209,6 +2223,7 @@ const App: React.FC = () => {
           : nextSeedIds;
         const updatedActiveScene = normalizeProjectScene({
           ...activeScene,
+          ...resolveUpdatedSceneTitleFields(activeScene),
           seedArtists: isCurated ? (seedArtistsRef.current || activeScene.seedArtists) : seedArtistsRef.current,
           seedIds: preservedSeedIds,
           seedArtistIds: preservedSeedIds,
@@ -5947,15 +5962,8 @@ const App: React.FC = () => {
     }
 
     const departingDiscoveryFilters = sanitizeDiscoveryFilters(overrideFilters || discoveryFilters);
-    const hasDepartingFilters = hasActiveDiscoveryFilters(departingDiscoveryFilters);
-    const isLiveSynthesisTemp = hasDepartingFilters || (rawArtists.split('::').map(s => s.trim()).filter(Boolean).length > 1);
     // V43.1: Sandbox mode is reserved for the local sandbox project only — never aliased to live synthesis.
     const isSandboxMode = currentProjectId === 'sandbox-project-1';
-
-    let artists = rawArtists;
-    if (isLiveSynthesisTemp) {
-      artists = await resolveContextualEntityIds(rawArtists, departingDiscoveryFilters);
-    }
 
     // Edge Case 2 Fix: Helper to determine if a scene has uncurated seeds or dirty changes
     const normalizeSeedSlug = (s: string) => normalizeArtistId(stripCountrySlug(s));
@@ -5973,16 +5981,16 @@ const App: React.FC = () => {
       return curFilters !== baseFilters;
     };
 
-    // Synchronize current scene draft inputs into allTargetScenes
+    // Synchronize current scene draft inputs and prune any untouched 0-root draft scenes
     const activeKey = targetSceneIdOverride || activeSceneIdRef.current || 'scene-1';
-    const allTargetScenes: ProjectScene[] = scenesRef.current.length > 0
+    const syncedTargetScenes: ProjectScene[] = scenesRef.current.length > 0
       ? scenesRef.current.map((s, idx) => {
-          if ((s.sceneId || s.id) === activeKey) {
+          if ((s.sceneId || s.id) === activeKey && rawArtists) {
             return normalizeProjectScene({
               ...s,
-              seedArtists: rawArtists || s.seedArtists,
-              seedIds: toSeedArtistsArray(rawArtists || s.seedArtists).map(normalizeArtistId),
-              seedArtistIds: toSeedArtistsArray(rawArtists || s.seedArtists).map(normalizeArtistId),
+              seedArtists: rawArtists,
+              seedIds: toSeedArtistsArray(rawArtists).map(normalizeArtistId),
+              seedArtistIds: toSeedArtistsArray(rawArtists).map(normalizeArtistId),
               discoveryFilters: departingDiscoveryFilters,
             }, idx);
           }
@@ -5998,20 +6006,40 @@ const App: React.FC = () => {
           discoveryFilters: departingDiscoveryFilters,
         }, 0)];
 
+    const prunedDraftResult = pruneEmptyDraftScenes(syncedTargetScenes);
+    const allTargetScenes: ProjectScene[] = prunedDraftResult.scenes;
+    if (allTargetScenes.length === 0) {
+      return;
+    }
+
+    const mappedTargetOverride = targetSceneIdOverride
+      ? (prunedDraftResult.sceneIdMap[targetSceneIdOverride] || targetSceneIdOverride)
+      : undefined;
+    const mappedActiveKey = prunedDraftResult.sceneIdMap[activeKey] || activeKey;
+
     let uncuratedOrDirtyScenes = allTargetScenes.filter(isSceneDirtyOrUncurated);
     if (uncuratedOrDirtyScenes.length === 0) {
-      const activeObj = allTargetScenes.find(s => (s.sceneId || s.id) === activeKey) || allTargetScenes[0];
+      const activeObj = allTargetScenes.find(s => (s.sceneId || s.id) === mappedActiveKey) || allTargetScenes[0];
       uncuratedOrDirtyScenes = [activeObj];
     }
 
     // Edge Case 2 (Bug B Fix): Always start curation at the first uncurated/dirty scene in canonical order.
     // Keep lockedTargetSceneId in a local variable during Box 3/4 pre-flight (never mutating activeSceneId
     // prematurely before confirmation) so stale seedArtists from another active scene never bleed into Scene 1.
-    let lockedTargetSceneId = targetSceneIdOverride || uncuratedOrDirtyScenes[0].sceneId || uncuratedOrDirtyScenes[0].id || 'scene-1';
+    let lockedTargetSceneId = mappedTargetOverride || uncuratedOrDirtyScenes[0].sceneId || uncuratedOrDirtyScenes[0].id || 'scene-1';
     const lockedTargetScene = allTargetScenes.find(s => (s.sceneId || s.id) === lockedTargetSceneId) || uncuratedOrDirtyScenes[0];
     let activeDiscoveryFilters = overrideFilters
       ? sanitizeDiscoveryFilters(overrideFilters)
       : sanitizeDiscoveryFilters(lockedTargetScene?.discoveryFilters || {});
+
+    const effectiveRawArtists = toSeedArtistsString(lockedTargetScene?.seedArtists) || rawArtists;
+    const hasDepartingFilters = hasActiveDiscoveryFilters(activeDiscoveryFilters);
+    const isLiveSynthesisTemp = hasDepartingFilters || (effectiveRawArtists.split('::').map(s => s.trim()).filter(Boolean).length > 1);
+
+    let artists = effectiveRawArtists;
+    if (isLiveSynthesisTemp) {
+      artists = await resolveContextualEntityIds(effectiveRawArtists, activeDiscoveryFilters);
+    }
 
     // Pre-shift rollback snapshot & shifted canvasLayout holder for true middle-slot post-curation Crossover insertion
     let preMiddleShiftSnapshot: {
@@ -6026,7 +6054,11 @@ const App: React.FC = () => {
     let shiftedCanvasLayoutForJob: string | undefined = undefined;
 
     if (bypassDisambiguation) {
-      const lockedTargetSeedStr = toSeedArtistsString(lockedTargetScene?.seedArtists || rawArtists);
+      if (prunedDraftResult.didPrune) {
+        scenesRef.current = allTargetScenes;
+        setScenes(allTargetScenes);
+      }
+      const lockedTargetSeedStr = toSeedArtistsString(lockedTargetScene?.seedArtists || effectiveRawArtists);
       activeSceneIdRef.current = lockedTargetSceneId;
       setActiveSceneId(lockedTargetSceneId);
       seedArtistsRef.current = lockedTargetSeedStr;
@@ -8325,6 +8357,7 @@ const App: React.FC = () => {
               seedArtists: projectScopedSeedArtists,
               activeSceneId: targetSceneId,
               scenes: JSON.stringify(scenesRef.current),
+              sceneCount: scenesRef.current.length,
               name: defaultName,
               discoveryFilters: JSON.stringify(activeDiscoveryFilters),
               ...(overarchingHistoryRef.current && Object.keys(overarchingHistoryRef.current).length > 0
@@ -8343,6 +8376,7 @@ const App: React.FC = () => {
               seedArtists: projectScopedSeedArtists,
               activeSceneId: targetSceneId,
               scenes: JSON.stringify(scenesRef.current),
+              sceneCount: scenesRef.current.length,
               name: defaultName,
               discoveryFilters: JSON.stringify(activeDiscoveryFilters),
               ...(shiftedCanvasLayoutForJob ? { canvasLayout: shiftedCanvasLayoutForJob } : {}),
@@ -12745,8 +12779,24 @@ const App: React.FC = () => {
                   const originProjectId = currentProjectIdRef.current;
                   const newDocRef = doc(collection(db, 'users', user.uid, 'projects'));
                   const newId = newDocRef.id;
-                  
-                  const seeds = n.split('::').map(s => s.trim()).filter(Boolean);
+
+                  // Prune any untouched 0-root draft scenes before cloning for fork
+                  const { scenes: prunedForkBase, sceneIdMap: forkIdMap } = pruneEmptyDraftScenes(scenesRef.current);
+                  const currentActiveForkId = activeSceneIdRef.current || 'scene-1';
+                  const mappedActiveForkId = forkIdMap[currentActiveForkId];
+                  const firstDirtyForkScene =
+                    prunedForkBase.find((s) => (s.graphData?.nodes?.length ?? 0) === 0 && toSeedArtistsArray(s.seedArtists).length > 0) ||
+                    prunedForkBase.find((s) => (s.graphData?.nodes?.length ?? 0) > 0) ||
+                    prunedForkBase[0];
+                  let forkTargetSceneId =
+                    (n.trim() && mappedActiveForkId ? mappedActiveForkId : undefined) ||
+                    firstDirtyForkScene?.sceneId ||
+                    firstDirtyForkScene?.id ||
+                    'scene-1';
+                  const forkTargetSceneObj = prunedForkBase.find((s) => (s.sceneId || s.id) === forkTargetSceneId);
+                  const effectiveForkSeedStr = n.trim() || toSeedArtistsString(forkTargetSceneObj?.seedArtists);
+
+                  const seeds = effectiveForkSeedStr.split('::').map(s => s.trim()).filter(Boolean);
                   let defaultName = "Untitled Zcene";
 
                   if (seeds.length > 1) {
@@ -12758,8 +12808,7 @@ const App: React.FC = () => {
                   // Pre-archive parent project's settled overarching state before cloning for fork
                   preArchiveCurrentSettledOverarching();
 
-                  let forkTargetSceneId = activeSceneIdRef.current || 'scene-1';
-                  const forkOtherSettledScenes = scenesRef.current.filter(
+                  const forkOtherSettledScenes = prunedForkBase.filter(
                     s => (s.sceneId || s.id) !== forkTargetSceneId && (s.graphData?.nodes?.length || 0) > 0
                   );
 
@@ -12770,14 +12819,16 @@ const App: React.FC = () => {
                     // Fork isolation: if pendingMiddleInsert targets forkTargetSceneId, materialize it ONLY on
                     // the forked copy (never mutating or writing shifted coordinates onto originProjectId).
                     const forkSeedIds = seeds.map(s => normalizeArtistId(s)).filter(Boolean);
-                    const forkFilters = discoveryFiltersRef.current || discoveryFilters || {};
-                    let forkedScenes: ProjectScene[] = scenesRef.current.map((s, idx) =>
+                    const forkFilters = n.trim()
+                      ? (discoveryFiltersRef.current || discoveryFilters || {})
+                      : (forkTargetSceneObj?.discoveryFilters || {});
+                    let forkedScenes: ProjectScene[] = prunedForkBase.map((s, idx) =>
                       (s.sceneId || s.id) === forkTargetSceneId
                         ? normalizeProjectScene({
                             ...s,
                             title: s.customName || '',
                             name: s.customName || '',
-                            seedArtists: n,
+                            seedArtists: effectiveForkSeedStr,
                             seedIds: forkSeedIds,
                             seedArtistIds: forkSeedIds,
                             discoveryFilters: forkFilters,
@@ -12807,10 +12858,10 @@ const App: React.FC = () => {
                     }
 
                     const forkPendingInsert = pendingMiddleInsertRef.current;
-                    if (forkPendingInsert && forkPendingInsert.draftSceneId === forkTargetSceneId) {
+                    if (forkPendingInsert && (forkIdMap[forkPendingInsert.draftSceneId] || forkPendingInsert.draftSceneId) === forkTargetSceneId) {
                       const materializedFork = materializeMiddleInsertOnScenes({
                         scenes: forkedScenes,
-                        draftSceneId: forkPendingInsert.draftSceneId,
+                        draftSceneId: forkTargetSceneId,
                         targetIndex: forkPendingInsert.targetIndex,
                         canvasLayout: forkLayout,
                         crossSceneLinks: forkBridges,
@@ -12831,7 +12882,7 @@ const App: React.FC = () => {
                     const settledForkScenes = forkedScenes.filter(s => settledIds.has(s.sceneId || s.id));
                     const forkComposite = buildCompositeCanvasGraph(settledForkScenes, forkBridges, forkLayout);
                     const forkActiveNodes = buildCanonicalDeduplicatedNodesFromScenes(settledForkScenes).map(nd => nd.id);
-                    const forkAllSeeds = toSeedArtistsArray(getAllProjectSeedArtistsString(forkedScenes, n));
+                    const forkAllSeeds = toSeedArtistsArray(getAllProjectSeedArtistsString(forkedScenes, effectiveForkSeedStr));
                     const forkSeedImageUrls = resolveMultiSceneSeedImageUrls(
                       forkAllSeeds,
                       detailsCacheRef.current as Map<string, any>,
@@ -12894,7 +12945,7 @@ const App: React.FC = () => {
                     graphDataRef.current = forkComposite;
                     setGraphData(forkComposite);
                     setActiveNodeIds(forkActiveNodes);
-                    setSeedArtists(n);
+                    setSeedArtists(effectiveForkSeedStr);
                     scenesRef.current = forkedScenes;
                     setScenes(forkedScenes);
                     activeSceneIdRef.current = forkTargetSceneId;
@@ -12915,17 +12966,17 @@ const App: React.FC = () => {
                     setPeekedNode(null);
 
                     navigate(`/p/${newId}`);
-                    handleGenerateGraph(n, false, null, false, false, undefined, undefined, false, undefined, undefined, undefined, newId, forkTargetSceneId);
+                    handleGenerateGraph(effectiveForkSeedStr, false, null, false, false, undefined, undefined, false, undefined, undefined, undefined, newId, forkTargetSceneId);
                     return;
                   }
 
                   const forkedScene = createEmptyScene(0);
-                  forkedScene.seedArtists = n;
+                  forkedScene.seedArtists = effectiveForkSeedStr;
                   forkedScene.status = 'idle';
 
                   await setDoc(newDocRef, {
                     name: defaultName,
-                    seedArtists: n,
+                    seedArtists: effectiveForkSeedStr,
                     graphData: JSON.stringify({ nodes: [], links: [] }),
                     activeNodes: [],
                     detailsCache: '[]',
@@ -12962,7 +13013,7 @@ const App: React.FC = () => {
 
                   setGraphData({ nodes: [], links: [] });
                   setActiveNodeIds([]);
-                  setSeedArtists(n);
+                  setSeedArtists(effectiveForkSeedStr);
                   scenesRef.current = [forkedScene];
                   setScenes([forkedScene]);
                   activeSceneIdRef.current = forkedScene.id;
@@ -12987,7 +13038,7 @@ const App: React.FC = () => {
                   setExpectedCurationSpeed(undefined);
 
                   navigate(`/p/${newId}`);
-                  handleGenerateGraph(n, false, null, false, false, undefined, undefined, false, undefined, undefined, undefined, newId, forkedScene.id);
+                  handleGenerateGraph(effectiveForkSeedStr, false, null, false, false, undefined, undefined, false, undefined, undefined, undefined, newId, forkedScene.id);
                   return;
                 } else {
                   if (coordinatePersistTimerRef.current) {

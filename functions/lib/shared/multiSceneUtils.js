@@ -769,11 +769,14 @@ function normalizeProjectScene(raw, fallbackIndex = 0) {
     }
     const rawTitle = String(s.title || s.name || '').trim();
     const isGenericDefaultTitle = /^Scene\s+\d+$/i.test(rawTitle);
-    let title = rawTitle && (!isGenericDefaultTitle || seedsArray.length === 0)
-        ? rawTitle
-        : seedsArray.length > 0
-            ? seedsArray.join(', ')
-            : `Scene ${sceneIndex + 1}`;
+    const hasExplicitCustomName = typeof s.customName === 'string' && s.customName.trim().length > 0;
+    let title = !isCurated && seedsArray.length === 0 && !hasExplicitCustomName
+        ? `Scene ${sceneIndex + 1}`
+        : rawTitle && (!isGenericDefaultTitle || seedsArray.length === 0)
+            ? rawTitle
+            : seedsArray.length > 0
+                ? seedsArray.join(', ')
+                : `Scene ${sceneIndex + 1}`;
     // Heal slug title if graphData.nodes has matching human label
     if (isCurated && graphData.nodes && graphData.nodes.length > 0) {
         const matchingNode = graphData.nodes.find((n) => n && n.type === 'artist' &&
@@ -3107,18 +3110,22 @@ function shiftSceneClusterCoordinates({ scenes, removedSceneId, canvasLayout, })
             };
         }
         // 2. Custom Name vs Default Re-indexing Resolution
+        const isCuratedScene = (updatedGraphData.nodes?.length ?? 0) > 0;
         const seedsArray = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
         const seedsJoined = seedsArray.join(', ');
         const titleStr = typeof scene.title === 'string' ? scene.title.trim() : '';
         const isAutoSceneTitle = titleStr === seedsJoined ||
             titleStr === seedsArray.join(' + ');
         const hasExplicitCustomName = typeof scene.customName === 'string' && scene.customName.trim().length > 0;
-        const hasCustomTitle = titleStr.length > 0 &&
+        const hasLegacyCuratedCustomTitle = isCuratedScene &&
+            seedsArray.length > 0 &&
+            titleStr.length > 0 &&
             !/^scene(?:\s+\d+)?$/i.test(titleStr) &&
-            !isAutoSceneTitle;
+            !isAutoSceneTitle &&
+            titleStr !== (scene.curatedSceneName || '').trim();
         const preservedCustomName = hasExplicitCustomName
             ? scene.customName.trim()
-            : (hasCustomTitle ? titleStr : undefined);
+            : (hasLegacyCuratedCustomTitle ? titleStr : undefined);
         const resolvedTitle = preservedCustomName || (seedsArray.length > 0 ? seedsJoined : `Scene ${newIdx + 1}`);
         const normalized = normalizeProjectScene({
             ...scene,

@@ -12,6 +12,7 @@ import {
   reconcileDraftBridgeScenes,
   renumberDefaultBridgeScenes,
   pruneDanglingAutoBridgesAfterRemoval,
+  pruneEmptyDraftScenes,
   formatDismissedGapKey,
 } from '../utils/sceneUiUtils';
 import { createEmptyProjectScene } from '../shared/multiSceneUtils';
@@ -1434,6 +1435,253 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         expect(snap.bridgeClass).toContain('border-dashed');
         expect(snap.bridgeClass).not.toContain('bg-zinc-950');
       }
+    });
+  });
+
+  describe('Pass 4 Empty Draft Pruning, One-Shot Scene 2 Auto-Tease & Design System Sync', () => {
+    it('fires onRegenerate("") instead of silently returning when Create Zcene is clicked with empty active Scene 2 or Scene 4', () => {
+      const onRegenerate = vi.fn();
+      const twoSceneDraftWithEmptyActive2: any[] = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Massive Attack',
+          seedArtists: 'Massive Attack',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          title: 'Scene 2',
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      const { rerender } = render(
+        <GraphPage
+          {...baseProps}
+          user={{ uid: 'user-1' } as any}
+          seedArtists=""
+          scenes={twoSceneDraftWithEmptyActive2}
+          activeSceneId="scene-2"
+          onRegenerate={onRegenerate}
+        />
+      );
+
+      const createBtn = screen.getByRole('button', { name: /Create Zcene/i });
+      expect(createBtn).not.toBeDisabled();
+      fireEvent.click(createBtn);
+      expect(onRegenerate).toHaveBeenCalledTimes(1);
+      expect(onRegenerate).toHaveBeenCalledWith('');
+
+      onRegenerate.mockClear();
+
+      const fourSceneDraftWithEmptyActive4: any[] = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Caliban',
+          seedArtists: 'Caliban',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          title: 'Bridge Scene',
+          customName: 'Bridge Scene',
+          seedArtists: 'Caliban::Mae',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          sceneIndex: 2,
+          title: 'Mae',
+          seedArtists: 'Mae',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-4',
+          sceneId: 'scene-4',
+          sceneIndex: 3,
+          title: 'Scene 4',
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      rerender(
+        <GraphPage
+          {...baseProps}
+          user={{ uid: 'user-1' } as any}
+          seedArtists=""
+          scenes={fourSceneDraftWithEmptyActive4}
+          activeSceneId="scene-4"
+          onRegenerate={onRegenerate}
+        />
+      );
+
+      const createBtn4 = screen.getByRole('button', { name: /Create Zcene/i });
+      expect(createBtn4).not.toBeDisabled();
+      fireEvent.click(createBtn4);
+      expect(onRegenerate).toHaveBeenCalledTimes(1);
+      expect(onRegenerate).toHaveBeenCalledWith('');
+    });
+
+    it('pruneEmptyDraftScenes drops 0-root drafts, preserves populated/curated scenes, re-indexes canonically, and renumbers bridges', () => {
+      const mixedScenes: any[] = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          seedArtists: 'Caliban',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          customName: 'Bridge Scene 1',
+          seedArtists: 'Caliban::Mae',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          sceneIndex: 2,
+          seedArtists: 'Mae',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-4',
+          sceneId: 'scene-4',
+          sceneIndex: 3,
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      const pruned = pruneEmptyDraftScenes(mixedScenes);
+      expect(pruned.didPrune).toBe(true);
+      expect(pruned.scenes).toHaveLength(3);
+      expect(pruned.scenes.map(s => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3']);
+      expect(pruned.scenes[1].customName).toBe('Bridge Scene');
+      expect(pruned.sceneIdMap['scene-3']).toBe('scene-3');
+      expect(pruned.sceneIdMap['scene-4']).toBeUndefined();
+    });
+
+    it('runs one-shot optional Scene 2 auto-tease on 0 -> 1 root add, uses knocked-back solid tokens (no border-dashed), and syncs DesignSystem.tsx', () => {
+      const onAddScene = vi.fn();
+      const onUpdateSeedArtists = vi.fn();
+      const freshScenes: any[] = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Scene 1',
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      const { rerender } = render(
+        <GraphPage
+          {...baseProps}
+          projectId="fresh-proj-1"
+          seedArtists=""
+          scenes={freshScenes}
+          activeSceneId="scene-1"
+          onAddScene={onAddScene}
+          onUpdateSeedArtists={onUpdateSeedArtists}
+        />
+      );
+
+      const input = screen.getByTestId('seed-input');
+      expect(input).toHaveAttribute('placeholder', 'Add root artist');
+      fireEvent.change(input, { target: { value: 'Massive Attack' } });
+      fireEvent.submit(input.closest('form')!);
+
+      expect(onUpdateSeedArtists).toHaveBeenCalledWith('Massive Attack');
+      expect(onAddScene).toHaveBeenCalledTimes(1);
+
+      // Rerender with auto-teased empty Scene 2 active
+      const teasedScenes: any[] = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Massive Attack',
+          seedArtists: 'Massive Attack',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          title: 'Scene 2',
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      rerender(
+        <GraphPage
+          {...baseProps}
+          projectId="fresh-proj-1"
+          seedArtists=""
+          scenes={teasedScenes}
+          activeSceneId="scene-2"
+          onAddScene={onAddScene}
+          onUpdateSeedArtists={onUpdateSeedArtists}
+        />
+      );
+
+      const scene2Card = screen.getByTestId('scene-pill-scene-2');
+      expect(scene2Card.getAttribute('data-optional-draft')).toBe('true');
+      expect(scene2Card.className).toContain('bg-zinc-950/70');
+      expect(scene2Card.className).toContain('border-zinc-700/80');
+      expect(scene2Card.className).not.toContain('border-dashed');
+      expect(scene2Card.className).not.toContain('border-primary');
+
+      const scene2Badge = screen.getByTestId('scene-stop-badge-scene-2');
+      expect(scene2Badge.className).toContain('border-zinc-700');
+      expect(scene2Badge.className).toContain('text-zinc-400');
+
+      const scene2Input = screen.getByTestId('seed-input');
+      expect(scene2Input).toHaveAttribute('placeholder', 'Add 2nd artist (optional)');
+      expect(scene2Input.className).toContain('border-zinc-800');
+
+      // Clicking back into Scene 1 and adding a 2nd root does NOT re-trigger onAddScene
+      rerender(
+        <GraphPage
+          {...baseProps}
+          projectId="fresh-proj-1"
+          seedArtists="Massive Attack"
+          scenes={teasedScenes.slice(0, 1)}
+          activeSceneId="scene-1"
+          onAddScene={onAddScene}
+          onUpdateSeedArtists={onUpdateSeedArtists}
+        />
+      );
+      const scene1Input = screen.getByTestId('seed-input');
+      fireEvent.change(scene1Input, { target: { value: 'Portishead' } });
+      fireEvent.submit(scene1Input.closest('form')!);
+      expect(onAddScene).toHaveBeenCalledTimes(1);
+
+      // DesignSystem.tsx documents knocked-back Optional Empty Draft state without em-dashes
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+      expect(dsSrc).toContain('Optional Empty Draft (Knocked-Back Solid)');
+      expect(dsSrc).toContain('Add 2nd artist (optional)');
+      const routeSectionSlice = dsSrc.slice(
+        dsSrc.indexOf('Route / Stops Scene Cards &amp; Action Menu'),
+        dsSrc.indexOf('Sectioned Toolbar Popover')
+      );
+      expect(routeSectionSlice).not.toContain('\u2014');
     });
   });
 });

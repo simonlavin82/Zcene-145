@@ -1199,4 +1199,109 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     // Both scenes hydrated in DOM
     expect(screen.getByText(/Spare Snare \+ Mogwai/i)).toBeInTheDocument();
   });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // JOURNEY 8: Pass 4 One-Shot Optional Scene 2 Auto-Tease + Empty Draft Pruning
+  // ═══════════════════════════════════════════════════════════════════════════
+  it('Journey 8: Fresh board auto-teases optional Scene 2 on 0 -> 1 root, prunes ignored Scene 2 on Create Zcene, and prunes trailing empty Scene 4 in multi-scene builds', async () => {
+    seedUserProfile(100);
+    seedGlobalArtistProfiles();
+
+    const dispatchedPayloads: any[] = [];
+    callableHandlers.set('executeCurationPipeline', async (payload: any) => {
+      dispatchedPayloads.push(payload);
+      return {
+        data: {
+          activeJobId: `job-pass4-${dispatchedPayloads.length}`,
+          graphData: { nodes: [], links: [] },
+        },
+      };
+    });
+
+    // Part A: Start fresh project -> add 1st root -> optional Scene 2 auto-teases -> click Create Zcene immediately
+    window.history.replaceState({}, '', '/dashboard');
+    render(<App />);
+    await flushMicrotasks(8);
+
+    const createBtn = await waitForSync(() => getButtonByText(/Create/i, true));
+    fireEvent.click(createBtn);
+    await flushMicrotasks(8);
+
+    await waitForSync(() => screen.getAllByPlaceholderText(/Add root artist/i)[0]);
+    await addSeedArtist('The Jealous Sound');
+
+    // Optional Scene 2 auto-teased and expanded with knocked-back placeholder
+    const optionalScene2 = await waitForSync(() => {
+      const cards = screen.queryAllByTestId('scene-pill-scene-2').filter(isInActiveView);
+      if (cards.length === 0) throw new Error('Optional Scene 2 not auto-teased');
+      return cards[0];
+    });
+    expect(optionalScene2.getAttribute('data-optional-draft')).toBe('true');
+    expect(screen.getAllByPlaceholderText('Add 2nd artist (optional)').length).toBeGreaterThan(0);
+
+    // Click Create Zcene directly without filling Scene 2
+    fireEvent.click(await waitForSync(() => getButtonByText(/Create Zcene/i, true)));
+    await flushMicrotasks(6);
+    fireEvent.click(await waitForSync(() => getButtonByText(/^Confirm$|^Confirm \(Admin\)$/i, true)));
+    await flushMicrotasks(8);
+    fireEvent.click(await waitForSync(() => getButtonByText(/Confirm & Generate/i, true)));
+    await flushMicrotasks(10);
+
+    expect(dispatchedPayloads).toHaveLength(1);
+    expect(dispatchedPayloads[0].scenes).toHaveLength(1);
+    expect(dispatchedPayloads[0].scenes[0].seedArtists).toBe('The Jealous Sound');
+    const docA = harness.getRawDoc(`users/${UID}/projects/${dispatchedPayloads[0].projectId}`)!;
+    expect(docA.sceneCount).toBe(1);
+    expect(parseProjectScenes(docA.scenes)).toHaveLength(1);
+
+    // Part B: 3 populated draft scenes (Scene 1, Bridge Scene, Scene 3) + active empty Scene 4 -> Create Zcene prunes Scene 4
+    cleanup();
+    harness.reset();
+    seedUserProfile(100);
+    seedGlobalArtistProfiles();
+    const fourSceneProjId = 'proj-pass4-empty-s4';
+    const fourSceneProjPath = `users/${UID}/projects/${fourSceneProjId}`;
+    harness.seedDoc(fourSceneProjPath, {
+      name: 'Untitled Zcene',
+      status: 'idle',
+      authorId: UID,
+      schemaVersion: 43,
+      activeSceneId: 'scene-4',
+      sceneCount: 4,
+      scenes: JSON.stringify([
+        { id: 'scene-1', sceneId: 'scene-1', sceneIndex: 0, title: 'Spare Snare', seedArtists: 'Spare Snare', graphData: { nodes: [], links: [] }, status: 'idle' },
+        { id: 'scene-2', sceneId: 'scene-2', sceneIndex: 1, customName: 'Bridge Scene', title: 'Bridge Scene', seedArtists: 'Spare Snare::Mogwai', graphData: { nodes: [], links: [] }, status: 'idle' },
+        { id: 'scene-3', sceneId: 'scene-3', sceneIndex: 2, title: 'Mogwai', seedArtists: 'Mogwai', graphData: { nodes: [], links: [] }, status: 'idle' },
+        { id: 'scene-4', sceneId: 'scene-4', sceneIndex: 3, title: 'Scene 4', seedArtists: '', graphData: { nodes: [], links: [] }, status: 'idle' },
+      ]),
+      activeNodes: [],
+    });
+
+    window.history.replaceState({}, '', `/p/${fourSceneProjId}`);
+    render(<App />);
+    await flushMicrotasks(10);
+
+    // Explicitly activate empty Scene 4 to mirror live playtest repro
+    const scene4Cards = await waitForSync(() => {
+      const cards = screen.queryAllByTestId('scene-pill-scene-4').filter(isInActiveView);
+      if (cards.length === 0) throw new Error('Scene 4 card not rendered');
+      return cards;
+    });
+    fireEvent.click(scene4Cards[0]);
+    await flushMicrotasks(4);
+
+    fireEvent.click(await waitForSync(() => getButtonByText(/Create Zcene/i, true)));
+    await flushMicrotasks(6);
+    fireEvent.click(await waitForSync(() => getButtonByText(/^Confirm$|^Confirm \(Admin\)$/i, true)));
+    await flushMicrotasks(8);
+    fireEvent.click(await waitForSync(() => getButtonByText(/Confirm & Generate/i, true)));
+    await flushMicrotasks(10);
+
+    expect(dispatchedPayloads).toHaveLength(2);
+    expect(dispatchedPayloads[1].scenes).toHaveLength(3);
+    expect(dispatchedPayloads[1].scenes.map((s: any) => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3']);
+    const docB = harness.getRawDoc(fourSceneProjPath)!;
+    expect(docB.sceneCount).toBe(3);
+    expect(parseProjectScenes(docB.scenes)).toHaveLength(3);
+  });
 });

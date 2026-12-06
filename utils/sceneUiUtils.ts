@@ -2,6 +2,7 @@ import { DiscoveryFilters, ERA_MAX_BOUND, ERA_MIN_BOUND, GraphData, Node, Projec
 import {
   MAX_SCENES_PER_PROJECT,
   ProjectCardMetrics,
+  canonicalizeProjectScenes,
   createEmptyProjectScene,
   getAllProjectSeedArtistsList,
   getSceneCenterOffset,
@@ -1183,4 +1184,55 @@ export function graduateCustomizedBridgeSceneTitle({
   );
 
   return renumberDefaultBridgeScenes(next);
+}
+
+/**
+ * Drops any uncurated draft scene with zero root artists and canonically re-indexes
+ * the remaining scenes (`scene-1..scene-k`) with smart Bridge Scene numbering.
+ * Used when initiating curation or forking so ignored empty drafts (such as an
+ * untouched optional Scene 2 or trailing Scene 4) never block or pollute a Zcene.
+ */
+export function pruneEmptyDraftScenes(scenes: ProjectScene[]): {
+  scenes: ProjectScene[];
+  didPrune: boolean;
+  sceneIdMap: Record<string, string>;
+} {
+  if (!Array.isArray(scenes) || scenes.length === 0) {
+    return { scenes: [], didPrune: false, sceneIdMap: {} };
+  }
+
+  const retained = scenes.filter((s) => {
+    const hasNodes = (s?.graphData?.nodes?.length ?? 0) > 0;
+    const hasSeeds = toSeedArtistsArray(s?.seedArtists).length > 0;
+    return hasNodes || hasSeeds;
+  });
+
+  if (retained.length === scenes.length) {
+    const identityMap: Record<string, string> = {};
+    scenes.forEach((s, idx) => {
+      const sid = (s?.sceneId || s?.id || `scene-${idx + 1}`).trim();
+      identityMap[sid] = sid;
+    });
+    return { scenes, didPrune: false, sceneIdMap: identityMap };
+  }
+
+  if (retained.length === 0) {
+    return { scenes: [], didPrune: true, sceneIdMap: {} };
+  }
+
+  const { canonicalScenes } = canonicalizeProjectScenes(retained);
+  const sceneIdMap: Record<string, string> = {};
+  retained.forEach((s, idx) => {
+    const oldId = (s?.sceneId || s?.id || `scene-${idx + 1}`).trim();
+    const newId = canonicalScenes[idx]?.sceneId || canonicalScenes[idx]?.id || `scene-${idx + 1}`;
+    if (oldId) {
+      sceneIdMap[oldId] = newId;
+    }
+  });
+
+  return {
+    scenes: renumberDefaultBridgeScenes(canonicalScenes),
+    didPrune: true,
+    sceneIdMap,
+  };
 }

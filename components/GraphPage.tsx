@@ -1562,6 +1562,56 @@ const GraphPage: React.FC<GraphPageProps> = ({
     activeSceneId || scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'
   );
   const prevProjectIdRef = useRef<string | undefined>(projectId);
+  const hasAutoTeasedScene2Ref = useRef<boolean>(
+    data.nodes.length > 0 ||
+      scenes.some(s => (s.graphData?.nodes?.length ?? 0) > 0) ||
+      scenes.length > 1 ||
+      toSeedArtistsArray(seedArtists).length > 0
+  );
+  const prevAutoTeaseProjectIdRef = useRef<string | undefined>(projectId);
+  const libraryOpenInitialSeedCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    const projectChanged = projectId !== prevAutoTeaseProjectIdRef.current;
+    prevAutoTeaseProjectIdRef.current = projectId;
+    const anyMapped = data.nodes.length > 0 || scenes.some(s => (s.graphData?.nodes?.length ?? 0) > 0);
+    const hasRoots =
+      toSeedArtistsArray(seedArtists).length > 0 ||
+      scenes.some(s => toSeedArtistsArray(s.seedArtists).length > 0);
+    if (projectChanged) {
+      hasAutoTeasedScene2Ref.current = Boolean(anyMapped || scenes.length > 1 || hasRoots);
+      return;
+    }
+    if (anyMapped || scenes.length > 1) {
+      hasAutoTeasedScene2Ref.current = true;
+    }
+  }, [projectId, data.nodes.length, scenes, seedArtists]);
+
+  const maybeAutoTeaseScene2 = useCallback((prevCount: number, nextCount: number): boolean => {
+    const hasAnyMapped = data.nodes.length > 0 || scenes.some(s => (s.graphData?.nodes?.length ?? 0) > 0);
+    if (
+      isGuest ||
+      !onAddScene ||
+      hasAnyMapped ||
+      scenes.length > 1 ||
+      hasAutoTeasedScene2Ref.current ||
+      prevCount !== 0 ||
+      nextCount !== 1
+    ) {
+      return false;
+    }
+    hasAutoTeasedScene2Ref.current = true;
+    onAddScene();
+    requestAnimationFrame(() => {
+      artistInputRef.current?.focus();
+    });
+    return true;
+  }, [isGuest, onAddScene, data.nodes.length, scenes]);
+
+  const openLibraryDialog = useCallback(() => {
+    libraryOpenInitialSeedCountRef.current = selectedSeedArtists.filter(a => a.enabled).length;
+    setIsLibraryDialogOpen(true);
+  }, [selectedSeedArtists]);
 
   useEffect(() => {
     if (!expandedSceneId) {
@@ -1909,7 +1959,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   useEffect(() => {
     if (isExpectingUpload && libraryArtists.length > 0) {
-        setIsLibraryDialogOpen(true);
+        openLibraryDialog();
         setIsExpectingUpload(false);
     }
   }, [libraryArtists, isExpectingUpload]);
@@ -2274,8 +2324,24 @@ const GraphPage: React.FC<GraphPageProps> = ({
     }
 
     const enabledArtists = currentArtists.filter(a => a.enabled).map(a => a.name);
-    if (enabledArtists.length === 0 || isOverLimit) return;
-    
+    if (isOverLimit) return;
+    const hasOtherPendingScenes =
+      enabledArtists.length === 0 &&
+      scenes.length > 1 &&
+      scenes.some(s => {
+        const sId = s.sceneId || s.id;
+        if (sId === activeSceneId) return false;
+        const isCurated = (s.graphData?.nodes?.length ?? 0) > 0;
+        if (!isCurated) {
+          return (s.seedArtists || '').trim().length > 0;
+        }
+        const normalizeSeedSlug = (str: string) => normalizeArtistId(stripCountrySlug(str));
+        const curSeeds = (s.seedArtists || '').split('::').map(normalizeSeedSlug).filter(Boolean).sort().join('::');
+        const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeSeedSlug).filter(Boolean).sort().join('::');
+        return curSeeds !== baseSeeds;
+      });
+    if (enabledArtists.length === 0 && !hasOtherPendingScenes) return;
+
     const newSeed = enabledArtists.join('::');
     
     if (hasExistingProjectGraph) {
@@ -2300,9 +2366,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
         const libraryMatch = libraryArtists.find(a => normalizeArtistId(a.name) === normalizeArtistId(artistName));
         return libraryMatch ? libraryMatch.name : artistName;
       }).filter(name => !existingNorms.has(normalizeArtistId(name)));
+      const prevEnabledCount = selectedSeedArtists.filter(a => a.enabled).length;
       const next = [...selectedSeedArtists, ...artistsToAdd.map(name => ({ name, enabled: true }))];
       setSelectedSeedArtists(next);
       notifySeedArtistsChange(next);
+      maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
       setSearchTerm('');
       setIsSeedDropdownOpen(false);
       setHighlightedSeedIndex(-1);
@@ -2429,15 +2497,19 @@ const GraphPage: React.FC<GraphPageProps> = ({
       setShowLimitDialog(true);
       return;
     }
+    const prevEnabledCount = selectedSeedArtists.filter(a => a.enabled).length;
     const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
+    const didAutoTease = maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
     if (!onboardingProgress.step1) updateOnboarding('step1');
     // Stop locking focus inside Add artist after selecting a root so the user's eye naturally moves to + Add Scene / Create Zcene
-    artistInputRef.current?.blur();
+    if (!didAutoTease) {
+      artistInputRef.current?.blur();
+    }
   };
 
   const handleSelectGlobalArtist = (suggestion: GlobalArtistSuggestion) => {
@@ -2454,14 +2526,18 @@ const GraphPage: React.FC<GraphPageProps> = ({
       setShowLimitDialog(true);
       return;
     }
+    const prevEnabledCount = selectedSeedArtists.filter(a => a.enabled).length;
     const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
+    const didAutoTease = maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
     if (!onboardingProgress.step1) updateOnboarding('step1');
-    artistInputRef.current?.blur();
+    if (!didAutoTease) {
+      artistInputRef.current?.blur();
+    }
   };
 
   const handleSeedInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -2946,7 +3022,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
           libraryArtists.length > 0 ? (
             <button
               type="button"
-              onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
+              onClick={() => { openLibraryDialog(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
               className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
               title="Open Music Library"
             >
@@ -2992,9 +3068,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const nextEntry = visualIdx < orderedSceneEntries.length - 1 ? orderedSceneEntries[visualIdx + 1] : null;
             const crossoverSlot = nextEntry ? computeAdjacentCrossoverSlot(entry, nextEntry) : null;
 
-            const collapsedRootsSubtitle = seedCount > 0
-              ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
-              : 'Add a root artist';
             const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
             const sceneActiveAnchorCount = countActiveDiscoveryAnchors(sceneFiltersForSummary);
             const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
@@ -3006,6 +3079,22 @@ const GraphPage: React.FC<GraphPageProps> = ({
               rightSeeds,
               activeAnchorCount: sceneActiveAnchorCount,
             });
+            const isOptionalEmptyDraftScene =
+              !isGuest &&
+              !hasAnyMappedScene &&
+              !isCurrentMapped &&
+              !isUntouchedBridge &&
+              seedCount === 0 &&
+              stopNumber >= 2 &&
+              boardUniqueRootArtistsCount > 0;
+            const emptyDraftPlaceholder = isOptionalEmptyDraftScene
+              ? (stopNumber === 2 ? 'Add 2nd artist (optional)' : 'Add artist (optional)')
+              : 'Add root artist';
+            const collapsedRootsSubtitle = seedCount > 0
+              ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
+              : isOptionalEmptyDraftScene
+                ? emptyDraftPlaceholder
+                : 'Add a root artist';
 
             const handleSceneCardToggle = () => {
               if (!isCurrent) {
@@ -3042,6 +3131,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
                   data-untouched-bridge={isUntouchedBridge ? 'true' : 'false'}
+                  data-optional-draft={isOptionalEmptyDraftScene ? 'true' : 'false'}
                   onClick={handleSceneCardToggle}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return;
@@ -3058,10 +3148,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       : isCurrent
                         ? isUntouchedBridge
                           ? 'bg-zinc-800/60 border-dashed border-primary shadow-sm'
-                          : 'bg-zinc-950 border-primary shadow-sm'
+                          : isOptionalEmptyDraftScene
+                            ? 'bg-zinc-950/70 border-zinc-700/80 hover:border-zinc-600'
+                            : 'bg-zinc-950 border-primary shadow-sm'
                         : isUntouchedBridge
                           ? 'bg-zinc-800/60 border-dashed border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
-                          : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
+                          : isOptionalEmptyDraftScene
+                            ? 'bg-zinc-950/70 border-zinc-800/80 hover:border-zinc-700'
+                            : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
                   {/* Card Header Row — locked to top rail so expand/collapse and multi-line wrapping never shift badges or actions */}
@@ -3074,7 +3168,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             isCurrent
                               ? isUntouchedBridge
                                 ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
-                                : 'bg-primary/15 border-primary/40 text-primary'
+                                : isOptionalEmptyDraftScene
+                                  ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                                  : 'bg-primary/15 border-primary/40 text-primary'
                               : isUntouchedBridge
                                 ? 'bg-zinc-900 border-dashed border-zinc-600/80 text-zinc-300'
                                 : 'bg-zinc-900 border-zinc-800 text-zinc-500'
@@ -3090,8 +3186,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 ? 'text-primary/70 opacity-70'
                                 : 'text-zinc-500 opacity-70'
                               : isCurrent
-                                ? 'text-primary'
-                                : 'text-zinc-200'
+                                ? isOptionalEmptyDraftScene
+                                  ? 'text-zinc-300'
+                                  : 'text-primary'
+                                : isOptionalEmptyDraftScene
+                                  ? 'text-zinc-400'
+                                  : 'text-zinc-200'
                           }`}
                         >
                           {displayName}
@@ -3222,7 +3322,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   onKeyDown={handleSeedInputKeyDown}
                                   type="search"
                                   maxLength={INPUT_LIMITS.ROOT_ARTIST_QUERY}
-                                  placeholder="Add root artist"
+                                  placeholder={emptyDraftPlaceholder}
                                   value={searchTerm}
                                   onChange={(e) => {
                                     setSearchTerm(e.target.value);
@@ -3233,7 +3333,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   aria-autocomplete="list"
                                   aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
                                   aria-controls="seed-autocomplete-list"
-                                  className={`w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-11'} text-sm font-normal text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all`}
+                                  className={`w-full h-10 appearance-none rounded-xl border ${
+                                    isOptionalEmptyDraftScene
+                                      ? 'border-zinc-800 focus:border-zinc-600 focus:ring-1 focus:ring-zinc-500/50'
+                                      : 'border-zinc-700 focus:ring-1 focus:ring-primary'
+                                  } bg-zinc-950 py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-11'} text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none transition-all`}
                                 />
                                 <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
                                   {searchTerm && (
@@ -4037,7 +4141,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />
 
         <input type="file" accept=".csv,.txt,.xml" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
-        <LibraryDialog isOpen={isLibraryDialogOpen} onClose={() => setIsLibraryDialogOpen(false)} libraryArtists={libraryArtists} selectedArtists={selectedSeedArtists} onArtistToggle={handleLibraryArtistToggle} uniqueGenres={uniqueGenres} artistGenreMap={artistGenreMap} fileInputRef={fileInputRef} onTriggerClear={() => setShowConfirmDelete(true)} />
+        <LibraryDialog isOpen={isLibraryDialogOpen} onClose={() => { setIsLibraryDialogOpen(false); maybeAutoTeaseScene2(libraryOpenInitialSeedCountRef.current, selectedSeedArtists.filter(a => a.enabled).length); }} libraryArtists={libraryArtists} selectedArtists={selectedSeedArtists} onArtistToggle={handleLibraryArtistToggle} uniqueGenres={uniqueGenres} artistGenreMap={artistGenreMap} fileInputRef={fileInputRef} onTriggerClear={() => setShowConfirmDelete(true)} />
         <LimitReachedDialog isOpen={showLimitDialog} onClose={() => setShowLimitDialog(false)} />
         <UpdateInterceptModal 
             isOpen={isUpdateModalOpen}
@@ -4256,7 +4360,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <aside style={{ width: `${leftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 transition-all duration-300 ease-in-out overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
                     <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
-                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { setIsLibraryDialogOpen(true); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
+                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { openLibraryDialog(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
                 </aside>
 
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>

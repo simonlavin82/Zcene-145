@@ -15,7 +15,7 @@ import {
   recoverFlattenedLabelBio,
 } from '../components/DetailsPanel';
 import { classifyCurationSpeed } from '../services/cacheQualification';
-import { computeProjectCardMetrics, computeSceneSetSignature, parseOverarchingHistory, pruneOverarchingHistory, shiftSceneClusterCoordinates, detectLegacyStrideShiftX, canonicalizeCrossSceneLinks, canonicalizeProjectScenes, buildCompositeCanvasGraph } from '../shared/multiSceneUtils';
+import { computeProjectCardMetrics, computeSceneSetSignature, parseOverarchingHistory, pruneOverarchingHistory, shiftSceneClusterCoordinates, detectLegacyStrideShiftX, canonicalizeCrossSceneLinks, canonicalizeProjectScenes, buildCompositeCanvasGraph, normalizeProjectScene, getSceneDisplayName } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics, resolveActiveNodesFromGraph } from '../utils/sceneUiUtils';
 import { OVERARCHING_ZINE_SCHEMA, sanitizeOverarchingRationale } from '../functions/src/services/curatorService';
 import { calculateTelemetryForUser, buildUnifiedActivityRows } from '../components/UsageAnalyticsPage';
@@ -1827,6 +1827,79 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(remainingScenes[2].sceneId).toBe('scene-3');
       expect(remainingScenes[2].customName).toBeUndefined();
       expect(remainingScenes[2].title).toBe('Yellowcard');
+    });
+
+    it('9b. Pass 4 Ghost Label Fix: removing root "Mae" + removing Scene 4 keeps empty Scene 2 labeled "Scene 2" while preserving explicit draft customName', () => {
+      // 1. normalizeProjectScene resets stale uncurated title when seeds are cleared and no customName exists
+      const clearedDraft = normalizeProjectScene(
+        {
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          sceneIndex: 2,
+          title: 'Mae',
+          name: 'Mae',
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+        2
+      );
+      expect(clearedDraft.title).toBe('Scene 3');
+      expect(clearedDraft.customName).toBeUndefined();
+      expect(getSceneDisplayName(clearedDraft, 2)).toBe('Scene 3');
+
+      // 2. Even if an uncurated 0-root scene still carried stale title: 'Mae' without customName,
+      // shiftSceneClusterCoordinates must NOT promote stale title into customName
+      const preRemovalScenes: any[] = [
+        {
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'Caliban',
+          seedArtists: 'Caliban',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          title: 'Mae', // stale title left from earlier seed
+          seedArtists: '', // now empty
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          sceneIndex: 2,
+          title: 'Scene 3',
+          seedArtists: '',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          id: 'scene-4',
+          sceneId: 'scene-4',
+          sceneIndex: 3,
+          customName: 'Shoegaze', // explicit user rename on draft must still be preserved
+          title: 'Shoegaze',
+          seedArtists: 'Slowdive',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      const { remainingScenes } = shiftSceneClusterCoordinates({
+        scenes: preRemovalScenes,
+        removedSceneId: 'scene-3',
+        canvasLayout: [],
+      });
+
+      expect(remainingScenes).toHaveLength(3);
+      expect(remainingScenes[1].sceneId).toBe('scene-2');
+      expect(remainingScenes[1].customName).toBeUndefined();
+      expect(remainingScenes[1].title).toBe('Scene 2');
+      expect(getSceneDisplayName(remainingScenes[1], 1)).toBe('Scene 2');
+
+      expect(remainingScenes[2].sceneId).toBe('scene-3');
+      expect(remainingScenes[2].customName).toBe('Shoegaze');
+      expect(getSceneDisplayName(remainingScenes[2], 2)).toBe('Shoegaze');
     });
 
     it('10. detectLegacyStrideShiftX: shifts unshifted base-center topology (X ≈ 1000) by k * 1050px', () => {
