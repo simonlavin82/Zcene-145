@@ -2638,15 +2638,16 @@ describe('DetailsPanel', () => {
             expect(screen.getByTestId('zine-heading-overarching').tagName).toBe('H1');
             expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('American Football');
             expect(screen.getByText('SCENE 1')).toBeInTheDocument();
+            expect(screen.getByText('ROOTS: American Football')).toBeInTheDocument();
             expect(screen.getByTestId('zine-heading-scene-1').tagName).toBe('H2');
             expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('Midwest Emo Foundational Blueprint');
 
-            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, SCENE 1 pill + standard white Design System H2 = Trip-Hop Noir
+            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, SCENE 1 + ROOTS pills + standard white Design System H2 = Trip-Hop Noir
             rerender(
                 <DetailsPanel
                     {...baseProps({
                         projectName: 'Massive Attack',
-                        scenes: [{ ...mockScene, zineTitle: undefined, curatedSceneName: 'Trip-Hop Noir' }],
+                        scenes: [{ ...mockScene, seedArtists: 'Massive Attack', curatedSeedArtists: 'Massive Attack', zineTitle: undefined, curatedSceneName: 'Trip-Hop Noir' }],
                         onUpdateZineTitle,
                         onUpdateZineImages: vi.fn(),
                     })}
@@ -2654,6 +2655,7 @@ describe('DetailsPanel', () => {
             );
             expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('Massive Attack');
             expect(screen.getByText('SCENE 1')).toBeInTheDocument();
+            expect(screen.getByText('ROOTS: Massive Attack')).toBeInTheDocument();
             const sceneHeading = screen.getByTestId('zine-heading-scene-1');
             expect(sceneHeading.tagName).toBe('H2');
             expect(sceneHeading).toHaveTextContent('Trip-Hop Noir');

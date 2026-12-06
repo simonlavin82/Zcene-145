@@ -5895,6 +5895,15 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     ? singleScene.curatedSceneName.trim()
                                     : '';
                             const hasSingleSceneName = Boolean(singleSceneCustomTitle || singleSceneCuratedName);
+                            const rawSingleSeeds = toSeedArtistsArray(singleScene?.curatedSeedArtists || singleScene?.seedArtists);
+                            const singleSceneSeeds = (rawSingleSeeds.length > 0
+                                ? rawSingleSeeds.map(seed => {
+                                    return cleanArtistDisplayName(seed, singleScene?.graphData?.nodes) ||
+                                        detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
+                                        titleCaseArtistId(stripCountrySlug(seed));
+                                })
+                                : (allScenesSeedArtists.length > 0 ? allScenesSeedArtists : toSeedArtistsArray(seedArtists))
+                            ).filter(Boolean);
 
                             return (
                             <div className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0">
@@ -5931,6 +5940,14 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                         >
                                             {formatZineSceneBadgeLabel(singleScene, 0)}
                                         </span>
+                                        {singleSceneSeeds.length > 0 && (
+                                            <span
+                                                title={`ROOTS: ${singleSceneSeeds.join(', ')}`}
+                                                className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                            >
+                                                ROOTS: {singleSceneSeeds.join(', ')}
+                                            </span>
+                                        )}
                                     </div>
                                 )}
                                 <ZineEditorialHeading
