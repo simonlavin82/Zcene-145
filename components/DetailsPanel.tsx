@@ -3138,8 +3138,6 @@ interface ZineEditorialHeadingProps {
     sectionKey: 'overarching' | string;
     customTitle?: string;
     defaultTitle: string;
-    variant?: 'default' | 'subhead';
-    compactBottomMargin?: boolean;
     emptyAddLabel?: string;
     maxLength?: number;
     isEditingZine: boolean;
@@ -3151,8 +3149,6 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     sectionKey,
     customTitle,
     defaultTitle,
-    variant = 'default',
-    compactBottomMargin = false,
     emptyAddLabel,
     maxLength,
     isEditingZine,
@@ -3203,13 +3199,9 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         }
     };
 
-    const headingClasses = variant === 'subhead'
-        ? "text-lg lg:text-2xl font-medium tracking-tight text-zinc-400 mb-6 lg:mb-8 leading-snug"
-        : level === 'h1'
-            ? (compactBottomMargin
-                ? "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-2 lg:mb-3 leading-tight"
-                : "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-6 lg:mb-8 leading-tight")
-            : "text-3xl lg:text-5xl font-bold tracking-tight text-white mb-5 lg:mb-6 leading-tight";
+    const headingClasses = level === 'h1'
+        ? "text-4xl lg:text-7xl font-bold tracking-tighter text-white mb-6 lg:mb-8 leading-tight"
+        : "text-3xl lg:text-5xl font-bold tracking-tight text-white mb-5 lg:mb-6 leading-tight";
 
     // Reading Mode or Guest Mode
     if (!isEditingZine || !onSaveTitle) {
@@ -3326,7 +3318,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
     // Edit Mode, Resting State: Heading + Edit/Reset buttons
     return (
         <div
-            className={compactBottomMargin ? "group mb-2 lg:mb-3" : "group mb-6 lg:mb-8"}
+            className="group mb-6 lg:mb-8"
             data-testid={`zine-heading-container-${sectionKey}`}
         >
             <div className="flex items-baseline flex-wrap gap-3">
@@ -5902,7 +5894,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                 typeof singleScene?.curatedSceneName === 'string'
                                     ? singleScene.curatedSceneName.trim()
                                     : '';
-                            const hasSingleSceneSubhead = Boolean(singleSceneCustomTitle || singleSceneCuratedName);
+                            const hasSingleSceneName = Boolean(singleSceneCustomTitle || singleSceneCuratedName);
 
                             return (
                             <div className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0">
@@ -5928,13 +5920,21 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     customTitle={overarchingZineTitle}
                                     defaultTitle={projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(' / ') : 'Zine')}
                                     maxLength={INPUT_LIMITS.ZINE_TITLE}
-                                    compactBottomMargin={hasSingleSceneSubhead || Boolean(isEditingZine && onUpdateZineTitle)}
                                     isEditingZine={isEditingZine}
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
                                 />
+                                {hasSingleSceneName && (
+                                    <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
+                                        <span
+                                            title={formatZineSceneBadgeLabel(singleScene, 0)}
+                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                        >
+                                            {formatZineSceneBadgeLabel(singleScene, 0)}
+                                        </span>
+                                    </div>
+                                )}
                                 <ZineEditorialHeading
                                     level="h2"
-                                    variant="subhead"
                                     sectionKey={singleSceneKey}
                                     customTitle={singleSceneCustomTitle}
                                     defaultTitle={singleSceneCuratedName}

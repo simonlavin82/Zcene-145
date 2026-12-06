@@ -2602,7 +2602,7 @@ describe('DetailsPanel', () => {
             expect(onUpdateZineTitle).toHaveBeenCalledWith('overarching', null);
         });
 
-        it('supports Option A single-scene Zine H1 masthead + H2 scene subhead hierarchy, hides empty H2 in reading mode, and exposes + Add Scene Name in Edit mode', () => {
+        it('supports Option A single-scene Zine H1 masthead + SCENE 1 pill + standard white Design System H2 header, hides empty H2 in reading mode, and exposes + Add Scene Name in Edit mode', () => {
             const onUpdateZineTitle = vi.fn();
             const mockScene = {
                 id: 'scene-1',
@@ -2625,7 +2625,7 @@ describe('DetailsPanel', () => {
                 updatedAt: Date.now(),
             };
 
-            // 1. Single-scene mode with custom scene title: H1 = projectName, H2 = scene-1 subhead
+            // 1. Single-scene mode with custom scene title: H1 = projectName, SCENE 1 pill + H2 = scene-1
             const { rerender } = render(
                 <DetailsPanel
                     {...baseProps({
@@ -2637,10 +2637,11 @@ describe('DetailsPanel', () => {
             );
             expect(screen.getByTestId('zine-heading-overarching').tagName).toBe('H1');
             expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('American Football');
+            expect(screen.getByText('SCENE 1')).toBeInTheDocument();
             expect(screen.getByTestId('zine-heading-scene-1').tagName).toBe('H2');
             expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('Midwest Emo Foundational Blueprint');
 
-            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, H2 = Trip-Hop Noir with 40-char editor
+            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, SCENE 1 pill + standard white Design System H2 = Trip-Hop Noir
             rerender(
                 <DetailsPanel
                     {...baseProps({
@@ -2652,10 +2653,13 @@ describe('DetailsPanel', () => {
                 />
             );
             expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('Massive Attack');
-            const subhead = screen.getByTestId('zine-heading-scene-1');
-            expect(subhead.tagName).toBe('H2');
-            expect(subhead).toHaveTextContent('Trip-Hop Noir');
-            expect(subhead.className).toContain('text-zinc-400');
+            expect(screen.getByText('SCENE 1')).toBeInTheDocument();
+            const sceneHeading = screen.getByTestId('zine-heading-scene-1');
+            expect(sceneHeading.tagName).toBe('H2');
+            expect(sceneHeading).toHaveTextContent('Trip-Hop Noir');
+            expect(sceneHeading.className).toContain('text-white');
+            expect(sceneHeading.className).toContain('text-3xl');
+            expect(sceneHeading.className).not.toContain('text-zinc-400');
 
             fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
             fireEvent.click(screen.getByTestId('zine-heading-edit-btn-overarching'));
@@ -2665,7 +2669,7 @@ describe('DetailsPanel', () => {
             expect(screen.getByTestId('zine-heading-input-scene-1')).toHaveAttribute('maxLength', '40');
             fireEvent.click(screen.getByTestId('zine-heading-cancel-btn-scene-1'));
 
-            // 3. Legacy single-scene doc with NO curatedSceneName and NO customName: hides empty H2 in Reading Mode, shows + Add Scene Name in Edit Mode
+            // 3. Legacy single-scene doc with NO curatedSceneName and NO customName: hides SCENE 1 pill & H2 in Reading Mode, shows + Add Scene Name in Edit Mode
             rerender(
                 <DetailsPanel
                     {...baseProps({
@@ -2676,10 +2680,12 @@ describe('DetailsPanel', () => {
                     })}
                 />
             );
+            expect(screen.queryByText('SCENE 1')).not.toBeInTheDocument();
             expect(screen.queryByTestId('zine-heading-scene-1')).not.toBeInTheDocument();
             expect(screen.getByTestId('zine-heading-add-scene-1')).toHaveTextContent('+ Add Scene Name');
 
             fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+            expect(screen.queryByText('SCENE 1')).not.toBeInTheDocument();
             expect(screen.queryByTestId('zine-heading-scene-1')).not.toBeInTheDocument();
             expect(screen.queryByTestId('zine-heading-add-scene-1')).not.toBeInTheDocument();
         });
