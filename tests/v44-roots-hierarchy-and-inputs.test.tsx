@@ -7,6 +7,13 @@ import '@testing-library/jest-dom';
 import GraphPage from '../components/GraphPage';
 import { InputSizes } from '../components/DesignSystem';
 import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel } from '../services/artistCacheService';
+import {
+  reconcileDraftBridgeScenes,
+  renumberDefaultBridgeScenes,
+  pruneDanglingAutoBridgesAfterRemoval,
+  formatDismissedGapKey,
+} from '../utils/sceneUiUtils';
+import { createEmptyProjectScene } from '../shared/multiSceneUtils';
 
 const mockGetDocs = vi.fn();
 const mockGetDoc = vi.fn();
@@ -940,6 +947,115 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(screen.getByText('8/40')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       expect(onRenameScene).toHaveBeenCalledWith('scene-1', 'Shoegaze');
+    });
+
+    it('auto-inserts collapsed Bridge Scenes with smart numbering, respects dismissed gaps, syncs/prunes pre-curation edits, and triggers via ROOTS Library pick', () => {
+      // 1. Auto-insert collapsed Bridge Scene when 2nd standalone scene gets a root, preserving focus on Scene 2 -> Scene 3
+      const s1 = { ...createEmptyProjectScene(0), seedArtists: 'Madball', seedIds: ['madball'] };
+      const s2 = { ...createEmptyProjectScene(1), seedArtists: 'Radiohead', seedIds: ['radiohead'] };
+      const firstPass = reconcileDraftBridgeScenes({
+        scenes: [s1, s2],
+        activeSceneId: 'scene-2',
+        editedSceneId: 'scene-2',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(firstPass.didChange).toBe(true);
+      expect(firstPass.scenes.map(s => s.customName || `Scene ${s.sceneIndex + 1}`)).toEqual(['Scene 1', 'Bridge Scene', 'Scene 3']);
+      expect(firstPass.scenes[1].seedArtists).toBe('Madball::Radiohead');
+      expect(firstPass.activeSceneId).toBe('scene-3');
+      expect(Array.from(firstPass.autoManagedBridgeIds)).toEqual(['scene-2']);
+
+      // 2. Adding Scene 3 ("Fugazi") inserts a 2nd Bridge Scene and smart-numbers to Bridge Scene 1 / Bridge Scene 2
+      const s3 = { ...createEmptyProjectScene(3), id: 'scene-4', sceneId: 'scene-4', seedArtists: 'Fugazi', seedIds: ['fugazi'] };
+      const secondPass = reconcileDraftBridgeScenes({
+        scenes: [...firstPass.scenes, s3],
+        activeSceneId: 'scene-4',
+        editedSceneId: 'scene-4',
+        autoManagedBridgeIds: firstPass.autoManagedBridgeIds,
+        dismissedBridgeGaps: firstPass.dismissedBridgeGaps,
+      });
+      expect(secondPass.scenes.map(s => s.customName || `Scene ${s.sceneIndex + 1}`)).toEqual([
+        'Scene 1',
+        'Bridge Scene 1',
+        'Scene 3',
+        'Bridge Scene 2',
+        'Scene 5',
+      ]);
+      expect(secondPass.activeSceneId).toBe('scene-5');
+
+      // 3. Removing Bridge Scene 1 reverts Bridge Scene 2 back to "Bridge Scene" and remembers the dismissed gap
+      const afterDismissedBridge = [
+        secondPass.scenes[0],
+        { ...secondPass.scenes[2], id: 'scene-2', sceneId: 'scene-2', sceneIndex: 1 },
+        { ...secondPass.scenes[3], id: 'scene-3', sceneId: 'scene-3', sceneIndex: 2 },
+        { ...secondPass.scenes[4], id: 'scene-4', sceneId: 'scene-4', sceneIndex: 3 },
+      ];
+      const dismissedGaps = new Set([formatDismissedGapKey('scene-1', 'scene-2')]);
+      const thirdPass = reconcileDraftBridgeScenes({
+        scenes: renumberDefaultBridgeScenes(afterDismissedBridge),
+        activeSceneId: 'scene-2',
+        editedSceneId: 'scene-2',
+        autoManagedBridgeIds: new Set(['scene-3']),
+        dismissedBridgeGaps: dismissedGaps,
+      });
+      // Dismissed gap (scene-1|scene-2) must NOT auto-respawn even when editing scene-2 to "The Cure"
+      const editedNeighbor = thirdPass.scenes.map((sc, i) => (i === 1 ? { ...sc, seedArtists: 'The Cure', seedIds: ['the-cure'] } : sc));
+      const noRespawn = reconcileDraftBridgeScenes({
+        scenes: editedNeighbor,
+        activeSceneId: 'scene-2',
+        editedSceneId: 'scene-2',
+        autoManagedBridgeIds: thirdPass.autoManagedBridgeIds,
+        dismissedBridgeGaps: thirdPass.dismissedBridgeGaps,
+      });
+      expect(noRespawn.scenes).toHaveLength(4);
+      expect(noRespawn.scenes[2].customName).toBe('Bridge Scene');
+      // Right-side auto-bridge synced automatically to "The Cure::Fugazi"
+      expect(noRespawn.scenes[2].seedArtists).toBe('The Cure::Fugazi');
+
+      // 4. Clearing a neighbor back to empty prunes its untouched auto-bridge; custom-named & legacy "Crossover" stay untouched
+      const clearedRight = noRespawn.scenes.map((sc, i) => (i === 3 ? { ...sc, seedArtists: '', seedIds: [] } : sc));
+      const afterEmptyPrune = reconcileDraftBridgeScenes({
+        scenes: clearedRight,
+        activeSceneId: 'scene-4',
+        editedSceneId: 'scene-4',
+        autoManagedBridgeIds: noRespawn.autoManagedBridgeIds,
+        dismissedBridgeGaps: noRespawn.dismissedBridgeGaps,
+      });
+      expect(afterEmptyPrune.scenes.map(s => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3']);
+
+      const customAndLegacy = renumberDefaultBridgeScenes([
+        { ...createEmptyProjectScene(0), customName: 'Crossover', title: 'Crossover', name: 'Crossover' },
+        { ...createEmptyProjectScene(1), customName: 'Bridge Scene 2', title: 'Bridge Scene 2', name: 'Bridge Scene 2' },
+        { ...createEmptyProjectScene(2), customName: 'My Custom Bridge', title: 'My Custom Bridge', name: 'My Custom Bridge' },
+      ]);
+      expect(customAndLegacy.map(s => s.customName)).toEqual(['Crossover', 'Bridge Scene', 'My Custom Bridge']);
+
+      // Deleting a standalone scene prunes a dangling untouched auto-bridge
+      const danglingPruned = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: [firstPass.scenes[1], firstPass.scenes[2]],
+        activeSceneId: 'scene-3',
+        autoManagedBridgeIds: new Set(['scene-2']),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(danglingPruned.scenes).toHaveLength(1);
+      expect(danglingPruned.scenes[0].seedArtists).toBe('Radiohead');
+
+      // 5. Selecting an artist from ROOTS Library modal invokes onUpdateSeedArtists cleanly
+      const onUpdateSeedArtists = vi.fn();
+      render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={[{ name: 'Radiohead', playCount: 5, dateAdded: new Date() }]}
+          seedArtists=""
+          scenes={[{ ...createEmptyProjectScene(0), seedArtists: '' }]}
+          activeSceneId="scene-1"
+          onUpdateSeedArtists={onUpdateSeedArtists}
+        />
+      );
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      fireEvent.click(screen.getByText('Radiohead'));
+      expect(onUpdateSeedArtists).toHaveBeenCalledWith('Radiohead');
     });
   });
 });

@@ -13,7 +13,8 @@ import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } fr
 import { DashboardProjectCard } from './DashboardProjectCard';
 import { CreateProjectCard } from './CreateProjectCard';
 import { PROFILE_COLORS } from './SharedModals';
-import { computeProjectCardMetrics, parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
+import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
+import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { ToolbarSearch } from './DesignSystem';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
@@ -877,7 +878,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                         recommendedCount,
                         labelCount,
                         deepCutsCount,
-                      } = computeProjectCardMetrics(project);
+                      } = computeDisplayProjectCardMetrics(project);
                       const isMapped = project.status === 'completed';
                       const isLastRowOverall = isLastBucket && projectIndex === projectsInBucket.length - 1;
                       const rowClasses = DATA_TABLE_TOKENS.getStackedRowClass(projectIndex, projectsInBucket.length, {
@@ -1012,7 +1013,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                           recommendedCount,
                           labelCount,
                           deepCutsCount,
-                        } = computeProjectCardMetrics(project);
+                        } = computeDisplayProjectCardMetrics(project);
                         const displayTitle = getProjectDisplayTitle(project);
                         const formattedDate = project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Project';
                         const isMapped = project.status === 'completed';

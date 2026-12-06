@@ -16,6 +16,7 @@ import {
 } from '../components/DetailsPanel';
 import { classifyCurationSpeed } from '../services/cacheQualification';
 import { computeProjectCardMetrics, computeSceneSetSignature, parseOverarchingHistory, pruneOverarchingHistory, shiftSceneClusterCoordinates, detectLegacyStrideShiftX, canonicalizeCrossSceneLinks, canonicalizeProjectScenes, buildCompositeCanvasGraph } from '../shared/multiSceneUtils';
+import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { OVERARCHING_ZINE_SCHEMA, sanitizeOverarchingRationale } from '../functions/src/services/curatorService';
 import { calculateTelemetryForUser, buildUnifiedActivityRows } from '../components/UsageAnalyticsPage';
 import { httpsCallable } from 'firebase/functions';
@@ -2736,6 +2737,57 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(creditablePreFlight).toBe(1);
       expect(remainingSettlement).toBe(4);
       expect(preFlightDeducted + remainingSettlement).toBe(5);
+    });
+
+    it('4. computeDisplayProjectCardMetrics aligns Dashboard/Trash LABELS and DEEP CUTS counts with Zine/Deep Cuts by pruning Degree-0 orphans and collapsing label suffix variants', () => {
+      const projWithOrphanAndLabelAlias: any = {
+        id: 'proj-count-parity',
+        seedArtists: 'Miles Davis::Willie Nelson',
+        scenes: [
+          {
+            sceneId: 'scene-1',
+            sceneIndex: 0,
+            seedArtists: 'Miles Davis',
+            status: 'completed',
+            graphData: {
+              nodes: [
+                { id: 'scene-1::miles-davis', canonicalId: 'miles-davis', label: 'Miles Davis', type: 'artist', isSeed: true },
+                { id: 'scene-1::wayne-shorter', canonicalId: 'wayne-shorter', label: 'Wayne Shorter', type: 'artist' },
+                { id: 'scene-1::columbia-records', canonicalId: 'columbia-records', label: 'Columbia Records', type: 'label' },
+                { id: 'scene-1::orphan-ghost-label', canonicalId: 'orphan-ghost-label', label: 'Orphan Ghost Label', type: 'label' },
+              ],
+              links: [
+                { source: 'scene-1::miles-davis', target: 'scene-1::wayne-shorter' },
+                { source: 'scene-1::miles-davis', target: 'scene-1::columbia-records' },
+              ],
+            },
+          },
+          {
+            sceneId: 'scene-2',
+            sceneIndex: 1,
+            seedArtists: 'Willie Nelson',
+            status: 'completed',
+            graphData: {
+              nodes: [
+                { id: 'scene-2::willie-nelson', canonicalId: 'willie-nelson', label: 'Willie Nelson', type: 'artist', isSeed: true },
+                { id: 'scene-2::columbia', canonicalId: 'columbia', label: 'Columbia', type: 'label' },
+              ],
+              links: [
+                { source: 'scene-2::willie-nelson', target: 'scene-2::columbia' },
+              ],
+            },
+          },
+        ],
+        // Legacy/stale activeNodes still retains orphan-ghost-label and both Columbia variants
+        activeNodes: ['miles-davis', 'wayne-shorter', 'willie-nelson', 'columbia-records', 'columbia', 'orphan-ghost-label'],
+      };
+
+      const metrics = computeDisplayProjectCardMetrics(projWithOrphanAndLabelAlias);
+      // 3 artists (Miles Davis, Wayne Shorter, Willie Nelson) + 1 canonical label (Columbia) = 4 Deep Cuts
+      expect(metrics.rootArtistsCount).toBe(2);
+      expect(metrics.recommendedCount).toBe(1);
+      expect(metrics.labelCount).toBe(1);
+      expect(metrics.deepCutsCount).toBe(4);
     });
   });
 });

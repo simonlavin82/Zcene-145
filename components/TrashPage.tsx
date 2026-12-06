@@ -5,7 +5,8 @@ import { DashboardProjectCard } from './DashboardProjectCard';
 import { Project, View } from '../types';
 import { User } from 'firebase/auth';
 import { getProjectDisplayTitle } from '../services/artistCacheService';
-import { computeProjectCardMetrics, parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
+import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
+import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
 import { ToolbarSearch } from './DesignSystem';
@@ -397,7 +398,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                   recommendedCount,
                   labelCount,
                   deepCutsCount,
-                } = computeProjectCardMetrics(project);
+                } = computeDisplayProjectCardMetrics(project);
                 const daysLeft = getDaysLeft(project);
                 const rowClasses = DATA_TABLE_TOKENS.getStackedRowClass(index, filteredProjects.length);
 
@@ -447,7 +448,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                       recommendedCount,
                       labelCount,
                       deepCutsCount,
-                    } = computeProjectCardMetrics(project);
+                    } = computeDisplayProjectCardMetrics(project);
                     const displayTitle = getProjectDisplayTitle(project);
                     const formattedDate = project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Project';
                     const daysLeft = getDaysLeft(project);

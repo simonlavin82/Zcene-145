@@ -113,35 +113,50 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                             </div>
                         </div>
 
-                        {/* Vertical Route Spine + Elevated Dashed "+ Add Crossover" Via Slot */}
+                        {/* Vertical Route Spine + Auto-Inserted Collapsed Bridge Scene Stop */}
                         <div className="flex flex-col items-stretch">
                             <div className="pl-[13px]">
                                 <div className="w-5 flex justify-center">
-                                    <div className="w-px h-2.5 bg-zinc-700/80" />
+                                    <div className="w-px h-1.5 bg-zinc-700/80" />
                                 </div>
                             </div>
-                            <div className="w-full pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
-                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                    <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 border bg-primary/15 border-primary/35 text-primary">
-                                        <span className="material-symbols-outlined !text-[14px]">join_inner</span>
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="text-xs font-medium text-primary truncate">Add Bridge Scene</div>
-                                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect Scene 1 &amp; Scene 2</p>
+                            <div
+                                role="tab"
+                                aria-selected={false}
+                                className="relative rounded-xl border border-zinc-800 bg-zinc-950 select-none"
+                            >
+                                <div className="pl-3 pr-4 py-3">
+                                    <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-500">
+                                                2
+                                            </span>
+                                            <span className="material-symbols-outlined !text-[14px] text-primary/80 shrink-0">join_inner</span>
+                                            <span className="text-xs font-medium truncate text-zinc-200">
+                                                Bridge Scene
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-0.5 shrink-0 -my-1">
+                                            <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                                <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="pl-[30px] mt-1 space-y-1.5">
+                                        <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">
+                                            The Get Up Kids · American Football
+                                        </p>
                                     </div>
                                 </div>
-                                <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
-                                    <span className="material-symbols-outlined !text-lg">add</span>
-                                </span>
                             </div>
                             <div className="pl-[13px]">
                                 <div className="w-5 flex justify-center">
-                                    <div className="w-px h-2.5 bg-zinc-700/80" />
+                                    <div className="w-px h-1.5 bg-zinc-700/80" />
                                 </div>
                             </div>
                         </div>
 
-                        {/* Stop 2: Compact Collapsed Curated Scene Card */}
+                        {/* Stop 3: Compact Collapsed Scene Card */}
                         <div
                             role="tab"
                             aria-selected={false}
@@ -151,7 +166,7 @@ const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) =>
                                 <div className="flex items-center justify-between gap-2 min-h-[20px]">
                                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border bg-zinc-900 border-zinc-800 text-zinc-500">
-                                            2
+                                            3
                                         </span>
                                         <span className="text-xs font-medium truncate text-zinc-200">
                                             Scene 2

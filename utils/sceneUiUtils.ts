@@ -1,0 +1,757 @@
+import { GraphData, Node, ProjectScene } from '../types';
+import {
+  MAX_SCENES_PER_PROJECT,
+  ProjectCardMetrics,
+  createEmptyProjectScene,
+  getAllProjectSeedArtistsList,
+  getSceneCenterOffset,
+  isCanonicalSeedMatch,
+  isCrossoverSceneOnBoard,
+  normalizeCanonicalEntityId,
+  normalizeCanonicalLabelId,
+  normalizeProjectScene,
+  parseProjectScenes,
+  resolveSceneSeedList,
+  stripSceneNamespace,
+  toSeedArtistsArray,
+} from '../shared/multiSceneUtils';
+import {
+  cleanArtistDisplayName,
+  normalizeArtistId,
+  stripCountrySlug,
+} from '../services/artistCacheService';
+
+const DEFAULT_BRIDGE_SCENE_NAME_RE = /^bridge\s+scene(?:\s+\d+)?$/i;
+const LEGACY_CROSSOVER_SCENE_NAME_RE = /^crossover(?:\s+\d+)?$/i;
+const DEFAULT_STANDALONE_SCENE_NAME_RE = /^scene\s+\d+$/i;
+
+export function isDefaultBridgeSceneName(name?: string | null): boolean {
+  if (!name || typeof name !== 'string') return false;
+  return DEFAULT_BRIDGE_SCENE_NAME_RE.test(name.trim());
+}
+
+export function isLegacyCrossoverSceneName(name?: string | null): boolean {
+  if (!name || typeof name !== 'string') return false;
+  return LEGACY_CROSSOVER_SCENE_NAME_RE.test(name.trim());
+}
+
+/**
+ * Smart default numbering for default-named Bridge Scenes:
+ * - 1 default Bridge Scene -> "Bridge Scene"
+ * - 2+ default Bridge Scenes -> "Bridge Scene 1", "Bridge Scene 2", ...
+ * Never overwrites custom-renamed Bridge Scenes or legacy "Crossover" scenes.
+ */
+export function renumberDefaultBridgeScenes(scenes: ProjectScene[]): ProjectScene[] {
+  if (!Array.isArray(scenes) || scenes.length === 0) return scenes;
+
+  const defaultBridgeIndices: number[] = [];
+  scenes.forEach((scene, idx) => {
+    const candidateName = (scene?.customName || '').trim();
+    if (isDefaultBridgeSceneName(candidateName)) {
+      defaultBridgeIndices.push(idx);
+    }
+  });
+
+  if (defaultBridgeIndices.length === 0) return scenes;
+
+  const useNumberedLabels = defaultBridgeIndices.length > 1;
+  let bridgeOrdinal = 0;
+  let didUpdate = false;
+
+  const nextScenes = scenes.map((scene, idx) => {
+    if (!defaultBridgeIndices.includes(idx)) return scene;
+    bridgeOrdinal += 1;
+    const targetLabel = useNumberedLabels ? `Bridge Scene ${bridgeOrdinal}` : 'Bridge Scene';
+    const currentCustom = (scene.customName || '').trim();
+    const currentTitle = (scene.title || '').trim();
+    const currentName = (scene.name || '').trim();
+
+    const nextTitle = !currentTitle || isDefaultBridgeSceneName(currentTitle) ? targetLabel : scene.title;
+    const nextName = !currentName || isDefaultBridgeSceneName(currentName) ? targetLabel : scene.name;
+
+    if (currentCustom === targetLabel && nextTitle === scene.title && nextName === scene.name) {
+      return scene;
+    }
+
+    didUpdate = true;
+    return normalizeProjectScene(
+      {
+        ...scene,
+        customName: targetLabel,
+        title: nextTitle,
+        name: nextName,
+      },
+      scene.sceneIndex ?? idx
+    );
+  });
+
+  return didUpdate ? nextScenes : scenes;
+}
+
+function getNormalizedSeedSlug(raw: string): string {
+  return normalizeArtistId(stripCountrySlug(raw.trim()));
+}
+
+export function combineBridgeSeeds(
+  seedsA: string[],
+  seedsB: string[]
+): { seedArtists: string; seedIds: string[] } {
+  const seenSlugs = new Set<string>();
+  const combinedUnique: string[] = [];
+
+  for (const raw of [...seedsA, ...seedsB]) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed) continue;
+    const slug = getNormalizedSeedSlug(trimmed);
+    if (!slug || seenSlugs.has(slug)) continue;
+    seenSlugs.add(slug);
+    combinedUnique.push(trimmed);
+  }
+
+  const chosen =
+    combinedUnique.length <= 5
+      ? combinedUnique
+      : Array.from(new Set([seedsA[0]?.trim(), seedsB[0]?.trim()].filter(Boolean) as string[]));
+
+  return {
+    seedArtists: chosen.join('::'),
+    seedIds: chosen.map((s) => normalizeArtistId(s)).filter(Boolean),
+  };
+}
+
+export function areAdjacentSeedListsDisjoint(seedsA: string[], seedsB: string[]): boolean {
+  if (seedsA.length === 0 || seedsB.length === 0) return false;
+  const slugsA = new Set(seedsA.map(getNormalizedSeedSlug).filter(Boolean));
+  if (slugsA.size === 0) return false;
+  for (const seed of seedsB) {
+    const slug = getNormalizedSeedSlug(seed);
+    if (!slug) continue;
+    if (slugsA.has(slug)) return false;
+  }
+  return true;
+}
+
+export function isSceneStructuralOrNamedBridge(
+  scene: ProjectScene | null | undefined,
+  allScenes: ProjectScene[],
+  autoManagedBridgeIds?: Set<string>
+): boolean {
+  if (!scene) return false;
+  const sceneKey = scene.sceneId || scene.id || '';
+  if (sceneKey && autoManagedBridgeIds?.has(sceneKey)) return true;
+  if (isDefaultBridgeSceneName(scene.customName)) return true;
+  if (isLegacyCrossoverSceneName(scene.customName)) return true;
+  return isCrossoverSceneOnBoard(scene, allScenes);
+}
+
+export function formatDismissedGapKey(leftSceneId: string, rightSceneId: string): string {
+  return `${leftSceneId}|${rightSceneId}`;
+}
+
+export function remapDismissedBridgeGapsAfterSwap(
+  gaps: Set<string>,
+  sceneIdA: string,
+  sceneIdB: string
+): Set<string> {
+  if (gaps.size === 0) return new Set();
+  const swap = (id: string) => (id === sceneIdA ? sceneIdB : id === sceneIdB ? sceneIdA : id);
+  const next = new Set<string>();
+  gaps.forEach((key) => {
+    const [left, right] = key.split('|');
+    if (left && right) {
+      next.add(formatDismissedGapKey(swap(left), swap(right)));
+    }
+  });
+  return next;
+}
+
+export function pruneDanglingAutoBridgesAfterRemoval(params: {
+  scenes: ProjectScene[];
+  activeSceneId: string;
+  autoManagedBridgeIds: Set<string>;
+  dismissedBridgeGaps: Set<string>;
+}): {
+  scenes: ProjectScene[];
+  activeSceneId: string;
+  autoManagedBridgeIds: Set<string>;
+  dismissedBridgeGaps: Set<string>;
+} {
+  const { scenes, activeSceneId, autoManagedBridgeIds, dismissedBridgeGaps } = params;
+  const tracked = scenes.map((scene, idx) => {
+    const key = scene.sceneId || scene.id || `scene-${idx + 1}`;
+    return {
+      scene,
+      beforeId: key,
+      isAutoManaged: autoManagedBridgeIds.has(key),
+      isActive: key === activeSceneId,
+    };
+  });
+
+  // Drop any untouched auto-managed uncurated bridge that lost either adjacent standalone neighbor
+  const filtered = tracked.filter((entry, idx) => {
+    const isMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
+    if (isMapped || !entry.isAutoManaged) return true;
+    if (idx === 0 || idx === tracked.length - 1) return false;
+    const left = tracked[idx - 1];
+    const right = tracked[idx + 1];
+    const leftSeeds = toSeedArtistsArray(left.scene.seedArtists);
+    const rightSeeds = toSeedArtistsArray(right.scene.seedArtists);
+    if (leftSeeds.length === 0 || rightSeeds.length === 0) return false;
+    if (
+      left.isAutoManaged ||
+      right.isAutoManaged ||
+      isDefaultBridgeSceneName(left.scene.customName) ||
+      isDefaultBridgeSceneName(right.scene.customName) ||
+      isLegacyCrossoverSceneName(left.scene.customName) ||
+      isLegacyCrossoverSceneName(right.scene.customName)
+    ) {
+      return false;
+    }
+    return areAdjacentSeedListsDisjoint(leftSeeds, rightSeeds);
+  });
+
+  const safeList = filtered.length > 0 ? filtered : tracked.slice(0, 1);
+  const oldToNew = new Map<string, string>();
+  const reindexed = safeList.map((entry, idx) => {
+    const newId = `scene-${idx + 1}`;
+    oldToNew.set(entry.beforeId, newId);
+    return normalizeProjectScene(
+      {
+        ...entry.scene,
+        id: newId,
+        sceneId: newId,
+        sceneIndex: idx,
+        centerOffset: getSceneCenterOffset(idx),
+      },
+      idx
+    );
+  });
+
+  const renumbered = renumberDefaultBridgeScenes(reindexed);
+  const nextAutoManaged = new Set<string>();
+  safeList.forEach((entry, idx) => {
+    if (entry.isAutoManaged) {
+      nextAutoManaged.add(`scene-${idx + 1}`);
+    }
+  });
+
+  const nextDismissed = new Set<string>();
+  dismissedBridgeGaps.forEach((gapKey) => {
+    const [leftId, rightId] = gapKey.split('|');
+    const nextLeft = leftId ? oldToNew.get(leftId) : undefined;
+    const nextRight = rightId ? oldToNew.get(rightId) : undefined;
+    if (nextLeft && nextRight && nextLeft !== nextRight) {
+      nextDismissed.add(formatDismissedGapKey(nextLeft, nextRight));
+    }
+  });
+
+  const activeEntryIdx = safeList.findIndex((e) => e.isActive);
+  const nextActiveSceneId =
+    activeEntryIdx !== -1 ? `scene-${activeEntryIdx + 1}` : renumbered[0]?.sceneId || 'scene-1';
+
+  return {
+    scenes: renumbered,
+    activeSceneId: nextActiveSceneId,
+    autoManagedBridgeIds: nextAutoManaged,
+    dismissedBridgeGaps: nextDismissed,
+  };
+}
+
+export interface ReconcileDraftBridgeScenesParams {
+  scenes: ProjectScene[];
+  activeSceneId: string;
+  editedSceneId: string;
+  autoManagedBridgeIds: Set<string>;
+  dismissedBridgeGaps: Set<string>;
+  hasPendingMiddleInsert?: boolean;
+}
+
+export interface ReconcileDraftBridgeScenesResult {
+  scenes: ProjectScene[];
+  activeSceneId: string;
+  autoManagedBridgeIds: Set<string>;
+  dismissedBridgeGaps: Set<string>;
+  didChange: boolean;
+}
+
+/**
+ * Pure pre-curation Bridge Scene reconciliation:
+ * 1. Syncs or prunes untouched auto-managed uncurated Bridge Scenes when neighbors change.
+ * 2. Auto-inserts a collapsed Bridge Scene between disjoint adjacent standalone scenes
+ *    (respecting MAX_SCENES_PER_PROJECT, dismissed gaps, and Law 44 curated boundaries).
+ * 3. Preserves focus on the user's edited scene and applies smart Bridge Scene numbering.
+ */
+export function reconcileDraftBridgeScenes(
+  params: ReconcileDraftBridgeScenesParams
+): ReconcileDraftBridgeScenesResult {
+  const {
+    scenes,
+    activeSceneId,
+    editedSceneId,
+    autoManagedBridgeIds,
+    dismissedBridgeGaps,
+    hasPendingMiddleInsert = false,
+  } = params;
+
+  const noop = {
+    scenes,
+    activeSceneId,
+    autoManagedBridgeIds: new Set(autoManagedBridgeIds),
+    dismissedBridgeGaps: new Set(dismissedBridgeGaps),
+    didChange: false,
+  };
+
+  if (!Array.isArray(scenes) || scenes.length === 0) return noop;
+  const editedInitialIdx = scenes.findIndex((s) => (s.sceneId || s.id) === editedSceneId);
+  if (editedInitialIdx === -1) return noop;
+  if ((scenes[editedInitialIdx]?.graphData?.nodes?.length ?? 0) > 0) return noop;
+
+  interface TrackedScene {
+    scene: ProjectScene;
+    beforeId: string | null;
+    isAutoManaged: boolean;
+    isActive: boolean;
+    isEdited: boolean;
+  }
+
+  let working: TrackedScene[] = scenes.map((scene, idx) => {
+    const key = scene.sceneId || scene.id || `scene-${idx + 1}`;
+    return {
+      scene,
+      beforeId: key,
+      isAutoManaged: autoManagedBridgeIds.has(key),
+      isActive: key === activeSceneId,
+      isEdited: key === editedSceneId,
+    };
+  });
+
+  let didMutateStructureOrBridge = false;
+
+  // A. Sync or prune existing untouched auto-managed uncurated Bridge Scenes
+  const nextWorking: TrackedScene[] = [];
+  for (let i = 0; i < working.length; i++) {
+    const item = working[i];
+    const isMapped = (item.scene.graphData?.nodes?.length ?? 0) > 0;
+    if (!item.isAutoManaged || isMapped) {
+      nextWorking.push(item);
+      continue;
+    }
+
+    const left = i > 0 ? working[i - 1] : null;
+    const right = i < working.length - 1 ? working[i + 1] : null;
+    const leftSeeds = left ? toSeedArtistsArray(left.scene.seedArtists) : [];
+    const rightSeeds = right ? toSeedArtistsArray(right.scene.seedArtists) : [];
+
+    const validNeighbors =
+      Boolean(left && right) &&
+      !left!.isAutoManaged &&
+      !right!.isAutoManaged &&
+      !isDefaultBridgeSceneName(left!.scene.customName) &&
+      !isDefaultBridgeSceneName(right!.scene.customName) &&
+      !isLegacyCrossoverSceneName(left!.scene.customName) &&
+      !isLegacyCrossoverSceneName(right!.scene.customName) &&
+      areAdjacentSeedListsDisjoint(leftSeeds, rightSeeds);
+
+    if (!validNeighbors) {
+      didMutateStructureOrBridge = true;
+      continue;
+    }
+
+    const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
+    if (combined.seedArtists !== (item.scene.seedArtists || '')) {
+      didMutateStructureOrBridge = true;
+      nextWorking.push({
+        ...item,
+        scene: normalizeProjectScene(
+          {
+            ...item.scene,
+            seedArtists: combined.seedArtists,
+            seedIds: combined.seedIds,
+            seedArtistIds: combined.seedIds,
+          },
+          item.scene.sceneIndex ?? i
+        ),
+      });
+    } else {
+      nextWorking.push(item);
+    }
+  }
+  working = nextWorking;
+
+  // Clear obsolete dismissed gaps when either side became empty
+  const activeDismissed = new Set<string>();
+  const seedCountByBeforeId = new Map<string, number>();
+  working.forEach((item) => {
+    if (item.beforeId) {
+      seedCountByBeforeId.set(item.beforeId, toSeedArtistsArray(item.scene.seedArtists).length);
+    }
+  });
+  dismissedBridgeGaps.forEach((gapKey) => {
+    const [leftId, rightId] = gapKey.split('|');
+    if (!leftId || !rightId) return;
+    if ((seedCountByBeforeId.get(leftId) ?? 0) > 0 && (seedCountByBeforeId.get(rightId) ?? 0) > 0) {
+      activeDismissed.add(gapKey);
+    }
+  });
+
+  // B. Auto-insert collapsed Bridge Scene around the edited standalone draft scene
+  const editedIdx = working.findIndex((item) => item.isEdited);
+  const editedItem = editedIdx !== -1 ? working[editedIdx] : null;
+  const workingPlainScenes = working.map((w) => w.scene);
+
+  if (
+    !hasPendingMiddleInsert &&
+    editedItem &&
+    working.length < MAX_SCENES_PER_PROJECT &&
+    !isSceneStructuralOrNamedBridge(editedItem.scene, workingPlainScenes, autoManagedBridgeIds)
+  ) {
+    const editedSeeds = toSeedArtistsArray(editedItem.scene.seedArtists);
+    if (editedSeeds.length > 0) {
+      // Evaluate left and right neighbors relative to current edited position cleanly
+      const tryInsertBetween = (leftIndex: number, rightIndex: number) => {
+        if (working.length >= MAX_SCENES_PER_PROJECT) return false;
+        const leftItem = working[leftIndex];
+        const rightItem = working[rightIndex];
+        if (!leftItem || !rightItem) return false;
+
+        const currentPlain = working.map((w) => w.scene);
+        if (
+          leftItem.isAutoManaged ||
+          rightItem.isAutoManaged ||
+          isSceneStructuralOrNamedBridge(leftItem.scene, currentPlain, autoManagedBridgeIds) ||
+          isSceneStructuralOrNamedBridge(rightItem.scene, currentPlain, autoManagedBridgeIds)
+        ) {
+          return false;
+        }
+
+        const gapKey =
+          leftItem.beforeId && rightItem.beforeId
+            ? formatDismissedGapKey(leftItem.beforeId, rightItem.beforeId)
+            : '';
+        if (gapKey && activeDismissed.has(gapKey)) {
+          return false;
+        }
+
+        // Law 44 guard: never splice ahead of any curated scene
+        const insertIdx = leftIndex + 1;
+        const hasCuratedAtOrAfterInsert = working
+          .slice(insertIdx)
+          .some((w) => (w.scene.graphData?.nodes?.length ?? 0) > 0);
+        if (hasCuratedAtOrAfterInsert) {
+          return false;
+        }
+
+        const leftSeeds = toSeedArtistsArray(leftItem.scene.seedArtists);
+        const rightSeeds = toSeedArtistsArray(rightItem.scene.seedArtists);
+        if (!areAdjacentSeedListsDisjoint(leftSeeds, rightSeeds)) {
+          return false;
+        }
+
+        const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
+        if (!combined.seedArtists) return false;
+
+        const draftBridge = normalizeProjectScene(
+          {
+            ...createEmptyProjectScene(insertIdx),
+            customName: 'Bridge Scene',
+            title: 'Bridge Scene',
+            name: 'Bridge Scene',
+            seedArtists: combined.seedArtists,
+            seedIds: combined.seedIds,
+            seedArtistIds: combined.seedIds,
+            discoveryFilters: {},
+            status: 'idle',
+          },
+          insertIdx
+        );
+
+        working.splice(insertIdx, 0, {
+          scene: draftBridge,
+          beforeId: null,
+          isAutoManaged: true,
+          isActive: false,
+          isEdited: false,
+        });
+        didMutateStructureOrBridge = true;
+        return true;
+      };
+
+      const curEditedIdxLeft = working.findIndex((w) => w.isEdited);
+      if (curEditedIdxLeft > 0) {
+        tryInsertBetween(curEditedIdxLeft - 1, curEditedIdxLeft);
+      }
+      const curEditedIdxRight = working.findIndex((w) => w.isEdited);
+      if (curEditedIdxRight !== -1 && curEditedIdxRight < working.length - 1) {
+        tryInsertBetween(curEditedIdxRight, curEditedIdxRight + 1);
+      }
+    }
+  }
+
+  // C. Re-index scene-1..scene-k and apply smart Bridge Scene numbering
+  const oldToNew = new Map<string, string>();
+  const reindexed = working.map((entry, idx) => {
+    const newId = `scene-${idx + 1}`;
+    if (entry.beforeId) {
+      oldToNew.set(entry.beforeId, newId);
+    }
+    return normalizeProjectScene(
+      {
+        ...entry.scene,
+        id: newId,
+        sceneId: newId,
+        sceneIndex: idx,
+        centerOffset: getSceneCenterOffset(idx),
+      },
+      idx
+    );
+  });
+
+  const renumbered = renumberDefaultBridgeScenes(reindexed);
+
+  const nextAutoManaged = new Set<string>();
+  working.forEach((entry, idx) => {
+    if (entry.isAutoManaged) {
+      nextAutoManaged.add(`scene-${idx + 1}`);
+    }
+  });
+
+  const nextDismissed = new Set<string>();
+  activeDismissed.forEach((gapKey) => {
+    const [leftId, rightId] = gapKey.split('|');
+    const nextLeft = leftId ? oldToNew.get(leftId) : undefined;
+    const nextRight = rightId ? oldToNew.get(rightId) : undefined;
+    if (nextLeft && nextRight && nextLeft !== nextRight) {
+      nextDismissed.add(formatDismissedGapKey(nextLeft, nextRight));
+    }
+  });
+
+  const activeIdx = working.findIndex((w) => w.isActive);
+  const nextActiveSceneId =
+    activeIdx !== -1 ? `scene-${activeIdx + 1}` : activeSceneId;
+
+  const didRenumberChange = renumbered !== reindexed;
+  return {
+    scenes: renumbered,
+    activeSceneId: nextActiveSceneId,
+    autoManagedBridgeIds: nextAutoManaged,
+    dismissedBridgeGaps: nextDismissed,
+    didChange: didMutateStructureOrBridge || didRenumberChange,
+  };
+}
+
+/**
+ * Resolves the default Zine Chapter headline (H1/H2) without altering `shared/multiSceneUtils.ts`:
+ * - Bridge Scenes ("Bridge Scene", "Bridge Scene 1", custom Bridge name, or legacy "Crossover")
+ *   default to their Bridge Scene display name (never duplicating the ROOTS pill).
+ * - Standalone scenes keep defaulting to their root artist name(s), or their custom scene name
+ *   when renamed (with title/Scene N fallback when empty).
+ */
+export function resolveZineChapterDefaultTitle(
+  scene: Partial<ProjectScene> | null | undefined,
+  idx: number,
+  allScenes: ProjectScene[],
+  sceneSeeds: string[]
+): string {
+  const trimmedCustom = typeof scene?.customName === 'string' ? scene.customName.trim() : '';
+  const hasNonDefaultCustom =
+    Boolean(trimmedCustom) && !DEFAULT_STANDALONE_SCENE_NAME_RE.test(trimmedCustom);
+
+  const isBridge =
+    isDefaultBridgeSceneName(trimmedCustom) ||
+    isLegacyCrossoverSceneName(trimmedCustom) ||
+    (Boolean(scene) && isCrossoverSceneOnBoard(scene as ProjectScene, allScenes));
+
+  if (isBridge) {
+    return hasNonDefaultCustom ? trimmedCustom : 'Bridge Scene';
+  }
+
+  if (sceneSeeds.length > 0) {
+    return sceneSeeds.join(', ');
+  }
+  if (hasNonDefaultCustom) {
+    return trimmedCustom;
+  }
+  return (
+    cleanArtistDisplayName(scene?.title || scene?.name, scene?.graphData?.nodes) ||
+    `Scene ${idx + 1}`
+  );
+}
+
+function getGraphSurvivingNodes(
+  graph: { nodes?: any[]; links?: any[] } | null | undefined,
+  seedNorms: string[]
+): any[] {
+  const nodes = Array.isArray(graph?.nodes) ? graph!.nodes : [];
+  if (nodes.length === 0) return [];
+  const links = Array.isArray(graph?.links) ? graph!.links : [];
+  if (links.length === 0) return nodes;
+
+  const connectedExact = new Set<string>();
+  const connectedCanon = new Set<string>();
+  for (const link of links) {
+    if (!link) continue;
+    const rawS = typeof link.source === 'object' ? link.source?.id : link.source;
+    const rawT = typeof link.target === 'object' ? link.target?.id : link.target;
+    for (const raw of [rawS, rawT]) {
+      if (typeof raw !== 'string' || !raw.trim()) continue;
+      connectedExact.add(raw.trim().toLowerCase());
+      const stripped = stripSceneNamespace(raw.trim());
+      connectedExact.add(stripped.toLowerCase());
+      const norm = normalizeCanonicalEntityId(stripped);
+      if (norm) connectedCanon.add(norm);
+    }
+  }
+
+  return nodes.filter((n) => {
+    if (!n || !n.id) return false;
+    const rawId = String(n.id).trim().toLowerCase();
+    const stripped = stripSceneNamespace(n.canonicalId || n.id).trim();
+    const canon = normalizeCanonicalEntityId(stripped);
+    if (
+      connectedExact.has(rawId) ||
+      connectedExact.has(stripped.toLowerCase()) ||
+      (canon && connectedCanon.has(canon))
+    ) {
+      return true;
+    }
+    if (n.type === 'artist' || !n.type) {
+      return (
+        Boolean(n.isSeed) ||
+        Boolean(n.isSceneSeed) ||
+        (canon ? isCanonicalSeedMatch(canon, seedNorms) : false) ||
+        (n.label ? isCanonicalSeedMatch(n.label, seedNorms) : false)
+      );
+    }
+    return false;
+  });
+}
+
+/**
+ * Frontend display parity wrapper for project card metrics (Dashboard Grid, List/Table, Trash).
+ * Matches Deep Cuts & Overarching Zine counts by:
+ * 1. Pruning Degree-0 orphaned nodes whenever a scene graph has links (preserving `links: []` fixtures).
+ * 2. Canonicalizing labels via `normalizeCanonicalLabelId` (collapsing `-records`/`-music` suffix variants).
+ * 3. Deduplicating `activeNodes` against surviving canonical artist and label keys.
+ */
+export function computeDisplayProjectCardMetrics(
+  project:
+    | {
+        scenes?: string | ProjectScene[] | null;
+        graphData?: string | GraphData | null;
+        seedArtists?: unknown;
+        activeNodes?: string[] | null;
+        sceneCount?: number;
+      }
+    | null
+    | undefined
+): ProjectCardMetrics {
+  const empty: ProjectCardMetrics = {
+    sceneCount: 0,
+    seedList: [],
+    rootArtistsCount: 0,
+    recommendedCount: 0,
+    labelCount: 0,
+    deepCutsCount: 0,
+  };
+  if (!project) return empty;
+
+  const scenes = parseProjectScenes(project.scenes as any);
+  const mappedScenes = scenes.filter((s) => (s.graphData?.nodes?.length || 0) > 0);
+  const configuredScenes = scenes.filter((s) =>
+    Boolean(
+      (typeof s.seedArtists === 'string' && s.seedArtists.trim().length > 0) ||
+        (Array.isArray(s.seedArtistIds) && s.seedArtistIds.length > 0) ||
+        (s.graphData?.nodes && s.graphData.nodes.length > 0)
+    )
+  );
+  const seedList = getAllProjectSeedArtistsList(scenes, project.seedArtists);
+  const seedNorms = seedList.map((s) => normalizeCanonicalEntityId(s));
+
+  let nodes: any[] = mappedScenes.flatMap((s) => getGraphSurvivingNodes(s.graphData, seedNorms));
+  if (nodes.length === 0 && project.graphData) {
+    try {
+      const pg =
+        typeof project.graphData === 'string' ? JSON.parse(project.graphData) : project.graphData;
+      nodes = getGraphSurvivingNodes(pg, seedNorms);
+    } catch {
+      nodes = [];
+    }
+  }
+
+  const artistCanon = new Map<string, any>();
+  const labelCanon = new Set<string>();
+  const rawLabelToCanon = new Map<string, string>();
+
+  for (const n of nodes) {
+    if (!n || !n.id) continue;
+    const strippedId = stripSceneNamespace(n.canonicalId || n.id);
+    const entityCanon = normalizeCanonicalEntityId(strippedId);
+    if (!entityCanon) continue;
+
+    if (n.type === 'label') {
+      const labelKey = normalizeCanonicalLabelId(n.label || strippedId) || entityCanon;
+      labelCanon.add(labelKey);
+      rawLabelToCanon.set(entityCanon, labelKey);
+      const idLabelKey = normalizeCanonicalLabelId(strippedId);
+      if (idLabelKey) rawLabelToCanon.set(idLabelKey, labelKey);
+      rawLabelToCanon.set(labelKey, labelKey);
+    } else if (n.type === 'artist' || !n.type) {
+      if (!artistCanon.has(entityCanon)) artistCanon.set(entityCanon, n);
+    }
+  }
+
+  let rootArtistsInGraph = 0;
+  let recommendedCount = 0;
+  artistCanon.forEach((n, canon) => {
+    const isRoot =
+      isCanonicalSeedMatch(canon, seedNorms) ||
+      (n.label ? isCanonicalSeedMatch(n.label, seedNorms) : false);
+    if (isRoot) rootArtistsInGraph++;
+    else recommendedCount++;
+  });
+
+  const rawActive = Array.isArray(project.activeNodes) ? project.activeNodes : [];
+  const activeStripped = rawActive
+    .map((id) => stripSceneNamespace(String(id)))
+    .filter(Boolean);
+
+  let deepCutsCount: number;
+  if (activeStripped.length > 0 && artistCanon.size + labelCanon.size > 0) {
+    const matchedKeys = new Set<string>();
+    for (const rawId of activeStripped) {
+      const entityCanon = normalizeCanonicalEntityId(rawId);
+      if (entityCanon && artistCanon.has(entityCanon)) {
+        matchedKeys.add(`artist:${entityCanon}`);
+        continue;
+      }
+      const labelCandidate =
+        (entityCanon && rawLabelToCanon.get(entityCanon)) ||
+        normalizeCanonicalLabelId(rawId);
+      if (labelCandidate && labelCanon.has(labelCandidate)) {
+        matchedKeys.add(`label:${labelCandidate}`);
+      }
+    }
+    deepCutsCount = matchedKeys.size;
+  } else if (artistCanon.size + labelCanon.size > 0) {
+    deepCutsCount = artistCanon.size + labelCanon.size;
+  } else {
+    const activeCanon = new Set(
+      activeStripped.map((id) => normalizeCanonicalEntityId(id)).filter(Boolean)
+    );
+    deepCutsCount = activeCanon.size;
+  }
+
+  return {
+    sceneCount: Math.max(
+      configuredScenes.length,
+      mappedScenes.length,
+      Number((project as any)?.sceneCount) || 0,
+      scenes.length > 0 ? 1 : 0
+    ),
+    seedList,
+    rootArtistsCount: seedList.length > 0 ? seedList.length : rootArtistsInGraph,
+    recommendedCount,
+    labelCount: labelCanon.size,
+    deepCutsCount,
+  };
+}

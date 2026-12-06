@@ -136,37 +136,42 @@ const ArtistManagementMock = () => (
                 </div>
             </div>
 
-            {/* Dashed + Add Bridge Scene Connector */}
+            {/* Auto-Inserted Collapsed Bridge Scene Stop */}
             <div className="pl-[13px]">
                 <div className="w-5 flex justify-center">
-                    <div className="w-px h-2.5 bg-zinc-700/80" />
+                    <div className="w-px h-1.5 bg-zinc-700/80" />
                 </div>
             </div>
-            <div className="pl-3 pr-4 py-2.5 rounded-xl border border-dashed border-primary/45 bg-primary/[0.05] flex items-center justify-between gap-2 text-left">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-primary/15 border border-primary/35 text-primary">
-                        <span className="material-symbols-outlined !text-[14px]">join_inner</span>
-                    </span>
-                    <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium text-primary truncate">Add Bridge Scene</div>
-                        <p className="text-[11px] text-zinc-400 truncate mt-0.5">Connect NYCHC &amp; Brit Indie</p>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950">
+                <div className="pl-3 pr-4 py-3">
+                    <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
+                            <span className="material-symbols-outlined !text-[14px] text-primary/80 shrink-0">join_inner</span>
+                            <span className="text-xs font-medium text-zinc-200 truncate">Bridge Scene</span>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0 -my-1">
+                            <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
+                                <span className="material-symbols-outlined !text-[16px]">more_vert</span>
+                            </span>
+                        </div>
+                    </div>
+                    <div className="pl-[30px] mt-1 space-y-1.5">
+                        <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball · Blur</p>
                     </div>
                 </div>
-                <span className="w-8 h-8 rounded-xl border border-primary/50 bg-primary/15 text-primary flex items-center justify-center shrink-0 leading-none">
-                    <span className="material-symbols-outlined !text-lg">add</span>
-                </span>
             </div>
             <div className="pl-[13px]">
                 <div className="w-5 flex justify-center">
-                    <div className="w-px h-2.5 bg-zinc-700/80" />
+                    <div className="w-px h-1.5 bg-zinc-700/80" />
                 </div>
             </div>
 
-            {/* Stop 2 (Expanded) */}
+            {/* Stop 3 (Expanded) */}
             <div className="rounded-xl border border-zinc-800 bg-zinc-950">
                 <div className="pl-3 pr-4 py-3 flex items-center justify-between gap-2 min-h-[20px]">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">2</span>
+                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0">3</span>
                         <span className="text-xs font-medium text-zinc-200 truncate">Brit Indie</span>
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0 -my-1">
@@ -734,7 +739,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         <div className="w-8 h-8 rounded-md bg-primary/20 text-primary flex items-center justify-center flex-shrink-0 text-sm font-bold border border-primary/30">3</div>
                                         <div>
                                             <h5 className="font-medium text-zinc-200 text-base">Multi-Scene Route &amp; Bridge Scenes (up to 5 Scenes)</h5>
-                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Stack up to 5 scenes vertically with <strong>+ Add Scene</strong>, or click <strong>+ Add Bridge Scene</strong> between two scenes to insert a middle bridge pre-filled with both roots. Reorder curated stops anytime via <strong>Move Up / Move Down</strong> and read the Overarching Zine connecting every chapter.</p>
+                                            <p className="text-sm text-zinc-500 mt-1 leading-relaxed">Stack up to 5 scenes vertically with <strong>+ Add Scene</strong>. Once two adjacent scenes both have root artists, a collapsed <strong>Bridge Scene</strong> is automatically inserted between them (smart-numbered <strong>Bridge Scene 1 / 2</strong> when multiple exist; edit, rename, reorder, or remove via <strong>...</strong>, with <strong>+ Add Bridge Scene</strong> available if dismissed). Reorder draft or curated stops anytime via <strong>Move Up / Move Down</strong> and read the Overarching Zine connecting every chapter.</p>
                                         </div>
                                     </li>
                                 </ul>
@@ -898,7 +903,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <strong className="text-zinc-200">High Lineage, Low Sound:</strong> Two artists who grew up in the same scene, shared tours, or collaborated directly (4 to 5 Lineage dots) yet pushed their music in radically different sonic directions (1 to 2 Sound dots).
                                 </p>
                                 <p className="m-0">
-                                    <strong className="text-zinc-200">Low Lineage, High Sound:</strong> Artists from distant scenes or separate eras with no direct map link (0 to 2 Lineage dots) who share remarkably similar sonic DNA (4 to 5 Sound dots), often revealing unexpected links when you insert a <strong>Bridge Scene</strong>.
+                                    <strong className="text-zinc-200">Low Lineage, High Sound:</strong> Artists from distant scenes or separate eras with no direct map link (0 to 2 Lineage dots) who share remarkably similar sonic DNA (4 to 5 Sound dots), often revealing unexpected links across an automatic or manually added <strong>Bridge Scene</strong>.
                                 </p>
                             </div>
                         </div>

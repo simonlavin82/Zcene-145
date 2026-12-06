@@ -1013,12 +1013,12 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
       </button>
     </div>
     <div className="mt-3 text-zinc-400 text-xs space-y-4">
-      <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Bridge Scene between them to map how worlds connect across genres, labels, origins, and eras.</p>
+      <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, then add another scene to connect worlds with an automatic Bridge Scene across genres, labels, origins, and eras.</p>
       <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
         <p className="font-medium text-zinc-200 mb-2">How it works</p>
         <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
           <li>Add a root artist to build Scene 1 (or pick from your library).</li>
-          <li>Add another scene and click + Add Bridge Scene to connect two worlds.</li>
+          <li>Add another scene to auto-create a Bridge Scene connecting two worlds (edit or remove it via ...).</li>
           <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
         </ol>
       </div>
@@ -1537,6 +1537,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
   });
   const prevHasAnyMappedRef = useRef<boolean>(
     data.nodes.length > 0 || scenes.some(s => (s.graphData?.nodes?.length ?? 0) > 0)
+  );
+  const prevActiveSceneKeyRef = useRef<string>(
+    activeSceneId || scenes[0]?.sceneId || scenes[0]?.id || 'scene-1'
   );
 
   useEffect(() => {
@@ -2271,16 +2274,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
     if (newArtists.length > 0) {
       const uniqueNew = newArtists.filter(name => !selectedSeedArtists.some(s => normalizeArtistId(s.name) === normalizeArtistId(name)));
       if (selectedSeedArtists.length + uniqueNew.length > MAX_SEED_ARTISTS) { setShowLimitDialog(true); return; }
-      setSelectedSeedArtists(prev => {
-        const existingNorms = new Set(prev.map(a => normalizeArtistId(a.name)));
-        const artistsToAdd = newArtists.map(artistName => {
-            const libraryMatch = libraryArtists.find(a => normalizeArtistId(a.name) === normalizeArtistId(artistName));
-            return libraryMatch ? libraryMatch.name : artistName;
-          }).filter(name => !existingNorms.has(normalizeArtistId(name)));
-        const next = [...prev, ...artistsToAdd.map(name => ({ name, enabled: true }))];
-        notifySeedArtistsChange(next);
-        return next;
-      });
+      const existingNorms = new Set(selectedSeedArtists.map(a => normalizeArtistId(a.name)));
+      const artistsToAdd = newArtists.map(artistName => {
+        const libraryMatch = libraryArtists.find(a => normalizeArtistId(a.name) === normalizeArtistId(artistName));
+        return libraryMatch ? libraryMatch.name : artistName;
+      }).filter(name => !existingNorms.has(normalizeArtistId(name)));
+      const next = [...selectedSeedArtists, ...artistsToAdd.map(name => ({ name, enabled: true }))];
+      setSelectedSeedArtists(next);
+      notifySeedArtistsChange(next);
       setSearchTerm('');
       setIsSeedDropdownOpen(false);
       setHighlightedSeedIndex(-1);
@@ -2407,11 +2408,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
       setShowLimitDialog(true);
       return;
     }
-    setSelectedSeedArtists(prev => {
-      const next = [...prev, { name: artistName, enabled: true }];
-      notifySeedArtistsChange(next);
-      return next;
-    });
+    const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
+    setSelectedSeedArtists(next);
+    notifySeedArtistsChange(next);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
@@ -2434,11 +2433,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
       setShowLimitDialog(true);
       return;
     }
-    setSelectedSeedArtists(prev => {
-      const next = [...prev, { name: artistName, enabled: true }];
-      notifySeedArtistsChange(next);
-      return next;
-    });
+    const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
+    setSelectedSeedArtists(next);
+    notifySeedArtistsChange(next);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
@@ -2482,25 +2479,20 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   const handleRemoveArtist = (artistToRemove: string) => {
     if (selectedNode && selectedNode.id === artistToRemove) onNodeClick(null);
-    setSelectedSeedArtists(prev => {
-      const next = prev.filter(a => a.name !== artistToRemove);
-      notifySeedArtistsChange(next);
-      return next;
-    });
+    const next = selectedSeedArtists.filter(a => a.name !== artistToRemove);
+    setSelectedSeedArtists(next);
+    notifySeedArtistsChange(next);
   };
   
   const handleLibraryArtistToggle = (artistName: string) => {
     const normName = normalizeArtistId(artistName);
     const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistId(a.name) === normName);
     if (!isAlreadySelected && selectedSeedArtists.length >= MAX_SEED_ARTISTS) { setShowLimitDialog(true); return; }
-    setSelectedSeedArtists(prev => {
-        const isSelected = prev.some(a => normalizeArtistId(a.name) === normName);
-        const next = isSelected 
-          ? prev.filter(a => normalizeArtistId(a.name) !== normName)
-          : [...prev, { name: artistName, enabled: true }];
-        notifySeedArtistsChange(next);
-        return next;
-    });
+    const next = isAlreadySelected
+      ? selectedSeedArtists.filter(a => normalizeArtistId(a.name) !== normName)
+      : [...selectedSeedArtists, { name: artistName, enabled: true }];
+    setSelectedSeedArtists(next);
+    notifySeedArtistsChange(next);
     if (!onboardingProgress.step1) updateOnboarding('step1');
   };
 
@@ -2710,25 +2702,30 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const justCurated = !prevHasAnyMappedRef.current && hasAnyMappedScene;
     prevHasAnyMappedRef.current = hasAnyMappedScene;
 
+    const activeKey = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
+    const didActiveKeyChange = activeKey !== prevActiveSceneKeyRef.current;
+    prevActiveSceneKeyRef.current = activeKey;
+
     if (justCurated) {
       setExpandedSceneId(null);
       return;
     }
 
     if (scenes.length === 0) {
-      setExpandedSceneId('scene-1');
+      if (didActiveKeyChange) {
+        setExpandedSceneId('scene-1');
+      }
       return;
     }
 
-    const activeKey = activeScene?.sceneId || activeScene?.id || activeSceneId || 'scene-1';
     const activeObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
     const isActiveMapped = (activeObj?.graphData?.nodes?.length ?? 0) > 0;
-    if (!isActiveMapped) {
+    if (!isActiveMapped && didActiveKeyChange) {
       setExpandedSceneId(activeKey);
     } else if (expandedSceneId && !scenes.some(s => (s.sceneId || s.id) === expandedSceneId)) {
       setExpandedSceneId(null);
     }
-  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene]);
+  }, [activeSceneId, activeScene, scenes, hasAnyMappedScene, expandedSceneId]);
 
   const effectiveScenesForList: ProjectScene[] = useMemo(() => {
     if (scenes.length > 0) return scenes;
@@ -2863,6 +2860,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       .filter(s => (s.graphData?.nodes?.length ?? 0) > 0)
       .map((s, i) => s.sceneId || s.id || `scene-${i + 1}`);
     const curatedScenesCount = curatedSceneKeys.length;
+    const draftScenesCount = scenes.filter(s => (s.graphData?.nodes?.length ?? 0) === 0).length;
     const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
     const isCurrentMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
     const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
@@ -2877,6 +2875,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       duplicateCount,
       isDuplicatesDimmed,
       curatedScenesCount,
+      draftScenesCount,
       visibleCuratedCount,
     };
   }, [activeSceneMenuId, orderedSceneEntries, scenes, dimmedSceneIdSet, dimmedDuplicateSceneIdSet, sceneDuplicateMap]);
@@ -3574,30 +3573,37 @@ const GraphPage: React.FC<GraphPageProps> = ({
               className="w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased space-y-0.5"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Curated Owner: Inline Edit Roots toggle */}
-              {!isGuest && activeSceneMenuContext.isCurrentMapped && (
-                <button
-                  type="button"
-                  data-testid={`edit-roots-scene-${activeSceneMenuContext.sceneKey}`}
-                  onClick={() => {
-                    const targetKey = activeSceneMenuContext.sceneKey;
-                    setActiveSceneMenuId(null);
-                    if (targetKey !== activeSceneKeyResolved) {
-                      onSelectScene?.(targetKey);
-                      setFocusedSceneCluster({ sceneId: targetKey, timestamp: Date.now() });
-                      setExpandedSceneId(targetKey);
-                    } else {
-                      setExpandedSceneId(prev => (prev === targetKey ? null : targetKey));
-                    }
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
-                >
-                  <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
-                    {expandedSceneId === activeSceneMenuContext.sceneKey ? 'collapse_all' : 'expand_all'}
-                  </span>
-                  {expandedSceneId === activeSceneMenuContext.sceneKey ? 'Collapse' : 'Expand'}
-                </button>
-              )}
+              {/* Owner: Inline Edit Roots / Expand & Collapse toggle (draft + curated scenes) */}
+              {!isGuest && (() => {
+                const isMenuTargetExpanded =
+                  activeSceneMenuContext.sceneKey === activeSceneKeyResolved &&
+                  expandedSceneId === activeSceneMenuContext.sceneKey;
+                return (
+                  <button
+                    type="button"
+                    data-testid={`edit-roots-scene-${activeSceneMenuContext.sceneKey}`}
+                    onClick={() => {
+                      const targetKey = activeSceneMenuContext.sceneKey;
+                      setActiveSceneMenuId(null);
+                      if (targetKey !== activeSceneKeyResolved) {
+                        onSelectScene?.(targetKey);
+                        if (activeSceneMenuContext.isCurrentMapped) {
+                          setFocusedSceneCluster({ sceneId: targetKey, timestamp: Date.now() });
+                        }
+                        setExpandedSceneId(targetKey);
+                      } else {
+                        setExpandedSceneId(prev => (prev === targetKey ? null : targetKey));
+                      }
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
+                      {isMenuTargetExpanded ? 'collapse_all' : 'expand_all'}
+                    </span>
+                    {isMenuTargetExpanded ? 'Collapse' : 'Expand'}
+                  </button>
+                );
+              })()}
 
               {/* Rename Action */}
               <button
@@ -3682,18 +3688,28 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 );
               })()}
 
-              {/* V47.20: 0-Token Scene Reordering (Move Up / Move Down matching vertical card order & Zine chapters) */}
+              {/* V47.20 / Pre-Curation Parity: 0-Token Scene Reordering (Move Up / Move Down matching vertical card order & Zine chapters) */}
               {(() => {
                 const ctx = activeSceneMenuContext;
-                if (isGuest || !onReorderScene || !ctx.isCurrentMapped || ctx.curatedScenesCount < 2) {
+                const canReorderCurated = ctx.isCurrentMapped && ctx.curatedScenesCount >= 2;
+                const canReorderDraft = !ctx.isCurrentMapped && ctx.draftScenesCount >= 2 && !pendingMiddleInsert;
+                if (isGuest || !onReorderScene || (!canReorderCurated && !canReorderDraft)) {
                   return null;
                 }
                 const idx = ctx.canonicalIdx;
                 const isReorderLocked = Boolean(isLoading || isHydrating || isPreFlightChecking || projectStatus === 'curating');
-                const leftNeighborMapped = idx > 0 && (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0;
-                const rightNeighborMapped = idx < scenes.length - 1 && (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0;
-                const isMoveUpDisabled = isReorderLocked || !leftNeighborMapped;
-                const isMoveDownDisabled = isReorderLocked || !rightNeighborMapped;
+                const leftNeighborEligible = idx > 0 && (
+                  ctx.isCurrentMapped
+                    ? (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0
+                    : (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) === 0
+                );
+                const rightNeighborEligible = idx < scenes.length - 1 && (
+                  ctx.isCurrentMapped
+                    ? (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0
+                    : (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) === 0
+                );
+                const isMoveUpDisabled = isReorderLocked || !leftNeighborEligible;
+                const isMoveDownDisabled = isReorderLocked || !rightNeighborEligible;
 
                 const triggerReorder = (direction: 'left' | 'right') => {
                   setActiveSceneMenuId(null);
@@ -3705,13 +3721,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     autoInitializedCrossoverKeysRef.current = new Set(
                       Array.from(autoInitializedCrossoverKeysRef.current).map(remapSwap)
                     );
+                    setExpandedSceneId(prev => (prev ? remapSwap(prev) : prev));
                     setDimmedSceneIds(prev => prev.map(remapSwap));
                     setDimmedDuplicateSceneIds(prev => prev.map(remapSwap));
-                    reorderCameraNonceRef.current += 1;
-                    setReorderCameraSignal({
-                      nonce: reorderCameraNonceRef.current,
-                      fitAll: !isSmallScreen,
-                    });
+                    if (ctx.isCurrentMapped) {
+                      reorderCameraNonceRef.current += 1;
+                      setReorderCameraSignal({
+                        nonce: reorderCameraNonceRef.current,
+                        fitAll: !isSmallScreen,
+                      });
+                    }
                     const customLabel = ctx.scene.customName?.trim();
                     const toastMsg = customLabel
                       ? `Moved "${customLabel}" to Scene ${targetIdx + 1}`
@@ -3878,19 +3897,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
           onAddArtist={(artist) => {
               const normalizedArtist = normalizeArtistId(artist);
               const isAlreadySeed = selectedSeedArtists.some(s => normalizeArtistId(s.name) === normalizedArtist);
-              if (isAlreadySeed) {
-                  setSelectedSeedArtists(prev => {
-                    const next = prev.filter(s => normalizeArtistId(s.name) !== normalizedArtist);
-                    notifySeedArtistsChange(next);
-                    return next;
-                  });
-              } else {
-                  setSelectedSeedArtists(prev => {
-                    const next = [...prev, { name: artist, enabled: true }];
-                    notifySeedArtistsChange(next);
-                    return next;
-                  });
-              }
+              const next = isAlreadySeed
+                ? selectedSeedArtists.filter(s => normalizeArtistId(s.name) !== normalizedArtist)
+                : [...selectedSeedArtists, { name: artist, enabled: true }];
+              setSelectedSeedArtists(next);
+              notifySeedArtistsChange(next);
           }}
           isCollapsed={isSmallScreen ? false : isDetailsPanelCollapsed} 
           onToggleCollapse={isSmallScreen ? () => {} : toggleDetailsPanel} 
@@ -3933,7 +3944,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             backgroundPosition: 'center'
         }}
     >
-        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add a root artist to start Scene 1: type a name or pick from your library. Add more scenes or a Bridge Scene below to connect worlds." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
+        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add a root artist to start Scene 1: type a name or pick from your library. Add another scene below to connect worlds with an automatic Bridge Scene." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
         <OnboardingTooltip isVisible={visibleTooltips.step2} content="Click here to create your Zcene from your selected artists and see the connections visually." position="top" anchorRef={createZceneBtnRef} onDismiss={() => updateOnboarding('step2')} />
         <OnboardingTooltip isVisible={visibleTooltips.step3} content="Pan, zoom and toggle node types to focus on what matters most: Roots, Artists, Genres, Labels, Origins, Founded." position={isSmallScreen ? "top" : "bottom"} anchorRef={isSmallScreen ? mobileLegendAreaRef : desktopLegendAreaRef} onDismiss={() => updateOnboarding('step3')} />
         <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />

@@ -129,7 +129,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
       helpSrc.indexOf('const ArtistManagementMock ='),
       helpSrc.indexOf('const DeepCutMock =')
     );
-    expect((artistMockSlice.match(/>more_vert</g) || []).length).toBe(2);
+    expect((artistMockSlice.match(/>more_vert</g) || []).length).toBe(3);
     expect((artistMockSlice.match(/>expand_more</g) || []).length).toBe(0);
     expect(artistMockSlice).toContain('h-8 w-full');
     expect(artistMockSlice).toContain('pt-2.5 space-y-2');
@@ -284,7 +284,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(rootsVisualSrc).not.toContain("from 'lucide-react'");
     expect(rootsVisualSrc).toContain('Scenes');
     expect(rootsVisualSrc).toContain('Add Scene');
-    expect(rootsVisualSrc).toContain('Add Bridge Scene');
+    expect(rootsVisualSrc).toContain('Bridge Scene');
     expect(rootsVisualSrc).toContain('join_inner');
     expect(rootsVisualSrc).toContain('Scene 1');
     expect(rootsVisualSrc).toContain('Scene 2');

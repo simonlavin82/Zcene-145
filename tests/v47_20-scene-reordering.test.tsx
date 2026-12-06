@@ -24,6 +24,7 @@ import {
   SCENE_HORIZONTAL_STRIDE,
 } from '../shared/multiSceneUtils';
 import type { ProjectScene, CrossSceneLink, CanvasNodeRef, NodeDetails } from '../types';
+import { renumberDefaultBridgeScenes } from '../utils/sceneUiUtils';
 
 vi.mock('firebase/functions', () => ({
   httpsCallable: vi.fn(),
@@ -1871,5 +1872,95 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-dim-duplicates')).toBe('true');
     expect(initialComposite.nodes.length).toBeGreaterThan(0);
     reentryRender.unmount();
+  });
+
+  it('24. Pre-curation ... menu parity: exposes Expand/Collapse (staying collapsed), Rename, Move Up/Down (respecting Law 44), and Remove while hiding map-only dims', () => {
+    const draftScenes: ProjectScene[] = [
+      { ...makeDraftScene(0), seedArtists: 'Madball' },
+      { ...makeDraftScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Madball::Radiohead' },
+      { ...makeDraftScene(2), seedArtists: 'Radiohead' },
+    ];
+
+    const DraftHarness: React.FC = () => {
+      const [scenes, setScenes] = useState<ProjectScene[]>(draftScenes);
+      const [activeSceneId, setActiveSceneId] = useState<string>('scene-1');
+
+      const handleReorder = (sceneId: string, dir: 'left' | 'right'): boolean => {
+        const fromIdx = scenes.findIndex(s => (s.sceneId || s.id) === sceneId);
+        const toIdx = dir === 'left' ? fromIdx - 1 : fromIdx + 1;
+        if (fromIdx === -1 || toIdx < 0 || toIdx >= scenes.length) return false;
+        const swapped = [...scenes];
+        const tmp = swapped[fromIdx];
+        swapped[fromIdx] = swapped[toIdx];
+        swapped[toIdx] = tmp;
+        const next = renumberDefaultBridgeScenes(
+          swapped.map((sc, i) => ({
+            ...sc,
+            id: `scene-${i + 1}`,
+            sceneId: `scene-${i + 1}`,
+            sceneIndex: i,
+          }))
+        );
+        const oldFrom = `scene-${fromIdx + 1}`;
+        const oldTo = `scene-${toIdx + 1}`;
+        setScenes(next);
+        setActiveSceneId(prev => (prev === oldFrom ? oldTo : prev === oldTo ? oldFrom : prev));
+        return true;
+      };
+
+      const activeSeedArtists = scenes.find(s => (s.sceneId || s.id) === activeSceneId)?.seedArtists || '';
+
+      return (
+        <GraphPage
+          {...buildGraphPageProps({
+            scenes,
+            seedArtists: activeSeedArtists,
+            data: { nodes: [], links: [] },
+            activeNodes: [],
+            activeSceneId,
+            onSelectScene: setActiveSceneId,
+            onReorderScene: handleReorder,
+            onRemoveScene: vi.fn(),
+            onRenameScene: vi.fn(),
+          })}
+        />
+      );
+    };
+
+    render(<DraftHarness />);
+
+    // 1. Draft Scene 1 starts expanded; ... menu shows Collapse, Rename, Move Up (disabled), Move Down (enabled), Remove, and hides Dim actions
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-expanded')).toBe('true');
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    expect(screen.getByTestId('edit-roots-scene-scene-1')).toHaveTextContent('Collapse');
+    expect(screen.getByText('Rename')).toBeInTheDocument();
+    expect(screen.getByTestId('move-scene-left-scene-1')).toBeDisabled();
+    expect(screen.getByTestId('move-scene-right-scene-1')).not.toBeDisabled();
+    expect(screen.getByTestId('remove-scene-scene-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('toggle-dim-scene-scene-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('toggle-dim-duplicates-scene-1')).not.toBeInTheDocument();
+
+    // 2. Clicking Collapse collapses Scene 1 and it stays collapsed (never snaps back open)
+    fireEvent.click(screen.getByTestId('edit-roots-scene-scene-1'));
+    expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-expanded')).toBe('false');
+
+    // 3. Reopening ... on collapsed Scene 1 now reads Expand; Move Down swaps Scene 1 -> Scene 2 cleanly
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    expect(screen.getByTestId('edit-roots-scene-scene-1')).toHaveTextContent('Expand');
+    fireEvent.click(screen.getByTestId('move-scene-right-scene-1'));
+    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Bridge Scene');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Madball');
+
+    // 4. Draft Scene 3 (last) disables Move Down
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
+    expect(screen.getByTestId('move-scene-left-scene-3')).not.toBeDisabled();
+    expect(screen.getByTestId('move-scene-right-scene-3')).toBeDisabled();
+
+    // 5. Smart numbering updates when two default-named Bridge Scenes swap positions
+    const twoBridges = renumberDefaultBridgeScenes([
+      { ...makeDraftScene(0), customName: 'Bridge Scene 2', title: 'Bridge Scene 2', name: 'Bridge Scene 2' },
+      { ...makeDraftScene(1), customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1' },
+    ]);
+    expect(twoBridges.map(s => s.customName)).toEqual(['Bridge Scene 1', 'Bridge Scene 2']);
   });
 });

@@ -16,6 +16,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
+import { resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './DesignSystem';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
@@ -299,12 +300,12 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
             </button>
         </div>
         <div className="mt-3 text-zinc-400 text-xs space-y-4">
-            <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, add another scene, or insert a Bridge Scene between them to map how worlds connect across genres, labels, origins, and eras.</p>
+            <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, then add another scene to connect worlds with an automatic Bridge Scene across genres, labels, origins, and eras.</p>
             <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
                 <p className="font-medium text-zinc-200 mb-2">How it works</p>
                 <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
                     <li>Add a root artist to build Scene 1 (or pick from your library).</li>
-                    <li>Add another scene and click + Add Bridge Scene to connect two worlds.</li>
+                    <li>Add another scene to auto-create a Bridge Scene connecting two worlds (edit or remove it via ...).</li>
                     <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
                 </ol>
             </div>
@@ -5334,14 +5335,15 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 
     const resolvedZinePrintTitle = useMemo(() => {
         if (activeSceneFilterEntry) {
-            const { scene, label } = activeSceneFilterEntry;
+            const { scene, idx } = activeSceneFilterEntry;
             const sceneCustomTitle = normalizeZineTitle(scene.zineTitle);
             const rawSeeds = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
-            const fallbackChapterTitle =
-                scene.customName?.trim() ||
-                (rawSeeds.length > 0 ? rawSeeds.join(', ') : '') ||
-                cleanArtistDisplayName(scene.title || scene.name, scene.graphData?.nodes) ||
-                label;
+            const resolvedSeeds = rawSeeds.map(seed => {
+                return cleanArtistDisplayName(seed, scene.graphData?.nodes) ||
+                    detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
+                    titleCaseArtistId(stripCountrySlug(seed));
+            });
+            const fallbackChapterTitle = resolveZineChapterDefaultTitle(scene, idx, scenes, resolvedSeeds);
             return formatZinePrintDocumentTitle(sceneCustomTitle || fallbackChapterTitle);
         }
         if (activeOverlapFilterEntry) {
@@ -5359,7 +5361,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             );
         }
         return formatZinePrintDocumentTitle(baseTitle);
-    }, [activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, scenes, overarchingZineTitle, projectName, allScenesSeedArtists]);
+    }, [activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, scenes, overarchingZineTitle, projectName, allScenesSeedArtists, detailsCache]);
 
     const handleSaveAsPdf = useCallback(() => {
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -5690,7 +5692,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                     <div
                         ref={magazineScrollContainerRef}
                         id="magazine-scroll-container"
-                        className={`${isStaticMockup ? 'overflow-hidden h-auto' : 'flex-grow relative min-h-0'} ${isMagazineViewOpen ? 'overflow-y-auto px-4 md:px-6 lg:px-8 scrollbar-thin scrollbar-thumb-zinc-800 overflow-x-clip zine-print-unlock' : 'overflow-hidden'}`}
+                        className={`${isStaticMockup ? 'overflow-hidden h-auto' : 'flex-grow relative min-h-0'} ${isMagazineViewOpen ? 'overflow-y-auto px-4 md:px-16 lg:px-20 print:px-0 scrollbar-thin scrollbar-thumb-zinc-800 overflow-x-clip zine-print-unlock' : 'overflow-hidden'}`}
                         onScroll={isMagazineViewOpen ? handleScroll : undefined}
                         onWheel={isMagazineViewOpen ? () => { lastScrolledNodeIdRef.current = null; } : undefined}
                         onTouchStart={handleTouchStart}
@@ -5841,7 +5843,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     level={isSingleChapterView ? 'h1' : 'h2'}
                                                     sectionKey={sceneKey}
                                                     customTitle={scene.zineTitle}
-                                                    defaultTitle={sceneSeeds.length > 0 ? sceneSeeds.join(', ') : (cleanArtistDisplayName(scene.title || scene.name, scene.graphData?.nodes) || `Scene ${idx + 1}`)}
+                                                    defaultTitle={resolveZineChapterDefaultTitle(scene, idx, scenes, sceneSeeds)}
                                                     isEditingZine={isEditingZine}
                                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(sceneKey, nextTitle) : undefined}
                                                 />
@@ -5937,7 +5939,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                         <div
                             data-testid="deep-cut-cards-container"
                             className={`${renderMode === 'magazine'
-                                ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start max-w-[1400px] mx-auto pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
+                                ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start max-w-[1400px] mx-auto pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_5.5rem)] md:pb-12 transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
                                 : `flex ${isStaticMockup ? 'h-auto' : 'h-full'} w-full transition-all duration-300 ease-in-out will-change-transform touch-pan-y ${isTransitioning ? 'opacity-0' : 'opacity-100'}`
                                 } relative z-10`}
                             style={renderMode === 'panel' ? {
@@ -6138,8 +6140,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
 
                     </div>
                     {isMagazineViewOpen && typeof document !== 'undefined' && createPortal(
-                        <div className="fixed bottom-8 left-0 right-0 z-[1050] px-6 md:px-8 pointer-events-none flex items-center justify-between print:hidden">
-                            <div className="w-12 md:w-16"></div>
+                        <div className="fixed bottom-6 left-0 right-0 z-[1050] px-3 md:px-4 pointer-events-none flex items-center justify-between print:hidden">
+                            <div className="w-11 md:w-12 shrink-0"></div>
 
                             {isSmallScreen && (
                                 <Button
@@ -6152,16 +6154,17 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     <span>Close</span>
                                 </Button>
                             )}
-                            {!isSmallScreen && <div className="w-12 md:w-16"></div>}
+                            {!isSmallScreen && <div className="w-11 md:w-12 shrink-0"></div>}
 
                             <button
                                 type="button"
+                                data-testid="zine-scroll-top-btn"
                                 onClick={scrollToTop}
-                                className={`w-12 md:w-16 flex flex-col items-center gap-1 text-zinc-500 hover:text-zinc-300 transition-all duration-300 cursor-pointer pointer-events-auto bg-transparent border-0 p-0 outline-none focus:outline-none ${showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}
+                                className={`w-11 h-11 md:w-12 md:h-12 rounded-xl border border-zinc-800 bg-zinc-900/90 backdrop-blur-md shadow-xl flex flex-col items-center justify-center gap-0.5 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800/95 transition-all duration-300 cursor-pointer pointer-events-auto p-0 outline-none focus-visible:ring-2 focus-visible:ring-primary/70 ${showScrollTop ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'}`}
                                 aria-label="Scroll to top"
                             >
-                                <span className="material-symbols-outlined !text-[20px] pointer-events-none">expand_less</span>
-                                <span className="text-[9px] font-bold uppercase tracking-[0.3em] ml-[0.3em] pointer-events-none">Top</span>
+                                <span className="material-symbols-outlined !text-[18px] leading-none pointer-events-none">expand_less</span>
+                                <span className="text-[8px] font-bold uppercase tracking-[0.22em] ml-[0.22em] leading-none pointer-events-none">Top</span>
                             </button>
                         </div>,
                         document.body

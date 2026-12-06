@@ -4,7 +4,7 @@ import { getProjectDisplayTitle, cleanArtistDisplayName, isNodeInSeedList } from
 import { formatSystemTimestamp, generateDeterministicGradient, extractInitials } from '../utils/formatters';
 import { useSeedImages } from '../hooks/useSeedImages';
 import { useDominantColor } from '../hooks/useDominantColor';
-import { computeProjectCardMetrics } from '../shared/multiSceneUtils';
+import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { ProjectMetricPill, ProjectStatusBadge } from './ui/ProjectMetrics';
 
 interface DashboardProjectCardProps {
@@ -53,7 +53,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
     recommendedCount,
     labelCount,
     deepCutsCount,
-  } = useMemo(() => computeProjectCardMetrics(project), [project]);
+  } = useMemo(() => computeDisplayProjectCardMetrics(project), [project]);
   const displayTitle = getProjectDisplayTitle(project);
   const isUnmapped = project.status !== 'completed' && project.status !== 'trashed' && project.status !== 'curating' && project.status !== 'pending' && project.status !== 'failed' && !project.seedArtists;
   

@@ -14,6 +14,15 @@ import { qualifyCacheEntry, deriveRoutingDecision, isLocallyRenderable, CacheVer
 import { normalizeCountry } from './utils/normalization';
 import { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature } from './utils/projectHydrationFingerprint';
 export { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature };
+import {
+  formatDismissedGapKey,
+  isDefaultBridgeSceneName,
+  isSceneStructuralOrNamedBridge,
+  pruneDanglingAutoBridgesAfterRemoval,
+  reconcileDraftBridgeScenes,
+  remapDismissedBridgeGapsAfterSwap,
+  renumberDefaultBridgeScenes,
+} from './utils/sceneUiUtils';
 import { auth, signInWithGoogle, reauthenticateWithGoogle, logout, onAuthStateChanged, User, db, functions, handleFirestoreError, OperationType } from './services/firebase';
 import { translateError, translateToast } from './services/errorTranslationLayer';
 import { collection, doc, setDoc, deleteDoc, deleteField, onSnapshot, query, getDocFromServer, serverTimestamp, addDoc, getDoc, getDocs, orderBy, where, writeBatch, getDocFromCache, updateDoc, increment, limit, Timestamp } from 'firebase/firestore';
@@ -2038,14 +2047,18 @@ const App: React.FC = () => {
   const pendingForkOriginIdRef = useRef<string | null>(null);
   const [pendingMiddleInsert, setPendingMiddleInsert] = useState<PendingMiddleInsert | null>(null);
   const pendingMiddleInsertRef = useRef<PendingMiddleInsert | null>(null);
+  const autoManagedBridgeIdsRef = useRef<Set<string>>(new Set());
+  const dismissedBridgeGapsRef = useRef<Set<string>>(new Set());
   const updatePendingMiddleInsert = useCallback((next: PendingMiddleInsert | null) => {
     pendingMiddleInsertRef.current = next;
     setPendingMiddleInsert(next);
   }, []);
 
   useEffect(() => {
-    // Clear any ephemeral middle-slot insert when switching projects or signing out
+    // Clear any ephemeral middle-slot insert and draft bridge tracking when switching projects or signing out
     updatePendingMiddleInsert(null);
+    autoManagedBridgeIdsRef.current = new Set();
+    dismissedBridgeGapsRef.current = new Set();
   }, [currentProjectId, updatePendingMiddleInsert]);
 
   useEffect(() => { currentProjectOwnerIdRef.current = currentProjectOwnerId; }, [currentProjectOwnerId]);
@@ -2123,34 +2136,59 @@ const App: React.FC = () => {
     seedArtistsRef.current = newSeeds;
 
     const activeId = activeSceneIdRef.current;
-    if (!activeId || scenesRef.current.length === 0) return;
+    const prevScenes = scenesRef.current;
+    if (!activeId || prevScenes.length === 0) return;
 
-    setScenes(prev => {
-      const idx = prev.findIndex(s => (s.sceneId || s.id) === activeId);
-      if (idx === -1) return prev;
-      const current = prev[idx];
-      if (current.seedArtists === newSeeds) return prev;
+    const idx = prevScenes.findIndex(s => (s.sceneId || s.id) === activeId);
+    if (idx === -1) return;
+    const current = prevScenes[idx];
+    if (current.seedArtists === newSeeds) return;
 
-      const updated = [...prev];
-      const derivedSeedIds = toSeedArtistsArray(newSeeds).map(s => normalizeArtistId(s)).filter(Boolean);
-      const existingSeedIds = Array.isArray(current.seedIds) ? current.seedIds : [];
-      const nextSeedIds = derivedSeedIds.map((derivedId, slotIdx) => {
-        const slotExisting = existingSeedIds[slotIdx];
-        if (slotExisting && isCanonicalSeedMatch(slotExisting, [derivedId])) {
-          return slotExisting;
-        }
-        const anyMatchingExisting = existingSeedIds.find(id => isCanonicalSeedMatch(id, [derivedId]));
-        return anyMatchingExisting || derivedId;
-      });
-      updated[idx] = normalizeProjectScene({
-        ...current,
-        seedArtists: newSeeds,
-        seedIds: nextSeedIds,
-        seedArtistIds: nextSeedIds,
-      }, idx);
-      scenesRef.current = updated;
-      return updated;
+    const updated = [...prevScenes];
+    const derivedSeedIds = toSeedArtistsArray(newSeeds).map(s => normalizeArtistId(s)).filter(Boolean);
+    const existingSeedIds = Array.isArray(current.seedIds) ? current.seedIds : [];
+    const nextSeedIds = derivedSeedIds.map((derivedId, slotIdx) => {
+      const slotExisting = existingSeedIds[slotIdx];
+      if (slotExisting && isCanonicalSeedMatch(slotExisting, [derivedId])) {
+        return slotExisting;
+      }
+      const anyMatchingExisting = existingSeedIds.find(id => isCanonicalSeedMatch(id, [derivedId]));
+      return anyMatchingExisting || derivedId;
     });
+    updated[idx] = normalizeProjectScene({
+      ...current,
+      seedArtists: newSeeds,
+      seedIds: nextSeedIds,
+      seedArtistIds: nextSeedIds,
+    }, idx);
+
+    if (autoManagedBridgeIdsRef.current.has(activeId)) {
+      autoManagedBridgeIdsRef.current.delete(activeId);
+    }
+
+    const isDraftScene = (current.graphData?.nodes?.length ?? 0) === 0;
+    if (isDraftScene) {
+      const reconciled = reconcileDraftBridgeScenes({
+        scenes: updated,
+        activeSceneId: activeId,
+        editedSceneId: activeId,
+        autoManagedBridgeIds: autoManagedBridgeIdsRef.current,
+        dismissedBridgeGaps: dismissedBridgeGapsRef.current,
+        hasPendingMiddleInsert: Boolean(pendingMiddleInsertRef.current),
+      });
+      autoManagedBridgeIdsRef.current = reconciled.autoManagedBridgeIds;
+      dismissedBridgeGapsRef.current = reconciled.dismissedBridgeGaps;
+      scenesRef.current = reconciled.scenes;
+      setScenes(reconciled.scenes);
+      if (reconciled.activeSceneId !== activeId) {
+        activeSceneIdRef.current = reconciled.activeSceneId;
+        setActiveSceneId(reconciled.activeSceneId);
+      }
+      return;
+    }
+
+    scenesRef.current = updated;
+    setScenes(updated);
   }, []);
 
   const handleSelectScene = useCallback((targetSceneId: string, syncDeepCuts: boolean = true) => {
@@ -2461,16 +2499,19 @@ const App: React.FC = () => {
 
       const spliced = [...baseScenes];
       spliced.splice(insertIdx, 0, draftCrossover);
-      const reindexed = spliced.map((sc, idx) =>
-        normalizeProjectScene({
-          ...sc,
-          id: `scene-${idx + 1}`,
-          sceneId: `scene-${idx + 1}`,
-          sceneIndex: idx,
-          centerOffset: getSceneCenterOffset(idx),
-        }, idx)
+      const reindexed = renumberDefaultBridgeScenes(
+        spliced.map((sc, idx) =>
+          normalizeProjectScene({
+            ...sc,
+            id: `scene-${idx + 1}`,
+            sceneId: `scene-${idx + 1}`,
+            sceneIndex: idx,
+            centerOffset: getSceneCenterOffset(idx),
+          }, idx)
+        )
       );
 
+      dismissedBridgeGapsRef.current.delete(formatDismissedGapKey(afterSceneId, beforeSceneId));
       const newSceneId = `scene-${insertIdx + 1}`;
       updatePendingMiddleInsert(null);
       scenesRef.current = reindexed;
@@ -2509,7 +2550,8 @@ const App: React.FC = () => {
       status: 'idle',
     }, nextIndex);
 
-    const nextScenes = [...baseScenes, newScene];
+    const nextScenes = renumberDefaultBridgeScenes([...baseScenes, newScene]);
+    dismissedBridgeGapsRef.current.delete(formatDismissedGapKey(afterSceneId, beforeSceneId));
     updatePendingMiddleInsert({
       draftSceneId: newScene.sceneId,
       targetIndex: afterIdx + 1,
@@ -2531,7 +2573,11 @@ const App: React.FC = () => {
     const isDefaultLabel = /^scene\s+\d+$/i.test(trimmed);
     const resolvedCustomName = (!trimmed || isDefaultLabel) ? undefined : trimmed;
 
-    const nextScenes = scenesRef.current.map((s, idx) => {
+    if (resolvedCustomName && !isDefaultBridgeSceneName(resolvedCustomName)) {
+      autoManagedBridgeIdsRef.current.delete(sceneIdToRename);
+    }
+
+    const mappedScenes = scenesRef.current.map((s, idx) => {
       const match = (s.sceneId || s.id) === sceneIdToRename;
       if (match) {
         return normalizeProjectScene({
@@ -2541,6 +2587,7 @@ const App: React.FC = () => {
       }
       return s;
     });
+    const nextScenes = renumberDefaultBridgeScenes(mappedScenes);
     scenesRef.current = nextScenes;
     setScenes(nextScenes);
   }, []);
@@ -2586,12 +2633,54 @@ const App: React.FC = () => {
     const toIndex = direction === 'left' ? fromIndex - 1 : fromIndex + 1;
     if (toIndex < 0 || toIndex >= workingScenes.length) return false;
 
-    // Strictly curated (mapped) scenes only — prevents curated↔draft ID gaps on autosave (Law 44)
-    if (
-      (workingScenes[fromIndex]?.graphData?.nodes?.length || 0) === 0 ||
-      (workingScenes[toIndex]?.graphData?.nodes?.length || 0) === 0
-    ) {
+    const fromMapped = (workingScenes[fromIndex]?.graphData?.nodes?.length || 0) > 0;
+    const toMapped = (workingScenes[toIndex]?.graphData?.nodes?.length || 0) > 0;
+
+    // Strictly prevent curated <-> draft swaps across boundaries (Law 44)
+    if (fromMapped !== toMapped) {
       return false;
+    }
+
+    // 0-Token Pre-Curation Draft-to-Draft Reordering
+    if (!fromMapped && !toMapped) {
+      if (pendingMiddleInsertRef.current) return false;
+      const oldFromId = workingScenes[fromIndex]?.sceneId || workingScenes[fromIndex]?.id || `scene-${fromIndex + 1}`;
+      const oldToId = workingScenes[toIndex]?.sceneId || workingScenes[toIndex]?.id || `scene-${toIndex + 1}`;
+
+      const swapped = [...workingScenes];
+      const temp = swapped[fromIndex];
+      swapped[fromIndex] = swapped[toIndex];
+      swapped[toIndex] = temp;
+
+      const reindexedDrafts = renumberDefaultBridgeScenes(
+        swapped.map((sc, idx) =>
+          normalizeProjectScene(
+            {
+              ...sc,
+              id: `scene-${idx + 1}`,
+              sceneId: `scene-${idx + 1}`,
+              sceneIndex: idx,
+              centerOffset: getSceneCenterOffset(idx),
+            },
+            idx
+          )
+        )
+      );
+
+      const swapKey = (id: string) => (id === oldFromId ? oldToId : id === oldToId ? oldFromId : id);
+      const nextActiveSceneId = swapKey(activeSceneIdRef.current || 'scene-1');
+      autoManagedBridgeIdsRef.current = new Set(Array.from(autoManagedBridgeIdsRef.current).map(swapKey));
+      dismissedBridgeGapsRef.current = remapDismissedBridgeGapsAfterSwap(
+        dismissedBridgeGapsRef.current,
+        oldFromId,
+        oldToId
+      );
+
+      scenesRef.current = reindexedDrafts;
+      activeSceneIdRef.current = nextActiveSceneId;
+      setScenes(reindexedDrafts);
+      setActiveSceneId(nextActiveSceneId);
+      return true;
     }
 
     // 2. Resolve latest settled canvasLayout (fallback to live graphData settled coords if ref is empty)
@@ -2628,7 +2717,7 @@ const App: React.FC = () => {
 
     const {
       didReorder,
-      reorderedScenes,
+      reorderedScenes: rawReorderedScenes,
       reorderedCanvasLayout,
       reorderedCrossSceneLinks,
       sceneIdMap,
@@ -2641,6 +2730,7 @@ const App: React.FC = () => {
     });
 
     if (!didReorder) return false;
+    const reorderedScenes = renumberDefaultBridgeScenes(rawReorderedScenes);
 
     // Law 18: Invalidate any stale pre-flight curation session
     curationSessionIdRef.current = null;
@@ -2898,14 +2988,75 @@ const App: React.FC = () => {
 
     // Guardrail 4: Uncurated draft scene stubs (nodes.length === 0) stay instant and free with no modal
     if (!isMapped) {
-      const { remainingScenes, shiftedCanvasLayout } = shiftSceneClusterCoordinates({
+      const removedIdx = currentScenes.findIndex(s => (s.sceneId || s.id) === sceneIdToRemove);
+      const wasBridge = isSceneStructuralOrNamedBridge(targetScene, currentScenes, autoManagedBridgeIdsRef.current);
+
+      const { remainingScenes: rawRemainingScenes, shiftedCanvasLayout } = shiftSceneClusterCoordinates({
         scenes: currentScenes,
         removedSceneId: sceneIdToRemove,
         canvasLayout: lastSettledLayoutRef.current,
       });
 
-      const nextActive = remainingScenes.find(s => (s.sceneId || s.id) === activeSceneIdRef.current) || remainingScenes[0];
-      const nextActiveId = nextActive.sceneId || nextActive.id;
+      const oldToNew = new Map<string, string>();
+      let newCursor = 0;
+      currentScenes.forEach((sc, idx) => {
+        if (idx === removedIdx) return;
+        const oldKey = sc.sceneId || sc.id || `scene-${idx + 1}`;
+        const newKey = rawRemainingScenes[newCursor]?.sceneId || rawRemainingScenes[newCursor]?.id || `scene-${newCursor + 1}`;
+        oldToNew.set(oldKey, newKey);
+        newCursor += 1;
+      });
+
+      const remappedAutoManaged = new Set<string>();
+      autoManagedBridgeIdsRef.current.forEach((id) => {
+        const mapped = oldToNew.get(id);
+        if (mapped) remappedAutoManaged.add(mapped);
+      });
+
+      const remappedDismissed = new Set<string>();
+      dismissedBridgeGapsRef.current.forEach((gapKey) => {
+        const [leftId, rightId] = gapKey.split('|');
+        const nextLeft = leftId ? oldToNew.get(leftId) : undefined;
+        const nextRight = rightId ? oldToNew.get(rightId) : undefined;
+        if (nextLeft && nextRight && nextLeft !== nextRight) {
+          remappedDismissed.add(formatDismissedGapKey(nextLeft, nextRight));
+        }
+      });
+
+      if (wasBridge && removedIdx > 0 && removedIdx < currentScenes.length - 1) {
+        const leftAfter = rawRemainingScenes[removedIdx - 1];
+        const rightAfter = rawRemainingScenes[removedIdx];
+        const leftIdAfter = leftAfter?.sceneId || leftAfter?.id;
+        const rightIdAfter = rightAfter?.sceneId || rightAfter?.id;
+        if (leftIdAfter && rightIdAfter) {
+          remappedDismissed.add(formatDismissedGapKey(leftIdAfter, rightIdAfter));
+        }
+      }
+
+      const prelimActive = rawRemainingScenes.find(s => (s.sceneId || s.id) === activeSceneIdRef.current) || rawRemainingScenes[0];
+      const prelimActiveId = prelimActive.sceneId || prelimActive.id;
+
+      let remainingScenes = renumberDefaultBridgeScenes(rawRemainingScenes);
+      let nextActiveId = prelimActiveId;
+
+      if (!wasBridge) {
+        const pruned = pruneDanglingAutoBridgesAfterRemoval({
+          scenes: remainingScenes,
+          activeSceneId: prelimActiveId,
+          autoManagedBridgeIds: remappedAutoManaged,
+          dismissedBridgeGaps: remappedDismissed,
+        });
+        remainingScenes = pruned.scenes;
+        nextActiveId = pruned.activeSceneId;
+        autoManagedBridgeIdsRef.current = pruned.autoManagedBridgeIds;
+        dismissedBridgeGapsRef.current = pruned.dismissedBridgeGaps;
+      } else {
+        autoManagedBridgeIdsRef.current = remappedAutoManaged;
+        dismissedBridgeGapsRef.current = remappedDismissed;
+      }
+
+      const nextActive = remainingScenes.find(s => (s.sceneId || s.id) === nextActiveId) || remainingScenes[0];
+      nextActiveId = nextActive.sceneId || nextActive.id;
 
       scenesRef.current = remainingScenes;
       setScenes(remainingScenes);
@@ -3708,6 +3859,8 @@ const App: React.FC = () => {
     setCurrentCacheKey(null);
     setSupportsLabelDeepCuts(true);
     const initialScene = createEmptyScene(0);
+    autoManagedBridgeIdsRef.current = new Set();
+    dismissedBridgeGapsRef.current = new Set();
     scenesRef.current = [initialScene];
     setScenes([initialScene]);
     activeSceneIdRef.current = initialScene.id;
@@ -4254,6 +4407,8 @@ const App: React.FC = () => {
     setDetailsCache(new Map());
     setChatHistories(new Map());
     const freshScene = createEmptyScene(0);
+    autoManagedBridgeIdsRef.current = new Set();
+    dismissedBridgeGapsRef.current = new Set();
     scenesRef.current = [freshScene];
     setScenes([freshScene]);
     activeSceneIdRef.current = freshScene.id;

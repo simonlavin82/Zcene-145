@@ -6,6 +6,7 @@ import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewServic
 import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
+import { resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import type { Node, NodeDetails, ProjectScene } from '../types';
 
 vi.mock('react-markdown', () => ({
@@ -4768,6 +4769,132 @@ describe('DetailsPanel', () => {
                     fireEvent.change(textarea, { target: { value: 'b'.repeat(600) } });
                     expect(textarea.value.length).toBe(500);
                     expect(screen.getByTestId('deep-web-chat-counter')).toHaveTextContent('500/500');
+                });
+            });
+
+            describe('Bridge Scene Zine Chapter Headlines & TOP Gutter Polish', () => {
+                it('defaults Bridge Scene chapter H2 to Bridge Scene display name (never duplicating ROOTS) while preserving custom overrides and standalone defaults', () => {
+                    const bridgeScenes: ProjectScene[] = [
+                        {
+                            sceneId: 'scene-1',
+                            sceneIndex: 0,
+                            title: 'Scene 1',
+                            seedArtists: 'Miles Davis',
+                            seedIds: ['miles-davis'],
+                            discoveryFilters: {},
+                            graphData: {
+                                nodes: [{ id: 'scene-1::miles-davis', canonicalId: 'miles-davis', label: 'Miles Davis', type: 'artist', isSeed: true, group: 1 }],
+                                links: [],
+                            },
+                            synthesisRationale: 'Miles Davis jazz chapter.',
+                            centerOffset: { x: 1000, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                        },
+                        {
+                            sceneId: 'scene-2',
+                            sceneIndex: 1,
+                            title: 'Bridge Scene',
+                            name: 'Bridge Scene',
+                            customName: 'Bridge Scene',
+                            seedArtists: 'Miles Davis::Willie Nelson',
+                            seedIds: ['miles-davis', 'willie-nelson'],
+                            discoveryFilters: {},
+                            graphData: {
+                                nodes: [
+                                    { id: 'scene-2::miles-davis', canonicalId: 'miles-davis', label: 'Miles Davis', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-2::willie-nelson', canonicalId: 'willie-nelson', label: 'Willie Nelson', type: 'artist', isSeed: true, group: 1 },
+                                ],
+                                links: [],
+                            },
+                            synthesisRationale: 'Bridge chapter linking Miles Davis and Willie Nelson.',
+                            centerOffset: { x: 2050, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                        },
+                        {
+                            sceneId: 'scene-3',
+                            sceneIndex: 2,
+                            title: 'Scene 3',
+                            seedArtists: 'Willie Nelson',
+                            seedIds: ['willie-nelson'],
+                            discoveryFilters: {},
+                            graphData: {
+                                nodes: [{ id: 'scene-3::willie-nelson', canonicalId: 'willie-nelson', label: 'Willie Nelson', type: 'artist', isSeed: true, group: 1 }],
+                                links: [],
+                            },
+                            synthesisRationale: 'Willie Nelson outlaw country chapter.',
+                            centerOffset: { x: 3100, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                        },
+                    ];
+
+                    render(
+                        <DetailsPanel
+                            {...baseProps({
+                                scenes: bridgeScenes,
+                                overarchingRationale: 'Overarching Jazz & Outlaw Country essay.',
+                            })}
+                        />
+                    );
+
+                    expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('Miles Davis');
+                    expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent('Bridge Scene');
+                    expect(screen.getByTestId('zine-heading-scene-3')).toHaveTextContent('Willie Nelson');
+
+                    // Unit checks for numbered bridges, custom bridge names, legacy Crossover, and standalone scenes
+                    expect(
+                        resolveZineChapterDefaultTitle(
+                            { ...bridgeScenes[1], customName: 'Bridge Scene 1' },
+                            1,
+                            bridgeScenes,
+                            ['Miles Davis', 'Willie Nelson']
+                        )
+                    ).toBe('Bridge Scene 1');
+                    expect(
+                        resolveZineChapterDefaultTitle(
+                            { ...bridgeScenes[1], customName: 'Jazz & Country' },
+                            1,
+                            bridgeScenes,
+                            ['Miles Davis', 'Willie Nelson']
+                        )
+                    ).toBe('Jazz & Country');
+                    expect(
+                        resolveZineChapterDefaultTitle(
+                            { ...bridgeScenes[1], customName: 'Crossover' },
+                            1,
+                            bridgeScenes,
+                            ['Miles Davis', 'Willie Nelson']
+                        )
+                    ).toBe('Crossover');
+                    expect(
+                        resolveZineChapterDefaultTitle(
+                            { ...bridgeScenes[0], customName: 'Trumpet Pioneers' },
+                            0,
+                            bridgeScenes,
+                            ['Miles Davis']
+                        )
+                    ).toBe('Miles Davis');
+                });
+
+                it('reserves desktop right-gutter margin on #magazine-scroll-container and renders print-hidden frosted TOP pill', () => {
+                    render(
+                        <DetailsPanel
+                            {...baseProps()}
+                        />
+                    );
+
+                    const scrollContainer = document.getElementById('magazine-scroll-container') as HTMLElement;
+                    expect(scrollContainer.className).toContain('md:px-16');
+                    expect(scrollContainer.className).toContain('lg:px-20');
+                    expect(scrollContainer.className).toContain('print:px-0');
+
+                    const topBtn = screen.getByTestId('zine-scroll-top-btn');
+                    expect(topBtn).toBeInTheDocument();
+                    expect(topBtn.className).toContain('bg-zinc-900/90');
+                    expect(topBtn.className).toContain('rounded-xl');
+                    expect(topBtn.parentElement?.className).toContain('print:hidden');
                 });
             });
         });
