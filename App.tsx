@@ -3058,7 +3058,10 @@ const App: React.FC = () => {
         }
       }
 
-      const prelimActive = rawRemainingScenes.find(s => (s.sceneId || s.id) === activeSceneIdRef.current) || rawRemainingScenes[0];
+      const mappedActiveId = oldToNew.get(activeSceneIdRef.current || '');
+      const prelimActive =
+        (mappedActiveId ? rawRemainingScenes.find(s => (s.sceneId || s.id) === mappedActiveId) : undefined) ||
+        rawRemainingScenes[0];
       const prelimActiveId = prelimActive.sceneId || prelimActive.id;
 
       let remainingScenes = renumberDefaultBridgeScenes(rawRemainingScenes);
@@ -3070,6 +3073,8 @@ const App: React.FC = () => {
           activeSceneId: prelimActiveId,
           autoManagedBridgeIds: remappedAutoManaged,
           dismissedBridgeGaps: remappedDismissed,
+          preRemovalScenes: currentScenes,
+          removedSceneId: sceneIdToRemove,
         });
         remainingScenes = pruned.scenes;
         nextActiveId = pruned.activeSceneId;

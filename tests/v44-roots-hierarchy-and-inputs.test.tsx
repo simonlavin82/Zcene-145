@@ -15,7 +15,7 @@ import {
   pruneEmptyDraftScenes,
   formatDismissedGapKey,
 } from '../utils/sceneUiUtils';
-import { createEmptyProjectScene } from '../shared/multiSceneUtils';
+import { createEmptyProjectScene, shiftSceneClusterCoordinates } from '../shared/multiSceneUtils';
 
 const mockGetDocs = vi.fn();
 const mockGetDoc = vi.fn();
@@ -1682,6 +1682,139 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         dsSrc.indexOf('Sectioned Toolbar Popover')
       );
       expect(routeSectionSlice).not.toContain('\u2014');
+    });
+
+    it('prunes stranded untouched draft Bridge Scenes on neighbor deletion (even with empty autoManagedBridgeIds) while protecting customized and curated scenes', () => {
+      const preRemovalScenes: any[] = [
+        {
+          ...createEmptyProjectScene(0),
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          title: 'Madball',
+          seedArtists: 'Madball',
+        },
+        {
+          ...createEmptyProjectScene(1),
+          id: 'scene-2',
+          sceneId: 'scene-2',
+          customName: 'Bridge Scene',
+          title: 'Bridge Scene',
+          name: 'Bridge Scene',
+          seedArtists: 'Madball::NAILS',
+        },
+        {
+          ...createEmptyProjectScene(2),
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          title: 'NAILS',
+          seedArtists: 'NAILS',
+        },
+      ];
+
+      // 1. Delete Scene 1 (Madball) with empty autoManagedBridgeIds (e.g. reloaded draft) -> Bridge Scene pruned, Scene 1 becomes NAILS
+      const { remainingScenes: afterLeftDelete } = shiftSceneClusterCoordinates({
+        scenes: preRemovalScenes,
+        removedSceneId: 'scene-1',
+        canvasLayout: [],
+      });
+      const prunedAfterLeft = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: afterLeftDelete,
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes,
+        removedSceneId: 'scene-1',
+      });
+      expect(prunedAfterLeft.scenes).toHaveLength(1);
+      expect(prunedAfterLeft.scenes[0].sceneId).toBe('scene-1');
+      expect(prunedAfterLeft.scenes[0].seedArtists).toBe('NAILS');
+      expect(prunedAfterLeft.autoManagedBridgeIds.size).toBe(0);
+
+      // 2. Delete Scene 3 (NAILS) with autoManagedBridgeIds populated -> Bridge Scene pruned and removed from autoManagedBridgeIds
+      const { remainingScenes: afterRightDelete } = shiftSceneClusterCoordinates({
+        scenes: preRemovalScenes,
+        removedSceneId: 'scene-3',
+        canvasLayout: [],
+      });
+      const prunedAfterRight = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: afterRightDelete,
+        activeSceneId: 'scene-2',
+        autoManagedBridgeIds: new Set(['scene-2']),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes,
+        removedSceneId: 'scene-3',
+      });
+      expect(prunedAfterRight.scenes).toHaveLength(1);
+      expect(prunedAfterRight.scenes[0].sceneId).toBe('scene-1');
+      expect(prunedAfterRight.scenes[0].seedArtists).toBe('Madball');
+      expect(prunedAfterRight.autoManagedBridgeIds.size).toBe(0);
+
+      // 3. Guardrail: customized 3rd-root Bridge Scene, custom-named Bridge Scene, anchored Bridge Scene, and curated Bridge Scene are NEVER pruned
+      const withThirdRoot: any[] = [
+        preRemovalScenes[0],
+        { ...preRemovalScenes[1], seedArtists: 'Madball::NAILS::Converge' },
+        preRemovalScenes[2],
+      ];
+      const keptThirdRoot = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: shiftSceneClusterCoordinates({ scenes: withThirdRoot, removedSceneId: 'scene-1', canvasLayout: [] }).remainingScenes,
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes: withThirdRoot,
+        removedSceneId: 'scene-1',
+      });
+      expect(keptThirdRoot.scenes).toHaveLength(2);
+      expect(keptThirdRoot.scenes[0].seedArtists).toBe('Madball::NAILS::Converge');
+
+      const withCustomName: any[] = [
+        preRemovalScenes[0],
+        { ...preRemovalScenes[1], customName: 'Heavy Mix', title: 'Heavy Mix', name: 'Heavy Mix' },
+        preRemovalScenes[2],
+      ];
+      const keptCustomName = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: shiftSceneClusterCoordinates({ scenes: withCustomName, removedSceneId: 'scene-1', canvasLayout: [] }).remainingScenes,
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(['scene-1']),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes: withCustomName,
+        removedSceneId: 'scene-1',
+      });
+      expect(keptCustomName.scenes).toHaveLength(2);
+      expect(keptCustomName.scenes[0].customName).toBe('Heavy Mix');
+
+      const withAnchors: any[] = [
+        preRemovalScenes[0],
+        { ...preRemovalScenes[1], discoveryFilters: { includeOrigins: ['United States'] } },
+        preRemovalScenes[2],
+      ];
+      const keptAnchors = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: shiftSceneClusterCoordinates({ scenes: withAnchors, removedSceneId: 'scene-1', canvasLayout: [] }).remainingScenes,
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(['scene-1']),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes: withAnchors,
+        removedSceneId: 'scene-1',
+      });
+      expect(keptAnchors.scenes).toHaveLength(2);
+
+      const withCuratedBridge: any[] = [
+        preRemovalScenes[0],
+        {
+          ...preRemovalScenes[1],
+          curatedSeedArtists: 'Madball::NAILS',
+          graphData: { nodes: [{ id: 'scene-2::madball-us', type: 'artist', label: 'Madball' }], links: [] },
+        },
+        preRemovalScenes[2],
+      ];
+      const keptCurated = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: shiftSceneClusterCoordinates({ scenes: withCuratedBridge, removedSceneId: 'scene-1', canvasLayout: [] }).remainingScenes,
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(['scene-1']),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes: withCuratedBridge,
+        removedSceneId: 'scene-1',
+      });
+      expect(keptCurated.scenes).toHaveLength(2);
     });
   });
 });

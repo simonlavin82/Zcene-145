@@ -176,13 +176,32 @@ export function pruneDanglingAutoBridgesAfterRemoval(params: {
   activeSceneId: string;
   autoManagedBridgeIds: Set<string>;
   dismissedBridgeGaps: Set<string>;
+  preRemovalScenes?: ProjectScene[];
+  removedSceneId?: string;
 }): {
   scenes: ProjectScene[];
   activeSceneId: string;
   autoManagedBridgeIds: Set<string>;
   dismissedBridgeGaps: Set<string>;
 } {
-  const { scenes, activeSceneId, autoManagedBridgeIds, dismissedBridgeGaps } = params;
+  const {
+    scenes,
+    activeSceneId,
+    autoManagedBridgeIds,
+    dismissedBridgeGaps,
+    preRemovalScenes,
+    removedSceneId,
+  } = params;
+
+  const survivingPreIndices: number[] = [];
+  if (Array.isArray(preRemovalScenes) && preRemovalScenes.length > 0) {
+    preRemovalScenes.forEach((sc, preIdx) => {
+      const preKey = sc?.sceneId || sc?.id || `scene-${preIdx + 1}`;
+      if (removedSceneId && preKey === removedSceneId) return;
+      survivingPreIndices.push(preIdx);
+    });
+  }
+
   const tracked = scenes.map((scene, idx) => {
     const key = scene.sceneId || scene.id || `scene-${idx + 1}`;
     return {
@@ -190,13 +209,44 @@ export function pruneDanglingAutoBridgesAfterRemoval(params: {
       beforeId: key,
       isAutoManaged: autoManagedBridgeIds.has(key),
       isActive: key === activeSceneId,
+      preIndex: survivingPreIndices.length === scenes.length ? survivingPreIndices[idx] : -1,
     };
   });
 
-  // Drop any untouched auto-managed uncurated bridge that lost either adjacent standalone neighbor
+  // Drop any untouched uncurated draft Bridge Scene that lost either adjacent standalone neighbor
   const filtered = tracked.filter((entry, idx) => {
     const isMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
-    if (isMapped || !entry.isAutoManaged) return true;
+    const hasCuratedSeeds = Boolean(
+      typeof entry.scene.curatedSeedArtists === 'string' &&
+        entry.scene.curatedSeedArtists.trim().length > 0
+    );
+    const activeAnchors = countActiveDiscoveryAnchors(entry.scene.discoveryFilters);
+    const hasDefaultBridgeLabel =
+      isDefaultBridgeSceneName(entry.scene.customName) ||
+      isLegacyCrossoverSceneName(entry.scene.customName);
+
+    if (isMapped || hasCuratedSeeds || activeAnchors > 0 || !hasDefaultBridgeLabel) {
+      return true;
+    }
+
+    let isCandidateUntouchedBridge = true;
+    if (Array.isArray(preRemovalScenes) && entry.preIndex >= 0) {
+      const preScene = preRemovalScenes[entry.preIndex];
+      const wasUntouchedBeforeRemoval = isUntouchedBridgeScene({
+        scene: preScene,
+        sceneSeeds: toSeedArtistsArray(preScene?.seedArtists),
+        leftSeeds:
+          entry.preIndex > 0 ? toSeedArtistsArray(preRemovalScenes[entry.preIndex - 1]?.seedArtists) : [],
+        rightSeeds:
+          entry.preIndex < preRemovalScenes.length - 1
+            ? toSeedArtistsArray(preRemovalScenes[entry.preIndex + 1]?.seedArtists)
+            : [],
+        activeAnchorCount: countActiveDiscoveryAnchors(preScene?.discoveryFilters),
+      });
+      isCandidateUntouchedBridge = entry.isAutoManaged || wasUntouchedBeforeRemoval;
+    }
+
+    if (!isCandidateUntouchedBridge) return true;
     if (idx === 0 || idx === tracked.length - 1) return false;
     const left = tracked[idx - 1];
     const right = tracked[idx + 1];
