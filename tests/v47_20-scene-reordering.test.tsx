@@ -4,6 +4,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import fs from 'fs';
 import path from 'path';
 import GraphPage from '../components/GraphPage';
+import MusicGraph from '../components/MusicGraph';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { applyShareBlacklistMutation, resolveMultiSceneSeedImageUrls } from '../App';
 import {
@@ -1974,5 +1975,109 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       { ...makeDraftScene(1), customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1' },
     ]);
     expect(twoBridges.map(s => s.customName)).toEqual(['Bridge Scene 1', 'Bridge Scene 2']);
+  });
+
+  it('27. aligns mobile MusicGraph Search on right-4 with zoom controls and uses max(0.75rem, safe-area) bottom clearance while preserving desktop right-6 and bottom-6', async () => {
+    const origResizeObserver = global.ResizeObserver;
+    let roWidth = 1100;
+    const roObservers: Array<{ cb: any; target: any }> = [];
+    global.ResizeObserver = class {
+      cb: any;
+      constructor(cb: any) { this.cb = cb; }
+      observe(target: any) {
+        roObservers.push({ cb: this.cb, target });
+        if (this.cb) {
+          setTimeout(() => this.cb([{ contentRect: { width: roWidth, height: 700 }, target }]), 0);
+        }
+      }
+      unobserve() {}
+      disconnect() {}
+    } as any;
+
+    const fixture = buildThreeSceneFixture();
+    const composite = buildCompositeCanvasGraph(fixture.scenes, fixture.crossSceneLinks, fixture.canvasLayout);
+    const legendConfig = {
+      seed: { label: 'Root Artist', shape: <span /> },
+      recommended: { label: 'Artist', shape: <span /> },
+      label: { label: 'Label', shape: <span /> },
+      genre: { label: 'Genre', shape: <span /> },
+      country: { label: 'Origin', shape: <span /> },
+      founded: { label: 'Founded', shape: <span /> },
+    };
+    const activeFilters = { seed: true, recommended: true, label: true, genre: true, country: true, founded: true };
+    const legendOrder: Array<'seed' | 'recommended' | 'label' | 'genre' | 'country' | 'founded'> = [
+      'seed', 'recommended', 'label', 'genre', 'country', 'founded',
+    ];
+
+    try {
+      const { rerender } = render(
+        <MusicGraph
+          data={composite}
+          libraryArtists={[]}
+          seedArtists={['Youth of Today']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={activeFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          scenes={fixture.scenes}
+          activeSceneId="scene-1"
+        />
+      );
+
+      // Desktop layout keeps right-6 and bottom-6
+      const desktopSearch = screen.getByTestId('musicgraph-search-container');
+      const desktopZoom = screen.getByTestId('musicgraph-zoom-controls');
+      expect(desktopSearch.className).toContain('right-6');
+      expect(desktopSearch.className).not.toContain('right-4');
+      expect(desktopZoom.className).toContain('right-6');
+      expect(desktopZoom.className).toContain('bottom-6');
+
+      // Mobile layout (< 768px + narrow container) shares right-4 vertical axis and bumped bottom clearance
+      roWidth = 375;
+      rerender(
+        <MusicGraph
+          data={composite}
+          libraryArtists={[]}
+          seedArtists={['Youth of Today']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={activeFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          scenes={fixture.scenes}
+          activeSceneId="scene-1"
+        />
+      );
+
+      act(() => {
+        roObservers.forEach(({ cb, target }) => cb([{ contentRect: { width: 375, height: 667 }, target }]));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('legend-compact-filter-button')).toBeInTheDocument();
+      });
+
+      const mobileSearch = screen.getByTestId('musicgraph-search-container');
+      const mobileZoom = screen.getByTestId('musicgraph-zoom-controls');
+      const mobileLegend = screen.getByTestId('musicgraph-legend-container');
+
+      expect(mobileSearch.className).toContain('right-4');
+      expect(mobileSearch.className).not.toContain('right-6');
+      expect(mobileZoom.className).toContain('right-4');
+      expect(mobileZoom.className).toContain('bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)]');
+      expect(mobileLegend.className).toContain('left-4');
+      expect(mobileLegend.className).toContain('bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)]');
+    } finally {
+      global.ResizeObserver = origResizeObserver;
+    }
   });
 });

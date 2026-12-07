@@ -5250,6 +5250,219 @@ describe('DetailsPanel', () => {
                 });
             });
         });
+
+        describe('Pass 7: Essential Listening 5-Item Cap & Inline Show More', () => {
+            const makeAlbums = (count: number) =>
+                Array.from({ length: count }, (_, idx) => ({
+                    albumName: `Album ${idx + 1}`,
+                    releaseYear: String(1995 + idx),
+                }));
+
+            const makeCardProps = (overrides: Record<string, any> = {}) => {
+                const node = (overrides.node || { id: 'tricky-gb', type: 'artist', label: 'Tricky' }) as Node;
+                const discography = overrides.discography ?? makeAlbums(8);
+                return {
+                    node,
+                    details: {
+                        summary: 'Bristol trip-hop pioneer.',
+                        details: {
+                            artist: node.label,
+                            genre: 'Trip-Hop',
+                            style: 'Atmospheric',
+                            origin: 'Bristol, UK',
+                            founded: '1994',
+                        },
+                        members: [],
+                        discography,
+                        links: [],
+                        ...(overrides.details || {}),
+                    } as any,
+                    isLoading: false,
+                    isGlobalLoading: false,
+                    graphData: { nodes: [node], links: [] } as any,
+                    libraryArtists: [],
+                    seedArtists: ['Massive Attack'],
+                    onAddArtist: () => {},
+                    isSmallScreen: false,
+                    onClose: () => {},
+                    onNodeClick: () => {},
+                    onNavigate: () => {},
+                    chatHistory: [],
+                    onSendMessage: () => {},
+                    isChatLoading: false,
+                    chatMode: 'instant' as const,
+                    onChatModeChange: () => {},
+                    liveMessageCount: 0,
+                    isInStack: false,
+                    onToggleStack: () => {},
+                    stack: [],
+                    ...overrides,
+                };
+            };
+
+            it('omits toggle for <= 5 releases, caps > 5 releases chronologically at 5 with hidden print:flex on overflow rows, toggles Show N more / Show less, and keeps toggle print:hidden', () => {
+                const { rerender } = render(<NodeDetailsCard {...makeCardProps({ discography: makeAlbums(5) })} />);
+                expect(screen.queryByTestId('essential-listening-toggle')).not.toBeInTheDocument();
+                for (let i = 0; i < 5; i++) {
+                    const row = screen.getByTestId(`essential-listening-row-${i}`);
+                    expect(row.className).toContain('flex');
+                    expect(row.className).not.toContain('hidden');
+                }
+
+                // Artist with 8 chronological releases
+                rerender(<NodeDetailsCard {...makeCardProps({ discography: makeAlbums(8) })} />);
+                for (let i = 0; i < 5; i++) {
+                    const row = screen.getByTestId(`essential-listening-row-${i}`);
+                    expect(row.className).toContain('flex');
+                    expect(row.className).not.toContain('hidden');
+                }
+                for (let i = 5; i < 8; i++) {
+                    const row = screen.getByTestId(`essential-listening-row-${i}`);
+                    expect(row.className).toContain('hidden');
+                    expect(row.className).toContain('print:flex');
+                }
+
+                const toggleBtn = screen.getByTestId('essential-listening-toggle');
+                expect(toggleBtn).toHaveTextContent('Show 3 more');
+                expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+                expect(toggleBtn.parentElement?.className).toContain('print:hidden');
+
+                fireEvent.click(toggleBtn);
+                expect(toggleBtn).toHaveTextContent('Show less');
+                expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+                for (let i = 0; i < 8; i++) {
+                    const row = screen.getByTestId(`essential-listening-row-${i}`);
+                    expect(row.className).toContain('flex');
+                    expect(row.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+                }
+
+                fireEvent.click(toggleBtn);
+                expect(toggleBtn).toHaveTextContent('Show 3 more');
+                expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+                expect(screen.getByTestId('essential-listening-row-5').className).toContain('hidden');
+
+                // Label Key Catalog Releases with 7 releases also caps at 5 with matching toggle
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps({
+                            node: { id: 'mo-wax', type: 'label', label: 'Mo Wax' },
+                            discography: makeAlbums(7),
+                        })}
+                    />
+                );
+                expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
+                expect(screen.getByTestId('essential-listening-toggle')).toHaveTextContent('Show 2 more');
+                expect(screen.getByTestId('essential-listening-row-4').className).not.toMatch(/(^|\s)hidden(\s|$)/);
+                expect(screen.getByTestId('essential-listening-row-5').className).toContain('hidden');
+                expect(screen.getByTestId('essential-listening-row-5').className).toContain('print:flex');
+            });
+
+            it('resets expanded Essential Listening state on Deep Cuts card switch (isActive flip and node.id change) while keeping independent per-card state in Zine View', () => {
+                // 1. Deep Cuts carousel switch via isActive=false -> isActive=true resets expanded state
+                const { rerender, unmount } = render(
+                    <NodeDetailsCard {...makeCardProps({ isFullScreenMode: false, isActive: true, discography: makeAlbums(7) })} />
+                );
+                fireEvent.click(screen.getByTestId('essential-listening-toggle'));
+                expect(screen.getByTestId('essential-listening-toggle')).toHaveTextContent('Show less');
+
+                rerender(<NodeDetailsCard {...makeCardProps({ isFullScreenMode: false, isActive: false, discography: makeAlbums(7) })} />);
+                rerender(<NodeDetailsCard {...makeCardProps({ isFullScreenMode: false, isActive: true, discography: makeAlbums(7) })} />);
+                expect(screen.getByTestId('essential-listening-toggle')).toHaveTextContent('Show 2 more');
+
+                // 2. Direct node.id change also resets expanded state
+                fireEvent.click(screen.getByTestId('essential-listening-toggle'));
+                expect(screen.getByTestId('essential-listening-toggle')).toHaveTextContent('Show less');
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps({
+                            node: { id: 'thievery-corporation-us', type: 'artist', label: 'Thievery Corporation' },
+                            isFullScreenMode: false,
+                            isActive: true,
+                            discography: makeAlbums(9),
+                        })}
+                    />
+                );
+                expect(screen.getByTestId('essential-listening-toggle')).toHaveTextContent('Show 4 more');
+                unmount();
+
+                // 3. Zine View cards keep independent expand/collapse state
+                const nodeA = { id: 'tricky-gb', type: 'artist', label: 'Tricky' } as Node;
+                const nodeB = { id: 'thievery-us', type: 'artist', label: 'Thievery Corporation' } as Node;
+                const cache = new Map<string, NodeDetails>([
+                    [
+                        'tricky-gb',
+                        {
+                            summary: 'Bristol pioneer.',
+                            details: { artist: 'Tricky', genre: 'Trip-Hop', origin: 'Bristol, UK', founded: '1994' },
+                            discography: makeAlbums(8),
+                            links: [],
+                        } as any,
+                    ],
+                    [
+                        'thievery-us',
+                        {
+                            summary: 'DC downtempo duo.',
+                            details: { artist: 'Thievery Corporation', genre: 'Downtempo', origin: 'Washington, DC', founded: '1995' },
+                            discography: makeAlbums(7),
+                            links: [],
+                        } as any,
+                    ],
+                ]);
+                render(
+                    <DetailsPanel
+                        selectedNode={nodeA}
+                        activeNodes={[nodeA, nodeB]}
+                        detailsCache={cache}
+                        loadingNodeIds={new Set()}
+                        onTogglePinNode={vi.fn()}
+                        pinnedNodes={new Set()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes: [nodeA, nodeB], links: [], synthesisRationale: 'Bristol and DC essay.' } as any}
+                        libraryArtists={[]}
+                        seedArtists={['Tricky']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        isActive={true}
+                        isMagazineViewOpen={true}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                const cardA = document.getElementById('magazine-card-tricky-gb') as HTMLElement;
+                const cardB = document.getElementById('magazine-card-thievery-us') as HTMLElement;
+                const toggleA = cardA.querySelector('[data-testid="essential-listening-toggle"]') as HTMLButtonElement;
+                const toggleB = cardB.querySelector('[data-testid="essential-listening-toggle"]') as HTMLButtonElement;
+
+                expect(toggleA).toHaveTextContent('Show 3 more');
+                expect(toggleB).toHaveTextContent('Show 2 more');
+
+                fireEvent.click(toggleA);
+                expect(toggleA).toHaveTextContent('Show less');
+                expect(toggleB).toHaveTextContent('Show 2 more');
+                expect(cardA.querySelector('[data-testid="essential-listening-row-6"]')?.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+                expect(cardB.querySelector('[data-testid="essential-listening-row-6"]')?.className).toContain('hidden');
+            });
+
+            it('bypasses the 5-item cap when isStaticMockup is true', () => {
+                render(<NodeDetailsCard {...makeCardProps({ discography: makeAlbums(6), isStaticMockup: true })} />);
+                expect(screen.queryByTestId('essential-listening-toggle')).not.toBeInTheDocument();
+                for (let i = 0; i < 6; i++) {
+                    const row = screen.getByTestId(`essential-listening-row-${i}`);
+                    expect(row.className).toContain('flex');
+                    expect(row.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+                }
+            });
+        });
     });
 });
 

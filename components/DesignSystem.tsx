@@ -2118,7 +2118,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div>
                                             <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Small (Utility)</h4>
                                             <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">h-8</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-3.5</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-xs</code> (32px height) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
-                                            <p className="text-xs text-zinc-400 mt-2">Used for inline Save / Cancel pairs, tight metadata actions, and secondary panel controls without pill-like collapse.</p>
+                                            <p className="text-xs text-zinc-400 mt-2">Used for inline Save / Cancel pairs, tight metadata actions, secondary panel controls, and bidirectional inline list-expansion toggles (such as <code>Show N more</code> / <code>Show less</code> on <strong>Essential Listening</strong> and <strong>Key Catalog Releases</strong> when exceeding 5 releases, left-aligned in <code>print:hidden</code> with <code>hidden print:flex</code> archival print reveal and no accordion chevron, distinct from full-section <code>expand_more</code> accordions like <strong>Artist Catalog</strong> and <strong>Deep Connections</strong>) without pill-like collapse.</p>
                                         </div>
                                     </div>
 
@@ -5167,7 +5167,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 <div className="space-y-2">
                                     <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Base Primitive</p>
-                                    <p className="text-sm text-zinc-400">All canvas controls utilize a standardized <code>w-[38px] h-[38px] rounded-xl bg-zinc-900/80 backdrop-blur-md border border-zinc-700</code> visual baseline, establishing a unified boxy aesthetic.</p>
+                                    <p className="text-sm text-zinc-400">All canvas controls utilize a standardized <code>w-[38px] h-[38px] rounded-xl bg-zinc-900/80 backdrop-blur-md border border-zinc-700</code> visual baseline, establishing a unified boxy aesthetic. Desktop anchors Search, zoom/recenter, and compact legend controls at <code>right-6</code> / <code>left-6</code> (24px) and <code>bottom-6</code>, while mobile (&lt; 768px) locks Search and the zoom stack flush on <code>right-4</code> (16px) and the compact filter trigger on <code>left-4</code> (16px), aligned with the <code>w-[calc(100%-2rem)]</code> bottom tab bar.</p>
                                 </div>
                             </div>
 
@@ -6153,7 +6153,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h4 className="text-xs font-semibold uppercase tracking-wider">Vertical Stacking & Clearance Guidelines</h4>
                                 </div>
                                 <p className="text-xs text-zinc-300 leading-relaxed">
-                                    To eliminate visual collisions and prevent accidental mis-taps on mobile viewports, floating overlay CTAs (such as the primary <strong>Magazine</strong> button in the Deep Cuts card view) must be positioned at <code>bottom-[calc(env(safe-area-inset-bottom)+5.75rem)]</code>. This guarantees a safe ~36px vertical clearance above the navigation bar. Scrollable card content must provide matching bottom padding (<code>pb-[calc(env(safe-area-inset-bottom)+9rem)]</code>) so that all text, actions, and media can scroll completely clear of the floating CTA.
+                                    To eliminate visual collisions and prevent accidental mis-taps on mobile viewports, floating overlay CTAs (such as the primary <strong>Magazine</strong> button in the Deep Cuts card view) must be positioned at <code>bottom-[calc(env(safe-area-inset-bottom)+5.75rem)]</code>. This guarantees a safe ~36px vertical clearance above the navigation bar. Scrollable card content must provide matching bottom padding (<code>pb-[calc(env(safe-area-inset-bottom)+9rem)]</code>) so that all text, actions, and media can scroll completely clear of the floating CTA. On the Connections canvas, the bottom-left Legend filter trigger and bottom-right zoom/recenter stack use <code>bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)]</code>, anchored to the tab bar&apos;s <code>max(0.75rem, env(safe-area-inset-bottom))</code> baseline for consistent ~22px clearance across standard and notched mobile viewports, while Search shares the <code>right-4</code> vertical axis with the zoom stack.
                                 </p>
                             </div>
                         </div>

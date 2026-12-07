@@ -25,6 +25,7 @@ import { useContinuousDictation, combineDictationText } from '../hooks/useContin
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
 import { GravityReadout } from './GravityReadout';
 const SENTINEL_INSIGHT = 'No insight provided.';
+const ESSENTIAL_LISTENING_INITIAL_CAP = 5;
 
 export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean => {
     const sceneNodes = scene?.graphData?.nodes || [];
@@ -964,11 +965,22 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     const [clickedChips, setClickedChips] = useState<Set<string>>(new Set());
     const [isCatalogOpen, setIsCatalogOpen] = useState(!isFullScreenMode);
     const [isConnectionsOpen, setIsConnectionsOpen] = useState(!isFullScreenMode);
+    const [isDiscographyExpanded, setIsDiscographyExpanded] = useState(false);
 
     useEffect(() => {
         setIsCatalogOpen(!isFullScreenMode);
         setIsConnectionsOpen(!isFullScreenMode);
     }, [isFullScreenMode]);
+
+    useEffect(() => {
+        setIsDiscographyExpanded(false);
+    }, [node.id, isFullScreenMode]);
+
+    useEffect(() => {
+        if (!isFullScreenMode && !isActive) {
+            setIsDiscographyExpanded(false);
+        }
+    }, [isActive, isFullScreenMode]);
     // Tracks which profile row is expanded on mobile — only one at a time.
     const [expandedProfileId, setExpandedProfileId] = useState<string | null>(null);
     const styleBarContainerRef = useRef<HTMLDivElement>(null);
@@ -2238,67 +2250,93 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                     <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-widest">
                                         {isLabelNode ? 'Key Catalog Releases' : 'Essential Listening'}
                                     </h4>
-                                    {details.discography && details.discography.length > 0 ? (
-                                        <div className="grid grid-cols-1 gap-2">
-                                            {details.discography.map((album, i) => {
-                                                const isAlbumCopied = copiedKey === `album:${i}`;
-                                                const displayName = getArtistDisplayName(details, node);
-                                                const copyString = `${displayName} ${album.albumName}`.trim();
-                                                const hasVerifiedArtistImage =
-                                                    typeof details.imageUrl === 'string' &&
-                                                    details.imageUrl.startsWith('http') &&
-                                                    details.imageUrl !== 'not-found';
-                                                const hasVerifiedItunesAnchor =
-                                                    (typeof album.itunesCollectionId === 'number' && album.itunesCollectionId > 0) ||
-                                                    (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
-                                                    hasVerifiedArtistImage;
-                                                return (
-                                                    <div
-                                                        key={i}
-                                                        className="group/album w-full flex items-center gap-2 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors"
-                                                    >
-                                                        {!isLabelNode && hasVerifiedItunesAnchor && (
-                                                            <span className="print:hidden flex items-center shrink-0">
-                                                                <AlbumAudioPreviewButton
-                                                                    nodeId={node.id}
-                                                                    albumIndex={i}
-                                                                    artistName={displayName}
-                                                                    albumName={album.albumName}
-                                                                    itunesArtistId={details.itunesArtistId}
-                                                                    itunesCollectionId={album.itunesCollectionId}
-                                                                />
-                                                            </span>
-                                                        )}
-                                                        <button
+                                    {details.discography && details.discography.length > 0 ? (() => {
+                                        const discographyList = details.discography;
+                                        const canCollapseDiscography = !isStaticMockup && discographyList.length > ESSENTIAL_LISTENING_INITIAL_CAP;
+                                        const hiddenAlbumCount = Math.max(0, discographyList.length - ESSENTIAL_LISTENING_INITIAL_CAP);
+                                        return (
+                                            <>
+                                                <div className="grid grid-cols-1 gap-2">
+                                                    {discographyList.map((album, i) => {
+                                                        const isAlbumCopied = copiedKey === `album:${i}`;
+                                                        const displayName = getArtistDisplayName(details, node);
+                                                        const copyString = `${displayName} ${album.albumName}`.trim();
+                                                        const hasVerifiedArtistImage =
+                                                            typeof details.imageUrl === 'string' &&
+                                                            details.imageUrl.startsWith('http') &&
+                                                            details.imageUrl !== 'not-found';
+                                                        const hasVerifiedItunesAnchor =
+                                                            (typeof album.itunesCollectionId === 'number' && album.itunesCollectionId > 0) ||
+                                                            (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
+                                                            hasVerifiedArtistImage;
+                                                        const isHiddenOverflowRow = canCollapseDiscography && !isDiscographyExpanded && i >= ESSENTIAL_LISTENING_INITIAL_CAP;
+                                                        return (
+                                                            <div
+                                                                key={i}
+                                                                data-testid={`essential-listening-row-${i}`}
+                                                                className={`group/album w-full ${isHiddenOverflowRow ? 'hidden print:flex' : 'flex'} items-center gap-2 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors`}
+                                                            >
+                                                                {!isLabelNode && hasVerifiedItunesAnchor && (
+                                                                    <span className="print:hidden flex items-center shrink-0">
+                                                                        <AlbumAudioPreviewButton
+                                                                            nodeId={node.id}
+                                                                            albumIndex={i}
+                                                                            artistName={displayName}
+                                                                            albumName={album.albumName}
+                                                                            itunesArtistId={details.itunesArtistId}
+                                                                            itunesCollectionId={album.itunesCollectionId}
+                                                                        />
+                                                                    </span>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        copyWithFeedback(`album:${i}`, copyString, {
+                                                                            event: 'Album Copied',
+                                                                            params: { node_id: node.id, album: album.albumName }
+                                                                        });
+                                                                    }}
+                                                                    className="flex-1 min-w-0 flex justify-between items-center text-left cursor-pointer rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset"
+                                                                    title={`Click to copy "${copyString}"`}
+                                                                    aria-label={`Copy album ${album.albumName}`}
+                                                                >
+                                                                    <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                                                                        <span className="text-zinc-200 group-hover/album:text-white px-0.5 tracking-normal text-sm truncate">
+                                                                            {album.albumName}
+                                                                        </span>
+                                                                        <span className={`material-symbols-outlined !text-[15px] flex-shrink-0 transition-all duration-200 print:hidden ${
+                                                                            isAlbumCopied ? 'text-primary opacity-100 scale-110' : 'text-zinc-500 opacity-0 group-hover/album:opacity-100'
+                                                                        }`}>
+                                                                            {isAlbumCopied ? 'check' : 'content_copy'}
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="text-zinc-500 flex-shrink-0 font-mono text-[10px]">{album.releaseYear}</span>
+                                                                </button>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                                {canCollapseDiscography && (
+                                                    <div className="mt-3 flex justify-start print:hidden">
+                                                        <Button
                                                             type="button"
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            data-testid="essential-listening-toggle"
+                                                            aria-expanded={isDiscographyExpanded}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                copyWithFeedback(`album:${i}`, copyString, {
-                                                                    event: 'Album Copied',
-                                                                    params: { node_id: node.id, album: album.albumName }
-                                                                });
+                                                                setIsDiscographyExpanded(prev => !prev);
                                                             }}
-                                                            className="flex-1 min-w-0 flex justify-between items-center text-left cursor-pointer rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset"
-                                                            title={`Click to copy "${copyString}"`}
-                                                            aria-label={`Copy album ${album.albumName}`}
                                                         >
-                                                            <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                                                                <span className="text-zinc-200 group-hover/album:text-white px-0.5 tracking-normal text-sm truncate">
-                                                                    {album.albumName}
-                                                                </span>
-                                                                <span className={`material-symbols-outlined !text-[15px] flex-shrink-0 transition-all duration-200 print:hidden ${
-                                                                    isAlbumCopied ? 'text-primary opacity-100 scale-110' : 'text-zinc-500 opacity-0 group-hover/album:opacity-100'
-                                                                }`}>
-                                                                    {isAlbumCopied ? 'check' : 'content_copy'}
-                                                                </span>
-                                                            </div>
-                                                            <span className="text-zinc-500 flex-shrink-0 font-mono text-[10px]">{album.releaseYear}</span>
-                                                        </button>
+                                                            {isDiscographyExpanded ? 'Show less' : `Show ${hiddenAlbumCount} more`}
+                                                        </Button>
                                                     </div>
-                                                );
-                                            })}
-                                        </div>
-                                    ) : (
+                                                )}
+                                            </>
+                                        );
+                                    })() : (
                                         <p className="text-xs text-zinc-500 italic leading-relaxed" data-testid="essential-listening-empty">
                                             No verified releases found in the digital catalog. Explore via YouTube or Bandcamp below.
                                         </p>

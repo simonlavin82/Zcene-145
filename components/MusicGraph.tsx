@@ -4309,7 +4309,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 );
             })()}
 
-            <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] right-4' : 'bottom-6 right-6'} flex flex-col gap-3 z-30`}>
+            <div
+                data-testid="musicgraph-zoom-controls"
+                className={`absolute ${isSmallScreen ? 'bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)] right-4' : 'bottom-6 right-6'} flex flex-col gap-3 z-30`}
+            >
                 <button onClick={handleCenter} className={CanvasControlStyles}>
                     <span className="material-symbols-outlined !text-[20px]">center_focus_strong</span>
                 </button>
@@ -4327,8 +4330,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                Applies to both compressed desktop panel configs AND genuine mobile viewports. */}
             <div
                 ref={legendRef}
+                data-testid="musicgraph-legend-container"
                 className={`absolute ${!isCompactMode && isSceneConsoleExpanded ? 'z-50' : 'z-30'} pointer-events-none flex flex-col ${isCompactMode
-                    ? `${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] left-4' : 'bottom-6 left-6'} items-start`
+                    ? `${isSmallScreen ? 'bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)] left-4' : 'bottom-6 left-6'} items-start`
                     : 'top-6 left-1/2 -translate-x-1/2 items-center w-full max-w-[95%]'
                     }`}
             >
@@ -4490,7 +4494,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             <div
                 data-testid="musicgraph-search-container"
                 style={{ top: !isCompactMode ? 84 : 24 }}
-                className="absolute right-6 z-40 flex justify-end transition-all duration-300"
+                className={`absolute ${isSmallScreen ? 'right-4' : 'right-6'} z-40 flex justify-end transition-all duration-300`}
             >
                 <div
                     className={`group relative h-[38px] flex items-center transition-all duration-300 ease-in-out overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md shadow-xl origin-right ${isSearchExpanded ? 'w-64 focus-within:ring-1 focus-within:ring-primary' : 'w-[38px] cursor-pointer'}`}
