@@ -351,7 +351,7 @@ const formatTxTypeBadge = (type: string): { label: string; style: string } => {
         case 'spend_escape_hatch':
             return { label: 'Artist Lookup', style: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
         case 'spend_deep_web':
-            return { label: 'Deep Connections', style: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+            return { label: 'Deep Web Q&A', style: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
         case 'clone_saved':
             return { label: 'Shared Clone', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
         case 'spend_direct_hit':
@@ -595,14 +595,18 @@ export const buildUnifiedActivityRows = (
             ? (userTelemetry!.preflightLookups!.costUsd / userTelemetry!.preflightLookups!.calls)
             : null;
 
-    // Count net non-refunded Deep Connections unlocks to apportion user-level deepWebApiUsage cleanly when tx.costUsd isn't stamped
+    // Count net non-refunded Deep Web Q&A unlocks to apportion user-level deepWebApiUsage cleanly when tx.costUsd isn't stamped
     const deepWebUnlockCount = rawTxs.filter((t) => t.type === 'spend_deep_web').length;
-    const deepWebRefundCount = rawTxs.filter(
-        (t) =>
-            (t.type === 'refund' || t.type === 'admin_refund' || t.type === 'refund_error') &&
-            typeof t.description === 'string' &&
-            t.description.toLowerCase().includes('deep connections')
-    ).length;
+    const deepWebRefundCount = rawTxs.filter((t) => {
+        if (t.type !== 'refund' && t.type !== 'admin_refund' && t.type !== 'refund_error') return false;
+        if (typeof t.description !== 'string') return false;
+        const descLower = t.description.toLowerCase();
+        return (
+            descLower.includes('deep connections') ||
+            descLower.includes('deep web') ||
+            descLower.includes('q&a')
+        );
+    }).length;
     const netDeepWebPasses = Math.max(0, deepWebUnlockCount - deepWebRefundCount);
     const apportionedDeepWebPassCost =
         netDeepWebPasses > 0 && (userTelemetry?.deepWebConsults?.costUsd ?? 0) > 0
@@ -1124,7 +1128,7 @@ export const TokenEconomicsKeyStrip: React.FC<{ isNormalUserView: boolean }> = (
             </span>
             <span className="hidden sm:inline text-zinc-700 select-none">•</span>
             <span className="whitespace-nowrap">
-                Deep Connections (<span className="font-mono text-white">3T</span>) = <span className="font-mono text-zinc-300">£{deepGbp} / ~${deepUsd}</span>
+                Deep Web Q&amp;A (<span className="font-mono text-white">3T</span>) = <span className="font-mono text-zinc-300">£{deepGbp} / ~${deepUsd}</span>
             </span>
             <span className="hidden sm:inline text-zinc-700 select-none">•</span>
             <span className="whitespace-nowrap">
@@ -1391,7 +1395,7 @@ const DeepConnectionsQueryLog: React.FC<DeepConnectionsQueryLogProps> = ({ uid, 
         <div className="space-y-3">
             <div className="flex items-center justify-between">
                 <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
-                    Deep Connections Query Log
+                    Deep Web Q&amp;A Query Log
                 </h4>
                 <span className="text-[10px] text-zinc-500 font-mono">
                     {queries.length > 0 ? `${queries.length} consults` : ''}
@@ -1402,7 +1406,7 @@ const DeepConnectionsQueryLog: React.FC<DeepConnectionsQueryLogProps> = ({ uid, 
                 <div className="bg-black/50 border border-zinc-800 rounded-xl p-4 text-center text-xs text-zinc-500 italic">
                     <span className="inline-flex items-center gap-2">
                         <span className="material-symbols-outlined !text-[14px] animate-spin">progress_activity</span>
-                        Loading Deep Connections queries...
+                        Loading Deep Web Q&A queries...
                     </span>
                 </div>
             ) : error ? (
@@ -1411,7 +1415,7 @@ const DeepConnectionsQueryLog: React.FC<DeepConnectionsQueryLogProps> = ({ uid, 
                 </div>
             ) : queries.length === 0 ? (
                 <div className="bg-black/50 border border-zinc-800 rounded-xl p-4 text-center text-xs text-zinc-500 italic">
-                    No Deep Connections consults recorded yet for this author.
+                    No Deep Web Q&A consults recorded yet for this author.
                 </div>
             ) : useCompact ? (
                 <ResponsiveTableFrame mode="mobile" variant="nested" data-testid="deep-connections-mobile-list">
@@ -2564,7 +2568,7 @@ export const calculateTelemetryForUser = (
 const ACTIVITY_FILTER_PILLS: Array<{ id: ActivityFilterCategory; label: string }> = [
     { id: 'all', label: 'All' },
     { id: 'curations', label: 'Curations' },
-    { id: 'deep_connections', label: 'Deep Connections' },
+    { id: 'deep_connections', label: 'Deep Web Q&A' },
     { id: 'topups_refunds', label: 'Top-Ups & Refunds' },
 ];
 
@@ -3671,7 +3675,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         <div className="min-w-0 max-w-xl">
                                             <h3 className="text-xl font-medium text-white">Token Activity & Top-Up Receipts</h3>
                                             <p className="text-xs text-zinc-400 mt-1">
-                                                Unified Zcene curations, workspace lifecycle status, artist lookups, Deep Connections unlocks, and wallet receipts. Shared Zcenes cost 0 Tokens.
+                                                Unified Zcene curations, workspace lifecycle status, artist lookups, Deep Web Q&amp;A unlocks, and wallet receipts. Shared Zcenes cost 0 Tokens.
                                             </p>
                                         </div>
 

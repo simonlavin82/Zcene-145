@@ -1176,10 +1176,37 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(screen.queryByText(/\$0\.2899/)).not.toBeInTheDocument();
       expect(screen.queryByText(/Root Generation/)).not.toBeInTheDocument();
 
-      // Filter by Deep Connections
+      // Filter by Deep Web Q&A (keeps activity-filter-deep_connections & legacy 'Deep Connections' receipt parity)
       fireEvent.click(screen.getByTestId('activity-filter-deep_connections'));
       expect(screen.getByText(/Deep Connections \(3 Messages\): One Step Closer/)).toBeInTheDocument();
       expect(screen.queryByText('Klaar (edit 2)')).not.toBeInTheDocument();
+
+      // Verify refund apportionment matches legacy ('deep connections') and new ('deep web' / 'q&a') descriptions
+      const refundMatchTelemetry = calculateTelemetryForUser(
+        'refund-check@example.com',
+        {},
+        [],
+        0,
+        {
+          tokenBalance: 10,
+          lifetimeTokensPurchased: 20,
+          lifetimeTokensSpent: 3,
+          deepWebApiUsage: { 'gemini-3.6-flash': { prompt: 1000, candidates: 200, total: 1200, calls: 1 } },
+        },
+        'u-refund',
+        [
+          { id: 'tx-dw-1', data: () => ({ type: 'spend_deep_web', delta: -3, description: 'Deep Web Q&A (3 Messages): Radiohead' }) },
+          { id: 'tx-dw-2', data: () => ({ type: 'spend_deep_web', delta: -3, description: 'Deep Connections (3 Messages): Madball' }) },
+          { id: 'tx-dw-ref', data: () => ({ type: 'refund', delta: 3, description: 'Refund: Deep Web Q&A pass' }) },
+        ]
+      );
+      const refundCheckRows = buildUnifiedActivityRows(refundMatchTelemetry, [
+        { id: 'tx-dw-1', type: 'spend_deep_web', delta: -3, balanceAfter: 17, description: 'Deep Web Q&A (3 Messages): Radiohead', createdAt: 1762100000000 },
+        { id: 'tx-dw-2', type: 'spend_deep_web', delta: -3, balanceAfter: 14, description: 'Deep Connections (3 Messages): Madball', createdAt: 1762100100000 },
+        { id: 'tx-dw-ref', type: 'refund', delta: 3, balanceAfter: 17, description: 'Refund: Deep Web Q&A pass', createdAt: 1762100200000 },
+      ]);
+      const nonRefundedDwRows = refundCheckRows.filter((r) => r.filterCategory === 'deep_connections' && r.aiCostUsd && r.aiCostUsd > 0);
+      expect(nonRefundedDwRows).toHaveLength(1);
 
       // Filter by Top-Ups & Refunds
       fireEvent.click(screen.getByTestId('activity-filter-topups_refunds'));

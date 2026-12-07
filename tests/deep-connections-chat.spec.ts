@@ -9,7 +9,7 @@ test.describe('Deep Connections Chat Context', () => {
     await page.setContent(`
       <div class="flex flex-col">
           <button>
-              <span>Deep Connections</span>
+              <span>Q&A</span>
               <span class="material-symbols-outlined !text-[16px]">expand_less</span>
           </button>
           <div class="flex flex-col bg-zinc-950/20 border border-zinc-800/50 p-4">

@@ -1109,7 +1109,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     { id: 'bio-scannability', title: 'Bio Scannability' },
                     { id: 'spiderweb-controls', title: 'Connections Controls' },
                     { id: 'spiderweb-legends', title: 'Connections Legends' },
-                    { id: 'deep-connections', title: 'Deep Connections' },
+                    { id: 'deep-connections', title: 'Q&A' },
                     { id: 'discovery-filters', title: 'Discovery Filters' },
                     { id: 'error-messages', title: 'Error Messages' },
                     { id: 'graph-links-bridge-lines', title: 'Graph Links & Bridge Lines' },
@@ -1428,9 +1428,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">add_photo_alternate</span>} name="Add Editorial Image" pxSize="18px" description="Attaches a curated https:// editorial photo above a Zine text block." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Pin size={18} />} name="Pin Deep Cut" pxSize="18px" description="Pins a Deep Cut card to the top of the workspace details stack." implementation="&lt;Pin size={18} /&gt;" overrideIconClass="" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">play_circle</span>} name="Audio Preview" pxSize="18px" description="Plays zero-token 30-second iTunes track previews inside Deep Cuts." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<MicIcon />} name="Speech-to-Text" pxSize="18px" description="Starts continuous voice dictation in Deep Connections & Curator's Note." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<MicIcon />} name="Speech-to-Text" pxSize="18px" description="Starts continuous voice dictation in Q&A Deep Web & Curator's Note." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>stop</span>} name="Stop Dictation" pxSize="18px" description="Stops active continuous dictation recording (paired with Mic)." implementation="!text-[18px] FILL 1" overrideIconClass="!text-[18px]" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Submit Query" pxSize="18px" description="Sends text prompts inside Deep Connections AI chat." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Submit Query" pxSize="18px" description="Sends text prompts inside Q&A Deep Web chat." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">refresh</span>} name="Re-run / Refresh" pxSize="18px" description="Re-runs curation with adjusted discovery filters." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">content_copy</span>} name="Copy / Duplicate" pxSize="18px" description="Duplicates a Zcene or copies artist/album names to clipboard." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                 </div>
@@ -2095,7 +2095,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <ProjectMetricPill variant="card">DEEP CUTS: 7</ProjectMetricPill>
                                 </div>
                                 <p className="text-xs text-zinc-400 leading-relaxed pt-2 border-t border-zinc-800/80">
-                                    <strong className="text-zinc-200">Ledger Filter Pill Bars &amp; Activity Badges:</strong> Filter pill bars (e.g., Discovery Ledger&apos;s <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">All</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Curations</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Deep Connections</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Top-Ups &amp; Refunds</code>) and ledger category/scope/status pills MUST use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">flex flex-wrap items-center gap-1.5</code> with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> on each pill — never <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">flex-nowrap overflow-x-auto hide-scrollbar</code>, which clips trailing pills off-screen at 375px.
+                                    <strong className="text-zinc-200">Ledger Filter Pill Bars &amp; Activity Badges:</strong> Filter pill bars (e.g., Discovery Ledger&apos;s <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">All</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Curations</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Deep Web Q&amp;A</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Top-Ups &amp; Refunds</code>) and ledger category/scope/status pills MUST use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">flex flex-wrap items-center gap-1.5</code> with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> on each pill, never <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">flex-nowrap overflow-x-auto hide-scrollbar</code>, which clips trailing pills off-screen at 375px.
                                 </p>
                             </div>
                         </div>
@@ -2163,7 +2163,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="text-xs font-semibold uppercase tracking-wider">Inline List Expansion</span>
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Essential Listening</strong> and <strong>Key Catalog Releases</strong> (5-item cap, left-aligned in <code className="text-zinc-300">print:hidden</code> with <code className="text-zinc-300">hidden print:flex</code> archival print reveal), <code className="text-zinc-300">View N more</code> / <code className="text-zinc-300">Show less</code> on Connections mobile banners, and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Deep Connections</strong>).
+                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Essential Listening</strong>, <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), <code className="text-zinc-300">View N more</code> / <code className="text-zinc-300">Show less</code> on Connections mobile banners, and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>).
                                         </p>
                                     </div>
                                 </div>
@@ -2389,10 +2389,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            {/* Instant AI Query Chips */}
+                            {/* Instant Q&A Query Chips */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Instant AI Query Chips</h3>
+                                    <h3 className="text-xl font-medium text-zinc-200">Instant Q&amp;A Query Chips</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 9999px / rounded-full</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4 py-1.5</span>
@@ -2441,8 +2441,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="relative inline-block group">
                                             <select className="px-4 py-1.5 text-xs text-zinc-400 border border-zinc-700 rounded-full appearance-none hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary pr-8">
                                                 <option value="">What is the connection to...</option>
-                                                <option value="node-1">Spaced</option>
-                                                <option value="node-2">Buggin</option>
+                                                <optgroup label="Direct Connections">
+                                                    <option value="node-1">Spaced</option>
+                                                    <option value="node-2">Buggin</option>
+                                                </optgroup>
                                             </select>
                                             <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 !text-[16px] text-zinc-500 pointer-events-none group-hover:text-zinc-300">expand_more</span>
                                         </div>
@@ -4480,7 +4482,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <tr>
                                                 <td className="py-2.5 px-4 font-mono text-primary">DEEP_WEB_CHAT</td>
                                                 <td className="py-2.5 px-4 font-mono">{INPUT_LIMITS.DEEP_WEB_CHAT}</td>
-                                                <td className="py-2.5 px-4">Deep Connections textarea (soft counter at 400+ chars, aligned with server.js)</td>
+                                                <td className="py-2.5 px-4">Q&amp;A Deep Web textarea (soft counter at 400+ chars, aligned with server.js)</td>
                                             </tr>
                                             <tr>
                                                 <td className="py-2.5 px-4 font-mono text-primary">ROOT_ARTIST_QUERY / SEARCH_QUERY</td>
@@ -4668,7 +4670,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </span>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                        Every tabular view across Zcene — <strong>Dashboard</strong>, <strong>Trash</strong>, Standard User <strong>Token Activity</strong> &amp; <strong>Stack Archive</strong>, and Admin <strong>Author P&amp;L</strong> (plus nested <strong>Author Receipts</strong> &amp; <strong>Deep Connections Log</strong>), <strong>JIT Auto-Healing</strong>, and <strong>Failed Curations</strong> — shares one governed visual system via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">&lt;ResponsiveTableFrame /&gt;</code>, <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">DATA_TABLE_TOKENS</code>, and <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">useCompactTable(isSmallScreen)</code>. For live Admin &amp; Ledger table specimens built on these same tokens, see{' '}
+                                        Every tabular view across Zcene (<strong>Dashboard</strong>, <strong>Trash</strong>, Standard User <strong>Token Activity</strong> &amp; <strong>Stack Archive</strong>, and Admin <strong>Author P&amp;L</strong> plus nested <strong>Author Receipts</strong> &amp; <strong>Deep Web Q&amp;A Log</strong>, <strong>JIT Auto-Healing</strong>, and <strong>Failed Curations</strong>) shares one governed visual system via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">&lt;ResponsiveTableFrame /&gt;</code>, <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">DATA_TABLE_TOKENS</code>, and <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">useCompactTable(isSmallScreen)</code>. For live Admin &amp; Ledger table specimens built on these same tokens, see{' '}
                                         <a href="#telemetry-blocks" onClick={(e) => handleNavClick(e, 'telemetry-blocks')} className="text-primary hover:underline">
                                             Telemetry Blocks
                                         </a>.
@@ -4968,7 +4970,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-6 mt-12 border-t border-zinc-800/80 pt-12">
                                 <h3 className="text-xl font-medium text-zinc-200">Segmented Text Toggle</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                    An interactive text-based segmented toggle control used for switching modes like "Instant AI" and "Deep Web". Features concentric border radiuses and spring animations similar to the Admin toggle.
+                                    An interactive text-based segmented toggle control used for switching modes like &quot;Instant&quot; and &quot;Deep Web&quot;. Features proportional 50/50 sizing, concentric border radiuses, and spring animations similar to the Admin toggle.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                     <div className="p-8 bg-zinc-900/40 border border-zinc-800 rounded-xl flex flex-col items-center justify-center min-h-[160px] gap-4">
@@ -4976,18 +4978,18 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             value={demoChatToggle} 
                                             onChange={(v) => setDemoChatToggle(v as 'instant' | 'live')}
                                             options={[
-                                                { id: 'instant', label: 'Instant AI' },
+                                                { id: 'instant', label: 'Instant' },
                                                 { id: 'live', label: 'Deep Web' }
                                             ]}
                                         />
-                                        <p className="text-xs text-zinc-500 font-mono">Current state: {demoChatToggle === 'instant' ? 'Instant AI' : 'Deep Web Live'}</p>
+                                        <p className="text-xs text-zinc-500 font-mono">Current state: {demoChatToggle === 'instant' ? 'Instant' : 'Deep Web Live'}</p>
                                     </div>
                                     <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-4 text-xs text-zinc-500 leading-relaxed">
                                         <h4 className="font-semibold text-zinc-400 uppercase tracking-widest">Specifications</h4>
                                         <ul className="list-disc list-outside pl-4 space-y-2">
                                             <li><strong>Typography:</strong> Uses <code>text-[11px] uppercase tracking-wider font-semibold</code> for clarity.</li>
                                             <li><strong>Animation:</strong> Spring-based text slider matching the physics of the main toggles.</li>
-                                            <li><strong>Dual Mode:</strong> Specifically designed for the Deep Connections chat to clearly demarcate Free/Local from Paid/Live states.</li>
+                                            <li><strong>Dual Mode:</strong> Specifically designed for the Q&amp;A chat to clearly demarcate Free/Local from Paid/Live states.</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -5412,7 +5414,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="deep-connections">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Deep Connections</h2>
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Q&amp;A</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
                                 The atmospheric, conversational layer of Zcene. It provides a specific insight into the musical DNA of artists and how they bridge different scenes. Designed as a high-contrast, asymmetric message bubble pattern.
@@ -5440,9 +5442,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Message Anatomy &amp; Deep Cuts Containers</h3>
                                     <div className="space-y-6">
                                         <div className="space-y-2">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Neutral Section Containers (Artist Catalog &amp; Deep Connections)</h4>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Neutral Section Containers (Artist Catalog &amp; Q&amp;A)</h4>
                                             <p className="text-sm text-zinc-400 leading-relaxed">
-                                                Both <strong>Artist Catalog</strong> / <strong>Label Catalog</strong> and <strong>Deep Connections</strong> inside Deep Cuts share one calm neutral frame (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">p-4 rounded-xl bg-zinc-950/40 border border-zinc-800</code>), eliminating sharp 90-degree corners and reserving Brand Yellow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">#F6E468</code>) strictly for active, selected, and accent states.
+                                                Both <strong>Artist Catalog</strong> / <strong>Label Catalog</strong> and <strong>Q&amp;A</strong> inside Deep Cuts share one calm neutral frame (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">p-4 rounded-xl bg-zinc-950/40 border border-zinc-800</code>), eliminating sharp 90-degree corners and reserving Brand Yellow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">#F6E468</code>) strictly for active, selected, and accent states.
                                             </p>
                                         </div>
                                         <div className="space-y-2">
@@ -6619,7 +6621,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-6">
                                 <h3 className="text-xl font-medium text-zinc-200">Collapsible Ledger Table</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                    High-density tabular layout presenting author-centric P&amp;L metrics. Click rows to test the expanding drawer sub-grids containing curation actions, top artist discoveries, unified token &amp; curation receipts, and Deep Connections logs.
+                                    High-density tabular layout presenting author-centric P&amp;L metrics. Click rows to test the expanding drawer sub-grids containing curation actions, top artist discoveries, unified token &amp; curation receipts, and Deep Web Q&amp;A logs.
                                 </p>
                                 <div className="space-y-6">
                                     <DiscoveryLedgerTable
@@ -6808,7 +6810,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h4 className="font-semibold text-zinc-400 uppercase tracking-widest">Specifications</h4>
                                     <ul className="list-disc list-outside pl-4 space-y-1.5 mt-2">
                                         <li><strong>Unified Connected Frame (<code className="text-zinc-300">DataTable.tsx</code>):</strong> <code className="text-zinc-300">w-full rounded-2xl border border-zinc-800 bg-zinc-900</code> (<code className="text-zinc-300">rounded-xl</code> for nested drawer tables) with connected alternating <code className="text-zinc-300">bg-zinc-900</code> / <code className="text-zinc-300">bg-zinc-950/40</code> rows, <code className="text-zinc-300">border-t border-zinc-800/50</code> hairlines, and exact <code className="text-zinc-300">15px</code> (<code className="text-zinc-300">11px</code> nested) first/last corner radii.</li>
-                                        <li><strong>Zero Duplicate Nodes (&lt; 1024px):</strong> Conditional rendering via <code className="text-zinc-300">useCompactTable(isSmallScreen) ? &lt;StackedRows /&gt; : &lt;DesktopTable /&gt;</code> guarantees only one branch mounts per viewport across all 9 tables — Project Lists (<strong>Dashboard</strong>, <strong>Trash</strong>), Standard User ledgers (<strong>Token Activity</strong>, <strong>Stack Archive</strong>), and Admin Control Room ledgers (<strong>Author P&amp;L</strong> with recessed <code className="text-zinc-300">bg-zinc-950/90</code> accordion drawers, nested <strong>Author Receipts</strong> &amp; <strong>Deep Connections Query Log</strong>, <strong>JIT Auto-Healing</strong>, and <strong>Failed &amp; Auto-Refunded Curations</strong>).</li>
+                                        <li><strong>Zero Duplicate Nodes (&lt; 1024px):</strong> Conditional rendering via <code className="text-zinc-300">useCompactTable(isSmallScreen) ? &lt;StackedRows /&gt; : &lt;DesktopTable /&gt;</code> guarantees only one branch mounts per viewport across all 9 tables: Project Lists (<strong>Dashboard</strong>, <strong>Trash</strong>), Standard User ledgers (<strong>Token Activity</strong>, <strong>Stack Archive</strong>), and Admin Control Room ledgers (<strong>Author P&amp;L</strong> with recessed <code className="text-zinc-300">bg-zinc-950/90</code> accordion drawers, nested <strong>Author Receipts</strong> &amp; <strong>Deep Web Q&amp;A Query Log</strong>, <strong>JIT Auto-Healing</strong>, and <strong>Failed &amp; Auto-Refunded Curations</strong>).</li>
                                         <li><strong>Progressive Pagination:</strong> Activity and Admin operational logs paginate at <code className="text-zinc-300">10</code> rows (<code className="text-zinc-300">20</code> rows for Stack Archive) with incremental <code className="text-zinc-300">Show more (N remaining)</code> expansion outside the table frame.</li>
                                         <li><strong>Support Strip Placement:</strong> Billing dispute support (<code className="text-zinc-300">support@zcene.online</code>) sits quietly below the Token Activity list and Show More control rather than inside the top Wallet Hero.</li>
                                     </ul>

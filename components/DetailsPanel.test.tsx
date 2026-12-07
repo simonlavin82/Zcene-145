@@ -8,6 +8,16 @@ import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { Button } from './DesignSystem';
+import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
+import {
+    buildQaChipPlan,
+    buildConnectionDropdownGroups,
+    buildQaEntityContext,
+    buildDeepWebProjectBrief,
+    filterLiveChatHistory,
+    computeSteppingStonePath,
+    QaChatMessage,
+} from '../services/qaContextBuilder';
 import { RADIUS_TOKENS } from '../types';
 import type { Node, NodeDetails, ProjectScene } from '../types';
 
@@ -730,7 +740,7 @@ describe('DetailsPanel', () => {
             const lastCallMap = typeof rawArgs === 'function' ? rawArgs(new Map()) : rawArgs;
             const messages = lastCallMap.get('needtobreathe-us');
             const lastMessage = messages[messages.length - 1];
-            expect(lastMessage.text).toContain('Deep Connections session expired or unauthorized');
+            expect(lastMessage.text).toContain('Deep Web session expired or unauthorized');
         });
     });
 
@@ -5548,6 +5558,574 @@ describe('DetailsPanel', () => {
                 expect(mobileCta.className).not.toContain('!h-11');
                 expect(mobileCta.className).not.toContain('bg-primary');
                 expect(mobileCta.className).not.toContain('rounded-2xl');
+            });
+        });
+
+        describe('Pass 9: Q&A (Instant + Deep Web) Intelligence & Rename', () => {
+            it('renders Q&A heading, Instant / Deep Web toggle, proportional SegmentedTextToggle, and zero preset chips inside Deep Web', () => {
+                const node = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', label: 'Radiohead', isSeed: true } as Node;
+                const details: NodeDetails = {
+                    summary: 'British art rock pioneers formed in Abingdon.',
+                    details: { artist: 'Radiohead', genre: 'Art Rock', style: 'Experimental', origin: 'United Kingdom', founded: '1985' },
+                    members: ['Thom Yorke (Vocals)'],
+                    discography: [{ albumName: 'OK Computer', releaseYear: '1997' }],
+                    links: [],
+                };
+
+                const { rerender } = render(
+                    <NodeDetailsCard
+                        node={node}
+                        details={details}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: [node], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[{ role: 'model', text: 'They span Scene 1.', mode: 'instant' } as QaChatMessage]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+
+                expect(screen.getByText('Q&A')).toBeInTheDocument();
+                expect(screen.queryByText('Deep Connections')).not.toBeInTheDocument();
+                expect(screen.getByText('Instant')).toBeInTheDocument();
+                expect(screen.queryByText('Instant AI')).not.toBeInTheDocument();
+                expect(screen.getByText('Deep Web')).toBeInTheDocument();
+                expect(screen.queryByText(/Ask Deep Web/i)).not.toBeInTheDocument();
+                expect(screen.getByText('Their role here?')).toBeInTheDocument();
+                expect(screen.queryByText('Where should I start?')).not.toBeInTheDocument();
+                expect(screen.queryByText('Who is in the band?')).not.toBeInTheDocument();
+
+                // Verify SegmentedTextToggle proportional default width guard
+                const { container } = render(
+                    <SegmentedTextToggle
+                        value="instant"
+                        onChange={vi.fn()}
+                        options={[
+                            { id: 'instant', label: 'Instant' },
+                            { id: 'live', label: 'Deep Web' },
+                        ]}
+                    />
+                );
+                const toggleRoot = container.firstElementChild as HTMLElement;
+                expect(toggleRoot.className).toContain('w-[198px]');
+                expect(toggleRoot.querySelectorAll('button')[0].className).toContain('w-1/2');
+
+                // Deep Web mode has zero preset chips
+                rerender(
+                    <NodeDetailsCard
+                        node={node}
+                        details={details}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: [node], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={true}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="live"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+                expect(screen.queryByText('What sound do they have?')).not.toBeInTheDocument();
+                expect(screen.queryByText('Their role here?')).not.toBeInTheDocument();
+            });
+
+            it('resolves scene-k:: namespaced predicates, Gravity, and sonicDNA on Radiohead -> Bjork without generic boilerplate', async () => {
+                const actualGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
+
+                const s1Radiohead = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s1Bjork = { id: 'scene-1::bjork-is', canonicalId: 'bjork-is', sceneId: 'scene-1', type: 'artist', label: 'Björk' } as Node;
+                const s1Label = { id: 'scene-1::one-little-independent', canonicalId: 'one-little-independent', sceneId: 'scene-1', type: 'label', label: 'One Little Independent' } as Node;
+                const s1Genre = { id: 'scene-1::art-pop', canonicalId: 'art-pop', sceneId: 'scene-1', type: 'genre', label: 'Art Pop', narrativeSnippet: 'Orchestral and electronic boundary-pushing pop.' } as Node;
+
+                const graphData = {
+                    nodes: [s1Radiohead, s1Bjork, s1Label, s1Genre],
+                    links: [
+                        {
+                            source: 'scene-1::radiohead-gb',
+                            target: 'scene-1::bjork-is',
+                            value: 1,
+                            weight: 0.78,
+                            forwardContext: 'shared avant pop aesthetics with',
+                            inverseContext: 'pushed sonic boundaries in pop alongside',
+                        },
+                        {
+                            source: 'scene-1::bjork-is',
+                            target: 'scene-1::one-little-independent',
+                            value: 1,
+                            weight: 0.7,
+                            forwardContext: 'released seminal solo albums on',
+                            inverseContext: 'championed the iconoclastic vision of',
+                        },
+                        {
+                            source: 'scene-1::bjork-is',
+                            target: 'scene-1::art-pop',
+                            value: 1,
+                            weight: 0.8,
+                        },
+                    ],
+                };
+
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['radiohead-gb', {
+                        summary: 'British experimental rock band.',
+                        details: { artist: 'Radiohead', genre: 'Art Rock', style: 'Experimental', origin: 'United Kingdom', founded: '1985' },
+                        links: [],
+                        sonicDna: { aggression: 3, atmosphere: 9, melody: 8, experimentation: 9, electronic: 7, drive: 6 },
+                    }],
+                    ['bjork-is', {
+                        summary: 'Icelandic avant-pop innovator.',
+                        details: { artist: 'Björk', genre: 'Art Pop', style: 'Avant-Garde', origin: 'Iceland', founded: '1992' },
+                        links: [],
+                        recommendationReason: 'Björk fused avant-garde electronic beats with lush chamber pop.',
+                        sonicDna: { aggression: 2, atmosphere: 9, melody: 8, experimentation: 9, electronic: 8, drive: 6 },
+                    }],
+                ]);
+
+                const scenes: ProjectScene[] = [
+                    {
+                        sceneId: 'scene-1',
+                        sceneIndex: 0,
+                        title: 'Radiohead',
+                        seedArtists: 'Radiohead',
+                        seedIds: ['radiohead-gb'],
+                        discoveryFilters: {},
+                        graphData,
+                        synthesisRationale: 'Scene 1 explores British art rock and avant-pop peers.',
+                        artistSnippets: {
+                            'radiohead-gb': 'Anchored art-rock experimentation across the 90s.',
+                            'bjork-is': 'Bent electronics and strings into fearless art pop.',
+                            'one-little-independent': 'Home for fiercely independent UK and Icelandic visionaries.',
+                        },
+                        centerOffset: { x: 1000, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                ];
+
+                // Card uses un-namespaced canonical ID (matching buildCanonicalDeduplicatedNodesFromScenes)
+                const cardRadiohead = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', label: 'Radiohead', isSeed: true } as Node;
+                const answer = await actualGemini.streamLocalHeuristicChat(
+                    cardRadiohead,
+                    'What is the connection to Björk?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    { scenes, seedArtists: ['Radiohead'], projectName: 'Radiohead + Madball' }
+                );
+
+                expect(answer).toContain('shared avant pop aesthetics with Björk');
+                expect(answer).toContain('pushed sonic boundaries in pop alongside Radiohead');
+                expect(answer).toContain('Lineage:');
+                expect(answer).toContain('Sonic Twin');
+                expect(answer).not.toContain('Within our data graph');
+                expect(answer).not.toContain('\u2014');
+
+                const cardBjork = { id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist', group: 1, label: 'Björk' } as Node;
+                const labelAnswer = await actualGemini.streamLocalHeuristicChat(
+                    cardBjork,
+                    'What labels are they on?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    { scenes, seedArtists: ['Radiohead'] }
+                );
+                expect(labelAnswer).toContain('One Little Independent');
+                expect(labelAnswer).toContain('fiercely independent UK and Icelandic visionaries');
+                expect(labelAnswer).not.toContain('various independent labels');
+
+                // Label Q&A: contextual label hook, Tier-1 genre definition, on-map vs catalog roster, zero "Key catalog releases?"
+                const labelDetailsMap = new Map<string, NodeDetails>([
+                    ['one-little-independent', {
+                        summary: 'London-based independent label founded by Derek Birkett.',
+                        details: { notableArtists: ['Björk', 'The Sugarcubes', 'Crass'], genre: 'Art Pop', origin: 'United Kingdom', founded: '1986' },
+                        links: [],
+                        recommendationReason: 'Championed boundary-pushing UK and Icelandic experimental pop.',
+                    }],
+                ]);
+                const cardLabel = { id: 'one-little-independent', canonicalId: 'one-little-independent', type: 'label', group: 2, label: 'One Little Independent' } as Node;
+                const labelChips = buildQaChipPlan(cardLabel, labelDetailsMap.get('one-little-independent')!, graphData, labelDetailsMap, { scenes });
+                expect(labelChips.eligibleChips).not.toContain('Key catalog releases?');
+                expect(labelChips.eligibleChips).toContain('What genres do they specialize in?');
+                const labelRosterAns = await actualGemini.streamLocalHeuristicChat(
+                    cardLabel,
+                    'Who are their most notable artists?',
+                    labelDetailsMap,
+                    graphData,
+                    vi.fn(),
+                    { scenes }
+                );
+                expect(labelRosterAns).toContain('On this Zcene map');
+                expect(labelRosterAns).toContain('Björk');
+                expect(labelRosterAns).toContain('Crass');
+            });
+
+            it('traces 1-bridge (3-scene) and 2-bridge (5-scene) stepping-stone paths cleanly', () => {
+                const makeArtist = (sceneId: string, canon: string, label: string, isSeed = false): Node => ({
+                    id: `${sceneId}::${canon}`,
+                    canonicalId: canon,
+                    sceneId,
+                    type: 'artist',
+                    group: 1,
+                    label,
+                    isSeed,
+                    isSceneSeed: isSeed,
+                });
+
+                const s1Nodes = [makeArtist('scene-1', 'radiohead-gb', 'Radiohead', true), makeArtist('scene-1', 'bjork-is', 'Björk')];
+                const s2Nodes = [makeArtist('scene-2', 'radiohead-gb', 'Radiohead', true), makeArtist('scene-2', 'fugazi-us', 'Fugazi'), makeArtist('scene-2', 'madball-us', 'Madball', true)];
+                const s3Nodes = [makeArtist('scene-3', 'madball-us', 'Madball', true), makeArtist('scene-3', 'agnostic-front-us', 'Agnostic Front')];
+                const s4Nodes = [makeArtist('scene-4', 'madball-us', 'Madball', true), makeArtist('scene-4', 'bad-brains-us', 'Bad Brains'), makeArtist('scene-4', 'miles-davis-us', 'Miles Davis', true)];
+                const s5Nodes = [makeArtist('scene-5', 'miles-davis-us', 'Miles Davis', true)];
+
+                const fiveScenes: ProjectScene[] = [
+                    { sceneId: 'scene-1', sceneIndex: 0, title: 'Radiohead', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: s1Nodes, links: [] }, synthesisRationale: 'S1', artistSnippets: {}, centerOffset: { x: 1000, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-2', sceneIndex: 1, title: 'Radiohead + Madball', curatedSceneName: 'Bridge One', seedArtists: 'Radiohead::Madball', seedIds: ['radiohead-gb', 'madball-us'], discoveryFilters: {}, graphData: { nodes: s2Nodes, links: [] }, synthesisRationale: 'S2', artistSnippets: {}, centerOffset: { x: 2050, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-3', sceneIndex: 2, title: 'Madball', seedArtists: 'Madball', seedIds: ['madball-us'], discoveryFilters: {}, graphData: { nodes: s3Nodes, links: [] }, synthesisRationale: 'S3', artistSnippets: {}, centerOffset: { x: 3100, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-4', sceneIndex: 3, title: 'Madball + Miles Davis', curatedSceneName: 'Bridge Two', seedArtists: 'Madball::Miles Davis', seedIds: ['madball-us', 'miles-davis-us'], discoveryFilters: {}, graphData: { nodes: s4Nodes, links: [] }, synthesisRationale: 'S4', artistSnippets: {}, centerOffset: { x: 4150, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-5', sceneIndex: 4, title: 'Miles Davis', seedArtists: 'Miles Davis', seedIds: ['miles-davis-us'], discoveryFilters: {}, graphData: { nodes: s5Nodes, links: [] }, synthesisRationale: 'S5', artistSnippets: {}, centerOffset: { x: 5200, y: 1000 }, status: 'completed', updatedAt: 1 },
+                ];
+
+                const compositeGraph = {
+                    nodes: [...s1Nodes, ...s2Nodes, ...s3Nodes, ...s4Nodes, ...s5Nodes],
+                    links: [
+                        { source: 'scene-1::bjork-is', target: 'scene-1::radiohead-gb', value: 1, weight: 0.8, forwardContext: 'shared art-pop vision with' },
+                        { source: 'scene-2::radiohead-gb', target: 'scene-2::fugazi-us', value: 1, weight: 0.7, forwardContext: 'drew DIY ethics from' },
+                        { source: 'scene-2::fugazi-us', target: 'scene-2::madball-us', value: 1, weight: 0.75, forwardContext: 'shared East Coast hardcore roots with' },
+                        { source: 'scene-4::madball-us', target: 'scene-4::bad-brains-us', value: 1, weight: 0.85, forwardContext: 'inherited speed and crossover drive from' },
+                        { source: 'scene-4::bad-brains-us', target: 'scene-4::miles-davis-us', value: 1, weight: 0.65, forwardContext: 'channeled electric jazz fusion spirit alongside' },
+                    ],
+                };
+                const crossSceneLinks = [
+                    { id: 'id-rh', sourceSceneId: 'scene-1', targetSceneId: 'scene-2', sourceNodeId: 'scene-1::radiohead-gb', targetNodeId: 'scene-2::radiohead-gb', sourceCanonicalId: 'radiohead-gb', targetCanonicalId: 'radiohead-gb', bridgeType: 'identity' as const, forwardContext: 'anchors', inverseContext: 'anchors', weight: 1 },
+                    { id: 'id-mb', sourceSceneId: 'scene-2', targetSceneId: 'scene-4', sourceNodeId: 'scene-2::madball-us', targetNodeId: 'scene-4::madball-us', sourceCanonicalId: 'madball-us', targetCanonicalId: 'madball-us', bridgeType: 'identity' as const, forwardContext: 'anchors', inverseContext: 'anchors', weight: 1 },
+                    { id: 'id-md', sourceSceneId: 'scene-4', targetSceneId: 'scene-5', sourceNodeId: 'scene-4::miles-davis-us', targetNodeId: 'scene-5::miles-davis-us', sourceCanonicalId: 'miles-davis-us', targetCanonicalId: 'miles-davis-us', bridgeType: 'identity' as const, forwardContext: 'anchors', inverseContext: 'anchors', weight: 1 },
+                ];
+
+                // 1-Bridge path: Bjork -> Radiohead -> Fugazi (Bridge One) -> Madball
+                const oneBridgePath = computeSteppingStonePath('bjork-is', 'madball-us', compositeGraph, crossSceneLinks, fiveScenes.slice(0, 3));
+                expect(oneBridgePath.hops).toBe(3);
+                expect(oneBridgePath.steps.map((s) => s.toName)).toEqual(['Radiohead', 'Fugazi', 'Madball']);
+                expect(oneBridgePath.bridgeSceneNames).toContain('Bridge One');
+
+                // 2-Bridge path across all 5 scenes: Bjork -> ... -> Miles Davis
+                const twoBridgePath = computeSteppingStonePath('bjork-is', 'miles-davis-us', compositeGraph, crossSceneLinks, fiveScenes);
+                expect(twoBridgePath.hops).toBe(5);
+                expect(twoBridgePath.steps.map((s) => s.toName)).toEqual(['Radiohead', 'Fugazi', 'Madball', 'Bad Brains', 'Miles Davis']);
+                expect(twoBridgePath.bridgeSceneNames).toEqual(['Bridge One', 'Bridge Two']);
+            });
+
+            it('balances 1-scene sole-root chips, promotes Bridge chip on multi-scene cards, resets state on card switch, and groups Artist-only dropdown', () => {
+                const s1Root = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s1Peer = { id: 'scene-1::bjork-is', canonicalId: 'bjork-is', sceneId: 'scene-1', type: 'artist', label: 'Björk' } as Node;
+                const soleDetails: NodeDetails = {
+                    summary: 'British art rock.',
+                    details: { artist: 'Radiohead', genre: 'Art Rock', origin: 'UK', founded: '1985' },
+                    links: [],
+                };
+
+                // 1-scene sole root (no Markers): exactly 4 visible chips, 0 overflow
+                const solePlan = buildQaChipPlan(
+                    { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead', isSeed: true },
+                    soleDetails,
+                    { nodes: [s1Root, s1Peer], links: [] },
+                    new Map(),
+                    {
+                        scenes: [{ sceneId: 'scene-1', sceneIndex: 0, title: 'Radiohead', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: [s1Root, s1Peer], links: [] }, synthesisRationale: 'S1', artistSnippets: {}, centerOffset: { x: 1000, y: 1000 }, status: 'completed', updatedAt: 1 }],
+                        seedArtists: ['Radiohead'],
+                    }
+                );
+                expect(solePlan.visibleChips).toEqual([
+                    'What sound do they have?',
+                    'Their role here?',
+                    'What labels are they on?',
+                    'Where are they from?',
+                ]);
+                expect(solePlan.overflowChips).toEqual([]);
+
+                // Multi-scene Bridge artist with Markers promotes Bridge + Gravity into top 4 + Show N more
+                const s2Fugazi = { id: 'scene-2::fugazi-us', canonicalId: 'fugazi-us', sceneId: 'scene-2', type: 'artist', label: 'Fugazi' } as Node;
+                const s2Madball = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+                const s3Madball = { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+                const multiScenes: ProjectScene[] = [
+                    { sceneId: 'scene-1', sceneIndex: 0, title: 'Radiohead', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: [s1Root, s1Peer], links: [] }, synthesisRationale: 'S1', artistSnippets: {}, centerOffset: { x: 1000, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-2', sceneIndex: 1, title: 'Bridge', seedArtists: 'Radiohead::Madball', seedIds: ['radiohead-gb', 'madball-us'], discoveryFilters: {}, graphData: { nodes: [s1Root, s2Fugazi, s2Madball], links: [] }, synthesisRationale: 'S2', artistSnippets: {}, centerOffset: { x: 2050, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-3', sceneIndex: 2, title: 'Madball', seedArtists: 'Madball', seedIds: ['madball-us'], discoveryFilters: {}, graphData: { nodes: [s3Madball], links: [] }, synthesisRationale: 'S3', artistSnippets: {}, centerOffset: { x: 3100, y: 1000 }, status: 'completed', updatedAt: 1 },
+                ];
+                const multiGraph = {
+                    nodes: [s1Root, s1Peer, s2Fugazi, s2Madball, s3Madball],
+                    links: [
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::bjork-is', value: 1, weight: 0.8 },
+                        { source: 'scene-2::fugazi-us', target: 'scene-2::madball-us', value: 1, weight: 0.7 },
+                    ],
+                };
+                const multiPlan = buildQaChipPlan(
+                    { id: 'fugazi-us', canonicalId: 'fugazi-us', type: 'artist', group: 1, label: 'Fugazi' },
+                    { summary: 'DC post-hardcore.', details: { artist: 'Fugazi', genre: 'Post-Hardcore', style: 'DIY', origin: 'USA', founded: '1987' }, links: [] },
+                    multiGraph,
+                    new Map(),
+                    {
+                        scenes: multiScenes,
+                        seedArtists: ['Radiohead', 'Madball'],
+                        userTaste: [{ id: 'm1', name: 'DIY Punk', color: 'purple', isActive: true, favoriteGenre: 'Post-Hardcore', style: '', favoriteOrigin: '', eraMin: null, eraMax: null }],
+                    }
+                );
+                expect(multiPlan.visibleChips).toEqual([
+                    'How do they bridge the scenes?',
+                    'Gravity vs. roots?',
+                    'What sound do they have?',
+                    'Their role here?',
+                ]);
+                expect(multiPlan.overflowChips).toEqual([
+                    'What labels are they on?',
+                    'Where are they from?',
+                    'How do they match my Markers?',
+                ]);
+
+                // Grouped Artist dropdown vs empty on Label
+                const groups = buildConnectionDropdownGroups(
+                    { id: 'fugazi-us', canonicalId: 'fugazi-us', type: 'artist', group: 1, label: 'Fugazi' },
+                    multiGraph,
+                    multiScenes
+                );
+                expect(groups.map((g) => g.label)).toEqual(['Direct Connections', 'Project Roots', 'Across Other Scenes']);
+                expect(groups[0].peers).toContain('Madball');
+                expect(groups[1].peers).toContain('Radiohead');
+                expect(groups[2].peers).toContain('Björk');
+                expect(buildConnectionDropdownGroups({ id: 'dischord', type: 'label', group: 2, label: 'Dischord' }, multiGraph, multiScenes)).toEqual([]);
+
+                // UI progressive disclosure toggle + reset on node.id change
+                const { rerender } = render(
+                    <NodeDetailsCard
+                        node={{ id: 'fugazi-us', canonicalId: 'fugazi-us', type: 'artist', group: 1, label: 'Fugazi' }}
+                        details={{ summary: 'DC post-hardcore.', details: { artist: 'Fugazi', genre: 'Post-Hardcore', style: 'DIY', origin: 'USA', founded: '1987' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={multiGraph}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead', 'Madball']}
+                        scenes={multiScenes}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={true}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                        userTaste={[{ id: 'm1', name: 'DIY Punk', color: 'purple', isActive: true, favoriteGenre: 'Post-Hardcore', style: '', favoriteOrigin: '', eraMin: null, eraMax: null }]}
+                    />
+                );
+
+                const toggleBtn = screen.getByTestId('qa-chips-toggle');
+                expect(toggleBtn).toHaveTextContent('Show 3 more');
+                fireEvent.click(toggleBtn);
+                expect(screen.getByText('How do they match my Markers?')).toBeInTheDocument();
+                expect(screen.getByTestId('qa-chips-toggle')).toHaveTextContent('Show less');
+
+                // Switching cards resets isChipsExpanded
+                rerender(
+                    <NodeDetailsCard
+                        node={{ id: 'madball-us', canonicalId: 'madball-us', type: 'artist', group: 1, label: 'Madball', isSeed: true }}
+                        details={{ summary: 'NYHC pioneers.', details: { artist: 'Madball', genre: 'Hardcore', style: 'Groove-Heavy', origin: 'USA', founded: '1988' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={multiGraph}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead', 'Madball']}
+                        scenes={multiScenes}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={true}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                        userTaste={[{ id: 'm1', name: 'DIY Punk', color: 'purple', isActive: true, favoriteGenre: 'Post-Hardcore', style: '', favoriteOrigin: '', eraMin: null, eraMax: null }]}
+                    />
+                );
+                expect(screen.queryByText('How do they match my Markers?')).not.toBeInTheDocument();
+                expect(screen.getByTestId('qa-chips-toggle')).toHaveAttribute('aria-expanded', 'false');
+            });
+
+            it('builds a bounded 5-scene Deep Web Project Brief fixing Record Label bug and isolating Instant turns from live history', async () => {
+                const s1Bjork = { id: 'scene-1::bjork-is', canonicalId: 'bjork-is', sceneId: 'scene-1', type: 'artist', label: 'Björk' } as Node;
+                const s1Label = { id: 'scene-1::one-little-independent', canonicalId: 'one-little-independent', sceneId: 'scene-1', type: 'label', label: 'One Little Independent' } as Node;
+                const makeScene = (idx: number, seed: string): ProjectScene => ({
+                    sceneId: `scene-${idx + 1}`,
+                    sceneIndex: idx,
+                    title: seed,
+                    seedArtists: seed,
+                    seedIds: seed.split('::').map((s) => s.trim().toLowerCase().replace(/\s+/g, '-')),
+                    discoveryFilters: {},
+                    graphData: {
+                        nodes: [
+                            ...(idx === 0 ? [s1Bjork, s1Label] : []),
+                            ...Array.from({ length: 28 }, (_, j) => ({
+                                id: `scene-${idx + 1}::artist-${idx}-${j}`,
+                                canonicalId: `artist-${idx}-${j}`,
+                                sceneId: `scene-${idx + 1}`,
+                                type: 'artist' as const,
+                                group: 1,
+                                label: `Artist ${idx}-${j}`,
+                            })),
+                        ],
+                        links: idx === 0 ? [{ source: 'scene-1::bjork-is', target: 'scene-1::one-little-independent', value: 1, weight: 0.7 }] : [],
+                    },
+                    synthesisRationale: `Scene ${idx + 1} editorial narrative.`,
+                    artistSnippets: idx === 0 ? { 'bjork-is': 'Fused electronics and strings.', 'one-little-independent': 'Fiercely independent art-pop imprint.' } : {},
+                    centerOffset: { x: 1000 + idx * 1050, y: 1000 },
+                    status: 'completed',
+                    updatedAt: 1,
+                });
+
+                const fiveScenes = [
+                    makeScene(0, 'Radiohead'),
+                    makeScene(1, 'Radiohead::Madball'),
+                    makeScene(2, 'Madball'),
+                    makeScene(3, 'Madball::Miles Davis'),
+                    makeScene(4, 'Miles Davis'),
+                ];
+                const fullGraph = {
+                    nodes: fiveScenes.flatMap((s) => s.graphData.nodes),
+                    links: fiveScenes.flatMap((s) => s.graphData.links),
+                };
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['bjork-is', {
+                        summary: 'Icelandic avant-pop innovator.',
+                        details: { artist: 'Björk', genre: 'Art Pop', style: 'Avant-Garde', origin: 'Iceland', founded: '1992' },
+                        links: [],
+                        sonicDna: { aggression: 2, atmosphere: 9, melody: 8, experimentation: 9, electronic: 8, drive: 6 },
+                    }],
+                ]);
+
+                const ctx = buildQaEntityContext(
+                    { id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist', group: 1, label: 'Björk' },
+                    detailsCache,
+                    fullGraph,
+                    {
+                        scenes: fiveScenes,
+                        overarchingRationale: 'Five scenes connecting art rock, NYHC, and electric jazz.',
+                        projectName: 'Grand 5-Scene Map',
+                        activeSceneId: 'scene-1',
+                        userTaste: [{ id: 'm1', name: 'Art Pop', color: 'teal', isActive: true, favoriteGenre: 'Art Pop', style: '', favoriteOrigin: '', eraMin: null, eraMax: null }],
+                    }
+                );
+                const brief = buildDeepWebProjectBrief(ctx);
+
+                expect(brief.length).toBeLessThanOrEqual(5400);
+                expect(brief).toContain('Connected Labels: One Little Independent');
+                expect(brief).not.toContain('Record Label: Björk');
+                expect(brief).toContain('Scene 1:');
+                expect(brief).toContain('Scene 5:');
+                expect(brief).toContain('[BRIDGE SCENE]');
+                expect(brief).toContain('[USER MARKERS]');
+                expect(brief).not.toContain('\u2014');
+
+                // History isolation: drops Instant (both tagged & legacy) and keeps live messages
+                const filtered = filterLiveChatHistory([
+                    { role: 'user', text: 'What sound do they have?', mode: 'instant' },
+                    { role: 'model', text: 'Instant sound answer.', mode: 'instant' },
+                    { role: 'user', text: 'What is the connection to Madball?' }, // legacy untagged
+                    { role: 'model', text: 'Legacy instant connection.' },
+                    { role: 'user', text: 'Who produced Homogenic?' },
+                    { role: 'model', text: 'Mark Bell and Howie B.' },
+                ]);
+                expect(filtered).toEqual([
+                    { role: 'user', text: 'Who produced Homogenic?', timestamp: undefined },
+                    { role: 'model', text: 'Mark Bell and Howie B.', timestamp: undefined },
+                ]);
+
+                // DetailsPanel -> streamNodeChat forwards scenes + overarchingRationale + filtered live history
+                (streamNodeChat as any).mockClear();
+                (streamNodeChat as any).mockImplementation(async (_n: any, _h: any, _m: any, _g: any, onChunk: (t: string) => void) => {
+                    onChunk('Live reply');
+                    return 'Live reply';
+                });
+
+                render(
+                    <DetailsPanel
+                        selectedNode={{ id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist', label: 'Björk' }}
+                        activeNodes={[{ id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist', label: 'Björk' }]}
+                        detailsCache={detailsCache}
+                        loadingNodeIds={new Set()}
+                        onTogglePinNode={vi.fn()}
+                        pinnedNodes={new Set()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={fullGraph}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={false}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                        scenes={fiveScenes}
+                        activeSceneId="scene-1"
+                        overarchingRationale="Five scenes thesis."
+                        activeDeepWebSession={{ sessionId: 'dw-1', remainingMessages: 3 }}
+                    />
+                );
+
+                fireEvent.click(screen.getByText('Deep Web'));
+                fireEvent.change(screen.getByPlaceholderText('Consult Zcene AI...'), { target: { value: 'Tell me about Homogenic' } });
+                fireEvent.click(screen.getByTitle('Send'));
+
+                await waitFor(() => {
+                    expect(streamNodeChat).toHaveBeenCalledTimes(1);
+                });
+                const callArgs = (streamNodeChat as any).mock.calls[0];
+                expect(callArgs[5].scenes).toHaveLength(5);
+                expect(callArgs[5].overarchingRationale).toBe('Five scenes thesis.');
+                expect(callArgs[5].activeSceneId).toBe('scene-1');
             });
         });
     });

@@ -6,6 +6,7 @@ import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, is
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
+import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
 import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
 import { analyticsService } from '../services/analyticsService';
 import { Spinner, HelpIcon, MicIcon, LoadingSpinner, DETAIL_THINKING_STEPS, StackIcon, BandcampIcon } from './Icons';
@@ -531,6 +532,7 @@ interface NodeDetailsCardProps {
     detailsCache?: Map<string, NodeDetails>;
     activeSceneId?: string;
     crossSceneLinks?: CrossSceneLink[];
+    overarchingRationale?: string;
     selectedGravityRootId?: string | null;
     onSelectGravityRoot?: (rootCanonicalId: string | null) => void;
 }
@@ -963,6 +965,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     const [chatInput, setChatInput] = useState('');
 
     const [clickedChips, setClickedChips] = useState<Set<string>>(new Set());
+    const [isChipsExpanded, setIsChipsExpanded] = useState(false);
     const [isCatalogOpen, setIsCatalogOpen] = useState(!isFullScreenMode);
     const [isConnectionsOpen, setIsConnectionsOpen] = useState(!isFullScreenMode);
     const [isDiscographyExpanded, setIsDiscographyExpanded] = useState(false);
@@ -975,6 +978,11 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     useEffect(() => {
         setIsDiscographyExpanded(false);
     }, [node.id, isFullScreenMode]);
+
+    useEffect(() => {
+        setIsChipsExpanded(false);
+        setClickedChips(new Set());
+    }, [node.id]);
 
     useEffect(() => {
         if (!isFullScreenMode && !isActive) {
@@ -1007,43 +1015,29 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         };
     }, [expandedProfileId]);
 
-    const { queryChips, connectionPeers } = useMemo(() => {
-        const chips = isLabelNode ? [
-            "What is their legacy in the scene?",
-            "What genres do they specialize in?",
-            "Who are their most notable artists?",
-            "When were they founded and where?"
-        ] : [
-            "Where are they from?",
-            "What sound do they have?",
-            "What labels are they on?",
-            "Recent history?"
-        ];
-
-        const targetCanonId = stripSceneNamespace(node.canonicalId || node.id);
-        const peerLinks = graphData.links.filter(l => {
-            if (l.isCrossSceneBridge) return false;
-            const sCanon = stripSceneNamespace(typeof l.source === 'object' ? l.source.id : l.source);
-            const tCanon = stripSceneNamespace(typeof l.target === 'object' ? l.target.id : l.target);
-            return sCanon === targetCanonId || tCanon === targetCanonId;
-        });
-
-        const peers = peerLinks.map(l => {
-            const sourceId = stripSceneNamespace(typeof l.source === 'object' ? l.source.id : l.source);
-            const targetId = stripSceneNamespace(typeof l.target === 'object' ? l.target.id : l.target);
-            return sourceId === targetCanonId ? targetId : sourceId;
-        }).filter(peerId => {
-            const peerNode = graphData.nodes.find(n => stripSceneNamespace(n.canonicalId || n.id) === peerId);
-            return peerNode && peerNode.type === 'artist';
-        });
-
-        const formatTitle = (str: string) => {
-            return str.split(/[-\s]+/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+    const { qaChipPlan, connectionDropdownGroups } = useMemo(() => {
+        const qaCtx = {
+            scenes,
+            crossSceneLinks,
+            activeSceneId,
+            seedArtists,
+            userTaste,
         };
-        const connectionPeers = Array.from(new Set(peers)).map(peer => cleanArtistDisplayName(peer as string, graphData.nodes)).sort();
-
-        return { queryChips: chips, connectionPeers };
-    }, [node.id, isLabelNode, graphData.links, graphData.nodes]);
+        const chipPlan = buildQaChipPlan(
+            node,
+            details,
+            graphData,
+            detailsCache || new Map<string, NodeDetails>(),
+            qaCtx
+        );
+        const dropdownGroups = buildConnectionDropdownGroups(
+            node,
+            graphData,
+            scenes,
+            crossSceneLinks
+        );
+        return { qaChipPlan: chipPlan, connectionDropdownGroups: dropdownGroups };
+    }, [node, details, graphData, detailsCache, scenes, crossSceneLinks, activeSceneId, seedArtists, userTaste]);
 
     const associatedLabels = useMemo(() => {
         if (!isArtistNode) return '';
@@ -2429,7 +2423,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                         onClick={() => setIsConnectionsOpen(!isConnectionsOpen)}
                                         className="flex w-full items-center justify-between font-semibold text-zinc-500 text-[10px] uppercase tracking-widest mb-4 hover:text-zinc-300 transition-colors"
                                     >
-                                        <span>Deep Connections</span>
+                                        <span>Q&A</span>
                                         <span className="material-symbols-outlined !text-[16px]">
                                             {isConnectionsOpen ? 'expand_less' : 'expand_more'}
                                         </span>
@@ -2439,7 +2433,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                             {isGuest ? (
                                                 <div className="flex flex-col items-center justify-center text-center p-6 bg-zinc-900/50 rounded-xl border border-zinc-800/80">
                                                     <span className="material-symbols-outlined !text-4xl text-primary/50 mb-3">lock</span>
-                                                    <h5 className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-200 mb-2">DEEPER CONNECTION</h5>
+                                                    <h5 className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-200 mb-2">Q&A</h5>
                                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-xs mx-auto mb-4">
                                                         Unlock our advanced AI assistant features to map deeper relationships across your music canvas.
                                                     </p>
@@ -2525,7 +2519,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                 value={chatMode}
                                                                 onChange={(val) => onChatModeChange(val as 'instant' | 'live')}
                                                                 options={[
-                                                                    { id: 'instant', label: 'Instant AI' },
+                                                                    { id: 'instant', label: 'Instant' },
                                                                     { id: 'live', label: 'Deep Web' }
                                                                 ]}
                                                                 className="w-[180px] h-8"
@@ -2640,49 +2634,67 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                     </div>
                                                                 </div>
                                                             ) : (
-                                                                <div className="flex flex-wrap gap-2">
-                                                                    {queryChips.map((chip, idx) => {
-                                                                        const isClicked = clickedChips.has(chip);
-                                                                        return (
-                                                                            <button
-                                                                                key={idx}
-                                                                                onClick={() => {
-                                                                                    setClickedChips(prev => new Set(prev).add(chip));
-                                                                                    onSendMessage(chip);
-                                                                                }}
-                                                                                disabled={isChatLoading}
-                                                                                className={`px-4 py-1.5 border transition-colors text-xs rounded-full disabled:opacity-50 text-left flex items-center gap-1 ${isClicked
-                                                                                    ? 'bg-zinc-950 border-zinc-800 text-zinc-600 cursor-default'
-                                                                                    : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-white'
-                                                                                    }`}
-                                                                            >
-                                                                                {chip}
-                                                                                {isClicked && <span className="material-symbols-outlined !text-[12px] opacity-70">check</span>}
-                                                                            </button>
-                                                                        )
-                                                                    })}
-                                                                    {connectionPeers.length > 0 && (
-                                                                        <div className="relative">
-                                                                            <select
-                                                                                className="appearance-none px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-400 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary pr-8"
-                                                                                onChange={(e) => {
-                                                                                    if (e.target.value) {
-                                                                                        const query = `What is the connection to ${e.target.value}?`;
-                                                                                        setClickedChips(prev => new Set(prev).add(query));
-                                                                                        onSendMessage(query);
-                                                                                        e.target.value = "";
-                                                                                    }
-                                                                                }}
-                                                                            >
-                                                                                <option value="">What is the connection to...</option>
-                                                                                {connectionPeers.map(peer => (
-                                                                                    <option key={peer} value={peer}>{peer}</option>
-                                                                                ))}
-                                                                            </select>
-                                                                            <span className="material-symbols-outlined !text-[14px] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">expand_more</span>
-                                                                        </div>
+                                                                <div className="flex flex-col items-start gap-2.5">
+                                                                    <div className="flex flex-wrap gap-2 w-full">
+                                                                        {(isChipsExpanded ? qaChipPlan.eligibleChips : qaChipPlan.visibleChips).map((chip, idx) => {
+                                                                            const isClicked = clickedChips.has(chip);
+                                                                            return (
+                                                                                <button
+                                                                                    key={`${chip}-${idx}`}
+                                                                                    onClick={() => {
+                                                                                        setClickedChips(prev => new Set(prev).add(chip));
+                                                                                        onSendMessage(chip);
+                                                                                    }}
+                                                                                    disabled={isChatLoading}
+                                                                                    className={`px-4 py-1.5 border transition-colors text-xs rounded-full disabled:opacity-50 text-left flex items-center gap-1 ${isClicked
+                                                                                        ? 'bg-zinc-950 border-zinc-800 text-zinc-600 cursor-default'
+                                                                                        : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-white'
+                                                                                        }`}
+                                                                                >
+                                                                                    {chip}
+                                                                                    {isClicked && <span className="material-symbols-outlined !text-[12px] opacity-70">check</span>}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                        {!isLabelNode && connectionDropdownGroups.length > 0 && (
+                                                                            <div className="relative max-w-full">
+                                                                                <select
+                                                                                    aria-label="What is the connection to"
+                                                                                    className="appearance-none max-w-full truncate px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-400 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary pr-8"
+                                                                                    onChange={(e) => {
+                                                                                        if (e.target.value) {
+                                                                                            const query = `What is the connection to ${e.target.value}?`;
+                                                                                            setClickedChips(prev => new Set(prev).add(query));
+                                                                                            onSendMessage(query);
+                                                                                            e.target.value = "";
+                                                                                        }
+                                                                                    }}
+                                                                                >
+                                                                                    <option value="">What is the connection to...</option>
+                                                                                    {connectionDropdownGroups.map(group => (
+                                                                                        <optgroup key={group.label} label={group.label}>
+                                                                                            {group.peers.map(peer => (
+                                                                                                <option key={`${group.label}-${peer}`} value={peer}>{peer}</option>
+                                                                                            ))}
+                                                                                        </optgroup>
+                                                                                    ))}
+                                                                                </select>
+                                                                                <span className="material-symbols-outlined !text-[14px] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">expand_more</span>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                    {qaChipPlan.overflowChips.length > 0 && (
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="secondary"
+                                                                            size="sm"
+                                                                            data-testid="qa-chips-toggle"
+                                                                            aria-expanded={isChipsExpanded}
+                                                                            onClick={() => setIsChipsExpanded(prev => !prev)}
+                                                                        >
+                                                                            {isChipsExpanded ? 'Show less' : `Show ${qaChipPlan.overflowChips.length} more`}
+                                                                        </Button>
                                                                     )}
-
                                                                 </div>
                                                             )}
                                                         </div>
@@ -4925,7 +4937,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         }
 
         const history = (chatHistoriesRef.current || chatHistories).get(nodeId) || [];
-        const newHistory = [...history, { role: 'user', text: message, timestamp: Date.now() } as ChatMessage];
+        const newHistory = [
+            ...history,
+            { role: 'user', text: message, timestamp: Date.now(), mode: currentMode } as QaChatMessage
+        ];
 
         onUpdateChatHistories((prev) => {
             const next = new Map(prev);
@@ -4949,9 +4964,21 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                     (chunk) => {
                         onUpdateChatHistories((prev) => {
                             const next = new Map(prev);
-                            next.set(nodeId, [...newHistory, { role: 'model', text: chunk, timestamp: aiTimestamp } as ChatMessage]);
+                            next.set(nodeId, [
+                                ...newHistory,
+                                { role: 'model', text: chunk, timestamp: aiTimestamp, mode: 'instant' } as QaChatMessage
+                            ]);
                             return next;
                         });
+                    },
+                    {
+                        scenes,
+                        crossSceneLinks,
+                        overarchingRationale,
+                        activeSceneId,
+                        seedArtists: allScenesSeedArtists,
+                        projectName,
+                        userTaste,
                     }
                 );
             } else {
@@ -4983,7 +5010,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                     (chunk) => {
                         onUpdateChatHistories((prev) => {
                             const next = new Map(prev);
-                            next.set(nodeId, [...newHistory, { role: 'model', text: chunk, timestamp: aiTimestamp } as ChatMessage]);
+                            next.set(nodeId, [
+                                ...newHistory,
+                                { role: 'model', text: chunk, timestamp: aiTimestamp, mode: 'live' } as QaChatMessage
+                            ]);
                             return next;
                         });
                     },
@@ -4994,10 +5024,16 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                         detailsCache,
                         projectId: projectId || undefined,
                         projectName,
-                        seedArtists,
+                        seedArtists: allScenesSeedArtists,
                         userTaste,
                         nodeId: currentNode.id,
-                        nodeName: cleanArtistDisplayName(currentNode.id, graphData.nodes),
+                        nodeName: currentNode.type === 'label'
+                            ? cleanLabelDisplayName(currentNode.label || currentNode.id, graphData.nodes)
+                            : cleanArtistDisplayName(currentNode.id, graphData.nodes),
+                        scenes,
+                        crossSceneLinks,
+                        overarchingRationale,
+                        activeSceneId,
                     }
                 );
 
@@ -5034,10 +5070,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                 });
             }
             const errorMessage = isLeaseExhaustedError
-                ? "Deep Connections session expired or unauthorized. Send again to unlock a 3-message session."
+                ? "Deep Web session expired or unauthorized. Send again to unlock a 3-message session."
                 : err?.message?.includes("timed out")
-                    ? "The AI is taking too long to respond. Your Deep Connections session is still active — please try again."
-                    : "Connection interrupted — your Deep Connections session is still active. Please try sending your message again.";
+                    ? "The AI is taking too long to respond. Your Deep Web session is still active. Please try again."
+                    : "Connection interrupted. Your Deep Web session is still active. Please try sending your message again.";
 
             onUpdateChatHistories((prev) => {
                 const next = new Map(prev);
@@ -6303,6 +6339,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     detailsCache={detailsCache}
                                                     activeSceneId={activeSceneId}
                                                     crossSceneLinks={crossSceneLinks}
+                                                    overarchingRationale={overarchingRationale}
                                                     selectedGravityRootId={!isMagazineViewOpen && !isStaticMockup ? selectedDeepCutsGravityRootId : undefined}
                                                     onSelectGravityRoot={!isMagazineViewOpen && !isStaticMockup ? setSelectedDeepCutsGravityRootId : undefined}
                                                     isStaticMockup={isStaticMockup}
@@ -6406,8 +6443,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                             console.error('[DetailsPanel] Failed to unlock Deep Web session:', err);
                             setDeepWebUnlockError(
                                 err?.message?.includes('INSUFFICIENT_TOKENS')
-                                    ? 'Insufficient tokens to unlock Deep Connections. Please top up and try again.'
-                                    : err?.message || 'Unable to unlock Deep Connections session. Please try again.'
+                                    ? 'Insufficient tokens to unlock Deep Web. Please top up and try again.'
+                                    : err?.message || 'Unable to unlock Deep Web session. Please try again.'
                             );
                         }
                     }}

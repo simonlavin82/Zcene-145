@@ -124,7 +124,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               Zcene operates on a pay-as-you-go prepaid token model with no recurring subscriptions. Purchased digital tokens are credited immediately to your authenticated Zcene wallet upon checkout confirmation.
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              In accordance with the UK Consumer Contracts (Information, Cancellation and Additional Charges) Regulations 2013 and EU Consumer Rights Directive (Article 16(m)), by ticking the checkout waiver checkbox you expressly request immediate digital delivery of tokens and acknowledge that you waive your 14-day statutory right of withdrawal once the tokens are credited to your account. Tokens that have been spent on completed curations, artist lookups, or Deep Connections sessions are non-refundable.
+              In accordance with the UK Consumer Contracts (Information, Cancellation and Additional Charges) Regulations 2013 and EU Consumer Rights Directive (Article 16(m)), by ticking the checkout waiver checkbox you expressly request immediate digital delivery of tokens and acknowledge that you waive your 14-day statutory right of withdrawal once the tokens are credited to your account. Tokens that have been spent on completed curations, artist lookups, or Deep Web Q&amp;A sessions are non-refundable.
             </p>
           </section>
 
@@ -165,7 +165,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               We collect only the Google Sign-In email address and profile display name necessary to authenticate your account, persist your private Zcene workspaces, and maintain your immutable token wallet ledger. We do not sell personal data or display third-party advertising. You may decline optional Google Analytics telemetry via the consent banner and may permanently delete your account at any time from your Profile menu (recent Google re-authentication is verified for your security).
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Voluntary self-service account deletion permanently erases your Google login link, profile, Zcenes, Zines, saved Stack, Style profiles, shared links, and personal query records in accordance with UK GDPR and EU GDPR Article 17. Any remaining unused token balance or active Deep Connections pass is permanently forfeited and non-refundable upon voluntary deletion. Minimal anonymised aggregate billing totals (containing zero personal data) are retained exclusively for statutory tax and accounting compliance.
+              Voluntary self-service account deletion permanently erases your Google login link, profile, Zcenes, Zines, saved Stack, Style profiles, shared links, and personal query records in accordance with UK GDPR and EU GDPR Article 17. Any remaining unused token balance or active Deep Web Q&amp;A pass is permanently forfeited and non-refundable upon voluntary deletion. Minimal anonymised aggregate billing totals (containing zero personal data) are retained exclusively for statutory tax and accounting compliance.
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
               For privacy inquiries, GDPR data requests, or billing support, contact{' '}

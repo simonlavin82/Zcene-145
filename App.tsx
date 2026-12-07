@@ -13371,8 +13371,8 @@ const App: React.FC = () => {
                   <p className="font-semibold text-amber-300">Unused Token Balance Forfeiture</p>
                   <p>
                     {(profile?.tokenBalance ?? 0) > 0
-                      ? `Your remaining balance of ${profile?.tokenBalance ?? 0}T (and any active Deep Connections pass) will be permanently forfeited and is non-refundable upon voluntary deletion.`
-                      : 'Any remaining unused tokens or active Deep Connections passes are permanently forfeited and non-refundable upon voluntary deletion.'}
+                      ? `Your remaining balance of ${profile?.tokenBalance ?? 0}T (and any active Deep Web pass) will be permanently forfeited and is non-refundable upon voluntary deletion.`
+                      : 'Any remaining unused tokens or active Deep Web passes are permanently forfeited and non-refundable upon voluntary deletion.'}
                   </p>
                 </div>
 

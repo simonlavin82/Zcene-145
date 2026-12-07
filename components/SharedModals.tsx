@@ -1211,7 +1211,7 @@ export const TokenConfirmationDialog: React.FC<{
   const modalTitle = !isAdmin && !hasSufficientBalance
     ? 'Top Up Required to Continue'
     : type === 'live_chat_search'
-      ? 'Unlock Deep Connections'
+      ? 'Unlock Deep Web'
       : 'Confirm Token Cost';
 
   return (
@@ -1250,7 +1250,7 @@ export const TokenConfirmationDialog: React.FC<{
         >
           <p className="leading-relaxed text-zinc-300">
             {type === 'live_chat_search'
-              ? 'Unlock 3 Deep Connections consults. Works across all artists and Zcenes with no expiration.'
+              ? 'Unlock 3 Deep Web Q&A consults. Works across all artists and Zcenes with no expiration.'
               : effectiveTokenCost >= TOKEN_PRICING.COMPLEX_QUERY || type === 'live_synthesis'
                 ? 'Curate this multi-artist or custom-anchored Zcene and save it permanently to your Zcenes.'
                 : 'Curate this Zcene and unlock it permanently in your Zcenes.'}

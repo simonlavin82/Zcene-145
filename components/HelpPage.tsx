@@ -341,12 +341,12 @@ const DeepCutMock = () => (
             </div>
         </div>
 
-        {/* Deep Connections Mini Drawer */}
+        {/* Q&A (Deep Web) Mini Drawer */}
         <div className="bg-zinc-950/80 p-3.5 border border-zinc-800 rounded-xl space-y-2.5">
             <div className="flex items-center justify-between">
                 <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
                     <MicIcon className="!text-[13px] text-primary" />
-                    Deep Connections
+                    Q&amp;A · Deep Web
                 </span>
                 <span className="text-[10px] font-mono text-primary">3T / 3 Msgs</span>
             </div>
@@ -821,7 +821,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
                                             <MicIcon className="!text-lg text-primary" />
-                                            Deep Connections (3T / 3 Messages)
+                                            Q&amp;A: Instant &amp; Deep Web (3T / 3 Messages)
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             Unlock a 3-message grounded intelligence pass for <strong>3T</strong> to ask about scene history, member trivia, or label ties. Passes work account-wide across all artists and Zcenes and never expire.
@@ -1055,7 +1055,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* TOKEN ECONOMY & PRICING */}
                     <HelpSection id="token-economy" title="Token Economy & Pricing">
                         <p className="text-zinc-400 max-w-3xl mb-8 text-base leading-relaxed">
-                            Zcene operates on a transparent, pay-as-you-go Token Economy with zero recurring subscriptions or surprise renewals. You only spend tokens when curating fresh scenes or unlocking Deep Connections passes, with an itemized cost confirmation before every debit.
+                            Zcene operates on a transparent, pay-as-you-go Token Economy with zero recurring subscriptions or surprise renewals. You only spend tokens when curating fresh scenes or unlocking Deep Web Q&amp;A passes, with an itemized cost confirmation before every debit.
                         </p>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
@@ -1094,7 +1094,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                             <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-primary">Deep Connections</span>
+                                    <span className="text-xs font-bold uppercase tracking-wider text-primary">Deep Web Q&amp;A</span>
                                     <span className="text-lg font-mono font-bold text-white">{TOKEN_PRICING.DEEP_WEB_CONSULT}T</span>
                                 </div>
                                 <h4 className="text-base font-medium text-white">3 Tokens (~£0.30)</h4>
@@ -1204,7 +1204,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Audio Previews &amp; Voice Dictation
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Only one 30-second preview plays at a time across the app. Continuous voice dictation in Zine Curator&apos;s Notes and Deep Connections uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
+                                    Only one 30-second preview plays at a time across the app. Continuous voice dictation in Zine Curator&apos;s Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
                                 </p>
                             </div>
                         </div>

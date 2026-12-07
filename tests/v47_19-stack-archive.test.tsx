@@ -1796,7 +1796,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     );
     expect(backBtnImplSlice).not.toContain('window.history.back()');
     expect(dsSrc).toContain('subpageTitle="Design System"');
-    expect(dsSrc).toContain('Neutral Section Containers (Artist Catalog &amp; Deep Connections)');
+    expect(dsSrc).toContain('Neutral Section Containers (Artist Catalog &amp; Q&amp;A)');
     expect(dsSrc).toContain('p-4 rounded-xl bg-zinc-950/40 border border-zinc-800');
 
     expect(helpSrc).toContain('DocsPageShell');
