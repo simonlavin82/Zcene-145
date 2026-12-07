@@ -84,6 +84,7 @@ import {
   isStructuralBridgeSceneOnBoard,
   pickNextUncuratedScene,
   buildBridgeEditorialContext,
+  resolveCompletedActiveSceneId,
 } from '../processCurationJob';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 
@@ -2152,6 +2153,20 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       await generateOverarchingZineBackend([populatedCore1, populatedCore3], {});
       const overarchingSys = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].config.systemInstruction as string;
       expect(overarchingSys).toContain('MACRO SYNTHESIS BOUNDARY');
+    });
+
+    it('Pass 5.1: resolveCompletedActiveSceneId always lands on scene-1 when final hop is retargeted to scene-2 Bridge Scene while preserving intermediate hop targets', () => {
+      const scene1 = { ...createEmptyProjectScene(0, 'Radiohead'), sceneId: 'scene-1' };
+      const scene2 = { ...createEmptyProjectScene(1, 'Radiohead::Madball'), sceneId: 'scene-2' };
+      const scene3 = { ...createEmptyProjectScene(2, 'Madball'), sceneId: 'scene-3' };
+      const sortedScenes = [scene1, scene2, scene3];
+
+      // Final completion after Step 0 hydrated scene-1 and scene-3 and retargeted the last hop to scene-2 Bridge Scene
+      expect(resolveCompletedActiveSceneId(null, undefined, 'scene-2', sortedScenes)).toBe('scene-1');
+      // Final completion on incremental scene-3 addition also lands deterministically on sorted scenes[0]
+      expect(resolveCompletedActiveSceneId(null, undefined, 'scene-3', sortedScenes)).toBe('scene-1');
+      // Intermediate chained baton handoff still points activeSceneId at the queued next hop
+      expect(resolveCompletedActiveSceneId('job-2', 'scene-3', 'scene-1', sortedScenes)).toBe('scene-3');
     });
   });
 });

@@ -4,6 +4,7 @@ exports.processCurationJob = void 0;
 exports.isStructuralBridgeSceneOnBoard = isStructuralBridgeSceneOnBoard;
 exports.pickNextUncuratedScene = pickNextUncuratedScene;
 exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
+exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
 exports.canonicalizeAndPruneSceneGraph = canonicalizeAndPruneSceneGraph;
 exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
 exports.sanitizeUndefinedProperties = sanitizeUndefinedProperties;
@@ -257,6 +258,17 @@ function buildBridgeEditorialContext(params) {
         crossoverLabels,
         duplicatedArtists,
     };
+}
+/**
+ * Resolves the persisted project activeSceneId on job completion or intermediate baton handoff.
+ * Final completion (`nextChainedJobId === null`) always lands on the first sorted scene (`scene-1`),
+ * even when Step 0 or core-before-bridge ordering retargeted the final hop to a middle scene.
+ */
+function resolveCompletedActiveSceneId(nextChainedJobId, nextChainedTargetSceneId, targetSceneId, finalProjectScenes) {
+    if (nextChainedJobId) {
+        return nextChainedTargetSceneId || targetSceneId;
+    }
+    return finalProjectScenes[0]?.sceneId || finalProjectScenes[0]?.id || 'scene-1';
 }
 /**
  * Canonicalizes label node IDs (collapsing suffix and alias variants such as `rca-victor` -> `rca`),
@@ -3889,11 +3901,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 ...(finalProjectScenes.length > 0
                     ? {
                         scenes: JSON.stringify(finalProjectScenes),
-                        activeSceneId: nextChainedJobId
-                            ? (nextChainedTargetSceneId || targetSceneId)
-                            : (isAllScenesDirectHitBatch || inputPayload?.isChainedHop || Boolean(inputPayload?.deferPhase1ToWorker)
-                                ? (finalProjectScenes[0]?.sceneId || 'scene-1')
-                                : targetSceneId),
+                        activeSceneId: resolveCompletedActiveSceneId(nextChainedJobId, nextChainedTargetSceneId, targetSceneId, finalProjectScenes),
                         sceneCount: finalProjectScenes.length,
                         seedArtistIds: (0, multiSceneUtils_1.getAllProjectSeedIds)(finalProjectScenes),
                         overarchingRationale: result.overarchingRationale || "",

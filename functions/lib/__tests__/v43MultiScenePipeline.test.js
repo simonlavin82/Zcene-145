@@ -1883,6 +1883,18 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             const overarchingSys = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].config.systemInstruction;
             (0, vitest_1.expect)(overarchingSys).toContain('MACRO SYNTHESIS BOUNDARY');
         });
+        (0, vitest_1.it)('Pass 5.1: resolveCompletedActiveSceneId always lands on scene-1 when final hop is retargeted to scene-2 Bridge Scene while preserving intermediate hop targets', () => {
+            const scene1 = { ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Radiohead'), sceneId: 'scene-1' };
+            const scene2 = { ...(0, multiSceneUtils_1.createEmptyProjectScene)(1, 'Radiohead::Madball'), sceneId: 'scene-2' };
+            const scene3 = { ...(0, multiSceneUtils_1.createEmptyProjectScene)(2, 'Madball'), sceneId: 'scene-3' };
+            const sortedScenes = [scene1, scene2, scene3];
+            // Final completion after Step 0 hydrated scene-1 and scene-3 and retargeted the last hop to scene-2 Bridge Scene
+            (0, vitest_1.expect)((0, processCurationJob_1.resolveCompletedActiveSceneId)(null, undefined, 'scene-2', sortedScenes)).toBe('scene-1');
+            // Final completion on incremental scene-3 addition also lands deterministically on sorted scenes[0]
+            (0, vitest_1.expect)((0, processCurationJob_1.resolveCompletedActiveSceneId)(null, undefined, 'scene-3', sortedScenes)).toBe('scene-1');
+            // Intermediate chained baton handoff still points activeSceneId at the queued next hop
+            (0, vitest_1.expect)((0, processCurationJob_1.resolveCompletedActiveSceneId)('job-2', 'scene-3', 'scene-1', sortedScenes)).toBe('scene-3');
+        });
     });
 });
 //# sourceMappingURL=v43MultiScenePipeline.test.js.map

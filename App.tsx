@@ -9801,8 +9801,8 @@ const App: React.FC = () => {
               ? (data.activeSceneId && parsedScenes.some(s => (s.sceneId || s.id) === data.activeSceneId) ? data.activeSceneId : (activeSceneIdRef.current || 'scene-1'))
               : isCurating && data.activeSceneId && parsedScenes.some(s => (s.sceneId || s.id) === data.activeSceneId)
                 ? data.activeSceneId
-                : isCurationJustCompleted && data.activeSceneId && parsedScenes.some(s => (s.sceneId || s.id) === data.activeSceneId)
-                  ? data.activeSceneId
+                : isCurationJustCompleted
+                  ? (parsedScenes[0].sceneId || parsedScenes[0].id || 'scene-1')
                   : (!isInitialLoad && activeSceneIdRef.current && parsedScenes.some(s => (s.sceneId || s.id) === activeSceneIdRef.current))
                     ? activeSceneIdRef.current
                     : (parsedScenes[0].sceneId || parsedScenes[0].id || 'scene-1');
@@ -10439,7 +10439,7 @@ const App: React.FC = () => {
             const targetSceneSeeds = targetSceneObj ? toSeedArtistsArray(targetSceneObj.seedArtists) : [];
             let fallbackSeedNode: any = null;
 
-            if (didLiveCurationCompleteInSnapshot && completionLandingSceneIdFromSnapshot !== 'scene-1' && targetSceneObj) {
+            if (didLiveCurationCompleteInSnapshot && targetSceneObj) {
               fallbackSeedNode =
                 hydratedNodes.find(
                   (n: any) =>
@@ -10668,12 +10668,8 @@ const App: React.FC = () => {
         projectStatusRef.current = 'completed';
         isHydratingSessionRef.current = false;
 
-        const isFullBoardOrChainedBatch = Boolean(
-          job.inputPayload?.isChainedHop || job.inputPayload?.deferPhase1ToWorker
-        );
-        const targetLandingSceneId = isFullBoardOrChainedBatch
-          ? (scenesRef.current[0]?.sceneId || scenesRef.current[0]?.id || 'scene-1')
-          : (job.inputPayload?.targetSceneId || activeSceneIdRef.current || 'scene-1');
+        const targetLandingSceneId =
+          scenesRef.current[0]?.sceneId || scenesRef.current[0]?.id || 'scene-1';
 
         if ((scenesRef.current?.length ?? 0) > 1) {
           const defaultScene =
@@ -10695,7 +10691,7 @@ const App: React.FC = () => {
           setLastAppliedFilters(defaultCuratedFilters);
         }
         setCurationCompleteFocusSignal({ sceneId: targetLandingSceneId, timestamp: Date.now() });
-        if (!isFullBoardOrChainedBatch && targetLandingSceneId !== 'scene-1' && graphDataRef.current?.nodes?.length > 0) {
+        if (graphDataRef.current?.nodes?.length > 0) {
           const targetSceneObj = scenesRef.current.find((s) => (s.sceneId || s.id) === targetLandingSceneId);
           const targetSeeds = targetSceneObj ? toSeedArtistsArray(targetSceneObj.seedArtists) : [];
           const targetSeedNode =

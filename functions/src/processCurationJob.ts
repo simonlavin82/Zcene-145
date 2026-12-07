@@ -372,6 +372,23 @@ export function buildBridgeEditorialContext(params: {
 }
 
 /**
+ * Resolves the persisted project activeSceneId on job completion or intermediate baton handoff.
+ * Final completion (`nextChainedJobId === null`) always lands on the first sorted scene (`scene-1`),
+ * even when Step 0 or core-before-bridge ordering retargeted the final hop to a middle scene.
+ */
+export function resolveCompletedActiveSceneId(
+  nextChainedJobId: string | null,
+  nextChainedTargetSceneId: string | undefined,
+  targetSceneId: string,
+  finalProjectScenes: ProjectScene[]
+): string {
+  if (nextChainedJobId) {
+    return nextChainedTargetSceneId || targetSceneId;
+  }
+  return finalProjectScenes[0]?.sceneId || finalProjectScenes[0]?.id || 'scene-1';
+}
+
+/**
  * Canonicalizes label node IDs (collapsing suffix and alias variants such as `rca-victor` -> `rca`),
  * remaps and deduplicates edges, and prunes Degree-0 orphaned ghost nodes and non-canonical country nodes
  * whenever the graph carries links (preserving minimal `links: []` fixtures).
@@ -4338,11 +4355,12 @@ export const processCurationJob = onDocumentCreated({
         ...(finalProjectScenes.length > 0
           ? {
             scenes: JSON.stringify(finalProjectScenes),
-            activeSceneId: nextChainedJobId
-              ? (nextChainedTargetSceneId || targetSceneId)
-              : (isAllScenesDirectHitBatch || inputPayload?.isChainedHop || Boolean(inputPayload?.deferPhase1ToWorker)
-                  ? (finalProjectScenes[0]?.sceneId || 'scene-1')
-                  : targetSceneId),
+            activeSceneId: resolveCompletedActiveSceneId(
+              nextChainedJobId,
+              nextChainedTargetSceneId,
+              targetSceneId,
+              finalProjectScenes
+            ),
             sceneCount: finalProjectScenes.length,
             seedArtistIds: getAllProjectSeedIds(finalProjectScenes),
             overarchingRationale: result.overarchingRationale || "",
