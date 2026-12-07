@@ -8,6 +8,7 @@ import { buildCompositeCanvasGraph, buildCanonicalDeduplicatedNodesFromScenes, c
 import { sanitizeSonicDna } from './shared/gravity';
 import { INPUT_LIMITS, clampText } from './shared/inputLimits';
 import { generateGraphData, fetchNodeDetails, resolveArtistCandidatesViaAI } from './services/geminiService';
+import { serializePersistedChatHistories } from './services/qaContextBuilder';
 import { normalizeArtistId, normalizeLabelId, readArtistCacheMany, readLabelCacheMany, writeArtistCacheMany, assembleGraphFromCache, incrementCacheHit, readLegacyArtistCache, normalizeGraphData, extractArtistSubGraph, isCacheExpired, getArtistDocWithRedirect, getEntityDocWithRedirect, getLabelDocWithRedirect, getAnyEntityDocWithRedirect, titleCaseArtistId, cleanArtistDisplayName, findCanonicalNodeForArtist, buildCompositeCacheKey, enforceArtistCacheSchema, stripUndefinedProperties, isNodeInSeedList, extractCountrySlug, triggerAssetHealing, stripCountrySlug, canonicalizeEntitySlugWithCountry, stripLeadingTheFromSlug } from './services/artistCacheService';
 export { canonicalizeEntitySlugWithCountry };
 import { qualifyCacheEntry, deriveRoutingDecision, isLocallyRenderable, CacheVerdict, RoutingDecision, hasActiveDiscoveryFilters, hasActiveTier2Filters, sanitizeDiscoveryFilters, classifyCurationSpeed, ExpectedCurationSpeed } from './services/cacheQualification';
@@ -2927,7 +2928,7 @@ const App: React.FC = () => {
         discoveryFilters: JSON.stringify(discoveryFiltersRef.current || {}),
         activeNodes: nextActiveNodeIds.map(id => stripSceneNamespace(id)),
         pinnedNodes: Array.from(pinnedNodesRef.current),
-        chatHistories: JSON.stringify(Array.from(chatHistoriesRef.current.entries())),
+        chatHistories: serializePersistedChatHistories(chatHistoriesRef.current),
         lastViewedStackCount: lastViewedStackCountRef.current || 0,
         graphData: serializedGraph,
         status: projectStatusRef.current || 'completed',
@@ -5217,7 +5218,7 @@ const App: React.FC = () => {
       seedArtistIds: allSeedIds,
       activeNodes: hoistedSaveActiveNodes.map(id => stripSceneNamespace(id)),
       pinnedNodes: Array.from(pinnedNodes),
-      chatHistories: JSON.stringify(Array.from(chatHistories.entries())),
+      chatHistories: serializePersistedChatHistories(chatHistories),
       discoveryFilters: JSON.stringify(persistedDiscoveryFilters),
       lastViewedStackCount,
       isMagazineViewOpen: false,
@@ -12914,7 +12915,7 @@ const App: React.FC = () => {
                       canvasLayout: JSON.stringify(forkCanvasLayout),
                       activeNodes: forkActiveNodes,
                       detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCacheRef.current, forkComposite.nodes)),
-                      chatHistories: JSON.stringify(Array.from(chatHistoriesRef.current.entries())),
+                      chatHistories: serializePersistedChatHistories(chatHistoriesRef.current),
                       discoveryFilters: JSON.stringify(forkFilters),
                       lastViewedStackCount: 0,
                       isMagazineViewOpen: false,

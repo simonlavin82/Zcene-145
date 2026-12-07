@@ -16,10 +16,11 @@ import {
     buildDeepWebProjectBrief,
     filterLiveChatHistory,
     computeSteppingStonePath,
+    serializePersistedChatHistories,
     QaChatMessage,
 } from '../services/qaContextBuilder';
 import { RADIUS_TOKENS } from '../types';
-import type { Node, NodeDetails, ProjectScene } from '../types';
+import type { Node, NodeDetails, ProjectScene, ChatMessage } from '../types';
 
 vi.mock('react-markdown', () => ({
     default: (props: any) => <div data-testid="markdown">{props.children}</div>
@@ -5739,8 +5740,11 @@ describe('DetailsPanel', () => {
 
                 expect(answer).toContain('shared avant pop aesthetics with Björk');
                 expect(answer).toContain('pushed sonic boundaries in pop alongside Radiohead');
-                expect(answer).toContain('Lineage:');
-                expect(answer).toContain('Sonic Twin');
+                expect(answer).toContain('close scene peers');
+                expect(answer).toContain('near sonic twins');
+                expect(answer).not.toContain('Lineage:');
+                expect(answer).not.toContain('(1 hop)');
+                expect(answer).not.toContain('/5');
                 expect(answer).not.toContain('Within our data graph');
                 expect(answer).not.toContain('\u2014');
 
@@ -5778,9 +5782,8 @@ describe('DetailsPanel', () => {
                     vi.fn(),
                     { scenes }
                 );
-                expect(labelRosterAns).toContain('On this Zcene map');
-                expect(labelRosterAns).toContain('Björk');
-                expect(labelRosterAns).toContain('Crass');
+                expect(labelRosterAns).toContain('In this Zcene, One Little Independent is tied to Björk');
+                expect(labelRosterAns).toContain('Beyond this collection, their broader catalog includes The Sugarcubes and Crass.');
             });
 
             it('traces 1-bridge (3-scene) and 2-bridge (5-scene) stepping-stone paths cleanly', () => {
@@ -6126,6 +6129,240 @@ describe('DetailsPanel', () => {
                 expect(callArgs[5].scenes).toHaveLength(5);
                 expect(callArgs[5].overarchingRationale).toBe('Five scenes thesis.');
                 expect(callArgs[5].activeSceneId).toBe('scene-1');
+            });
+        });
+
+        describe('Pass 9.1: Instant Q&A Natural Language, Deduplication & Ephemeral Saves', () => {
+            it('deduplicates 2 AM Voice snippets across Artist chips, folds opener cleanly, and eliminates Bridge Scene / genre splice artifacts', async () => {
+                const actualGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
+
+                const s1Radiohead = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s1Bjork = { id: 'scene-1::bjork-is', canonicalId: 'bjork-is', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Björk' } as Node;
+                const s1Genre = { id: 'scene-1::alternative-rock', canonicalId: 'alternative-rock', sceneId: 'scene-1', type: 'genre', group: 3, label: 'Alternative Rock', narrativeSnippet: 'Born from 1980s post-punk, alternative rock traded arena gloss for jagged guitars.' } as Node;
+                const s2Radiohead = { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s2CaveIn = { id: 'scene-2::cave-in-us', canonicalId: 'cave-in-us', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Cave In' } as Node;
+                const s2Madball = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+                const s3Madball = { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', type: 'artist', group: 1, label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+
+                const graphData = {
+                    nodes: [s1Radiohead, s1Bjork, s1Genre, s2Radiohead, s2CaveIn, s2Madball, s3Madball],
+                    links: [
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::bjork-is', value: 1, weight: 0.78, forwardContext: 'shared avant-pop aesthetics with', inverseContext: 'pushed sonic boundaries alongside' },
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::alternative-rock', value: 1, weight: 0.8 },
+                        { source: 'scene-2::radiohead-gb', target: 'scene-2::cave-in-us', value: 1, weight: 0.35, forwardContext: 'inspired the atmospheric turn of', inverseContext: 'absorbed the spacey art-rock dynamics of', isCrossSceneBridge: true },
+                        { source: 'scene-2::radiohead-gb', target: 'scene-2::madball-us', value: 1, weight: 0.18, forwardContext: 'contrasted sharply with the street hardcore of' },
+                    ],
+                };
+
+                const hookText = 'Radiohead stared straight into the static on the television screen.';
+                const scenes: ProjectScene[] = [
+                    {
+                        sceneId: 'scene-1',
+                        sceneIndex: 0,
+                        title: 'Radiohead',
+                        curatedSceneName: 'Alternative Rock',
+                        seedArtists: 'Radiohead',
+                        seedIds: ['radiohead-gb'],
+                        discoveryFilters: {},
+                        graphData: { nodes: [s1Radiohead, s1Bjork, s1Genre], links: [graphData.links[0], graphData.links[1]] },
+                        synthesisRationale: 'Scene 1 explores Alternative Rock.',
+                        artistSnippets: { 'radiohead-gb': hookText },
+                        centerOffset: { x: 1000, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                    {
+                        sceneId: 'scene-2',
+                        sceneIndex: 1,
+                        title: 'Radiohead + Madball',
+                        seedArtists: 'Radiohead::Madball',
+                        seedIds: ['radiohead-gb', 'madball-us'],
+                        discoveryFilters: {},
+                        graphData: { nodes: [s2Radiohead, s2CaveIn, s2Madball], links: [graphData.links[2], graphData.links[3]] },
+                        synthesisRationale: 'Bridge Scene connecting both worlds.',
+                        artistSnippets: { 'radiohead-gb': hookText },
+                        centerOffset: { x: 2050, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                    {
+                        sceneId: 'scene-3',
+                        sceneIndex: 2,
+                        title: 'Madball',
+                        curatedSceneName: 'Hardcore Punk',
+                        seedArtists: 'Madball',
+                        seedIds: ['madball-us'],
+                        discoveryFilters: {},
+                        graphData: { nodes: [s3Madball], links: [] },
+                        synthesisRationale: 'Scene 3 explores NYHC.',
+                        artistSnippets: {},
+                        centerOffset: { x: 3100, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                ];
+
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['radiohead-gb', {
+                        summary: 'British art rock band.',
+                        details: { artist: 'Radiohead', genre: 'Alternative Rock', style: 'Experimental', origin: 'Abingdon, United Kingdom', founded: '1985' },
+                        links: [],
+                        sonicDna: { aggression: 3, atmosphere: 9, melody: 8, experimentation: 9, electronic: 7, drive: 6 },
+                    }],
+                    ['madball-us', {
+                        summary: 'New York hardcore pioneers.',
+                        details: { artist: 'Madball', genre: 'Hardcore', style: 'Aggressive', origin: 'New York, USA', founded: '1988' },
+                        links: [],
+                        sonicDna: { aggression: 9, atmosphere: 2, melody: 3, experimentation: 2, electronic: 1, drive: 9 },
+                    }],
+                ]);
+
+                const cardRadiohead = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead', narrativeSnippet: hookText, isSeed: true } as Node;
+
+                const bridgeAns = await actualGemini.streamLocalHeuristicChat(cardRadiohead, 'How do they bridge the scenes?', detailsCache, graphData, vi.fn(), { scenes, seedArtists: ['Radiohead', 'Madball'] });
+                const soundAns = await actualGemini.streamLocalHeuristicChat(cardRadiohead, 'What sound do they have?', detailsCache, graphData, vi.fn(), { scenes, seedArtists: ['Radiohead', 'Madball'] });
+                const roleAns = await actualGemini.streamLocalHeuristicChat(cardRadiohead, 'Their role here?', detailsCache, graphData, vi.fn(), { scenes, seedArtists: ['Radiohead', 'Madball'] });
+
+                // Strict snippet ownership: ONLY "Their role here?" carries the 2 AM Voice snippet
+                expect(bridgeAns).not.toContain('stared straight into the static');
+                expect(soundAns).not.toContain('stared straight into the static');
+                expect(roleAns).toContain('As a Root Artist anchoring Alternative Rock, Radiohead stared straight into the static on the television screen.');
+                expect(roleAns).not.toContain('Root Artist. Radiohead');
+
+                // No Bridge Scene (Bridge Scene) duplication & curated scene name preferred
+                expect(bridgeAns).toContain('Alternative Rock');
+                expect(bridgeAns).toContain('the Bridge Scene');
+                expect(bridgeAns).not.toContain('Bridge Scene (Bridge Scene)');
+
+                // What sound do they have?: standalone Tier-1 genre sentence, zero "is defined by", zero /10 fractions
+                expect(soundAns).toContain('Radiohead works in experimental Alternative Rock.');
+                expect(soundAns).toContain('Born from 1980s post-punk, alternative rock traded arena gloss for jagged guitars.');
+                expect(soundAns).not.toContain('is defined by');
+                expect(soundAns).not.toContain('/10');
+
+                // Gravity vs Root: full natural sentences, zero telemetry artifacts
+                const gravAns = await actualGemini.streamLocalHeuristicChat(cardRadiohead, 'How close are they to Madball?', detailsCache, graphData, vi.fn(), { scenes, seedArtists: ['Radiohead', 'Madball'] });
+                expect(gravAns).toContain('Radiohead sits at the far edge of Madball\'s lineage.');
+                expect(gravAns).toContain('opposite ends of the sonic spectrum');
+                expect(gravAns).not.toContain('vs. ');
+                expect(gravAns).not.toContain('(1 hop)');
+                expect(gravAns).not.toContain('/5');
+                expect(gravAns).not.toContain('(9 vs.');
+            }, 15000);
+
+            it('formats Artist labels, origin peers, Markers (0/5 and positive), and all Label chips cleanly', async () => {
+                const actualGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
+
+                const s1Rh = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Radiohead', isSeed: true } as Node;
+                const s1Blur = { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Blur' } as Node;
+                const s1Coldplay = { id: 'scene-1::coldplay-gb', canonicalId: 'coldplay-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Coldplay' } as Node;
+                const s1Label = { id: 'scene-1::parlophone', canonicalId: 'parlophone', sceneId: 'scene-1', type: 'label', group: 2, label: 'Parlophone' } as Node;
+                const s1Country = { id: 'scene-1::united-kingdom', canonicalId: 'united-kingdom', sceneId: 'scene-1', type: 'country', group: 4, label: 'United Kingdom' } as Node;
+                const s1Genre = { id: 'scene-1::alternative-rock', canonicalId: 'alternative-rock', sceneId: 'scene-1', type: 'genre', group: 3, label: 'Alternative Rock', narrativeSnippet: 'Born from 1980s post-punk, alternative rock traded arena gloss for jagged guitars.' } as Node;
+
+                const graphData = {
+                    nodes: [s1Rh, s1Blur, s1Coldplay, s1Label, s1Country, s1Genre],
+                    links: [
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::parlophone', value: 1, weight: 0.7 },
+                        { source: 'scene-1::blur-gb', target: 'scene-1::parlophone', value: 1, weight: 0.7 },
+                        { source: 'scene-1::coldplay-gb', target: 'scene-1::parlophone', value: 1, weight: 0.7 },
+                        { source: 'scene-1::radiohead-gb', target: 'scene-1::united-kingdom', value: 1, weight: 0.2 },
+                        { source: 'scene-1::blur-gb', target: 'scene-1::united-kingdom', value: 1, weight: 0.2 },
+                        { source: 'scene-1::coldplay-gb', target: 'scene-1::united-kingdom', value: 1, weight: 0.2 },
+                        { source: 'scene-1::parlophone', target: 'scene-1::alternative-rock', value: 1, weight: 0.8 },
+                    ],
+                };
+
+                const scenes: ProjectScene[] = [
+                    {
+                        sceneId: 'scene-1',
+                        sceneIndex: 0,
+                        title: 'Radiohead',
+                        curatedSceneName: 'Alternative Rock',
+                        seedArtists: 'Radiohead',
+                        seedIds: ['radiohead-gb'],
+                        discoveryFilters: {},
+                        graphData,
+                        synthesisRationale: 'Scene 1 explores British alt-rock.',
+                        artistSnippets: {
+                            parlophone: 'Parlophone acted as the engine for British alt-rock\'s global dominance.',
+                        },
+                        centerOffset: { x: 1000, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                ];
+
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['radiohead-gb', { summary: 'British rock.', details: { artist: 'Radiohead', genre: 'Alternative Rock', style: 'Experimental', origin: 'Abingdon, United Kingdom', founded: '1985' }, links: [] }],
+                    ['blur-gb', { summary: 'Britpop icons.', details: { artist: 'Blur', genre: 'Alternative Rock', origin: 'London, United Kingdom', founded: '1988' }, links: [] }],
+                    ['coldplay-gb', { summary: 'British alt-rock.', details: { artist: 'Coldplay', genre: 'Alternative Rock', origin: 'London, United Kingdom', founded: '1997' }, links: [] }],
+                    ['parlophone', { summary: 'Historic British label founded in 1896.', details: { genre: 'Alternative Rock', origin: 'London, United Kingdom', founded: '1896', notableArtists: ['Radiohead', 'The Beatles', 'Pet Shop Boys'] }, links: [], recommendationReason: 'Parlophone acted as the engine for British alt-rock\'s global dominance.' }],
+                ]);
+
+                const cardRh = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead' } as Node;
+
+                const labelsAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'What labels are they on?', detailsCache, graphData, vi.fn(), { scenes });
+                expect(labelsAns).toContain('through Parlophone alongside Blur and Coldplay.');
+                expect(labelsAns).toContain('Parlophone acted as the engine for British alt-rock\'s global dominance.');
+                expect(labelsAns).not.toContain('map peers');
+                expect(labelsAns).not.toContain('.).');
+
+                const originAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'Where are they from?', detailsCache, graphData, vi.fn(), { scenes });
+                expect(originAns).toContain('Radiohead formed in Abingdon, United Kingdom in 1985.');
+                expect(originAns).toContain('with Blur and Coldplay.');
+
+                // Markers: 0/5 and positive
+                const zeroMarkerAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'How do they match my Markers?', detailsCache, graphData, vi.fn(), {
+                    scenes,
+                    userTaste: [{ id: 'm-mb', name: 'Madball', color: 'purple', isActive: true, favoriteLabel: 'Roadrunner', favoriteGenre: 'NYHC', style: 'Aggro', favoriteOrigin: 'New York', eraMin: 1990, eraMax: 2000 }],
+                });
+                expect(zeroMarkerAns).toBe('Radiohead doesn\'t match any of the 5 criteria in your Madball Marker.');
+
+                const posMarkerAns = await actualGemini.streamLocalHeuristicChat(cardRh, 'How do they match my Markers?', detailsCache, graphData, vi.fn(), {
+                    scenes,
+                    userTaste: [{ id: 'm-90s', name: '90s Art Rock', color: 'teal', isActive: true, favoriteLabel: 'Parlophone', favoriteGenre: 'Alternative Rock', style: 'Experimental', favoriteOrigin: 'United Kingdom', eraMin: 1980, eraMax: 1995 }],
+                });
+                expect(posMarkerAns).toBe('Radiohead matches 5 of 5 criteria in your 90s Art Rock Marker, lining up on Label, Genre, Style, Origin, and Founded.');
+
+                const cardLabel = { id: 'parlophone', canonicalId: 'parlophone', type: 'label', group: 2, label: 'Parlophone' } as Node;
+                const lblLegacy = await actualGemini.streamLocalHeuristicChat(cardLabel, 'What is their legacy in the scene?', detailsCache, graphData, vi.fn(), { scenes });
+                const lblGenres = await actualGemini.streamLocalHeuristicChat(cardLabel, 'What genres do they specialize in?', detailsCache, graphData, vi.fn(), { scenes });
+                const lblFounded = await actualGemini.streamLocalHeuristicChat(cardLabel, 'When were they founded and where?', detailsCache, graphData, vi.fn(), { scenes });
+
+                expect(lblLegacy).toContain('Parlophone acted as the engine for British alt-rock\'s global dominance.');
+                expect(lblLegacy).not.toContain('On this board');
+                expect(lblGenres).toContain('Parlophone specializes in Alternative Rock. Born from 1980s post-punk');
+                expect(lblGenres).not.toContain('Alternative Rock:');
+                expect(lblFounded).toContain('Parlophone was founded in London, United Kingdom in 1896.');
+                expect(lblFounded).toContain('supporting acts active from the 1980s through the 1990s');
+            }, 15000);
+
+            it('serializePersistedChatHistories strips ephemeral Instant turns while preserving Deep Web and legacy untagged turns', () => {
+                const map = new Map<string, ChatMessage[]>([
+                    ['radiohead-gb', [
+                        { role: 'user', text: 'What sound do they have?', mode: 'instant' } as QaChatMessage,
+                        { role: 'model', text: 'Instant sound prose.', mode: 'instant' } as QaChatMessage,
+                    ]],
+                    ['bjork-is', [
+                        { role: 'user', text: 'Where are they from?', mode: 'instant' } as QaChatMessage,
+                        { role: 'model', text: 'Instant origin prose.', mode: 'instant' } as QaChatMessage,
+                        { role: 'user', text: 'Who produced Homogenic?', mode: 'live' } as QaChatMessage,
+                        { role: 'model', text: 'Mark Bell and Howie B.', mode: 'live' } as QaChatMessage,
+                    ]],
+                    ['fugazi-us', [
+                        { role: 'user', text: 'Tell me about Dischord?' },
+                        { role: 'model', text: 'Founded in 1980 by Ian MacKaye and Jeff Nelson.' },
+                    ]],
+                ]);
+
+                const serialized = serializePersistedChatHistories(map);
+                const parsed = new Map<string, QaChatMessage[]>(JSON.parse(serialized));
+
+                expect(parsed.has('radiohead-gb')).toBe(false);
+                expect(parsed.get('bjork-is')).toHaveLength(2);
+                expect(parsed.get('bjork-is')?.every((m) => m.mode === 'live')).toBe(true);
+                expect(parsed.get('fugazi-us')).toHaveLength(2);
             });
         });
     });

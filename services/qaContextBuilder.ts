@@ -36,6 +36,7 @@ import {
   isCrossoverSceneOnBoard,
   getSceneDisplayName,
   resolveSceneSeedList,
+  isCanonicalSeedMatch,
 } from '../shared/multiSceneUtils';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, stripCountrySlug } from '../shared/isoCountries';
 import { stripEmDashes } from '../shared/genreNormalization';
@@ -65,6 +66,7 @@ export interface QaScenePresence {
   sceneIndex: number;
   sceneName: string;
   isBridgeScene: boolean;
+  isRootInScene: boolean;
   snippet?: string;
   synthesisRationale?: string;
   seedNames: string[];
@@ -288,9 +290,12 @@ const resolveSceneLabelInfo = (
     return { sceneName: sceneId, isBridgeScene: false };
   }
   const scene = populatedScenes[idx];
+  const isBridgeScene = isCrossoverSceneOnBoard(scene, populatedScenes);
+  const rawName = getSceneDisplayName(scene, idx);
+  const sceneName = isBridgeScene && /^scene \d+$/i.test(rawName) ? 'Bridge Scene' : rawName;
   return {
-    sceneName: getSceneDisplayName(scene, idx),
-    isBridgeScene: isCrossoverSceneOnBoard(scene, populatedScenes),
+    sceneName,
+    isBridgeScene,
     scene,
   };
 };
@@ -407,6 +412,7 @@ export function collectPerSceneSnippets(
         sceneIndex: node.sceneIndex ?? 0,
         sceneName: 'Scene 1',
         isBridgeScene: false,
+        isRootInScene: Boolean(node.isSeed || node.isSceneSeed),
         snippet: node.narrativeSnippet ? stripEmDashes(node.narrativeSnippet) : undefined,
         synthesisRationale: graphData?.synthesisRationale,
         seedNames: [],
@@ -416,7 +422,12 @@ export function collectPerSceneSnippets(
   }
 
   const presences: QaScenePresence[] = [];
-  populated.forEach((scene, idx) => {
+  const sortedEntries = populated
+    .map((scene, idx) => ({ scene, idx }))
+    .sort((a, b) => (a.scene.sceneIndex ?? a.idx) - (b.scene.sceneIndex ?? b.idx));
+  const seenSnippets = new Set<string>();
+
+  for (const { scene, idx } of sortedEntries) {
     const sNodes = scene.graphData?.nodes || [];
     const matched = sNodes.find((sn) => {
       if (sn.type !== node.type) return false;
@@ -426,25 +437,49 @@ export function collectPerSceneSnippets(
         (node.label && sn.label ? areSameEntity(sn.label, node.label, isLabel) : false)
       );
     });
-    if (!matched) return;
+    if (!matched) continue;
 
     const sceneId = (scene.sceneId || scene.id || `scene-${idx + 1}`).toLowerCase();
-    const snippet =
+    const isBridgeScene = isCrossoverSceneOnBoard(scene, populated);
+    const rawName = getSceneDisplayName(scene, idx);
+    const sceneName = isBridgeScene && /^scene \d+$/i.test(rawName) ? 'Bridge Scene' : rawName;
+    const seedList = resolveSceneSeedList(scene);
+    const isRootInScene =
+      !isLabel &&
+      (Boolean(matched.isSceneSeed) ||
+        Boolean(matched.isSeed) ||
+        isCanonicalSeedMatch(canonId, seedList) ||
+        (matched.label ? isCanonicalSeedMatch(matched.label, seedList) : false));
+
+    const sceneSpecificSnippet =
       getSceneSnippetForEntity(scene, canonId, matched.label || node.label, isLabel) ||
-      (matched.narrativeSnippet ? stripEmDashes(matched.narrativeSnippet) : undefined) ||
-      (node.narrativeSnippet ? stripEmDashes(node.narrativeSnippet) : undefined);
+      (matched.narrativeSnippet ? stripEmDashes(matched.narrativeSnippet) : undefined);
+
+    const candidateSnippet =
+      sceneSpecificSnippet ||
+      (presences.length === 0 && node.narrativeSnippet ? stripEmDashes(node.narrativeSnippet) : undefined);
+
+    let snippet: string | undefined;
+    if (candidateSnippet) {
+      const norm = candidateSnippet.toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!seenSnippets.has(norm)) {
+        seenSnippets.add(norm);
+        snippet = candidateSnippet;
+      }
+    }
 
     presences.push({
       sceneId,
       sceneIndex: typeof scene.sceneIndex === 'number' ? scene.sceneIndex : idx,
-      sceneName: getSceneDisplayName(scene, idx),
-      isBridgeScene: isCrossoverSceneOnBoard(scene, populated),
+      sceneName,
+      isBridgeScene,
+      isRootInScene,
       snippet,
       synthesisRationale: scene.synthesisRationale,
-      seedNames: resolveSceneSeedList(scene).map((s) => cleanArtistDisplayName(s, sNodes)),
+      seedNames: seedList.map((s) => cleanArtistDisplayName(s, sNodes)),
       artistCount: sNodes.filter((n) => n.type === 'artist').length,
     });
-  });
+  }
 
   presences.sort((a, b) => a.sceneIndex - b.sceneIndex);
   return presences;
@@ -1771,4 +1806,233 @@ export function buildDeepWebProjectBrief(ctx: QaEntityContext): string {
 
   const combined = stripEmDashes(lines.join('\n\n'));
   return combined.length <= 5400 ? combined : `${combined.slice(0, 5397)}...`;
+}
+
+// --- Pass 9.1: Natural-Language Prose & Ephemeral Persistence Helpers ---
+
+export function formatNaturalList(items: string[]): string {
+  const cleaned = (items || []).map((s) => s.trim()).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  if (cleaned.length === 1) return cleaned[0];
+  if (cleaned.length === 2) return `${cleaned[0]} and ${cleaned[1]}`;
+  return `${cleaned.slice(0, -1).join(', ')}, and ${cleaned[cleaned.length - 1]}`;
+}
+
+export function formatSceneLabel(
+  sceneName: string,
+  isBridgeScene: boolean,
+  opts?: { withArticle?: boolean }
+): string {
+  const name = (sceneName || '').trim() || 'Scene 1';
+  if (!isBridgeScene) return name;
+  if (/^bridge scene$/i.test(name)) {
+    return opts?.withArticle ? 'the Bridge Scene' : 'Bridge Scene';
+  }
+  if (/\bbridge\b/i.test(name)) {
+    return name;
+  }
+  return `${name} (Bridge Scene)`;
+}
+
+export function ensureSentence(text: string): string {
+  let cleaned = stripEmDashes((text || '').trim())
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s*([^)]*?)[.!?]+\s*\)[.!?]*$/g, '$1.')
+    .replace(/([.!?]){2,}$/g, '$1')
+    .replace(/[,;:]\s*$/, '');
+  if (!cleaned) return '';
+  if (!/[.!?]$/.test(cleaned)) {
+    cleaned += '.';
+  }
+  return cleaned;
+}
+
+export function polishInstantProse(text: string): string {
+  return stripEmDashes(text || '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\.\)\./g, '.')
+    .replace(/\)\./g, ').')
+    .replace(/\.\.+/g, '.')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const STEP_WORD_MAP: Record<number, string> = {
+  2: 'two',
+  3: 'three',
+  4: 'four',
+  5: 'five',
+};
+
+const formatStepCountWord = (count: number): string =>
+  STEP_WORD_MAP[count] || String(count);
+
+export function describeSonicDnaNatural(rawDna?: unknown): string {
+  const dna = sanitizeSonicDna(rawDna);
+  if (!dna) return '';
+
+  const rankedHigh = [...SONIC_DNA_AXES]
+    .map((axis) => ({ axis, val: dna[axis] }))
+    .sort((a, b) => b.val - a.val);
+
+  const highs = rankedHigh.filter((item) => item.val >= 7).slice(0, 3);
+  const lows = [...SONIC_DNA_AXES]
+    .map((axis) => ({ axis, val: dna[axis] }))
+    .filter((item) => item.val <= 3)
+    .sort((a, b) => a.val - b.val)
+    .slice(0, 2);
+
+  const highLabels = (highs.length > 0 ? highs : rankedHigh.slice(0, 2)).map(
+    (item) => SONIC_AXIS_LABELS[item.axis]
+  );
+
+  let text = `Sonically, they lean heavily into ${formatNaturalList(highLabels)}`;
+  if (lows.length > 0) {
+    const lowDescriptions = lows.map((l) => SONIC_AXIS_LOW_DESCRIPTORS[l.axis]);
+    text += ` while keeping ${formatNaturalList(lowDescriptions)}`;
+  }
+  return `${text}.`;
+}
+
+export function narrateSonicComparison(
+  nameA: string,
+  nameB: string,
+  dnaA?: unknown,
+  dnaB?: unknown,
+  sound?: SoundSimilarityResult | null
+): string {
+  if (!sound) return '';
+
+  const parsedA = sanitizeSonicDna(dnaA);
+  const parsedB = sanitizeSonicDna(dnaB);
+
+  let tierPhrase = 'share a common sonic pulse';
+  if (sound.dots === 5) tierPhrase = 'are near sonic twins';
+  else if (sound.dots === 4) tierPhrase = 'share close sonic DNA';
+  else if (sound.dots === 3) tierPhrase = 'share a common sonic pulse';
+  else if (sound.dots === 2) tierPhrase = 'carry only distant sonic echoes of one another';
+  else if (sound.dots === 1) tierPhrase = 'occupy opposite ends of the sonic spectrum';
+
+  if (!parsedA || !parsedB) {
+    return `${nameA} and ${nameB} ${tierPhrase}.`;
+  }
+
+  const comparisons = SONIC_DNA_AXES.map((axis) => ({
+    axis,
+    a: parsedA[axis],
+    b: parsedB[axis],
+    delta: Math.abs(parsedA[axis] - parsedB[axis]),
+    avg: (parsedA[axis] + parsedB[axis]) / 2,
+  }));
+
+  if (sound.dots >= 3) {
+    const shared = comparisons
+      .filter((c) => c.delta <= 2 && c.avg >= 6)
+      .sort((x, y) => x.delta - y.delta || y.avg - x.avg)
+      .slice(0, 2);
+    const chosen = shared.length > 0 ? shared : [...comparisons].sort((x, y) => x.delta - y.delta).slice(0, 2);
+    const axisList = formatNaturalList(chosen.map((c) => SONIC_AXIS_LABELS[c.axis]));
+    return `Sonically, they ${tierPhrase}${axisList ? ` anchored by ${axisList}` : ''}.`;
+  }
+
+  const aHigher = comparisons
+    .filter((c) => c.a - c.b >= 2)
+    .sort((x, y) => (y.a - y.b) - (x.a - x.b))
+    .slice(0, 2)
+    .map((c) => SONIC_AXIS_LABELS[c.axis]);
+
+  const bHigher = comparisons
+    .filter((c) => c.b - c.a >= 2)
+    .sort((x, y) => (y.b - y.a) - (x.b - x.a))
+    .slice(0, 2)
+    .map((c) => SONIC_AXIS_LABELS[c.axis]);
+
+  if (aHigher.length > 0 && bHigher.length > 0) {
+    return `They ${tierPhrase}, with ${nameA} leaning far more into ${formatNaturalList(aHigher)} while ${nameB} pushes harder on ${formatNaturalList(bHigher)}.`;
+  }
+  return `They ${tierPhrase}.`;
+}
+
+export function narrateLineageProximity(
+  nameA: string,
+  nameB: string,
+  path: QaSteppingStonePathResult
+): string {
+  if (path.dots === 0 || path.hops === null) {
+    return `${nameA} and ${nameB} have no direct lineage link connecting them on this map`;
+  }
+  switch (path.dots) {
+    case 5:
+      return `${nameA} sits inside ${nameB}'s inner lineage circle`;
+    case 4:
+      return `${nameA} and ${nameB} are close scene peers`;
+    case 3:
+      return `${nameA} and ${nameB} share close scene lineage`;
+    case 2:
+      return `${nameA} sits in the outer orbit of ${nameB}'s lineage`;
+    case 1:
+    default:
+      return `${nameA} sits at the far edge of ${nameB}'s lineage`;
+  }
+}
+
+export function formatMultiHopChainClause(
+  nameA: string,
+  nameB: string,
+  path: QaSteppingStonePathResult
+): string {
+  if (path.steps.length < 2) return '';
+  const chainNodes = [path.steps[0].fromName, ...path.steps.map((s) => s.toName)];
+  const stepWord = formatStepCountWord(path.steps.length);
+  const bridgeNote =
+    path.bridgeSceneNames.length > 0
+      ? ` through ${formatNaturalList(
+          path.bridgeSceneNames.map((b) => formatSceneLabel(b, true, { withArticle: true }))
+        )}`
+      : '';
+  return `${nameA} links to ${nameB} in ${stepWord} steps${bridgeNote}: ${chainNodes.join(' -> ')}.`;
+}
+
+export function extractRosterEraSpan(
+  node: Node,
+  graphData: GraphData,
+  detailsCache?: Map<string, NodeDetails>
+): string | null {
+  if (!node || !graphData) return null;
+  const edges = collectEntityEdgeContexts(node, graphData, [], [], detailsCache);
+  const years: number[] = [];
+  for (const edge of edges.directArtistEdges) {
+    if (edge.peerType !== 'artist') continue;
+    const d = resolveNodeDetailsFromCache(detailsCache, edge.peerCanonicalId, 'artist');
+    const foundedStr = d?.details?.founded || '';
+    const match = foundedStr.match(/\b(19\d{2}|20\d{2})\b/);
+    if (match) years.push(parseInt(match[1], 10));
+  }
+  if (years.length < 2) return null;
+  const minYear = Math.min(...years);
+  const maxYear = Math.max(...years);
+  const minDecade = Math.floor(minYear / 10) * 10;
+  const maxDecade = Math.floor(maxYear / 10) * 10;
+  if (minDecade === maxDecade) {
+    return `the ${minDecade}s`;
+  }
+  return `the ${minDecade}s through the ${maxDecade}s`;
+}
+
+export function serializePersistedChatHistories(
+  chatHistories: Map<string, ChatMessage[]>
+): string {
+  if (!chatHistories || chatHistories.size === 0) return '[]';
+  const entries: Array<[string, ChatMessage[]]> = [];
+  for (const [nodeId, msgs] of chatHistories.entries()) {
+    if (!Array.isArray(msgs) || msgs.length === 0) continue;
+    const persisted = msgs.filter((m) => (m as QaChatMessage)?.mode !== 'instant');
+    if (persisted.length > 0) {
+      entries.push([nodeId, persisted]);
+    }
+  }
+  return JSON.stringify(entries);
 }

@@ -12,10 +12,18 @@ import {
   resolveNodeDetailsFromCache,
   findAllNodeInstances,
   computeSteppingStonePath,
-  compareSonicDnaAxes,
   buildQaEntityContext,
   filterLiveChatHistory,
   buildDeepWebProjectBrief,
+  formatNaturalList,
+  formatSceneLabel,
+  ensureSentence,
+  polishInstantProse,
+  describeSonicDnaNatural,
+  narrateSonicComparison,
+  narrateLineageProximity,
+  formatMultiHopChainClause,
+  extractRosterEraSpan,
 } from './qaContextBuilder';
 import {
   hasActiveDiscoveryFilters,
@@ -2128,7 +2136,6 @@ export const streamLocalHeuristicChat = async (
         sameOriginPeers,
         onMapRoster,
         sonicDna,
-        sonicDnaSummary,
         rootGravity,
         markerMatches,
         populatedScenes,
@@ -2137,6 +2144,10 @@ export const streamLocalHeuristicChat = async (
 
     const msg = userMessage.trim().toLowerCase();
     let fullText = "";
+
+    const homePresence = scenePresences.find((p) => !p.isBridgeScene) || scenePresences[0];
+    const homeSnippet = homePresence?.snippet || primaryHook;
+    const homeSnippetNorm = (homeSnippet || '').toLowerCase().replace(/\s+/g, ' ').trim();
 
     if (msg.startsWith("what is the connection to")) {
         const peerRaw = userMessage.replace(/^what is the connection to\s+/i, "").replace(/\?+$/, "").trim();
@@ -2165,8 +2176,6 @@ export const streamLocalHeuristicChat = async (
             populatedScenes
         );
         const soundSim = computeSoundSimilarity(sonicDna, peerDetails?.sonicDna);
-        const axisComp = compareSonicDnaAxes(sonicDna, peerDetails?.sonicDna);
-
         const parts: string[] = [];
 
         if (directEdge) {
@@ -2177,26 +2186,14 @@ export const streamLocalHeuristicChat = async (
                 parts.push(`${fwdClause}.`);
             }
             if (directEdge.isCrossScene && directEdge.sceneName) {
-                parts.push(`They link across scenes via ${directEdge.sceneName}.`);
+                const scLabel = formatSceneLabel(directEdge.sceneName, directEdge.isBridgeScene, { withArticle: true });
+                parts.push(`They link across scenes via ${scLabel}.`);
             }
-        } else if (pathResult.steps.length > 0) {
-            const chainNodes = [
-                pathResult.steps[0].fromName,
-                ...pathResult.steps.map((s) =>
-                    s.isBridgeScene ? `${s.toName} (${s.sceneName})` : s.toName
-                ),
-            ];
-            const bridgeNote =
-                pathResult.bridgeSceneNames.length > 0
-                    ? ` across ${pathResult.bridgeSceneNames.join(' and ')}`
-                    : '';
-            const hopWord = pathResult.hops === 1 ? '1 hop' : `${pathResult.hops ?? pathResult.steps.length} hops`;
-            parts.push(
-                `${nodeName} connects to ${peerName}${bridgeNote} in ${hopWord}: ${chainNodes.join(' -> ')}.`
-            );
+        } else if (pathResult.steps.length >= 2) {
+            parts.push(formatMultiHopChainClause(nodeName, peerName, pathResult));
             const firstStep = pathResult.steps[0];
             if (firstStep?.predicate) {
-                parts.push(`The opening link is that ${firstStep.fromName} ${firstStep.predicate} ${firstStep.toName}.`);
+                parts.push(`That trail opens where ${firstStep.fromName} ${firstStep.predicate} ${firstStep.toName}.`);
             }
         } else {
             const peerInstances = findAllNodeInstances(graphData, peerCanonId, 'artist');
@@ -2205,60 +2202,95 @@ export const streamLocalHeuristicChat = async (
                 ? genre.split(',').map((s) => s.trim()).find((g) => peerGenre.toLowerCase().includes(g.toLowerCase()))
                 : undefined;
             if (sharedGenre) {
-                parts.push(`${nodeName} and ${peerName} sit on separate branches of this map without a direct lineage chain, though both draw on ${sharedGenre}.`);
+                parts.push(`${nodeName} and ${peerName} sit on separate branches of this Zcene without a direct lineage path, though both draw on ${sharedGenre}.`);
             } else if (peerInstances.length > 0) {
-                parts.push(`${nodeName} and ${peerName} sit in separate wings of this Zcene without a direct lineage path linking them.`);
+                parts.push(`${nodeName} and ${peerName} occupy separate wings of this Zcene with no direct lineage chain linking them.`);
             }
         }
 
-        if (pathResult.hops !== null || soundSim) {
-            const gravBits: string[] = [];
-            if (pathResult.hops !== null) {
-                gravBits.push(`Lineage: ${pathResult.dots}/5 ${pathResult.label} (${pathResult.hops} hop${pathResult.hops === 1 ? '' : 's'})`);
-            }
-            if (soundSim) {
-                gravBits.push(`Sound: ${soundSim.dots}/5 ${soundSim.label}`);
-            }
-            let gravSentence = gravBits.join(', ');
-            if (soundSim && soundSim.dots >= 3 && axisComp.sharedText) {
-                gravSentence += `, aligning closely on ${axisComp.sharedText}`;
-            } else if (axisComp.contrastText) {
-                gravSentence += `, contrasting on ${axisComp.contrastText}`;
-            } else if (axisComp.sharedText) {
-                gravSentence += `, overlapping on ${axisComp.sharedText}`;
-            }
-            parts.push(`${gravSentence}.`);
+        const hasLineage = pathResult.hops !== null && pathResult.dots > 0;
+        const sonicClause = narrateSonicComparison(nodeName, peerName, sonicDna, peerDetails?.sonicDna, soundSim);
+        if (hasLineage && sonicClause) {
+            const linSentence = narrateLineageProximity(nodeName, peerName, pathResult);
+            parts.push(`${linSentence}.`);
+            parts.push(sonicClause);
+        } else if (hasLineage) {
+            parts.push(`${narrateLineageProximity(nodeName, peerName, pathResult)}.`);
+        } else if (sonicClause) {
+            parts.push(sonicClause);
         }
 
         fullText = parts.join(' ').trim() || `${nodeName} and ${peerName} appear together on this map with ${genre || 'distinct'} backgrounds.`;
     }
     else if (msg === "how do they bridge the scenes?") {
         const parts: string[] = [];
-        const sceneList = scenePresences.map((p) => (p.isBridgeScene ? `${p.sceneName} (Bridge Scene)` : p.sceneName));
-        if (sceneList.length >= 2) {
-            parts.push(`${nodeName} spans ${sceneList.join(' and ')}.`);
-        } else if (scenePresences.some((p) => p.isBridgeScene)) {
-            parts.push(`${nodeName} anchors the ${scenePresences.find((p) => p.isBridgeScene)?.sceneName} Bridge Scene.`);
+        const anchorPresences = scenePresences.filter((p) => !p.isBridgeScene);
+        const bridgePresences = scenePresences.filter((p) => p.isBridgeScene);
+
+        const allBridgeSeeds = Array.from(
+            new Set(bridgePresences.flatMap((p) => p.seedNames))
+        ).filter((s) => s.toLowerCase() !== nodeName.toLowerCase());
+
+        if (anchorPresences.length > 0 && bridgePresences.length > 0) {
+            const anchorList = formatNaturalList(anchorPresences.map((p) => p.sceneName));
+            const bridgeList = formatNaturalList(
+                bridgePresences.map((p) => formatSceneLabel(p.sceneName, true, { withArticle: true }))
+            );
+            const targetWorlds =
+                allBridgeSeeds.length > 0
+                    ? `, connecting with ${formatNaturalList(allBridgeSeeds.slice(0, 3))}`
+                    : '';
+            parts.push(`${nodeName} spans ${anchorList} and ${bridgeList}${targetWorlds}.`);
+        } else if (scenePresences.length >= 2) {
+            const sceneLabels = scenePresences.map((p) =>
+                formatSceneLabel(p.sceneName, p.isBridgeScene, { withArticle: true })
+            );
+            parts.push(`${nodeName} connects ${formatNaturalList(sceneLabels)}.`);
+        } else if (bridgePresences.length > 0) {
+            const bLabel = formatSceneLabel(bridgePresences[0].sceneName, true, { withArticle: true });
+            const worldSeeds = bridgePresences[0].seedNames.filter(
+                (s) => s.toLowerCase() !== nodeName.toLowerCase()
+            );
+            parts.push(
+                `${nodeName} anchors ${bLabel}${
+                    worldSeeds.length > 0 ? `, bridging the ${formatNaturalList(worldSeeds.slice(0, 3))} worlds` : ''
+                }.`
+            );
         } else if (crossSceneBridgeEdges.length > 0) {
-            parts.push(`${nodeName} connects across scene clusters in this Zcene.`);
+            parts.push(`${nodeName} links directly across separate scene clusters in this Zcene.`);
         }
 
-        const snippetQuotes = scenePresences
-            .filter((p) => p.snippet)
-            .slice(0, 2)
-            .map((p) => `In ${p.sceneName}, ${p.snippet}`);
-        if (snippetQuotes.length > 0) {
-            parts.push(snippetQuotes.join(' '));
+        // Only quote a Bridge Scene snippet if it is distinct from the primary home-scene hook
+        const distinctBridgeSnippet = bridgePresences
+            .map((p) => p.snippet)
+            .find((snip) => snip && snip.toLowerCase().replace(/\s+/g, ' ').trim() !== homeSnippetNorm);
+        if (distinctBridgeSnippet) {
+            parts.push(ensureSentence(distinctBridgeSnippet));
         }
 
-        if (crossSceneBridgeEdges.length > 0) {
-            const topBridges = crossSceneBridgeEdges
-                .slice(0, 2)
-                .map((e) => `${nodeName} ${e.forwardPredicate} ${e.peerName}`)
-                .join('; ');
-            parts.push(`Bridge links: ${topBridges}.`);
-        } else if (isLabel && onMapRoster.length > 0) {
-            parts.push(`On this map, their roster connects ${onMapRoster.slice(0, 4).map((r) => r.name).join(', ')}.`);
+        if (isLabel) {
+            if (onMapRoster.length > 0) {
+                parts.push(
+                    `Through this imprint, the Zcene connects ${formatNaturalList(
+                        onMapRoster.slice(0, 4).map((r) => r.name)
+                    )}.`
+                );
+            }
+        } else {
+            const bridgeEdges =
+                crossSceneBridgeEdges.length > 0
+                    ? crossSceneBridgeEdges
+                    : directArtistEdges.filter((e) => e.isBridgeScene);
+            if (bridgeEdges.length > 0) {
+                const edgeClauses = bridgeEdges
+                    .slice(0, 2)
+                    .map((e, idx) =>
+                        idx === 0
+                            ? `${nodeName} ${e.forwardPredicate} ${e.peerName}`
+                            : `${e.forwardPredicate} ${e.peerName}`
+                    );
+                parts.push(`Across the crossover, ${edgeClauses.join(' and ')}.`);
+            }
         }
 
         fullText = parts.join(' ').trim() || `${nodeName} links multiple scenes across this Zcene constellation.`;
@@ -2267,180 +2299,263 @@ export const streamLocalHeuristicChat = async (
         if (rootGravity.length === 0) {
             fullText = `${nodeName} is the sole Root Artist anchoring this scene.`;
         } else {
-            const lines = rootGravity.slice(0, 3).map((g) => {
-                const hopText = g.lineage.hops !== null ? `${g.lineage.hops} hop${g.lineage.hops === 1 ? '' : 's'}` : 'unlinked';
-                const pathPreview =
-                    g.lineage.steps.length >= 2
-                        ? ` via ${g.lineage.steps.map((s) => (s.isBridgeScene ? `${s.toName} (${s.sceneName})` : s.toName)).join(' -> ')}`
-                        : '';
-                const soundText = g.sound
-                    ? `, Sound ${g.sound.dots}/5 ${g.sound.label}` +
-                      (g.sound.dots >= 3 && g.sharedAxesText
-                          ? ` (${g.sharedAxesText})`
-                          : g.contrastAxesText
-                          ? ` (contrasts on ${g.contrastAxesText})`
-                          : '')
-                    : '';
-                return `vs. ${g.rootName}: Lineage ${g.lineage.dots}/5 ${g.lineage.label} (${hopText})${pathPreview}${soundText}.`;
+            const paragraphs = rootGravity.slice(0, 3).map((g) => {
+                const rootDetails = resolveNodeDetailsFromCache(detailsCache, g.rootCanonicalId, 'artist');
+                const segments: string[] = [];
+
+                if (g.lineage.steps.length >= 2) {
+                    segments.push(formatMultiHopChainClause(nodeName, g.rootName, g.lineage));
+                }
+
+                const linClause = narrateLineageProximity(nodeName, g.rootName, g.lineage);
+                const soundComp = narrateSonicComparison(
+                    nodeName,
+                    g.rootName,
+                    sonicDna,
+                    rootDetails?.sonicDna,
+                    g.sound
+                );
+
+                if (linClause && soundComp) {
+                    segments.push(`${linClause}.`);
+                    segments.push(soundComp);
+                } else if (linClause) {
+                    segments.push(`${linClause}.`);
+                } else if (soundComp) {
+                    segments.push(soundComp);
+                }
+
+                return segments.join(' ');
             });
-            fullText = lines.join(' ');
+            fullText = paragraphs.join(' ');
         }
     }
     else if (msg === "what sound do they have?") {
         const parts: string[] = [];
-        const header = [genre, style].filter(Boolean).join(' / ');
-        if (primaryHook) {
-            parts.push(header ? `${header}: ${primaryHook}` : primaryHook);
-        } else if (header) {
-            parts.push(`${nodeName} works in ${header}.`);
+        const cleanGenre = genre.trim();
+        const cleanStyle = style.trim();
+        const styleAlreadyInGenre =
+            cleanStyle && cleanGenre && cleanGenre.toLowerCase().includes(cleanStyle.toLowerCase());
+        const genreDescriptor = styleAlreadyInGenre
+            ? cleanGenre
+            : [cleanStyle ? cleanStyle.toLowerCase() : '', cleanGenre].filter(Boolean).join(' ');
+
+        if (genreDescriptor) {
+            parts.push(`${nodeName} works in ${genreDescriptor}.`);
         }
+
         const genreWithDesc = connectedGenres.find((g) => g.description);
         if (genreWithDesc?.description) {
-            parts.push(`${genreWithDesc.name} is defined by ${genreWithDesc.description.charAt(0).toLowerCase()}${genreWithDesc.description.slice(1)}`);
+            parts.push(ensureSentence(genreWithDesc.description));
         }
-        if (sonicDnaSummary) {
-            parts.push(sonicDnaSummary);
-        } else if (!primaryHook && details?.summary) {
+
+        const sonicProse = describeSonicDnaNatural(sonicDna);
+        if (sonicProse) {
+            parts.push(sonicProse);
+        } else if (details?.summary) {
             const firstSentence = details.summary.split(/(?<=[.!?])\s+/)[0];
-            if (firstSentence) parts.push(firstSentence);
+            if (firstSentence) parts.push(ensureSentence(firstSentence));
         }
-        fullText = parts.join(' ').trim() || `${nodeName} brings a distinct ${genre || 'curated'} sound to this Zcene.`;
+
+        fullText = parts.join(' ').trim() || `${nodeName} brings a distinct ${cleanGenre || 'curated'} sound to this Zcene.`;
     }
     else if (msg === "their role here?" || msg === "recent history?") {
         const parts: string[] = [];
-        const sceneLabels = scenePresences.map((p) => (p.isBridgeScene ? `${p.sceneName} (Bridge Scene)` : p.sceneName));
-        if (sceneLabels.length > 0) {
+        const homeLabel = homePresence
+            ? formatSceneLabel(homePresence.sceneName, homePresence.isBridgeScene)
+            : 'this Zcene';
+        const isRoot = Boolean(homePresence?.isRootInScene || currentNode.isSeed || currentNode.isSceneSeed);
+        const startsWithNode =
+            Boolean(homeSnippet) &&
+            homeSnippet.trim().toLowerCase().startsWith(nodeName.toLowerCase());
+
+        if (homeSnippet && startsWithNode) {
+            const leadIn = isRoot
+                ? `As a Root Artist anchoring ${homeLabel}, `
+                : `Inside ${homeLabel}, `;
+            parts.push(ensureSentence(`${leadIn}${homeSnippet.trim()}`));
+        } else if (homeSnippet) {
             parts.push(
-                `${nodeName} appears in ${sceneLabels.join(' and ')}` +
-                    (founded ? ` (founded ${founded}${origin ? ` in ${origin}` : ''}).` : '.')
+                isRoot
+                    ? `${nodeName} anchors ${homeLabel} as a Root Artist.`
+                    : `${nodeName} sits inside ${homeLabel}.`
+            );
+            parts.push(ensureSentence(homeSnippet));
+        } else {
+            parts.push(
+                isRoot
+                    ? `${nodeName} anchors ${homeLabel} as a Root Artist.`
+                    : `${nodeName} is a key artist inside ${homeLabel}.`
             );
         }
-        const sceneHooks = scenePresences
-            .filter((p) => p.snippet)
-            .slice(0, 2)
-            .map((p) => (scenePresences.length >= 2 ? `In ${p.sceneName}: ${p.snippet}` : p.snippet!));
-        if (sceneHooks.length > 0) {
-            parts.push(sceneHooks.join(' '));
-        } else if (primaryHook) {
-            parts.push(primaryHook);
+
+        const intraEdges = directArtistEdges.filter((e) => !e.isCrossScene);
+        const peerSource = intraEdges.length > 0 ? intraEdges : directArtistEdges;
+        if (peerSource.length > 0) {
+            const topTwo = peerSource.slice(0, 2);
+            if (topTwo.length === 1) {
+                parts.push(
+                    `Inside their home scene, they ${topTwo[0].forwardPredicate} ${topTwo[0].peerName}.`
+                );
+            } else {
+                parts.push(
+                    `Inside their home scene, they ${topTwo[0].forwardPredicate} ${topTwo[0].peerName} and ${topTwo[1].forwardPredicate} ${topTwo[1].peerName}.`
+                );
+            }
         }
-        if (directArtistEdges.length > 0) {
-            const peerHighlights = directArtistEdges
-                .slice(0, 2)
-                .map((e) => `${nodeName} ${e.forwardPredicate} ${e.peerName}`)
-                .join('; ');
-            parts.push(`Key map ties: ${peerHighlights}.`);
-        }
+
         fullText = parts.join(' ').trim() || `${nodeName} holds a key position inside this Zcene.`;
     }
     else if (msg === "what labels are they on?") {
         if (connectedLabels.length === 0) {
             fullText = `${nodeName} has no specific record label linked on this Zcene map${origin ? ` (${origin})` : ''}.`;
         } else {
-            const labelSummaries = connectedLabels.slice(0, 3).map((lbl) => {
-                const mates = lbl.labelMates.length > 0 ? ` alongside map peers ${lbl.labelMates.join(', ')}` : '';
-                const hook = lbl.hook ? ` (${lbl.hook})` : '';
-                return `${lbl.name}${mates}${hook}`;
-            });
-            fullText = `${nodeName} released catalog work via ${labelSummaries.join('; ')}.`;
+            const topLabels = connectedLabels.slice(0, 3);
+            const labelNames = formatNaturalList(topLabels.map((l) => l.name));
+            const allMates = Array.from(
+                new Set(topLabels.flatMap((l) => l.labelMates))
+            ).slice(0, 4);
+            const mateClause = allMates.length > 0 ? ` alongside ${formatNaturalList(allMates)}` : '';
+            const parts: string[] = [
+                `${nodeName} released key catalog work through ${labelNames}${mateClause}.`,
+            ];
+            for (const lbl of topLabels) {
+                if (lbl.hook) {
+                    parts.push(ensureSentence(lbl.hook));
+                    break;
+                }
+            }
+            fullText = parts.join(' ');
         }
     }
     else if (msg === "where are they from?") {
         const parts: string[] = [];
         if (origin && founded) {
-            parts.push(`${nodeName} comes from ${origin}, formed in ${founded}.`);
+            parts.push(`${nodeName} formed in ${origin} in ${founded}.`);
         } else if (origin) {
-            parts.push(`${nodeName} originates from ${origin}.`);
+            parts.push(`${nodeName} comes from ${origin}.`);
         } else if (founded) {
-            parts.push(`${nodeName} was founded in ${founded}.`);
+            parts.push(`${nodeName} formed in ${founded}.`);
         }
         if (sameOriginPeers.length > 0) {
-            parts.push(`Other acts on this Zcene from the same region include ${sameOriginPeers.slice(0, 4).join(', ')}.`);
+            parts.push(
+                `They share regional roots in this Zcene with ${formatNaturalList(sameOriginPeers.slice(0, 4))}.`
+            );
         }
-        const originMarker = markerMatches.find((m) => m.matchedCriteria.some((c) => c.startsWith('Origin') || c.startsWith('Founded')));
+        const originMarker = markerMatches.find((m) =>
+            m.matchedCriteria.some((c) => c.startsWith('Origin') || c.startsWith('Founded'))
+        );
         if (originMarker) {
-            parts.push(`This matches your "${originMarker.profileName}" Marker.`);
+            parts.push(`That regional background aligns with your ${originMarker.profileName} Marker.`);
         }
         fullText = parts.join(' ').trim() || `${nodeName} is part of this Zcene's regional lineage.`;
     }
     else if (msg === "how do they match my markers?") {
         if (markerMatches.length === 0) {
-            fullText = `You have no active Markers configured to score against ${nodeName}.`;
+            fullText = `You don't have any active Markers configured to score against ${nodeName}.`;
         } else {
             const ordered = [...markerMatches].sort((a, b) => b.matches - a.matches);
-            fullText = ordered
-                .map((m) =>
-                    m.matches > 0
-                        ? `${m.profileName}: ${m.matches}/${m.totalActive} hits (${m.matchedCriteria.join(', ')})`
-                        : `${m.profileName}: 0/${m.totalActive} hits`
-                )
-                .join('. ') + '.';
+            const hits = ordered.filter((m) => m.matches > 0);
+            if (hits.length === 0) {
+                if (ordered.length === 1) {
+                    const m = ordered[0];
+                    fullText = `${nodeName} doesn't match any of the ${m.totalActive} criteria in your ${m.profileName} Marker.`;
+                } else {
+                    const names = formatNaturalList(ordered.map((m) => m.profileName));
+                    fullText = `${nodeName} doesn't match any criteria across your active Markers (${names}).`;
+                }
+            } else {
+                const top = hits[0];
+                const criteriaNames = top.matchedCriteria.map((c) => c.split(' (')[0]);
+                const sentences = [
+                    `${nodeName} matches ${top.matches} of ${top.totalActive} criteria in your ${top.profileName} Marker, lining up on ${formatNaturalList(criteriaNames)}.`,
+                ];
+                if (hits.length > 1) {
+                    const others = hits
+                        .slice(1, 3)
+                        .map((m) => `${m.profileName} (${m.matches} of ${m.totalActive})`);
+                    sentences.push(`They also score on ${formatNaturalList(others)}.`);
+                }
+                fullText = sentences.join(' ');
+            }
         }
     }
     else if (msg === "what is their legacy in the scene?") {
         const parts: string[] = [];
         if (primaryHook) {
-            parts.push(primaryHook);
-        }
-        const summarySentences = details?.summary ? details.summary.split(/(?<=[.!?])\s+/) : [];
-        if (summarySentences.length > 0) {
-            const lead = summarySentences[0];
-            if (lead && lead !== primaryHook) parts.push(lead);
+            parts.push(ensureSentence(primaryHook));
+        } else if (details?.summary) {
+            const firstSentence = details.summary.split(/(?<=[.!?])\s+/)[0];
+            if (firstSentence) parts.push(ensureSentence(firstSentence));
         }
         if (scenePresences.length > 0) {
-            parts.push(`On this board, ${nodeName} anchors ${scenePresences.map((p) => p.sceneName).join(' and ')}.`);
+            const sceneLabels = formatNaturalList(
+                scenePresences.map((p) => formatSceneLabel(p.sceneName, p.isBridgeScene, { withArticle: true }))
+            );
+            parts.push(`Across this Zcene, ${nodeName} helps define ${sceneLabels}.`);
         }
-        fullText = parts.join(' ').trim() || `${nodeName} helped shape ${genre || 'this'} scene.`;
+        fullText = parts.join(' ').trim() || `${nodeName} helped shape the core identity of ${genre || 'this'} scene.`;
     }
     else if (msg === "who are their most notable artists?") {
         const parts: string[] = [];
         if (onMapRoster.length > 0) {
-            const onMapNames = onMapRoster
-                .slice(0, 5)
-                .map((r) => (r.sceneNames.length > 0 && populatedScenes.length >= 2 ? `${r.name} (${r.sceneNames.join('/')})` : r.name));
-            parts.push(`On this Zcene map, ${nodeName} connects directly to ${onMapNames.join(', ')}.`);
+            parts.push(
+                `In this Zcene, ${nodeName} is tied to ${formatNaturalList(
+                    onMapRoster.slice(0, 5).map((r) => r.name)
+                )}.`
+            );
         }
         const broader = Array.isArray(details?.details?.notableArtists) ? details!.details!.notableArtists! : [];
         const onMapLower = new Set(onMapRoster.map((r) => r.name.toLowerCase()));
         const extraCatalog = broader.filter((a) => !onMapLower.has(a.toLowerCase())).slice(0, 5);
         if (extraCatalog.length > 0) {
-            parts.push(`Broader catalog roster includes ${extraCatalog.join(', ')}.`);
+            parts.push(`Beyond this collection, their broader catalog includes ${formatNaturalList(extraCatalog)}.`);
         }
         fullText = parts.join(' ').trim() || `${nodeName} curated a key roster across ${genre || 'its'} scene.`;
     }
     else if (msg === "what genres do they specialize in?") {
         const parts: string[] = [];
-        const genreList = genre || connectedGenres.map((g) => g.name).join(', ');
-        if (genreList) {
-            parts.push(`${nodeName} specializes in ${genreList}.`);
+        const genreItems = genre
+            ? genre.split(',').map((g) => g.trim()).filter(Boolean)
+            : connectedGenres.map((g) => g.name);
+        if (genreItems.length > 0) {
+            parts.push(`${nodeName} specializes in ${formatNaturalList(genreItems)}.`);
         }
         const withDef = connectedGenres.filter((g) => g.description).slice(0, 2);
-        if (withDef.length > 0) {
-            parts.push(withDef.map((g) => `${g.name}: ${g.description}`).join(' '));
+        for (const g of withDef) {
+            parts.push(ensureSentence(g.description!));
         }
         fullText = parts.join(' ').trim() || `${nodeName} focuses on ${genre || 'independent releases'}.`;
     }
     else if (msg === "when were they founded and where?") {
         const parts: string[] = [];
-        if (founded && origin) {
-            parts.push(`${nodeName} was founded in ${founded} in ${origin}.`);
-        } else if (founded || origin) {
-            parts.push(`${nodeName} traces to ${[founded, origin].filter(Boolean).join(' in ')}.`);
+        if (origin && founded) {
+            parts.push(`${nodeName} was founded in ${origin} in ${founded}.`);
+        } else if (founded) {
+            parts.push(`${nodeName} was founded in ${founded}.`);
+        } else if (origin) {
+            parts.push(`${nodeName} is based in ${origin}.`);
         }
+        const eraSpan = extractRosterEraSpan(currentNode, graphData, detailsCache);
         if (scenePresences.length > 0) {
-            parts.push(`Within this Zcene, they anchor ${scenePresences.map((p) => p.sceneName).join(' and ')}.`);
+            const sceneLabels = formatNaturalList(
+                scenePresences.map((p) => formatSceneLabel(p.sceneName, p.isBridgeScene, { withArticle: true }))
+            );
+            parts.push(
+                `Across this Zcene, they anchor ${sceneLabels}${
+                    eraSpan ? `, supporting acts active from ${eraSpan}` : ''
+                }.`
+            );
+        } else if (eraSpan) {
+            parts.push(`Their roster on this map spans acts active from ${eraSpan}.`);
         }
         fullText = parts.join(' ').trim() || `${nodeName} is a key imprint in this Zcene.`;
     }
     else {
-        fullText = primaryHook || `${nodeName} is connected within ${genre || 'this'} scene on your Zcene map.`;
+        fullText = primaryHook ? ensureSentence(primaryHook) : `${nodeName} is connected within ${genre || 'this'} scene on your Zcene map.`;
     }
 
-    // Universal Markdown & Em-Dash Stripper for Instant
-    fullText = stripEmDashes(fullText)
-        .replace(/\*\*(.*?)\*\*/g, '$1')
-        .replace(/\*(.*?)\*/g, '$1')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    fullText = polishInstantProse(fullText);
 
     let current = "";
     const words = fullText.split(" ");
