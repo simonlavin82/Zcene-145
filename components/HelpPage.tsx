@@ -994,7 +994,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base mb-1.5">Trash &amp; 30-Day Recovery</h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Moving a Zcene to <strong>Trash</strong> (accessible from your Profile menu) keeps its full graph, scenes, and Zine intact for <strong>30 days</strong> so you can restore it at <strong>0T</strong>. Choosing <strong>Delete Forever</strong> permanently removes the workspace mapping while preserving your token receipts in the Discovery Ledger.
+                                            Moving a Zcene to <strong>Trash</strong> (accessible from your Profile menu) keeps its full graph, scenes, and Zine intact for <strong>30 days</strong> so you can restore it at <strong>0T</strong>. Choosing <strong>Delete Forever</strong> permanently removes the Zcene while keeping your token receipts saved in your account.
                                         </p>
                                     </div>
                                 </div>

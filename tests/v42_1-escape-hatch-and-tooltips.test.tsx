@@ -16,7 +16,13 @@ vi.mock('../services/firebaseConfig', () => ({
 
 import { httpsCallable } from 'firebase/functions';
 import { ConsolidatedValidationModal } from '../components/SharedModals';
-import MusicGraph, { computeDesktopTooltipPosition } from '../components/MusicGraph';
+import MusicGraph, {
+  computeDesktopTooltipPosition,
+  resolveDesktopTooltipBounds,
+  DESKTOP_TOOLTIP_NODE_GAP,
+} from '../components/MusicGraph';
+import fs from 'fs';
+import path from 'path';
 import {
   sanitizeDirectionalLinkContext,
   extractNarrativeCoMentionContext,
@@ -554,6 +560,108 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       expect(pos.isFlipped).toBe(false);
       expect(pos.left).toBe(871);
       expect(pos.top).toBe(200);
+    });
+
+    it('Pass 6: enforces wider DESKTOP_TOOLTIP_NODE_GAP (36px -> 71px from node center) past the node ring', () => {
+      expect(DESKTOP_TOOLTIP_NODE_GAP).toBe(36);
+      const pos = computeDesktopTooltipPosition({
+        nodeScreenX: 300,
+        nodeScreenY: 400,
+        tooltipHeight: 320,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
+        margin: 16,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+      });
+
+      expect(pos.isFlipped).toBe(false);
+      // 300 + 35 + 36 = 371
+      expect(pos.left).toBe(371);
+    });
+
+    it('Pass 6: clamps desktop snippet inside canvas bounds (CONNECTIONS header, wide Legend bar, bottom edge, and left-flip before DEEP CUTS with narrow 3-col fallback)', () => {
+      const wideBounds = resolveDesktopTooltipBounds(
+        { left: 160, right: 940, top: 112, bottom: 860, width: 780, height: 748 },
+        false,
+        1440,
+        900
+      );
+      expect(wideBounds.minTop).toBe(180); // 112 + 68 clears CONNECTIONS header + wide Legend bar
+      expect(wideBounds.minLeft).toBe(176);
+      expect(wideBounds.maxRight).toBe(924);
+      expect(wideBounds.maxBottom).toBe(844);
+
+      const compactBounds = resolveDesktopTooltipBounds(
+        { left: 160, right: 940, top: 112, bottom: 860, width: 780, height: 748 },
+        true,
+        1440,
+        900
+      );
+      expect(compactBounds.minTop).toBe(128); // 112 + 16 when top Legend bar is collapsed
+
+      // Node near top-right of CONNECTIONS: clears Legend bar (>= 180) and flips left before crossing DEEP CUTS (maxRight 924)
+      const flippedInsideCanvas = computeDesktopTooltipPosition({
+        nodeScreenX: 700,
+        nodeScreenY: 140,
+        tooltipHeight: 380,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
+        margin: 16,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        ...wideBounds,
+      });
+      expect(flippedInsideCanvas.isFlipped).toBe(true);
+      expect(flippedInsideCanvas.left).toBe(700 - 35 - 36 - 320); // 309 >= minLeft 176
+      expect(flippedInsideCanvas.top).toBe(180);
+
+      // Node near bottom edge of CONNECTIONS: clamps cleanly above maxBottom (844 - 380 = 464)
+      const bottomClamped = computeDesktopTooltipPosition({
+        nodeScreenX: 300,
+        nodeScreenY: 820,
+        tooltipHeight: 380,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
+        margin: 16,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        ...wideBounds,
+      });
+      expect(bottomClamped.top).toBe(464);
+
+      // Narrow 3-column canvas where neither left nor right fits inside CONNECTIONS: falls back to right viewport without overlapping node
+      const narrowBounds = resolveDesktopTooltipBounds(
+        { left: 400, right: 870, top: 112, bottom: 860, width: 470, height: 748 },
+        true,
+        1440,
+        900
+      );
+      const narrowFallback = computeDesktopTooltipPosition({
+        nodeScreenX: 635,
+        nodeScreenY: 400,
+        tooltipHeight: 320,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
+        margin: 16,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        ...narrowBounds,
+      });
+      expect(narrowFallback.isFlipped).toBe(false);
+      expect(narrowFallback.left).toBe(635 + 35 + 36);
+    });
+
+    it('Pass 6: freezes pinned desktop snippet position during pan/zoom/ticks while leaving mobile banner untouched', () => {
+      const mgSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf-8');
+      expect(mgSrc).toContain('frozenPinnedTooltipPosRef');
+      expect(mgSrc).toContain('if (isSmallScreenRef.current || !desktopTooltipRef.current || hoveredLinkRef.current?.isPinned) return;');
+      expect(mgSrc).toContain('if (isSmallScreenRef.current || hoveredLinkRef.current?.isPinned) return;');
+      expect(mgSrc).toContain('if (!isSmallScreenRef.current && !hoveredLinkRef.current?.isPinned && liveTooltipNode && svgRef.current)');
     });
   });
 });

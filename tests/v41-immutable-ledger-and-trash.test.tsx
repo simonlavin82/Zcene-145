@@ -364,6 +364,55 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(screen.getByText('Spaced')).toBeInTheDocument();
       expect(screen.getByText(/days left/i)).toBeInTheDocument();
     });
+
+    it('Pass 6: renders humanized Trash subtitle and "Delete Zcene Forever?" modal without internal telemetry jargon or em-dashes', () => {
+      const onPermanentDeleteProject = vi.fn();
+      render(
+        <TrashPage
+          user={{ uid: 'user-1', email: 'member@zcene.online' } as any}
+          projects={[mockActiveProject, mockTrashedProject]}
+          onRestoreProject={vi.fn()}
+          onPermanentDeleteProject={onPermanentDeleteProject}
+          onNavigate={vi.fn()}
+          isActive={true}
+          onClose={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isSmallScreen={false}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      const subtitle = screen.getByText(/Trashed Zcenes stay here for 30 days and can be restored for free before being permanently deleted\./i);
+      expect(subtitle).toHaveTextContent(
+        'Trashed Zcenes stay here for 30 days and can be restored for free before being permanently deleted. Your token receipts always remain saved in your account.'
+      );
+      expect(subtitle.textContent).not.toContain('workspace mapping');
+      expect(subtitle.textContent).not.toContain('curation telemetry');
+      expect(subtitle.textContent).not.toContain('\u2014');
+
+      fireEvent.click(screen.getByRole('button', { name: 'more_vert' }));
+      fireEvent.click(screen.getByRole('button', { name: /Delete Forever/i }));
+
+      expect(screen.getByRole('heading', { name: 'Delete Zcene Forever?' })).toBeInTheDocument();
+      const modalBody = screen.getByText(/This removes the connection map and the Zine for good and cannot be undone\./i);
+      expect(modalBody).toHaveTextContent(
+        'Are you sure you want to permanently delete Spaced? This removes the connection map and the Zine for good and cannot be undone. Your token receipts will stay saved in your account.'
+      );
+      expect(modalBody.textContent).not.toContain('Purge Canvas');
+      expect(modalBody.textContent).not.toContain('compacted to null');
+      expect(modalBody.textContent).not.toContain('workspace mapping');
+      expect(modalBody.textContent).not.toContain('curation telemetry');
+      expect(modalBody.textContent).not.toContain('\u2014');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Forever' }));
+      expect(onPermanentDeleteProject).toHaveBeenCalledWith('proj-spaced');
+    });
   });
 
   describe('Part 2: Dual-Write Telemetry & Historical Reconciliation', () => {
@@ -677,7 +726,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('32 test suites (805 unit/integration tests');
+      expect(runbookContent).toContain('32 test suites (809 unit/integration tests');
+      expect(runbookContent).not.toContain('805 unit/integration tests');
       expect(runbookContent).not.toContain('804 unit/integration tests');
       expect(runbookContent).not.toContain('803 unit/integration tests');
       expect(runbookContent).not.toContain('801 unit/integration tests');

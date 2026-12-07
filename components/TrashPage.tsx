@@ -285,7 +285,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
             <div>
               <h2 className="text-3xl font-medium text-white mb-2">Trash</h2>
               <p className="text-zinc-400 text-sm max-w-2xl leading-relaxed">
-                Trashed Zcenes are preserved for 30 days and can be restored at <strong>0T</strong> before workspace mapping is permanently purged. Historical curation telemetry and token receipts remain immutable in your Discovery Ledger.
+                Trashed Zcenes stay here for 30 days and can be restored for free before being permanently deleted. Your token receipts always remain saved in your account.
               </p>
             </div>
 
@@ -502,9 +502,9 @@ export const TrashPage: React.FC<TrashPageProps> = ({
           <ModalContainer className="text-left">
             <ModalHeader>
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-red-500 !text-[18px]">delete_forever</span>
+                <span className="material-symbols-outlined text-red-400 !text-[18px]">delete_forever</span>
                 <h3 className="text-base font-medium text-white">
-                  Permanently Purge Canvas?
+                  Delete Zcene Forever?
                 </h3>
               </div>
               <button
@@ -517,7 +517,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
 
             <ModalBody className="space-y-4">
               <p className="leading-relaxed text-zinc-300 break-words">
-                Are you sure you want to permanently delete <span className="font-semibold text-white">{projectToPurgeObj?.name || 'this Zcene'}</span>? Workspace mapping, node coordinates, and audio details will be immediately compacted to null and cannot be recovered. Lifetime curation telemetry and token receipts remain preserved in your Discovery Ledger.
+                Are you sure you want to permanently delete <span className="font-semibold text-white">{projectToPurgeObj?.name || 'this Zcene'}</span>? This removes the connection map and the Zine for good and cannot be undone. Your token receipts will stay saved in your account.
               </p>
             </ModalBody>
 
@@ -533,7 +533,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                   onPermanentDeleteProject?.(projectToPurge);
                   setProjectToPurge(null);
                 }}
-                className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl text-sm transition-opacity"
+                className="px-4 py-1.5 bg-red-500 hover:bg-red-600 text-white font-medium rounded-xl text-sm transition-opacity cursor-pointer"
               >
                 Delete Forever
               </button>

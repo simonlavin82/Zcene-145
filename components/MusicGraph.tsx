@@ -17,6 +17,8 @@ import { INPUT_LIMITS } from '../shared/inputLimits';
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
 
+export const DESKTOP_TOOLTIP_NODE_GAP = 36;
+
 export interface DesktopTooltipPositionParams {
     nodeScreenX: number;
     nodeScreenY: number;
@@ -24,9 +26,37 @@ export interface DesktopTooltipPositionParams {
     tooltipWidth?: number;
     nodeRadius?: number;
     margin?: number;
+    nodeGap?: number;
     viewportWidth?: number;
     viewportHeight?: number;
     minTop?: number;
+    minLeft?: number;
+    maxRight?: number;
+    maxBottom?: number;
+}
+
+export interface DesktopTooltipBounds {
+    minTop: number;
+    minLeft?: number;
+    maxRight?: number;
+    maxBottom?: number;
+}
+
+export function resolveDesktopTooltipBounds(
+    rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width' | 'height'> | null | undefined,
+    isCompactMode: boolean,
+    viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1200,
+    viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800
+): DesktopTooltipBounds {
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+        return { minTop: 72 };
+    }
+    return {
+        minTop: Math.max(72, Math.round(rect.top + (isCompactMode ? 16 : 68))),
+        minLeft: Math.max(16, Math.round(rect.left + 16)),
+        maxRight: Math.min(viewportWidth - 16, Math.round(rect.right - 16)),
+        maxBottom: Math.min(viewportHeight - 16, Math.round(rect.bottom - 16)),
+    };
 }
 
 export function computeDesktopTooltipPosition({
@@ -36,20 +66,43 @@ export function computeDesktopTooltipPosition({
     tooltipWidth = 320,
     nodeRadius = 35,
     margin = 16,
+    nodeGap,
     viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1200,
     viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 800,
     minTop = 72,
+    minLeft,
+    maxRight,
+    maxBottom,
 }: DesktopTooltipPositionParams): { left: number; top: number; isFlipped: boolean } {
-    // Default: anchor +16px to right of node circle hit radius (nodeScreenX + 35 + 16)
-    const defaultLeft = nodeScreenX + nodeRadius + margin;
-    const isFlipped = defaultLeft + tooltipWidth > viewportWidth - margin;
-    const left = isFlipped
-        ? Math.max(margin, nodeScreenX - nodeRadius - margin - tooltipWidth)
-        : defaultLeft;
+    const effectiveGap = nodeGap ?? margin;
+    const leftFloor = minLeft ?? margin;
+    const viewportRightEdge = viewportWidth - margin;
+    const preferredRightEdge = maxRight !== undefined ? Math.min(viewportRightEdge, maxRight) : viewportRightEdge;
+    const bottomEdge = maxBottom !== undefined ? Math.min(viewportHeight - margin, maxBottom) : viewportHeight - margin;
 
-    // Vertically center relative to nodeScreenY, clamped between minTop (72px) and viewport bottom
+    const defaultLeft = nodeScreenX + nodeRadius + effectiveGap;
+    const flippedLeft = nodeScreenX - nodeRadius - effectiveGap - tooltipWidth;
+
+    let left: number;
+    let isFlipped: boolean;
+    if (defaultLeft + tooltipWidth <= preferredRightEdge) {
+        isFlipped = false;
+        left = Math.max(leftFloor, defaultLeft);
+    } else if (flippedLeft >= leftFloor) {
+        isFlipped = true;
+        left = flippedLeft;
+    } else if (defaultLeft + tooltipWidth <= viewportRightEdge) {
+        // Narrow 3-column canvas fallback: keep card to the right without overlapping the clicked node
+        isFlipped = false;
+        left = defaultLeft;
+    } else {
+        isFlipped = true;
+        left = Math.max(margin, Math.min(flippedLeft, viewportRightEdge - tooltipWidth));
+    }
+
+    // Vertically center relative to nodeScreenY, clamped between minTop and canvas/viewport bottom
     const targetTop = nodeScreenY - tooltipHeight / 2;
-    const maxTop = Math.max(minTop, viewportHeight - tooltipHeight - margin);
+    const maxTop = Math.max(minTop, bottomEdge - tooltipHeight);
     const top = Math.max(minTop, Math.min(targetTop, maxTop));
 
     return { left, top, isFlipped };
@@ -823,6 +876,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const pinnedLensRef = useRef<PinnedDesktopLens>(null);
     const setPinnedLensSync = useCallback((next: PinnedDesktopLens) => {
         pinnedLensRef.current = next;
+        if (!next || (frozenPinnedTooltipPosRef.current && frozenPinnedTooltipPosRef.current.nodeId !== next.node.id)) {
+            frozenPinnedTooltipPosRef.current = null;
+        }
         setPinnedLens(next);
     }, []);
     const pinnedMetadataNodeId = pinnedLens?.kind === 'metadata' ? pinnedLens.node.id : null;
@@ -832,7 +888,17 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
     const measuredTooltipHeightRef = useRef<number>(380);
     const desktopTooltipCoordsRef = useRef<{ screenX: number; screenY: number } | null>(null);
-    const zoomViewportCacheRef = useRef<{ left: number; top: number; viewportWidth: number; viewportHeight: number } | null>(null);
+    const frozenPinnedTooltipPosRef = useRef<{ nodeId: string; left: number; top: number; adjustedForHeight: boolean } | null>(null);
+    const zoomViewportCacheRef = useRef<{
+        left: number;
+        top: number;
+        right: number;
+        bottom: number;
+        width: number;
+        height: number;
+        viewportWidth: number;
+        viewportHeight: number;
+    } | null>(null);
 
     useEffect(() => {
         if (!hoveredLink || isSmallScreen) return;
@@ -841,6 +907,23 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             if (h && Math.abs(h - measuredTooltipHeight) > 4) {
                 measuredTooltipHeightRef.current = h;
                 setMeasuredTooltipHeight(h);
+            }
+            const frozen = frozenPinnedTooltipPosRef.current;
+            if (hoveredLink.isPinned && frozen && !frozen.adjustedForHeight && h > 0) {
+                const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+                const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+                const bounds = resolveDesktopTooltipBounds(
+                    containerRef.current?.getBoundingClientRect(),
+                    isCompactModeRef.current,
+                    viewportW,
+                    viewportH
+                );
+                const bottomEdge = bounds.maxBottom ?? (viewportH - 16);
+                const maxTop = Math.max(bounds.minTop, bottomEdge - h);
+                const clampedTop = Math.max(bounds.minTop, Math.min(frozen.top, maxTop));
+                frozen.top = clampedTop;
+                frozen.adjustedForHeight = true;
+                desktopTooltipRef.current.style.top = `${clampedTop}px`;
             }
         }
     }, [hoveredLink, measuredTooltipHeight, isSmallScreen]);
@@ -958,7 +1041,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     }, [stopTracking]);
 
     const syncDesktopTooltipPosition = useCallback((transform: d3.ZoomTransform, node: Node) => {
-        if (isSmallScreenRef.current || !desktopTooltipRef.current) return;
+        if (isSmallScreenRef.current || !desktopTooltipRef.current || hoveredLinkRef.current?.isPinned) return;
         if (node.x === undefined || node.y === undefined || isNaN(node.x) || isNaN(node.y)) return;
 
         let viewport = zoomViewportCacheRef.current;
@@ -967,6 +1050,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             viewport = {
                 left: rect ? rect.left : 0,
                 top: rect ? rect.top : 0,
+                right: rect ? rect.right : 0,
+                bottom: rect ? rect.bottom : 0,
+                width: rect ? rect.width : 0,
+                height: rect ? rect.height : 0,
                 viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1200,
                 viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
             };
@@ -979,6 +1066,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         desktopTooltipCoordsRef.current = { screenX, screenY };
 
+        const bounds = resolveDesktopTooltipBounds(
+            viewport,
+            isCompactModeRef.current,
+            viewport.viewportWidth,
+            viewport.viewportHeight
+        );
         const measuredWidth = desktopTooltipRef.current.offsetWidth || 320;
         const { left, top } = computeDesktopTooltipPosition({
             nodeScreenX: screenX,
@@ -986,10 +1079,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             tooltipHeight: measuredTooltipHeightRef.current || 380,
             tooltipWidth: measuredWidth,
             nodeRadius: 35,
+            nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
             margin: 16,
             viewportWidth: viewport.viewportWidth,
             viewportHeight: viewport.viewportHeight,
-            minTop: 72,
+            minTop: bounds.minTop,
+            minLeft: bounds.minLeft,
+            maxRight: bounds.maxRight,
+            maxBottom: bounds.maxBottom,
         });
 
         desktopTooltipRef.current.style.left = `${left}px`;
@@ -1022,6 +1119,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             simulationRef.current?.stop();
             stopTracking();
             desktopTooltipCoordsRef.current = null;
+            frozenPinnedTooltipPosRef.current = null;
             zoomViewportCacheRef.current = null;
             setHoveredLink(null);
             return;
@@ -2353,9 +2451,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     container.attr("transform", event.transform);
 
                     // Mobile banner is pinned at top: 0 and never reads node screen coordinates.
-                    // Desktop updates tooltip DOM style directly via ref (zero per-frame React re-renders or layout thrash).
-                    if (isSmallScreenRef.current) return;
-                    const tooltipNode = pinnedLensRef.current?.node || activeHoveredNodeRef.current;
+                    // Pinned desktop snippets stay stationary across pan/zoom; unpinned transient hover follows its node.
+                    if (isSmallScreenRef.current || hoveredLinkRef.current?.isPinned) return;
+                    const tooltipNode = activeHoveredNodeRef.current;
                     if (tooltipNode && svgRef.current) {
                         syncDesktopTooltipPosition(event.transform, tooltipNode);
                     }
@@ -2364,12 +2462,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     // Disable auto-tracking if the user initiates a manual pan/zoom
                     if (event.sourceEvent) {
                         stopTracking();
+                        if (
+                            (event.sourceEvent.type === 'mousedown' || event.sourceEvent.type === 'pointerdown') &&
+                            !isSmallScreenRef.current &&
+                            !pinnedLensRef.current &&
+                            !hoveredLinkRef.current?.isPinned &&
+                            activeHoveredNodeRef.current
+                        ) {
+                            desktopTooltipCoordsRef.current = null;
+                            setHoveredLink(null);
+                        }
                     }
-                    if (!isSmallScreenRef.current && (pinnedLensRef.current?.node || activeHoveredNodeRef.current) && containerRef.current) {
+                    if (!isSmallScreenRef.current && !hoveredLinkRef.current?.isPinned && activeHoveredNodeRef.current && containerRef.current) {
                         const rect = containerRef.current.getBoundingClientRect();
                         zoomViewportCacheRef.current = {
                             left: rect.left,
                             top: rect.top,
+                            right: rect.right,
+                            bottom: rect.bottom,
+                            width: rect.width,
+                            height: rect.height,
                             viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 1200,
                             viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 800,
                         };
@@ -2461,9 +2573,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     currentContainer.select(".link-group").selectAll<SVGPathElement, any>("path.metadata-bridge-line")
                         .attr("d", (d: any) => computeBridgePathD(d, visibleNodesRef.current));
 
-                    // Update active hovered or pinned node tooltip on desktop only via DOM ref
-                    const liveTooltipNode = pinnedLensRef.current?.node || activeHoveredNodeRef.current;
-                    if (!isSmallScreenRef.current && liveTooltipNode && svgRef.current) {
+                    // Update unpinned transient hovered node tooltip on desktop only via DOM ref (pinned snippets stay stationary)
+                    const liveTooltipNode = activeHoveredNodeRef.current;
+                    if (!isSmallScreenRef.current && !hoveredLinkRef.current?.isPinned && liveTooltipNode && svgRef.current) {
                         syncDesktopTooltipPosition(d3.zoomTransform(svgRef.current), liveTooltipNode);
                     }
 
@@ -3867,23 +3979,50 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const liveCoords = desktopTooltipCoordsRef.current;
                 const resolvedX = liveCoords?.screenX ?? hoveredLink.screenX;
                 const resolvedY = liveCoords?.screenY ?? hoveredLink.screenY;
-                const containerRect = (resolvedX === undefined || resolvedY === undefined)
-                    ? containerRef.current?.getBoundingClientRect()
-                    : undefined;
-                const nodeScreenX = resolvedX ?? (containerRect ? containerRect.left + hoveredLink.x : hoveredLink.x);
-                const nodeScreenY = resolvedY ?? (containerRect ? containerRect.top + hoveredLink.y : hoveredLink.y);
-
-                const { left: portalLeft, top: portalTop } = computeDesktopTooltipPosition({
-                    nodeScreenX,
-                    nodeScreenY,
-                    tooltipHeight,
-                    tooltipWidth: resolvedTooltipWidth,
-                    nodeRadius: 35,
-                    margin: 16,
-                    minTop: 72,
-                });
+                const canvasRect = containerRef.current?.getBoundingClientRect();
+                const nodeScreenX = resolvedX ?? (canvasRect ? canvasRect.left + hoveredLink.x : hoveredLink.x);
+                const nodeScreenY = resolvedY ?? (canvasRect ? canvasRect.top + hoveredLink.y : hoveredLink.y);
+                const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+                const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+                const bounds = resolveDesktopTooltipBounds(canvasRect, isCompactMode, viewportW, viewportH);
+                const maxCardHeight = bounds.maxBottom !== undefined
+                    ? Math.min(520, Math.max(220, bounds.maxBottom - bounds.minTop))
+                    : 520;
 
                 const isPinnedDesktop = Boolean(hoveredLink.isPinned);
+                const pinnedNodeId = pinnedLensRef.current?.node?.id;
+                let portalLeft: number;
+                let portalTop: number;
+                if (isPinnedDesktop && pinnedNodeId && frozenPinnedTooltipPosRef.current?.nodeId === pinnedNodeId) {
+                    portalLeft = frozenPinnedTooltipPosRef.current.left;
+                    portalTop = frozenPinnedTooltipPosRef.current.top;
+                } else {
+                    const computedPos = computeDesktopTooltipPosition({
+                        nodeScreenX,
+                        nodeScreenY,
+                        tooltipHeight,
+                        tooltipWidth: resolvedTooltipWidth,
+                        nodeRadius: 35,
+                        nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
+                        margin: 16,
+                        viewportWidth: viewportW,
+                        viewportHeight: viewportH,
+                        minTop: bounds.minTop,
+                        minLeft: bounds.minLeft,
+                        maxRight: bounds.maxRight,
+                        maxBottom: bounds.maxBottom,
+                    });
+                    portalLeft = computedPos.left;
+                    portalTop = computedPos.top;
+                    if (isPinnedDesktop && pinnedNodeId) {
+                        frozenPinnedTooltipPosRef.current = {
+                            nodeId: pinnedNodeId,
+                            left: portalLeft,
+                            top: portalTop,
+                            adjustedForHeight: false,
+                        };
+                    }
+                }
 
                 return createPortal(
                     <div
@@ -3894,6 +4033,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             top: `${portalTop}px`,
                             width: isCompactMetadataCard ? 'auto' : '320px',
                             maxWidth: '320px',
+                            maxHeight: `${maxCardHeight}px`,
                             pointerEvents: isPinnedDesktop ? 'auto' : 'none',
                             zIndex: 60,
                         }}
