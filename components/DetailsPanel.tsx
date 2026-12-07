@@ -431,7 +431,7 @@ const SafeYoutubePlayer: React.FC<SafeYoutubePlayerProps> = ({ videoId, artistDi
                         href={`https://www.youtube.com/watch?v=${videoId}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[10px] font-bold uppercase tracking-wider text-brand-black bg-primary px-3 py-2 hover:bg-white transition-all text-center rounded-none"
+                        className="h-8 px-3 rounded-xl inline-flex items-center justify-center text-xs font-medium text-brand-black bg-white hover:opacity-90 transition-all text-center"
                     >
                         Watch on YouTube ↗
                     </a>
@@ -439,7 +439,7 @@ const SafeYoutubePlayer: React.FC<SafeYoutubePlayerProps> = ({ videoId, artistDi
                         href={`https://www.youtube.com/results?search_query=${encodeURIComponent(artistDisplay + ' live')}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 border border-zinc-800 px-3 py-2 hover:bg-zinc-900 transition-all text-center"
+                        className="h-8 px-3 rounded-xl inline-flex items-center justify-center text-xs font-medium text-zinc-300 border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:text-white transition-all text-center"
                     >
                         Search Live Footage ↗
                     </a>
@@ -2376,7 +2376,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 py-2 rounded-xl font-medium transition-all active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-all active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <span className="material-symbols-outlined !text-[18px]">
@@ -2399,7 +2399,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 py-2 rounded-xl font-medium transition-all active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-all active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 {isBandcamp ? (
@@ -2451,7 +2451,6 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             fullWidth
                                                             data-testid="guest-deep-connections-cta"
                                                             onClick={() => onAuthRequest?.()}
-                                                            className={isSmallScreen ? '!h-11' : ''}
                                                         >
                                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
                                                                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -2468,7 +2467,6 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             fullWidth
                                                             data-testid="guest-deep-connections-cta"
                                                             onClick={() => onAuthRequest?.()}
-                                                            className={isSmallScreen ? '!h-11' : ''}
                                                         >
                                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
                                                                 <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
@@ -3354,7 +3352,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                     type="button"
                     data-testid={`zine-heading-add-${sectionKey}`}
                     onClick={handleOpenEdit}
-                    className="rounded-xl border border-dashed border-zinc-700/80 bg-zinc-900/40 hover:border-primary/60 hover:bg-zinc-900/70 transition-colors px-3.5 py-2 text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-8 rounded-xl border border-dashed border-zinc-700/80 bg-zinc-900/40 hover:border-primary/60 hover:bg-zinc-900/70 transition-colors px-3.5 text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                     <span className="material-symbols-outlined !text-[16px]">edit</span>
                     <span>{emptyAddLabel}</span>
@@ -3388,25 +3386,29 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                     </h2>
                 )}
                 <div className="inline-flex items-center gap-2 mb-2">
-                    <button
+                    <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
+                        iconPosition="left"
                         data-testid={`zine-heading-edit-btn-${sectionKey}`}
                         onClick={handleOpenEdit}
-                        className="rounded-xl border border-zinc-700/80 bg-zinc-900/80 hover:bg-zinc-800 hover:border-primary/60 transition-colors px-2.5 py-1 text-xs font-medium text-zinc-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
                     >
                         <span className="material-symbols-outlined !text-[14px]">edit</span>
                         <span>Edit Title</span>
-                    </button>
+                    </Button>
                     {cleanCustom && (
-                        <button
+                        <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             data-testid={`zine-heading-quick-reset-${sectionKey}`}
                             onClick={handleReset}
                             title="Reset to default title"
-                            className="text-xs text-zinc-500 hover:text-amber-400 transition-colors cursor-pointer px-1 py-1"
+                            className="!px-2.5 text-zinc-500 hover:text-amber-400"
                         >
                             Reset
-                        </button>
+                        </Button>
                     )}
                 </div>
             </div>
@@ -3654,7 +3656,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                     setDraftIntro('');
                     setIsEditorOpen(true);
                 }}
-                className="rounded-xl border border-dashed border-zinc-700/80 bg-zinc-900/40 hover:border-primary/60 hover:bg-zinc-900/70 transition-colors px-3.5 py-2 text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 rounded-xl border border-dashed border-zinc-700/80 bg-zinc-900/40 hover:border-primary/60 hover:bg-zinc-900/70 transition-colors px-3.5 text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
                 <span className="material-symbols-outlined !text-[16px]">edit_note</span>
                 <span>+ Add Note</span>
@@ -6171,51 +6173,59 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     </p>
                                                     <div className="flex items-center flex-wrap justify-center gap-2">
                                                         {magazineSearchQuery && (
-                                                            <button
+                                                            <Button
                                                                 type="button"
+                                                                variant="secondary"
+                                                                size="md"
+                                                                iconPosition="left"
                                                                 data-testid="zine-empty-clear-search-btn"
                                                                 onClick={() => {
                                                                     setMagazineSearchQuery('');
                                                                     setIsMagazineSearchOpen(false);
                                                                 }}
-                                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
                                                             >
                                                                 <span className="material-symbols-outlined !text-[16px]">close</span>
-                                                                Clear Search
-                                                            </button>
+                                                                <span>Clear Search</span>
+                                                            </Button>
                                                         )}
                                                         {isZineTypeFiltered && (
-                                                            <button
+                                                            <Button
                                                                 type="button"
+                                                                variant="secondary"
+                                                                size="md"
+                                                                iconPosition="left"
                                                                 data-testid="zine-empty-show-all-types-btn"
                                                                 onClick={() => setZineTypeFilter('all')}
-                                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
                                                             >
                                                                 <span className="material-symbols-outlined !text-[16px]">filter_list_off</span>
-                                                                Show All Types
-                                                            </button>
+                                                                <span>Show All Types</span>
+                                                            </Button>
                                                         )}
                                                         {!magazineSearchQuery && !isZineTypeFiltered && activeSceneFilterEntry && activeSceneBridgesTarget && (
-                                                            <button
+                                                            <Button
                                                                 type="button"
+                                                                variant="secondary"
+                                                                size="md"
+                                                                iconPosition="left"
                                                                 data-testid="zine-empty-show-bridges-btn"
                                                                 onClick={() => handleSelectZineSceneFilter(activeSceneBridgesTarget)}
-                                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
                                                             >
                                                                 <span className="material-symbols-outlined !text-[16px]">hub</span>
-                                                                Show Cross-Scenes
-                                                            </button>
+                                                                <span>Show Cross-Scenes</span>
+                                                            </Button>
                                                         )}
                                                         {isZineScopeFiltered && (
-                                                            <button
+                                                            <Button
                                                                 type="button"
+                                                                variant="secondary"
+                                                                size="md"
+                                                                iconPosition="left"
                                                                 data-testid="zine-empty-show-all-scenes-btn"
                                                                 onClick={() => handleSelectZineSceneFilter('all')}
-                                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
                                                             >
                                                                 <span className="material-symbols-outlined !text-[16px]">layers</span>
-                                                                Show All Scenes
-                                                            </button>
+                                                                <span>Show All Scenes</span>
+                                                            </Button>
                                                         )}
                                                     </div>
                                                 </div>

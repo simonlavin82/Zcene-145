@@ -1233,14 +1233,14 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <div className="flex flex-wrap items-center gap-3">
                                     <a
                                         href={ZCENE_SUPPORT_MAILTO}
-                                        className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-brand-black hover:opacity-90 transition-all active:scale-95 shadow-white/20"
+                                        className="inline-flex items-center gap-2 rounded-xl bg-white h-11 md:h-[38px] px-5 text-sm font-medium text-brand-black hover:opacity-90 transition-all active:scale-95 shadow-white/20"
                                     >
                                         <span className="material-symbols-outlined !text-[18px]">send</span>
                                         Email Support
                                     </a>
                                     <a
                                         href={ZCENE_TSHIRT_MAILTO}
-                                        className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 transition-all active:scale-95"
+                                        className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 h-11 md:h-[38px] px-4 text-sm font-medium text-white hover:bg-zinc-700 transition-all active:scale-95"
                                     >
                                         <span className="material-symbols-outlined !text-[18px]">checkroom</span>
                                         Email T-Shirt Order
@@ -1274,7 +1274,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         href={ZCENE_INSTAGRAM_URL}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 transition-all active:scale-95"
+                                        className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 h-11 md:h-[38px] px-5 text-sm font-medium text-white hover:bg-zinc-700 transition-all active:scale-95"
                                     >
                                         <InstagramIcon className="w-4 h-4 text-white" />
                                         Message on Instagram

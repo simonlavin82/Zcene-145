@@ -512,7 +512,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
                       type="button"
                       data-testid="zine-view-menu-reset"
                       onClick={handleResetAndClose}
-                      className="text-xs font-medium text-primary hover:text-white px-2 py-1 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      className="h-8 px-2.5 inline-flex items-center justify-center rounded-xl text-xs font-medium text-primary hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Reset
                     </button>

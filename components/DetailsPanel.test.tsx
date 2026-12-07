@@ -5466,16 +5466,27 @@ describe('DetailsPanel', () => {
             });
         });
 
-        describe('Pass 8: Button Primitive & Guest CTA Consolidation', () => {
-            it('locks <Button size="md"> to h-[38px] rounded-xl, RADIUS_TOKENS.button to rounded-xl, and uses white primary CTAs for guest Deep Connections', () => {
+        describe('Pass 8.1: Responsive Button Primitive & Guest CTA Consolidation', () => {
+            it('locks <Button size="md"> to h-11 md:h-[38px] rounded-xl, supports variant="destructive", keeps RADIUS_TOKENS.button as rounded-xl, and uses white primary CTAs for guest Deep Connections', () => {
                 expect(RADIUS_TOKENS.button).toBe('rounded-xl');
 
                 const { unmount } = render(<Button variant="primary" size="md">Action</Button>);
                 const btn = screen.getByRole('button', { name: 'Action' });
-                expect(btn.className).toContain('h-[38px]');
+                expect(btn.className).toContain('h-11');
+                expect(btn.className).toContain('md:h-[38px]');
                 expect(btn.className).toContain('rounded-xl');
                 expect(btn.className).not.toContain('py-2');
                 unmount();
+
+                const { unmount: unmountDestructive } = render(
+                    <Button variant="destructive" size="md">Delete Forever</Button>
+                );
+                const destructiveBtn = screen.getByRole('button', { name: 'Delete Forever' });
+                expect(destructiveBtn.className).toContain('bg-red-500');
+                expect(destructiveBtn.className).toContain('h-11');
+                expect(destructiveBtn.className).toContain('md:h-[38px]');
+                expect(destructiveBtn.className).toContain('rounded-xl');
+                unmountDestructive();
 
                 const node = { id: 'fugazi-us', type: 'artist', label: 'Fugazi' } as Node;
                 const baseGuestProps = {
@@ -5518,11 +5529,13 @@ describe('DetailsPanel', () => {
                 expect(desktopCta.className).toContain('bg-white');
                 expect(desktopCta.className).toContain('text-brand-black');
                 expect(desktopCta.className).toContain('rounded-xl');
-                expect(desktopCta.className).toContain('h-[38px]');
+                expect(desktopCta.className).toContain('h-11');
+                expect(desktopCta.className).toContain('md:h-[38px]');
+                expect(desktopCta.className).not.toContain('!h-11');
                 expect(desktopCta.className).not.toContain('bg-primary');
                 expect(desktopCta.className).not.toContain('rounded-2xl');
 
-                // Logged-out guest on mobile uses !h-11 comfortable touch target while keeping white rounded-xl styling
+                // Logged-out guest on mobile inherits responsive h-11 md:h-[38px] from size="md" natively
                 rerender(
                     <NodeDetailsCard {...baseGuestProps} user={null} isSmallScreen={true} />
                 );
@@ -5530,7 +5543,9 @@ describe('DetailsPanel', () => {
                 expect(mobileCta).toHaveTextContent('Sign in to save');
                 expect(mobileCta.className).toContain('bg-white');
                 expect(mobileCta.className).toContain('rounded-xl');
-                expect(mobileCta.className).toContain('!h-11');
+                expect(mobileCta.className).toContain('h-11');
+                expect(mobileCta.className).toContain('md:h-[38px]');
+                expect(mobileCta.className).not.toContain('!h-11');
                 expect(mobileCta.className).not.toContain('bg-primary');
                 expect(mobileCta.className).not.toContain('rounded-2xl');
             });

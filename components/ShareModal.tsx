@@ -54,7 +54,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUr
                 />
                 <button 
                   onClick={handleCopy}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                  className={`h-8 px-3 inline-flex items-center justify-center rounded-xl text-xs font-semibold transition-all ${
                     copied 
                     ? 'bg-[#10b981] text-brand-black' 
                     : 'bg-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700'

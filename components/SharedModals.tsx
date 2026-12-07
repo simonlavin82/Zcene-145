@@ -1382,15 +1382,17 @@ export const TokenConfirmationDialog: React.FC<{
           )}
 
           {!isAdmin && !hasSufficientBalance ? (
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="md"
               data-testid="token-authorize-button"
               disabled={isBusy}
               onClick={() => triggerTopUp('gbp_10')}
-              className="h-[38px] px-4 inline-flex items-center justify-center bg-primary text-brand-black rounded-xl font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="!px-4 sm:!px-6 whitespace-nowrap"
             >
               Top Up Tokens
-            </button>
+            </Button>
           ) : (
             <Button
               type="button"
@@ -1936,29 +1938,35 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
 
         <ModalFooter>
           {showBack ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="md"
               onClick={() => onSelect('back')}
-              className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+              className="!px-4"
             >
               Back
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="md"
               onClick={() => onSelect('cancel')}
-              className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+              className="!px-4"
             >
               Cancel
-            </button>
+            </Button>
           )}
           {overrideInput.trim() && (
-            <button
+            <Button
               type="submit"
-              className="px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm flex items-center gap-2 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+              variant="primary"
+              size="md"
+              className="whitespace-nowrap"
             >
               {isLiveAISuggestions ? 'Confirm Origin' : 'Confirm'}
-            </button>
+            </Button>
           )}
           </ModalFooter>
         </form>
@@ -2553,7 +2561,7 @@ export function ConsolidatedValidationModal({
               <button
                 type="button"
                 onClick={() => triggerTopUp('gbp_5')}
-                className="px-2 py-0.5 text-[10px] font-semibold bg-primary text-brand-black rounded hover:opacity-90 whitespace-nowrap cursor-pointer"
+                className="h-7 px-2.5 inline-flex items-center justify-center text-[11px] font-medium bg-white text-brand-black rounded-xl hover:opacity-90 whitespace-nowrap cursor-pointer"
               >
                 Top Up
               </button>
@@ -2566,19 +2574,22 @@ export function ConsolidatedValidationModal({
             {!isAdmin && curationSessionId ? '1-Token Flash lookup' : ''}
           </span>
           <div className="flex justify-end gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               disabled={isVerifying}
               onClick={handleCancelEdit}
-              className="px-2.5 py-1 text-[11px] text-zinc-400 hover:text-white rounded disabled:opacity-50"
+              className="!px-3"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               disabled={!customOrigin.trim() || isVerifying}
               onClick={() => handleSaveEdit(seed)}
-              className="px-3 py-1 text-[11px] font-medium bg-amber-500 text-brand-black rounded hover:bg-amber-400 disabled:opacity-50 flex items-center gap-1.5"
             >
               {isVerifying ? (
                 <>
@@ -2588,7 +2599,7 @@ export function ConsolidatedValidationModal({
               ) : (
                 <span>Apply</span>
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

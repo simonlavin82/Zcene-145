@@ -1048,19 +1048,22 @@ const UpdateInterceptModal: React.FC<{
                     </div>
                 </ModalBody>
                 <ModalFooter className="flex flex-col sm:flex-row gap-3 justify-end items-center">
-                    <button 
-                        onClick={onOverwrite} 
+                    <button
+                        onClick={onOverwrite}
                         disabled={!confirmOverwrite}
-                        className={`w-full sm:w-auto px-4 py-2 rounded-xl font-medium text-sm transition-all text-center ${confirmOverwrite ? 'bg-zinc-800 text-red-400 border border-red-500/30 hover:bg-red-500/10' : 'bg-zinc-800/50 text-zinc-600 border border-zinc-800 cursor-not-allowed'}`}
+                        className={`w-full sm:w-auto h-11 md:h-[38px] px-4 inline-flex items-center justify-center rounded-xl font-medium text-sm transition-all text-center ${confirmOverwrite ? 'bg-zinc-800 text-red-400 border border-red-500/30 hover:bg-red-500/10' : 'bg-zinc-800/50 text-zinc-600 border border-zinc-800 cursor-not-allowed'}`}
                     >
                         Overwrite Existing
                     </button>
-                    <button 
-                        onClick={onSaveAsNew} 
-                        className="w-full sm:w-auto px-4 py-2 bg-white text-brand-black rounded-xl font-medium text-sm transition-colors hover:opacity-90 text-center"
+                    <Button
+                        type="button"
+                        variant="primary"
+                        size="md"
+                        onClick={onSaveAsNew}
+                        className="w-full sm:w-auto"
                     >
                         Save as New Zcene
-                    </button>
+                    </Button>
                 </ModalFooter>
             </ModalContainer>
         </ModalBackdrop>
@@ -1085,9 +1088,9 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
                     To ensure the best performance and graph quality, you can only add up to 5 seeds.
                 </ModalBody>
                 <ModalFooter>
-                    <button onClick={onClose} className="px-4 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm transition-colors hover:opacity-90">
+                    <Button type="button" variant="primary" size="md" onClick={onClose}>
                         Got it
-                    </button>
+                    </Button>
                 </ModalFooter>
             </ModalContainer>
         </ModalBackdrop>
@@ -1289,11 +1292,11 @@ const LibraryDialog: React.FC<{
             </div>
 
             <ModalFooter className="justify-between">
-                <button onClick={onTriggerClear} className="flex items-center gap-2 rounded-xl border border-red-500/50 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/20 transition-colors">
+                <button onClick={onTriggerClear} className="h-11 md:h-[38px] flex items-center gap-2 rounded-xl border border-red-500/50 bg-red-500/10 px-4 text-sm font-medium text-red-400 hover:bg-red-500/20 transition-colors">
                     <span className="material-symbols-outlined !text-[18px]">delete_sweep</span>
                     Clear Library
                 </button>
-                <button onClick={onClose} className="rounded-xl bg-white px-6 py-2 text-sm font-medium text-brand-black transition-opacity hover:opacity-90">Done</button>
+                <Button type="button" variant="primary" size="md" onClick={onClose}>Done</Button>
             </ModalFooter>
         </ModalContainer>
     </ModalBackdrop>
@@ -2704,24 +2707,29 @@ const GraphPage: React.FC<GraphPageProps> = ({
         </div>
 
         <ModalFooter>
-          <button 
-            onClick={() => setShowConfirmDelete(false)} 
-            className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors"
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            onClick={() => setShowConfirmDelete(false)}
+            className="!px-4"
           >
             Cancel
-          </button>
-          <button 
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="md"
             onClick={() => {
               onClearLibrary();
               setSelectedSeedArtists([]);
               notifySeedArtistsChange([]);
               setShowConfirmDelete(false);
               setIsLibraryDialogOpen(false);
-            }} 
-            className="px-4 py-1.5 bg-red-500 text-white rounded-xl font-medium text-sm transition-opacity hover:opacity-90"
+            }}
           >
             Clear
-          </button>
+          </Button>
         </ModalFooter>
       </ModalContainer>
     </ModalBackdrop>
@@ -3541,9 +3549,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
               </div>
               <div className="pt-2 flex flex-col gap-2">
                 {user ? (
-                  <button
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    iconPosition="left"
+                    fullWidth
                     onClick={onSaveToDashboard}
-                    className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -3551,12 +3563,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       <line x1="9" y1="14" x2="15" y2="14" />
                     </svg>
                     Save to my Zcenes
-                  </button>
+                  </Button>
                 ) : (
                   <>
-                    <button
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      iconPosition="left"
+                      fullWidth
                       onClick={onSaveToDashboard}
-                      className="w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
                         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
@@ -3564,7 +3580,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         <line x1="15" y1="12" x2="3" y2="12" />
                       </svg>
                       Sign in to save
-                    </button>
+                    </Button>
                     <p className="text-[10px] text-zinc-600 text-center px-2 leading-relaxed">
                       Create an account and we will save this to your Zcene project dashboard, where you can access and edit it anytime.
                     </p>
@@ -3582,11 +3598,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
           data-testid="roots-pinned-cta-footer"
           className="shrink-0 border-t border-zinc-800/80 bg-zinc-900 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-3 z-20"
         >
-          <button
+          <Button
             ref={createZceneBtnRef}
+            type="button"
+            variant="primary"
+            size="md"
+            fullWidth
             onClick={handleApplyChanges}
             disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking}
-            className={`w-full flex items-center justify-center gap-2 bg-white px-6 py-2 text-sm rounded-xl font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${visibleTooltips.step2 ? 'animate-pulse' : ''}`}
+            className={`duration-500 ${visibleTooltips.step2 ? 'animate-pulse' : ''}`}
           >
             {isPreFlightChecking && (
               <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
@@ -3595,7 +3615,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <ContextualIndicator size="md" state="on-light" data-testid="roots-cta-count">
               {totalPendingCount}
             </ContextualIndicator>
-          </button>
+          </Button>
         </div>
       )}
 
@@ -4236,21 +4256,26 @@ const GraphPage: React.FC<GraphPageProps> = ({
               </ModalBody>
 
               <ModalFooter>
-                <button 
-                  onClick={() => setSceneToRename(null)} 
-                  className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors cursor-pointer"
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="md"
+                  onClick={() => setSceneToRename(null)}
+                  className="!px-4"
                 >
                   Cancel
-                </button>
-                <button 
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
                   onClick={() => {
                     onRenameScene?.(sceneToRename.sceneId, clampText(sceneRenameInput, INPUT_LIMITS.SCENE_NAME));
                     setSceneToRename(null);
-                  }} 
-                  className="px-4 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm transition-opacity hover:opacity-90 cursor-pointer"
+                  }}
                 >
                   Save
-                </button>
+                </Button>
               </ModalFooter>
             </ModalContainer>
           </ModalBackdrop>

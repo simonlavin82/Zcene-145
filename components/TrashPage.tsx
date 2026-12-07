@@ -360,16 +360,19 @@ export const TrashPage: React.FC<TrashPageProps> = ({
               <p className="text-sm text-zinc-400 max-w-md mb-6">
                 Try searching for a different project title or seed artist.
               </p>
-              <button
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                iconPosition="left"
                 onClick={() => {
                   setSearchQuery('');
                   setIsSearchExpanded(false);
                 }}
-                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-white transition-colors flex items-center gap-2 cursor-pointer"
               >
                 <span className="material-symbols-outlined !text-[16px]">close</span>
-                Clear Search
-              </button>
+                <span>Clear Search</span>
+              </Button>
             </div>
           ) : view === 'grid' ? (
             /* Grid View */
@@ -531,16 +534,17 @@ export const TrashPage: React.FC<TrashPageProps> = ({
               >
                 Cancel
               </Button>
-              <button
+              <Button
                 type="button"
+                variant="destructive"
+                size="md"
                 onClick={() => {
                   onPermanentDeleteProject?.(projectToPurge);
                   setProjectToPurge(null);
                 }}
-                className="h-[38px] px-4 inline-flex items-center justify-center bg-red-500 hover:bg-red-600 text-white font-medium rounded-xl text-sm transition-opacity cursor-pointer"
               >
                 Delete Forever
-              </button>
+              </Button>
             </ModalFooter>
           </ModalContainer>
         </ModalBackdrop>

@@ -45,7 +45,7 @@ import SplashScreen from './components/SplashScreen';
 import { MyStackDialog, TokenConfirmationDialog, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody } from './components/ui/Dialog';
-import { Checkbox } from './components/DesignSystem';
+import { Button, Checkbox } from './components/DesignSystem';
 
 import { ShareModal } from './components/ShareModal';
 import { analyticsService } from './services/analyticsService';
@@ -325,12 +325,15 @@ const ErrorOverlay: React.FC<ErrorOverlayProps> = ({ message, onClose, onRetryKe
                   )}
                 </p>
               </div>
-              <button
+              <Button
+                type="button"
+                variant="destructive"
+                size="md"
                 onClick={onRetryKey}
-                className="bg-red-500 text-white px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-red-400 transition-all active:scale-95 shadow-lg flex items-center justify-center gap-2"
+                className="shadow-lg"
               >
                 {isAiStudio ? "Re-select API Key" : "Check API Key / Billing"}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -13403,30 +13406,10 @@ const App: React.FC = () => {
               )}
 
               <ModalFooter className="shrink-0">
-                <button
-                  type="button"
-                  disabled={isDeletingAccount}
-                  onClick={closeDeleteAccountModal}
-                  className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  data-testid="delete-account-submit-btn"
-                  disabled={isDeletingAccount || !deleteAccountConfirmed}
-                  onClick={handleDeleteAccount}
-                  className="px-4 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-xl font-medium text-sm transition-opacity flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {isDeletingAccount ? (
-                    <>
-                      <Spinner className="w-3.5 h-3.5 text-white" />
-                      Deleting...
-                    </>
-                  ) : (
-                    'Delete Forever'
-                  )}
-                </button>
+                <Button type="button" variant="ghost" size="md" disabled={isDeletingAccount} onClick={closeDeleteAccountModal} className="!px-4">Cancel</Button>
+                <Button type="button" variant="destructive" size="md" data-testid="delete-account-submit-btn" disabled={isDeletingAccount || !deleteAccountConfirmed} onClick={handleDeleteAccount}>
+                  {isDeletingAccount ? (<><Spinner className="w-3.5 h-3.5 text-white" />Deleting...</>) : 'Delete Forever'}
+                </Button>
               </ModalFooter>
             </ModalContainer>
           </ModalBackdrop>
@@ -13563,21 +13546,26 @@ const App: React.FC = () => {
               </ModalBody>
 
               <ModalFooter>
-                <button 
-                  onClick={() => setIsExitBlockerModalOpen(false)} 
-                  className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors"
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="md"
+                  onClick={() => setIsExitBlockerModalOpen(false)}
+                  className="!px-4"
                 >
                   Cancel
-                </button>
-                <button 
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="md"
                   onClick={() => {
                     setIsExitBlockerModalOpen(false);
                     navigate(user ? '/dashboard' : '/');
-                  }} 
-                  className="px-4 py-1.5 bg-red-500 text-white rounded-xl font-medium text-sm transition-opacity hover:opacity-90"
+                  }}
                 >
                   Exit without Saving
-                </button>
+                </Button>
               </ModalFooter>
             </ModalContainer>
           </ModalBackdrop>

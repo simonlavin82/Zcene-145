@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { analyticsService } from '../services/analyticsService';
+import { Button } from './DesignSystem';
 
 export const CookieConsent: React.FC = () => {
   const [showBanner, setShowBanner] = useState(false);
@@ -44,18 +45,24 @@ export const CookieConsent: React.FC = () => {
           </div>
           
           <div className="flex items-center justify-between gap-3 pt-1">
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => handleChoice(false)}
-              className="text-zinc-500 hover:text-zinc-300 font-poppins text-xs transition-colors hover:underline cursor-pointer bg-transparent border-none py-1"
+              className="!px-3 font-poppins"
             >
               Decline
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
               onClick={() => handleChoice(true)}
-              className="rounded-xl bg-white hover:opacity-90 text-brand-black px-4 py-2 font-poppins font-medium text-xs transition-all active:scale-[0.98] cursor-pointer"
+              className="font-poppins"
             >
               Accept Telemetry
-            </button>
+            </Button>
           </div>
         </motion.div>
       )}

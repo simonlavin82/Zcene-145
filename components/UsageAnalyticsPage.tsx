@@ -1872,18 +1872,22 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                                 </div>
 
                                 {onInspectUser && (
-                                    <button
+                                    <Button
                                         type="button"
+                                        variant="accent"
+                                        size="md"
+                                        iconPosition="left"
+                                        fullWidth
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             onInspectUser(user);
                                         }}
-                                        className={`w-full h-9 px-3 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer select-none ${RADIUS_TOKENS.button}`}
+                                        className="select-none"
                                         title={`Inspect ${user.email}'s live wallet and curated zcenes`}
                                     >
                                         <span className="material-symbols-outlined !text-[15px]">visibility</span>
                                         <span>Inspect Wallet</span>
-                                    </button>
+                                    </Button>
                                 )}
                             </div>
 
@@ -1952,18 +1956,21 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                                                 )}
                                             </div>
                                             {onInspectUser && (
-                                                <button
+                                                <Button
                                                     type="button"
+                                                    variant="accent"
+                                                    size="sm"
+                                                    iconPosition="left"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         onInspectUser(user);
                                                     }}
-                                                    className="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer select-none shrink-0"
+                                                    className="select-none"
                                                     title={`Inspect ${user.email}'s live wallet and curated zcenes`}
                                                 >
                                                     <span className="material-symbols-outlined !text-[13px]">visibility</span>
-                                                    Inspect Wallet
-                                                </button>
+                                                    <span>Inspect Wallet</span>
+                                                </Button>
                                             )}
                                         </div>
                                     </td>
@@ -3366,7 +3373,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     setArchiveSearchQuery('');
                                     setIsArchiveSearchOpen(false);
                                 }}
-                                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                                className="h-8 px-3.5 inline-flex items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
                             >
                                 {isInspectingOtherUser ? 'Exit Inspection' : 'Return to Admin View'}
                             </button>
@@ -3418,14 +3425,16 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     </div>
 
                                     {!isInspectingOtherUser && !isAdmin && (
-                                        <button
+                                        <Button
                                             type="button"
+                                            variant="primary"
+                                            size="md"
                                             data-testid="analytics-topup-btn"
                                             onClick={() => triggerTopUp()}
-                                            className="h-[38px] px-4 sm:px-5 bg-white text-brand-black rounded-xl font-medium text-sm inline-flex items-center justify-center gap-1.5 hover:opacity-90 active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                            className="!px-4 sm:!px-5 whitespace-nowrap"
                                         >
                                             + Top Up
-                                        </button>
+                                        </Button>
                                     )}
                                 </div>
 
@@ -3566,11 +3575,13 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     disabled={isGrantingTokens}
                                     className={`md:col-span-4 h-[38px] bg-zinc-950 border border-zinc-800 px-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
                                 />
-                                <button
+                                <Button
                                     type="submit"
+                                    variant="primary"
+                                    size="md"
                                     data-testid="admin-grant-submit"
                                     disabled={isGrantingTokens}
-                                    className={`md:col-span-2 h-[38px] px-4 bg-white text-brand-black text-xs font-semibold hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${RADIUS_TOKENS.button}`}
+                                    className="md:col-span-2 !px-3 !text-xs font-semibold whitespace-nowrap"
                                 >
                                     {isGrantingTokens ? (
                                         <>
@@ -3580,7 +3591,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     ) : (
                                         <span>Grant Tokens</span>
                                     )}
-                                </button>
+                                </Button>
                             </div>
 
                             {grantFeedback && (
@@ -3877,18 +3888,20 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             <p className="text-xs text-zinc-400 max-w-md mb-5">
                                                 Try searching by artist name, record label, or the Zcene where you discovered them.
                                             </p>
-                                            <button
+                                            <Button
                                                 type="button"
+                                                variant="secondary"
+                                                size="md"
+                                                iconPosition="left"
                                                 data-testid="archive-clear-search-btn"
                                                 onClick={() => {
                                                     setArchiveSearchQuery('');
                                                     setIsArchiveSearchOpen(false);
                                                 }}
-                                                className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                                             >
                                                 <span className="material-symbols-outlined !text-[16px]">close</span>
-                                                Clear Search
-                                            </button>
+                                                <span>Clear Search</span>
+                                            </Button>
                                         </div>
                                     ) : useCompact ? (
                                         <ResponsiveTableFrame mode="mobile" data-testid="stack-archive-mobile-list">
@@ -3929,22 +3942,25 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                                                         {!isInspectingOtherUser && (
                                                             <div className="flex items-center gap-2 pt-2 border-t border-zinc-800/60">
-                                                                <button
+                                                                <Button
                                                                     type="button"
+                                                                    variant="secondary"
+                                                                    size="md"
+                                                                    iconPosition="left"
                                                                     disabled={isBusy}
                                                                     data-testid={`archive-restore-${docKey}`}
                                                                     onClick={() => handleRestoreArchivedItem(item)}
-                                                                    className={`flex-1 h-9 px-3 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white border border-zinc-700/80 transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
+                                                                    className="flex-1"
                                                                 >
                                                                     <span className="material-symbols-outlined !text-[16px]">restore</span>
                                                                     <span>Restore to Stack</span>
-                                                                </button>
+                                                                </Button>
                                                                 <button
                                                                     type="button"
                                                                     disabled={isBusy}
                                                                     data-testid={`archive-delete-${docKey}`}
                                                                     onClick={() => setStackItemToDelete(item)}
-                                                                    className={`h-9 w-9 flex-shrink-0 flex items-center justify-center text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
+                                                                    className={`h-11 w-11 md:h-[38px] md:w-[38px] flex-shrink-0 flex items-center justify-center text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
                                                                     title="Permanently delete"
                                                                     aria-label={`Permanently delete ${displayTitle}`}
                                                                 >
@@ -4003,17 +4019,19 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                 {!isInspectingOtherUser && (
                                                                     <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
                                                                         <div className="inline-flex items-center justify-end gap-2">
-                                                                            <button
+                                                                            <Button
                                                                                 type="button"
+                                                                                variant="secondary"
+                                                                                size="sm"
+                                                                                iconPosition="left"
                                                                                 disabled={isBusy}
                                                                                 data-testid={`archive-restore-${docKey}`}
                                                                                 onClick={() => handleRestoreArchivedItem(item)}
-                                                                                className={`px-2.5 py-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white border border-zinc-700/80 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
                                                                                 title="Restore to My Stack"
                                                                             >
                                                                                 <span className="material-symbols-outlined !text-[15px]">restore</span>
                                                                                 <span>Restore</span>
-                                                                            </button>
+                                                                            </Button>
                                                                             <button
                                                                                 type="button"
                                                                                 disabled={isBusy}
@@ -4555,23 +4573,26 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             </ModalBody>
 
                             <ModalFooter>
-                                <button
+                                <Button
                                     type="button"
+                                    variant="ghost"
+                                    size="md"
                                     disabled={isDeleting}
                                     onClick={() => setStackItemToDelete(null)}
-                                    className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                                    className="!px-4"
                                 >
                                     Cancel
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                     type="button"
+                                    variant="destructive"
+                                    size="md"
                                     disabled={isDeleting}
                                     data-testid="stack-archive-confirm-delete-btn"
                                     onClick={handleConfirmPermanentDelete}
-                                    className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl text-sm transition-opacity disabled:opacity-50 cursor-pointer"
                                 >
                                     {isDeleting ? 'Deleting...' : 'Delete Forever'}
-                                </button>
+                                </Button>
                             </ModalFooter>
                         </ModalContainer>
                     </ModalBackdrop>

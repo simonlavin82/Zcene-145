@@ -706,7 +706,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     const doneBtn = screen.getByRole('button', { name: 'Done' });
-    expect(doneBtn).toHaveClass('px-6 h-[38px] bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95');
+    expect(doneBtn).toHaveClass('px-6 h-11 md:h-[38px] bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95');
 
     fireEvent.click(doneBtn);
     expect(mockSave).toHaveBeenCalled();
@@ -728,7 +728,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     const stripeConfirmBtn = screen.getByTestId('stripe-confirm-button');
-    expect(stripeConfirmBtn).toHaveClass('px-6 h-[38px] bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95');
+    expect(stripeConfirmBtn).toHaveClass('px-6 h-11 md:h-[38px] bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95');
     unmountStripe();
 
     // 3. TokenConfirmationDialog (Unlock Deep Connections CTA button)
@@ -747,7 +747,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     const tokenConfirmBtn = screen.getByTestId('token-authorize-button');
-    expect(tokenConfirmBtn).toHaveClass('px-6 h-[38px] bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95');
+    expect(tokenConfirmBtn).toHaveClass('px-6 h-11 md:h-[38px] bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95');
     expect(tokenConfirmBtn.textContent?.trim()).toBe('Confirm');
   });
 

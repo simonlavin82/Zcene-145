@@ -1454,7 +1454,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const confirmBtn = screen.getByTestId('stripe-confirm-button');
     expect(confirmBtn).toHaveTextContent('Confirm');
     expect(confirmBtn.textContent?.trim()).toBe('Confirm');
-    expect(confirmBtn).toHaveClass('px-6', 'h-[38px]', 'bg-white', 'text-brand-black', 'rounded-xl', 'font-medium', 'text-sm');
+    expect(confirmBtn).toHaveClass('px-6', 'h-11', 'md:h-[38px]', 'bg-white', 'text-brand-black', 'rounded-xl', 'font-medium', 'text-sm');
 
     const activityLink = screen.getByTestId('stripe-token-activity-link');
     const footerRow = activityLink.parentElement!;
