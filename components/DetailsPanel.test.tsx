@@ -1,4 +1,6 @@
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { NodeDetailsCard, DetailsPanel, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
 import { audioController, stopGlobalAudio } from './AudioPreviewPlayer';
@@ -6876,6 +6878,142 @@ describe('DetailsPanel', () => {
                 );
                 expect(markerAns).toBe('Portishead matches 1 of 1 criteria in your Trip-Hop Marker, lining up on style (Atmospheric).');
             }, 15000);
+        });
+
+        describe('Pass 9.4: Admin Deep Web Parity, 45s Timeout + clearTimeout & Taller Q&A Scroll', () => {
+            it('enforces atomic remainingMessages decrement in server.js whenever deepWebSessionId is present (admin parity)', () => {
+                const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.js'), 'utf-8');
+                expect(serverSrc).toContain('if (!deepWebSessionId && !isCallerAdmin)');
+                expect(serverSrc).toContain('if (deepWebSessionId) {');
+                expect(serverSrc).toContain('remainingMessages: remaining - 1');
+                expect(serverSrc).toContain('decrementedSessionRef = sessionRef;');
+                expect(serverSrc).not.toContain('if (isCallerAdmin && deepWebSessionId)');
+                expect(serverSrc).not.toContain('if (!isCallerAdmin) {\n    if (!deepWebSessionId)');
+            });
+
+            it('uses a 45s chat timeout with clearTimeout cleanup so >20s streams succeed without dangling timers', async () => {
+                (streamNodeChat as any).mockClear();
+                (streamNodeChat as any).mockImplementationOnce(
+                    (_n: any, _h: any, _m: any, _g: any, onChunk: (t: string) => void) =>
+                        new Promise<string>((resolve) => {
+                            setTimeout(() => {
+                                onChunk('Grounded 25s Deep Web insight.');
+                                resolve('Grounded 25s Deep Web insight.');
+                            }, 25000);
+                        })
+                );
+
+                vi.useFakeTimers();
+                const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+                const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+                try {
+                    const mockNode = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist' as const, label: 'Radiohead' };
+                    const detailsCache = new Map([['radiohead-gb', { summary: 'Art rock.', details: { artist: 'Radiohead' }, links: [] } as any]]);
+                    const onUpdateChatHistories = vi.fn();
+
+                    render(
+                        <DetailsPanel
+                            projectId="proj-1"
+                            selectedNode={mockNode}
+                            activeNodes={[mockNode]}
+                            tokenBalance={20}
+                            isAdmin={true}
+                            detailsCache={detailsCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={{ nodes: [mockNode], links: [] }}
+                            libraryArtists={[]}
+                            seedArtists={['Radiohead']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={0}
+                            isActive={true}
+                            isMagazineViewOpen={false}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={onUpdateChatHistories}
+                            onAddToStack={vi.fn()}
+                            activeDeepWebSession={{ sessionId: 'admin_global_deepweb_pass', remainingMessages: 3 }}
+                        />
+                    );
+
+                    fireEvent.click(screen.getByText('Deep Web'));
+                    fireEvent.change(screen.getByPlaceholderText('Ask Deep Web about Radiohead...'), {
+                        target: { value: 'Who engineered Kid A?' },
+                    });
+                    fireEvent.click(screen.getByTitle('Send'));
+
+                    // Flush getIdToken & kick off streamNodeChat + 45s timeoutPromise
+                    await act(async () => {
+                        await vi.advanceTimersByTimeAsync(10);
+                    });
+
+                    const timeoutCallIdx = setTimeoutSpy.mock.calls.findIndex((c) => c[1] === 45000);
+                    expect(timeoutCallIdx).toBeGreaterThanOrEqual(0);
+                    const registeredTimerId = setTimeoutSpy.mock.results[timeoutCallIdx]?.value;
+
+                    // Advance past old 20s limit to 25s when mock stream resolves cleanly
+                    await act(async () => {
+                        await vi.advanceTimersByTimeAsync(25000);
+                    });
+
+                    expect(clearTimeoutSpy).toHaveBeenCalledWith(registeredTimerId);
+                    const lastCall = onUpdateChatHistories.mock.calls[onUpdateChatHistories.mock.calls.length - 1][0];
+                    const resolvedMap = typeof lastCall === 'function' ? lastCall(new Map()) : lastCall;
+                    const msgs = resolvedMap.get('radiohead-gb') || [];
+                    expect(msgs[msgs.length - 1]?.text).toBe('Grounded 25s Deep Web insight.');
+                } finally {
+                    vi.useRealTimers();
+                    setTimeoutSpy.mockRestore();
+                    clearTimeoutSpy.mockRestore();
+                }
+            });
+
+            it('renders the Q&A scroll container with responsive max-h-80 sm:max-h-96 height', () => {
+                render(
+                    <NodeDetailsCard
+                        node={{ id: 'radiohead-gb', type: 'artist', label: 'Radiohead' }}
+                        details={{ summary: 'Art rock.', details: { artist: 'Radiohead' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: [], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[{ role: 'model', text: 'Taller scroll box check.', mode: 'instant' } as QaChatMessage]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+
+                const bubble = screen.getByText('Taller scroll box check.');
+                const scrollBox = bubble.closest('.overflow-y-auto');
+                expect(scrollBox).not.toBeNull();
+                expect(scrollBox?.className).toContain('max-h-80');
+                expect(scrollBox?.className).toContain('sm:max-h-96');
+                expect(scrollBox?.className).not.toContain('max-h-60');
+            });
         });
     });
 });

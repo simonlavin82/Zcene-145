@@ -2477,7 +2477,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                         data-testid="deep-cuts-connections-container"
                                                         className="flex flex-col p-4 rounded-xl bg-zinc-950/40 border border-zinc-800"
                                                     >
-                                                        <div ref={chatContainerRef} className={`max-h-60 overflow-y-auto space-y-4 scrollbar-thin scrollbar-thumb-zinc-800 pr-1 ${chatHistory.length === 0 ? 'hidden' : 'mb-4'}`}>
+                                                        <div ref={chatContainerRef} className={`max-h-80 sm:max-h-96 overflow-y-auto space-y-4 scrollbar-thin scrollbar-thumb-zinc-800 pr-1 ${chatHistory.length === 0 ? 'hidden' : 'mb-4'}`}>
                                                             {chatHistory.length === 0 ? null : (
                                                                 chatHistory.map((msg, i) => (
                                                                     <div key={i} className={`flex flex-col group relative ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
@@ -5040,11 +5040,18 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                     }
                 );
 
-                const timeoutPromise = new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error("Chat request timed out")), 20000)
-                );
+                let timeoutId: ReturnType<typeof setTimeout> | undefined;
+                const timeoutPromise = new Promise((_, reject) => {
+                    timeoutId = setTimeout(() => reject(new Error("Chat request timed out")), 45000);
+                });
 
-                await Promise.race([chatPromise, timeoutPromise]);
+                try {
+                    await Promise.race([chatPromise, timeoutPromise]);
+                } finally {
+                    if (timeoutId !== undefined) {
+                        clearTimeout(timeoutId);
+                    }
+                }
             }
         } catch (err: any) {
             console.error("Chat error:", err);

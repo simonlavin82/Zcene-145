@@ -165,23 +165,14 @@ app.all('/api/gemini/*wildcard', async (req, res) => {
     }
   };
 
-  if (isCallerAdmin && deepWebSessionId) {
-    try {
-      const adminSessionSnap = await db.collection('deepWebSessions').doc(deepWebSessionId).get();
-      if (adminSessionSnap.exists) {
-        activeSessionData = adminSessionSnap.data() || null;
-      }
-    } catch (_) {}
+  if (!deepWebSessionId && !isCallerAdmin) {
+    return res.status(403).json({
+      code: "DEEP_WEB_SESSION_REQUIRED",
+      error: "DEEP_WEB_SESSION_REQUIRED: Unlock a 3-message Deep Connections session to continue.",
+    });
   }
 
-  if (!isCallerAdmin) {
-    if (!deepWebSessionId) {
-      return res.status(403).json({
-        code: "DEEP_WEB_SESSION_REQUIRED",
-        error: "DEEP_WEB_SESSION_REQUIRED: Unlock a 3-message Deep Connections session to continue.",
-      });
-    }
-
+  if (deepWebSessionId) {
     try {
       const sessionRef = db.collection('deepWebSessions').doc(deepWebSessionId);
       await db.runTransaction(async (tx) => {
@@ -195,7 +186,7 @@ app.all('/api/gemini/*wildcard', async (req, res) => {
         if (!sData.uid || sData.uid !== decodedToken.uid) {
           throw new Error("SESSION_OWNER_MISMATCH");
         }
-        // V38.4: Zero time expiry — session remains valid until remainingMessages reaches 0
+        // V38.4: Zero time expiry, session remains valid until remainingMessages reaches 0
         const remaining = Math.max(0, Math.floor(Number(sData.remainingMessages) || 0));
         if (remaining <= 0) {
           throw new Error("SESSION_EXHAUSTED");
