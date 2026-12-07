@@ -1221,29 +1221,21 @@ export function evaluateEntityMarkers(
 
     if (profile.style?.trim()) {
       totalActive += 1;
-      const rawStyle = profile.style.trim().toLowerCase();
-      let styleMatched = false;
-      if (nodeStyle.length > 0) {
-        if (rawStyle.includes(',')) {
-          styleMatched = rawStyle
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .some((tok) => nodeStyle.includes(tok) || tok.includes(nodeStyle));
-        } else {
-          styleMatched = nodeStyle.includes(rawStyle) || rawStyle.includes(nodeStyle);
-        }
-      } else {
-        const bio = (details?.summary || '').toLowerCase();
-        const hook = (details?.recommendationReason || '').toLowerCase();
-        const tokens = rawStyle.includes(',')
-          ? rawStyle.split(',').map((s) => s.trim()).filter(Boolean)
-          : [rawStyle];
-        styleMatched = tokens.some(
-          (tok) => genreStr.includes(tok) || bio.includes(tok) || hook.includes(tok)
-        );
+      const rawStyleTokens = profile.style
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const bio = nodeStyle.length > 0 ? '' : (details?.summary || '').toLowerCase();
+      const hook = nodeStyle.length > 0 ? '' : (details?.recommendationReason || '').toLowerCase();
+      const matchedTokens = rawStyleTokens.filter((tok) => {
+        const tLower = tok.toLowerCase();
+        return nodeStyle.length > 0
+          ? nodeStyle.includes(tLower) || tLower.includes(nodeStyle)
+          : genreStr.includes(tLower) || bio.includes(tLower) || hook.includes(tLower);
+      });
+      if (matchedTokens.length > 0) {
+        matchedCriteria.push(`Style (${matchedTokens.slice(0, 2).join(', ')})`);
       }
-      if (styleMatched) matchedCriteria.push(`Style (${profile.style.trim()})`);
     }
 
     if (profile.favoriteOrigin?.trim()) {
@@ -2050,8 +2042,12 @@ const MARKER_CRITERION_PROSE_MAP: Record<string, string> = {
 };
 
 export function formatMarkerCriterionLabel(rawCriterion: string): string {
-  const key = (rawCriterion || '').split(' (')[0].trim();
-  return MARKER_CRITERION_PROSE_MAP[key.toLowerCase()] || key.toLowerCase();
+  const trimmed = (rawCriterion || '').trim();
+  const match = trimmed.match(/^([^(]+?)(?:\s*\((.+)\))?$/);
+  const rawKey = (match ? match[1] : trimmed).trim();
+  const value = match && match[2] ? match[2].trim() : '';
+  const proseKey = MARKER_CRITERION_PROSE_MAP[rawKey.toLowerCase()] || rawKey.toLowerCase();
+  return value ? `${proseKey} (${value})` : proseKey;
 }
 
 export function formatMultiHopChainClause(

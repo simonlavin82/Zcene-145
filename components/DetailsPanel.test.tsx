@@ -579,7 +579,7 @@ describe('DetailsPanel', () => {
         fireEvent.click(deepWebToggle);
 
         // Type query in chat input
-        const chatInput = screen.getByPlaceholderText('Consult Zcene AI...');
+        const chatInput = screen.getByPlaceholderText('Ask Deep Web about Needtobreathe...');
         fireEvent.change(chatInput, { target: { value: 'what is their latest release?' } });
 
         // Click Send button to submit
@@ -662,7 +662,7 @@ describe('DetailsPanel', () => {
         );
 
         fireEvent.click(screen.getByText('Deep Web'));
-        fireEvent.change(screen.getByPlaceholderText('Consult Zcene AI...'), { target: { value: 'tell me more' } });
+        fireEvent.change(screen.getByPlaceholderText('Ask Deep Web about Needtobreathe...'), { target: { value: 'tell me more' } });
         fireEvent.click(screen.getByTitle('Send'));
 
         const confirmBtn = await screen.findByTestId('token-authorize-button');
@@ -730,7 +730,7 @@ describe('DetailsPanel', () => {
         fireEvent.click(screen.getByText('Deep Web'));
 
         // Type query in chat input
-        const chatInput = screen.getByPlaceholderText('Consult Zcene AI...');
+        const chatInput = screen.getByPlaceholderText('Ask Deep Web about Needtobreathe...');
         fireEvent.change(chatInput, { target: { value: 'what is their latest release?' } });
         fireEvent.click(screen.getByTitle('Send'));
 
@@ -803,7 +803,7 @@ describe('DetailsPanel', () => {
         fireEvent.click(screen.getByText('Deep Web'));
 
         // Send 1st message -> triggers 3-Token unlock modal
-        const chatInput = screen.getByPlaceholderText('Consult Zcene AI...');
+        const chatInput = screen.getByPlaceholderText('Ask Deep Web about Fiddlehead...');
         fireEvent.change(chatInput, { target: { value: 'have they toured with spaced?' } });
         fireEvent.click(screen.getByTitle('Send'));
 
@@ -3742,7 +3742,7 @@ describe('DetailsPanel', () => {
                         />
                     );
 
-                    const chatBox = screen.getByPlaceholderText('Consult Zcene AI...') as HTMLTextAreaElement;
+                    const chatBox = screen.getByPlaceholderText('Ask Deep Web about Madball...') as HTMLTextAreaElement;
                     fireEvent.click(screen.getByLabelText('Start dictation'));
                     expect(instances).toHaveLength(1);
                     expect(screen.getByLabelText('Stop dictation')).toBeInTheDocument();
@@ -4859,7 +4859,7 @@ describe('DetailsPanel', () => {
                         />
                     );
 
-                    const textarea = screen.getByPlaceholderText('Consult Zcene AI...') as HTMLTextAreaElement;
+                    const textarea = screen.getByPlaceholderText('Ask Deep Web about Fiddlehead...') as HTMLTextAreaElement;
                     expect(textarea).toHaveAttribute('maxLength', '500');
                     expect(screen.queryByTestId('deep-web-chat-counter')).not.toBeInTheDocument();
 
@@ -6123,7 +6123,7 @@ describe('DetailsPanel', () => {
                 );
 
                 fireEvent.click(screen.getByText('Deep Web'));
-                fireEvent.change(screen.getByPlaceholderText('Consult Zcene AI...'), { target: { value: 'Tell me about Homogenic' } });
+                fireEvent.change(screen.getByPlaceholderText('Ask Deep Web about Björk...'), { target: { value: 'Tell me about Homogenic' } });
                 fireEvent.click(screen.getByTitle('Send'));
 
                 await waitFor(() => {
@@ -6327,7 +6327,7 @@ describe('DetailsPanel', () => {
                     scenes,
                     userTaste: [{ id: 'm-90s', name: '90s Art Rock', color: 'teal', isActive: true, favoriteLabel: 'Parlophone', favoriteGenre: 'Alternative Rock', style: 'Experimental', favoriteOrigin: 'United Kingdom', eraMin: 1980, eraMax: 1995 }],
                 });
-                expect(posMarkerAns).toBe('Radiohead matches 5 of 5 criteria in your 90s Art Rock Marker, lining up on label, genre, style, origin, and founding era.');
+                expect(posMarkerAns).toBe('Radiohead matches 5 of 5 criteria in your 90s Art Rock Marker, lining up on label (Parlophone), genre (Alternative Rock), style (Experimental), origin (United Kingdom), and founding era (1985).');
 
                 const cardLabel = { id: 'parlophone', canonicalId: 'parlophone', type: 'label', group: 2, label: 'Parlophone' } as Node;
                 const lblLegacy = await actualGemini.streamLocalHeuristicChat(cardLabel, 'What is their legacy in the scene?', detailsCache, graphData, vi.fn(), { scenes });
@@ -6412,8 +6412,9 @@ describe('DetailsPanel', () => {
                     )
                 ).toBe('they toured alongside Blur and were influenced by Massive Attack');
 
-                expect(formatMarkerCriterionLabel('Founded (1985-1995)')).toBe('founding era');
-                expect(formatMarkerCriterionLabel('Origin (UK)')).toBe('origin');
+                expect(formatMarkerCriterionLabel('Founded (1991)')).toBe('founding era (1991)');
+                expect(formatMarkerCriterionLabel('Origin (United Kingdom)')).toBe('origin (United Kingdom)');
+                expect(formatMarkerCriterionLabel('Origin')).toBe('origin');
             });
 
             it('polishes Gorillaz role, PJ Harvey marker, R.E.M. low-axis sound, and Sigur Rós multi-root paragraphs cleanly', async () => {
@@ -6523,7 +6524,7 @@ describe('DetailsPanel', () => {
                         userTaste: [{ id: 'm-uk', name: '90s UK', color: 'teal', isActive: true, favoriteGenre: 'Shoegaze', style: '', favoriteOrigin: 'Ireland', eraMin: 1990, eraMax: 1995 }],
                     }
                 );
-                expect(pjMarker).toBe('PJ Harvey matches 1 of 3 criteria in your 90s UK Marker, lining up on founding era.');
+                expect(pjMarker).toBe('PJ Harvey matches 1 of 3 criteria in your 90s UK Marker, lining up on founding era (1991).');
 
                 // 3. R.E.M. "What sound do they have?": natural low-axis phrasing
                 const remSound = await actualGemini.streamLocalHeuristicChat(
@@ -6624,6 +6625,257 @@ describe('DetailsPanel', () => {
                 ]);
                 expect(serializePersistedChatHistories(withLive) === s0).toBe(false);
             });
+        });
+
+        describe('Pass 9.3: Deep Web Streaming Spaces, Zine Modal Layering, Unlock Copy & Instant Upgrades', () => {
+            it('preserves SSE chunk-boundary spaces and paragraph breaks during streamNodeChat cumulative sanitization', async () => {
+                const sseChunks = [
+                    'gateway into',
+                    ' Radiohead',
+                    ' and ',
+                    '**alternative**',
+                    ' rock',
+                    ' \u2014 ',
+                    'The Bends',
+                    ' from ',
+                    '1995.\n\n',
+                    'Lush warmth',
+                    ' should carry',
+                    ' the entire sonic',
+                    ' evolution.',
+                ];
+
+                vi.resetModules();
+                vi.doMock('@google/genai', () => ({
+                    GoogleGenAI: class MockGoogleGenAI {
+                        models = {
+                            generateContentStream: vi.fn(async () => ({
+                                async *[Symbol.asyncIterator]() {
+                                    for (const text of sseChunks) {
+                                        yield { text };
+                                    }
+                                },
+                            })),
+                        };
+                    },
+                    Type: {},
+                    ThinkingLevel: {},
+                }));
+
+                try {
+                    const freshGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
+                    const streamedUpdates: string[] = [];
+                    const rhNode = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead' } as Node;
+                    const finalText = await freshGemini.streamNodeChat(
+                        rhNode,
+                        [],
+                        'What is their sound?',
+                        { nodes: [rhNode], links: [] },
+                        (partial) => streamedUpdates.push(partial),
+                        { idToken: 'tok-1', deepWebSessionId: 'sess-1' }
+                    );
+
+                    expect(finalText).toBe(
+                        'gateway into Radiohead and alternative rock, The Bends from 1995.\n\nLush warmth should carry the entire sonic evolution.'
+                    );
+                    expect(streamedUpdates[1]).toBe('gateway into Radiohead');
+                    expect(finalText).not.toContain('intoRadiohead');
+                    expect(finalText).not.toContain('alternativerock');
+                    expect(finalText).not.toContain('\u2014');
+                } finally {
+                    vi.doUnmock('@google/genai');
+                    vi.resetModules();
+                }
+            });
+
+            it('renders Unlock Deep Web modal at z-[1200] above Zine z-[1000] with humanized copy and zero Session Scope box', async () => {
+                const mockNode = { id: 'radiohead-gb', type: 'artist' as const, label: 'Radiohead' };
+                const detailsCache = new Map([['radiohead-gb', { summary: 'Art rock.', details: { artist: 'Radiohead' }, links: [] } as any]]);
+
+                render(
+                    <DetailsPanel
+                        projectId="proj-1"
+                        selectedNode={mockNode}
+                        activeNodes={[mockNode]}
+                        tokenBalance={20}
+                        isAdmin={false}
+                        detailsCache={detailsCache}
+                        loadingNodeIds={new Set<string>()}
+                        onTogglePinNode={vi.fn()}
+                        pinnedNodes={new Set<string>()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes: [mockNode], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={true}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                fireEvent.click(screen.getByText('Q&A'));
+                fireEvent.click(screen.getByText('Deep Web'));
+                const textarea = screen.getByPlaceholderText('Ask Deep Web about Radiohead...');
+                fireEvent.change(textarea, { target: { value: 'Who produced OK Computer?' } });
+                fireEvent.click(screen.getByTitle('Send'));
+
+                const modalTitle = await screen.findByTestId('token-gate-title');
+                expect(modalTitle).toHaveTextContent('Unlock Deep Web');
+
+                const backdrop = modalTitle.closest('[data-modal-backdrop="true"]');
+                expect(backdrop).not.toBeNull();
+                expect(backdrop?.className).toContain('z-[1200]');
+
+                const body = screen.getByTestId('token-gate-modal-body');
+                expect(body).toHaveTextContent('Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.');
+                expect(body).not.toHaveTextContent('Session Scope');
+                expect(body).not.toHaveTextContent('All Artists & Zcenes (No Expiration)');
+                expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('3 Tokens');
+                expect(screen.getByTestId('token-pricing-help-link')).toHaveTextContent('Token Pricing');
+            });
+
+            it('promotes "What is the connection to..." above Instant preset chips and uses dynamic Deep Web placeholder', () => {
+                const rhNode = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist' as const, group: 1, label: 'Radiohead', isSeed: true };
+                const bjorkNode = { id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist' as const, group: 1, label: 'Björk' };
+
+                render(
+                    <NodeDetailsCard
+                        node={rhNode}
+                        details={{ summary: 'British art rock.', details: { artist: 'Radiohead', genre: 'Art Rock', origin: 'UK', founded: '1985' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{
+                            nodes: [rhNode, bjorkNode],
+                            links: [{ source: 'radiohead-gb', target: 'bjork-is', value: 1, weight: 0.8 }],
+                        }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+
+                const connectionSelect = screen.getByLabelText('What is the connection to');
+                const firstPresetChip = screen.getByText('What sound do they have?');
+                expect(connectionSelect.compareDocumentPosition(firstPresetChip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+                // Verify label node uses clean label placeholder in Deep Web mode
+                render(
+                    <NodeDetailsCard
+                        node={{ id: 'parlophone', type: 'label', group: 2, label: 'Parlophone' }}
+                        details={{ summary: 'British label.', details: { genre: 'Alternative Rock' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: [], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={[]}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="live"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+                expect(screen.getByPlaceholderText('Ask Deep Web about Parlophone...')).toBeInTheDocument();
+            });
+
+            it('uses pronoun opener in multi-hop connections and narrows matched multi-style tokens in Marker prose', async () => {
+                const actualGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
+
+                const s1Portis = { id: 'scene-1::portishead-gb', canonicalId: 'portishead-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Portishead' } as Node;
+                const s1Rh = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s2Rh = { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s2CaveIn = { id: 'scene-2::cave-in-us', canonicalId: 'cave-in-us', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Cave In' } as Node;
+                const s2Madball = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+                const s3Madball = { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', type: 'artist', group: 1, label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+                const s3Bio = { id: 'scene-3::biohazard-us', canonicalId: 'biohazard-us', sceneId: 'scene-3', type: 'artist', group: 1, label: 'Biohazard' } as Node;
+
+                const graphData = {
+                    nodes: [s1Portis, s1Rh, s2Rh, s2CaveIn, s2Madball, s3Madball, s3Bio],
+                    links: [
+                        { source: 'scene-1::portishead-gb', target: 'scene-1::radiohead-gb', value: 1, weight: 0.8, forwardContext: 'shared Bristol trip-hop roots with' },
+                        { source: 'scene-2::radiohead-gb', target: 'scene-2::cave-in-us', value: 1, weight: 0.4, forwardContext: 'inspired the atmospheric turn of' },
+                        { source: 'scene-2::cave-in-us', target: 'scene-2::madball-us', value: 1, weight: 0.4, forwardContext: 'shared hardcore roots with' },
+                        { source: 'scene-3::madball-us', target: 'scene-3::biohazard-us', value: 1, weight: 0.9, forwardContext: 'shared NYHC brotherhood with' },
+                    ],
+                };
+                const crossSceneLinks = [
+                    { id: 'csl-rh', sourceSceneId: 'scene-1', targetSceneId: 'scene-2', sourceNodeId: 'scene-1::radiohead-gb', targetNodeId: 'scene-2::radiohead-gb', sourceCanonicalId: 'radiohead-gb', targetCanonicalId: 'radiohead-gb', bridgeType: 'identity' as const, forwardContext: 'anchors', inverseContext: 'anchors', weight: 1 },
+                    { id: 'csl-mb', sourceSceneId: 'scene-2', targetSceneId: 'scene-3', sourceNodeId: 'scene-2::madball-us', targetNodeId: 'scene-3::madball-us', sourceCanonicalId: 'madball-us', targetCanonicalId: 'madball-us', bridgeType: 'identity' as const, forwardContext: 'anchors', inverseContext: 'anchors', weight: 1 },
+                ];
+                const scenes: ProjectScene[] = [
+                    { sceneId: 'scene-1', sceneIndex: 0, title: 'Radiohead', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: [s1Portis, s1Rh], links: [graphData.links[0]] }, synthesisRationale: 'S1', artistSnippets: {}, centerOffset: { x: 1000, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-2', sceneIndex: 1, title: 'Radiohead + Madball', seedArtists: 'Radiohead::Madball', seedIds: ['radiohead-gb', 'madball-us'], discoveryFilters: {}, graphData: { nodes: [s2Rh, s2CaveIn, s2Madball], links: [graphData.links[1], graphData.links[2]] }, synthesisRationale: 'S2', artistSnippets: {}, centerOffset: { x: 2050, y: 1000 }, status: 'completed', updatedAt: 1 },
+                    { sceneId: 'scene-3', sceneIndex: 2, title: 'Madball', seedArtists: 'Madball', seedIds: ['madball-us'], discoveryFilters: {}, graphData: { nodes: [s3Madball, s3Bio], links: [graphData.links[3]] }, synthesisRationale: 'S3', artistSnippets: {}, centerOffset: { x: 3100, y: 1000 }, status: 'completed', updatedAt: 1 },
+                ];
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['portishead-gb', { summary: 'Bristol trip-hop.', details: { artist: 'Portishead', genre: 'Trip-Hop', style: 'Atmospheric', origin: 'Bristol, United Kingdom', founded: '1991' }, links: [], sonicDna: { aggression: 2, atmosphere: 9, melody: 8, experimentation: 8, electronic: 9, drive: 4 } }],
+                    ['biohazard-us', { summary: 'Brooklyn hardcore.', details: { artist: 'Biohazard', genre: 'Hardcore', style: 'Groove-Heavy', origin: 'New York, USA', founded: '1987' }, links: [], sonicDna: { aggression: 9, atmosphere: 2, melody: 3, experimentation: 2, electronic: 1, drive: 9 } }],
+                ]);
+
+                const multiHop = await actualGemini.streamLocalHeuristicChat(
+                    { id: 'portishead-gb', canonicalId: 'portishead-gb', type: 'artist', group: 1, label: 'Portishead' },
+                    'What is the connection to Biohazard?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    { scenes, crossSceneLinks, seedArtists: ['Radiohead', 'Madball'] }
+                );
+                expect(multiHop).toContain('Portishead links to Biohazard in four steps');
+                expect(multiHop).toContain('That trail opens where Portishead shared Bristol trip-hop roots with Radiohead.');
+                expect(multiHop).toContain("They sit at the far edge of Biohazard's lineage.");
+                expect(multiHop).toContain('The two occupy opposite ends of the sonic spectrum');
+                expect(multiHop).not.toContain("Portishead sits at the far edge of Biohazard's lineage.");
+
+                // Multi-style Marker narrows parenthetical to only the matched style token
+                const markerAns = await actualGemini.streamLocalHeuristicChat(
+                    { id: 'portishead-gb', canonicalId: 'portishead-gb', type: 'artist', group: 1, label: 'Portishead' },
+                    'How do they match my Markers?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    {
+                        scenes,
+                        userTaste: [{ id: 'm-1', name: 'Trip-Hop', color: 'teal', isActive: true, favoriteGenre: '', style: 'Atmospheric, Shoegaze, Noise', favoriteOrigin: '', eraMin: null, eraMax: null }],
+                    }
+                );
+                expect(markerAns).toBe('Portishead matches 1 of 1 criteria in your Trip-Hop Marker, lining up on style (Atmospheric).');
+            }, 15000);
         });
     });
 });

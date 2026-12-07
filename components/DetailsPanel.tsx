@@ -2553,7 +2553,10 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                                 setChatInput(e.target.value.slice(0, INPUT_LIMITS.DEEP_WEB_CHAT));
                                                                             }}
                                                                             onKeyDown={handleKeyDown}
-                                                                            placeholder="Consult Zcene AI..."
+                                                                            placeholder={(() => {
+                                                                                const qaTargetName = getArtistDisplayName(details, node);
+                                                                                return qaTargetName ? `Ask Deep Web about ${qaTargetName}...` : 'Ask Deep Web anything...';
+                                                                            })()}
                                                                             className="flex-1 w-full h-full bg-zinc-950 border border-zinc-700 pt-2.5 pb-12 pl-4 pr-11 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-primary transition-all rounded-xl resize-none scrollbar-thin scrollbar-thumb-zinc-700"
                                                                         />
                                                                         {displayedChatInput && (
@@ -2635,6 +2638,32 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                 </div>
                                                             ) : (
                                                                 <div className="flex flex-col items-start gap-2.5">
+                                                                    {!isLabelNode && connectionDropdownGroups.length > 0 && (
+                                                                        <div className="relative w-full sm:w-auto max-w-full">
+                                                                            <select
+                                                                                aria-label="What is the connection to"
+                                                                                className="appearance-none w-full sm:w-auto max-w-full truncate px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-300 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary pr-8"
+                                                                                onChange={(e) => {
+                                                                                    if (e.target.value) {
+                                                                                        const query = `What is the connection to ${e.target.value}?`;
+                                                                                        setClickedChips(prev => new Set(prev).add(query));
+                                                                                        onSendMessage(query);
+                                                                                        e.target.value = "";
+                                                                                    }
+                                                                                }}
+                                                                            >
+                                                                                <option value="">What is the connection to...</option>
+                                                                                {connectionDropdownGroups.map(group => (
+                                                                                    <optgroup key={group.label} label={group.label}>
+                                                                                        {group.peers.map(peer => (
+                                                                                            <option key={`${group.label}-${peer}`} value={peer}>{peer}</option>
+                                                                                        ))}
+                                                                                    </optgroup>
+                                                                                ))}
+                                                                            </select>
+                                                                            <span className="material-symbols-outlined !text-[14px] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">expand_more</span>
+                                                                        </div>
+                                                                    )}
                                                                     <div className="flex flex-wrap gap-2 w-full">
                                                                         {(isChipsExpanded ? qaChipPlan.eligibleChips : qaChipPlan.visibleChips).map((chip, idx) => {
                                                                             const isClicked = clickedChips.has(chip);
@@ -2656,32 +2685,6 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                                 </button>
                                                                             );
                                                                         })}
-                                                                        {!isLabelNode && connectionDropdownGroups.length > 0 && (
-                                                                            <div className="relative max-w-full">
-                                                                                <select
-                                                                                    aria-label="What is the connection to"
-                                                                                    className="appearance-none max-w-full truncate px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-400 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary pr-8"
-                                                                                    onChange={(e) => {
-                                                                                        if (e.target.value) {
-                                                                                            const query = `What is the connection to ${e.target.value}?`;
-                                                                                            setClickedChips(prev => new Set(prev).add(query));
-                                                                                            onSendMessage(query);
-                                                                                            e.target.value = "";
-                                                                                        }
-                                                                                    }}
-                                                                                >
-                                                                                    <option value="">What is the connection to...</option>
-                                                                                    {connectionDropdownGroups.map(group => (
-                                                                                        <optgroup key={group.label} label={group.label}>
-                                                                                            {group.peers.map(peer => (
-                                                                                                <option key={`${group.label}-${peer}`} value={peer}>{peer}</option>
-                                                                                            ))}
-                                                                                        </optgroup>
-                                                                                    ))}
-                                                                                </select>
-                                                                                <span className="material-symbols-outlined !text-[14px] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">expand_more</span>
-                                                                            </div>
-                                                                        )}
                                                                     </div>
                                                                     {qaChipPlan.overflowChips.length > 0 && (
                                                                         <Button
@@ -6454,7 +6457,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                     isAdmin={isAdmin}
                     error={deepWebUnlockError}
                     cachedArtists={[]}
-                    missingArtists={["All Artists & Zcenes (No Expiration)"]}
+                    missingArtists={[]}
                 />,
                 document.body
             )}

@@ -2213,8 +2213,9 @@ export const streamLocalHeuristicChat = async (
 
         const hasLineage = pathResult.hops !== null && pathResult.dots > 0;
         const prevStartedWithNode = parts.length > 0 && parts[parts.length - 1].trim().toLowerCase().startsWith(nodeName.toLowerCase());
+        const usePronounForLineage = pathResult.steps.length >= 2 || prevStartedWithNode;
         const linSentence = hasLineage
-            ? narrateLineageProximity(nodeName, peerName, pathResult, { usePronoun: prevStartedWithNode })
+            ? narrateLineageProximity(nodeName, peerName, pathResult, { usePronoun: usePronounForLineage })
             : '';
         const sonicClause = narrateSonicComparison(nodeName, peerName, sonicDna, peerDetails?.sonicDna, soundSim, {
             subject: linSentence.startsWith('They ') ? 'The two' : 'They',
@@ -2682,12 +2683,13 @@ STRICT CHAT OUTPUT RULES:
             config
         });
 
+        let rawText = "";
         let fullText = "";
         for await (const chunk of result) {
             const text = chunk.text;
             if (text) {
-                const cleaned = stripEmDashes(text.replace(/[*#]/g, ''));
-                fullText += cleaned;
+                rawText += text;
+                fullText = stripEmDashes(rawText.replace(/[*#]/g, ''));
                 onChunk(fullText);
             }
         }

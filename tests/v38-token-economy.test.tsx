@@ -863,7 +863,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
       />
     );
 
-    expect(screen.getByText(/across all artists and Zcenes with no expiration/i)).toBeInTheDocument();
+    expect(screen.getByText(/any artist, label, or Zcene, with no expiration/i)).toBeInTheDocument();
 
     // 2. unlockDeepWebSessionCallable in tokenWallet.ts scopes canonicalSessionId to _global_deepweb_pass
     const walletSrc = fs.readFileSync(path.resolve(__dirname, '../functions/src/tokenWallet.ts'), 'utf-8');

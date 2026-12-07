@@ -2400,9 +2400,31 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Specialized context-aware chips used in the Deep Cuts investigation panel. They feature three distinct visual states to guide the user: available (outline), spent (dimmed), and interactive dropdowns (native <code>&lt;select&gt;</code> masked as a chip).
+                                    Specialized context-aware controls used in the Deep Cuts investigation panel. On Artist cards, the interactive connection dropdown leads above the preset pills so users can immediately inspect any direct peer, Project Root, or cross-scene artist, followed by available (outline) and spent (dimmed) pills.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Interactive Connection Dropdown</p>
+                                        <div className="relative inline-block max-w-full group">
+                                            <select className="px-4 py-1.5 max-w-full truncate text-xs text-zinc-300 border border-zinc-700 rounded-full appearance-none hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary pr-8">
+                                                <option value="">What is the connection to...</option>
+                                                <optgroup label="Direct Connections">
+                                                    <option value="node-1">Spaced</option>
+                                                    <option value="node-2">Buggin</option>
+                                                </optgroup>
+                                            </select>
+                                            <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 !text-[16px] text-zinc-400 pointer-events-none group-hover:text-zinc-300">expand_more</span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                                <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700"></span>
+                                                bg-zinc-900 border-zinc-700
+                                            </span>
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
+                                                focus:ring-primary
+                                            </span>
+                                        </div>
+                                    </div>
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Available Action</p>
                                         <button className="px-4 py-1.5 text-xs text-zinc-400 border border-zinc-700 bg-zinc-900 rounded-full hover:bg-zinc-800 hover:text-white transition-colors">
@@ -2433,28 +2455,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-zinc-600 border border-zinc-700"></span>
                                                 text-zinc-600
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Interactive Connection Dropdown</p>
-                                        <div className="relative inline-block group">
-                                            <select className="px-4 py-1.5 text-xs text-zinc-400 border border-zinc-700 rounded-full appearance-none hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary pr-8">
-                                                <option value="">What is the connection to...</option>
-                                                <optgroup label="Direct Connections">
-                                                    <option value="node-1">Spaced</option>
-                                                    <option value="node-2">Buggin</option>
-                                                </optgroup>
-                                            </select>
-                                            <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 !text-[16px] text-zinc-500 pointer-events-none group-hover:text-zinc-300">expand_more</span>
-                                        </div>
-                                        <div className="flex flex-wrap gap-1.5 pt-2">
-                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700"></span>
-                                                bg-zinc-900 border-zinc-700
-                                            </span>
-                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
-                                                focus:ring-primary
                                             </span>
                                         </div>
                                     </div>

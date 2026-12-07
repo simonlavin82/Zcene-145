@@ -1215,7 +1215,7 @@ export const TokenConfirmationDialog: React.FC<{
       : 'Confirm Token Cost';
 
   return (
-    <ModalBackdrop className="z-[130]" onClick={() => !isBusy && onClose()}>
+    <ModalBackdrop className="z-[1200]" onClick={() => !isBusy && onClose()}>
       <ModalContainer data-testid="token-gate-modal">
         <ModalHeader className="shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
@@ -1250,14 +1250,14 @@ export const TokenConfirmationDialog: React.FC<{
         >
           <p className="leading-relaxed text-zinc-300">
             {type === 'live_chat_search'
-              ? 'Unlock 3 Deep Web Q&A consults. Works across all artists and Zcenes with no expiration.'
+              ? 'Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.'
               : effectiveTokenCost >= TOKEN_PRICING.COMPLEX_QUERY || type === 'live_synthesis'
                 ? 'Curate this multi-artist or custom-anchored Zcene and save it permanently to your Zcenes.'
                 : 'Curate this Zcene and unlock it permanently in your Zcenes.'}
           </p>
 
           <div className="bg-zinc-900/60 p-4 border border-zinc-800 rounded-xl space-y-3">
-            {allSelectedSubjects.length > 0 && (
+            {type !== 'live_chat_search' && allSelectedSubjects.length > 0 && (
               <div className="space-y-1.5 pb-2.5 border-b border-zinc-800">
                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                   {type === 'live_chat_search' ? 'Session Scope' : 'Selected Artists'}
@@ -1483,7 +1483,7 @@ export const GenerativeRationaleModal: React.FC<{
   const cleanRationaleMarkdown = cleanRationaleLines.join('\n');
 
   return (
-    <ModalBackdrop className="z-[130]" onClick={onClose}>
+    <ModalBackdrop className="z-[1200]" onClick={onClose}>
       <ModalContainer>
         <ModalHeader>
           <div className="flex items-center gap-2">
@@ -2012,7 +2012,7 @@ export const FilterGuidanceModal: React.FC<{
   };
 
   return (
-    <ModalBackdrop className="z-[130]" onClick={onClose}>
+    <ModalBackdrop className="z-[1200]" onClick={onClose}>
       <ModalContainer>
         <ModalHeader className="bg-red-950 border-red-900/50">
           <div className="flex items-center gap-2 text-red-400">
