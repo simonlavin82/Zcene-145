@@ -2444,29 +2444,39 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                         Unlock our advanced AI assistant features to map deeper relationships across your music canvas.
                                                     </p>
                                                     {user ? (
-                                                        <button
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="md"
+                                                            fullWidth
+                                                            data-testid="guest-deep-connections-cta"
                                                             onClick={() => onAuthRequest?.()}
-                                                            className={`w-full flex items-center justify-center gap-2 bg-primary ${isSmallScreen ? 'px-8 py-4 text-lg rounded-2xl' : 'px-6 py-2 text-sm rounded-xl'} font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50`}
+                                                            className={isSmallScreen ? '!h-11' : ''}
                                                         >
                                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
                                                                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                                                                 <line x1="12" y1="11" x2="12" y2="17" />
                                                                 <line x1="9" y1="14" x2="15" y2="14" />
                                                             </svg>
-                                                            Save to my Zcenes
-                                                        </button>
+                                                            <span>Save to my Zcenes</span>
+                                                        </Button>
                                                     ) : (
-                                                        <button
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="md"
+                                                            fullWidth
+                                                            data-testid="guest-deep-connections-cta"
                                                             onClick={() => onAuthRequest?.()}
-                                                            className={`w-full flex items-center justify-center gap-2 bg-primary ${isSmallScreen ? 'px-8 py-4 text-lg rounded-2xl' : 'px-6 py-2 text-sm rounded-xl'} font-medium text-brand-black transition-all duration-500 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50`}
+                                                            className={isSmallScreen ? '!h-11' : ''}
                                                         >
                                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
                                                                 <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
                                                                 <polyline points="10 17 15 12 10 7" />
                                                                 <line x1="15" y1="12" x2="3" y2="12" />
                                                             </svg>
-                                                            Sign in to save
-                                                        </button>
+                                                            <span>Sign in to save</span>
+                                                        </Button>
                                                     )}
                                                 </div>
                                             ) : (

@@ -273,7 +273,7 @@ const Header: React.FC<HeaderProps> = ({
                 type="button"
                 data-testid="header-token-pill"
                 onClick={triggerTopUpModal}
-                className="h-9 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer"
+                className="relative h-9 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']"
                 title="Top Up Tokens"
                 aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >

@@ -244,7 +244,7 @@ Checkbox.displayName = 'Checkbox';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'ghost';
-  size?: 'sm' | 'md' | 'toolbar' | 'pill';
+  size?: 'sm' | 'md' | 'toolbar';
   /** Applies -4px optical edge trim on the icon side to offset glyph side-bearings (default: 'none'). */
   iconPosition?: 'none' | 'left' | 'right';
   fullWidth?: boolean;
@@ -269,11 +269,6 @@ export const ButtonOpticalPadding: Record<
     left: 'pl-3 pr-4 gap-1.5',
     right: 'pl-4 pr-3 gap-1.5',
   },
-  pill: {
-    none: 'px-4 gap-1.5',
-    left: 'pl-3 pr-4 gap-1.5',
-    right: 'pl-4 pr-3 gap-1.5',
-  },
 };
 
 export const Button: React.FC<ButtonProps> = ({
@@ -288,9 +283,8 @@ export const Button: React.FC<ButtonProps> = ({
   const base = 'font-medium transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 active:scale-95 shrink-0 leading-none';
   const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
     sm: 'h-8 text-xs rounded-xl',
-    md: 'py-2 text-sm rounded-xl',
+    md: 'h-[38px] text-sm rounded-xl',
     toolbar: 'h-10 text-sm rounded-xl',
-    pill: 'py-1.5 text-xs rounded-full',
   };
   const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
     primary: 'bg-white text-brand-black hover:opacity-90',
@@ -2111,31 +2105,31 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </p>
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                                    <div className="space-y-4">
-                                        <div className="h-16 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
+                                    <div className="space-y-4 min-w-0">
+                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
                                             <Button variant="secondary" size="sm">Small Utility</Button>
                                         </div>
                                         <div>
                                             <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Small (Utility)</h4>
                                             <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">h-8</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-3.5</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-xs</code> (32px height) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
-                                            <p className="text-xs text-zinc-400 mt-2">Used for inline Save / Cancel pairs, tight metadata actions, secondary panel controls, and bidirectional inline list-expansion toggles (such as <code>Show N more</code> / <code>Show less</code> on <strong>Essential Listening</strong> and <strong>Key Catalog Releases</strong> when exceeding 5 releases, left-aligned in <code>print:hidden</code> with <code>hidden print:flex</code> archival print reveal and no accordion chevron, distinct from full-section <code>expand_more</code> accordions like <strong>Artist Catalog</strong> and <strong>Deep Connections</strong>) without pill-like collapse.</p>
+                                            <p className="text-xs text-zinc-400 mt-2">Used for inline Save / Cancel pairs, tight metadata actions, secondary panel controls, and inline list-expansion toggles without pill-like collapse.</p>
                                         </div>
                                     </div>
 
-                                    <div className="space-y-4">
-                                        <div className="h-16 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
-                                            <button className="bg-white text-brand-black px-6 py-2 text-sm rounded-xl font-medium">Standard CTA</button>
+                                    <div className="space-y-4 min-w-0">
+                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
+                                            <Button variant="primary" size="md">Standard CTA</Button>
                                         </div>
                                         <div>
                                             <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Medium (Standard)</h4>
-                                            <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-6</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">py-2</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-sm</code> (38px height) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
-                                            <p className="text-xs text-zinc-400 mt-2">The default size for most system actions and sidebar controls.</p>
+                                            <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">h-[38px]</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-6</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-sm</code> (38px height) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
+                                            <p className="text-xs text-zinc-400 mt-2">The default size for most system actions, modal footers, and sidebar controls.</p>
                                         </div>
                                     </div>
 
-                                    <div className="space-y-4">
-                                        <div className="h-16 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
-                                            <button className="bg-white text-brand-black px-8 py-4 text-base sm:text-lg rounded-xl font-medium">Hero Action</button>
+                                    <div className="space-y-4 min-w-0">
+                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
+                                            <button type="button" className="bg-white text-brand-black px-8 py-4 text-base sm:text-lg rounded-xl font-medium">Hero Action</button>
                                         </div>
                                         <div>
                                             <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Large (Hero/Mobile)</h4>
@@ -2145,14 +2139,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
 
-                                <div className="mt-8 p-4 bg-primary/5 border border-primary/20 rounded-xl">
-                                    <div className="flex items-center gap-2 text-primary mb-1">
-                                        <span className="material-symbols-outlined !text-[18px]">info</span>
-                                        <span className="text-xs font-semibold uppercase tracking-wider">Accessibility Note</span>
+                                <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl">
+                                        <div className="flex items-center gap-2 text-primary mb-1">
+                                            <span className="material-symbols-outlined !text-[18px]">info</span>
+                                            <span className="text-xs font-semibold uppercase tracking-wider">Accessibility Note</span>
+                                        </div>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">
+                                            On mobile viewports, primary touch CTAs and sheet rows adhere to a minimum 44px hit area (<code className="text-zinc-300">min-h-[44px]</code> or <code className="text-zinc-300">!h-11</code>), while compact secondary disclosures stay at <code className="text-zinc-300">h-8</code>.
+                                        </p>
                                     </div>
-                                    <p className="text-xs text-zinc-400 leading-relaxed">
-                                        On mobile viewports, prefer the <strong className="text-zinc-200">Large</strong> variant for primary actions to ensure a comfortable touch target (&gt;44px). Standard buttons should be used sparingly in dense mobile layouts.
-                                    </p>
+                                    <div className="p-4 bg-zinc-950/80 border border-zinc-800 rounded-xl">
+                                        <div className="flex items-center gap-2 text-zinc-200 mb-1">
+                                            <span className="material-symbols-outlined !text-[18px] text-primary">unfold_more</span>
+                                            <span className="text-xs font-semibold uppercase tracking-wider">Inline List Expansion</span>
+                                        </div>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">
+                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Essential Listening</strong> and <strong>Key Catalog Releases</strong> (5-item cap, left-aligned in <code className="text-zinc-300">print:hidden</code> with <code className="text-zinc-300">hidden print:flex</code> archival print reveal), <code className="text-zinc-300">View N more</code> / <code className="text-zinc-300">Show less</code> on Connections mobile banners, and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Deep Connections</strong>).
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
 
@@ -2191,8 +2196,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Primary System CTAs</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6 py-2</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px (h-[38px])</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
                                 </div>
@@ -2202,10 +2207,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                      <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
-                                        <button className="w-full bg-white text-brand-black px-6 py-2 rounded-xl font-medium text-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-90">
+                                        <Button type="button" variant="primary" size="md" fullWidth>
                                             <span>Create Zcene</span>
                                             <ContextualIndicator size="md" state="on-light">0</ContextualIndicator>
-                                        </button>
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-white border border-zinc-200"></span>
@@ -2219,10 +2224,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover Status</p>
-                                        <button className="w-full bg-white text-brand-black px-6 py-2 rounded-xl font-medium text-sm flex items-center justify-center gap-2 opacity-90 transition-opacity hover:opacity-90">
+                                        <Button type="button" variant="primary" size="md" fullWidth className="opacity-90">
                                             <span>Create Zcene</span>
                                             <ContextualIndicator size="md" state="on-light">2</ContextualIndicator>
-                                        </button>
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
                                                 hover:opacity-90
@@ -2234,10 +2239,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
-                                        <button disabled className="w-full bg-white text-brand-black px-6 py-2 rounded-xl font-medium opacity-50 cursor-not-allowed text-sm flex items-center justify-center gap-2">
+                                        <Button type="button" variant="primary" size="md" fullWidth disabled>
                                             <span>Create Zcene</span>
                                             <ContextualIndicator size="md" state="on-light">0</ContextualIndicator>
-                                        </button>
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
                                                 disabled:opacity-50
@@ -2323,8 +2328,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Secondary Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4 py-2</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px (h-[38px])</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
                                 </div>
@@ -2452,20 +2457,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Tertiary / Ghost Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4 py-2</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px (h-[38px])</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6 (or !px-4 in modal footers)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Transparent text-only buttons used for low-emphasis secondary/tertiary interactions and modal dismissals (e.g. <strong>Cancel</strong> buttons in dialogs and prompt overlays). Designed to recede visually so Primary and Secondary actions retain focus.
+                                    Transparent text-only buttons used for low-emphasis secondary/tertiary interactions and modal dismissals (e.g. <strong>Cancel</strong> buttons in dialogs and prompt overlays, trimmed with <code className="text-zinc-300">!px-4</code> where footer horizontal space is tight). Designed to recede visually so Primary and Secondary actions retain focus.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
-                                        <button className="w-full px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent">
+                                        <Button type="button" variant="ghost" size="md" fullWidth>
                                             Cancel
-                                        </button>
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-zinc-400 border border-zinc-500"></span>
@@ -2475,13 +2480,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover / Active Status</p>
-                                        <button className="w-full px-4 py-2 text-white bg-zinc-800 text-sm font-medium rounded-xl transition-colors border border-transparent">
+                                        <Button type="button" variant="ghost" size="md" fullWidth className="bg-zinc-800/50 text-white">
                                             Cancel
-                                        </button>
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-transparent"></span>
-                                                hover:bg-zinc-800
+                                                hover:bg-zinc-800/50
                                             </span>
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-white border border-zinc-300"></span>
@@ -2491,9 +2496,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
-                                        <button disabled className="w-full px-4 py-2 text-zinc-600 text-sm font-medium rounded-xl opacity-50 cursor-not-allowed border border-transparent">
+                                        <Button type="button" variant="ghost" size="md" fullWidth disabled>
                                             Cancel
-                                        </button>
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-zinc-600 border border-zinc-700"></span>
@@ -2513,20 +2518,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Brand Support Action</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4 py-2</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 38px (or h-8 sm)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6 (or px-3.5 sm)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / 12px</span>
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    The outline variant used in the global header for high-level brand interactions. It maintains visibility without competing with primary graph controls.
+                                    The outline variant used in the landing header for high-level brand actions (such as <strong>Merch &amp; Support</strong>). It maintains visibility without competing with primary graph controls.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
                                         <div className="w-fit">
                                             <Button variant="outline">
-                                                Support
+                                                Merch &amp; Support
                                             </Button>
                                         </div>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
@@ -2538,9 +2543,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover Status</p>
-                                        <button className="font-medium transition-all flex items-center justify-center gap-2 shrink-0 leading-none px-6 py-2 text-sm rounded-xl border border-white bg-white/10 text-white">
-                                            Support
-                                        </button>
+                                        <Button type="button" variant="outline" className="bg-white/10">
+                                            Merch &amp; Support
+                                        </Button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-white/10 border border-white"></span>
@@ -2551,59 +2556,58 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            {/* Utility Pill Controls */}
+                            {/* Compact Header Utility Controls */}
                             <div>
                                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 border-b border-zinc-800 pb-4">
-                                    <h3 className="text-xl font-medium text-zinc-200">Utility Pill Controls</h3>
+                                    <h3 className="text-xl font-medium text-zinc-200">Compact Header Utility Controls</h3>
                                     <div className="flex flex-wrap gap-2">
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 9999px (Pill)</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 32px</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 12px / text-xs</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 28px (h-7)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-2.5</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 11px</span>
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Pill-shaped utility buttons used for lightweight secondary filters and non-destructive chips. Panel header utility buttons (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code>) standardize on the compact <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl text-[11px]</code> Header Utility Button pattern.
+                                    Compact panel sub-header utility controls used where full <code className="text-zinc-300">h-8</code> buttons would crowd tight section titles. <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Library [1084]</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Import Library</code> in the Roots panel standardize on <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">h-7 px-2.5 rounded-xl text-[11px]</code>.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                      <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
-                                        <Button variant="secondary" size="pill" fullWidth>Browse Archive</Button>
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status (Populated)</p>
+                                        <button type="button" className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium whitespace-nowrap">
+                                            <LibraryIcon className="w-3.5 h-3.5 text-zinc-400" />
+                                            <span>Library</span>
+                                            <ContextualIndicator size="sm" state="passive">1084</ContextualIndicator>
+                                        </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-700"></span>
-                                                Button variant="secondary" size="pill"
+                                                <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700"></span>
+                                                h-7 px-2.5 rounded-xl
                                             </span>
                                         </div>
                                      </div>
                                      <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover Status</p>
-                                        <button className="w-full border border-zinc-500 text-white px-4 py-1 rounded-full font-medium bg-zinc-800 text-xs">Browse Archive</button>
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover Status (Empty Library)</p>
+                                        <button type="button" className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-600 bg-zinc-800 text-white transition-all text-[11px] font-medium whitespace-nowrap">
+                                            <span className="material-symbols-outlined !text-[14px]">upload</span>
+                                            <span>Import Library</span>
+                                        </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-500"></span>
-                                                bg-zinc-800 border-zinc-500
-                                            </span>
-                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-white border border-zinc-300"></span>
-                                                text-white
+                                                <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-600"></span>
+                                                bg-zinc-800 border-zinc-600
                                             </span>
                                         </div>
                                      </div>
                                      <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Disabled Status</p>
-                                        <button disabled className="w-full border border-zinc-700 text-zinc-500 px-4 py-1 rounded-full font-medium opacity-50 cursor-not-allowed text-xs">Browse Archive</button>
+                                        <button type="button" disabled className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-800 bg-zinc-900/50 text-zinc-500 opacity-50 cursor-not-allowed text-[11px] font-medium whitespace-nowrap">
+                                            <LibraryIcon className="w-3.5 h-3.5 text-zinc-500" />
+                                            <span>Library</span>
+                                            <ContextualIndicator size="sm" state="passive">0</ContextualIndicator>
+                                        </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
-                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-transparent border border-zinc-700"></span>
-                                                border-zinc-700
-                                            </span>
-                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-zinc-500 border border-zinc-600"></span>
-                                                text-zinc-500
-                                            </span>
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
-                                                opacity-50
+                                                disabled:opacity-50
                                             </span>
                                         </div>
                                      </div>
@@ -2617,53 +2621,54 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 34px</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-3 py-1.5</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-4 py-1.5</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm (icon: 14px)</span>
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
-                                    Used within the Deep Cuts panel to allow users to quickly add related artists to their seed list. These follow the "Utility Bordered" pattern but with tighter padding and a distinct "Added" state.
+                                    Used within Deep Cuts <strong>Scene Circle</strong> to let users stash related artists or jump directly to artists already on the map. Uses title-case <code className="text-zinc-300">text-sm</code> labels with <code className="text-zinc-300">StackIcon</code> (off-map stashable) or monochrome <code className="text-zinc-300">bg-zinc-800</code> + yellow <code className="text-zinc-300">check_circle</code> (active on map).
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
-                                     <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
-                                        <Button variant="secondary" size="sm" className="justify-start border-zinc-800 bg-zinc-900/50">
-                                            <span className="truncate uppercase font-semibold tracking-tighter">Sunny Day Real Estate</span>
-                                            <span className="material-symbols-outlined !text-[14px]">add_circle</span>
-                                        </Button>
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Stashable (Off-Map)</p>
+                                        <button type="button" className="border border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-white hover:bg-zinc-800 hover:border-zinc-700 py-1.5 px-4 transition-all text-sm flex items-center gap-1.5 rounded-xl cursor-pointer">
+                                            <span className="truncate tracking-normal">Sunny Day Real Estate</span>
+                                            <StackIcon className="!text-[14px] opacity-70" />
+                                        </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-800"></span>
-                                                Button variant="secondary" size="sm"
-                                            </span>
-                                        </div>
-                                     </div>
-                                     <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover / Active</p>
-                                        <Button variant="secondary" size="sm" className="justify-start border-zinc-700 bg-zinc-800 text-white scale-95">
-                                            <span className="truncate uppercase font-semibold tracking-tighter">Sunny Day Real Estate</span>
-                                            <span className="material-symbols-outlined !text-[14px]">add_circle</span>
-                                        </Button>
-                                        <div className="flex flex-wrap gap-1.5 pt-2">
-                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-700"></span>
-                                                hover styles via Button component
+                                                border-zinc-800 bg-zinc-900/50
                                             </span>
                                         </div>
                                     </div>
                                     <div className="space-y-4">
-                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Added (Disabled)</p>
-                                        <button disabled className="border py-1.5 px-3 transition-all text-sm flex items-center gap-1.5 rounded-xl text-primary border-primary/30 bg-primary/5 cursor-default">
-                                            <span className="truncate uppercase font-semibold tracking-tighter">Sunny Day Real Estate</span>
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Hover / Active</p>
+                                        <button type="button" className="border border-zinc-700 bg-zinc-800 text-white py-1.5 px-4 transition-all text-sm flex items-center gap-1.5 rounded-xl scale-95">
+                                            <span className="truncate tracking-normal">Sunny Day Real Estate</span>
+                                            <StackIcon className="!text-[14px] opacity-70" />
                                         </button>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
-                                                <span className="w-2 h-2 rounded-sm bg-primary/5 border border-primary/30"></span>
-                                                bg-primary/5 border-primary/30
+                                                <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-700"></span>
+                                                bg-zinc-800 border-zinc-700
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">In Graph (Jump to Node)</p>
+                                        <button type="button" className="border border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700 py-1.5 px-4 transition-all text-sm flex items-center gap-1.5 rounded-xl cursor-pointer">
+                                            <span className="truncate tracking-normal">Jimmy Eat World</span>
+                                            <span className="material-symbols-outlined !text-[14px] text-primary">check_circle</span>
+                                        </button>
+                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                            <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                                <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-zinc-700"></span>
+                                                bg-zinc-800 text-white
                                             </span>
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-primary border border-primary/20"></span>
-                                                text-primary
+                                                check_circle text-primary
                                             </span>
                                         </div>
                                     </div>
@@ -5177,14 +5182,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center gap-6 min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     <div className="relative z-10 flex gap-4">
-                                        <button className={`${CanvasControlStyles} bg-zinc-800 border-primary/50 text-primary`}>
+                                        <button className={`${CanvasControlStyles} bg-zinc-800 border-zinc-600 text-white`}>
                                             <span className="material-symbols-outlined !text-[20px]">close</span>
                                         </button>
                                     </div>
                                 </div>
                                 <div className="space-y-2">
                                     <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Selected Variant</p>
-                                    <p className="text-sm text-zinc-400">When toggled (e.g. expanding the filter drawer), controls shift to <code>bg-zinc-800 border-primary/50 text-primary</code> to communicate active UI focus.</p>
+                                    <p className="text-sm text-zinc-400">When toggled (e.g. expanding the filter drawer), controls shift to monochrome <code>bg-zinc-800 border-zinc-600 text-white</code> to communicate active UI focus.</p>
                                 </div>
                             </div>
                         </div>
@@ -5365,21 +5370,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                          </div>
                                                          
                                                          <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
-                                                             {!demoMobileBannerExpanded ? (
-                                                                 <button 
-                                                                     onClick={() => setDemoMobileBannerExpanded(true)}
-                                                                     className="bg-zinc-800 text-zinc-200 px-3 py-1 text-xs rounded-xl font-medium border border-zinc-700 hover:bg-zinc-700 transition-colors"
-                                                                 >
-                                                                     View 7 more connections
-                                                                 </button>
-                                                             ) : (
-                                                                 <button 
-                                                                     onClick={() => setDemoMobileBannerExpanded(false)}
-                                                                     className="bg-zinc-800 text-zinc-200 px-3 py-1 text-xs rounded-xl font-medium border border-zinc-700 hover:bg-zinc-700 transition-colors"
-                                                                 >
-                                                                     Show less
-                                                                 </button>
-                                                             )}
+                                                             <Button
+                                                                 type="button"
+                                                                 variant="secondary"
+                                                                 size="sm"
+                                                                 onClick={() => setDemoMobileBannerExpanded(prev => !prev)}
+                                                             >
+                                                                 {demoMobileBannerExpanded ? 'Show less' : 'View 7 more'}
+                                                             </Button>
                                                          </div>
                                                      </div>
                                                 </div>
@@ -5394,7 +5392,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <li><strong>Stacking Band &amp; Modal Isolation:</strong> Portals to <code>document.body</code> at <code>zIndex: 60</code> so floating cards stay unclipped above the <code>z-50</code> <code>ROOTS</code> and <code>DEEP CUTS</code> split panes while remaining strictly underneath portaled <code>&lt;ModalBackdrop&gt;</code> modals (<code>z-[100]+</code>, <code>data-modal-backdrop=&quot;true&quot;</code>), <code>&lt;Header&gt;</code> dropdowns (<code>z-[100]</code>), and full-screen Desktop/Mobile Zine overlays (<code>z-[1000]</code>, <code>data-zine-overlay=&quot;true&quot;</code>). Global <code>Escape</code> unpinning automatically yields whenever a modal or Zine overlay is open.</li>
                                                 <li><strong>Relational Contexts:</strong> Uses <code>text-zinc-400 font-normal</code> for structural descriptions and <code>text-primary font-normal</code> for highlighted details.</li>
                                                 <li><strong>Micro-Bio / Editorial Typography:</strong> Bio description text uses <code>text-sm leading-relaxed font-normal text-zinc-400</code> matching the 14px Deep Cuts scale to maximize legibility on dark backgrounds. Rendered as a block-level <code>&lt;p&gt;</code> element so line-height applies correctly.</li>
-                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code> with a unified top-right <code>&times;</code> dismiss button (paired with an optional <code>View N more connections</code> / <code>Show less</code> expansion toggle). Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
+                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code> with a unified top-right <code>&times;</code> dismiss button (paired with an optional <code>View N more</code> / <code>Show less</code> expansion toggle). Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
                                                 <li><strong>Client-Side US English:</strong> Upstream Firestore description strings flow directly, relying on standard US English from the backend.</li>
                                             </ul>
                                         </div>
@@ -6123,7 +6121,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </p>
                                     <ul className="space-y-2 text-xs font-mono text-zinc-400 bg-zinc-950 p-4 border border-zinc-800 rounded-lg">
                                         <li><strong className="text-zinc-200">Positioning:</strong> <code className="text-primary">fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2</code></li>
-                                        <li><strong className="text-zinc-200">Backdrop:</strong> <code className="text-primary">bg-zinc-900/90 backdrop-blur-xl</code></li>
+                                        <li><strong className="text-zinc-200">Backdrop:</strong> <code className="text-primary">bg-zinc-900/95</code></li>
                                         <li><strong className="text-zinc-200">Border:</strong> <code className="text-primary">border border-zinc-700/80 rounded-xl</code></li>
                                         <li><strong className="text-zinc-200">Shadow:</strong> <code className="text-primary">shadow-[0_12px_36px_rgba(0,0,0,0.6),0_2px_8px_rgba(0,0,0,0.4)]</code></li>
                                     </ul>
@@ -6865,7 +6863,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">Trigger</p>
-                                        <p className="text-sm text-zinc-300"><code className="text-xs text-primary font-mono">auto_stories</code> icon in Deep Cuts header; owner-only <code className="text-xs text-zinc-200 font-mono">[ Edit ]</code> / <code className="text-xs text-zinc-200 font-mono">[ Done ]</code> toggle paired with <code className="text-xs text-zinc-200 font-mono">[ Close ]</code> using matched <code className="text-xs text-zinc-200 font-mono">h-9 !px-5</code> (<code className="text-xs text-zinc-200 font-mono">rounded-xl</code>, <code className="text-xs text-zinc-200 font-mono">text-sm</code>, <code className="text-xs text-zinc-200 font-mono">!text-[18px]</code> icon) Zine header action geometry.</p>
+                                        <p className="text-sm text-zinc-300"><code className="text-xs text-primary font-mono">auto_stories</code> icon in Deep Cuts header; owner-only <code className="text-xs text-zinc-200 font-mono">[ Edit ]</code> / <code className="text-xs text-zinc-200 font-mono">[ Done ]</code> toggle paired with <code className="text-xs text-zinc-200 font-mono">[ Close ]</code> using canonical <code className="text-xs text-zinc-200 font-mono">size=&quot;toolbar&quot;</code> (<code className="text-xs text-zinc-200 font-mono">h-10</code>, <code className="text-xs text-zinc-200 font-mono">pl-3 pr-4</code> / <code className="text-xs text-zinc-200 font-mono">pl-4 pr-3</code>, <code className="text-xs text-zinc-200 font-mono">w-[88px]</code> mobile / <code className="text-xs text-zinc-200 font-mono">min-w-[88px]</code> desktop, <code className="text-xs text-zinc-200 font-mono">rounded-xl</code>, <code className="text-xs text-zinc-200 font-mono">text-sm</code>, <code className="text-xs text-zinc-200 font-mono">!text-[18px]</code> icon) Zine header action geometry.</p>
                                     </div>
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">State &amp; Layout</p>

@@ -10,6 +10,7 @@ import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
 import AdSenseUnit from './AdSenseUnit';
 import { GlobalFooter } from './GlobalFooter';
+import { Button } from './DesignSystem';
 import { analyticsService } from '../services/analyticsService';
 import {
   ZCENE_SUPPORT_EMAIL,
@@ -141,12 +142,14 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
             <ZceneLogo className="h-8 w-auto text-primary" />
           </div>
           <div className="flex items-center gap-3">
-            <button 
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={scrollToSupport}
-              className="rounded-xl border border-white bg-transparent px-4 py-1.5 font-medium text-white transition-colors hover:bg-white/10 text-sm"
             >
               Merch & Support
-            </button>
+            </Button>
             <div className="relative">
               <button 
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
@@ -337,7 +340,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                               onNavigate(hasExistingGraph ? View.Dashboard : View.Graph);
                             }
                           }}
-                          className="cta-button rounded-2xl bg-white px-8 py-4 text-base sm:text-lg font-medium text-brand-black transition-all hover:scale-105 hover:opacity-90 shadow-white/20 active:scale-95"
+                          className="cta-button rounded-xl bg-white px-8 py-4 text-base sm:text-lg font-medium text-brand-black transition-all hover:scale-105 hover:opacity-90 shadow-white/20 active:scale-95"
                         >
                           {hasExistingGraph ? 'Resume Your Zcene' : 'Create Your Zcene'}
                         </button>
@@ -558,7 +561,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                             onNavigate(hasExistingGraph ? View.Dashboard : View.Graph);
                           }
                         }}
-                        className="cta-button rounded-2xl bg-brand-black px-8 py-4 text-base sm:text-lg font-medium text-white transition-all hover:scale-105 hover:bg-neutral-800 inline-block active:scale-95"
+                        className="cta-button rounded-xl bg-brand-black px-8 py-4 text-base sm:text-lg font-medium text-white transition-all hover:scale-105 hover:bg-neutral-800 inline-block active:scale-95"
                     >
                         {hasExistingGraph ? 'Resume Your Zcene' : 'Create Your Zcene'}
                     </button>

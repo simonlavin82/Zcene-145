@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
+import { Button } from './DesignSystem';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -65,12 +66,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUr
             </ModalBody>
 
             <ModalFooter>
-              <button 
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
                 onClick={onClose}
-                className="px-6 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm hover:opacity-90 transition-opacity"
               >
                 Done
-              </button>
+              </Button>
             </ModalFooter>
           </ModalContainer>
         </ModalBackdrop>

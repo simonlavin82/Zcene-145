@@ -1,5 +1,5 @@
 import { ModalFooter, ModalFooterLink, ModalContainer, ModalBackdrop, ModalHeader, ModalBody } from './ui/Dialog';
-import { Input } from './DesignSystem';
+import { Input, Button } from './DesignSystem';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   StackItem, Node, UserTaste, DisambiguationCandidateStub, 
@@ -130,12 +130,12 @@ export const MyStackDialog: React.FC<{
                     ) : undefined
                 }
             >
-                <button onClick={onClose} className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap">
+                <Button type="button" variant="ghost" size="md" onClick={onClose} className="!px-4 whitespace-nowrap">
                     Cancel
-                </button>
-                <button onClick={onClose} className="px-6 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm transition-opacity hover:opacity-90 whitespace-nowrap">
+                </Button>
+                <Button type="button" variant="primary" size="md" onClick={onClose} className="whitespace-nowrap">
                     Done
-                </button>
+                </Button>
             </ModalFooter>
         </ModalContainer>
     </ModalBackdrop>
@@ -771,14 +771,16 @@ export const MyTasteDialog: React.FC<{
         <ModalFooter>
           <div className="flex justify-end items-center w-full">
             <div className="flex gap-2">
-              <button onClick={onClose} disabled={isSaving} className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors disabled:opacity-50">
+              <Button type="button" variant="ghost" size="md" onClick={onClose} disabled={isSaving} className="!px-4 whitespace-nowrap">
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="primary"
+                size="md"
                 onClick={handleSaveClick}
                 disabled={isSaving}
-                className="px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95 transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="whitespace-nowrap"
               >
                 {isSaving ? (
                   <>
@@ -788,7 +790,7 @@ export const MyTasteDialog: React.FC<{
                 ) : (
                   <span>Done</span>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         </ModalFooter>
@@ -1066,20 +1068,24 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
             ) : undefined
           }
         >
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="md"
             disabled={isProcessing}
             onClick={onClose}
-            className="px-3 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className="!px-4 whitespace-nowrap"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="primary"
+            size="md"
             data-testid="stripe-confirm-button"
             disabled={isProcessing || !isValidQuantity || !waiverAccepted}
             onClick={handleConfirmPurchase}
-            className="px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95 transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="whitespace-nowrap"
           >
             {isProcessing ? (
               <>
@@ -1089,7 +1095,7 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
             ) : (
               <span>Confirm</span>
             )}
-          </button>
+          </Button>
         </ModalFooter>
       </ModalContainer>
     </ModalBackdrop>
@@ -1351,24 +1357,28 @@ export const TokenConfirmationDialog: React.FC<{
           }
         >
           {onBack ? (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="md"
               disabled={isBusy}
               onClick={onBack}
-              className="px-3 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              className="!px-4 whitespace-nowrap"
             >
               Back
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="md"
               data-testid="token-cancel-button"
               disabled={isBusy}
               onClick={onClose}
-              className="px-3 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              className="!px-4 whitespace-nowrap"
             >
               Cancel
-            </button>
+            </Button>
           )}
 
           {!isAdmin && !hasSufficientBalance ? (
@@ -1377,17 +1387,19 @@ export const TokenConfirmationDialog: React.FC<{
               data-testid="token-authorize-button"
               disabled={isBusy}
               onClick={() => triggerTopUp('gbp_10')}
-              className="px-4 py-2 bg-primary text-brand-black rounded-xl font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="h-[38px] px-4 inline-flex items-center justify-center bg-primary text-brand-black rounded-xl font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               Top Up Tokens
             </button>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="md"
               data-testid="token-authorize-button"
               disabled={isBusy}
               onClick={handleConfirmClick}
-              className="px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95 transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               {isBusy ? (
                 <>
@@ -1397,7 +1409,7 @@ export const TokenConfirmationDialog: React.FC<{
               ) : (
                 <span>Confirm</span>
               )}
-            </button>
+            </Button>
           )}
         </ModalFooter>
       </ModalContainer>
@@ -1494,12 +1506,14 @@ export const GenerativeRationaleModal: React.FC<{
         </div>
 
         <ModalFooter>
-          <button 
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
             onClick={onClose}
-            className="px-6 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm transition-opacity hover:opacity-90 active:scale-95 transition-all duration-200"
           >
             Done
-          </button>
+          </Button>
         </ModalFooter>
       </ModalContainer>
     </ModalBackdrop>
@@ -1702,31 +1716,37 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
 
           <ModalFooter>
             {showBack ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="md"
                 onClick={() => onSelect('back')}
-                className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+                className="!px-4"
               >
                 Back
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="md"
                 onClick={() => onSelect('cancel')}
-                className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+                className="!px-4"
               >
                 Cancel
-              </button>
+              </Button>
             )}
             {(!isLiveAISuggestions || overrideInput.trim()) && (
-              <button
+              <Button
                 type="submit"
-                className="px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                variant="primary"
+                size="md"
+                className="whitespace-nowrap"
               >
                 {isLiveAISuggestions 
                   ? 'Confirm Origin'
                   : (overrideInput.trim() ? 'Confirm' : 'Search Live AI')}
-              </button>
+              </Button>
             )}
           </ModalFooter>
         </form>
@@ -1805,35 +1825,37 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
           
           <ModalFooter>
             {showBack ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="md"
                 onClick={() => onSelect('back')}
-                className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+                className="!px-4"
               >
                 Back
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="md"
                 onClick={() => onSelect('cancel')}
-                className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+                className="!px-4"
               >
                 Cancel
-              </button>
+              </Button>
             )}
             {isLiveAISuggestions && !overrideInput.trim() ? (
               null // "None of these" is in the dropdown now
             ) : (
-              <button
+              <Button
                 type="submit"
-                className={
-                  overrideInput.trim()
-                    ? "px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm flex items-center gap-2 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-                    : "px-6 py-2 border border-zinc-700 bg-zinc-800/50 hover:bg-zinc-800 hover:border-zinc-500 text-zinc-300 hover:text-white rounded-xl font-medium text-sm flex items-center gap-2 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-                }
+                variant={overrideInput.trim() ? 'primary' : 'secondary'}
+                size="md"
+                className="whitespace-nowrap"
               >
                 {overrideInput.trim() ? (isLiveAISuggestions ? 'Confirm Origin' : 'Confirm') : 'None of these'}
-              </button>
+              </Button>
             )}
           </ModalFooter>
         </form>
@@ -2108,19 +2130,26 @@ export const FilterGuidanceModal: React.FC<{
         </div>
 
         <ModalFooter>
-          <button 
-            onClick={onClose} 
-            className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent"
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            onClick={onClose}
+            className="!px-4"
           >
             Cancel
-          </button>
-          <button 
-            onClick={handleApply} 
-            className="px-5 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm transition-opacity hover:opacity-90 flex items-center gap-2"
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            iconPosition="left"
+            onClick={handleApply}
+            className="whitespace-nowrap"
           >
             <span className="material-symbols-outlined !text-[16px]">refresh</span>
-            Re-run with adjusted filters
-          </button>
+            <span>Re-run with adjusted filters</span>
+          </Button>
         </ModalFooter>
       </ModalContainer>
     </ModalBackdrop>
@@ -2758,19 +2787,23 @@ export function ConsolidatedValidationModal({
             </div>
           )}
           <ModalFooter className="flex-shrink-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="md"
               disabled={isSubmitting}
               onClick={onCancel}
-              className="px-4 py-2 text-zinc-400 text-sm font-medium rounded-xl hover:text-white hover:bg-zinc-800 transition-colors border border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+              className="!px-4"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               data-testid="validation-confirm-button"
               type="submit"
+              variant="primary"
+              size="md"
               disabled={isConfirmDisabled}
-              className={`px-6 py-2 bg-white text-brand-black rounded-xl font-medium text-sm active:scale-95 transition-all hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${isConfirmDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+              className={`whitespace-nowrap ${isConfirmDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               {isSubmitting ? (
                 <>
@@ -2785,7 +2818,7 @@ export function ConsolidatedValidationModal({
               ) : (
                 <span>Confirm & Generate</span>
               )}
-            </button>
+            </Button>
           </ModalFooter>
         </form>
       </ModalContainer>

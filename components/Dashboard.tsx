@@ -16,7 +16,7 @@ import { PROFILE_COLORS } from './SharedModals';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import { ToolbarSearch } from './DesignSystem';
+import { Button, ToolbarSearch } from './DesignSystem';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -438,7 +438,7 @@ const Dashboard: React.FC<DashboardProps> = ({
       <button
         type="button"
         onClick={() => setActiveMenuId(activeMenuId === project.id ? null : project.id)}
-        className="w-9 h-9 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-all cursor-pointer flex items-center justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
+        className="w-9 h-9 rounded-xl text-zinc-500 hover:text-white hover:bg-zinc-800 transition-all cursor-pointer flex items-center justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
         aria-label={`Actions for ${getProjectDisplayTitle(project)}`}
       >
         <span className="material-symbols-outlined !text-xl">more_vert</span>
@@ -1130,25 +1130,30 @@ const Dashboard: React.FC<DashboardProps> = ({
             </ModalBody>
 
             <ModalFooter>
-              <button 
-                onClick={() => setProjectToRename(null)} 
-                className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors"
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                onClick={() => setProjectToRename(null)}
+                className="!px-4"
               >
                 Cancel
-              </button>
-              <button 
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
                 onClick={() => {
                   const trimmed = clampText(renameValue.trim(), INPUT_LIMITS.PROJECT_TITLE).trim();
                   if (trimmed && onRenameProject) {
                     onRenameProject(projectToRename.id, trimmed);
                     setProjectToRename(null);
                   }
-                }} 
+                }}
                 disabled={!renameValue.trim()}
-                className="px-4 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-opacity hover:opacity-90"
               >
                 Save
-              </button>
+              </Button>
             </ModalFooter>
           </ModalContainer>
         </ModalBackdrop>
@@ -1180,18 +1185,22 @@ const Dashboard: React.FC<DashboardProps> = ({
             </ModalBody>
 
             <ModalFooter>
-              <button 
-                onClick={() => setProjectToDelete(null)} 
-                className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors"
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                onClick={() => setProjectToDelete(null)}
+                className="!px-4"
               >
                 Cancel
-              </button>
-              <button 
+              </Button>
+              <button
+                type="button"
                 onClick={() => {
                   handleTrash(projectToDelete);
                   setProjectToDelete(null);
-                }} 
-                className="px-4 py-1.5 bg-amber-500 hover:bg-amber-600 text-black font-semibold rounded-xl text-sm transition-opacity"
+                }}
+                className="h-[38px] px-4 inline-flex items-center justify-center bg-amber-500 hover:bg-amber-600 text-black font-semibold rounded-xl text-sm transition-opacity cursor-pointer"
               >
                 Move to Trash
               </button>

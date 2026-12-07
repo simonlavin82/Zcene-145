@@ -359,7 +359,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
 
     expect(await screen.findByText('Pre-Flight Artist Lookup: Band 1')).toBeInTheDocument();
     expect(screen.queryByText(`Pre-Flight Artist Lookup: Band ${ACTIVITY_PAGE_SIZE + 1}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('activity-show-more-btn')).toHaveTextContent('Show more (14 remaining)');
+    const activityShowMoreBtn = screen.getByTestId('activity-show-more-btn');
+    expect(activityShowMoreBtn).toHaveTextContent('Show more (14 remaining)');
+    expect(activityShowMoreBtn.className).toContain('h-8');
+    expect(activityShowMoreBtn.className).toContain('rounded-xl');
 
     // First Show more expands 10 -> 20
     fireEvent.click(screen.getByTestId('activity-show-more-btn'));
@@ -376,7 +379,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     fireEvent.click(screen.getByTestId('ledger-tab-stack-archive'));
     expect(screen.getByText('Archived Band 1')).toBeInTheDocument();
     expect(screen.queryByText(`Archived Band ${ARCHIVE_PAGE_SIZE + 1}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('archive-show-more-btn')).toHaveTextContent('Show more (8 remaining)');
+    const archiveShowMoreBtn = screen.getByTestId('archive-show-more-btn');
+    expect(archiveShowMoreBtn).toHaveTextContent('Show more (8 remaining)');
+    expect(archiveShowMoreBtn.className).toContain('h-8');
+    expect(archiveShowMoreBtn.className).toContain('rounded-xl');
 
     fireEvent.click(screen.getByTestId('archive-show-more-btn'));
     expect(screen.getByText(`Archived Band ${ARCHIVE_PAGE_SIZE + 8}`)).toBeInTheDocument();
@@ -1448,7 +1454,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const confirmBtn = screen.getByTestId('stripe-confirm-button');
     expect(confirmBtn).toHaveTextContent('Confirm');
     expect(confirmBtn.textContent?.trim()).toBe('Confirm');
-    expect(confirmBtn).toHaveClass('px-6', 'py-2', 'bg-white', 'text-brand-black', 'rounded-xl', 'font-medium', 'text-sm');
+    expect(confirmBtn).toHaveClass('px-6', 'h-[38px]', 'bg-white', 'text-brand-black', 'rounded-xl', 'font-medium', 'text-sm');
 
     const activityLink = screen.getByTestId('stripe-token-activity-link');
     const footerRow = activityLink.parentElement!;
@@ -1529,7 +1535,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(screen.queryByTestId('admin-author-activity-desktop-table')).not.toBeInTheDocument();
     expect(screen.getByText('Admin Mobile Receipt 1')).toBeInTheDocument();
     expect(screen.queryByText(`Admin Mobile Receipt ${ADMIN_LOG_PAGE_SIZE + 1}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('admin-author-activity-show-more-btn')).toHaveTextContent('Show more (5 remaining)');
+    const adminAuthorShowMoreBtn = screen.getByTestId('admin-author-activity-show-more-btn');
+    expect(adminAuthorShowMoreBtn).toHaveTextContent('Show more (5 remaining)');
+    expect(adminAuthorShowMoreBtn.className).toContain('h-8');
+    expect(adminAuthorShowMoreBtn.className).toContain('rounded-xl');
 
     fireEvent.click(screen.getByTestId('admin-author-activity-show-more-btn'));
     expect(screen.getByText(`Admin Mobile Receipt ${ADMIN_LOG_PAGE_SIZE + 5}`)).toBeInTheDocument();
@@ -1607,7 +1616,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(screen.queryByTestId('jit-heals-desktop-table')).not.toBeInTheDocument();
     expect(screen.getByText('Healed Band 1')).toBeInTheDocument();
     expect(screen.queryByText(`Healed Band ${ADMIN_LOG_PAGE_SIZE + 1}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('jit-show-more-btn')).toHaveTextContent('Show more (4 remaining)');
+    const jitShowMoreBtn = screen.getByTestId('jit-show-more-btn');
+    expect(jitShowMoreBtn).toHaveTextContent('Show more (4 remaining)');
+    expect(jitShowMoreBtn.className).toContain('h-8');
+    expect(jitShowMoreBtn.className).toContain('rounded-xl');
     fireEvent.click(screen.getByTestId('jit-show-more-btn'));
     expect(screen.getByText(`Healed Band ${ADMIN_LOG_PAGE_SIZE + 4}`)).toBeInTheDocument();
     expect(screen.queryByTestId('jit-show-more-btn')).not.toBeInTheDocument();
@@ -1621,7 +1633,10 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(screen.queryByTestId('curation-failures-desktop-table')).not.toBeInTheDocument();
     expect(screen.getByText('Failed Zcene 1')).toBeInTheDocument();
     expect(screen.queryByText(`Failed Zcene ${ADMIN_LOG_PAGE_SIZE + 1}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('curation-failures-show-more-btn')).toHaveTextContent('Show more (3 remaining)');
+    const failuresShowMoreBtn = screen.getByTestId('curation-failures-show-more-btn');
+    expect(failuresShowMoreBtn).toHaveTextContent('Show more (3 remaining)');
+    expect(failuresShowMoreBtn.className).toContain('h-8');
+    expect(failuresShowMoreBtn.className).toContain('rounded-xl');
     fireEvent.click(screen.getByTestId('curation-failures-show-more-btn'));
     expect(screen.getByText(`Failed Zcene ${ADMIN_LOG_PAGE_SIZE + 3}`)).toBeInTheDocument();
     expect(screen.queryByTestId('curation-failures-show-more-btn')).not.toBeInTheDocument();

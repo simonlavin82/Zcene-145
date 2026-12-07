@@ -87,14 +87,14 @@ export class ErrorBoundary extends React.Component<any, any> {
             <div className="grid grid-cols-2 gap-3">
               <button
                 onClick={this.handleGoHome}
-                className="flex items-center justify-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-3 rounded-2xl text-sm font-semibold transition-all active:scale-95"
+                className="flex items-center justify-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-3 rounded-xl text-sm font-semibold transition-all active:scale-95"
               >
                 <Home className="w-4 h-4" />
                 Exit Curation
               </button>
               <button
                 onClick={this.handleReset}
-                className="flex items-center justify-center gap-2 bg-white hover:opacity-90 text-brand-black px-4 py-3 rounded-2xl text-sm font-semibold transition-all active:scale-95"
+                className="flex items-center justify-center gap-2 bg-white hover:opacity-90 text-brand-black px-4 py-3 rounded-xl text-sm font-semibold transition-all active:scale-95"
               >
                 <RefreshCw className="w-4 h-4" />
                 Re-initialise

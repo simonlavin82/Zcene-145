@@ -25,7 +25,7 @@ import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
-import { ToolbarSearch } from './DesignSystem';
+import { Button, ToolbarSearch } from './DesignSystem';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 
 export const DEFAULT_CUSTOMER_EMAIL = 'simon.lavin1@gmail.com';
@@ -1631,14 +1631,15 @@ const AuthorUnifiedActivityTable: React.FC<AuthorUnifiedActivityTableProps> = ({
 
             {unifiedRows.length > visibleCount && (
                 <div className="flex justify-center pt-1">
-                    <button
+                    <Button
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         data-testid="admin-author-activity-show-more-btn"
                         onClick={() => setVisibleCount(prev => prev + ADMIN_LOG_PAGE_SIZE)}
-                        className={`px-4 py-2 text-xs font-semibold text-zinc-300 hover:text-white bg-zinc-900/70 hover:bg-zinc-800 border border-zinc-700/80 transition-colors cursor-pointer ${RADIUS_TOKENS.button}`}
                     >
                         Show more ({unifiedRows.length - visibleCount} remaining)
-                    </button>
+                    </Button>
                 </div>
             )}
         </div>
@@ -3778,14 +3779,15 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                                     {filteredUserRows.length > activityVisibleCount && (
                                         <div className="flex justify-center pt-1">
-                                            <button
+                                            <Button
                                                 type="button"
+                                                variant="secondary"
+                                                size="sm"
                                                 data-testid="activity-show-more-btn"
                                                 onClick={() => setActivityVisibleCount(prev => prev + ACTIVITY_PAGE_SIZE)}
-                                                className={`px-4 py-2 text-xs font-semibold text-zinc-300 hover:text-white bg-zinc-900/70 hover:bg-zinc-800 border border-zinc-700/80 transition-colors cursor-pointer ${RADIUS_TOKENS.button}`}
                                             >
                                                 Show more ({filteredUserRows.length - activityVisibleCount} remaining)
-                                            </button>
+                                            </Button>
                                         </div>
                                     )}
 
@@ -4036,14 +4038,15 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                                     {filteredArchivedStack.length > archiveVisibleCount && (
                                         <div className="flex justify-center pt-1">
-                                            <button
+                                            <Button
                                                 type="button"
+                                                variant="secondary"
+                                                size="sm"
                                                 data-testid="archive-show-more-btn"
                                                 onClick={() => setArchiveVisibleCount(prev => prev + ARCHIVE_PAGE_SIZE)}
-                                                className={`px-4 py-2 text-xs font-semibold text-zinc-300 hover:text-white bg-zinc-900/70 hover:bg-zinc-800 border border-zinc-700/80 transition-colors cursor-pointer ${RADIUS_TOKENS.button}`}
                                             >
                                                 Show more ({filteredArchivedStack.length - archiveVisibleCount} remaining)
-                                            </button>
+                                            </Button>
                                         </div>
                                     )}
                                 </div>
@@ -4295,14 +4298,15 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                                 {jitHeals.length > jitVisibleCount && (
                                     <div className="flex justify-center pt-1">
-                                        <button
+                                        <Button
                                             type="button"
+                                            variant="secondary"
+                                            size="sm"
                                             data-testid="jit-show-more-btn"
                                             onClick={() => setJitVisibleCount(prev => prev + ADMIN_LOG_PAGE_SIZE)}
-                                            className={`px-4 py-2 text-xs font-semibold text-zinc-300 hover:text-white bg-zinc-900/70 hover:bg-zinc-800 border border-zinc-700/80 transition-colors cursor-pointer ${RADIUS_TOKENS.button}`}
                                         >
                                             Show more ({jitHeals.length - jitVisibleCount} remaining)
-                                        </button>
+                                        </Button>
                                     </div>
                                 )}
                             </div>
@@ -4486,14 +4490,15 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                                 {curationFailures.length > failuresVisibleCount && (
                                     <div className="flex justify-center pt-1">
-                                        <button
+                                        <Button
                                             type="button"
+                                            variant="secondary"
+                                            size="sm"
                                             data-testid="curation-failures-show-more-btn"
                                             onClick={() => setFailuresVisibleCount(prev => prev + ADMIN_LOG_PAGE_SIZE)}
-                                            className={`px-4 py-2 text-xs font-semibold text-zinc-300 hover:text-white bg-zinc-900/70 hover:bg-zinc-800 border border-zinc-700/80 transition-colors cursor-pointer ${RADIUS_TOKENS.button}`}
                                         >
                                             Show more ({curationFailures.length - failuresVisibleCount} remaining)
-                                        </button>
+                                        </Button>
                                     </div>
                                 )}
                             </div>

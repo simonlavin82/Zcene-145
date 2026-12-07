@@ -553,7 +553,7 @@ export const RADIUS_TOKENS = {
   frame: "rounded-2xl", // Standardized Structural Container Geometry (Panels, Modals, Cards)
   modal: "rounded-2xl", // Modal & Dialog Containers
   input: "rounded-xl",  // Tactile Interactive Controls (Inputs, drop-downs)
-  button: "rounded-lg", // Standard Interactive UI (Clickable utilities)
+  button: "rounded-xl", // Standard Interactive UI (Clickable utilities)
   toggle: "rounded-xl", // Segmented Component Selectors
 };
 

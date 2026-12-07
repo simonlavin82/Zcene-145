@@ -7,6 +7,8 @@ import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
+import { Button } from './DesignSystem';
+import { RADIUS_TOKENS } from '../types';
 import type { Node, NodeDetails, ProjectScene } from '../types';
 
 vi.mock('react-markdown', () => ({
@@ -5461,6 +5463,76 @@ describe('DetailsPanel', () => {
                     expect(row.className).toContain('flex');
                     expect(row.className).not.toMatch(/(^|\s)hidden(\s|$)/);
                 }
+            });
+        });
+
+        describe('Pass 8: Button Primitive & Guest CTA Consolidation', () => {
+            it('locks <Button size="md"> to h-[38px] rounded-xl, RADIUS_TOKENS.button to rounded-xl, and uses white primary CTAs for guest Deep Connections', () => {
+                expect(RADIUS_TOKENS.button).toBe('rounded-xl');
+
+                const { unmount } = render(<Button variant="primary" size="md">Action</Button>);
+                const btn = screen.getByRole('button', { name: 'Action' });
+                expect(btn.className).toContain('h-[38px]');
+                expect(btn.className).toContain('rounded-xl');
+                expect(btn.className).not.toContain('py-2');
+                unmount();
+
+                const node = { id: 'fugazi-us', type: 'artist', label: 'Fugazi' } as Node;
+                const baseGuestProps = {
+                    node,
+                    details: {
+                        summary: 'DC post-hardcore pioneers.',
+                        details: { artist: 'Fugazi', genre: 'Post-Hardcore', origin: 'Washington, DC', founded: '1987' },
+                        members: [],
+                        discography: [],
+                        links: [],
+                    } as any,
+                    isLoading: false,
+                    isGlobalLoading: false,
+                    graphData: { nodes: [node], links: [] } as any,
+                    libraryArtists: [],
+                    seedArtists: ['Fugazi'],
+                    onAddArtist: () => {},
+                    onClose: () => {},
+                    onNodeClick: () => {},
+                    onNavigate: () => {},
+                    chatHistory: [],
+                    onSendMessage: () => {},
+                    isChatLoading: false,
+                    chatMode: 'instant' as const,
+                    onChatModeChange: () => {},
+                    liveMessageCount: 0,
+                    isInStack: false,
+                    onToggleStack: () => {},
+                    stack: [],
+                    isGuest: true,
+                    isFullScreenMode: false,
+                };
+
+                // Logged-in guest on desktop
+                const { rerender } = render(
+                    <NodeDetailsCard {...baseGuestProps} user={{ uid: 'u1' }} isSmallScreen={false} />
+                );
+                const desktopCta = screen.getByTestId('guest-deep-connections-cta');
+                expect(desktopCta).toHaveTextContent('Save to my Zcenes');
+                expect(desktopCta.className).toContain('bg-white');
+                expect(desktopCta.className).toContain('text-brand-black');
+                expect(desktopCta.className).toContain('rounded-xl');
+                expect(desktopCta.className).toContain('h-[38px]');
+                expect(desktopCta.className).not.toContain('bg-primary');
+                expect(desktopCta.className).not.toContain('rounded-2xl');
+
+                // Logged-out guest on mobile uses !h-11 comfortable touch target while keeping white rounded-xl styling
+                rerender(
+                    <NodeDetailsCard {...baseGuestProps} user={null} isSmallScreen={true} />
+                );
+                const mobileCta = screen.getByTestId('guest-deep-connections-cta');
+                expect(mobileCta).toHaveTextContent('Sign in to save');
+                expect(mobileCta.className).toContain('bg-white');
+                expect(mobileCta.className).toContain('rounded-xl');
+                expect(mobileCta.className).toContain('!h-11');
+                expect(mobileCta.className).not.toContain('bg-primary');
+                expect(mobileCta.className).not.toContain('rounded-2xl');
             });
         });
     });

@@ -9,7 +9,7 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
-import { ToolbarSearch } from './DesignSystem';
+import { Button, ToolbarSearch } from './DesignSystem';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -210,7 +210,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
       <button
         type="button"
         onClick={() => setActiveMenuId(activeMenuId === project.id ? null : project.id)}
-        className="w-9 h-9 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-all cursor-pointer flex items-center justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
+        className="w-9 h-9 rounded-xl text-zinc-500 hover:text-white hover:bg-zinc-800 transition-all cursor-pointer flex items-center justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
         aria-label={`Actions for ${getProjectDisplayTitle(project)}`}
       >
         <span className="material-symbols-outlined !text-xl">more_vert</span>
@@ -522,18 +522,22 @@ export const TrashPage: React.FC<TrashPageProps> = ({
             </ModalBody>
 
             <ModalFooter>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
                 onClick={() => setProjectToPurge(null)}
-                className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors"
+                className="!px-4"
               >
                 Cancel
-              </button>
+              </Button>
               <button
+                type="button"
                 onClick={() => {
                   onPermanentDeleteProject?.(projectToPurge);
                   setProjectToPurge(null);
                 }}
-                className="px-4 py-1.5 bg-red-500 hover:bg-red-600 text-white font-medium rounded-xl text-sm transition-opacity cursor-pointer"
+                className="h-[38px] px-4 inline-flex items-center justify-center bg-red-500 hover:bg-red-600 text-white font-medium rounded-xl text-sm transition-opacity cursor-pointer"
               >
                 Delete Forever
               </button>
