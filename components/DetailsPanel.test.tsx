@@ -5014,6 +5014,96 @@ describe('DetailsPanel', () => {
                     expect(sceneForm.textContent).not.toContain('Scene Chapter Title (H2)');
                     expect(sceneForm.textContent).not.toContain('Default:');
                 });
+
+                it('Pass 5: renders deduplicated ARTISTS and LABELS pills on multi-scene chapters (omitting zero counts) without duplicating them on single-scene subheaders', () => {
+                    const multiScenes: ProjectScene[] = [
+                        {
+                            id: 'scene-1',
+                            sceneId: 'scene-1',
+                            sceneIndex: 0,
+                            title: 'Radiohead',
+                            name: 'Radiohead',
+                            seedArtists: 'Radiohead',
+                            curatedSeedArtists: 'Radiohead',
+                            seedIds: ['radiohead-gb'],
+                            discoveryFilters: {},
+                            centerOffset: { x: 1000, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                            synthesisRationale: 'Scene 1 Oxford electronics essay.',
+                            graphData: {
+                                nodes: [
+                                    { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-1::portishead-gb', canonicalId: 'portishead-gb', label: 'Portishead', type: 'artist', group: 2 },
+                                    { id: 'scene-1::muse-gb', canonicalId: 'muse-gb', label: 'Muse', type: 'artist', group: 2 },
+                                    { id: 'scene-1::parlophone', canonicalId: 'parlophone', label: 'Parlophone', type: 'label', group: 3 },
+                                ],
+                                links: [],
+                            },
+                        },
+                        {
+                            id: 'scene-2',
+                            sceneId: 'scene-2',
+                            sceneIndex: 1,
+                            title: 'Radiohead + Madball',
+                            name: 'Radiohead + Madball',
+                            seedArtists: 'Radiohead::Madball',
+                            curatedSeedArtists: 'Radiohead::Madball',
+                            seedIds: ['radiohead-gb', 'madball-us'],
+                            discoveryFilters: {},
+                            centerOffset: { x: 2050, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                            synthesisRationale: 'Scene 2 Bridge essay.',
+                            graphData: {
+                                nodes: [
+                                    { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-2::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-2::quicksand-us', canonicalId: 'quicksand-us', label: 'Quicksand', type: 'artist', group: 2 },
+                                    { id: 'scene-2::quicksand-dup', canonicalId: 'quicksand-us', label: 'Quicksand', type: 'artist', group: 2 },
+                                ],
+                                links: [],
+                            },
+                        },
+                    ];
+
+                    const multiView = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isSmallScreen: false,
+                                scenes: multiScenes,
+                                overarchingRationale: 'Overarching essay.',
+                            })}
+                        />
+                    );
+
+                    const scene1Section = multiView.container.querySelector('[data-testid="zine-scene-section-scene-1"]') as HTMLElement;
+                    expect(scene1Section.querySelector('[data-testid="zine-scene-artists-pill-scene-1"]')).toHaveTextContent('ARTISTS: 2');
+                    expect(scene1Section.querySelector('[data-testid="zine-scene-labels-pill-scene-1"]')).toHaveTextContent('LABELS: 1');
+
+                    const scene2Section = multiView.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
+                    expect(scene2Section.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('ARTISTS: 1');
+                    expect(scene2Section.querySelector('[data-testid="zine-scene-labels-pill-scene-2"]')).toBeNull();
+
+                    multiView.unmount();
+
+                    // Single-scene Zines keep counts above H1 and do not repeat chapter pills on the SCENE 1 subheader
+                    const singleView = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isSmallScreen: false,
+                                scenes: [{ ...multiScenes[0], curatedSceneName: 'Oxford Art Rock' }],
+                                graphData: {
+                                    nodes: multiScenes[0].graphData!.nodes,
+                                    links: [],
+                                    synthesisRationale: 'Scene 1 Oxford electronics essay.',
+                                },
+                            })}
+                        />
+                    );
+                    expect(singleView.container.querySelector('[data-testid="zine-scene-artists-pill-scene-1"]')).toBeNull();
+                    expect(singleView.container.querySelector('[data-testid="zine-scene-labels-pill-scene-1"]')).toBeNull();
+                });
             });
         });
     });

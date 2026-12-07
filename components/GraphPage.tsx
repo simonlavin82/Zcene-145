@@ -3245,7 +3245,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 const rect = e.currentTarget.getBoundingClientRect();
                                 const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1280;
                                 const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
-                                const menuWidth = 192;
+                                const menuWidth = 240;
                                 const left = Math.max(8, Math.min(rect.right - menuWidth, viewportW - menuWidth - 8));
                                 const shouldFlipUp = viewportH - rect.bottom < 275 && rect.top > 275;
                                 setSceneMenuPortalStyle({
@@ -3734,7 +3734,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
           document.body
         )}
 
-      {/* Portaled Scene Card Kebab Menu (w-48 Option 2 dark surface -> document.body at z-[90], auto flip-up near pinned CTA footer) */}
+      {/* Portaled Scene Card Kebab Menu (w-60 Option 2 dark surface -> document.body at z-[90], auto flip-up near pinned CTA footer) */}
       {activeSceneMenuContext &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -3755,7 +3755,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   zIndex: 90,
                 }
               }
-              className="w-48 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased space-y-0.5"
+              className="w-60 overflow-hidden rounded-xl border border-white/10 bg-brand-black p-1.5 shadow-2xl shadow-black pointer-events-auto text-left antialiased space-y-0.5"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Owner: Inline Edit Roots / Expand & Collapse toggle (draft + curated scenes) */}
@@ -3829,7 +3829,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
                       {activeSceneMenuContext.isSceneDimmed ? 'visibility' : 'visibility_off'}
                     </span>
-                    {activeSceneMenuContext.isSceneDimmed ? 'Show on Map' : 'Dim on Map'}
+                    {activeSceneMenuContext.isSceneDimmed ? 'Show Scene' : 'Dim Scene'}
                   </button>
                 );
               })()}
@@ -3860,15 +3860,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     className={`w-full text-left px-3.5 py-2.5 text-sm font-medium rounded-lg flex items-center gap-2.5 whitespace-nowrap transition-all ${
                       isDisabled
                         ? 'text-zinc-500 opacity-40 cursor-not-allowed'
-                        : isActive
-                          ? 'text-primary bg-primary/10 hover:bg-primary/15 cursor-pointer'
-                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
+                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer'
                     }`}
                   >
-                    <span className={`material-symbols-outlined !text-[18px] shrink-0 ${!isDisabled && isActive ? 'text-primary' : 'text-zinc-500'}`}>
+                    <span className="material-symbols-outlined !text-[18px] shrink-0 text-zinc-500">
                       join_inner
                     </span>
-                    {isActive ? 'Show Duplicates' : 'Dim Duplicates'}
+                    {isActive ? 'Show Duplicate Artists' : 'Dim Duplicate Artists'}
                   </button>
                 );
               })()}

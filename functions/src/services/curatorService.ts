@@ -990,13 +990,21 @@ CRITICAL RULES (non-negotiable):
   }
 };
 
+export interface BridgeEditorialContext {
+  siblingSceneDescriptions: string[];
+  crossoverArtists: string[];
+  crossoverLabels: string[];
+  duplicatedArtists: string[];
+}
+
 export const generateRootsBreakdownBackend = async (
   artists: string,
   detailsCacheEntries: any[],
   usageCollector?: UsageCollector,
   filters?: any,
   labelRosterLines?: string[],
-  existingSceneNames?: string[]
+  existingSceneNames?: string[],
+  bridgeEditorialContext?: BridgeEditorialContext
 ): Promise<{ editorialMarkdown: string; artistSnippets: { id: string; snippet: string }[]; sceneName?: string } | null> => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -1055,7 +1063,31 @@ NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or 
     ? `\n\nAVOID DUPLICATING EXISTING SCENE NAMES ON THIS BOARD: [${cleanExistingNames.join(', ')}]. Choose a distinct sub-scene or era label.`
     : '';
 
-  const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}${existingSceneNamesConstraint}
+  const hasBridgeContext = Boolean(
+    bridgeEditorialContext &&
+    (
+      bridgeEditorialContext.siblingSceneDescriptions.length > 0 ||
+      bridgeEditorialContext.crossoverArtists.length > 0 ||
+      bridgeEditorialContext.duplicatedArtists.length > 0
+    )
+  );
+  const bridgeEditorialDirective = hasBridgeContext && bridgeEditorialContext
+    ? (() => {
+        const siblingList = bridgeEditorialContext.siblingSceneDescriptions.filter(Boolean).join('; ');
+        const siblingLine = siblingList
+          ? `This board already includes dedicated chapters for these sibling scenes: [${siblingList}], and a separate Overarching Zine covers the macro two-world framing.`
+          : `This board already includes dedicated chapters for its sibling scenes, and a separate Overarching Zine covers the macro two-world framing.`;
+        const dupList = bridgeEditorialContext.duplicatedArtists.filter(Boolean).join(', ');
+        const dupClause = dupList ? ` ([${dupList}])` : '';
+        const crossoverArtistsList = bridgeEditorialContext.crossoverArtists.filter(Boolean).join(', ');
+        const crossoverArtistsClause = crossoverArtistsList ? ` ([${crossoverArtistsList}])` : '';
+        const crossoverLabelsList = bridgeEditorialContext.crossoverLabels.filter(Boolean).join(', ');
+        const crossoverLabelsClause = crossoverLabelsList ? ` ([${crossoverLabelsList}])` : '';
+        return `\n\nBRIDGE SCENE EDITORIAL FOCUS (THIS CHAPTER IS A CROSSOVER SCENE ON A MULTI-SCENE BOARD):\n${siblingLine}\n- KEEP THE EXACT SAME 2 AM CURATOR VOICE, RHYTHM, AND PROSE FLOW as a standalone Roots Breakdown (short punchy paragraphs, **bold** on first mention, bulleted cross-referencing where natural, zero em-dashes). Do NOT write a clipped or robotic summary.\n- SKIP THE MACRO PREAMBLE: Do NOT open with a "two separate worlds" introduction, and do NOT recap the standalone careers, home scenes, or core circles of already-covered acts${dupClause}. Let this chapter be naturally tighter and more focused purely because it stays in the overlap.\n- STAY LASER-FOCUSED ON THE CROSSOVER MIDDLE GROUND: Open directly inside the hybrid territory where these worlds collide. Center your narrative on the net-new crossover artists${crossoverArtistsClause} and crossover or shared labels${crossoverLabelsClause}, tracing how their riffs, production, tempo, atmosphere, personnel, or label/touring circuits physically fuse the two aesthetics.\n- FULL TOOLTIP COVERAGE STILL MANDATORY: Keep your artistSnippets array complete for EVERY seed artist, EVERY satellite artist (including duplicated acts), and EVERY record label in this scene so map tooltips remain whole whenever a listener reveals duplicates.`;
+      })()
+    : '';
+
+  const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}${existingSceneNamesConstraint}${bridgeEditorialDirective}
 
 Here is the fully enriched context of all nodes (seeds, deep cuts, and record labels) in their generated ecosystem:
 ${JSON.stringify(detailsCacheEntries, null, 2)}`;
@@ -1486,6 +1518,7 @@ FORMATTING & EDITORIAL RULES (Rule 24 & Rule 44 — non-negotiable):
   3. Block 3 (Paragraph 3, plus optional additional narrative paragraph(s) on 3+ scene boards): The counterpart/transformation chapter exploring how the subsequent constellation(s) either absorb and mutate the lineage or represent an opposing sonic pole.
   4. Final Block (Closing Synthesis + 3 Bullets): A concise 1-sentence colon lead-in followed immediately (no blank line before bullets) by exactly 3 punchy Markdown bullet points ('* ...') distilling the label infrastructure, key artist peers, and overarching lineage or comparative contrast across the board.
 - ENTITY COVERAGE FLOOR: **Bold** at least ${boldTargetCount} distinct artists, record labels, genres, and movements on first mention across ALL scenes (drawing from secondary peers and independent labels in the provided rosters, not just the root artists).
+- MACRO SYNTHESIS BOUNDARY: Own the big-picture cultural arc connecting all scenes on this board without reusing or paraphrasing opening lines from any individual sceneEditorialSummary; when a crossover scene sits between outer movements, treat it as the connective pivot in the larger story rather than re-listing its full roster.
 - NEGATIVE CONSTRAINT: NEVER use literal technical or UI labels such as "Scene 1", "Scene 2", "Scene 3", "Scene N", or temporary tab names in the narrative prose. Instead, refer to each constellation organically by its flagship seed artists, genres, regional undergrounds, and eras (e.g., "the East Bay punk explosion", "the Bakersfield Nu Metal vanguard", "Oxford's cerebral alternative movement").
 - NEGATIVE CONSTRAINT: NEVER use em-dashes (—) or long hyphens for dramatic effect or clause separation. Use standard editorial punctuation (commas, colons, or semicolons).
 - CROSS-SCENE BRIDGES (STRICT GENUINE LINEAGE ONLY — ZERO CONTRAST BRIDGES): Deterministic 'identity' bridges (exact same artist/label appearing in both scenes) are ALREADY computed automatically and listed below. Do NOT repeat those identity pairs. Return up to 5 NEW 'sonic_lineage' bridges where 'sourceCanonicalId' !== 'targetCanonicalId' and 'sourceSceneId' !== 'targetSceneId', referencing exact IDs from the provided rosters. Every 'sonic_lineage' bridge MUST reflect genuine musical, touring, record label, shared-personnel, regional-scene, or direct sonic-influence lineage. STRICTLY FORBIDDEN: NEVER create contrast, opposite, foil, counterweight, antithesis, juxtaposition, or polarity bridges (e.g., never connect unrelated artists just because one is aggressive and the other is atmospheric or pop). Thematic contrast belongs ONLY in the Overarching Zine editorial prose, NEVER as graph edges. On 3+ scene boards, bridge ONLY the scene pairs that genuinely connect (e.g., bridging a crossover scene to each movement it touches while leaving two unrelated outer scenes unbridged), and returning [] or fewer bridges is strictly better than forcing a weak or contrived link.

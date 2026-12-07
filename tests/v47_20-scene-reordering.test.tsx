@@ -1005,7 +1005,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(screen.getByTestId('scene-pill-scene-1')).toBeInTheDocument();
   });
 
-  it('19. GraphPage Dim on Map / Show on Map, Dim Duplicates & Expand / Collapse work for owners & guests, hide on drafts/single-scene, enforce Last-Visible-Scene guard, sync Legend console, and support 1-click pill restore', async () => {
+  it('19. GraphPage Dim Scene / Show Scene, Dim Duplicate Artists & Expand / Collapse work for owners & guests, hide on drafts/single-scene, enforce Last-Visible-Scene guard, sync Legend console, and support 1-click pill restore', async () => {
     const fixture = buildThreeSceneFixture();
     const draftScene = createEmptyProjectScene(3, 'Draft Band');
     const origResizeObserver = global.ResizeObserver;
@@ -1025,7 +1025,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     } as any;
 
     try {
-      // (a) Single-scene board hides Dim on Map & Dim Duplicates & Legend console toggle; owner scene kebab renders Expand/Collapse with expand_all/collapse_all
+      // (a) Single-scene board hides Dim Scene & Dim Duplicate Artists & Legend console toggle; owner scene kebab renders Expand/Collapse with expand_all/collapse_all
       const singleProps = buildGraphPageProps({ scenes: [fixture.scenes[0]] });
       const { rerender } = render(<GraphPage {...singleProps} />);
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
@@ -1042,13 +1042,13 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(collapseBtn).toHaveTextContent('collapse_all');
       fireEvent.click(collapseBtn);
 
-      // (b) 3 curated + 1 draft: draft pill hides Dim on Map & Dim Duplicates
+      // (b) 3 curated + 1 draft: draft pill hides Dim Scene & Dim Duplicate Artists
       rerender(<GraphPage {...buildGraphPageProps({ scenes: [...fixture.scenes, draftScene] })} />);
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-4'));
       expect(screen.queryByTestId('toggle-dim-scene-scene-4')).not.toBeInTheDocument();
       expect(screen.queryByTestId('toggle-dim-duplicates-scene-4')).not.toBeInTheDocument();
 
-      // (c) Guest viewer on multi-scene shared board CAN toggle Dim on Map & Dim Duplicates
+      // (c) Guest viewer on multi-scene shared board CAN toggle Dim Scene & Dim Duplicate Artists
       rerender(<GraphPage {...buildGraphPageProps({ isGuest: true, scenes: fixture.scenes })} />);
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
       const zeroDupBtn = screen.getByTestId('toggle-dim-duplicates-scene-2');
@@ -1057,7 +1057,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
 
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
       const guestDupBtn = screen.getByTestId('toggle-dim-duplicates-scene-1');
-      expect(guestDupBtn).toHaveTextContent('Dim Duplicates');
+      expect(guestDupBtn).toHaveTextContent('Dim Duplicate Artists');
       expect(guestDupBtn).not.toBeDisabled();
       fireEvent.click(guestDupBtn);
 
@@ -1066,13 +1066,16 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       const undimDupBtn1 = screen.getByTestId('scene-undim-duplicates-button-scene-1');
       expect(undimDupBtn1).toHaveAttribute('aria-label', 'Show NYC Hardcore Duplicate Artists on Map');
 
-      // Re-opening Scene 1 menu flips label to Show Duplicates
+      // Re-opening Scene 1 menu flips label to Show Duplicate Artists with clean neutral row styling (zero yellow highlight)
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
-      expect(screen.getByTestId('toggle-dim-duplicates-scene-1')).toHaveTextContent('Show Duplicates');
+      const activeDupBtn = screen.getByTestId('toggle-dim-duplicates-scene-1');
+      expect(activeDupBtn).toHaveTextContent('Show Duplicate Artists');
+      expect(activeDupBtn.className).not.toContain('bg-primary/10');
+      expect(activeDupBtn.className).not.toContain('text-primary');
 
-      // Dimming Scene 1 on map preserves Dim Duplicates underneath while disabling Dim Duplicates and hiding duplicate restore button
+      // Dimming Scene 1 preserves Dim Duplicate Artists underneath while disabling Dim Duplicate Artists and hiding duplicate restore button
       const guestDimBtn = screen.getByTestId('toggle-dim-scene-scene-1');
-      expect(guestDimBtn).toHaveTextContent('Dim on Map');
+      expect(guestDimBtn).toHaveTextContent('Dim Scene');
       expect(guestDimBtn).not.toBeDisabled();
       fireEvent.click(guestDimBtn);
 
@@ -1086,9 +1089,9 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(undimBtn).toHaveAttribute('aria-label', 'Show NYC Hardcore on Map');
       expect(undimBtn).toHaveAttribute('title', 'NYC Hardcore is dimmed on map - click to show');
 
-      // Re-opening Scene 1 menu flips label to Show on Map and disables Dim Duplicates while scene is dimmed
+      // Re-opening Scene 1 menu flips label to Show Scene and disables Dim Duplicate Artists while scene is dimmed
       fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
-      expect(screen.getByTestId('toggle-dim-scene-scene-1')).toHaveTextContent('Show on Map');
+      expect(screen.getByTestId('toggle-dim-scene-scene-1')).toHaveTextContent('Show Scene');
       const dimmedSceneDupBtn = screen.getByTestId('toggle-dim-duplicates-scene-1');
       expect(dimmedSceneDupBtn).toBeDisabled();
       expect(dimmedSceneDupBtn).toHaveAttribute('title', 'Scene is already dimmed on map');
@@ -1435,10 +1438,11 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(appSrc).toContain('}, [graphData, seedArtists, allSceneSeedsKey, detailsCache]);');
   });
 
-  it('22. keeps DesignSystem.tsx Dim on Map, Dim Duplicates & Expand preview in lockstep and keeps App.tsx 100% free of dimmedSceneIds / dimmedDuplicateSceneIds persistence', () => {
+  it('22. keeps DesignSystem.tsx Dim Scene, Dim Duplicate Artists, w-60 & Expand preview in lockstep and keeps App.tsx 100% free of dimmedSceneIds / dimmedDuplicateSceneIds persistence', () => {
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
-    expect(dsSrc).toContain('Dim on Map');
-    expect(dsSrc).toContain('Dim Duplicates');
+    expect(dsSrc).toContain('Dim Scene');
+    expect(dsSrc).toContain('Dim Duplicate Artists');
+    expect(dsSrc).toContain('w-60');
     expect(dsSrc).toContain('join_inner');
     expect(dsSrc).toContain('LegendPillTokens');
     expect(dsSrc).toContain('LegendCompoundPill');
@@ -1457,7 +1461,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(mgSrc).not.toContain('ring-1 ring-zinc-700');
 
     const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
-    expect(helpSrc).toContain('Dim Duplicates');
+    expect(helpSrc).toContain('Dim Duplicate Artists');
 
     const archSrc = fs.readFileSync(path.resolve(__dirname, '../architecture_truth.md'), 'utf-8');
     const engineSrc = fs.readFileSync(path.resolve(__dirname, '../components/EnginePage.tsx'), 'utf-8');

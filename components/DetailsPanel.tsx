@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
@@ -5824,6 +5824,33 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                         if (!effectiveSceneCopy && sceneSeeds.length === 0) {
                                             return null;
                                         }
+                                        const sceneSeedCandidates = [...rawSeeds, ...sceneSeeds];
+                                        const seenSceneArtists = new Set<string>();
+                                        const seenSceneLabels = new Set<string>();
+                                        for (const n of scene.graphData?.nodes || []) {
+                                            if (!n) continue;
+                                            if (n.type === 'artist') {
+                                                const rawCanon = stripSceneNamespace(n.canonicalId || n.id || n.label || '');
+                                                if (
+                                                    n.isSeed ||
+                                                    (n as any).isRoot ||
+                                                    isCanonicalSeedMatch(rawCanon, sceneSeedCandidates) ||
+                                                    (n.label && isCanonicalSeedMatch(n.label, sceneSeedCandidates)) ||
+                                                    isNodeInSeedList(rawCanon, sceneSeedCandidates) ||
+                                                    (n.label && isNodeInSeedList(n.label, sceneSeedCandidates))
+                                                ) {
+                                                    continue;
+                                                }
+                                                const artistKey = normalizeCanonicalEntityId(rawCanon) || rawCanon.toLowerCase();
+                                                if (artistKey) seenSceneArtists.add(artistKey);
+                                            } else if (n.type === 'label') {
+                                                const rawLbl = stripSceneNamespace(n.label || n.canonicalId || n.id || '');
+                                                const labelKey = normalizeLabelId(rawLbl) || rawLbl.toLowerCase();
+                                                if (labelKey) seenSceneLabels.add(labelKey);
+                                            }
+                                        }
+                                        const sceneArtistsCount = seenSceneArtists.size;
+                                        const sceneLabelsCount = seenSceneLabels.size;
                                         return (
                                             <div
                                                 key={sceneKey}
@@ -5843,6 +5870,22 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                             className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
                                                         >
                                                             ROOTS: {sceneSeeds.join(', ')}
+                                                        </span>
+                                                    )}
+                                                    {sceneArtistsCount > 0 && (
+                                                        <span
+                                                            data-testid={`zine-scene-artists-pill-${sceneKey}`}
+                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
+                                                        >
+                                                            ARTISTS: {sceneArtistsCount}
+                                                        </span>
+                                                    )}
+                                                    {sceneLabelsCount > 0 && (
+                                                        <span
+                                                            data-testid={`zine-scene-labels-pill-${sceneKey}`}
+                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
+                                                        >
+                                                            LABELS: {sceneLabelsCount}
                                                         </span>
                                                     )}
                                                 </div>

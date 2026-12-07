@@ -1753,6 +1753,136 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)((0, multiSceneUtils_1.resolveFallbackCuratedSceneNameFromGenre)('Jazz / Jazz Fusion', ['Miles Davis'])).toBe('Jazz Fusion');
             (0, vitest_1.expect)((0, multiSceneUtils_1.resolveFallbackCuratedSceneNameFromGenre)('Jazz', ['Miles Davis'])).toBeUndefined();
         });
+        (0, vitest_1.it)('Pass 5: core-before-bridge hop ordering, net-new crossover editorial context, Step 3 bridge directive & Step 3B macro boundary (zero em-dashes)', async () => {
+            const coreScene1 = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Radiohead'),
+                sceneId: 'scene-1',
+                curatedSceneName: 'Oxford Art Rock',
+            };
+            const bridgeScene2 = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(1, 'Radiohead::Madball'),
+                sceneId: 'scene-2',
+                customName: 'Bridge Scene',
+            };
+            const coreScene3 = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(2, 'Madball'),
+                sceneId: 'scene-3',
+                curatedSceneName: 'NYHC',
+            };
+            const standaloneMultiRoot = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(3, 'Turnstile::Quicksand'),
+                sceneId: 'scene-4',
+            };
+            const allFour = [coreScene1, bridgeScene2, coreScene3, standaloneMultiRoot];
+            (0, vitest_1.expect)((0, processCurationJob_1.isStructuralBridgeSceneOnBoard)(coreScene1, allFour)).toBe(false);
+            (0, vitest_1.expect)((0, processCurationJob_1.isStructuralBridgeSceneOnBoard)(bridgeScene2, allFour)).toBe(true);
+            (0, vitest_1.expect)((0, processCurationJob_1.isStructuralBridgeSceneOnBoard)(coreScene3, allFour)).toBe(false);
+            (0, vitest_1.expect)((0, processCurationJob_1.isStructuralBridgeSceneOnBoard)(standaloneMultiRoot, allFour)).toBe(false);
+            // Hop ordering selects core scenes (scene-1 -> scene-3 -> scene-4) before structural Bridge Scene (scene-2)
+            (0, vitest_1.expect)((0, processCurationJob_1.pickNextUncuratedScene)([bridgeScene2, coreScene3], allFour)?.sceneId).toBe('scene-3');
+            (0, vitest_1.expect)((0, processCurationJob_1.pickNextUncuratedScene)([bridgeScene2], allFour)?.sceneId).toBe('scene-2');
+            // Once Scene 1 and Scene 3 are populated, buildBridgeEditorialContext isolates net-new crossover acts & labels
+            const populatedCore1 = {
+                ...coreScene1,
+                status: 'ready',
+                graphData: {
+                    nodes: [
+                        { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 },
+                        { id: 'scene-1::portishead-gb', canonicalId: 'portishead-gb', label: 'Portishead', type: 'artist', group: 2 },
+                        { id: 'scene-1::parlophone', canonicalId: 'parlophone', label: 'Parlophone', type: 'label', group: 3 },
+                    ],
+                    links: [],
+                },
+            };
+            const populatedCore3 = {
+                ...coreScene3,
+                status: 'ready',
+                graphData: {
+                    nodes: [
+                        { id: 'scene-3::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist', isSeed: true, group: 1 },
+                        { id: 'scene-3::agnostic-front-us', canonicalId: 'agnostic-front-us', label: 'Agnostic Front', type: 'artist', group: 2 },
+                        { id: 'scene-3::revelation', canonicalId: 'revelation', label: 'Revelation', type: 'label', group: 3 },
+                    ],
+                    links: [],
+                },
+            };
+            const bridgeFinalGraph = {
+                nodes: [
+                    { id: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 },
+                    { id: 'madball-us', label: 'Madball', type: 'artist', isSeed: true, group: 1 },
+                    { id: 'portishead-gb', label: 'Portishead', type: 'artist', group: 2 },
+                    { id: 'quicksand-us', label: 'Quicksand', type: 'artist', group: 2 },
+                    { id: 'deftones-us', label: 'Deftones', type: 'artist', group: 2 },
+                    { id: 'revelation', label: 'Revelation', type: 'label', group: 3 },
+                    { id: 'maverick', label: 'Maverick', type: 'label', group: 3 },
+                ],
+                links: [],
+            };
+            const bridgeCtx = (0, processCurationJob_1.buildBridgeEditorialContext)({
+                targetSceneId: 'scene-2',
+                artistList: ['Radiohead', 'Madball'],
+                finalGraph: bridgeFinalGraph,
+                existingProjectScenes: [populatedCore1, bridgeScene2, populatedCore3],
+            });
+            (0, vitest_1.expect)(bridgeCtx).toBeDefined();
+            (0, vitest_1.expect)(bridgeCtx?.siblingSceneDescriptions).toEqual([
+                'Oxford Art Rock (Radiohead)',
+                'NYHC (Madball)',
+            ]);
+            (0, vitest_1.expect)(bridgeCtx?.duplicatedArtists).toEqual(['Radiohead', 'Madball', 'Portishead']);
+            (0, vitest_1.expect)(bridgeCtx?.crossoverArtists).toEqual(['Quicksand', 'Deftones']);
+            (0, vitest_1.expect)(bridgeCtx?.crossoverLabels).toEqual(['Maverick']);
+            // Standalone scenes still return undefined bridge context
+            (0, vitest_1.expect)((0, processCurationJob_1.buildBridgeEditorialContext)({
+                targetSceneId: 'scene-1',
+                artistList: ['Radiohead'],
+                finalGraph: populatedCore1.graphData,
+                existingProjectScenes: [populatedCore1, bridgeScene2, populatedCore3],
+            })).toBeUndefined();
+            // Step 3 injects Bridge Scene directive when bridgeEditorialContext is passed (zero em-dashes)
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    sceneName: 'Alt Metal Bridge',
+                    editorialMarkdown: '**Quicksand** and **Deftones** collide on **Maverick**.',
+                    artistSnippets: [
+                        { id: 'Radiohead', snippet: 'Radiohead sets the atmospheric tension.' },
+                        { id: 'Madball', snippet: 'Madball brings the streetwise groove.' },
+                        { id: 'Quicksand', snippet: 'Quicksand bridges post-hardcore and alt metal.' },
+                        { id: 'Maverick', snippet: 'Maverick pushed heavy crossover onto mainstream radio.' },
+                    ],
+                }),
+            });
+            await (0, curatorService_1.generateRootsBreakdownBackend)('Radiohead::Madball', [], { push: vitest_1.vi.fn() }, {}, ['- Maverick: Deftones'], ['Oxford Art Rock', 'NYHC'], bridgeCtx);
+            const bridgePrompt = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].contents;
+            (0, vitest_1.expect)(bridgePrompt).toContain('BRIDGE SCENE EDITORIAL FOCUS');
+            (0, vitest_1.expect)(bridgePrompt).toContain('Oxford Art Rock (Radiohead); NYHC (Madball)');
+            (0, vitest_1.expect)(bridgePrompt).toContain('Quicksand, Deftones');
+            (0, vitest_1.expect)(bridgePrompt).toContain('Maverick');
+            (0, vitest_1.expect)(bridgePrompt).toContain('Radiohead, Madball, Portishead');
+            (0, vitest_1.expect)(bridgePrompt).toContain('FULL TOOLTIP COVERAGE STILL MANDATORY');
+            (0, vitest_1.expect)(bridgePrompt).not.toContain('\u2014');
+            // Standalone Step 3 call omits Bridge Scene directive
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    sceneName: 'Oxford Art Rock',
+                    editorialMarkdown: '**Radiohead** anchored Oxford art rock.',
+                    artistSnippets: [{ id: 'Radiohead', snippet: 'Radiohead rewired rock.' }],
+                }),
+            });
+            await (0, curatorService_1.generateRootsBreakdownBackend)('Radiohead', []);
+            const standalonePrompt = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].contents;
+            (0, vitest_1.expect)(standalonePrompt).not.toContain('BRIDGE SCENE EDITORIAL FOCUS');
+            // Step 3B Overarching Zine includes MACRO SYNTHESIS BOUNDARY (zero em-dashes in added line)
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    overarchingRationale: 'Paragraph one.\n\nParagraph two.\n\nParagraph three.\n\nSynthesis:\n* **Radiohead** and **Portishead** shaped UK textures.\n* **Madball** and **Agnostic Front** drove NYHC.\n* **Quicksand**, **Deftones**, **Parlophone**, **Revelation**, **Maverick**, and **Turnstile** connected the poles.',
+                    crossSceneBridges: [],
+                }),
+            });
+            await (0, curatorService_1.generateOverarchingZineBackend)([populatedCore1, populatedCore3], {});
+            const overarchingSys = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].config.systemInstruction;
+            (0, vitest_1.expect)(overarchingSys).toContain('MACRO SYNTHESIS BOUNDARY');
+        });
     });
 });
 //# sourceMappingURL=v43MultiScenePipeline.test.js.map
