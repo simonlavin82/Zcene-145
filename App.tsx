@@ -1502,6 +1502,10 @@ const App: React.FC = () => {
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [urlOriginHint, setUrlOriginHint] = useState<string | null>(null);
   const [chatHistories, setChatHistories] = useState<Map<string, ChatMessage[]>>(new Map());
+  const persistedChatHistoriesJson = useMemo(
+    () => serializePersistedChatHistories(chatHistories),
+    [chatHistories]
+  );
   const [discoveryFilters, setDiscoveryFilters] = useState<DiscoveryFilters>({});
   const [lastAppliedFilters, setLastAppliedFilters] = useState<DiscoveryFilters>({});
   const [isMagazineViewOpen, setIsMagazineViewOpen] = useState(false);
@@ -5218,7 +5222,7 @@ const App: React.FC = () => {
       seedArtistIds: allSeedIds,
       activeNodes: hoistedSaveActiveNodes.map(id => stripSceneNamespace(id)),
       pinnedNodes: Array.from(pinnedNodes),
-      chatHistories: serializePersistedChatHistories(chatHistories),
+      chatHistories: persistedChatHistoriesJson,
       discoveryFilters: JSON.stringify(persistedDiscoveryFilters),
       lastViewedStackCount,
       isMagazineViewOpen: false,
@@ -5254,7 +5258,7 @@ const App: React.FC = () => {
     }
 
     return basePayload;
-  }, [graphData, activeNodeIds, pinnedNodes, chatHistories, lastViewedStackCount, projectName, detailsCache, user, currentCacheKey, scenes, overarchingZineTitle, overarchingZineIntro, overarchingZineImages, overarchingRationale]);
+  }, [graphData, activeNodeIds, pinnedNodes, persistedChatHistoriesJson, lastViewedStackCount, projectName, detailsCache, user, currentCacheKey, scenes, overarchingZineTitle, overarchingZineIntro, overarchingZineImages, overarchingRationale]);
 
   const handleSaveToDashboard = useCallback(async () => {
     if (!user) {
@@ -10982,7 +10986,7 @@ const App: React.FC = () => {
     }, 3000);
 
     return () => clearTimeout(timer);
-  }, [user, isFirebaseReady, isAuthInitialized, currentProjectId, graphData, activeNodes, isMagazineViewOpen, chatHistories, lastViewedStackCount, currentCacheKey, pinnedNodes, buildBaseProjectPayload, projectStatus]);
+  }, [user, isFirebaseReady, isAuthInitialized, currentProjectId, graphData, activeNodes, isMagazineViewOpen, persistedChatHistoriesJson, lastViewedStackCount, currentCacheKey, pinnedNodes, buildBaseProjectPayload, projectStatus]);
 
   // Phase A — Coordinate Memory
   // Receives the settled artist/label canvas layout from MusicGraph.simulation.on("end")

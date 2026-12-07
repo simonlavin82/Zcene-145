@@ -2481,7 +2481,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             {chatHistory.length === 0 ? null : (
                                                                 chatHistory.map((msg, i) => (
                                                                     <div key={i} className={`flex flex-col group relative ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-                                                                        <div className={`max-w-[90%] px-4 py-2 text-sm break-words ${msg.role === 'user' ? 'bg-zinc-800 text-zinc-200 border-r-4 border-primary' : 'bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 shadow-sm'} rounded-xl`}>
+                                                                        <div className={`max-w-[90%] px-4 py-2 text-sm break-words whitespace-pre-line ${msg.role === 'user' ? 'bg-zinc-800 text-zinc-200 border-r-4 border-primary' : 'bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 shadow-sm'} rounded-xl`}>
                                                                             {msg.text}
                                                                         </div>
                                                                         {msg.timestamp && (

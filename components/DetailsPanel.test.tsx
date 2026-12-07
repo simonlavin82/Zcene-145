@@ -17,6 +17,10 @@ import {
     filterLiveChatHistory,
     computeSteppingStonePath,
     serializePersistedChatHistories,
+    formatSubjectPredicate,
+    formatPairedPredicates,
+    formatMarkerCriterionLabel,
+    polishInstantProse,
     QaChatMessage,
 } from '../services/qaContextBuilder';
 import { RADIUS_TOKENS } from '../types';
@@ -6323,7 +6327,7 @@ describe('DetailsPanel', () => {
                     scenes,
                     userTaste: [{ id: 'm-90s', name: '90s Art Rock', color: 'teal', isActive: true, favoriteLabel: 'Parlophone', favoriteGenre: 'Alternative Rock', style: 'Experimental', favoriteOrigin: 'United Kingdom', eraMin: 1980, eraMax: 1995 }],
                 });
-                expect(posMarkerAns).toBe('Radiohead matches 5 of 5 criteria in your 90s Art Rock Marker, lining up on Label, Genre, Style, Origin, and Founded.');
+                expect(posMarkerAns).toBe('Radiohead matches 5 of 5 criteria in your 90s Art Rock Marker, lining up on label, genre, style, origin, and founding era.');
 
                 const cardLabel = { id: 'parlophone', canonicalId: 'parlophone', type: 'label', group: 2, label: 'Parlophone' } as Node;
                 const lblLegacy = await actualGemini.streamLocalHeuristicChat(cardLabel, 'What is their legacy in the scene?', detailsCache, graphData, vi.fn(), { scenes });
@@ -6363,6 +6367,262 @@ describe('DetailsPanel', () => {
                 expect(parsed.get('bjork-is')).toHaveLength(2);
                 expect(parsed.get('bjork-is')?.every((m) => m.mode === 'live')).toBe(true);
                 expect(parsed.get('fugazi-us')).toHaveLength(2);
+            });
+        });
+
+        describe('Pass 9.2: Instant Autosave Churn Fix & Final Editorial Voice Polish', () => {
+            it('inserts "were" on passive-participle predicates without mutating active or auxiliary predicates', () => {
+                expect(formatSubjectPredicate('they', 'conceived as a virtual side project of', 'Blur')).toBe(
+                    'they were conceived as a virtual side project of Blur'
+                );
+                expect(formatSubjectPredicate('PJ Harvey', 'influenced by', 'Captain Beefheart')).toBe(
+                    'PJ Harvey were influenced by Captain Beefheart'
+                );
+                expect(formatSubjectPredicate('Gorillaz', 'rooted in', 'trip hop')).toBe(
+                    'Gorillaz were rooted in trip hop'
+                );
+
+                // Active transitive predicates remain untouched
+                expect(formatSubjectPredicate('Radiohead', 'inspired the atmospheric turn of', 'Cave In')).toBe(
+                    'Radiohead inspired the atmospheric turn of Cave In'
+                );
+                expect(formatSubjectPredicate('Björk', 'influenced', 'Radiohead')).toBe(
+                    'Björk influenced Radiohead'
+                );
+
+                // Auxiliary-prefixed predicates do not double "were"
+                expect(formatSubjectPredicate('they', 'were signed to', 'Too Pure')).toBe(
+                    'they were signed to Too Pure'
+                );
+
+                // Paired passive+passive shares single "were"; active+passive adds "were" to second
+                expect(
+                    formatPairedPredicates(
+                        'they',
+                        { predicate: 'conceived as a virtual side project of', peerName: 'Blur' },
+                        { predicate: 'influenced by', peerName: 'Massive Attack' }
+                    )
+                ).toBe('they were conceived as a virtual side project of Blur and influenced by Massive Attack');
+
+                expect(
+                    formatPairedPredicates(
+                        'they',
+                        { predicate: 'toured alongside', peerName: 'Blur' },
+                        { predicate: 'influenced by', peerName: 'Massive Attack' }
+                    )
+                ).toBe('they toured alongside Blur and were influenced by Massive Attack');
+
+                expect(formatMarkerCriterionLabel('Founded (1985-1995)')).toBe('founding era');
+                expect(formatMarkerCriterionLabel('Origin (UK)')).toBe('origin');
+            });
+
+            it('polishes Gorillaz role, PJ Harvey marker, R.E.M. low-axis sound, and Sigur Rós multi-root paragraphs cleanly', async () => {
+                const actualGemini = await vi.importActual<typeof import('../services/geminiService')>('../services/geminiService');
+
+                const s1Rh = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s1Gorillaz = { id: 'scene-1::gorillaz-gb', canonicalId: 'gorillaz-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Gorillaz' } as Node;
+                const s1Blur = { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Blur' } as Node;
+                const s1Massive = { id: 'scene-1::massive-attack-gb', canonicalId: 'massive-attack-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Massive Attack' } as Node;
+                const s1Pj = { id: 'scene-1::pj-harvey-gb', canonicalId: 'pj-harvey-gb', sceneId: 'scene-1', type: 'artist', group: 1, label: 'PJ Harvey' } as Node;
+                const s1Rem = { id: 'scene-1::rem-us', canonicalId: 'rem-us', sceneId: 'scene-1', type: 'artist', group: 1, label: 'R.E.M.' } as Node;
+                const s1Sigur = { id: 'scene-1::sigur-ros-is', canonicalId: 'sigur-ros-is', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Sigur Rós' } as Node;
+                const s2Rh = { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Radiohead', isSeed: true, isSceneSeed: true } as Node;
+                const s2CaveIn = { id: 'scene-2::cave-in-us', canonicalId: 'cave-in-us', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Cave In' } as Node;
+                const s2Madball = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', type: 'artist', group: 1, label: 'Madball', isSeed: true, isSceneSeed: true } as Node;
+
+                const graphData = {
+                    nodes: [s1Rh, s1Gorillaz, s1Blur, s1Massive, s1Pj, s1Rem, s1Sigur, s2Rh, s2CaveIn, s2Madball],
+                    links: [
+                        { source: 'scene-1::gorillaz-gb', target: 'scene-1::blur-gb', value: 1, weight: 0.9, forwardContext: 'conceived as a virtual side project of' },
+                        { source: 'scene-1::gorillaz-gb', target: 'scene-1::massive-attack-gb', value: 1, weight: 0.8, forwardContext: 'influenced by' },
+                        { source: 'scene-1::sigur-ros-is', target: 'scene-1::radiohead-gb', value: 1, weight: 0.85, forwardContext: 'shared atmospheric vision with' },
+                        { source: 'scene-2::radiohead-gb', target: 'scene-2::cave-in-us', value: 1, weight: 0.4, forwardContext: 'inspired the atmospheric turn of' },
+                        { source: 'scene-2::cave-in-us', target: 'scene-2::madball-us', value: 1, weight: 0.4, forwardContext: 'shared hardcore roots with' },
+                    ],
+                };
+
+                const scenes: ProjectScene[] = [
+                    {
+                        sceneId: 'scene-1',
+                        sceneIndex: 0,
+                        title: 'Radiohead',
+                        curatedSceneName: 'Alternative Rock',
+                        seedArtists: 'Radiohead',
+                        seedIds: ['radiohead-gb'],
+                        discoveryFilters: {},
+                        graphData: { nodes: [s1Rh, s1Gorillaz, s1Blur, s1Massive, s1Pj, s1Rem, s1Sigur], links: [graphData.links[0], graphData.links[1], graphData.links[2]] },
+                        synthesisRationale: 'Scene 1 explores Alternative Rock.',
+                        artistSnippets: { 'gorillaz-gb': 'Gorillaz broke down the walls between alt-rock and animation.' },
+                        centerOffset: { x: 1000, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                    {
+                        sceneId: 'scene-2',
+                        sceneIndex: 1,
+                        title: 'Radiohead + Madball',
+                        seedArtists: 'Radiohead::Madball',
+                        seedIds: ['radiohead-gb', 'madball-us'],
+                        discoveryFilters: {},
+                        graphData: { nodes: [s2Rh, s2CaveIn, s2Madball], links: [graphData.links[3], graphData.links[4]] },
+                        synthesisRationale: 'Bridge Scene.',
+                        artistSnippets: {},
+                        centerOffset: { x: 2050, y: 1000 },
+                        status: 'completed',
+                        updatedAt: 1,
+                    },
+                ];
+
+                const crossSceneLinks = [
+                    {
+                        id: 'csl-rh',
+                        sourceSceneId: 'scene-1',
+                        targetSceneId: 'scene-2',
+                        sourceNodeId: 'scene-1::radiohead-gb',
+                        targetNodeId: 'scene-2::radiohead-gb',
+                        sourceCanonicalId: 'radiohead-gb',
+                        targetCanonicalId: 'radiohead-gb',
+                        bridgeType: 'identity' as const,
+                        forwardContext: 'anchors',
+                        inverseContext: 'anchors',
+                        weight: 1,
+                    },
+                ];
+
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['radiohead-gb', { summary: 'Art rock.', details: { artist: 'Radiohead', genre: 'Art Rock', origin: 'UK', founded: '1985' }, links: [], sonicDna: { aggression: 3, atmosphere: 9, melody: 8, experimentation: 9, electronic: 7, drive: 6 } }],
+                    ['madball-us', { summary: 'NYHC.', details: { artist: 'Madball', genre: 'Hardcore', origin: 'USA', founded: '1988' }, links: [], sonicDna: { aggression: 9, atmosphere: 2, melody: 3, experimentation: 2, electronic: 1, drive: 9 } }],
+                    ['gorillaz-gb', { summary: 'Virtual band.', details: { artist: 'Gorillaz', genre: 'Alt-Rock', origin: 'UK', founded: '1998' }, links: [] }],
+                    ['pj-harvey-gb', { summary: 'English singer-songwriter.', details: { artist: 'PJ Harvey', genre: 'Indie', origin: 'UK', founded: '1991' }, links: [] }],
+                    ['rem-us', { summary: 'Athens alt-rock.', details: { artist: 'R.E.M.', genre: 'Alternative Rock', origin: 'Athens, USA', founded: '1980' }, links: [], sonicDna: { aggression: 2, atmosphere: 6, melody: 9, experimentation: 5, electronic: 2, drive: 8 } }],
+                    ['sigur-ros-is', { summary: 'Post-rock.', details: { artist: 'Sigur Rós', genre: 'Post-Rock', origin: 'Iceland', founded: '1994' }, links: [], sonicDna: { aggression: 2, atmosphere: 10, melody: 9, experimentation: 8, electronic: 5, drive: 4 } }],
+                ]);
+
+                // 1. Gorillaz "Their role here?": "Within that circle, they were conceived as..." & no repeated "Inside"
+                const gorillazRole = await actualGemini.streamLocalHeuristicChat(
+                    { id: 'gorillaz-gb', canonicalId: 'gorillaz-gb', type: 'artist', group: 1, label: 'Gorillaz' },
+                    'Their role here?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    { scenes }
+                );
+                expect(gorillazRole).toContain('Inside Alternative Rock, Gorillaz broke down the walls');
+                expect(gorillazRole).toContain('Within that circle, they were conceived as a virtual side project of Blur and influenced by Massive Attack.');
+                expect(gorillazRole).not.toContain('Inside their home scene');
+
+                // 2. PJ Harvey "How do they match my Markers?": lowercase "founding era"
+                const pjMarker = await actualGemini.streamLocalHeuristicChat(
+                    { id: 'pj-harvey-gb', canonicalId: 'pj-harvey-gb', type: 'artist', group: 1, label: 'PJ Harvey' },
+                    'How do they match my Markers?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    {
+                        scenes,
+                        userTaste: [{ id: 'm-uk', name: '90s UK', color: 'teal', isActive: true, favoriteGenre: 'Shoegaze', style: '', favoriteOrigin: 'Ireland', eraMin: 1990, eraMax: 1995 }],
+                    }
+                );
+                expect(pjMarker).toBe('PJ Harvey matches 1 of 3 criteria in your 90s UK Marker, lining up on founding era.');
+
+                // 3. R.E.M. "What sound do they have?": natural low-axis phrasing
+                const remSound = await actualGemini.streamLocalHeuristicChat(
+                    { id: 'rem-us', canonicalId: 'rem-us', type: 'artist', group: 1, label: 'R.E.M.' },
+                    'What sound do they have?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    { scenes }
+                );
+                expect(remSound).toContain('while keeping aggression low and electronics minimal.');
+                expect(remSound).not.toContain('keeping minimal aggression');
+                expect(remSound).not.toContain('keeping organic acoustic instrumentation');
+
+                // 4. Sigur Rós "Gravity vs. roots?": paragraph breaks, no "Sonically, ... sonic ...", varied openers
+                const sigurGrav = await actualGemini.streamLocalHeuristicChat(
+                    { id: 'sigur-ros-is', canonicalId: 'sigur-ros-is', type: 'artist', group: 1, label: 'Sigur Rós' },
+                    'Gravity vs. roots?',
+                    detailsCache,
+                    graphData,
+                    vi.fn(),
+                    { scenes, seedArtists: ['Radiohead', 'Madball'], crossSceneLinks }
+                );
+                const paras = sigurGrav.split('\n\n');
+                expect(paras.length).toBe(2);
+                expect(paras[0]).toContain("Sigur Rós sits inside Radiohead's inner lineage circle. They share a closely matched sound, anchored by atmosphere and melody.");
+                expect(paras[1]).toContain('Sigur Rós links to Madball in three steps');
+                expect(paras[1]).toContain("They sit at the far edge of Madball's lineage. The two occupy opposite ends of the sonic spectrum");
+                expect(sigurGrav).not.toContain('Sonically, they are near sonic twins');
+                expect(sigurGrav).not.toContain('Sonically, they share');
+
+                // polishInstantProse preserves double-newline paragraph breaks
+                expect(polishInstantProse('First paragraph  with spaces.\n\nSecond **paragraph**..')).toBe(
+                    'First paragraph with spaces.\n\nSecond paragraph.'
+                );
+            }, 15000);
+
+            it('renders Q&A chat bubbles with whitespace-pre-line and keeps serializePersistedChatHistories strictly identical across streamed Instant chunks', () => {
+                // UI check: whitespace-pre-line preserves \n\n paragraph breaks
+                const mockHistory: ChatMessage[] = [
+                    { role: 'model', text: 'Para one.\n\nPara two.', mode: 'instant' } as QaChatMessage,
+                ];
+                render(
+                    <NodeDetailsCard
+                        node={{ id: 'sigur-ros-is', canonicalId: 'sigur-ros-is', type: 'artist', label: 'Sigur Rós' }}
+                        details={{ summary: 'Post-rock.', details: { artist: 'Sigur Rós' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: [], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={mockHistory}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+                const bubble = screen.getByText((content) => content.includes('Para one.') && content.includes('Para two.'));
+                expect(bubble.className).toContain('whitespace-pre-line');
+
+                // Ephemeral chunk stability check: 0 changes in persisted JSON during word-by-word Instant streaming
+                const chunk0 = new Map<string, ChatMessage[]>([
+                    ['bjork-is', [{ role: 'user', text: 'Who produced Homogenic?', mode: 'live' } as QaChatMessage]],
+                    ['sigur-ros-is', [{ role: 'user', text: 'Gravity vs. roots?', mode: 'instant' } as QaChatMessage]],
+                ]);
+                const chunk1 = new Map(chunk0);
+                chunk1.set('sigur-ros-is', [
+                    { role: 'user', text: 'Gravity vs. roots?', mode: 'instant' } as QaChatMessage,
+                    { role: 'model', text: 'Sigur Rós sits', mode: 'instant' } as QaChatMessage,
+                ]);
+                const chunk2 = new Map(chunk0);
+                chunk2.set('sigur-ros-is', [
+                    { role: 'user', text: 'Gravity vs. roots?', mode: 'instant' } as QaChatMessage,
+                    { role: 'model', text: 'Sigur Rós sits inside Radiohead\'s inner lineage circle.', mode: 'instant' } as QaChatMessage,
+                ]);
+
+                const s0 = serializePersistedChatHistories(chunk0);
+                const s1 = serializePersistedChatHistories(chunk1);
+                const s2 = serializePersistedChatHistories(chunk2);
+                expect(s1 === s0).toBe(true);
+                expect(s2 === s0).toBe(true);
+
+                // Appending a live Deep Web message changes persisted output immediately
+                const withLive = new Map(chunk2);
+                withLive.set('bjork-is', [
+                    { role: 'user', text: 'Who produced Homogenic?', mode: 'live' } as QaChatMessage,
+                    { role: 'model', text: 'Mark Bell and Howie B.', mode: 'live' } as QaChatMessage,
+                ]);
+                expect(serializePersistedChatHistories(withLive) === s0).toBe(false);
             });
         });
     });

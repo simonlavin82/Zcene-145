@@ -24,6 +24,9 @@ import {
   narrateLineageProximity,
   formatMultiHopChainClause,
   extractRosterEraSpan,
+  formatSubjectPredicate,
+  formatPairedPredicates,
+  formatMarkerCriterionLabel,
 } from './qaContextBuilder';
 import {
   hasActiveDiscoveryFilters,
@@ -2179,9 +2182,9 @@ export const streamLocalHeuristicChat = async (
         const parts: string[] = [];
 
         if (directEdge) {
-            const fwdClause = `${nodeName} ${directEdge.forwardPredicate} ${peerName}`;
+            const fwdClause = formatSubjectPredicate(nodeName, directEdge.forwardPredicate, peerName);
             if (directEdge.inversePredicate) {
-                parts.push(`${fwdClause}, while ${peerName} ${directEdge.inversePredicate} ${nodeName}.`);
+                parts.push(`${fwdClause}, while ${formatSubjectPredicate(peerName, directEdge.inversePredicate, nodeName)}.`);
             } else {
                 parts.push(`${fwdClause}.`);
             }
@@ -2193,7 +2196,7 @@ export const streamLocalHeuristicChat = async (
             parts.push(formatMultiHopChainClause(nodeName, peerName, pathResult));
             const firstStep = pathResult.steps[0];
             if (firstStep?.predicate) {
-                parts.push(`That trail opens where ${firstStep.fromName} ${firstStep.predicate} ${firstStep.toName}.`);
+                parts.push(`That trail opens where ${formatSubjectPredicate(firstStep.fromName, firstStep.predicate, firstStep.toName)}.`);
             }
         } else {
             const peerInstances = findAllNodeInstances(graphData, peerCanonId, 'artist');
@@ -2209,13 +2212,18 @@ export const streamLocalHeuristicChat = async (
         }
 
         const hasLineage = pathResult.hops !== null && pathResult.dots > 0;
-        const sonicClause = narrateSonicComparison(nodeName, peerName, sonicDna, peerDetails?.sonicDna, soundSim);
+        const prevStartedWithNode = parts.length > 0 && parts[parts.length - 1].trim().toLowerCase().startsWith(nodeName.toLowerCase());
+        const linSentence = hasLineage
+            ? narrateLineageProximity(nodeName, peerName, pathResult, { usePronoun: prevStartedWithNode })
+            : '';
+        const sonicClause = narrateSonicComparison(nodeName, peerName, sonicDna, peerDetails?.sonicDna, soundSim, {
+            subject: linSentence.startsWith('They ') ? 'The two' : 'They',
+        });
         if (hasLineage && sonicClause) {
-            const linSentence = narrateLineageProximity(nodeName, peerName, pathResult);
             parts.push(`${linSentence}.`);
             parts.push(sonicClause);
         } else if (hasLineage) {
-            parts.push(`${narrateLineageProximity(nodeName, peerName, pathResult)}.`);
+            parts.push(`${linSentence}.`);
         } else if (sonicClause) {
             parts.push(sonicClause);
         }
@@ -2282,14 +2290,12 @@ export const streamLocalHeuristicChat = async (
                     ? crossSceneBridgeEdges
                     : directArtistEdges.filter((e) => e.isBridgeScene);
             if (bridgeEdges.length > 0) {
-                const edgeClauses = bridgeEdges
-                    .slice(0, 2)
-                    .map((e, idx) =>
-                        idx === 0
-                            ? `${nodeName} ${e.forwardPredicate} ${e.peerName}`
-                            : `${e.forwardPredicate} ${e.peerName}`
-                    );
-                parts.push(`Across the crossover, ${edgeClauses.join(' and ')}.`);
+                const paired = formatPairedPredicates(
+                    nodeName,
+                    { predicate: bridgeEdges[0].forwardPredicate, peerName: bridgeEdges[0].peerName },
+                    bridgeEdges[1] ? { predicate: bridgeEdges[1].forwardPredicate, peerName: bridgeEdges[1].peerName } : undefined
+                );
+                parts.push(`Across the crossover, ${paired}.`);
             }
         }
 
@@ -2303,17 +2309,19 @@ export const streamLocalHeuristicChat = async (
                 const rootDetails = resolveNodeDetailsFromCache(detailsCache, g.rootCanonicalId, 'artist');
                 const segments: string[] = [];
 
-                if (g.lineage.steps.length >= 2) {
+                const hasChain = g.lineage.steps.length >= 2;
+                if (hasChain) {
                     segments.push(formatMultiHopChainClause(nodeName, g.rootName, g.lineage));
                 }
 
-                const linClause = narrateLineageProximity(nodeName, g.rootName, g.lineage);
+                const linClause = narrateLineageProximity(nodeName, g.rootName, g.lineage, { usePronoun: hasChain });
                 const soundComp = narrateSonicComparison(
                     nodeName,
                     g.rootName,
                     sonicDna,
                     rootDetails?.sonicDna,
-                    g.sound
+                    g.sound,
+                    { subject: linClause.startsWith('They ') ? 'The two' : 'They' }
                 );
 
                 if (linClause && soundComp) {
@@ -2327,7 +2335,7 @@ export const streamLocalHeuristicChat = async (
 
                 return segments.join(' ');
             });
-            fullText = paragraphs.join(' ');
+            fullText = paragraphs.join('\n\n');
         }
     }
     else if (msg === "what sound do they have?") {
@@ -2393,15 +2401,12 @@ export const streamLocalHeuristicChat = async (
         const peerSource = intraEdges.length > 0 ? intraEdges : directArtistEdges;
         if (peerSource.length > 0) {
             const topTwo = peerSource.slice(0, 2);
-            if (topTwo.length === 1) {
-                parts.push(
-                    `Inside their home scene, they ${topTwo[0].forwardPredicate} ${topTwo[0].peerName}.`
-                );
-            } else {
-                parts.push(
-                    `Inside their home scene, they ${topTwo[0].forwardPredicate} ${topTwo[0].peerName} and ${topTwo[1].forwardPredicate} ${topTwo[1].peerName}.`
-                );
-            }
+            const paired = formatPairedPredicates(
+                'they',
+                { predicate: topTwo[0].forwardPredicate, peerName: topTwo[0].peerName },
+                topTwo[1] ? { predicate: topTwo[1].forwardPredicate, peerName: topTwo[1].peerName } : undefined
+            );
+            parts.push(`Within that circle, ${paired}.`);
         }
 
         fullText = parts.join(' ').trim() || `${nodeName} holds a key position inside this Zcene.`;
@@ -2466,7 +2471,7 @@ export const streamLocalHeuristicChat = async (
                 }
             } else {
                 const top = hits[0];
-                const criteriaNames = top.matchedCriteria.map((c) => c.split(' (')[0]);
+                const criteriaNames = top.matchedCriteria.map((c) => formatMarkerCriterionLabel(c));
                 const sentences = [
                     `${nodeName} matches ${top.matches} of ${top.totalActive} criteria in your ${top.profileName} Marker, lining up on ${formatNaturalList(criteriaNames)}.`,
                 ];

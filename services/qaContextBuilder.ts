@@ -1849,16 +1849,32 @@ export function ensureSentence(text: string): string {
 
 export function polishInstantProse(text: string): string {
   return stripEmDashes(text || '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/\*(.*?)\*/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/\.\)\./g, '.')
-    .replace(/\)\./g, ').')
-    .replace(/\.\.+/g, '.')
-    .replace(/\s+([.,!?;:])/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((paragraph) =>
+      paragraph
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\.\)\./g, '.')
+        .replace(/\)\./g, ').')
+        .replace(/\.\.+/g, '.')
+        .replace(/\s+([.,!?;:])/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+    .filter(Boolean)
+    .join('\n\n');
 }
+
+const SONIC_AXIS_LOW_KEEPING_PHRASES: Record<SonicDnaAxis, string> = {
+  aggression: 'aggression low',
+  atmosphere: 'production stripped-back',
+  melody: 'traditional melody sparse',
+  experimentation: 'songcraft grounded',
+  electronic: 'electronics minimal',
+  drive: 'pacing unhurried',
+};
 
 const STEP_WORD_MAP: Record<number, string> = {
   2: 'two',
@@ -1891,7 +1907,7 @@ export function describeSonicDnaNatural(rawDna?: unknown): string {
 
   let text = `Sonically, they lean heavily into ${formatNaturalList(highLabels)}`;
   if (lows.length > 0) {
-    const lowDescriptions = lows.map((l) => SONIC_AXIS_LOW_DESCRIPTORS[l.axis]);
+    const lowDescriptions = lows.map((l) => SONIC_AXIS_LOW_KEEPING_PHRASES[l.axis]);
     text += ` while keeping ${formatNaturalList(lowDescriptions)}`;
   }
   return `${text}.`;
@@ -1902,16 +1918,18 @@ export function narrateSonicComparison(
   nameB: string,
   dnaA?: unknown,
   dnaB?: unknown,
-  sound?: SoundSimilarityResult | null
+  sound?: SoundSimilarityResult | null,
+  opts?: { subject?: 'They' | 'The two' }
 ): string {
   if (!sound) return '';
 
+  const subject = opts?.subject || 'They';
   const parsedA = sanitizeSonicDna(dnaA);
   const parsedB = sanitizeSonicDna(dnaB);
 
   let tierPhrase = 'share a common sonic pulse';
   if (sound.dots === 5) tierPhrase = 'are near sonic twins';
-  else if (sound.dots === 4) tierPhrase = 'share close sonic DNA';
+  else if (sound.dots === 4) tierPhrase = 'share a closely matched sound';
   else if (sound.dots === 3) tierPhrase = 'share a common sonic pulse';
   else if (sound.dots === 2) tierPhrase = 'carry only distant sonic echoes of one another';
   else if (sound.dots === 1) tierPhrase = 'occupy opposite ends of the sonic spectrum';
@@ -1935,7 +1953,7 @@ export function narrateSonicComparison(
       .slice(0, 2);
     const chosen = shared.length > 0 ? shared : [...comparisons].sort((x, y) => x.delta - y.delta).slice(0, 2);
     const axisList = formatNaturalList(chosen.map((c) => SONIC_AXIS_LABELS[c.axis]));
-    return `Sonically, they ${tierPhrase}${axisList ? ` anchored by ${axisList}` : ''}.`;
+    return `${subject} ${tierPhrase}${axisList ? `, anchored by ${axisList}` : ''}.`;
   }
 
   const aHigher = comparisons
@@ -1951,32 +1969,89 @@ export function narrateSonicComparison(
     .map((c) => SONIC_AXIS_LABELS[c.axis]);
 
   if (aHigher.length > 0 && bHigher.length > 0) {
-    return `They ${tierPhrase}, with ${nameA} leaning far more into ${formatNaturalList(aHigher)} while ${nameB} pushes harder on ${formatNaturalList(bHigher)}.`;
+    return `${subject} ${tierPhrase}, with ${nameA} leaning far more into ${formatNaturalList(aHigher)} while ${nameB} pushes harder on ${formatNaturalList(bHigher)}.`;
   }
-  return `They ${tierPhrase}.`;
+  return `${subject} ${tierPhrase}.`;
 }
 
 export function narrateLineageProximity(
   nameA: string,
   nameB: string,
-  path: QaSteppingStonePathResult
+  path: QaSteppingStonePathResult,
+  opts?: { usePronoun?: boolean }
 ): string {
+  const usePronoun = Boolean(opts?.usePronoun);
   if (path.dots === 0 || path.hops === null) {
-    return `${nameA} and ${nameB} have no direct lineage link connecting them on this map`;
+    return usePronoun
+      ? `They share no direct lineage link with ${nameB} on this map`
+      : `${nameA} and ${nameB} have no direct lineage link connecting them on this map`;
   }
   switch (path.dots) {
     case 5:
-      return `${nameA} sits inside ${nameB}'s inner lineage circle`;
+      return usePronoun
+        ? `They sit inside ${nameB}'s inner lineage circle`
+        : `${nameA} sits inside ${nameB}'s inner lineage circle`;
     case 4:
-      return `${nameA} and ${nameB} are close scene peers`;
+      return usePronoun
+        ? 'The two are close scene peers'
+        : `${nameA} and ${nameB} are close scene peers`;
     case 3:
-      return `${nameA} and ${nameB} share close scene lineage`;
+      return usePronoun
+        ? 'The two share close scene lineage'
+        : `${nameA} and ${nameB} share close scene lineage`;
     case 2:
-      return `${nameA} sits in the outer orbit of ${nameB}'s lineage`;
+      return usePronoun
+        ? `They sit in the outer orbit of ${nameB}'s lineage`
+        : `${nameA} sits in the outer orbit of ${nameB}'s lineage`;
     case 1:
     default:
-      return `${nameA} sits at the far edge of ${nameB}'s lineage`;
+      return usePronoun
+        ? `They sit at the far edge of ${nameB}'s lineage`
+        : `${nameA} sits at the far edge of ${nameB}'s lineage`;
   }
+}
+
+const AUX_LEAD_RE = /^(?:was|were|is|are|has|have|had)\b/i;
+const PASSIVE_PARTICIPLE_RE =
+  /^(?:conceived|influenced|inspired|formed|founded|co-founded|produced|co-produced|signed|led|fronted|rooted|born|created|driven|shaped|built|anchored|championed|mentored|discovered|backed|distributed|released|recorded|mixed|mastered|spun|forged|molded|steered|guided|fueled|linked|tied|connected|paired|grouped|associated|featured)\s+(?:as|by|from|in|into|off|on|out|through|to|under|via|with)\b/i;
+
+export function isPassivePredicate(predicate: string): boolean {
+  const trimmed = (predicate || '').trim();
+  if (!trimmed || AUX_LEAD_RE.test(trimmed)) return false;
+  return PASSIVE_PARTICIPLE_RE.test(trimmed);
+}
+
+export function formatSubjectPredicate(subject: string, predicate: string, peerName: string): string {
+  const cleanPred = (predicate || '').trim();
+  const verbPhrase = isPassivePredicate(cleanPred) ? `were ${cleanPred}` : cleanPred;
+  return `${subject} ${verbPhrase} ${peerName}`.replace(/\s+/g, ' ').trim();
+}
+
+export function formatPairedPredicates(
+  subject: string,
+  first: { predicate: string; peerName: string },
+  second?: { predicate: string; peerName: string }
+): string {
+  const firstPassive = isPassivePredicate(first.predicate);
+  const firstClause = formatSubjectPredicate(subject, first.predicate, first.peerName);
+  if (!second) return firstClause;
+  const secondClean = (second.predicate || '').trim();
+  const secondPassive = isPassivePredicate(secondClean);
+  const secondVerb = !firstPassive && secondPassive ? `were ${secondClean}` : secondClean;
+  return `${firstClause} and ${secondVerb} ${second.peerName}`.replace(/\s+/g, ' ').trim();
+}
+
+const MARKER_CRITERION_PROSE_MAP: Record<string, string> = {
+  label: 'label',
+  genre: 'genre',
+  style: 'style',
+  origin: 'origin',
+  founded: 'founding era',
+};
+
+export function formatMarkerCriterionLabel(rawCriterion: string): string {
+  const key = (rawCriterion || '').split(' (')[0].trim();
+  return MARKER_CRITERION_PROSE_MAP[key.toLowerCase()] || key.toLowerCase();
 }
 
 export function formatMultiHopChainClause(
