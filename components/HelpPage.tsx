@@ -824,7 +824,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Q&amp;A: Instant &amp; Deep Web (3T / 3 Messages)
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Unlock a 3-message grounded intelligence pass for <strong>3T</strong> to ask about scene history, member trivia, or label ties. Passes work account-wide across all artists and Zcenes and never expire.
+                                            Use <strong>Instant</strong> for free ($0) scene-aware answers and artist connection trails straight from your map, or unlock a 3-question <strong>Deep Web</strong> pass for <strong>3T</strong> to ask about scene history, member trivia, or label ties. Deep Web passes work on any artist, label, or Zcene and never expire.
                                         </p>
                                     </div>
                                 </div>
