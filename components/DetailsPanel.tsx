@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
@@ -5323,6 +5323,28 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         return Array.from(nodeMap.values());
     }, [activeNodes, graphData?.nodes, scenes]);
 
+    const zineSceneDuplicateMap = useMemo(() => {
+        if (!Array.isArray(scenes) || scenes.length < 2) {
+            return new Map<string, { duplicateArtistIds: Set<string>; dimmedNodeIds: Set<string> }>();
+        }
+        const compositeNodes: Node[] = [];
+        scenes.forEach((sc, idx) => {
+            const sid = sc?.sceneId || sc?.id || `scene-${idx + 1}`;
+            for (const n of sc?.graphData?.nodes || []) {
+                if (!n || !n.id) continue;
+                const rawCanon = stripSceneNamespace(String(n.canonicalId || n.id || n.label || ''));
+                if (!rawCanon) continue;
+                compositeNodes.push({
+                    ...n,
+                    id: namespaceSceneNodeId(sid, rawCanon),
+                    canonicalId: rawCanon,
+                    sceneId: sid,
+                });
+            }
+        });
+        return computeSceneDuplicateNodeMap(compositeNodes, []);
+    }, [scenes]);
+
     const renderZineMarkdown = useCallback((markdownContent: string) => (
         <Markdown
             components={{
@@ -5824,8 +5846,11 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                         if (!effectiveSceneCopy && sceneSeeds.length === 0) {
                                             return null;
                                         }
+                                        const isStructuralBridge = isCrossoverSceneOnBoard(scene, scenes);
+                                        const sceneDupArtistIds = zineSceneDuplicateMap.get(sceneKey)?.duplicateArtistIds;
                                         const sceneSeedCandidates = [...rawSeeds, ...sceneSeeds];
                                         const seenSceneArtists = new Set<string>();
+                                        const seenUniqueBridgeArtists = new Set<string>();
                                         const seenSceneLabels = new Set<string>();
                                         for (const n of scene.graphData?.nodes || []) {
                                             if (!n) continue;
@@ -5842,7 +5867,13 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     continue;
                                                 }
                                                 const artistKey = normalizeCanonicalEntityId(rawCanon) || rawCanon.toLowerCase();
-                                                if (artistKey) seenSceneArtists.add(artistKey);
+                                                if (artistKey) {
+                                                    seenSceneArtists.add(artistKey);
+                                                    const namespacedLower = namespaceSceneNodeId(sceneKey, rawCanon).toLowerCase();
+                                                    if (!sceneDupArtistIds?.has(namespacedLower)) {
+                                                        seenUniqueBridgeArtists.add(artistKey);
+                                                    }
+                                                }
                                             } else if (n.type === 'label') {
                                                 const rawLbl = stripSceneNamespace(n.label || n.canonicalId || n.id || '');
                                                 const labelKey = normalizeLabelId(rawLbl) || rawLbl.toLowerCase();
@@ -5850,6 +5881,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                             }
                                         }
                                         const sceneArtistsCount = seenSceneArtists.size;
+                                        const uniqueBridgeArtistsCount = seenUniqueBridgeArtists.size;
                                         const sceneLabelsCount = seenSceneLabels.size;
                                         return (
                                             <div
@@ -5878,6 +5910,14 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                             className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
                                                         >
                                                             ARTISTS: {sceneArtistsCount}
+                                                        </span>
+                                                    )}
+                                                    {isStructuralBridge && uniqueBridgeArtistsCount > 0 && uniqueBridgeArtistsCount < sceneArtistsCount && (
+                                                        <span
+                                                            data-testid={`zine-scene-unique-artists-pill-${sceneKey}`}
+                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
+                                                        >
+                                                            UNIQUE ARTISTS: {uniqueBridgeArtistsCount}
                                                         </span>
                                                     )}
                                                     {sceneLabelsCount > 0 && (

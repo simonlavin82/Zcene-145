@@ -5104,6 +5104,150 @@ describe('DetailsPanel', () => {
                     expect(singleView.container.querySelector('[data-testid="zine-scene-artists-pill-scene-1"]')).toBeNull();
                     expect(singleView.container.querySelector('[data-testid="zine-scene-labels-pill-scene-1"]')).toBeNull();
                 });
+
+                it('Pass 5.2: renders UNIQUE ARTISTS pill between ARTISTS and LABELS on structural Bridge Scene chapters with overlap while omitting it on standalone scenes, zero-overlap bridges, and single-scene Zines', () => {
+                    const makeThreeSceneBoard = (bridgeHasOverlap: boolean): ProjectScene[] => [
+                        {
+                            id: 'scene-1',
+                            sceneId: 'scene-1',
+                            sceneIndex: 0,
+                            title: 'Radiohead',
+                            name: 'Radiohead',
+                            seedArtists: 'Radiohead',
+                            curatedSeedArtists: 'Radiohead',
+                            seedIds: ['radiohead-gb'],
+                            discoveryFilters: {},
+                            centerOffset: { x: 1000, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                            synthesisRationale: 'Scene 1 Oxford electronics essay.',
+                            graphData: {
+                                nodes: [
+                                    { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-1::portishead-gb', canonicalId: 'portishead-gb', label: 'Portishead', type: 'artist', group: 2 },
+                                    { id: 'scene-1::parlophone', canonicalId: 'parlophone', label: 'Parlophone', type: 'label', group: 3 },
+                                ],
+                                links: [],
+                            },
+                        },
+                        {
+                            id: 'scene-2',
+                            sceneId: 'scene-2',
+                            sceneIndex: 1,
+                            title: 'Radiohead + Madball',
+                            name: 'Radiohead + Madball',
+                            customName: 'Bridge Scene',
+                            seedArtists: 'Radiohead::Madball',
+                            curatedSeedArtists: 'Radiohead::Madball',
+                            seedIds: ['radiohead-gb', 'madball-us'],
+                            discoveryFilters: {},
+                            centerOffset: { x: 2050, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                            synthesisRationale: 'Scene 2 Bridge essay.',
+                            graphData: {
+                                nodes: [
+                                    { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-2::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist', isSeed: true, group: 1 },
+                                    ...(bridgeHasOverlap
+                                        ? [{ id: 'scene-2::portishead-gb', canonicalId: 'portishead-gb', label: 'Portishead', type: 'artist' as const, group: 2 }]
+                                        : []),
+                                    { id: 'scene-2::quicksand-us', canonicalId: 'quicksand-us', label: 'Quicksand', type: 'artist', group: 2 },
+                                    { id: 'scene-2::deftones-us', canonicalId: 'deftones-us', label: 'Deftones', type: 'artist', group: 2 },
+                                    { id: 'scene-2::maverick', canonicalId: 'maverick', label: 'Maverick', type: 'label', group: 3 },
+                                ],
+                                links: [],
+                            },
+                        },
+                        {
+                            id: 'scene-3',
+                            sceneId: 'scene-3',
+                            sceneIndex: 2,
+                            title: 'Madball',
+                            name: 'Madball',
+                            seedArtists: 'Madball',
+                            curatedSeedArtists: 'Madball',
+                            seedIds: ['madball-us'],
+                            discoveryFilters: {},
+                            centerOffset: { x: 3100, y: 1000 },
+                            status: 'completed',
+                            updatedAt: Date.now(),
+                            synthesisRationale: 'Scene 3 NYHC essay.',
+                            graphData: {
+                                nodes: [
+                                    { id: 'scene-3::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist', isSeed: true, group: 1 },
+                                    { id: 'scene-3::agnostic-front-us', canonicalId: 'agnostic-front-us', label: 'Agnostic Front', type: 'artist', group: 2 },
+                                    ...(bridgeHasOverlap
+                                        ? [{ id: 'scene-3::quicksand-dup-none', canonicalId: 'sick-of-it-all-us', label: 'Sick Of It All', type: 'artist' as const, group: 2 }]
+                                        : []),
+                                    { id: 'scene-3::revelation', canonicalId: 'revelation', label: 'Revelation', type: 'label', group: 3 },
+                                ],
+                                links: [],
+                            },
+                        },
+                    ];
+
+                    // 1. Bridge Scene with overlapping non-root artist (Portishead) renders UNIQUE ARTISTS: 2 between ARTISTS: 3 and LABELS: 1
+                    const overlapView = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isSmallScreen: false,
+                                scenes: makeThreeSceneBoard(true),
+                                overarchingRationale: 'Overarching essay.',
+                            })}
+                        />
+                    );
+
+                    const scene1Section = overlapView.container.querySelector('[data-testid="zine-scene-section-scene-1"]') as HTMLElement;
+                    expect(scene1Section.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-1"]')).toBeNull();
+
+                    const scene2Section = overlapView.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
+                    const scene2Pills = Array.from(scene2Section.querySelectorAll('span')).map((el) => el.textContent?.trim());
+                    expect(scene2Pills).toEqual([
+                        'SCENE 2',
+                        'ROOTS: Radiohead, Madball',
+                        'ARTISTS: 3',
+                        'UNIQUE ARTISTS: 2',
+                        'LABELS: 1',
+                    ]);
+
+                    const scene3Section = overlapView.container.querySelector('[data-testid="zine-scene-section-scene-3"]') as HTMLElement;
+                    expect(scene3Section.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-3"]')).toBeNull();
+
+                    overlapView.unmount();
+
+                    // 2. Zero non-root overlap (unique === total = 2) omits UNIQUE ARTISTS on the Bridge Scene
+                    const zeroOverlapView = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isSmallScreen: false,
+                                scenes: makeThreeSceneBoard(false),
+                                overarchingRationale: 'Overarching essay.',
+                            })}
+                        />
+                    );
+                    const zeroBridgeSection = zeroOverlapView.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
+                    expect(zeroBridgeSection.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('ARTISTS: 2');
+                    expect(zeroBridgeSection.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-2"]')).toBeNull();
+                    zeroOverlapView.unmount();
+
+                    // 3. Single-scene Zine remains untouched
+                    const singleScenes = makeThreeSceneBoard(true).slice(0, 1);
+                    const singleView = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                isSmallScreen: false,
+                                scenes: singleScenes,
+                                graphData: {
+                                    nodes: singleScenes[0].graphData!.nodes,
+                                    links: [],
+                                    synthesisRationale: 'Scene 1 Oxford electronics essay.',
+                                },
+                            })}
+                        />
+                    );
+                    expect(singleView.container.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-1"]')).toBeNull();
+                });
             });
         });
     });
