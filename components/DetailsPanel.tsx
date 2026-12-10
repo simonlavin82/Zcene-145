@@ -34,6 +34,18 @@ const EMPTY_QA_CHIP_PLAN = {
     overflowChips: [] as string[],
 };
 const EMPTY_CONNECTION_DROPDOWN_GROUPS: ReturnType<typeof buildConnectionDropdownGroups> = [];
+const EMPTY_CHAT_HISTORY: ChatMessage[] = Object.freeze([]) as unknown as ChatMessage[];
+const BASE_BIO_MARKDOWN_COMPONENTS = {
+    p: ({ node, children, ...props }: any) => <p className="mb-4" {...props}>{children}</p>,
+    strong: ({ node, children, ...props }: any) => <strong className="font-semibold text-white" {...props}>{children}</strong>,
+    li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{children}</li>,
+};
+const BASE_ZINE_MARKDOWN_COMPONENTS = {
+    p: ({ node, children, ...props }: any) => <p className="mb-6" {...props}>{children}</p>,
+    strong: ({ node, children, ...props }: any) => <strong className="font-semibold text-white" {...props}>{children}</strong>,
+    ul: ({ node, ...props }: any) => <ul className="list-disc pl-5 mb-6 space-y-2" {...props} />,
+    li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{children}</li>,
+};
 
 export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean => {
     const sceneNodes = scene?.graphData?.nodes || [];
@@ -503,21 +515,26 @@ interface NodeDetailsCardProps {
     seedArtists: string[];
     onAddArtist: (artistName: string) => void;
     isSmallScreen: boolean;
-    onTogglePin: () => void;
+    onTogglePin?: () => void;
+    onTogglePinById?: (nodeId: string) => void;
     isPinned: boolean;
     pinSequence?: number;
     onNodeClick: (node: Node | null, forceActionState?: boolean) => void;
 
     onNavigate: (view: View) => void;
     chatHistory: ChatMessage[];
-    onSendMessage: (message: string) => void;
+    onSendMessage?: (message: string) => void;
+    onSendMessageById?: (nodeId: string, message: string) => void;
     isChatLoading: boolean;
     chatMode: 'instant' | 'live';
-    onChatModeChange: (mode: 'instant' | 'live') => void;
+    onChatModeChange?: (mode: 'instant' | 'live') => void;
+    onChatModeChangeById?: (nodeId: string, mode: 'instant' | 'live') => void;
     liveMessageCount: number;
     hasActiveDeepWebSession?: boolean;
     onDeleteMessage?: (index: number) => void;
+    onDeleteMessageById?: (nodeId: string, index: number) => void;
     onClearChat?: () => void;
+    onClearChatById?: (nodeId: string) => void;
     isFullScreenMode?: boolean;
     isHero?: boolean;
     onAddToStack: (node: Node) => void;
@@ -759,10 +776,10 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
     );
 };
 
-export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
+const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     node, details, isLoading, isGlobalLoading, graphData, libraryArtists, seedArtists, onAddArtist, isSmallScreen,
-    onTogglePin, isPinned, pinSequence, onNodeClick, onNavigate,
-    chatHistory, onSendMessage, isChatLoading, chatMode, onChatModeChange, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onClearChat, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
+    onTogglePin, onTogglePinById, isPinned, pinSequence, onNodeClick, onNavigate,
+    chatHistory, onSendMessage, onSendMessageById, isChatLoading, chatMode, onChatModeChange, onChatModeChangeById, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onDeleteMessageById, onClearChat, onClearChatById, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
     isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
     selectedGravityRootId, onSelectGravityRoot,
@@ -1514,7 +1531,11 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         const flushed = chatDictation.stop({ flushInterim: false });
         const finalMessage = combineDictationText(chatInput, flushed, INPUT_LIMITS.DEEP_WEB_CHAT).trim();
         if (!finalMessage || isChatLoading) return;
-        onSendMessage(finalMessage);
+        if (onSendMessageById) {
+            onSendMessageById(node.id, finalMessage);
+        } else {
+            onSendMessage?.(finalMessage);
+        }
         setChatInput('');
     };
 
@@ -1604,7 +1625,11 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
             <button
                 onClick={(e) => {
                     e.currentTarget.blur();
-                    onTogglePin();
+                    if (onTogglePinById) {
+                        onTogglePinById(node.id);
+                    } else {
+                        onTogglePin?.();
+                    }
                 }}
                 className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none ${isPinned
                     ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:text-primary hover:border-zinc-500 hover:bg-zinc-800'
@@ -1634,6 +1659,25 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
             {isLibraryArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl">LIBRARY</span>}
         </>
     );
+
+    const handlePreviewResolved = useCallback((res: { previewUrl: string; previewTrackName: string; itunesArtistId?: number }) => {
+        if (details) {
+            details.previewUrl = res.previewUrl;
+            details.previewTrackName = res.previewTrackName;
+            if (res.itunesArtistId) {
+                details.itunesArtistId = res.itunesArtistId;
+            }
+        }
+    }, [details]);
+
+    const bioMarkdownComponents = useMemo(() => {
+        if (!searchQuery) return BASE_BIO_MARKDOWN_COMPONENTS;
+        return {
+            p: ({ node, children, ...props }: any) => <p className="mb-4" {...props}>{renderWithHighlights(children, searchQuery)}</p>,
+            strong: ({ node, children, ...props }: any) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, searchQuery)}</strong>,
+            li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, searchQuery)}</li>,
+        };
+    }, [searchQuery]);
 
     const panelContent = (
         <>
@@ -1931,15 +1975,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             itunesArtistId={details?.itunesArtistId}
                                                             heroCollectionId={heroAlbum?.itunesCollectionId}
                                                             heroAlbumName={heroAlbum?.albumName}
-                                                            onPreviewResolved={(res) => {
-                                                                if (details) {
-                                                                    details.previewUrl = res.previewUrl;
-                                                                    details.previewTrackName = res.previewTrackName;
-                                                                    if (res.itunesArtistId) {
-                                                                        details.itunesArtistId = res.itunesArtistId;
-                                                                    }
-                                                                }
-                                                            }}
+                                                            onPreviewResolved={handlePreviewResolved}
                                                         />
                                                     );
                                                 })()}
@@ -1959,15 +1995,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                     previewUrl={details?.previewUrl}
                                                     previewTrackName={details?.previewTrackName}
                                                     itunesArtistId={details?.itunesArtistId}
-                                                    onPreviewResolved={(res) => {
-                                                        if (details) {
-                                                            details.previewUrl = res.previewUrl;
-                                                            details.previewTrackName = res.previewTrackName;
-                                                            if (res.itunesArtistId) {
-                                                                details.itunesArtistId = res.itunesArtistId;
-                                                            }
-                                                        }
-                                                    }}
+                                                    onPreviewResolved={handlePreviewResolved}
                                                 />
                                             )}
                                         </div>
@@ -2118,11 +2146,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                             <div className="space-y-4">
                                 <h4 className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Bio</h4>
                                 <div className={`leading-relaxed text-zinc-300 markdown-bio ${isFullScreenMode ? 'text-base font-normal' : 'text-sm'} ${isHero ? 'column-count-1 md:column-count-2 md:gap-12' : ''}`}>
-                                    <Markdown components={{
-                                        p: ({ node, children, ...props }) => <p className="mb-4" {...props}>{renderWithHighlights(children, searchQuery)}</p>,
-                                        strong: ({ node, children, ...props }) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, searchQuery)}</strong>,
-                                        li: ({ node, children, ...props }) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, searchQuery)}</li>
-                                    }}>{isLabelNode ? recoverFlattenedLabelBio(details.summary) : details.summary}</Markdown>
+                                    <Markdown components={bioMarkdownComponents}>{isLabelNode ? recoverFlattenedLabelBio(details.summary) : details.summary}</Markdown>
                                 </div>
                             </div>
 
@@ -2515,9 +2539,9 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                         {msg.timestamp && (
                                                                             <span className="font-mono text-xs text-zinc-300 font-normal mt-1 px-1 flex items-center gap-2">
                                                                                 {formatSystemTimestamp(msg.timestamp)}
-                                                                                {onDeleteMessage && (
+                                                                                {(onDeleteMessageById || onDeleteMessage) && (
                                                                                     <button
-                                                                                        onClick={() => onDeleteMessage(i)}
+                                                                                        onClick={() => onDeleteMessageById ? onDeleteMessageById(node.id, i) : onDeleteMessage?.(i)}
                                                                                         className="opacity-0 group-hover:opacity-100 text-red-500/70 hover:text-red-400 transition-opacity p-0.5 inline-flex items-center"
                                                                                         title="Delete Message"
                                                                                     >
@@ -2545,7 +2569,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                         <div className="flex justify-between items-center mb-3">
                                                             <SegmentedTextToggle
                                                                 value={chatMode}
-                                                                onChange={(val) => onChatModeChange(val as 'instant' | 'live')}
+                                                                onChange={(val) => onChatModeChangeById ? onChatModeChangeById(node.id, val as 'instant' | 'live') : onChatModeChange?.(val as 'instant' | 'live')}
                                                                 options={[
                                                                     { id: 'instant', label: 'Instant' },
                                                                     { id: 'live', label: 'Deep Web' }
@@ -2553,11 +2577,15 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                 className="w-[180px] h-8"
                                                             />
                                                             <div className="flex items-center gap-3">
-                                                                {onClearChat && chatHistory.length > 0 && (
+                                                                {(onClearChatById || onClearChat) && chatHistory.length > 0 && (
                                                                     <button
                                                                         onClick={() => {
                                                                             chatDictation.stop({ flushInterim: false });
-                                                                            onClearChat();
+                                                                            if (onClearChatById) {
+                                                                                onClearChatById(node.id);
+                                                                            } else {
+                                                                                onClearChat?.();
+                                                                            }
                                                                         }}
                                                                         className="px-3 py-1.5 text-[10px] text-zinc-500 hover:text-red-400 hover:bg-red-500/10 uppercase tracking-widest font-semibold rounded-lg transition-colors border border-transparent flex items-center justify-center"
                                                                     >
@@ -2675,7 +2703,11 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                                     if (e.target.value) {
                                                                                         const query = `What is the connection to ${e.target.value}?`;
                                                                                         setClickedChips(prev => new Set(prev).add(query));
-                                                                                        onSendMessage(query);
+                                                                                        if (onSendMessageById) {
+                                                                                            onSendMessageById(node.id, query);
+                                                                                        } else {
+                                                                                            onSendMessage?.(query);
+                                                                                        }
                                                                                         e.target.value = "";
                                                                                     }
                                                                                 }}
@@ -2700,7 +2732,11 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                                     key={`${chip}-${idx}`}
                                                                                     onClick={() => {
                                                                                         setClickedChips(prev => new Set(prev).add(chip));
-                                                                                        onSendMessage(chip);
+                                                                                        if (onSendMessageById) {
+                                                                                            onSendMessageById(node.id, chip);
+                                                                                        } else {
+                                                                                            onSendMessage?.(chip);
+                                                                                        }
                                                                                     }}
                                                                                     disabled={isChatLoading}
                                                                                     className={`px-4 py-1.5 border transition-colors text-xs rounded-full disabled:opacity-50 text-left flex items-center gap-1 ${isClicked
@@ -2769,6 +2805,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         </div>
     );
 };
+
+export const NodeDetailsCard = React.memo(NodeDetailsCardInner);
 
 // --- EDIT ZINE MODE: ADAPTIVE 3-COLUMN EDITORIAL IMAGES ---
 
@@ -4164,12 +4202,14 @@ interface ZineEditorialColumnsProps {
     detailsCache?: Map<string, NodeDetails>;
     priorityArtistNames?: string[];
     onMarkFailed: (url: string) => void;
-    onSaveSlot: (slotIndex: number, entry: ZineEditorialImageEntry) => void;
+    onSaveSlot?: (slotIndex: number, entry: ZineEditorialImageEntry) => void;
     onSwapSlots?: (indexA: number, indexB: number) => void;
+    onSaveSectionSlot?: (sectionKey: string, slotIndex: number, entry: ZineEditorialImageEntry) => void;
+    onSwapSectionSlots?: (sectionKey: string, indexA: number, indexB: number) => void;
     renderMarkdown: (content: string) => React.ReactNode;
 }
 
-const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = ({
+const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     sectionKey,
     markdown,
     images,
@@ -4182,8 +4222,16 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = ({
     onMarkFailed,
     onSaveSlot,
     onSwapSlots,
+    onSaveSectionSlot,
+    onSwapSectionSlots,
     renderMarkdown,
 }) => {
+    const handleSwapForSection = useMemo(() => {
+        if (onSwapSectionSlots) {
+            return (idxA: number, idxB: number) => onSwapSectionSlots(sectionKey, idxA, idxB);
+        }
+        return onSwapSlots;
+    }, [onSwapSectionSlots, onSwapSlots, sectionKey]);
     const blocks = splitMarkdownIntoEditorialBlocks(markdown);
     const blockCount = Math.min(blocks.length, MAX_ZINE_IMAGE_SLOTS);
     const normalizedImages = normalizeZineImages(images);
@@ -4229,8 +4277,8 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = ({
                         hasFailed={Boolean(slot && failedUrls.has(slot.url))}
                         blockChips={blockChips}
                         onMarkFailed={onMarkFailed}
-                        onSaveSlot={(entry) => onSaveSlot(blockIdx, entry)}
-                        onSwapSlots={onSwapSlots}
+                        onSaveSlot={(entry) => onSaveSectionSlot ? onSaveSectionSlot(sectionKey, blockIdx, entry) : onSaveSlot?.(blockIdx, entry)}
+                        onSwapSlots={handleSwapForSection}
                     />
                 )}
                 {blockMarkdown && renderMarkdown(blockMarkdown)}
@@ -4287,7 +4335,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = ({
             ))}
         </div>
     );
-};
+});
 
 // --- MAIN COMPONENT: DetailsPanel ---
 interface DetailsPanelProps {
@@ -4351,7 +4399,7 @@ interface DetailsPanelProps {
     onUpdateZineIntro?: (target: 'overarching' | string, intro: string | null) => void;
 }
 
-export const DetailsPanel: React.FC<DetailsPanelProps> = ({
+const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     selectedNode, activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, pinnedNodes, onRefreshNode,
     error, systemError, graphData, libraryArtists, seedArtists, onAddArtist, isCollapsed, onToggleCollapse,
     isSmallScreen, onNodeClick, onNavigate, isGlobalLoading, onCancelGlobalLoading, unreadCount, isActive, collapseBtnRef,
@@ -4746,6 +4794,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
     };
 
     useEffect(() => {
+        const targetMode: 'magazine' | 'panel' = isMagazineViewOpen ? 'magazine' : 'panel';
+        if (renderMode === targetMode) {
+            return;
+        }
         let timer: any;
         if (isMagazineViewOpen) {
             setIsTransitioning(true);
@@ -4759,7 +4811,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             }, 300);
         }
         return () => clearTimeout(timer);
-    }, [isMagazineViewOpen]);
+    }, [isMagazineViewOpen, renderMode]);
 
     // JIT Stub Fallback (Rule 17)
     useEffect(() => {
@@ -5128,7 +5180,22 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         }
     };
 
-    const handleDeleteMessage = (nodeId: string, index: number) => {
+    const handleSendMessageRef = useRef(handleSendMessage);
+    handleSendMessageRef.current = handleSendMessage;
+
+    const handleSendMessageById = useCallback((nodeId: string, message: string) => {
+        handleSendMessageRef.current(nodeId, message);
+    }, []);
+
+    const handleChatModeChangeById = useCallback((nodeId: string, mode: 'instant' | 'live') => {
+        setChatModes(prev => new Map(prev).set(nodeId, mode));
+    }, []);
+
+    const handleToggleMagazineView = useCallback(() => {
+        onMagazineViewToggle(!isMagazineViewOpen);
+    }, [onMagazineViewToggle, isMagazineViewOpen]);
+
+    const handleDeleteMessage = useCallback((nodeId: string, index: number) => {
         onUpdateChatHistories((prev) => {
             const history = prev.get(nodeId) || [];
             const newHistory = [...history];
@@ -5137,15 +5204,15 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
             next.set(nodeId, newHistory);
             return next;
         });
-    };
+    }, [onUpdateChatHistories]);
 
-    const handleClearChat = (nodeId: string) => {
+    const handleClearChat = useCallback((nodeId: string) => {
         onUpdateChatHistories((prev) => {
             const next = new Map(prev);
             next.set(nodeId, []);
             return next;
         });
-    };
+    }, [onUpdateChatHistories]);
 
     const filteredAndSortedNodes = useMemo(() => {
         if (systemError) return [];
@@ -5348,6 +5415,45 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         }
     }, [filteredAndSortedNodes.length, viewedIndex]);
 
+    // Track active audio track node ID without subscribing to per-tick timeupdate churn
+    const [activeAudioNodeId, setActiveAudioNodeId] = useState<string | null>(() => {
+        const current = audioController.getCurrentTrackId();
+        if (!current) return null;
+        return current.includes('::album::') ? current.split('::album::')[0] : current;
+    });
+
+    useEffect(() => {
+        const unsubscribe = audioController.subscribe((activeId) => {
+            const nextNodeId = activeId
+                ? (activeId.includes('::album::') ? activeId.split('::album::')[0] : activeId)
+                : null;
+            setActiveAudioNodeId(prev => (prev === nextNodeId ? prev : nextNodeId));
+        });
+        return unsubscribe;
+    }, []);
+
+    const selectedIndex = useMemo(() => {
+        if (!selectedNode || filteredAndSortedNodes.length === 0) return -1;
+        const selectedCanon = stripSceneNamespace(selectedNode.canonicalId || selectedNode.id).toLowerCase();
+        const selectedNorm = normalizeArtistId(selectedCanon);
+        return filteredAndSortedNodes.findIndex(n => {
+            const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
+            return n.id === selectedNode.id || nCanon === selectedCanon || normalizeArtistId(nCanon) === selectedNorm;
+        });
+    }, [selectedNode, filteredAndSortedNodes]);
+
+    const activeAudioCardIndex = useMemo(() => {
+        if (!activeAudioNodeId || filteredAndSortedNodes.length === 0) return -1;
+        const audioLower = activeAudioNodeId.toLowerCase();
+        const audioCanon = stripSceneNamespace(activeAudioNodeId).toLowerCase();
+        const audioNorm = normalizeArtistId(audioCanon);
+        return filteredAndSortedNodes.findIndex(n => {
+            const nIdLower = n.id.toLowerCase();
+            const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
+            return nIdLower === audioLower || nCanon === audioCanon || (Boolean(audioNorm) && normalizeArtistId(nCanon) === audioNorm);
+        });
+    }, [activeAudioNodeId, filteredAndSortedNodes]);
+
     // Active audio previews continue playing across Deep Cuts card flips (V45.20)
     // and stop cleanly on new playback selection, Zine close, panel collapse, unmount, or zcene:stop-audio.
 
@@ -5496,18 +5602,21 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         [graphData, scenes, allScenesSeedArtistsKey, crossSceneLinks]
     );
 
+    const zineMarkdownComponents = useMemo(() => {
+        if (!magazineSearchQuery) return BASE_ZINE_MARKDOWN_COMPONENTS;
+        return {
+            p: ({ node, children, ...props }: any) => <p className="mb-6" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</p>,
+            strong: ({ node, children, ...props }: any) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</strong>,
+            ul: ({ node, ...props }: any) => <ul className="list-disc pl-5 mb-6 space-y-2" {...props} />,
+            li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</li>,
+        };
+    }, [magazineSearchQuery]);
+
     const renderZineMarkdown = useCallback((markdownContent: string) => (
-        <Markdown
-            components={{
-                p: ({ node, children, ...props }) => <p className="mb-6" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</p>,
-                strong: ({ node, children, ...props }) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</strong>,
-                ul: ({ node, ...props }) => <ul className="list-disc pl-5 mb-6 space-y-2" {...props} />,
-                li: ({ node, children, ...props }) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</li>
-            }}
-        >
+        <Markdown components={zineMarkdownComponents}>
             {markdownContent}
         </Markdown>
-    ), [magazineSearchQuery]);
+    ), [zineMarkdownComponents]);
 
     const canPrintZine = !isGlobalLoading && (
         Boolean(sanitizedRationaleText) ||
@@ -5961,8 +6070,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                             detailsCache={detailsCache}
                                             priorityArtistNames={allScenesSeedArtists}
                                             onMarkFailed={handleMarkZineImageFailed}
-                                            onSaveSlot={(slotIndex, entry) => handleSaveZineImageSlot('overarching', slotIndex, entry)}
-                                            onSwapSlots={onSwapZineImages ? (idxA, idxB) => onSwapZineImages('overarching', idxA, idxB) : undefined}
+                                            onSaveSectionSlot={handleSaveZineImageSlot}
+                                            onSwapSectionSlots={onSwapZineImages}
                                             renderMarkdown={renderZineMarkdown}
                                         />
                                     ) : (
@@ -6107,8 +6216,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                         detailsCache={detailsCache}
                                                         priorityArtistNames={sceneSeeds}
                                                         onMarkFailed={handleMarkZineImageFailed}
-                                                        onSaveSlot={(slotIndex, entry) => handleSaveZineImageSlot(sceneKey, slotIndex, entry)}
-                                                        onSwapSlots={onSwapZineImages ? (idxA, idxB) => onSwapZineImages(sceneKey, idxA, idxB) : undefined}
+                                                        onSaveSectionSlot={handleSaveZineImageSlot}
+                                                        onSwapSectionSlots={onSwapZineImages}
                                                         renderMarkdown={renderZineMarkdown}
                                                     />
                                                 )}
@@ -6211,8 +6320,8 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     detailsCache={detailsCache}
                                     priorityArtistNames={allScenesSeedArtists.length > 0 ? allScenesSeedArtists : toSeedArtistsArray(seedArtists)}
                                     onMarkFailed={handleMarkZineImageFailed}
-                                    onSaveSlot={(slotIndex, entry) => handleSaveZineImageSlot(singleSceneKey, slotIndex, entry)}
-                                    onSwapSlots={onSwapZineImages ? (idxA, idxB) => onSwapZineImages(singleSceneKey, idxA, idxB) : undefined}
+                                    onSaveSectionSlot={handleSaveZineImageSlot}
+                                    onSwapSectionSlots={onSwapZineImages}
                                     renderMarkdown={renderZineMarkdown}
                                 />
                             </div>
@@ -6231,7 +6340,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                             data-testid="deep-cut-cards-container"
                             className={`${renderMode === 'magazine'
                                 ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start max-w-[1400px] mx-auto pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
-                                : `flex ${isStaticMockup ? 'h-auto' : 'h-full'} w-full transition-all duration-300 ease-in-out will-change-transform touch-pan-y ${isTransitioning ? 'opacity-0' : 'opacity-100'}`
+                                : `flex ${isStaticMockup ? 'h-auto' : 'h-full'} w-full transition-[transform,opacity] duration-300 ease-in-out will-change-transform touch-pan-y ${isTransitioning ? 'opacity-0' : 'opacity-100'}`
                                 } relative z-10`}
                             style={renderMode === 'panel' ? {
                                 transform: `translateX(-${(isGlobalLoading || filteredAndSortedNodes.length === 0 ? 0 : Math.min(viewedIndex, filteredAndSortedNodes.length - 1)) * 100}%)`,
@@ -6337,10 +6446,32 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                             ) : (
                                 (() => {
                                     const pinnedArray = Array.from(pinnedNodes);
-                                    return filteredAndSortedNodes.map((node) => {
+                                    const clampedViewedIndex = filteredAndSortedNodes.length === 0 ? 0 : Math.min(viewedIndex, filteredAndSortedNodes.length - 1);
+                                    const isPanelMode = renderMode === 'panel' && !isMagazineViewOpen;
+                                    const hasActiveDeepWebSession = Boolean(deepWebSessionIdRef.current);
+
+                                    return filteredAndSortedNodes.map((node, idx) => {
+                                        const nodeCanonId = stripSceneNamespace(node.canonicalId || node.id);
+                                        const shouldMountCard = !isPanelMode ||
+                                            Math.abs(idx - clampedViewedIndex) <= 1 ||
+                                            idx === selectedIndex ||
+                                            idx === activeAudioCardIndex;
+
+                                        if (!shouldMountCard) {
+                                            return (
+                                                <div
+                                                    key={node.id}
+                                                    id={`magazine-card-${node.id}`}
+                                                    data-node-id={node.id}
+                                                    data-canonical-id={nodeCanonId}
+                                                    data-panel-placeholder="true"
+                                                    className={`w-full ${isStaticMockup ? 'h-auto' : 'h-full'} flex-shrink-0 overflow-hidden`}
+                                                />
+                                            );
+                                        }
+
                                         const details = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normalizeArtistId(node.id)) || null;
                                         const isRichData = details && details.imageUrl && details.summary.length > 200;
-                                        const nodeCanonId = stripSceneNamespace(node.canonicalId || node.id);
                                         const selectedCanonId = selectedNode ? stripSceneNamespace(selectedNode.canonicalId || selectedNode.id) : null;
                                         const isHero = isMagazineViewOpen && (
                                             (selectedCanonId && nodeCanonId.toLowerCase() === selectedCanonId.toLowerCase()) ||
@@ -6369,24 +6500,24 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     seedArtists={allScenesSeedArtists}
                                                     onAddArtist={onAddArtist}
                                                     isSmallScreen={isSmallScreen}
-                                                    onTogglePin={() => onTogglePinNode(node.id)}
+                                                    onTogglePinById={onTogglePinNode}
                                                     isPinned={pinnedNodes.has(node.id) || pinnedNodes.has(node.id.toLowerCase())}
                                                     pinSequence={pinSequence}
                                                     onNodeClick={onNodeClick}
                                                     onNavigate={onNavigate}
-                                                    chatHistory={chatHistories.get(node.id) || []}
-                                                    onSendMessage={(msg) => handleSendMessage(node.id, msg)}
+                                                    chatHistory={chatHistories.get(node.id) ?? EMPTY_CHAT_HISTORY}
+                                                    onSendMessageById={handleSendMessageById}
                                                     isChatLoading={chatLoadingMap.get(node.id) || false}
                                                     chatMode={getChatMode(node.id)}
-                                                    onChatModeChange={(mode) => setChatModes(prev => new Map(prev).set(node.id, mode))}
+                                                    onChatModeChangeById={handleChatModeChangeById}
                                                     liveMessageCount={liveMessageCount}
-                                                    hasActiveDeepWebSession={Boolean(deepWebSessionIdRef.current)}
-                                                    onDeleteMessage={(index) => handleDeleteMessage(node.id, index)}
-                                                    onClearChat={() => handleClearChat(node.id)}
+                                                    hasActiveDeepWebSession={hasActiveDeepWebSession}
+                                                    onDeleteMessageById={handleDeleteMessage}
+                                                    onClearChatById={handleClearChat}
                                                     isFullScreenMode={isMagazineViewOpen}
                                                     isHero={isHero}
                                                     onAddToStack={onAddToStack}
-                                                    onToggleMagazineView={() => onMagazineViewToggle(!isMagazineViewOpen)}
+                                                    onToggleMagazineView={handleToggleMagazineView}
                                                     searchQuery={isMagazineViewOpen ? magazineSearchQuery : undefined}
                                                     isGuest={isGuest}
                                                     user={user}
@@ -6531,3 +6662,5 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         </div>
     );
 };
+
+export const DetailsPanel = React.memo(DetailsPanelInner);

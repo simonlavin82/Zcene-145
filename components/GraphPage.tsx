@@ -55,6 +55,7 @@ declare global {
 // --- Types and Constants ---
 
 const MAX_SEED_ARTISTS = 5;
+const NOOP_FN = () => {};
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
 type MobileTab = 'artists' | 'spiderweb' | 'details';
@@ -1385,6 +1386,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [selectedSeedArtists, setSelectedSeedArtists] = useState<SelectedArtist[]>(() =>
     parseSeedArtistsList(seedArtists)
   );
+  const selectedSeedArtistsRef = useRef<SelectedArtist[]>(selectedSeedArtists);
+  selectedSeedArtistsRef.current = selectedSeedArtists;
   const [syncedSeedProps, setSyncedSeedProps] = useState<{
     activeSceneId: string | undefined;
     seedArtists: string;
@@ -4071,6 +4074,42 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   const displayBadgeCount = systemError ? 0 : activeNodes.length;
 
+  const handleDetailsAddArtist = useCallback((artist: string) => {
+      const normalizedArtist = normalizeArtistId(artist);
+      const current = selectedSeedArtistsRef.current;
+      const isAlreadySeed = current.some(s => normalizeArtistId(s.name) === normalizedArtist);
+      const next = isAlreadySeed
+        ? current.filter(s => normalizeArtistId(s.name) !== normalizedArtist)
+        : [...current, { name: artist, enabled: true }];
+      setSelectedSeedArtists(next);
+      notifySeedArtistsChange(next);
+  }, [notifySeedArtistsChange]);
+
+  const handleDetailsToggleCollapse = isSmallScreen ? NOOP_FN : toggleDetailsPanel;
+
+  const handleDetailsAuthRequest = useCallback(() => {
+      user ? onSaveToDashboard?.() : onLogin();
+  }, [user, onSaveToDashboard, onLogin]);
+
+  const handleDetailsUpdateTasteProfile = useCallback(async (taste: UserTaste) => {
+      await onUpdateProfile({ taste });
+  }, [onUpdateProfile]);
+
+  const handleDetailsOpenTasteModal = useCallback(() => {
+      window.dispatchEvent(new CustomEvent('open-taste-modal'));
+  }, []);
+
+  const handleDetailsStashArtist = useCallback((artistName: string) => {
+      const normalizedId = normalizeArtistId(artistName);
+      const nodeToAdd = { id: normalizedId, type: 'artist' as const, label: titleCaseArtistId(artistName), group: 0 };
+      onAddToStack(nodeToAdd);
+      setIsStackDialogOpen(true);
+  }, [onAddToStack, setIsStackDialogOpen]);
+
+  const handleDetailsOpenStackDrawer = useCallback(() => {
+      setIsStackDialogOpen(true);
+  }, [setIsStackDialogOpen]);
+
   const detailsPanelElement = (
       <DetailsPanel 
           projectId={projectId}
@@ -4103,17 +4142,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
           graphData={data} 
           libraryArtists={memoizedLibraryArtists} 
           seedArtists={memoizedAllSeedArtists}
-          onAddArtist={(artist) => {
-              const normalizedArtist = normalizeArtistId(artist);
-              const isAlreadySeed = selectedSeedArtists.some(s => normalizeArtistId(s.name) === normalizedArtist);
-              const next = isAlreadySeed
-                ? selectedSeedArtists.filter(s => normalizeArtistId(s.name) !== normalizedArtist)
-                : [...selectedSeedArtists, { name: artist, enabled: true }];
-              setSelectedSeedArtists(next);
-              notifySeedArtistsChange(next);
-          }}
+          onAddArtist={handleDetailsAddArtist}
           isCollapsed={isSmallScreen ? false : isDetailsPanelCollapsed} 
-          onToggleCollapse={isSmallScreen ? () => {} : toggleDetailsPanel} 
+          onToggleCollapse={handleDetailsToggleCollapse} 
           isSmallScreen={isSmallScreen} 
           onNodeClick={handleNodeClickInternal} 
           onNavigate={onNavigate} 
@@ -4129,18 +4160,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
           onAddToStack={onAddToStack} 
           isGuest={isGuest}
           user={user}
-          onAuthRequest={() => { user ? onSaveToDashboard?.() : onLogin(); }}
+          onAuthRequest={handleDetailsAuthRequest}
           userTaste={profile?.taste}
-          onUpdateTasteProfile={async (taste) => { await onUpdateProfile({ taste }); }}
+          onUpdateTasteProfile={handleDetailsUpdateTasteProfile}
           onShowToast={onShowToast}
-          onOpenTasteModal={() => window.dispatchEvent(new CustomEvent('open-taste-modal'))}
-          onStashArtist={(artistName) => {
-              const normalizedId = normalizeArtistId(artistName);
-              const nodeToAdd = { id: normalizedId, type: 'artist' as const, label: titleCaseArtistId(artistName), group: 0 };
-              onAddToStack(nodeToAdd);
-              setIsStackDialogOpen(true);
-          }}
-          onOpenStackDrawer={() => setIsStackDialogOpen(true)}
+          onOpenTasteModal={handleDetailsOpenTasteModal}
+          onStashArtist={handleDetailsStashArtist}
+          onOpenStackDrawer={handleDetailsOpenStackDrawer}
       />
   );
 
@@ -4414,4 +4440,4 @@ const GraphPage: React.FC<GraphPageProps> = ({
   );
 };
 
-export default GraphPage;
+export default React.memo(GraphPage);

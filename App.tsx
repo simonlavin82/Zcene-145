@@ -54,6 +54,8 @@ import { ZceneLogo, Spinner } from './components/Icons';
 import CookieConsent from './components/CookieConsent';
 import { isBetaUnlocked } from './components/GlobalWall';
 
+const EMPTY_GRAPH_DATA: GraphData = { nodes: [], links: [] };
+
 const checkVideoPlayabilityOnServer = async (videoId: string): Promise<boolean> => {
   if (!videoId || videoId.length !== 11) return false;
   try {
@@ -12676,123 +12678,44 @@ const App: React.FC = () => {
     return !areFiltersEqual(discoveryFilters, lastAppliedFilters);
   }, [discoveryFilters, lastAppliedFilters]);
 
-  const showSplashScreen = !isAuthInitialized || !isSplashMinTimerDone || isNavigatingToDashboard || (!!user && currentView === View.Dashboard && !isProjectsSynced);
+  const handleGraphRegenerate = useCallback((n: string) => {
+    handleGenerateGraph(n, true, graphDataRef.current);
+  }, [handleGenerateGraph]);
 
-  return (
-    <div className="h-[100dvh] flex flex-col overflow-hidden zine-print-unlock" key={refreshKey}>
-      <AnimatePresence>
-        {showSplashScreen && <SplashScreen key="zcene-splash-screen" />}
-      </AnimatePresence>
-      <AnimatePresence>
-        {error && (
-          <ErrorOverlay
-            message={error}
-            onClose={() => {
-              setError(null);
-              setDetailsError(null);
-              setLoadingNodeIds(new Set());
-              setActiveNodeIds([]);
-              setSelectedNode(null);
-            }}
-            onRetryKey={handleSelectKey}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {toast && <Toast key={toast.id} message={toast.message} onClose={() => setToast(null)} />}
-      </AnimatePresence>
-      <div className="flex-grow relative overflow-hidden h-full zine-print-unlock">
-        {currentView === View.Home && (
-          <div className="absolute inset-0">
-            <HomePage
-              onNavigate={handleViewChange}
-              hasExistingGraph={projects.length > 0}
-              isActive={currentView === View.Home}
-              user={user}
-              isAuthInitialized={isAuthInitialized}
-              onLogin={handleLogin}
-              onLogout={handleLogout}
-              isAdmin={isAdmin}
-              onRestartWalkthrough={handleDashboardRestartWalkthrough}
-            />
-          </div>
-        )}
-        {(Boolean(user) || currentView === View.Dashboard) && (
-          <div className={`absolute inset-0 ${currentView === View.Dashboard ? '' : 'hidden z-0 pointer-events-none print:hidden'}`}>
-            <Dashboard
-              user={user}
-              projects={projects}
-              stack={activeStack}
-              isStackNew={activeStack.length > lastViewedStackCount}
-              onSelectProject={handleSelectProject}
-              onCreateProject={handleCreateProject}
-              isCreatingProject={isCreatingProject}
-              onDeleteProject={handleDeleteProject}
-              onTrashProject={handleTrashProject}
-              onRestoreProject={handleRestoreProject}
-              onPermanentDeleteProject={handlePermanentDeleteProject}
-              onRenameProject={handleRenameProject}
-              onShareProject={handleDashboardShareProject}
-              onDuplicateProject={handleDuplicateProject}
-              onLogoClick={handleDashboardLogoClick}
-              onLogout={handleLogout}
-              onDeleteAccount={handleDeleteAccount}
-              isAdmin={isAdmin}
-              isProfileOpen={isProfileOpen}
-              setIsProfileOpen={setIsProfileOpen}
-              isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-              setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-              isSmallScreen={isSmallScreen}
-              onOpenStack={handleOpenStack}
-              isMenuOpen={isMenuOpen}
-              setIsMenuOpen={setIsMenuOpen}
-              onNavigate={handleMenuNavigate}
-              onRestartWalkthrough={handleDashboardRestartWalkthrough}
-              userTaste={profile?.taste}
-              onSaveTaste={handleDashboardSaveTaste}
-              crateColors={dashboardCrateColors}
-              onUpdateCrateColor={handleUpdateCrateColor}
-              tokenBalance={profile?.tokenBalance ?? 0}
-              activeCuratingProject={activeCuratingProject}
-              isActive={currentView === View.Dashboard}
-            />
-          </div>
-        )}
-        <div className={`absolute inset-0 ${currentView === View.Graph ? 'zine-print-unlock' : 'hidden z-0 pointer-events-none print:hidden'}`}>
-          {shouldKeepGraphMounted && (
-            <GraphPage
-              key={currentProjectId || (isViewingShare ? 'share' : 'new-project')}
-              projectId={currentProjectId || undefined}
-              projectStatus={projectStatus}
-              expectedCurationSpeed={expectedCurationSpeed}
-              activeDeepWebSession={activeDeepWebSession}
-              areFiltersChanged={areFiltersChanged}
-              data={formattedGraphData || { nodes: [], links: [] }} baseGraph={baseGraph} libraryArtists={libraryArtists} seedArtists={seedArtists}
-              onUpdateSeedArtists={handleUpdateSeedArtists}
-              scenes={scenes}
-              activeSceneId={activeSceneId}
-              curationCompleteFocusSignal={curationCompleteFocusSignal}
-              onSelectScene={handleSelectScene}
-              onAddScene={handleAddScene}
-              onInsertCrossoverScene={handleInsertCrossoverScene}
-              pendingMiddleInsert={pendingMiddleInsert}
-              onRemoveScene={handleRemoveScene}
-              onRenameScene={handleRenameScene}
-              onReorderScene={handleReorderScene}
-              overarchingRationale={overarchingRationale}
-              overarchingZineTitle={overarchingZineTitle}
-              overarchingZineIntro={overarchingZineIntro}
-              overarchingZineImages={overarchingZineImages}
-              overarchingHistory={overarchingHistory}
-              onUpdateZineImages={handleUpdateZineImages}
-              onSwapZineImages={handleSwapZineImages}
-              onUpdateZineTitle={handleUpdateZineTitle}
-              onUpdateZineIntro={handleUpdateZineIntro}
-              crossSceneLinks={crossSceneLinks}
-              isPassiveSelection={isPassiveSelection}
-              onRegenerate={(n) => handleGenerateGraph(n, true, graphData)} 
-              onFork={async (n) => {
-                if (user && !isGuest) {
+  const onForkRef = useRef<(n: string) => Promise<void>>(async () => {});
+  const handleGraphFork = useCallback((n: string) => onForkRef.current(n), []);
+
+  const handleGraphFileUpload = useCallback((f: File) => {
+    const r = new FileReader(); r.onload = (e) => {
+      const t = e.target?.result as string;
+      try {
+        let res: ParsedResult;
+        if (f.name.endsWith('.xml')) res = parseAppleMusicXml(t);
+        else if (f.name.endsWith('.csv')) res = parseCsvData(t);
+        else res = { artists: Array.from(new Set(t.split(/[\n,]+/))).map(n => ({ name: n.trim(), dateAdded: null })).filter(a => a.name), baseGraph: { nodes: [], links: [] } };
+        setLibraryArtists(res.artists); setBaseGraph(normalizeGraphData(res.baseGraph));
+        if (res.artists.length && user) {
+          setDoc(doc(db, 'users', user.uid), {
+            libraryArtists: JSON.stringify(res.artists),
+            libraryBaseGraph: JSON.stringify(res.baseGraph)
+          }, { merge: true }).catch(console.error);
+        }
+      } catch (err: any) { setError(err.message); }
+    }; r.readAsText(f);
+  }, [user]);
+
+  const handleGraphLogoClick = useCallback(() => {
+    if (isGuest) {
+      setIsExitBlockerModalOpen(true);
+    } else {
+      if (window.location.pathname === '/dashboard') return;
+      setIsLoading(false);
+      navigate('/dashboard');
+    }
+  }, [isGuest, navigate]);
+
+  onForkRef.current = async (n: string) => {
+    if (user && !isGuest) {
                   // Safeguard 1: Capture origin project ID before switching currentProjectIdRef to newId
                   const originProjectId = currentProjectIdRef.current;
                   const newDocRef = doc(collection(db, 'users', user.uid, 'projects'));
@@ -13099,39 +13022,131 @@ const App: React.FC = () => {
                 }
                 
                 handleGenerateGraph(n, false, null);
-              }}
+  };
+
+  const showSplashScreen = !isAuthInitialized || !isSplashMinTimerDone || isNavigatingToDashboard || (!!user && currentView === View.Dashboard && !isProjectsSynced);
+
+  return (
+    <div className="h-[100dvh] flex flex-col overflow-hidden zine-print-unlock" key={refreshKey}>
+      <AnimatePresence>
+        {showSplashScreen && <SplashScreen key="zcene-splash-screen" />}
+      </AnimatePresence>
+      <AnimatePresence>
+        {error && (
+          <ErrorOverlay
+            message={error}
+            onClose={() => {
+              setError(null);
+              setDetailsError(null);
+              setLoadingNodeIds(new Set());
+              setActiveNodeIds([]);
+              setSelectedNode(null);
+            }}
+            onRetryKey={handleSelectKey}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {toast && <Toast key={toast.id} message={toast.message} onClose={() => setToast(null)} />}
+      </AnimatePresence>
+      <div className="flex-grow relative overflow-hidden h-full zine-print-unlock">
+        {currentView === View.Home && (
+          <div className="absolute inset-0">
+            <HomePage
+              onNavigate={handleViewChange}
+              hasExistingGraph={projects.length > 0}
+              isActive={currentView === View.Home}
+              user={user}
+              isAuthInitialized={isAuthInitialized}
+              onLogin={handleLogin}
+              onLogout={handleLogout}
+              isAdmin={isAdmin}
+              onRestartWalkthrough={handleDashboardRestartWalkthrough}
+            />
+          </div>
+        )}
+        {(Boolean(user) || currentView === View.Dashboard) && (
+          <div className={`absolute inset-0 ${currentView === View.Dashboard ? '' : 'hidden z-0 pointer-events-none print:hidden'}`}>
+            <Dashboard
+              user={user}
+              projects={projects}
+              stack={activeStack}
+              isStackNew={activeStack.length > lastViewedStackCount}
+              onSelectProject={handleSelectProject}
+              onCreateProject={handleCreateProject}
+              isCreatingProject={isCreatingProject}
+              onDeleteProject={handleDeleteProject}
+              onTrashProject={handleTrashProject}
+              onRestoreProject={handleRestoreProject}
+              onPermanentDeleteProject={handlePermanentDeleteProject}
+              onRenameProject={handleRenameProject}
+              onShareProject={handleDashboardShareProject}
+              onDuplicateProject={handleDuplicateProject}
+              onLogoClick={handleDashboardLogoClick}
+              onLogout={handleLogout}
+              onDeleteAccount={handleDeleteAccount}
+              isAdmin={isAdmin}
+              isProfileOpen={isProfileOpen}
+              setIsProfileOpen={setIsProfileOpen}
+              isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+              setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+              isSmallScreen={isSmallScreen}
+              onOpenStack={handleOpenStack}
+              isMenuOpen={isMenuOpen}
+              setIsMenuOpen={setIsMenuOpen}
+              onNavigate={handleMenuNavigate}
+              onRestartWalkthrough={handleDashboardRestartWalkthrough}
+              userTaste={profile?.taste}
+              onSaveTaste={handleDashboardSaveTaste}
+              crateColors={dashboardCrateColors}
+              onUpdateCrateColor={handleUpdateCrateColor}
+              tokenBalance={profile?.tokenBalance ?? 0}
+              activeCuratingProject={activeCuratingProject}
+              isActive={currentView === View.Dashboard}
+            />
+          </div>
+        )}
+        <div className={`absolute inset-0 ${currentView === View.Graph ? 'zine-print-unlock' : 'hidden z-0 pointer-events-none print:hidden'}`}>
+          {shouldKeepGraphMounted && (
+            <GraphPage
+              key={currentProjectId || (isViewingShare ? 'share' : 'new-project')}
+              projectId={currentProjectId || undefined}
+              projectStatus={projectStatus}
+              expectedCurationSpeed={expectedCurationSpeed}
+              activeDeepWebSession={activeDeepWebSession}
+              areFiltersChanged={areFiltersChanged}
+              data={formattedGraphData || EMPTY_GRAPH_DATA} baseGraph={baseGraph} libraryArtists={libraryArtists} seedArtists={seedArtists}
+              onUpdateSeedArtists={handleUpdateSeedArtists}
+              scenes={scenes}
+              activeSceneId={activeSceneId}
+              curationCompleteFocusSignal={curationCompleteFocusSignal}
+              onSelectScene={handleSelectScene}
+              onAddScene={handleAddScene}
+              onInsertCrossoverScene={handleInsertCrossoverScene}
+              pendingMiddleInsert={pendingMiddleInsert}
+              onRemoveScene={handleRemoveScene}
+              onRenameScene={handleRenameScene}
+              onReorderScene={handleReorderScene}
+              overarchingRationale={overarchingRationale}
+              overarchingZineTitle={overarchingZineTitle}
+              overarchingZineIntro={overarchingZineIntro}
+              overarchingZineImages={overarchingZineImages}
+              overarchingHistory={overarchingHistory}
+              onUpdateZineImages={handleUpdateZineImages}
+              onSwapZineImages={handleSwapZineImages}
+              onUpdateZineTitle={handleUpdateZineTitle}
+              onUpdateZineIntro={handleUpdateZineIntro}
+              crossSceneLinks={crossSceneLinks}
+              isPassiveSelection={isPassiveSelection}
+              onRegenerate={handleGraphRegenerate}
+              onFork={handleGraphFork}
               isLoading={isLoading || isCurrentlyCurating} isHydrating={isProjectLoadingRef.current || (isCurrentlyCurating && !!activeJobId)}
               isPreFlightChecking={isPreFlightChecking}
-              onCancelGeneration={handleCancel} onFileUpload={(f) => {
-                const r = new FileReader(); r.onload = (e) => {
-                  const t = e.target?.result as string;
-                  try {
-                    let res: ParsedResult;
-                    if (f.name.endsWith('.xml')) res = parseAppleMusicXml(t);
-                    else if (f.name.endsWith('.csv')) res = parseCsvData(t);
-                    else res = { artists: Array.from(new Set(t.split(/[\n,]+/))).map(n => ({ name: n.trim(), dateAdded: null })).filter(a => a.name), baseGraph: { nodes: [], links: [] } };
-                    setLibraryArtists(res.artists); setBaseGraph(normalizeGraphData(res.baseGraph));
-                    if (res.artists.length && user) {
-                      setDoc(doc(db, 'users', user.uid), {
-                        libraryArtists: JSON.stringify(res.artists),
-                        libraryBaseGraph: JSON.stringify(res.baseGraph)
-                      }, { merge: true }).catch(console.error);
-                    }
-                  } catch (err: any) { setError(err.message); }
-                }; r.readAsText(f);
-              }}
+              onCancelGeneration={handleCancel} onFileUpload={handleGraphFileUpload}
               onNodeClick={handleNodeClick} selectedNode={formattedSelectedNode} peekedNode={formattedPeekedNode} activeNodes={formattedActiveNodes}
               detailsCache={detailsCache} onUpdateDetailsCache={setDetailsCache} loadingNodeIds={loadingNodeIds} onTogglePinNode={handleTogglePinNode} pinnedNodes={pinnedNodes}
               onRefreshNode={handleRefreshNode} detailsError={detailsError} systemError={error}
-              onLogoClick={() => {
-                if (isGuest) {
-                  setIsExitBlockerModalOpen(true);
-                } else {
-                  if (window.location.pathname === '/dashboard') return;
-                  setIsLoading(false);
-                  navigate('/dashboard');
-                }
-              }}
+              onLogoClick={handleGraphLogoClick}
               onNavigate={handleMenuNavigate} onClearLibrary={handleClearLib} onClearZcene={handleClearZcene}
               isActive={currentView === View.Graph} chatHistories={chatHistories} onUpdateChatHistories={handleUpdateChatHistories}
               onShowToast={showToast} onRefreshUI={handleRefreshUI} onAddToStack={handleAddToStack} stackCount={activeStack.length}

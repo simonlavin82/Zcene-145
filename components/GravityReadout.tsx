@@ -303,7 +303,7 @@ export interface GravityReadoutProps {
 const GRAVITY_EXPLAINER_ARIA_LABEL =
   'Lineage: How closely their histories connect on the map (e.g. shared members, tours, or direct influence). Sound: How alike their music actually feels across energy, mood, melody, and instrumentation, even across different genres.';
 
-export const GravityReadout: React.FC<GravityReadoutProps> = ({
+export const GravityReadout = React.memo<GravityReadoutProps>(({
   artistNode,
   artistDetails,
   graphData,
@@ -737,4 +737,4 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
       )}
     </div>
   );
-};
+});

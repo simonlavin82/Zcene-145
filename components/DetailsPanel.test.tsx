@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { NodeDetailsCard, DetailsPanel, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
-import { audioController, stopGlobalAudio } from './AudioPreviewPlayer';
+import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreviewButton } from './AudioPreviewPlayer';
+import GraphPage from './GraphPage';
 import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewService';
 import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
@@ -6977,9 +6978,9 @@ describe('DetailsPanel', () => {
                     const msgs = resolvedMap.get('radiohead-gb') || [];
                     expect(msgs[msgs.length - 1]?.text).toBe('Grounded 25s Deep Web insight.');
                 } finally {
-                    vi.useRealTimers();
                     setTimeoutSpy.mockRestore();
                     clearTimeoutSpy.mockRestore();
+                    vi.useRealTimers();
                 }
             });
 
@@ -7372,6 +7373,368 @@ describe('DetailsPanel', () => {
                 const heroImg = screen.getByAltText('Radiohead') as HTMLImageElement;
                 expect(heroImg.getAttribute('decoding')).toBe('async');
                 expect(heroImg.getAttribute('loading')).toBeNull();
+            });
+        });
+
+        describe('Pass 10.2: Panel-Mode Active Windowing, Audio/Stream Continuity & React.memo', () => {
+            const buildNodes = (count: number, namespaced = false) => {
+                const nodes: Node[] = Array.from({ length: count }, (_, idx) => ({
+                    id: namespaced ? `scene-1::artist-${idx}-us` : `artist-${idx}-us`,
+                    canonicalId: `artist-${idx}-us`,
+                    sceneId: namespaced ? 'scene-1' : undefined,
+                    type: 'artist' as const,
+                    group: 1,
+                    label: `Artist ${idx}`,
+                    isSeed: idx === 0,
+                }));
+                const cache = new Map<string, NodeDetails>();
+                nodes.forEach((n, idx) => {
+                    const entry: NodeDetails = {
+                        summary: `Artist ${idx} detailed biography for panel windowing verification.`,
+                        details: { artist: `Artist ${idx}`, genre: 'Post-Hardcore', origin: 'Washington, D.C.' },
+                        discography: [{ albumName: `Record ${idx}`, releaseYear: '1994', itunesCollectionId: 1000 + idx }],
+                        links: [],
+                    };
+                    cache.set(n.id, entry);
+                    cache.set(`artist-${idx}-us`, entry);
+                });
+                return { nodes, cache };
+            };
+
+            it('renders only [viewedIndex - 1, viewedIndex + 1] + selectedIndex in panel mode and mounts neighbors cleanly on jump', () => {
+                const { nodes, cache } = buildNodes(10);
+                const { container, rerender } = render(
+                    <DetailsPanel
+                        selectedNode={nodes[0]}
+                        activeNodes={nodes}
+                        detailsCache={cache}
+                        loadingNodeIds={new Set<string>()}
+                        onTogglePinNode={vi.fn()}
+                        pinnedNodes={new Set<string>()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Artist 0']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={false}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                // All 10 pagination dots stay rendered
+                const dotElements = container.querySelectorAll('.scrollbar-hide [title]');
+                expect(dotElements.length).toBe(10);
+
+                // Only indices [0, 1] mount full cards; indices 2..9 are lightweight placeholders
+                expect(document.getElementById('magazine-card-artist-0-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                expect(document.getElementById('magazine-card-artist-1-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                for (let i = 2; i < 10; i++) {
+                    const slot = document.getElementById(`magazine-card-artist-${i}-us`);
+                    expect(slot?.getAttribute('data-panel-placeholder')).toBe('true');
+                    expect(slot?.children.length).toBe(0);
+                }
+
+                // Jump directly to index 8 -> [7, 8, 9] mount immediately and 0..6 become placeholders
+                rerender(
+                    <DetailsPanel
+                        selectedNode={nodes[8]}
+                        activeNodes={nodes}
+                        detailsCache={cache}
+                        loadingNodeIds={new Set<string>()}
+                        onTogglePinNode={vi.fn()}
+                        pinnedNodes={new Set<string>()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Artist 0']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={false}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                expect(document.getElementById('magazine-card-artist-7-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                expect(document.getElementById('magazine-card-artist-8-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                expect(document.getElementById('magazine-card-artist-9-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                for (let i = 0; i <= 6; i++) {
+                    expect(document.getElementById(`magazine-card-artist-${i}-us`)?.getAttribute('data-panel-placeholder')).toBe('true');
+                }
+            });
+
+            it('mounts 100% of cards with zero placeholders when isMagazineViewOpen is true (Zine and Save as PDF safety)', () => {
+                const { nodes, cache } = buildNodes(10);
+                const { container } = render(
+                    <DetailsPanel
+                        selectedNode={nodes[0]}
+                        activeNodes={nodes}
+                        detailsCache={cache}
+                        loadingNodeIds={new Set<string>()}
+                        onTogglePinNode={vi.fn()}
+                        pinnedNodes={new Set<string>()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Artist 0']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={true}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                expect(container.querySelectorAll('[data-panel-placeholder="true"]').length).toBe(0);
+                for (let i = 0; i < 10; i++) {
+                    expect(screen.getByText(`Artist ${i} detailed biography for panel windowing verification.`)).toBeInTheDocument();
+                }
+            });
+
+            it('preserves V45.20 off-window audio playback on namespaced nodes and in-flight Deep Web streams across card jumps', async () => {
+                stopGlobalAudio();
+                const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
+                    Object.defineProperty(this, 'paused', { value: false, configurable: true });
+                    this.dispatchEvent(new Event('play'));
+                });
+                let resolveStream!: (val: any) => void;
+                const mockedStream = vi.mocked(streamNodeChat);
+                mockedStream.mockClear();
+                mockedStream.mockImplementationOnce((_node, _history, _msg, _graph, onChunk) => {
+                    return new Promise((resolve) => {
+                        resolveStream = (finalText: string) => {
+                            onChunk(finalText);
+                            resolve(finalText);
+                        };
+                    });
+                });
+
+                try {
+                    const { nodes, cache } = buildNodes(6, true);
+                    let currentHistories = new Map<string, ChatMessage[]>();
+                    const handleUpdateHistories = (updater: any) => {
+                        currentHistories = typeof updater === 'function' ? updater(currentHistories) : updater;
+                    };
+
+                    const baseProps = {
+                        activeNodes: nodes,
+                        detailsCache: cache,
+                        loadingNodeIds: new Set<string>(),
+                        onTogglePinNode: vi.fn(),
+                        pinnedNodes: new Set<string>(),
+                        onRefreshNode: vi.fn(),
+                        error: null,
+                        systemError: null,
+                        graphData: { nodes, links: [] },
+                        libraryArtists: [],
+                        seedArtists: ['Artist 0'],
+                        onAddArtist: vi.fn(),
+                        isCollapsed: false,
+                        onToggleCollapse: vi.fn(),
+                        isSmallScreen: false,
+                        onNodeClick: vi.fn(),
+                        onNavigate: vi.fn(),
+                        isGlobalLoading: false,
+                        onCancelGlobalLoading: vi.fn(),
+                        unreadCount: 0,
+                        isActive: true,
+                        isMagazineViewOpen: false,
+                        onMagazineViewToggle: vi.fn(),
+                        onUpdateChatHistories: handleUpdateHistories,
+                        onAddToStack: vi.fn(),
+                        activeDeepWebSession: { sessionId: 'sess-1', remainingMessages: 3 },
+                    };
+
+                    const { rerender } = render(
+                        <DetailsPanel
+                            {...baseProps}
+                            selectedNode={nodes[0]}
+                            chatHistories={currentHistories}
+                        />
+                    );
+
+                    // 1. Start album audio on namespaced card 0 and start an in-flight Deep Web stream
+                    act(() => {
+                        audioController.play('scene-1::artist-0-us::album::0', 'https://audio-ssl.itunes.apple.com/track0.m4a');
+                    });
+                    expect(audioController.isTrackPlaying('scene-1::artist-0-us::album::0')).toBe(true);
+
+                    fireEvent.click(screen.getAllByText('Deep Web')[0]);
+                    const textarea = screen.getByPlaceholderText('Ask Deep Web about Artist 0...');
+                    fireEvent.change(textarea, { target: { value: 'Influence on scene?' } });
+                    fireEvent.click(screen.getByTitle('Send'));
+                    await waitFor(() => expect(mockedStream).toHaveBeenCalledTimes(1));
+
+                    // 2. Jump to index 5 (distance > 1 from index 0)
+                    rerender(
+                        <DetailsPanel
+                            {...baseProps}
+                            selectedNode={nodes[5]}
+                            chatHistories={currentHistories}
+                        />
+                    );
+
+                    // Audio keeps playing and card 0 stays mounted until audio stops
+                    expect(audioController.isTrackPlaying('scene-1::artist-0-us::album::0')).toBe(true);
+                    expect(document.getElementById('magazine-card-scene-1::artist-0-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                    // Cards 1..3 (neither window nor playing audio) are placeholders
+                    expect(document.getElementById('magazine-card-scene-1::artist-2-us')?.getAttribute('data-panel-placeholder')).toBe('true');
+
+                    // 3. Resolve in-flight Deep Web stream while still on index 5, then jump back to index 0
+                    await act(async () => {
+                        resolveStream('Streamed answer completed off-window.');
+                    });
+                    rerender(
+                        <DetailsPanel
+                            {...baseProps}
+                            selectedNode={nodes[0]}
+                            chatHistories={currentHistories}
+                        />
+                    );
+                    expect(screen.getByText('Streamed answer completed off-window.')).toBeInTheDocument();
+
+                    // 4. Stopping global audio lets card 0 unmount when jumping off-window again
+                    act(() => {
+                        stopGlobalAudio();
+                    });
+                    rerender(
+                        <DetailsPanel
+                            {...baseProps}
+                            selectedNode={nodes[5]}
+                            chatHistories={currentHistories}
+                        />
+                    );
+                    expect(document.getElementById('magazine-card-scene-1::artist-0-us')?.getAttribute('data-panel-placeholder')).toBe('true');
+                } finally {
+                    stopGlobalAudio();
+                    playSpy.mockRestore();
+                    mockedStream.mockReset();
+                }
+            });
+
+            it('wraps core presentation components in React.memo and preserves live updates on Zine cards', () => {
+                const memoSymbol = Symbol.for('react.memo');
+                expect((DetailsPanel as any).$$typeof).toBe(memoSymbol);
+                expect((NodeDetailsCard as any).$$typeof).toBe(memoSymbol);
+                expect((GravityReadout as any).$$typeof).toBe(memoSymbol);
+                expect((AudioPreviewPlayer as any).$$typeof).toBe(memoSymbol);
+                expect((AlbumAudioPreviewButton as any).$$typeof).toBe(memoSymbol);
+                expect((GraphPage as any).$$typeof).toBe(memoSymbol);
+
+                const { nodes, cache } = buildNodes(2);
+                const onTogglePin = vi.fn();
+                const { rerender } = render(
+                    <DetailsPanel
+                        selectedNode={nodes[0]}
+                        activeNodes={nodes}
+                        detailsCache={cache}
+                        loadingNodeIds={new Set<string>()}
+                        onTogglePinNode={onTogglePin}
+                        pinnedNodes={new Set<string>()}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Artist 0']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={true}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                // Pinning card 0 updates card 0 immediately, while updating detailsCache for card 1 updates card 1 live
+                const nextCache = new Map(cache);
+                const updatedCard1: NodeDetails = {
+                    ...cache.get('artist-1-us')!,
+                    summary: 'Updated live summary for Artist 1 under React.memo.',
+                };
+                nextCache.set('artist-1-us', updatedCard1);
+
+                rerender(
+                    <DetailsPanel
+                        selectedNode={nodes[0]}
+                        activeNodes={nodes}
+                        detailsCache={nextCache}
+                        loadingNodeIds={new Set<string>()}
+                        onTogglePinNode={onTogglePin}
+                        pinnedNodes={new Set<string>(['artist-0-us'])}
+                        onRefreshNode={vi.fn()}
+                        error={null}
+                        systemError={null}
+                        graphData={{ nodes, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Artist 0']}
+                        onAddArtist={vi.fn()}
+                        isCollapsed={false}
+                        onToggleCollapse={vi.fn()}
+                        isSmallScreen={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        isGlobalLoading={false}
+                        onCancelGlobalLoading={vi.fn()}
+                        unreadCount={0}
+                        isActive={true}
+                        isMagazineViewOpen={true}
+                        onMagazineViewToggle={vi.fn()}
+                        chatHistories={new Map()}
+                        onUpdateChatHistories={vi.fn()}
+                        onAddToStack={vi.fn()}
+                    />
+                );
+
+                expect(screen.getByTitle('Unpin Card')).toBeInTheDocument();
+                expect(screen.getByText('Updated live summary for Artist 1 under React.memo.')).toBeInTheDocument();
             });
         });
     });

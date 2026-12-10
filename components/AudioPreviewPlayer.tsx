@@ -187,7 +187,7 @@ export interface AudioPreviewPlayerProps {
   className?: string;
 }
 
-export const AudioPreviewPlayer: React.FC<AudioPreviewPlayerProps> = ({
+export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
   nodeId,
   artistName,
   previewUrl: initialPreviewUrl,
@@ -513,7 +513,7 @@ export const AudioPreviewPlayer: React.FC<AudioPreviewPlayerProps> = ({
       </div>
     </div>
   );
-};
+});
 
 export interface AlbumAudioPreviewButtonProps {
   nodeId: string;
@@ -530,7 +530,7 @@ export interface AlbumAudioPreviewButtonProps {
  * for Essential Listening album rows. Coordinates single active playback through the
  * singleton GlobalAudioController using namespaced track IDs (`${nodeId}::album::${albumIndex}`).
  */
-export const AlbumAudioPreviewButton: React.FC<AlbumAudioPreviewButtonProps> = ({
+export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(({
   nodeId,
   albumIndex,
   artistName,
@@ -864,6 +864,6 @@ export const AlbumAudioPreviewButton: React.FC<AlbumAudioPreviewButtonProps> = (
       </div>
     </button>
   );
-};
+});
 
 
