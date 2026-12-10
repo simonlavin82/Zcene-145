@@ -851,6 +851,235 @@ export function formatDeduplicatedReceiptSeeds(
   return uniqueNames.join(" + ");
 }
 
+export interface BatchTargetSceneResolution {
+  targetSceneId: string;
+  targetSceneIndex: number;
+  matchedTargetScene?: ProjectScene;
+  wasRetargeted: boolean;
+  effectiveArtistList: string[];
+  effectiveJobArtists: string;
+  effectiveFilters: Record<string, any>;
+}
+
+export function resolveBatchTargetScene(params: {
+  updatedScenes: ProjectScene[];
+  uncuratedScenesInBatch: ProjectScene[];
+  isUpfrontBatch: boolean;
+  requestedTargetSceneId?: string;
+  requestedSceneIndex?: number;
+  requestedArtistList: string[];
+  requestedFilters: Record<string, any>;
+}): BatchTargetSceneResolution {
+  const {
+    updatedScenes,
+    uncuratedScenesInBatch,
+    isUpfrontBatch,
+    requestedTargetSceneId,
+    requestedSceneIndex,
+    requestedArtistList,
+    requestedFilters,
+  } = params;
+
+  const baseTargetSceneId = requestedTargetSceneId || "scene-1";
+  let targetSceneId = baseTargetSceneId;
+
+  if (isUpfrontBatch && uncuratedScenesInBatch.length > 0) {
+    const requestedIsUncurated = uncuratedScenesInBatch.some(
+      (s) => (s.sceneId || s.id) === targetSceneId
+    );
+    if (!requestedIsUncurated) {
+      const firstCoreUncurated = uncuratedScenesInBatch.find(
+        (s) => toSeedArtistsArray(s.seedArtists).length === 1
+      );
+      const chosen = firstCoreUncurated || uncuratedScenesInBatch[0];
+      targetSceneId = chosen.sceneId || chosen.id || targetSceneId;
+    }
+  }
+
+  const matchedIdx = updatedScenes.findIndex(
+    (s) => (s.sceneId || s.id) === targetSceneId
+  );
+  const matchedTargetScene =
+    matchedIdx !== -1 ? updatedScenes[matchedIdx] : undefined;
+
+  const parsedSceneIdx = parseInt(
+    String(targetSceneId).replace(/^scene-/i, ""),
+    10
+  );
+  let targetSceneIndex: number;
+  if (
+    matchedTargetScene &&
+    typeof matchedTargetScene.sceneIndex === "number" &&
+    matchedTargetScene.sceneIndex >= 0
+  ) {
+    targetSceneIndex = matchedTargetScene.sceneIndex;
+  } else if (matchedIdx !== -1) {
+    targetSceneIndex = matchedIdx;
+  } else if (
+    typeof requestedSceneIndex === "number" &&
+    requestedSceneIndex >= 0
+  ) {
+    targetSceneIndex = requestedSceneIndex;
+  } else if (Number.isFinite(parsedSceneIdx) && parsedSceneIdx >= 1) {
+    targetSceneIndex = parsedSceneIdx - 1;
+  } else {
+    targetSceneIndex = 0;
+  }
+
+  const wasRetargeted = targetSceneId !== baseTargetSceneId;
+  let effectiveArtistList = requestedArtistList;
+  let effectiveJobArtists = requestedArtistList.join("::");
+  let effectiveFilters = requestedFilters;
+
+  if (wasRetargeted && matchedTargetScene) {
+    const syncedSeedIds = Array.isArray(matchedTargetScene.seedIds)
+      ? matchedTargetScene.seedIds.map((id) => String(id).trim()).filter(Boolean)
+      : [];
+    const syncedSeedArtists =
+      syncedSeedIds.length > 0
+        ? syncedSeedIds
+        : toSeedArtistsArray(matchedTargetScene.seedArtists);
+    if (syncedSeedArtists.length > 0) {
+      effectiveArtistList = syncedSeedArtists;
+      effectiveJobArtists = syncedSeedArtists.join("::");
+    }
+    effectiveFilters = sanitizeDiscoveryFilters(
+      matchedTargetScene.discoveryFilters || {}
+    );
+  }
+
+  return {
+    targetSceneId,
+    targetSceneIndex,
+    matchedTargetScene,
+    wasRetargeted,
+    effectiveArtistList,
+    effectiveJobArtists,
+    effectiveFilters,
+  };
+}
+
+export function mergeTargetSceneForPipeline(params: {
+  updatedScenes: ProjectScene[];
+  targetSceneId: string;
+  targetSceneIndex: number;
+  shouldDeferToWorker: boolean;
+  targetSceneDisplaySeeds: string;
+  artistList: string[];
+  seedNamesMap: Record<string, string>;
+  resolvedSeedArray: any[];
+  filters: Record<string, any>;
+  finalGraph: any;
+  determinedGenerationType: string;
+  nowMs?: number;
+}): ProjectScene[] {
+  const {
+    updatedScenes,
+    targetSceneId,
+    targetSceneIndex,
+    shouldDeferToWorker,
+    targetSceneDisplaySeeds,
+    artistList,
+    seedNamesMap,
+    resolvedSeedArray,
+    filters,
+    finalGraph,
+    determinedGenerationType,
+    nowMs = Date.now(),
+  } = params;
+
+  const nextScenes = [...updatedScenes];
+  const existingIdx = nextScenes.findIndex(
+    (s) => (s.sceneId || s.id) === targetSceneId
+  );
+  const prevTargetScene =
+    existingIdx !== -1 ? nextScenes[existingIdx] : undefined;
+
+  let activeScenePayload: ProjectScene;
+  if (shouldDeferToWorker && prevTargetScene) {
+    const preservedIndex =
+      typeof prevTargetScene.sceneIndex === "number" &&
+      prevTargetScene.sceneIndex >= 0
+        ? prevTargetScene.sceneIndex
+        : targetSceneIndex;
+    activeScenePayload = normalizeProjectScene(
+      {
+        ...prevTargetScene,
+        id: targetSceneId,
+        sceneId: targetSceneId,
+        sceneIndex: preservedIndex,
+        status: "curating",
+        updatedAt: nowMs,
+      },
+      preservedIndex
+    );
+  } else {
+    activeScenePayload = normalizeProjectScene(
+      {
+        id: targetSceneId,
+        sceneId: targetSceneId,
+        sceneIndex: targetSceneIndex,
+        title:
+          targetSceneDisplaySeeds ||
+          prevTargetScene?.title ||
+          `Scene ${targetSceneIndex + 1}`,
+        name:
+          targetSceneDisplaySeeds ||
+          prevTargetScene?.name ||
+          `Scene ${targetSceneIndex + 1}`,
+        ...(prevTargetScene?.customName
+          ? { customName: prevTargetScene.customName }
+          : {}),
+        seedArtists:
+          resolvedSeedArray.length > 0
+            ? resolvedSeedArray.map((s) => s.name || s.id).join("::")
+            : artistList.map((s: string) => seedNamesMap[s] || s).join("::") ||
+              prevTargetScene?.seedArtists ||
+              targetSceneDisplaySeeds,
+        seedIds:
+          resolvedSeedArray.length > 0
+            ? resolvedSeedArray.map((s) => s.id)
+            : artistList.map((a: string) => normalizeArtistId(a)),
+        seedArtistIds:
+          resolvedSeedArray.length > 0
+            ? resolvedSeedArray.map((s) => s.id)
+            : artistList.map((a: string) => normalizeArtistId(a)),
+        discoveryFilters: filters || {},
+        graphData: finalGraph,
+        synthesisRationale: finalGraph.synthesisRationale || "",
+        ...(prevTargetScene?.zineTitle
+          ? { zineTitle: prevTargetScene.zineTitle }
+          : {}),
+        ...(prevTargetScene?.zineIntro
+          ? { zineIntro: prevTargetScene.zineIntro }
+          : {}),
+        ...(prevTargetScene?.zineImages
+          ? { zineImages: prevTargetScene.zineImages }
+          : {}),
+        artistSnippets: {},
+        centerOffset: getSceneCenterOffset(targetSceneIndex),
+        status: determinedGenerationType === "Direct Hit" ? "ready" : "curating",
+        pathway:
+          determinedGenerationType === "Direct Hit"
+            ? "direct_hit"
+            : determinedGenerationType === "Complex Generation"
+              ? "complex_generation"
+              : "root_generation",
+        updatedAt: nowMs,
+      },
+      targetSceneIndex
+    );
+  }
+
+  if (existingIdx !== -1) {
+    nextScenes[existingIdx] = activeScenePayload;
+  } else {
+    nextScenes.push(activeScenePayload);
+  }
+  nextScenes.sort((a, b) => (a.sceneIndex ?? 0) - (b.sceneIndex ?? 0));
+  return nextScenes;
+}
+
 export const executeCurationPipeline = onCall({
   secrets: ["GEMINI_API_KEY"],
   timeoutSeconds: 540,
@@ -870,14 +1099,13 @@ export const executeCurationPipeline = onCall({
   // Bind userId strictly to verified Firebase Auth identity
   payload.userId = caller.uid;
 
-  const artistList = payload.artists
+  const requestedArtistList = payload.artists
     .split('::')
     .map((a: string) => a.trim())
     .filter(Boolean);
 
   const seedNamesMap: Record<string, string> = payload.seedNames || {};
   payload.filters = sanitizeDiscoveryFilters(payload.filters);
-  const hasActiveFilters = hasActiveDiscoveryFilters(payload.filters);
 
   let updatedScenes: ProjectScene[] = parseProjectScenes(payload.scenes);
 
@@ -887,26 +1115,30 @@ export const executeCurationPipeline = onCall({
   );
   const isUpfrontBatch = uncuratedScenesInBatch.length > 1;
 
-  let targetSceneId: string = payload.targetSceneId || payload.activeSceneId || "scene-1";
-  if (isUpfrontBatch && uncuratedScenesInBatch[0]) {
-    const firstUncurated = uncuratedScenesInBatch[0];
-    targetSceneId = firstUncurated.sceneId || firstUncurated.id || targetSceneId;
-  }
-  const parsedSceneIdx = parseInt(String(targetSceneId).replace(/^scene-/i, ""), 10);
-  let targetSceneIndex: number =
-    typeof payload.sceneIndex === "number" && payload.sceneIndex >= 0
-      ? payload.sceneIndex
-      : Number.isFinite(parsedSceneIdx) && parsedSceneIdx >= 1
-        ? parsedSceneIdx - 1
-        : 0;
+  const {
+    targetSceneId,
+    targetSceneIndex,
+    effectiveArtistList,
+    effectiveJobArtists,
+    effectiveFilters,
+  } = resolveBatchTargetScene({
+    updatedScenes,
+    uncuratedScenesInBatch,
+    isUpfrontBatch,
+    requestedTargetSceneId: payload.targetSceneId || payload.activeSceneId,
+    requestedSceneIndex: payload.sceneIndex,
+    requestedArtistList,
+    requestedFilters: payload.filters,
+  });
+  const effectiveHasActiveFilters = hasActiveDiscoveryFilters(effectiveFilters);
 
   if (targetSceneIndex >= MAX_SCENES_PER_PROJECT) {
     throw new HttpsError("invalid-argument", "Maximum of 5 scenes per project reached.");
   }
 
   // Rule 18 & 43: Settle remaining project token balance (supports multi-scene batch aggregate)
-  let totalProjectCost: number = computeBaseProjectTokenCost(artistList.length, hasActiveFilters);
-  const targetSceneDisplaySeeds = formatDeduplicatedReceiptSeeds([artistList], seedNamesMap);
+  let totalProjectCost: number = computeBaseProjectTokenCost(effectiveArtistList.length, effectiveHasActiveFilters);
+  const targetSceneDisplaySeeds = formatDeduplicatedReceiptSeeds([effectiveArtistList], seedNamesMap);
   let batchDisplaySeeds = targetSceneDisplaySeeds;
 
   if (isUpfrontBatch) {
@@ -929,7 +1161,7 @@ export const executeCurationPipeline = onCall({
     targetSceneId,
     txType: "spend_live_synthesis",
     description: `Zcene Synthesis: ${batchDisplaySeeds}`,
-    generationTypeToStamp: hasActiveFilters ? "Filtered Live Synthesis" : "Root Generation",
+    generationTypeToStamp: effectiveHasActiveFilters ? "Filtered Live Synthesis" : "Root Generation",
     seedArtist: batchDisplaySeeds,
   });
 
@@ -946,8 +1178,8 @@ export const executeCurationPipeline = onCall({
   if (!shouldDeferToWorker) {
     const topoResult = await resolveSceneTopologyBackend({
       db,
-      artistList,
-      filters: payload.filters,
+      artistList: effectiveArtistList,
+      filters: effectiveFilters,
       seedNamesMap,
       disambiguationHints: payload.disambiguationHints,
       disambiguationGenres: payload.disambiguationGenres,
@@ -972,7 +1204,7 @@ export const executeCurationPipeline = onCall({
       origin: n.origin || null
     }));
 
-  for (const seed of artistList) {
+  for (const seed of effectiveArtistList) {
     const seedNorm = normalizeArtistId(seed);
     const resolvedSeed = resolvedSeedArray.find(r => isEntitySeedMatch(r.id, seedNorm) || normalizeArtistId(r.name) === seedNorm);
     const targetSeedId = resolvedSeed ? resolvedSeed.id : seed;
@@ -1028,48 +1260,19 @@ export const executeCurationPipeline = onCall({
         // Graceful fallback if project doc doesn't exist yet or in unit test mocks without .get()
       }
 
-      const prevTargetScene = updatedScenes.find(s => (s.sceneId || s.id) === targetSceneId);
-      const activeScenePayload: ProjectScene = normalizeProjectScene({
-        id: targetSceneId,
-        sceneId: targetSceneId,
-        sceneIndex: targetSceneIndex,
-        title: targetSceneDisplaySeeds || prevTargetScene?.title || `Scene ${targetSceneIndex + 1}`,
-        name: targetSceneDisplaySeeds || prevTargetScene?.name || `Scene ${targetSceneIndex + 1}`,
-        ...(prevTargetScene?.customName ? { customName: prevTargetScene.customName } : {}),
-        seedArtists: resolvedSeedArray.length > 0
-          ? resolvedSeedArray.map(s => s.name || s.id).join('::')
-          : (artistList.map((s: string) => seedNamesMap[s] || s).join('::') || prevTargetScene?.seedArtists || targetSceneDisplaySeeds),
-        seedIds: resolvedSeedArray.length > 0
-          ? resolvedSeedArray.map(s => s.id)
-          : artistList.map((a: string) => normalizeArtistId(a)),
-        seedArtistIds: resolvedSeedArray.length > 0
-          ? resolvedSeedArray.map(s => s.id)
-          : artistList.map((a: string) => normalizeArtistId(a)),
-        discoveryFilters: payload.filters || {},
-        graphData: finalGraph,
-        synthesisRationale: finalGraph.synthesisRationale || "",
-        ...(prevTargetScene?.zineTitle ? { zineTitle: prevTargetScene.zineTitle } : {}),
-        ...(prevTargetScene?.zineIntro ? { zineIntro: prevTargetScene.zineIntro } : {}),
-        ...(prevTargetScene?.zineImages ? { zineImages: prevTargetScene.zineImages } : {}),
-        artistSnippets: {},
-        centerOffset: getSceneCenterOffset(targetSceneIndex),
-        status: determinedGenerationType === "Direct Hit" ? "ready" : "curating",
-        pathway:
-          determinedGenerationType === "Direct Hit"
-            ? "direct_hit"
-            : determinedGenerationType === "Complex Generation"
-              ? "complex_generation"
-              : "root_generation",
-        updatedAt: Date.now(),
-      }, targetSceneIndex);
-
-      const existingIdx = updatedScenes.findIndex(s => (s.sceneId || s.id) === targetSceneId);
-      if (existingIdx !== -1) {
-        updatedScenes[existingIdx] = activeScenePayload;
-      } else {
-        updatedScenes.push(activeScenePayload);
-      }
-      updatedScenes.sort((a, b) => (a.sceneIndex ?? 0) - (b.sceneIndex ?? 0));
+      updatedScenes = mergeTargetSceneForPipeline({
+        updatedScenes,
+        targetSceneId,
+        targetSceneIndex,
+        shouldDeferToWorker,
+        targetSceneDisplaySeeds,
+        artistList: effectiveArtistList,
+        seedNamesMap,
+        resolvedSeedArray,
+        filters: effectiveFilters,
+        finalGraph,
+        determinedGenerationType,
+      });
 
       const populatedUpdatedScenes = updatedScenes.filter(
         s => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
@@ -1148,12 +1351,14 @@ export const executeCurationPipeline = onCall({
           inputPayload: {
              ...payload,
              mode: payload.mode === "overarching_only" ? "overarching_only" : (determinedGenerationType === "Direct Hit" && updatedScenes.length >= 2 ? "overarching_only" : "standard"),
+             deferPhase1ToWorker: shouldDeferToWorker,
              targetSceneId,
              sceneIndex: targetSceneIndex,
              scenes: updatedScenes,
              curationSessionId: settlement.curationSessionId,
              tokensSpent: settlement.tokensSpent,
-             artists: resolvedSeedArray.length > 0 ? resolvedSeedArray.map(s => s.id).join('::') : artistList.join('::'),
+             artists: resolvedSeedArray.length > 0 ? resolvedSeedArray.map(s => s.id).join('::') : effectiveJobArtists,
+             filters: effectiveFilters,
              seedNames: {
                ...seedNamesMap,
                ...Object.fromEntries(resolvedSeedArray.map(s => [s.id, s.name]))

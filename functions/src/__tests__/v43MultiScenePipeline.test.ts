@@ -70,6 +70,8 @@ import {
 import {
   resolveSceneTopologyBackend,
   formatDeduplicatedReceiptSeeds,
+  resolveBatchTargetScene,
+  mergeTargetSceneForPipeline,
 } from '../executeCurationPipeline';
 import { stripCountrySlug } from '../shared/isoCountries';
 import {
@@ -77,6 +79,7 @@ import {
   buildCompositeCanvasGraph,
   computeDeduplicatedActiveNodes,
   resolveFallbackCuratedSceneNameFromGenre,
+  parseProjectScenes,
 } from '../shared/multiSceneUtils';
 import {
   canonicalizeAndPruneSceneGraph,
@@ -2167,6 +2170,340 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(resolveCompletedActiveSceneId(null, undefined, 'scene-3', sortedScenes)).toBe('scene-1');
       // Intermediate chained baton handoff still points activeSceneId at the queued next hop
       expect(resolveCompletedActiveSceneId('job-2', 'scene-3', 'scene-1', sortedScenes)).toBe('scene-3');
+    });
+  });
+
+  describe('Multi-Scene Append executeCurationPipeline Guardrails', () => {
+    const buildCompletedScene = (
+      sceneIndex: number,
+      seedArtists: string,
+      curatedSceneName: string,
+      seedIds: string[],
+      extraNodes: Array<{ id: string; label: string; type: 'artist' | 'label' }>,
+      customName?: string
+    ) => ({
+      id: `scene-${sceneIndex + 1}`,
+      sceneId: `scene-${sceneIndex + 1}`,
+      sceneIndex,
+      title: seedArtists.split('::').join(' + '),
+      name: seedArtists.split('::').join(' + '),
+      ...(customName ? { customName } : {}),
+      curatedSceneName,
+      seedArtists,
+      curatedSeedArtists: seedArtists,
+      seedIds,
+      seedArtistIds: seedIds,
+      discoveryFilters: {},
+      curatedDiscoveryFilters: {},
+      graphData: {
+        nodes: [
+          ...seedIds.map((id, i) => ({
+            id,
+            label: seedArtists.split('::')[i] || id,
+            type: 'artist' as const,
+            group: 1,
+            isSeed: true,
+          })),
+          ...extraNodes.map((n) => ({ ...n, group: n.type === 'label' ? 3 : 2 })),
+        ],
+        links: [],
+      },
+      synthesisRationale: `${curatedSceneName} overview.`,
+      artistSnippets: {},
+      centerOffset: { x: 1000 + sceneIndex * 1050, y: 1000 },
+      status: 'ready',
+      pathway: seedIds.length > 1 ? 'complex_generation' : 'root_generation',
+      updatedAt: 1796760918826 + sceneIndex,
+    });
+
+    it('(a) preserves scene-5 target, scene-4 Bridge Scene 2, and curatedSceneName on scenes 1..3 during 3->5 upfront batch append', () => {
+      const rawIncomingScenes = [
+        buildCompletedScene(
+          0,
+          'My Chemical Romance',
+          '2000s Post-Hardcore',
+          ['my-chemical-romance-us'],
+          [{ id: 'reprise', label: 'Reprise', type: 'label' }]
+        ),
+        buildCompletedScene(
+          1,
+          'My Chemical Romance::Jean-Michel Jarre',
+          'Synth Melodrama',
+          ['my-chemical-romance-us', 'jean-michel-jarre-fr'],
+          [{ id: 'm83-fr', label: 'M83', type: 'artist' }],
+          'Bridge Scene 1'
+        ),
+        buildCompletedScene(
+          2,
+          'Jean-Michel Jarre',
+          'Space Age Synth',
+          ['jean-michel-jarre-fr'],
+          [{ id: 'disques-dreyfus', label: 'Disques Dreyfus', type: 'label' }]
+        ),
+        {
+          id: 'scene-4',
+          sceneId: 'scene-4',
+          sceneIndex: 3,
+          title: 'Bridge Scene 2',
+          name: 'Bridge Scene 2',
+          customName: 'Bridge Scene 2',
+          seedArtists: 'Jean-Michel Jarre::KETTAMA',
+          curatedSeedArtists: 'Jean-Michel Jarre::KETTAMA',
+          seedIds: ['jean-michel-jarre-fr', 'kettama-ie'],
+          seedArtistIds: ['jean-michel-jarre-fr', 'kettama-ie'],
+          discoveryFilters: {},
+          curatedDiscoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+          synthesisRationale: '',
+          artistSnippets: {},
+          centerOffset: { x: 4150, y: 1000 },
+          status: 'idle',
+          updatedAt: 1796936568014,
+        },
+        {
+          id: 'scene-5',
+          sceneId: 'scene-5',
+          sceneIndex: 4,
+          title: 'KETTAMA',
+          name: 'KETTAMA',
+          seedArtists: 'KETTAMA',
+          curatedSeedArtists: 'KETTAMA',
+          seedIds: ['kettama-ie'],
+          seedArtistIds: ['kettama-ie'],
+          discoveryFilters: {},
+          curatedDiscoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+          synthesisRationale: '',
+          artistSnippets: {},
+          centerOffset: { x: 5200, y: 1000 },
+          status: 'curating',
+          updatedAt: 1796936562430,
+        },
+      ];
+
+      const parsedScenes = parseProjectScenes(rawIncomingScenes as any);
+      const uncuratedScenesInBatch = parsedScenes.filter((s) => (s.graphData?.nodes?.length ?? 0) === 0);
+      const isUpfrontBatch = uncuratedScenesInBatch.length > 1;
+      expect(isUpfrontBatch).toBe(true);
+
+      const resolution = resolveBatchTargetScene({
+        updatedScenes: parsedScenes,
+        uncuratedScenesInBatch,
+        isUpfrontBatch,
+        requestedTargetSceneId: 'scene-5',
+        requestedSceneIndex: 4,
+        requestedArtistList: ['kettama-ie'],
+        requestedFilters: {},
+      });
+
+      expect(resolution.targetSceneId).toBe('scene-5');
+      expect(resolution.targetSceneIndex).toBe(4);
+      expect(resolution.wasRetargeted).toBe(false);
+      expect(resolution.effectiveJobArtists).toBe('kettama-ie');
+
+      const mergedScenes = mergeTargetSceneForPipeline({
+        updatedScenes: parsedScenes,
+        targetSceneId: resolution.targetSceneId,
+        targetSceneIndex: resolution.targetSceneIndex,
+        shouldDeferToWorker: true,
+        targetSceneDisplaySeeds: 'KETTAMA',
+        artistList: resolution.effectiveArtistList,
+        seedNamesMap: { 'kettama-ie': 'KETTAMA' },
+        resolvedSeedArray: [],
+        filters: resolution.effectiveFilters,
+        finalGraph: { nodes: [], links: [] },
+        determinedGenerationType: 'Root Generation',
+        nowMs: 1796936584013,
+      });
+
+      expect(mergedScenes[0].curatedSceneName).toBe('2000s Post-Hardcore');
+      expect(mergedScenes[1].curatedSceneName).toBe('Synth Melodrama');
+      expect(mergedScenes[2].curatedSceneName).toBe('Space Age Synth');
+
+      const scene4 = mergedScenes.find((s) => (s.sceneId || s.id) === 'scene-4')!;
+      expect(scene4.sceneIndex).toBe(3);
+      expect(scene4.customName).toBe('Bridge Scene 2');
+      expect(scene4.seedArtists).toBe('Jean-Michel Jarre::KETTAMA');
+      expect(scene4.status).toBe('idle');
+      expect(scene4.centerOffset?.x).toBe(4150);
+
+      const scene5 = mergedScenes.find((s) => (s.sceneId || s.id) === 'scene-5')!;
+      expect(scene5.sceneIndex).toBe(4);
+      expect(scene5.seedArtists).toBe('KETTAMA');
+      expect(scene5.status).toBe('curating');
+      expect(scene5.centerOffset?.x).toBe(5200);
+    });
+
+    it('(b) falls back to core uncurated scene-5 instead of bridge scene-4 when requested targetSceneId is already ready', () => {
+      const parsedScenes = parseProjectScenes([
+        buildCompletedScene(
+          0,
+          'My Chemical Romance',
+          '2000s Post-Hardcore',
+          ['my-chemical-romance-us'],
+          []
+        ),
+        buildCompletedScene(
+          1,
+          'My Chemical Romance::Jean-Michel Jarre',
+          'Synth Melodrama',
+          ['my-chemical-romance-us', 'jean-michel-jarre-fr'],
+          [],
+          'Bridge Scene 1'
+        ),
+        buildCompletedScene(
+          2,
+          'Jean-Michel Jarre',
+          'Space Age Synth',
+          ['jean-michel-jarre-fr'],
+          []
+        ),
+        {
+          id: 'scene-4',
+          sceneId: 'scene-4',
+          sceneIndex: 3,
+          title: 'Bridge Scene 2',
+          name: 'Bridge Scene 2',
+          customName: 'Bridge Scene 2',
+          seedArtists: 'Jean-Michel Jarre::KETTAMA',
+          seedIds: ['jean-michel-jarre-fr', 'kettama-ie'],
+          seedArtistIds: ['jean-michel-jarre-fr', 'kettama-ie'],
+          discoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+          status: 'idle',
+        },
+        {
+          id: 'scene-5',
+          sceneId: 'scene-5',
+          sceneIndex: 4,
+          title: 'KETTAMA',
+          name: 'KETTAMA',
+          seedArtists: 'KETTAMA',
+          seedIds: ['kettama-ie'],
+          seedArtistIds: ['kettama-ie'],
+          discoveryFilters: { includeOrigins: ['Ireland'] },
+          graphData: { nodes: [], links: [] },
+          status: 'idle',
+        },
+      ] as any);
+
+      const uncuratedScenesInBatch = parsedScenes.filter((s) => (s.graphData?.nodes?.length ?? 0) === 0);
+      const resolution = resolveBatchTargetScene({
+        updatedScenes: parsedScenes,
+        uncuratedScenesInBatch,
+        isUpfrontBatch: true,
+        requestedTargetSceneId: 'scene-1',
+        requestedSceneIndex: 0,
+        requestedArtistList: ['my-chemical-romance-us'],
+        requestedFilters: {},
+      });
+
+      expect(resolution.targetSceneId).toBe('scene-5');
+      expect(resolution.targetSceneIndex).toBe(4);
+      expect(resolution.wasRetargeted).toBe(true);
+      expect(resolution.effectiveArtistList).toEqual(['kettama-ie']);
+      expect(resolution.effectiveJobArtists).toBe('kettama-ie');
+      expect(resolution.effectiveFilters).toEqual({ includeOrigins: ['Ireland'] });
+
+      const mergedScenes = mergeTargetSceneForPipeline({
+        updatedScenes: parsedScenes,
+        targetSceneId: resolution.targetSceneId,
+        targetSceneIndex: resolution.targetSceneIndex,
+        shouldDeferToWorker: true,
+        targetSceneDisplaySeeds: 'KETTAMA',
+        artistList: resolution.effectiveArtistList,
+        seedNamesMap: { 'kettama-ie': 'KETTAMA' },
+        resolvedSeedArray: [],
+        filters: resolution.effectiveFilters,
+        finalGraph: { nodes: [], links: [] },
+        determinedGenerationType: 'Root Generation',
+      });
+
+      const scene4 = mergedScenes.find((s) => (s.sceneId || s.id) === 'scene-4')!;
+      expect(scene4.sceneIndex).toBe(3);
+      expect(scene4.seedArtists).toBe('Jean-Michel Jarre::KETTAMA');
+      expect(scene4.status).toBe('idle');
+    });
+
+    it('(c) supports Step 0 Direct Hit on scene-5 followed by Catch 2 retargeting to scene-4 (sceneIndex 3 < 4) with scene-3 and scene-5 visible to buildBridgeEditorialContext', () => {
+      const scene1 = buildCompletedScene(
+        0,
+        'My Chemical Romance',
+        '2000s Post-Hardcore',
+        ['my-chemical-romance-us'],
+        [{ id: 'reprise', label: 'Reprise', type: 'label' }]
+      );
+      const scene2 = buildCompletedScene(
+        1,
+        'My Chemical Romance::Jean-Michel Jarre',
+        'Synth Melodrama',
+        ['my-chemical-romance-us', 'jean-michel-jarre-fr'],
+        [],
+        'Bridge Scene 1'
+      );
+      const scene3 = buildCompletedScene(
+        2,
+        'Jean-Michel Jarre',
+        'Space Age Synth',
+        ['jean-michel-jarre-fr'],
+        [
+          { id: 'kraftwerk-de', label: 'Kraftwerk', type: 'artist' },
+          { id: 'polydor', label: 'Polydor', type: 'label' },
+        ]
+      );
+      const scene4Idle = {
+        ...createEmptyProjectScene(3, 'Jean-Michel Jarre::KETTAMA'),
+        id: 'scene-4',
+        sceneId: 'scene-4',
+        sceneIndex: 3,
+        customName: 'Bridge Scene 2',
+        status: 'idle',
+      };
+      const scene5StepZeroDirectHit = buildCompletedScene(
+        4,
+        'KETTAMA',
+        'Irish Rave House',
+        ['kettama-ie'],
+        [
+          { id: 'mall-grab-au', label: 'Mall Grab', type: 'artist' },
+          { id: 'g-town', label: 'G TOWN', type: 'label' },
+        ]
+      );
+
+      const allFiveScenes = [scene1, scene2, scene3, scene4Idle, scene5StepZeroDirectHit] as any[];
+      const uncuratedAfterStepZero = allFiveScenes.filter((s) => (s.graphData?.nodes?.length ?? 0) === 0);
+      const nextTarget = pickNextUncuratedScene(uncuratedAfterStepZero, allFiveScenes);
+      expect(nextTarget?.sceneId).toBe('scene-4');
+      expect(nextTarget?.sceneIndex).toBe(3);
+
+      const bridgeFinalGraph = {
+        nodes: [
+          { id: 'jean-michel-jarre-fr', label: 'Jean-Michel Jarre', type: 'artist', group: 1 },
+          { id: 'kettama-ie', label: 'KETTAMA', type: 'artist', group: 1 },
+          { id: 'bicep-gb', label: 'Bicep', type: 'artist', group: 2 },
+          { id: 'aphex-twin-gb', label: 'Aphex Twin', type: 'artist', group: 2 },
+          { id: 'polydor', label: 'Polydor', type: 'label', group: 3 },
+          { id: 'ninja-tune', label: 'Ninja Tune', type: 'label', group: 3 },
+        ],
+        links: [],
+      };
+
+      const bridgeCtx = buildBridgeEditorialContext({
+        targetSceneId: 'scene-4',
+        artistList: ['Jean-Michel Jarre', 'KETTAMA'],
+        finalGraph: bridgeFinalGraph,
+        existingProjectScenes: allFiveScenes,
+      });
+
+      expect(bridgeCtx).toBeDefined();
+      expect(bridgeCtx?.siblingSceneDescriptions).toEqual([
+        'Bridge Scene 1 (My Chemical Romance, Jean Michel Jarre)',
+        'Space Age Synth (Jean Michel Jarre)',
+        'Irish Rave House (KETTAMA)',
+      ]);
+      expect(bridgeCtx?.duplicatedArtists).toEqual(['Jean Michel Jarre', 'KETTAMA']);
+      expect(bridgeCtx?.crossoverArtists).toEqual(['Bicep', 'Aphex Twin']);
+      expect(bridgeCtx?.crossoverLabels).toEqual(['Ninja Tune']);
     });
   });
 });
