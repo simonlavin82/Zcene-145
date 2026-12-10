@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { NodeDetailsCard, DetailsPanel, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
 import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreviewButton } from './AudioPreviewPlayer';
 import GraphPage from './GraphPage';
+import Header from './Header';
 import { clearPreviewMemoryCacheForTests } from '../services/itunesPreviewService';
 import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
@@ -35,9 +36,13 @@ import type { Node, NodeDetails, ProjectScene, ChatMessage } from '../types';
 vi.mock('react-markdown', () => ({
     default: (props: any) => <div data-testid="markdown">{props.children}</div>
 }));
-vi.mock('lucide-react', () => ({
-    Pin: () => <div data-testid="pin-icon" />
-}));
+vi.mock('lucide-react', async (importOriginal) => {
+    const actual: any = await importOriginal();
+    return {
+        ...actual,
+        Pin: () => <div data-testid="pin-icon" />,
+    };
+});
 vi.mock('../services/geminiService', () => ({
     streamNodeChat: vi.fn(),
     streamLocalHeuristicChat: vi.fn(),
@@ -7735,6 +7740,139 @@ describe('DetailsPanel', () => {
 
                 expect(screen.getByTitle('Unpin Card')).toBeInTheDocument();
                 expect(screen.getByText('Updated live summary for Artist 1 under React.memo.')).toBeInTheDocument();
+            });
+        });
+
+        describe('Pass 10.2.1: Desktop Close Zine Instant Windowing, Scroll Reset & Fixed Header', () => {
+            const buildNodes = (count: number) => {
+                const nodes: Node[] = Array.from({ length: count }, (_, idx) => ({
+                    id: `artist-${idx}-us`,
+                    canonicalId: `artist-${idx}-us`,
+                    type: 'artist' as const,
+                    group: 1,
+                    label: `Artist ${idx}`,
+                    isSeed: idx === 0,
+                }));
+                const cache = new Map<string, NodeDetails>();
+                nodes.forEach((n, idx) => {
+                    cache.set(n.id, {
+                        summary: `Artist ${idx} detailed biography for desktop close zine verification.`,
+                        details: { artist: `Artist ${idx}`, genre: 'Post-Hardcore', origin: 'Washington, D.C.' },
+                        discography: [{ albumName: `Record ${idx}`, releaseYear: '1994', itunesCollectionId: 1000 + idx }],
+                        links: [],
+                    });
+                });
+                return { nodes, cache };
+            };
+
+            it('unmounts off-window cards on Frame 1 of desktop Close Zine, avoids opacity-0 / min-w-[100vw] and off-window buildQaChipPlan, and resets scrollTop to 0', () => {
+                const chipSpy = vi.spyOn(qaContextBuilder, 'buildQaChipPlan');
+                try {
+                    const { nodes, cache } = buildNodes(10);
+                    const baseProps = {
+                        activeNodes: nodes,
+                        detailsCache: cache,
+                        loadingNodeIds: new Set<string>(),
+                        onTogglePinNode: vi.fn(),
+                        pinnedNodes: new Set<string>(),
+                        onRefreshNode: vi.fn(),
+                        error: null,
+                        systemError: null,
+                        graphData: { nodes, links: [] },
+                        libraryArtists: [],
+                        seedArtists: ['Artist 0'],
+                        onAddArtist: vi.fn(),
+                        isCollapsed: false,
+                        onToggleCollapse: vi.fn(),
+                        isSmallScreen: false,
+                        onNodeClick: vi.fn(),
+                        onNavigate: vi.fn(),
+                        isGlobalLoading: false,
+                        onCancelGlobalLoading: vi.fn(),
+                        unreadCount: 0,
+                        isActive: true,
+                        onMagazineViewToggle: vi.fn(),
+                        chatHistories: new Map<string, ChatMessage[]>(),
+                        onUpdateChatHistories: vi.fn(),
+                        onAddToStack: vi.fn(),
+                    };
+
+                    const { container, rerender } = render(
+                        <DetailsPanel
+                            {...baseProps}
+                            selectedNode={nodes[0]}
+                            isMagazineViewOpen={true}
+                        />
+                    );
+
+                    const scrollContainer = container.querySelector('#magazine-scroll-container') as HTMLDivElement;
+                    expect(scrollContainer).toBeTruthy();
+                    scrollContainer.scrollTop = 1200;
+                    expect(scrollContainer.scrollTop).toBe(1200);
+                    expect(chipSpy).not.toHaveBeenCalled();
+
+                    chipSpy.mockClear();
+
+                    // Close Zine without advancing any timers: panel mode and windowing must engage on Frame 1
+                    rerender(
+                        <DetailsPanel
+                            {...baseProps}
+                            selectedNode={nodes[0]}
+                            isMagazineViewOpen={false}
+                        />
+                    );
+
+                    const cardsContainer = screen.getByTestId('deep-cut-cards-container');
+                    expect(cardsContainer.className).toContain('flex ');
+                    expect(cardsContainer.className).not.toContain('min-w-[100vw]');
+                    expect(cardsContainer.className).not.toContain('opacity-0');
+
+                    expect(document.getElementById('magazine-card-artist-0-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                    expect(document.getElementById('magazine-card-artist-1-us')?.getAttribute('data-panel-placeholder')).toBeNull();
+                    for (let i = 2; i < 10; i++) {
+                        expect(document.getElementById(`magazine-card-artist-${i}-us`)?.getAttribute('data-panel-placeholder')).toBe('true');
+                    }
+
+                    const calledNodeIds = chipSpy.mock.calls.map((call) => call[0]?.id);
+                    expect(calledNodeIds.length).toBeGreaterThan(0);
+                    expect(calledNodeIds.every((id) => id === 'artist-0-us' || id === 'artist-1-us')).toBe(true);
+                    expect(scrollContainer.scrollTop).toBe(0);
+                } finally {
+                    chipSpy.mockRestore();
+                }
+            });
+
+            it('keeps desktop Header at fixed h-16 height without transition-all and preserves print:hidden while Zine is open', () => {
+                const { container } = render(
+                    <Header
+                        user={null}
+                        view="graph"
+                        projectName="My Chemical Romance + Jean-Michel Jarre + KETTAMA"
+                        isSmallScreen={false}
+                        isMagazineViewOpen={true}
+                        stackCount={0}
+                        isStackNew={false}
+                        onOpenStack={vi.fn()}
+                        onNavigate={vi.fn()}
+                        onLogout={vi.fn()}
+                        onDeleteAccount={vi.fn()}
+                        isProfileOpen={false}
+                        setIsProfileOpen={vi.fn()}
+                        isDeleteAccountModalOpen={false}
+                        setIsDeleteAccountModalOpen={vi.fn()}
+                        isMenuOpen={false}
+                        setIsMenuOpen={vi.fn()}
+                    />
+                );
+
+                const headerEl = container.querySelector('header');
+                expect(headerEl).toBeTruthy();
+                expect(headerEl!.className).toContain('h-16');
+                expect(headerEl!.className).toContain('md:flex');
+                expect(headerEl!.className).toContain('transition-opacity');
+                expect(headerEl!.className).toContain('print:hidden');
+                expect(headerEl!.className).not.toContain('h-0');
+                expect(headerEl!.className).not.toContain('transition-all');
             });
         });
     });

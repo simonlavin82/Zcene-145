@@ -187,7 +187,7 @@ const Header: React.FC<HeaderProps> = ({
   }, [projectName]);
   return (
     <>
-      <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-all duration-300 print:hidden ${isMagazineViewOpen ? 'hidden md:block h-0 opacity-0 overflow-hidden' : `${LayoutSizes.topHeader} ${isSmallScreen ? 'border-b border-zinc-700/50' : ''} px-4 sm:px-6 lg:px-8`} ${isMagazineViewOpen ? 'opacity-0 h-0 overflow-hidden' : 'opacity-100'}`}>
+      <header className={`relative z-[100] flex-shrink-0 flex items-center pointer-events-none transition-opacity duration-200 print:hidden ${LayoutSizes.topHeader} ${isSmallScreen && !isMagazineViewOpen ? 'border-b border-zinc-700/50' : ''} px-4 sm:px-6 lg:px-8 ${isMagazineViewOpen ? 'hidden md:flex opacity-0 pointer-events-none' : 'opacity-100'}`}>
         <div className="flex items-center w-full h-full">
             <div className={`flex items-center flex-grow min-w-0 transition-all ${isDashboard ? 'gap-2' : 'gap-0.5 md:gap-2'}`}>
                 {isDashboard ? (

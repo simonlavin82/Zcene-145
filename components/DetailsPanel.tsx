@@ -4421,7 +4421,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [hasSeenMagazineView, setHasSeenMagazineView] = useState(false);
     const [jitLoadingIds, setJitLoadingIds] = useState<Set<string>>(new Set());
 
-    const [renderMode, setRenderMode] = useState<'magazine' | 'panel'>(isMagazineViewOpen ? 'magazine' : 'panel');
+    const renderMode: 'magazine' | 'panel' = isMagazineViewOpen ? 'magazine' : 'panel';
     const [isTransitioning, setIsTransitioning] = useState(false);
     const [showScrollTop, setShowScrollTop] = useState(false);
     const [isEditingZine, setIsEditingZine] = useState(false);
@@ -4793,25 +4793,20 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         }
     };
 
+    const prevIsMagazineOpenRef = useRef(isMagazineViewOpen);
     useEffect(() => {
-        const targetMode: 'magazine' | 'panel' = isMagazineViewOpen ? 'magazine' : 'panel';
-        if (renderMode === targetMode) {
+        const wasOpen = prevIsMagazineOpenRef.current;
+        prevIsMagazineOpenRef.current = isMagazineViewOpen;
+        if (wasOpen === isMagazineViewOpen) {
             return;
         }
-        let timer: any;
         if (isMagazineViewOpen) {
             setIsTransitioning(true);
-            setRenderMode('magazine');
-            timer = setTimeout(() => setIsTransitioning(false), 50);
-        } else {
-            setIsTransitioning(true);
-            timer = setTimeout(() => {
-                setRenderMode('panel');
-                setIsTransitioning(false);
-            }, 300);
+            const timer = setTimeout(() => setIsTransitioning(false), 50);
+            return () => clearTimeout(timer);
         }
-        return () => clearTimeout(timer);
-    }, [isMagazineViewOpen, renderMode]);
+        setIsTransitioning(false);
+    }, [isMagazineViewOpen]);
 
     // JIT Stub Fallback (Rule 17)
     useEffect(() => {
@@ -4908,13 +4903,15 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const selectedNodeCanonId = selectedNodeCanonRaw ? selectedNodeCanonRaw.toLowerCase() : null;
 
     useEffect(() => {
+        const container = magazineScrollContainerRef.current || (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
         if (!isMagazineViewOpen) {
             hasOpenedMagazineRef.current = false;
             lastScrolledNodeIdRef.current = null;
+            if (container && container.scrollTop !== 0) {
+                container.scrollTop = 0;
+            }
             return;
         }
-
-        const container = magazineScrollContainerRef.current || (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
 
         if (!hasOpenedMagazineRef.current) {
             hasOpenedMagazineRef.current = true;
