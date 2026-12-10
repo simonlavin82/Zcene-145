@@ -38,7 +38,7 @@ const EnginePage = React.lazy(() => import('./components/EnginePage').then(m => 
 const UsageAnalyticsPage = React.lazy(() => import('./components/UsageAnalyticsPage').then(m => ({ default: m.UsageAnalyticsPage })));
 const TrashPage = React.lazy(() => import('./components/TrashPage').then(m => ({ default: m.TrashPage })));
 const TermsPage = React.lazy(() => import('./components/TermsPage').then(m => ({ default: m.TermsPage })));
-import HelpPage from './components/HelpPage';
+const HelpPage = React.lazy(() => import('./components/HelpPage'));
 import GraphPage from './components/GraphPage';
 import HomePage from './components/HomePage';
 import Dashboard from './components/Dashboard';
@@ -46,7 +46,7 @@ import SplashScreen from './components/SplashScreen';
 import { MyStackDialog, TokenConfirmationDialog, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody } from './components/ui/Dialog';
-import { Button, Checkbox } from './components/DesignSystem';
+import { Button, Checkbox } from './components/ui/Primitives';
 
 import { ShareModal } from './components/ShareModal';
 import { analyticsService } from './services/analyticsService';
@@ -13177,35 +13177,35 @@ const App: React.FC = () => {
             />
           )}
         </div>
-        {currentView === View.Help && (
-          <div className="absolute inset-0">
-            <HelpPage
-              onNavigate={handleViewChange}
-              onNavigateMenu={handleMenuNavigate}
-              isActive={currentView === View.Help}
-              isAdmin={isAdmin}
-              onClose={handleSubpageClose}
-              user={user}
-              onLogoClick={handleLogoClick}
-              isSmallScreen={isSmallScreen}
-              stackCount={activeStack.length}
-              isStackNew={activeStack.length > lastViewedStackCount}
-              onOpenStack={handleOpenStack}
-              onLogin={() => handleLogin()}
-              onLogout={handleLogout}
-              onDeleteAccount={handleDeleteAccount}
-              isProfileOpen={isProfileOpen}
-              setIsProfileOpen={setIsProfileOpen}
-              isDeleteAccountModalOpen={isDeleteAccountModalOpen}
-              setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
-              isMenuOpen={isMenuOpen}
-              setIsMenuOpen={setIsMenuOpen}
-              onRestartWalkthrough={handleDashboardRestartWalkthrough}
-              tokenBalance={profile?.tokenBalance ?? 0}
-            />
-          </div>
-        )}
         <React.Suspense fallback={<div className="absolute inset-0 z-10 flex h-full w-full items-center justify-center bg-[#111113]"><div className="w-8 h-8 border-4 border-zinc-800 border-t-primary rounded-full animate-spin"></div></div>}>
+          {currentView === View.Help && (
+            <div className="absolute inset-0">
+              <HelpPage
+                onNavigate={handleViewChange}
+                onNavigateMenu={handleMenuNavigate}
+                isActive={currentView === View.Help}
+                isAdmin={isAdmin}
+                onClose={handleSubpageClose}
+                user={user}
+                onLogoClick={handleLogoClick}
+                isSmallScreen={isSmallScreen}
+                stackCount={activeStack.length}
+                isStackNew={activeStack.length > lastViewedStackCount}
+                onOpenStack={handleOpenStack}
+                onLogin={() => handleLogin()}
+                onLogout={handleLogout}
+                onDeleteAccount={handleDeleteAccount}
+                isProfileOpen={isProfileOpen}
+                setIsProfileOpen={setIsProfileOpen}
+                isDeleteAccountModalOpen={isDeleteAccountModalOpen}
+                setIsDeleteAccountModalOpen={setIsDeleteAccountModalOpen}
+                isMenuOpen={isMenuOpen}
+                setIsMenuOpen={setIsMenuOpen}
+                onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                tokenBalance={profile?.tokenBalance ?? 0}
+              />
+            </div>
+          )}
           {currentView === View.Engine && (
             <div className="absolute inset-0">
               <EnginePage

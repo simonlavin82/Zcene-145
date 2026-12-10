@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { analyticsService } from '../services/analyticsService';
-import { Button } from './DesignSystem';
+import { Button } from './ui/Primitives';
 
 export const CookieConsent: React.FC = () => {
   const [showBanner, setShowBanner] = useState(false);

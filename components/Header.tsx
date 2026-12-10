@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaviconLogo, StackIcon, Spinner } from './Icons';
-import { LayoutSizes, ContextualIndicator, BackButton } from './DesignSystem';
+import { LayoutSizes, ContextualIndicator, BackButton } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';

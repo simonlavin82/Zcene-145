@@ -1,5 +1,5 @@
 import { ModalFooter, ModalFooterLink, ModalContainer, ModalBackdrop, ModalHeader, ModalBody } from './ui/Dialog';
-import { Input, Button } from './DesignSystem';
+import { Input, Button } from './ui/Primitives';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   StackItem, Node, UserTaste, DisambiguationCandidateStub, 

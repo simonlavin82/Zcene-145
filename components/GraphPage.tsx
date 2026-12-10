@@ -20,7 +20,6 @@ import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, comput
 import { countActiveDiscoveryAnchors, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
-import HelpPage from './HelpPage';
 import Header from './Header';
 import MusicGraph from './MusicGraph';
 import { DetailsPanel } from './DetailsPanel';
@@ -28,7 +27,7 @@ import { LoadingSpinner, ZceneAbbreviatedLogo, FaviconLogo, SortControls, Legend
 import { analyticsService } from '../services/analyticsService';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './DesignSystem';
+import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';

@@ -18,7 +18,7 @@ import { httpsCallable } from 'firebase/functions';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
-import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './DesignSystem';
+import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './ui/Primitives';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';

@@ -16,7 +16,7 @@ import { PROFILE_COLORS } from './SharedModals';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import { Button, ToolbarSearch } from './DesignSystem';
+import { Button, ToolbarSearch } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 

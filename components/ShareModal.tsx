@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
-import { Button } from './DesignSystem';
+import { Button } from './ui/Primitives';
 
 interface ShareModalProps {
   isOpen: boolean;

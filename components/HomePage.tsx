@@ -10,7 +10,7 @@ import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
 import AdSenseUnit from './AdSenseUnit';
 import { GlobalFooter } from './GlobalFooter';
-import { Button } from './DesignSystem';
+import { Button } from './ui/Primitives';
 import { analyticsService } from '../services/analyticsService';
 import {
   ZCENE_SUPPORT_EMAIL,

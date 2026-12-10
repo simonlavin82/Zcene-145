@@ -1441,15 +1441,19 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
 
   it('22. keeps DesignSystem.tsx Dim Scene, Dim Duplicate Artists, w-60 & Expand preview in lockstep and keeps App.tsx 100% free of dimmedSceneIds / dimmedDuplicateSceneIds persistence', () => {
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+    const primitivesSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/Primitives.tsx'), 'utf-8');
     expect(dsSrc).toContain('Dim Scene');
     expect(dsSrc).toContain('Dim Duplicate Artists');
     expect(dsSrc).toContain('w-60');
     expect(dsSrc).toContain('join_inner');
     expect(dsSrc).toContain('LegendPillTokens');
     expect(dsSrc).toContain('LegendCompoundPill');
-    expect(dsSrc).toContain('fullWidth?: boolean');
-    expect(dsSrc).toContain('compactSceneGrid');
-    expect(dsSrc).toContain('w-[304px]');
+    expect(primitivesSrc).toContain('join_inner');
+    expect(primitivesSrc).toContain('LegendPillTokens');
+    expect(primitivesSrc).toContain('LegendCompoundPill');
+    expect(primitivesSrc).toContain('fullWidth?: boolean');
+    expect(primitivesSrc).toContain('compactSceneGrid');
+    expect(primitivesSrc).toContain('w-[304px]');
     expect(dsSrc).toContain('680px');
     expect(dsSrc).toContain('visibility_off');
     expect(dsSrc).toContain('expand_all');

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, ContextualIndicator } from './DesignSystem';
+import { Button, ContextualIndicator } from './ui/Primitives';
 
 const ArtistFeatureVisual: React.FC<{ className?: string }> = ({ className }) => {
     return (

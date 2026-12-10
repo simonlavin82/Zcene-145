@@ -25,7 +25,7 @@ import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
-import { Button, ToolbarSearch } from './DesignSystem';
+import { Button, ToolbarSearch } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 
 export const DEFAULT_CUSTOMER_EMAIL = 'simon.lavin1@gmail.com';

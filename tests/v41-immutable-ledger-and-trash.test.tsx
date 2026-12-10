@@ -726,7 +726,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('32 test suites (846 unit/integration tests');
+      expect(runbookContent).toContain('32 test suites (847 unit/integration tests');
+      expect(runbookContent).not.toContain('846 unit/integration tests');
       expect(runbookContent).not.toContain('844 unit/integration tests');
       expect(runbookContent).not.toContain('841 unit/integration tests');
       expect(runbookContent).not.toContain('837 unit/integration tests');
@@ -1390,6 +1391,50 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       const archivedRow = rows.find((r) => r.id === 'tx-archived-legacy');
       expect(activeRow?.title).toBe('Radiohead + Madball');
       expect(archivedRow?.title).toBe('Radiohead + Madball');
+    });
+
+    it('Pass 10.4 guardrail: lazy-loads StyleGuidePage, UsageAnalyticsPage, and HelpPage, splits Primitives.tsx from DesignSystem, deduplicates Google Fonts, and keeps zero em-dashes in Law 49-50 docs', () => {
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+      const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf-8');
+      const musicGraphSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf-8');
+      const detailsPanelSrc = fs.readFileSync(path.resolve(__dirname, '../components/DetailsPanel.tsx'), 'utf-8');
+      const headerSrc = fs.readFileSync(path.resolve(__dirname, '../components/Header.tsx'), 'utf-8');
+      const analyticsSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf-8');
+      const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
+      const primitivesSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/Primitives.tsx'), 'utf-8');
+      const indexHtml = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
+      const indexCss = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
+      const truthSrc = fs.readFileSync(path.resolve(__dirname, '../architecture_truth.md'), 'utf-8');
+
+      // Lazy chunks + Suspense boundary
+      expect(appSrc).toContain("const StyleGuidePage = React.lazy(() => import('./components/DesignSystem')");
+      expect(appSrc).toContain("const UsageAnalyticsPage = React.lazy(() => import('./components/UsageAnalyticsPage')");
+      expect(appSrc).toContain("const HelpPage = React.lazy(() => import('./components/HelpPage')");
+      const suspenseIdx = appSrc.indexOf('<React.Suspense');
+      const helpRenderIdx = appSrc.indexOf('<HelpPage');
+      expect(suspenseIdx).toBeGreaterThan(-1);
+      expect(helpRenderIdx).toBeGreaterThan(suspenseIdx);
+      expect(graphPageSrc).not.toMatch(/import\s+HelpPage\s+from\s+['"]\.\/HelpPage['"]/);
+
+      // App callers import shared primitives from ui/Primitives rather than DesignSystem
+      expect(musicGraphSrc).toContain("from './ui/Primitives'");
+      expect(graphPageSrc).toContain("from './ui/Primitives'");
+      expect(detailsPanelSrc).toContain("from './ui/Primitives'");
+      expect(headerSrc).toContain("from './ui/Primitives'");
+      expect(analyticsSrc).toContain("from './ui/Primitives'");
+      expect(helpSrc).toContain("from './ui/Primitives'");
+      expect(primitivesSrc).not.toContain('UsageAnalyticsPage');
+      expect(primitivesSrc).not.toContain('StyleGuidePage');
+
+      // Deduplicated Google Fonts load (non-blocking link in index.html, no CSS @import)
+      expect(indexCss).not.toContain("@import url('https://fonts.googleapis.com");
+      expect(indexHtml).toContain('Poppins:wght@300;400;500;600;700');
+      expect(indexHtml).toContain('JetBrains+Mono:wght@400;500');
+
+      // Zero em-dashes from ### 49. to EOF in architecture_truth.md
+      const law49Idx = truthSrc.indexOf('### 49.');
+      expect(law49Idx).toBeGreaterThan(-1);
+      expect(truthSrc.slice(law49Idx)).not.toContain('\u2014');
     });
   });
 });

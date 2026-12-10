@@ -5,7 +5,7 @@ import * as d3 from 'd3';
 import { Loader2 } from 'lucide-react';
 import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, ProjectScene, CrossSceneLink } from '../types';
 import { LegendSymbol } from './Icons';
-import { CanvasControlStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './DesignSystem';
+import { CanvasControlStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
 import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
 import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName } from '../services/artistCacheService';

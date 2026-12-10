@@ -9,7 +9,7 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
-import { Button, ToolbarSearch } from './DesignSystem';
+import { Button, ToolbarSearch } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../services/firebase';
 import { ZceneLogo, Spinner, VisibilityIcon, VisibilityOffIcon } from './Icons';
-import { Input, Button } from './DesignSystem';
+import { Input, Button } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import SplashScreen from './SplashScreen';
 import { AnimatePresence } from 'motion/react';

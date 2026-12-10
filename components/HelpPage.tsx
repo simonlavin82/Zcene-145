@@ -3,7 +3,7 @@ import { Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon } from './Icons';
 import Header from './Header';
-import { Button, ContextualIndicator } from './DesignSystem';
+import { Button, ContextualIndicator } from './ui/Primitives';
 import { GravityDots } from './GravityReadout';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { GlobalFooter } from './GlobalFooter';

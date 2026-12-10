@@ -286,7 +286,8 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
 
     // DesignSystem.tsx documents formal 3-tier Accent / Active button variant and omits stale + Add Scene utility-pill mention
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
-    expect(dsSrc).toContain("variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'ghost'");
+    const primitivesSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/Primitives.tsx'), 'utf-8');
+    expect(primitivesSrc).toContain("variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'ghost'");
     expect(dsSrc).toContain('Accent / Active Buttons');
     expect(dsSrc).toContain('Button variant="accent"');
     const utilityPillSlice = dsSrc.slice(dsSrc.indexOf('Utility Pill Controls'), dsSrc.indexOf('Scene Tags (Interactive)'));

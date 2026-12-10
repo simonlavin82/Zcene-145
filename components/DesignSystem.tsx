@@ -24,390 +24,64 @@ import {
   DocsNavGroup,
   useSectionScrollSpy,
 } from './ui/DocsSidebarNav';
-import { ToolbarSearch } from './ui/ToolbarSearch';
-export { ToolbarSearch } from './ui/ToolbarSearch';
-export type { ToolbarSearchProps } from './ui/ToolbarSearch';
-import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
-export { ZineViewMenu } from './ui/ZineViewMenu';
-export type { ZineViewMenuProps, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
-import { Check, ArrowLeft, Pin } from 'lucide-react';
+import {
+  ToolbarSearch,
+  ZineViewMenu,
+  LayoutSizes,
+  CanvasControlStyles,
+  LegendPillTokens,
+  LegendCompoundPill,
+  InputSizes,
+  Input,
+  Checkbox,
+  ButtonOpticalPadding,
+  Button,
+  ContextualIndicator,
+  BackButton,
+  Select,
+  type ZineSortBy,
+  type ZineTypeFilter,
+  type ZineTypeCounts,
+  type ZineSceneOption,
+  type ZineOverlapOption,
+} from './ui/Primitives';
+export {
+  ToolbarSearch,
+  type ToolbarSearchProps,
+  ZineViewMenu,
+  type ZineViewMenuProps,
+  type ZineSortBy,
+  type ZineTypeFilter,
+  type ZineTypeCounts,
+  type ZineSceneOption,
+  type ZineOverlapOption,
+  LayoutSizes,
+  CanvasControlStyles,
+  LegendPillTokens,
+  type LegendCompoundPillProps,
+  LegendCompoundPill,
+  InputSizes,
+  type InputProps,
+  Input,
+  type CheckboxProps,
+  Checkbox,
+  type ButtonProps,
+  ButtonOpticalPadding,
+  Button,
+  type ContextualIndicatorProps,
+  ContextualIndicator,
+  type BackButtonProps,
+  BackButton,
+  type SelectProps,
+  Select,
+} from './ui/Primitives';
+import { ArrowLeft, Pin } from 'lucide-react';
 import { GravityDots } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio } from './SharedModals';
 import { DashboardProjectCard } from './DashboardProjectCard';
 import { extractInitials, generateDeterministicGradient, nodeTypeColorMap } from '../utils/formatters';
-
-// --- Layout Primitives & Sizings ---
-
-export const LayoutSizes = {
-  topHeader: 'h-16', // Restored roomier height for the main project header
-  headerBar: 'h-12', // Universal strict standard for all structural panel/control bars
-  controlBar: 'h-[38px]', // Exact token alignment for toolbar toggles and dropdown buttons
-  panelRadius: 'rounded-2xl', // Standardized radius for primary layout panels
-  modalRadius: 'rounded-2xl', // Standardized radius for modal containers
-};
-
-// --- Floating Canvas Controls ---
-
-export const CanvasControlStyles = 'w-[38px] h-[38px] rounded-xl bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 text-zinc-400 hover:text-white shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
-
-// --- Connections Legend & Scene Visibility Primitives ---
-
-export const LegendPillTokens = {
-  container: `flex flex-col border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/90 md:backdrop-blur-md p-2 shadow-2xl ${LayoutSizes.panelRadius} max-w-full`,
-  row: 'flex flex-nowrap justify-center items-center gap-2',
-  entityPillBase: 'h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all select-none whitespace-nowrap cursor-pointer',
-  entityPillActive: 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-zinc-600 hover:text-white',
-  entityPillDimmed: 'bg-zinc-900/40 border-zinc-800/70 text-zinc-400 opacity-40 hover:opacity-60',
-  drawerToggleBase: 'relative w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer shrink-0',
-  drawerToggleExpanded: 'bg-zinc-800 border-zinc-600 text-white',
-  drawerToggleIdle: 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
-  compactDrawer: `w-[304px] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-3 shadow-2xl ${LayoutSizes.panelRadius}`,
-  compactEntityGrid: 'grid grid-cols-2 gap-2',
-  compactEntityItemBase: 'h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all cursor-pointer',
-  compactEntityItemActive: 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-zinc-600 hover:text-white',
-  compactEntityItemDimmed: 'bg-zinc-900/40 border-zinc-800/70 text-zinc-400 opacity-40 hover:opacity-60',
-  sceneList: 'pt-2 flex flex-wrap gap-1.5',
-  compactSceneGrid: 'pt-2 grid grid-cols-2 gap-2',
-};
-
-export interface LegendCompoundPillProps {
-  sceneKey: string;
-  displayName: string;
-  duplicateCount: number;
-  isSceneDimmed: boolean;
-  isDuplicatesDimmed: boolean;
-  isLastVisibleScene?: boolean;
-  compact?: boolean;
-  fullWidth?: boolean;
-  onToggleDimScene?: (sceneKey: string) => void;
-  onToggleDimDuplicates?: (sceneKey: string) => void;
-}
-
-export const LegendCompoundPill: React.FC<LegendCompoundPillProps> = ({
-  sceneKey,
-  displayName,
-  duplicateCount,
-  isSceneDimmed,
-  isDuplicatesDimmed,
-  isLastVisibleScene = false,
-  compact = false,
-  fullWidth = false,
-  onToggleDimScene,
-  onToggleDimDuplicates,
-}) => {
-  const hasDuplicates = duplicateCount > 0;
-  const suffix = compact ? '-compact' : '';
-  const isDupDisabled = isSceneDimmed || !hasDuplicates;
-  const sceneTitle = isLastVisibleScene
-    ? 'At least one scene must stay visible'
-    : isSceneDimmed
-      ? `Show ${displayName} on map`
-      : `Dim ${displayName} on map`;
-  const artistNoun = duplicateCount === 1 ? 'artist' : 'artists';
-  const dupTitle = isSceneDimmed
-    ? 'Scene is already dimmed on map'
-    : isDuplicatesDimmed
-      ? `Show ${duplicateCount} duplicate ${artistNoun} in ${displayName}`
-      : `Dim ${duplicateCount} duplicate ${artistNoun} in ${displayName}`;
-
-  return (
-    <div
-      data-testid={`legend-scene-row-${sceneKey}${suffix}`}
-      data-dimmed={isSceneDimmed ? 'true' : 'false'}
-      data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
-      className={`${fullWidth ? 'w-full min-w-0 justify-between flex' : 'w-fit max-w-full inline-flex'} h-8 items-center gap-1.5 rounded-xl border pl-2.5 ${
-        hasDuplicates ? 'pr-1.5' : 'pr-2.5'
-      } text-xs font-medium transition-all select-none ${
-        isSceneDimmed
-          ? LegendPillTokens.entityPillDimmed
-          : LegendPillTokens.entityPillActive
-      }`}
-    >
-      <button
-        type="button"
-        data-testid={`legend-dim-scene-${sceneKey}${suffix}`}
-        disabled={isLastVisibleScene}
-        title={sceneTitle}
-        aria-label={sceneTitle}
-        aria-pressed={isSceneDimmed}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (isLastVisibleScene) return;
-          onToggleDimScene?.(sceneKey);
-        }}
-        className={`inline-flex items-center ${fullWidth ? 'flex-1 min-w-0' : 'min-w-0'} h-full text-left focus:outline-none ${
-          isLastVisibleScene ? 'cursor-not-allowed' : 'cursor-pointer'
-        }`}
-      >
-        <span className={fullWidth ? 'block truncate' : 'max-w-[140px] truncate'}>{displayName}</span>
-      </button>
-
-      {hasDuplicates && (
-        <button
-          type="button"
-          data-testid={`legend-dim-duplicates-${sceneKey}${suffix}`}
-          disabled={isDupDisabled}
-          title={dupTitle}
-          aria-label={dupTitle}
-          aria-pressed={isDuplicatesDimmed && !isSceneDimmed}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (isDupDisabled) return;
-            onToggleDimDuplicates?.(sceneKey);
-          }}
-          className={`h-5 px-1.5 rounded-md border inline-flex items-center gap-1 text-[10px] font-mono leading-none shrink-0 transition-all ${
-            isDupDisabled
-              ? 'bg-zinc-950/50 border-zinc-800 text-zinc-500 cursor-not-allowed'
-              : isDuplicatesDimmed
-                ? 'bg-zinc-950/60 border-zinc-700/50 text-zinc-500 opacity-40 hover:opacity-65 cursor-pointer'
-                : 'bg-zinc-900/90 border-zinc-600/80 text-zinc-200 hover:border-zinc-500 hover:text-white cursor-pointer'
-          }`}
-        >
-          <span className="material-symbols-outlined !text-[13px] leading-none">join_inner</span>
-          <span>{duplicateCount}</span>
-        </button>
-      )}
-    </div>
-  );
-};
-
-// --- Input Primitives & Sizings ---
-
-export const InputSizes = {
-  sm: {
-    base: 'py-1.5 text-xs',
-    search: 'py-1.5 pl-8 pr-10 text-xs',
-    magazineSearch: 'py-1.5 pl-8 pr-10 text-xs',
-    iconBtn: 'w-6 h-6 rounded-[8px]',
-    icon: '!text-[14px]',
-    leftIcon: '!text-[16px] left-2.5 z-10 pointer-events-none',
-    select: 'py-1.5 pl-3 pr-8 text-xs',
-    selectIcon: '!text-[16px] right-2'
-  },
-  md: {
-    base: 'h-10 py-2 text-sm',
-    search: 'h-10 py-2 pl-4 pr-12 text-sm',
-    magazineSearch: 'h-10 py-2 pl-10 pr-12 text-sm',
-    iconBtn: 'w-8 h-8 rounded-[10px]',
-    icon: '!text-[18px]',
-    leftIcon: '!text-[18px] left-3 z-10 pointer-events-none',
-    select: 'h-10 py-2 pl-4 pr-10 text-sm',
-    selectIcon: '!text-[18px] right-3'
-  }
-};
-
-export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  variant?: 'sm' | 'md';
-}
-
-export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ variant = 'md', className = '', ...props }, ref) => {
-    const size = InputSizes[variant];
-    return (
-      <input autoComplete="off" data-1p-ignore="true" data-lpignore="true"
-        ref={ref}
-        className={`w-full appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none ${size.base} px-4 ${className}`}
-        {...props}
-      />
-    );
-  }
-);
-Input.displayName = 'Input';
-
-export interface CheckboxProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  label?: React.ReactNode;
-}
-
-export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className = '', label, ...props }, ref) => {
-    return (
-      <label className={`flex items-start gap-3 cursor-pointer group ${className}`}>
-        <div className="relative flex items-center justify-center mt-0.5">
-          <input
-            type="checkbox"
-            ref={ref}
-            className="peer sr-only"
-            {...props}
-          />
-          <div className="w-4 h-4 rounded border border-zinc-600 bg-transparent flex items-center justify-center transition-all peer-checked:bg-primary/10 peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-zinc-900 group-hover:border-zinc-500 peer-checked:group-hover:border-primary/90 [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100">
-            <Check className="w-3 h-3 text-primary transition-opacity" strokeWidth={3} />
-          </div>
-        </div>
-        {label && <span className="text-sm text-zinc-400 leading-snug">{label}</span>}
-      </label>
-    );
-  }
-);
-Checkbox.displayName = 'Checkbox';
-
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'ghost' | 'destructive';
-  size?: 'sm' | 'md' | 'toolbar';
-  /** Applies -4px optical edge trim on the icon side to offset glyph side-bearings (default: 'none'). */
-  iconPosition?: 'none' | 'left' | 'right';
-  fullWidth?: boolean;
-}
-
-export const ButtonOpticalPadding: Record<
-  NonNullable<ButtonProps['size']>,
-  Record<NonNullable<ButtonProps['iconPosition']>, string>
-> = {
-  sm: {
-    none: 'px-3.5 gap-1.5',
-    left: 'pl-2.5 pr-3.5 gap-1.5',
-    right: 'pl-3.5 pr-2.5 gap-1.5',
-  },
-  md: {
-    none: 'px-6 gap-2',
-    left: 'pl-5 pr-6 gap-2',
-    right: 'pl-6 pr-5 gap-2',
-  },
-  toolbar: {
-    none: 'px-4 gap-1.5',
-    left: 'pl-3 pr-4 gap-1.5',
-    right: 'pl-4 pr-3 gap-1.5',
-  },
-};
-
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    {
-      variant = 'primary',
-      size = 'md',
-      iconPosition = 'none',
-      fullWidth = false,
-      className = '',
-      children,
-      ...props
-    },
-    ref
-  ) => {
-    const base = 'font-medium transition-[color,background-color,border-color,opacity,transform] touch-manipulation flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 active:scale-95 shrink-0 leading-none';
-    const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
-      sm: 'h-8 text-xs rounded-xl',
-      md: 'h-11 md:h-[38px] text-sm rounded-xl',
-      toolbar: 'h-10 text-sm rounded-xl',
-    };
-    const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-      primary: 'bg-white text-brand-black hover:opacity-90',
-      accent: 'border border-primary/70 text-primary bg-primary/10 hover:bg-primary/20 hover:border-primary',
-      secondary: 'border border-zinc-700 text-zinc-400 bg-zinc-900 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
-      outline: 'border border-white bg-transparent text-white hover:bg-white/10',
-      ghost: 'bg-transparent hover:bg-zinc-800/50 text-zinc-400 hover:text-white',
-      destructive: 'bg-red-500 hover:bg-red-600 text-white',
-    };
-    return (
-      <button
-        ref={ref}
-        className={`${base} ${sizes[size]} ${ButtonOpticalPadding[size][iconPosition]} ${variants[variant]}${fullWidth ? ' w-full' : ''}${className ? ` ${className}` : ''}`}
-        {...props}
-      >
-        {children}
-      </button>
-    );
-  }
-);
-Button.displayName = 'Button';
-
-export interface ContextualIndicatorProps extends React.HTMLAttributes<HTMLSpanElement> {
-  size?: 'sm' | 'md' | 'lg';
-  state?: 'action' | 'passive' | 'on-light';
-}
-
-export const ContextualIndicator: React.FC<ContextualIndicatorProps> = ({
-  size = 'md',
-  state = 'action',
-  className = '',
-  children,
-  ...props
-}) => {
-  const sizes: Record<NonNullable<ContextualIndicatorProps['size']>, string> = {
-    sm: 'h-[18px] min-w-[18px] px-1 rounded-[5px] text-[9px] font-bold border',
-    md: 'h-5 min-w-5 px-1 rounded-md text-[9px] font-bold border',
-    lg: 'h-8 min-w-8 px-1.5 rounded-lg text-sm font-semibold border-2',
-  };
-  const states: Record<NonNullable<ContextualIndicatorProps['state']>, string> = {
-    action: 'bg-zinc-900 text-white border-white/20',
-    passive: 'bg-zinc-800 text-zinc-500 border-zinc-700',
-    'on-light': 'bg-transparent text-brand-black border-brand-black',
-  };
-  return (
-    <span
-      className={`inline-flex flex-shrink-0 items-center justify-center leading-none transition-all duration-300 ${sizes[size]} ${states[state]}${className ? ` ${className}` : ''}`}
-      {...props}
-    >
-      {children}
-    </span>
-  );
-};
-
-export interface BackButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  label?: string;
-  onClose?: () => void;
-  onNavigate?: (view: any) => void;
-  fallbackView?: any;
-}
-
-export const BackButton: React.FC<BackButtonProps> = ({
-  label = 'Back',
-  onClick,
-  onClose,
-  onNavigate,
-  fallbackView = View.Dashboard,
-  className = '',
-  ...props
-}) => {
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (onClick) {
-      onClick(e);
-      return;
-    }
-    if (onClose) {
-      onClose();
-      return;
-    }
-    if (onNavigate) {
-      onNavigate(fallbackView);
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className={`w-9 h-9 md:w-8 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 transition-colors leading-none border border-transparent cursor-pointer pointer-events-auto relative before:absolute before:inset-[-4px] before:content-[''] ${className}`}
-      title={label}
-      aria-label={label}
-      {...props}
-    >
-      <ArrowLeft size={18} strokeWidth={2} className="shrink-0 pointer-events-none" />
-    </button>
-  );
-};
-
-export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
-  variant?: 'sm' | 'md';
-}
-
-export const Select: React.FC<SelectProps> = ({ variant = 'md', className = '', children, ...props }) => {
-  const size = InputSizes[variant];
-
-  return (
-    <div className="relative">
-      <select 
-        className={`w-full appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 focus:ring-1 focus:ring-primary focus:outline-none cursor-pointer ${size.select} ${className}`}
-        {...props}
-      >
-        {children}
-      </select>
-      <span className={`material-symbols-outlined pointer-events-none absolute top-1/2 -translate-y-1/2 text-zinc-400 ${size.selectIcon}`}>
-        arrow_drop_down
-      </span>
-    </div>
-  );
-};
 
 const ColorSwatch: React.FC<{ name: string; hex: string; className?: string; style?: React.CSSProperties; description?: string }> = ({ name, hex, className = "", style, description }) => {
     return (
@@ -1543,6 +1217,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                 <SpacingExample title="Panel Gaps" gapClass="gap-3" gapLabel="gap-3 (12px)" usage="Standard gap between sidebars and center graph area." />
                                 <SpacingExample title="Tight List" gapClass="gap-1.5" gapLabel="gap-1.5 (6px)" usage="Used for artist seed lists." />
+                            </div>
+
+                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-4">
+                                <h3 className="text-xl font-medium text-primary">Pass 10: Runtime Performance &amp; Bundle Architecture</h3>
+                                <p className="text-sm text-zinc-400 leading-relaxed">
+                                    Shared primitives live in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/Primitives.tsx</code> (re-exported by <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">DesignSystem.tsx</code>), allowing <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">StyleGuidePage</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">UsageAnalyticsPage</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">HelpPage</code> to split into separate lazy chunks. Panel-mode Deep Cuts mount an active window (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">[viewedIndex - 1, viewedIndex + 1]</code> plus selected and audio-playing cards), while closing desktop Zine switches deterministically to panel mode on Frame 1 with a fixed <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">h-16</code> Header (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">print:hidden</code>).
+                                </p>
                             </div>
                         </div>
                     </section>

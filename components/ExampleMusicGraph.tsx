@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as d3 from 'd3';
 import { GraphData, Node, Link } from '../types';
-import { CanvasControlStyles } from './DesignSystem';
+import { CanvasControlStyles } from './ui/Primitives';
 import { nodeTypeColorMap, zceneCategoricalPalette, zceneFallbackColor } from '../utils/formatters';
 
 // A static, predefined graph for the example animation that mirrors real app data structure (The Get Up Kids + Jimmy Eat World)
