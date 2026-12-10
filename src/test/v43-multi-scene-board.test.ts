@@ -5182,7 +5182,8 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
 
     it('V45.6 Fix 4: background autosave preserves only curated scenes so draft Scene 2 never pollutes original project', () => {
       const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
-      expect(appSrc).toContain('buildBaseProjectPayload({ preserveCuratedScenesOnly: projectStatus !== \'curating\' })');
+      expect(appSrc).toContain('preserveCuratedScenesOnly: projectStatus !== \'curating\'');
+      expect(appSrc).toContain('includeDetailsCache: false');
       expect(appSrc).toContain('const preserveCommittedCuratedState = Boolean(options?.preserveCuratedScenesOnly && curatedScenes.length > 0);');
       expect(appSrc).toContain('const committedFilters = scene.curatedDiscoveryFilters ?? scene.discoveryFilters ?? {};');
       expect(appSrc).toContain('scenes: JSON.stringify(persistedScenes)');
@@ -5807,6 +5808,62 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
       const matches = appSrc.match(/resolveClientDirectHitCuratedSceneName\(/g) || [];
       expect(matches.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  describe('Pass 10.1: Deferred Autosave Serialization & Ephemeral Chat Guard', () => {
+    it('defers buildBaseProjectPayload and computeAutosaveDocSnapshot inside the 3000ms debounce timer and keeps persistedChatHistoriesJson', () => {
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
+      const autosaveStart = appSrc.indexOf('// Save Current Project to Firestore (Silent background task)');
+      const autosaveEnd = appSrc.indexOf('const handleCoordinatesSettled = useCallback', autosaveStart);
+      expect(autosaveStart).toBeGreaterThan(-1);
+      expect(autosaveEnd).toBeGreaterThan(autosaveStart);
+      const autosaveSlice = appSrc.slice(autosaveStart, autosaveEnd);
+
+      const timerIdx = autosaveSlice.indexOf('setTimeout(async () => {');
+      const buildIdx = autosaveSlice.indexOf('buildBaseProjectPayload(');
+      const snapshotIdx = autosaveSlice.indexOf('computeAutosaveDocSnapshot(');
+      expect(timerIdx).toBeGreaterThan(-1);
+      expect(buildIdx).toBeGreaterThan(timerIdx);
+      expect(snapshotIdx).toBeGreaterThan(buildIdx);
+
+      // Inside timer callback: re-checks loading/hydrating refs and skips detailsCache serialization
+      expect(autosaveSlice).toContain('currentProjectIdRef.current !== currentProjectId');
+      expect(autosaveSlice).toContain('isProjectLoadingRef.current');
+      expect(autosaveSlice).toContain('isHydratingSessionRef.current');
+      expect(autosaveSlice).toContain('includeDetailsCache: false');
+
+      // Dependency array omits isMagazineViewOpen and depends on memoized persistedChatHistoriesJson (never raw chatHistories)
+      const depsMatch = autosaveSlice.match(/\}, 3000\);\s*return \(\) => clearTimeout\(timer\);\s*\}, \[([^\]]+)\]\);/);
+      expect(depsMatch).not.toBeNull();
+      const depsList = (depsMatch?.[1] || '').split(',').map((s) => s.trim());
+      expect(depsList).not.toContain('isMagazineViewOpen');
+      expect(depsList).toContain('persistedChatHistoriesJson');
+      expect(depsList).not.toContain('chatHistories');
+
+      // Share and Clone paths keep default includeDetailsCache enabled
+      expect(appSrc).toContain('const sharePayload = buildBaseProjectPayload();');
+      expect(appSrc).toContain('const docPayload = buildBaseProjectPayload();');
+    });
+
+    it('computeAutosaveDocSnapshot produces identical snapshots with or without detailsCache', () => {
+      const base = {
+        name: 'Mobile Perf Test',
+        seedArtists: 'Fugazi',
+        scenes: '[]',
+        crossSceneLinks: '[]',
+        discoveryFilters: '{}',
+        activeNodes: ['fugazi-us'],
+        pinnedNodes: ['fugazi-us'],
+        chatHistories: '[]',
+        lastViewedStackCount: 0,
+        graphData: JSON.stringify({ nodes: [{ id: 'fugazi-us', type: 'artist' }], links: [] }),
+      };
+      const withDetailsCache = {
+        ...base,
+        detailsCache: JSON.stringify({ 'fugazi-us': { summary: 'Washington D.C. post-hardcore' } }),
+      };
+      expect(computeAutosaveDocSnapshot(base)).toBe(computeAutosaveDocSnapshot(withDetailsCache));
     });
   });
 });

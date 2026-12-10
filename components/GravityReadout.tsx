@@ -297,6 +297,7 @@ export interface GravityReadoutProps {
   selectedRootId?: string | null;
   onSelectRoot?: (rootCanonicalId: string | null) => void;
   showInfoTooltip?: boolean;
+  gravityTargetRootsCache?: Map<string, RankedGravityTargetRoot[]>;
 }
 
 const GRAVITY_EXPLAINER_ARIA_LABEL =
@@ -314,6 +315,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
   selectedRootId,
   onSelectRoot,
   showInfoTooltip = false,
+  gravityTargetRootsCache,
 }) => {
   const [localSelectedRootCanonId, setLocalSelectedRootCanonId] = useState<string | null>(null);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
@@ -386,7 +388,15 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
 
   const targetRoots: RankedGravityTargetRoot[] = useMemo(() => {
     if (!artistNode || artistNode.type !== 'artist') return [];
-    return resolveGravityTargetRoots({
+    const artistKey = String(artistNode.canonicalId || artistNode.id || '').trim().toLowerCase();
+    const sceneKey = String(effectiveSceneId || '').trim().toLowerCase();
+    const excludeSelf = true;
+    const cacheKey = `${artistKey}::${sceneKey}::${excludeSelf ? '1' : '0'}`;
+    if (gravityTargetRootsCache) {
+      const cached = gravityTargetRootsCache.get(cacheKey);
+      if (cached) return cached;
+    }
+    const computed = resolveGravityTargetRoots({
       artistId: artistNode.canonicalId || artistNode.id,
       activeSceneId: effectiveSceneId,
       nodes: graphData?.nodes || [],
@@ -394,8 +404,12 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
       crossSceneLinks,
       scenes,
       seedArtists,
-      excludeSelf: true,
+      excludeSelf,
     });
+    if (gravityTargetRootsCache) {
+      gravityTargetRootsCache.set(cacheKey, computed);
+    }
+    return computed;
   }, [
     artistNode,
     effectiveSceneId,
@@ -403,6 +417,7 @@ export const GravityReadout: React.FC<GravityReadoutProps> = ({
     crossSceneLinks,
     scenes,
     seedArtists,
+    gravityTargetRootsCache,
   ]);
 
   const activeRoot = useMemo(() => {

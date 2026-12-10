@@ -5106,7 +5106,7 @@ const App: React.FC = () => {
   // --- Rule 29: Universal Payload Serializer ---
   // A Single Source of Truth for "what constitutes a Zcene payload".
   // Centralizes 1:1 data parity between Saves, Duplicates, and Shares.
-  const buildBaseProjectPayload = useCallback((options?: { preserveCuratedScenesOnly?: boolean }) => {
+  const buildBaseProjectPayload = useCallback((options?: { preserveCuratedScenesOnly?: boolean; includeDetailsCache?: boolean }) => {
     if (!graphData) return null;
 
     // Step 3 & Guardrail 1: Strictly aggregate top-level seeds from CURATED scenes ((s.graphData?.nodes?.length || 0) > 0)
@@ -5246,7 +5246,9 @@ const App: React.FC = () => {
       labelIds: labelEntityIds,
       canvasLayout: JSON.stringify(canvasLayout),
       graphData: JSON.stringify(graphData),
-      detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCache, graphData?.nodes)),
+      ...(options?.includeDetailsCache !== false
+        ? { detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCache, graphData?.nodes)) }
+        : {}),
       seedImageUrls: extractedSeedImageUrls,
     };
 
@@ -10936,20 +10938,27 @@ const App: React.FC = () => {
       return;
     }
 
-    const basePayload = buildBaseProjectPayload({ preserveCuratedScenesOnly: projectStatus !== 'curating' });
-    if (!basePayload) return;
-
-    const currentSnapshot = computeAutosaveDocSnapshot(basePayload);
-    if (!currentSnapshot) return;
-
-    if (lastSyncedDocRef.current && currentSnapshot === lastSyncedDocRef.current) {
-      console.log('[Autosave] Skipping write: local state is identical to last synced Firestore state');
-      return;
-    }
-
     const timer = setTimeout(async () => {
-      if (currentProjectIdRef.current !== currentProjectId) {
-        console.log(`[Database Reporter] Aborting save: Project ID changed or was garbage collected.`);
+      if (
+        currentProjectIdRef.current !== currentProjectId ||
+        isProjectLoadingRef.current ||
+        isHydratingSessionRef.current
+      ) {
+        console.log(`[Database Reporter] Aborting save: Project ID changed, loading, or hydrating.`);
+        return;
+      }
+
+      const basePayload = buildBaseProjectPayload({
+        preserveCuratedScenesOnly: projectStatus !== 'curating',
+        includeDetailsCache: false,
+      });
+      if (!basePayload) return;
+
+      const currentSnapshot = computeAutosaveDocSnapshot(basePayload);
+      if (!currentSnapshot) return;
+
+      if (lastSyncedDocRef.current && currentSnapshot === lastSyncedDocRef.current) {
+        console.log('[Autosave] Skipping write: local state is identical to last synced Firestore state');
         return;
       }
 
@@ -10986,7 +10995,7 @@ const App: React.FC = () => {
     }, 3000);
 
     return () => clearTimeout(timer);
-  }, [user, isFirebaseReady, isAuthInitialized, currentProjectId, graphData, activeNodes, isMagazineViewOpen, persistedChatHistoriesJson, lastViewedStackCount, currentCacheKey, pinnedNodes, buildBaseProjectPayload, projectStatus]);
+  }, [user, isFirebaseReady, isAuthInitialized, currentProjectId, graphData, activeNodes, persistedChatHistoriesJson, lastViewedStackCount, currentCacheKey, pinnedNodes, buildBaseProjectPayload, projectStatus]);
 
   // Phase A — Coordinate Memory
   // Receives the settled artist/label canvas layout from MusicGraph.simulation.on("end")

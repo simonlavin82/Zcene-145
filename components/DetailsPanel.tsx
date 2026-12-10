@@ -25,8 +25,15 @@ import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
 import { GravityReadout } from './GravityReadout';
+import type { RankedGravityTargetRoot } from '../shared/gravity';
 const SENTINEL_INSIGHT = 'No insight provided.';
 const ESSENTIAL_LISTENING_INITIAL_CAP = 5;
+const EMPTY_QA_CHIP_PLAN = {
+    eligibleChips: [] as string[],
+    visibleChips: [] as string[],
+    overflowChips: [] as string[],
+};
+const EMPTY_CONNECTION_DROPDOWN_GROUPS: ReturnType<typeof buildConnectionDropdownGroups> = [];
 
 export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean => {
     const sceneNodes = scene?.graphData?.nodes || [];
@@ -535,6 +542,10 @@ interface NodeDetailsCardProps {
     overarchingRationale?: string;
     selectedGravityRootId?: string | null;
     onSelectGravityRoot?: (rootCanonicalId: string | null) => void;
+    nodeByIdMap?: Map<string, Node>;
+    libraryArtistSet?: Set<string>;
+    artistGraphNodes?: Node[];
+    gravityTargetRootsCache?: Map<string, RankedGravityTargetRoot[]>;
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -754,7 +765,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     chatHistory, onSendMessage, isChatLoading, chatMode, onChatModeChange, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onClearChat, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
     isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
-    selectedGravityRootId, onSelectGravityRoot
+    selectedGravityRootId, onSelectGravityRoot,
+    nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache
 }) => {
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
@@ -1016,6 +1028,12 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     }, [expandedProfileId]);
 
     const { qaChipPlan, connectionDropdownGroups } = useMemo(() => {
+        if (!isConnectionsOpen || isGuest || isStaticMockup) {
+            return {
+                qaChipPlan: EMPTY_QA_CHIP_PLAN,
+                connectionDropdownGroups: EMPTY_CONNECTION_DROPDOWN_GROUPS,
+            };
+        }
         const qaCtx = {
             scenes,
             crossSceneLinks,
@@ -1037,7 +1055,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
             crossSceneLinks
         );
         return { qaChipPlan: chipPlan, connectionDropdownGroups: dropdownGroups };
-    }, [node, details, graphData, detailsCache, scenes, crossSceneLinks, activeSceneId, seedArtists, userTaste]);
+    }, [isConnectionsOpen, isGuest, isStaticMockup, node, details, graphData, detailsCache, scenes, crossSceneLinks, activeSceneId, seedArtists, userTaste]);
 
     const associatedLabels = useMemo(() => {
         if (!isArtistNode) return '';
@@ -1063,10 +1081,10 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         for (const link of graphData.links) {
             const sourceNode = typeof link.source === 'object'
                 ? link.source
-                : graphData.nodes.find(n => n.id === link.source);
+                : (nodeByIdMap ? nodeByIdMap.get(link.source) : graphData.nodes.find(n => n.id === link.source));
             const targetNode = typeof link.target === 'object'
                 ? link.target
-                : graphData.nodes.find(n => n.id === link.target);
+                : (nodeByIdMap ? nodeByIdMap.get(link.target) : graphData.nodes.find(n => n.id === link.target));
 
             if (!sourceNode || !targetNode) continue;
 
@@ -1087,7 +1105,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         }
 
         return Array.from(labelSet).join(', ');
-    }, [isArtistNode, node.id, (details?.details as any)?.label, (node as any)?.recordLabel, (node as any)?.labels, graphData?.links, graphData?.nodes]);
+    }, [isArtistNode, node.id, (details?.details as any)?.label, (node as any)?.recordLabel, (node as any)?.labels, graphData?.links, graphData?.nodes, nodeByIdMap]);
 
     const [imageTier, setImageTier] = useState<'source' | 'placeholder'>('source');
     const [imgLoaded, setImgLoaded] = useState(false);
@@ -1146,7 +1164,14 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
     const chatContainerRef = useRef<HTMLDivElement>(null);
     const prevHistoryLength = useRef(chatHistory.length);
 
-    const libraryArtistSet = useMemo(() => new Set(libraryArtists.map(a => normalizeArtistId(a))), [libraryArtists]);
+    const libraryArtistSet = useMemo(
+        () => sharedLibraryArtistSet ?? new Set(libraryArtists.map(a => normalizeArtistId(a))),
+        [sharedLibraryArtistSet, libraryArtists]
+    );
+    const effectiveArtistGraphNodes = useMemo(
+        () => artistGraphNodes ?? (graphData?.nodes || []).filter(n => n.type === 'artist'),
+        [artistGraphNodes, graphData?.nodes]
+    );
 
     const resolvedArtistName = getArtistDisplayName(details, node);
     const normalizedArtistNodeId = isArtistNode ? normalizeArtistId(resolvedArtistName) : '';
@@ -1560,7 +1585,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                         onAddToStack(node);
                         onOpenStackDrawer?.();
                     }}
-                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 active:scale-95 leading-none cursor-pointer text-zinc-400 hover:text-white hover:bg-zinc-800"
+                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-[color,background-color,border-color,transform] duration-200 touch-manipulation hover:border-zinc-700 active:scale-95 leading-none cursor-pointer text-zinc-400 hover:text-white hover:bg-zinc-800"
                     title="Save to My Stack"
                 >
                     <StackIcon className="!text-[18px]" />
@@ -1569,7 +1594,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
             {isArtistNode && details && (
                 <button
                     onClick={() => handleAddToTaste(node, details)}
-                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-all duration-200 hover:border-zinc-700 hover:bg-zinc-800 active:scale-95 leading-none text-zinc-400 hover:text-white hover:bg-zinc-800"
+                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center border border-zinc-800/80 rounded-xl transition-[color,background-color,border-color,transform] duration-200 touch-manipulation hover:border-zinc-700 hover:bg-zinc-800 active:scale-95 leading-none text-zinc-400 hover:text-white"
                     title="Add to Markers"
                 >
                     <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
@@ -1581,7 +1606,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                     e.currentTarget.blur();
                     onTogglePin();
                 }}
-                className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-all duration-200 leading-none ${isPinned
+                className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none ${isPinned
                     ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:text-primary hover:border-zinc-500 hover:bg-zinc-800'
                     : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
                     }`}
@@ -1630,8 +1655,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                         <div
                             className={`transition-all duration-300 flex-shrink-0 z-40 w-full zine-print-card-header ${isHeaderStuck ? 'sticky top-2' : 'relative'}`}
                         >
-                            <div className={`transition-all duration-300 ${isHeaderStuck
-                                ? 'w-fit max-w-full bg-zinc-900/80 backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4'
+                            <div className={`transition-[background-color,border-color,box-shadow,padding] duration-300 ${isHeaderStuck
+                                ? 'w-fit max-w-full bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4'
                                 : 'w-full bg-transparent border border-transparent px-0 pt-2 pb-1'
                                 }`}>
                                 <div className={`flex flex-col ${isHeaderStuck ? 'gap-0' : 'gap-1.5'} min-w-0 flex-grow transition-all duration-300`}>
@@ -1841,6 +1866,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                     selectedRootId={selectedGravityRootId}
                                     onSelectRoot={onSelectGravityRoot}
                                     showInfoTooltip={!isFullScreenMode && !isStaticMockup}
+                                    gravityTargetRootsCache={gravityTargetRootsCache}
                                 />
                             )}
 
@@ -1860,6 +1886,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                 : "https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
                                                             }
                                                             alt="Background"
+                                                            decoding="async"
                                                             className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-105 transition-transform duration-1000 group-hover:scale-100"
                                                         />
                                                         <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-900/60 to-transparent" />
@@ -1879,7 +1906,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                     ref={imgRef}
                                                     src={currentImageUrl}
                                                     alt={getArtistDisplayName(details, node)}
-                                                    className={`relative w-full h-full object-cover block scale-105 group-hover:scale-100 transition-all duration-1000 ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
+                                                    decoding="async"
+                                                    className={`relative w-full h-full object-cover block scale-105 group-hover:scale-100 transition-[opacity,transform] duration-1000 ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
                                                     onLoad={() => setImgLoaded(true)}
                                                     onError={handleImageError}
                                                 />
@@ -2188,8 +2216,8 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                         <div className="flex flex-wrap gap-2">
                                             {filteredNotableArtists.map(artistName => {
                                                 const normalizedArtist = normalizeArtistId(artistName);
-                                                const existingNode = graphData?.nodes.find(n =>
-                                                    n.type === 'artist' && isArtistIdMatch(n.id, artistName)
+                                                const existingNode = effectiveArtistGraphNodes.find(n =>
+                                                    isArtistIdMatch(n.id, artistName)
                                                 );
                                                 const isExistingInGraph = !!existingNode;
 
@@ -2220,9 +2248,9 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                                 }
                                                             }
                                                         }}
-                                                        className={`border py-1.5 px-4 transition-all text-sm flex items-center gap-1.5 rounded-xl cursor-pointer ${isExistingInGraph
+                                                        className={`border py-1.5 px-4 transition-[color,background-color,border-color,transform] touch-manipulation active:scale-95 text-sm flex items-center gap-1.5 rounded-xl cursor-pointer ${isExistingInGraph
                                                             ? 'border-zinc-700 bg-zinc-800 text-white hover:bg-zinc-700'
-                                                            : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-white hover:bg-zinc-800 hover:border-zinc-700 active:scale-95'
+                                                            : 'border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-white hover:bg-zinc-800 hover:border-zinc-700'
                                                             }`}
                                                     >
                                                         <span className="truncate tracking-normal">{artistName}</span>
@@ -2342,7 +2370,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                 <div className="pt-6 print:hidden">
                                     <button
                                         onClick={() => setIsCatalogOpen(!isCatalogOpen)}
-                                        className="flex w-full items-center justify-between font-semibold text-zinc-500 text-[10px] uppercase tracking-widest mb-4 hover:text-zinc-300 transition-colors"
+                                        className="flex w-full items-center justify-between font-semibold text-zinc-500 text-[10px] uppercase tracking-widest mb-4 hover:text-zinc-300 transition-[color,transform] touch-manipulation active:scale-[0.99]"
                                     >
                                         <span>{isLabelNode ? 'Label Catalog' : 'Artist Catalog'}</span>
                                         <span className="material-symbols-outlined !text-[16px]">
@@ -2370,7 +2398,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-all active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <span className="material-symbols-outlined !text-[18px]">
@@ -2393,7 +2421,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-all active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 {isBandcamp ? (
@@ -2421,7 +2449,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
                                 <div className="pt-6 border-t border-zinc-800 print:hidden">
                                     <button
                                         onClick={() => setIsConnectionsOpen(!isConnectionsOpen)}
-                                        className="flex w-full items-center justify-between font-semibold text-zinc-500 text-[10px] uppercase tracking-widest mb-4 hover:text-zinc-300 transition-colors"
+                                        className="flex w-full items-center justify-between font-semibold text-zinc-500 text-[10px] uppercase tracking-widest mb-4 hover:text-zinc-300 transition-[color,transform] touch-manipulation active:scale-[0.99]"
                                     >
                                         <span>Q&A</span>
                                         <span className="material-symbols-outlined !text-[16px]">
@@ -2721,7 +2749,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         return (
             <div
                 key="magazine-card"
-                className="w-full min-w-[320px] bg-transparent relative break-words h-fit overflow-y-visible mb-4 md:mb-6 break-inside-avoid transition-all duration-500"
+                className="w-full min-w-[320px] bg-transparent relative break-words h-fit overflow-y-visible mb-4 md:mb-6 break-inside-avoid"
                 style={{ '--scene-accent': localDominantColor } as React.CSSProperties}
             >
                 {panelContent}
@@ -2733,7 +2761,7 @@ export const NodeDetailsCard: React.FC<NodeDetailsCardProps> = ({
         <div
             key="side-panel"
             ref={panelScrollRef}
-            className={`w-full min-w-[320px] bg-zinc-900 relative break-words ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800'} border border-zinc-900 transition-all duration-500`}
+            className={`w-full min-w-[320px] bg-zinc-900 relative break-words ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-800'} border border-zinc-900`}
             style={{ overscrollBehaviorY: 'auto', '--scene-accent': localDominantColor } as React.CSSProperties}
             onScroll={isStaticMockup ? undefined : handleSidePanelScroll}
         >
@@ -3755,6 +3783,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         alt={slot.caption || `Block ${slotIndex + 1} editorial photo`}
                         referrerPolicy="no-referrer"
                         loading="lazy"
+                        decoding="async"
                         onError={() => onMarkFailed(slot.url)}
                         className="w-full h-full object-cover block"
                     />
@@ -4032,6 +4061,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         alt={slot.caption || `Block ${slotIndex + 1} editorial photo`}
                         referrerPolicy="no-referrer"
                         loading="lazy"
+                        decoding="async"
                         onError={() => onMarkFailed(slot.url)}
                         className="w-full h-full object-cover block"
                     />
@@ -5441,6 +5471,31 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
         return computeSceneDuplicateNodeMap(compositeNodes, []);
     }, [scenes]);
 
+    const nodeByIdMap = useMemo(() => {
+        const map = new Map<string, Node>();
+        for (const n of graphData?.nodes || []) {
+            if (n?.id) map.set(n.id, n);
+        }
+        return map;
+    }, [graphData?.nodes]);
+
+    const sharedLibraryArtistSet = useMemo(
+        () => new Set(libraryArtists.map(a => normalizeArtistId(a))),
+        [libraryArtists]
+    );
+
+    const artistGraphNodes = useMemo(
+        () => (graphData?.nodes || []).filter(n => n.type === 'artist'),
+        [graphData?.nodes]
+    );
+
+    const allScenesSeedArtistsKey = allScenesSeedArtists.join('::');
+
+    const gravityTargetRootsCache = useMemo(
+        () => new Map<string, RankedGravityTargetRoot[]>(),
+        [graphData, scenes, allScenesSeedArtistsKey, crossSceneLinks]
+    );
+
     const renderZineMarkdown = useCallback((markdownContent: string) => (
         <Markdown
             components={{
@@ -5759,7 +5814,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     <button
                                         onClick={handlePrev}
                                         disabled={viewedIndex <= 0}
-                                        className="w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 rounded-xl transition-colors disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
+                                        className="w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 rounded-xl transition-[color,background-color,transform] touch-manipulation disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
                                     >
                                         <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
                                     </button>
@@ -5805,7 +5860,7 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                     <button
                                         onClick={handleNext}
                                         disabled={viewedIndex === filteredAndSortedNodes.length - 1}
-                                        className="w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 rounded-xl transition-colors disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
+                                        className="w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 rounded-xl transition-[color,background-color,transform] touch-manipulation disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
                                     >
                                         <span className="material-symbols-outlined !text-[18px]">chevron_right</span>
                                     </button>
@@ -6353,6 +6408,10 @@ export const DetailsPanel: React.FC<DetailsPanelProps> = ({
                                                     selectedGravityRootId={!isMagazineViewOpen && !isStaticMockup ? selectedDeepCutsGravityRootId : undefined}
                                                     onSelectGravityRoot={!isMagazineViewOpen && !isStaticMockup ? setSelectedDeepCutsGravityRootId : undefined}
                                                     isStaticMockup={isStaticMockup}
+                                                    nodeByIdMap={nodeByIdMap}
+                                                    libraryArtistSet={sharedLibraryArtistSet}
+                                                    artistGraphNodes={artistGraphNodes}
+                                                    gravityTargetRootsCache={gravityTargetRootsCache}
                                                 />
                                             </div>
                                         );

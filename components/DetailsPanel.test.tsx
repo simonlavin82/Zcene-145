@@ -11,6 +11,9 @@ import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '..
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { Button } from './DesignSystem';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
+import { GravityReadout } from './GravityReadout';
+import * as qaContextBuilder from '../services/qaContextBuilder';
+import * as gravityModule from '../shared/gravity';
 import {
     buildQaChipPlan,
     buildConnectionDropdownGroups,
@@ -7013,6 +7016,362 @@ describe('DetailsPanel', () => {
                 expect(scrollBox?.className).toContain('max-h-80');
                 expect(scrollBox?.className).toContain('sm:max-h-96');
                 expect(scrollBox?.className).not.toContain('max-h-60');
+            });
+        });
+
+        describe('Pass 10.1: Mobile Performance Phase 1 (Closed Q&A Deferral, Gravity Cache & Print-Safe GPU Polish)', () => {
+            it('defers buildQaChipPlan and buildConnectionDropdownGroups while Q&A accordion is closed in Zine mode and hydrates on expand', () => {
+                const chipSpy = vi.spyOn(qaContextBuilder, 'buildQaChipPlan');
+                const dropdownSpy = vi.spyOn(qaContextBuilder, 'buildConnectionDropdownGroups');
+                try {
+                    const rhNode: Node = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead', isSeed: true };
+                    const bjorkNode: Node = { id: 'bjork-is', canonicalId: 'bjork-is', type: 'artist', group: 1, label: 'Bjork' };
+                    const detailsCache = new Map<string, NodeDetails>([
+                        ['radiohead-gb', { summary: 'Art rock pioneers from Oxfordshire with deep experimental textures.', details: { artist: 'Radiohead', genre: 'Art Rock', origin: 'Oxfordshire, UK' }, links: [] }],
+                        ['bjork-is', { summary: 'Icelandic experimental vocalist and composer.', details: { artist: 'Bjork', genre: 'Art Pop', origin: 'Reykjavik, Iceland' }, links: [] }],
+                    ]);
+
+                    const { rerender } = render(
+                        <DetailsPanel
+                            selectedNode={rhNode}
+                            activeNodes={[rhNode, bjorkNode]}
+                            detailsCache={detailsCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={{ nodes: [rhNode, bjorkNode], links: [{ source: 'radiohead-gb', target: 'bjork-is', value: 1 }] }}
+                            libraryArtists={[]}
+                            seedArtists={['Radiohead']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={0}
+                            isActive={true}
+                            isMagazineViewOpen={true}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={vi.fn()}
+                            onAddToStack={vi.fn()}
+                        />
+                    );
+
+                    expect(chipSpy).not.toHaveBeenCalled();
+                    expect(dropdownSpy).not.toHaveBeenCalled();
+
+                    const qaButtons = screen.getAllByText('Q&A');
+                    fireEvent.click(qaButtons[0]);
+
+                    expect(chipSpy).toHaveBeenCalled();
+                    expect(dropdownSpy).toHaveBeenCalled();
+                    expect(screen.getByLabelText('What is the connection to')).toBeInTheDocument();
+
+                    // Deep Cuts panel mode keeps Q&A expanded and renders chips immediately
+                    chipSpy.mockClear();
+                    dropdownSpy.mockClear();
+                    rerender(
+                        <DetailsPanel
+                            selectedNode={rhNode}
+                            activeNodes={[rhNode]}
+                            detailsCache={detailsCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={{ nodes: [rhNode], links: [] }}
+                            libraryArtists={[]}
+                            seedArtists={['Radiohead']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={0}
+                            isActive={true}
+                            isMagazineViewOpen={false}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={vi.fn()}
+                            onAddToStack={vi.fn()}
+                        />
+                    );
+                    expect(chipSpy).toHaveBeenCalled();
+                } finally {
+                    chipSpy.mockRestore();
+                    dropdownSpy.mockRestore();
+                }
+            });
+
+            it('caches Gravity target roots per graph/scenes, invalidates on scene rename, keeps sonicDna live, and supports standalone GravityReadout', () => {
+                const gravitySpy = vi.spyOn(gravityModule, 'resolveGravityTargetRoots');
+                try {
+                    const rootNode: Node = { id: 'scene-1::fugazi-us', canonicalId: 'fugazi-us', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Fugazi', isSeed: true, isSceneSeed: true };
+                    const peerNode: Node = { id: 'scene-1::jawbox-us', canonicalId: 'jawbox-us', sceneId: 'scene-1', type: 'artist', group: 1, label: 'Jawbox' };
+                    const graphData = {
+                        nodes: [rootNode, peerNode],
+                        links: [{ source: 'scene-1::fugazi-us', target: 'scene-1::jawbox-us', value: 1 }],
+                    };
+                    const baseScenes: ProjectScene[] = [
+                        {
+                            id: 'scene-1',
+                            sceneId: 'scene-1',
+                            sceneIndex: 0,
+                            title: 'Scene 1',
+                            seedArtists: 'Fugazi',
+                            curatedSeedArtists: 'Fugazi',
+                            seedIds: ['fugazi-us'],
+                            discoveryFilters: {},
+                            synthesisRationale: '',
+                            centerOffset: { x: 1000, y: 1000 },
+                            updatedAt: 0,
+                            customName: 'DC Post-Hardcore',
+                            status: 'completed',
+                            graphData,
+                        },
+                    ];
+                    const baseCache = new Map<string, NodeDetails>([
+                        ['fugazi-us', {
+                            summary: 'DC post-hardcore pioneers.',
+                            details: { artist: 'Fugazi', genre: 'Post-Hardcore', origin: 'Washington, D.C.' },
+                            links: [],
+                            sonicDna: { aggression: 8, atmosphere: 4, melody: 5, experimentation: 7, electronic: 1, drive: 9 },
+                        }],
+                        ['scene-1::jawbox-us', {
+                            summary: 'DC post-hardcore band led by J. Robbins.',
+                            details: { artist: 'Jawbox', genre: 'Post-Hardcore', origin: 'Washington, D.C.' },
+                            links: [],
+                        }],
+                        ['jawbox-us', {
+                            summary: 'DC post-hardcore band led by J. Robbins.',
+                            details: { artist: 'Jawbox', genre: 'Post-Hardcore', origin: 'Washington, D.C.' },
+                            links: [],
+                        }],
+                    ]);
+
+                    const { rerender } = render(
+                        <DetailsPanel
+                            selectedNode={peerNode}
+                            activeNodes={[peerNode]}
+                            detailsCache={baseCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={graphData}
+                            libraryArtists={[]}
+                            seedArtists={['Fugazi']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={0}
+                            isActive={true}
+                            isMagazineViewOpen={true}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={vi.fn()}
+                            onAddToStack={vi.fn()}
+                            scenes={baseScenes}
+                            activeSceneId="scene-1"
+                        />
+                    );
+
+                    const initialCallCount = gravitySpy.mock.calls.length;
+                    expect(initialCallCount).toBe(1);
+
+                    // Unrelated UI prop update (unreadCount) hits cache without recomputing Dijkstra
+                    rerender(
+                        <DetailsPanel
+                            selectedNode={peerNode}
+                            activeNodes={[peerNode]}
+                            detailsCache={baseCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={graphData}
+                            libraryArtists={[]}
+                            seedArtists={['Fugazi']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={1}
+                            isActive={true}
+                            isMagazineViewOpen={true}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={vi.fn()}
+                            onAddToStack={vi.fn()}
+                            scenes={baseScenes}
+                            activeSceneId="scene-1"
+                        />
+                    );
+                    expect(gravitySpy.mock.calls.length).toBe(initialCallCount);
+
+                    // Updating detailsCache (adding sonicDna) updates Sound dots live while Lineage stays cached
+                    const updatedCache = new Map(baseCache);
+                    const updatedJawbox: NodeDetails = {
+                        ...baseCache.get('jawbox-us')!,
+                        sonicDna: { aggression: 8, atmosphere: 4, melody: 5, experimentation: 7, electronic: 1, drive: 9 },
+                    };
+                    updatedCache.set('jawbox-us', updatedJawbox);
+                    updatedCache.set('scene-1::jawbox-us', updatedJawbox);
+                    rerender(
+                        <DetailsPanel
+                            selectedNode={peerNode}
+                            activeNodes={[peerNode]}
+                            detailsCache={updatedCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={graphData}
+                            libraryArtists={[]}
+                            seedArtists={['Fugazi']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={1}
+                            isActive={true}
+                            isMagazineViewOpen={true}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={vi.fn()}
+                            onAddToStack={vi.fn()}
+                            scenes={baseScenes}
+                            activeSceneId="scene-1"
+                        />
+                    );
+                    expect(gravitySpy.mock.calls.length).toBe(initialCallCount);
+                    expect(screen.getByLabelText(/Sound 5 of 5/i)).toBeInTheDocument();
+
+                    // Updating scenes (e.g., rename/reorder) invalidates the cache
+                    const renamedScenes: ProjectScene[] = [{ ...baseScenes[0], customName: 'Dischord Era' }];
+                    rerender(
+                        <DetailsPanel
+                            selectedNode={peerNode}
+                            activeNodes={[peerNode]}
+                            detailsCache={updatedCache}
+                            loadingNodeIds={new Set<string>()}
+                            onTogglePinNode={vi.fn()}
+                            pinnedNodes={new Set<string>()}
+                            onRefreshNode={vi.fn()}
+                            error={null}
+                            systemError={null}
+                            graphData={graphData}
+                            libraryArtists={[]}
+                            seedArtists={['Fugazi']}
+                            onAddArtist={vi.fn()}
+                            isCollapsed={false}
+                            onToggleCollapse={vi.fn()}
+                            isSmallScreen={false}
+                            onNodeClick={vi.fn()}
+                            onNavigate={vi.fn()}
+                            isGlobalLoading={false}
+                            onCancelGlobalLoading={vi.fn()}
+                            unreadCount={1}
+                            isActive={true}
+                            isMagazineViewOpen={true}
+                            onMagazineViewToggle={vi.fn()}
+                            chatHistories={new Map()}
+                            onUpdateChatHistories={vi.fn()}
+                            onAddToStack={vi.fn()}
+                            scenes={renamedScenes}
+                            activeSceneId="scene-1"
+                        />
+                    );
+                    expect(gravitySpy.mock.calls.length).toBe(initialCallCount + 1);
+
+                    // Standalone GravityReadout without gravityTargetRootsCache behaves identically
+                    render(
+                        <GravityReadout
+                            artistNode={peerNode}
+                            artistDetails={updatedCache.get('jawbox-us')!}
+                            graphData={graphData}
+                            detailsCache={updatedCache}
+                            scenes={renamedScenes}
+                            seedArtists={['Fugazi']}
+                            activeSceneId="scene-1"
+                        />
+                    );
+                    expect(screen.getAllByLabelText(/Sound 5 of 5/i).length).toBe(2);
+                } finally {
+                    gravitySpy.mockRestore();
+                }
+            });
+
+            it('gates Zine sticky pill backdrop-blur behind md:, uses decoding="async" on card images without loading="lazy" (Save as PDF safety), and keeps loading="lazy" on editorial images', () => {
+                const detailsPanelSrc = fs.readFileSync(path.resolve(__dirname, './DetailsPanel.tsx'), 'utf-8');
+                expect(detailsPanelSrc).toContain('bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md');
+                expect(detailsPanelSrc).not.toContain('bg-zinc-900/80 backdrop-blur-md');
+
+                const artistNode: Node = { id: 'radiohead-gb', type: 'artist', group: 1, label: 'Radiohead' };
+                render(
+                    <NodeDetailsCard
+                        node={artistNode}
+                        details={{
+                            summary: 'Art rock pioneers.',
+                            details: { artist: 'Radiohead', genre: 'Art Rock', origin: 'UK' },
+                            links: [],
+                            imageUrl: 'https://example.com/radiohead.jpg',
+                        }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: [artistNode], links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={vi.fn()}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isFullScreenMode={true}
+                    />
+                );
+
+                const heroImg = screen.getByAltText('Radiohead') as HTMLImageElement;
+                expect(heroImg.getAttribute('decoding')).toBe('async');
+                expect(heroImg.getAttribute('loading')).toBeNull();
             });
         });
     });

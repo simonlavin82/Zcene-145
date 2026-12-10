@@ -3031,7 +3031,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <button
               type="button"
               onClick={() => { openLibraryDialog(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
-              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
+              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-[color,background-color,border-color,transform] touch-manipulation text-[11px] font-medium leading-none cursor-pointer active:scale-95 group"
               title="Open Music Library"
             >
               <span className="material-symbols-outlined !text-[14px]">queue_music</span>
@@ -3044,7 +3044,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <button
               type="button"
               onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }}
-              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-all text-[11px] font-medium leading-none cursor-pointer active:scale-95"
+              className="h-7 flex items-center gap-1.5 px-2.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-300 hover:text-white transition-[color,background-color,border-color,transform] touch-manipulation text-[11px] font-medium leading-none cursor-pointer active:scale-95"
               title="Import Music Library"
             >
               <span className="material-symbols-outlined !text-[14px]">upload</span>
@@ -4355,7 +4355,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                             updateOnboarding('step5');
                                         }
                                     }}
-                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all duration-200 select-none cursor-pointer active:scale-95 ${
+                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-[color,background-color,border-color,transform] duration-200 touch-manipulation select-none cursor-pointer active:scale-95 ${
                                         isActive
                                             ? 'bg-zinc-800 text-primary shadow-sm border border-zinc-700/60'
                                             : 'text-zinc-400 hover:text-zinc-200 border border-transparent'

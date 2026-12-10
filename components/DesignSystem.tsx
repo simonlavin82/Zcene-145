@@ -284,7 +284,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref
   ) => {
-    const base = 'font-medium transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 active:scale-95 shrink-0 leading-none';
+    const base = 'font-medium transition-[color,background-color,border-color,opacity,transform] touch-manipulation flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 active:scale-95 shrink-0 leading-none';
     const sizes: Record<NonNullable<ButtonProps['size']>, string> = {
       sm: 'h-8 text-xs rounded-xl',
       md: 'h-11 md:h-[38px] text-sm rounded-xl',
