@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
 import { describe, it, expect, vi } from 'vitest';
 import {
   scrapeImageUrlBackend,
@@ -22,6 +23,7 @@ import {
   resolveVerifiedItunesArtistDisplayName,
   resolveItunesCanonicalArtistNameBackend,
   artistNamesMatchWithOptionalThe,
+  normalizeScraperArtistName,
   sanitizeTextOnlyDiscography,
   createItunesPacer,
   isVerifiedItunesArtworkUrl,
@@ -4757,6 +4759,568 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         jessiFetchSpy.mockRestore();
         jessiLogSpy.mockRestore();
       }
+    });
+  });
+
+  describe('V49 Conjunction Normalization, Tier 1 Filter Observability & Backfill Rule 38 Guard', () => {
+    it('1. normalizeScraperArtistName edge-case truth table handles infix &/+ while guarding +44, A+, +/-, &ME, 2+2, Sam Dave, and Mars Volta', () => {
+      expect(normalizeScraperArtistName('+44')).toBe('44');
+      expect(normalizeScraperArtistName('44')).toBe('44');
+      expect(normalizeScraperArtistName('A+')).toBe('a');
+      expect(normalizeScraperArtistName('A +')).toBe('a');
+      expect(normalizeScraperArtistName('C++')).toBe('c');
+      expect(normalizeScraperArtistName('+/-')).toBe('');
+      expect(normalizeScraperArtistName('&ME')).toBe('me');
+      expect(normalizeScraperArtistName('A && B')).toBe('ab');
+      expect(normalizeScraperArtistName('2+2')).toBe('22');
+      expect(normalizeScraperArtistName('A+B')).toBe('ab');
+
+      expect(normalizeScraperArtistName('Sunn O)))')).toBe('sunno');
+      expect(normalizeScraperArtistName('Sunn O))) & Boris')).toBe('sunnoandboris');
+      expect(normalizeScraperArtistName('Sunn O))) and Boris')).toBe('sunnoandboris');
+
+      expect(normalizeScraperArtistName('Florence + the Machine')).toBe('florenceandthemachine');
+      expect(normalizeScraperArtistName('Florence and the Machine')).toBe('florenceandthemachine');
+      expect(normalizeScraperArtistName('Dan + Shay')).toBe('danandshay');
+      expect(normalizeScraperArtistName('Dan and Shay')).toBe('danandshay');
+
+      expect(normalizeScraperArtistName('X&Y')).toBe('xandy');
+      expect(normalizeScraperArtistName('X & Y')).toBe('xandy');
+      expect(normalizeScraperArtistName('X and Y')).toBe('xandy');
+
+      expect(normalizeScraperArtistName('B.B. & Q. Band')).toBe('bbandqband');
+      expect(normalizeScraperArtistName('B.B. and Q. Band')).toBe('bbandqband');
+
+      expect(normalizeScraperArtistName('Sam & Dave')).toBe('samanddave');
+      expect(normalizeScraperArtistName('Sam and Dave')).toBe('samanddave');
+      expect(normalizeScraperArtistName('Sam Dave')).toBe('samdave');
+      expect(normalizeScraperArtistName('Sam & Dave')).not.toBe(normalizeScraperArtistName('Sam Dave'));
+
+      expect(normalizeScraperArtistName('Lloyd Cole & The Commotions')).toBe('lloydcoleandthecommotions');
+      expect(normalizeScraperArtistName('Lloyd Cole and the Commotions')).toBe('lloydcoleandthecommotions');
+      expect(normalizeScraperArtistName('Lloyd Cole')).toBe('lloydcole');
+      expect(normalizeScraperArtistName('Lloyd Cole & Lloyd Cole & The Commotions')).toBe('lloydcoleandlloydcoleandthecommotions');
+
+      expect(normalizeScraperArtistName('At the Drive-In & The Mars Volta')).toBe('atthedriveinandthemarsvolta');
+      expect(normalizeScraperArtistName('At the Drive-In')).toBe('atthedrivein');
+      expect(normalizeScraperArtistName('At the Drive-In & The Mars Volta')).not.toBe(
+        normalizeScraperArtistName('At the Drive-In')
+      );
+    });
+
+    it('2. keeps front-door resolver and display-name adoption strictly isolated from conjunction normalization', async () => {
+      // Default artistNamesMatchWithOptionalThe preserves pre-existing strictness
+      expect(artistNamesMatchWithOptionalThe('Lloyd Cole & The Commotions', 'Lloyd Cole and the Commotions')).toBe(false);
+      // Opt-in normalizeConjunctions handles "&" <-> "and" + optional leading "The " while keeping "The The" guarded
+      expect(
+        artistNamesMatchWithOptionalThe('Lloyd Cole & The Commotions', 'Lloyd Cole and the Commotions', {
+          normalizeConjunctions: true,
+        })
+      ).toBe(true);
+      expect(
+        artistNamesMatchWithOptionalThe('The B.B. & Q. Band', 'B.B. and Q. Band', {
+          normalizeConjunctions: true,
+        })
+      ).toBe(true);
+      expect(
+        artistNamesMatchWithOptionalThe('The The', 'The', {
+          normalizeConjunctions: true,
+        })
+      ).toBe(false);
+
+      // Display-name adoption stays untouched (returns null when spelling differs by & vs and)
+      expect(
+        resolveVerifiedItunesArtistDisplayName(['Lloyd Cole & The Commotions'], 'Lloyd Cole and the Commotions')
+      ).toBeNull();
+
+      // Front-door resolver stays untouched (does not snap "Lloyd Cole and the Commotions" -> "Lloyd Cole & The Commotions")
+      const frontDoorFetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', primaryGenreName: 'Pop' },
+                { wrapperType: 'artist', artistId: 530142, artistName: 'Lloyd Cole', primaryGenreName: 'Rock' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+      try {
+        const canonical = await resolveItunesCanonicalArtistNameBackend(
+          'Lloyd Cole and the Commotions',
+          'Indie Pop',
+          'Glasgow, Scotland, UK',
+          'Scottish indie pop band',
+          1500
+        );
+        expect(canonical).toBeNull();
+      } finally {
+        frontDoorFetchSpy.mockRestore();
+      }
+    });
+
+    it('3. rescues Lloyd Cole and the Commotions via Tier 1 Hit in GB (#273751183) with US secondary Mainstream reconciliation and 0 wasted fallbacks', async () => {
+      const requestedUrls: string[] = [];
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', primaryGenreName: 'Pop' },
+                { wrapperType: 'artist', artistId: 530142, artistName: 'Lloyd Cole', primaryGenreName: 'Rock' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=273751183&entity=album') && url.includes('country=GB')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', primaryGenreName: 'Pop' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 1444138482, collectionName: 'Rattlesnakes (Remastered)', primaryGenreName: 'Pop', releaseDate: '1984-10-12T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/rattlesnakes/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 1444022888, collectionName: 'Easy Pieces (Remastered)', primaryGenreName: 'Pop', releaseDate: '1985-11-22T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/easypieces/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=273751183&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', primaryGenreName: 'Pop' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 1444138482, collectionName: 'Rattlesnakes (Remastered)', primaryGenreName: 'Pop', releaseDate: '1984-10-12T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/rattlesnakes/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 1444022888, collectionName: 'Easy Pieces (Remastered)', primaryGenreName: 'Pop', releaseDate: '1985-11-22T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/easypieces/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 716099289, collectionName: 'Mainstream', primaryGenreName: 'Pop', releaseDate: '1987-10-26T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/mainstream/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Lloyd Cole and the Commotions',
+          'artist',
+          'Indie Pop',
+          'Lloyd Cole and the Commotions brought an urbane, cinematic sophistication to guitar pop.',
+          'Glasgow, Scotland, UK',
+          [
+            { albumName: 'Rattlesnakes', releaseYear: '1984' },
+            { albumName: 'Easy Pieces', releaseYear: '1985' },
+            { albumName: 'Mainstream', releaseYear: '1987' },
+          ],
+          'gb',
+          '1982'
+        );
+
+        expect(res.itunesArtistId).toBe(273751183);
+        expect(res.imageUrl).toMatch(/^https:\/\/is1-ssl\.mzstatic\.com\/.*600x600bb\.jpg$/);
+        expect(res.verifiedArtistName).toBeNull();
+        expect(res.reconciledDiscography).toEqual([
+          { albumName: 'Rattlesnakes', releaseYear: '1984', itunesCollectionId: 1444138482 },
+          { albumName: 'Easy Pieces', releaseYear: '1985', itunesCollectionId: 1444022888 },
+          { albumName: 'Mainstream', releaseYear: '1987', itunesCollectionId: 716099289 },
+        ]);
+        // Only 3 HTTP calls: Tier 1 GB search, GB lookup, US secondary reconciliation lookup
+        expect(requestedUrls).toHaveLength(3);
+        expect(requestedUrls.some((u) => u.includes('The%20Lloyd%20Cole'))).toBe(false);
+        expect(requestedUrls.some((u) => u.includes('UK&'))).toBe(false);
+        expect(requestedUrls.some((u) => u.includes('entity=song'))).toBe(false);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('4. Tier 3B rescues Lloyd Cole & The Commotions (#273751183) while blocking solo #530142 on single-album Mainstream GB', async () => {
+      // Case A: musicArtist returns [] -> Tier 3B song queries return mixed #273751183 and solo #530142 ("Lloyd Cole & Lloyd Cole & The Commotions")
+      const mixedSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+        }
+        if (url.includes('entity=song&limit=15')) {
+          if (url.includes('Rattlesnakes')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'track', kind: 'song', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', collectionId: 1444138482, collectionName: 'Rattlesnakes (Remastered)', trackName: 'Rattlesnakes', primaryGenreName: 'Pop', releaseDate: '1984-10-12T08:00:00Z' },
+                  { wrapperType: 'track', kind: 'song', artistId: 530142, artistName: 'Lloyd Cole & Lloyd Cole & The Commotions', collectionId: 1452867765, collectionName: 'Rattlesnakes', trackName: 'Rattlesnakes', primaryGenreName: 'Rock', releaseDate: '1984-10-12T08:00:00Z' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('Easy%20Pieces')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'track', kind: 'song', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', collectionId: 1444022888, collectionName: 'Easy Pieces (Remastered)', trackName: 'Lost Weekend', primaryGenreName: 'Pop', releaseDate: '1985-11-22T08:00:00Z' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('Mainstream')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'track', kind: 'song', artistId: 530142, artistName: 'Lloyd Cole & Lloyd Cole & The Commotions', collectionId: 1442246476, collectionName: 'Mainstream', trackName: 'Mainstream', primaryGenreName: 'Rock', releaseDate: '1987-10-26T08:00:00Z' },
+                ],
+              }),
+            } as any;
+          }
+        }
+        if (url.includes('lookup?id=273751183&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 273751183, artistName: 'Lloyd Cole & The Commotions', primaryGenreName: 'Pop' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 1444138482, collectionName: 'Rattlesnakes (Remastered)', primaryGenreName: 'Pop', releaseDate: '1984-10-12T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/rattlesnakes/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 273751183, collectionId: 1444022888, collectionName: 'Easy Pieces (Remastered)', primaryGenreName: 'Pop', releaseDate: '1985-11-22T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/easypieces/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Lloyd Cole and the Commotions',
+          'artist',
+          'Indie Pop',
+          'Scottish indie pop band.',
+          'Glasgow, Scotland, UK',
+          [
+            { albumName: 'Rattlesnakes', releaseYear: '1984' },
+            { albumName: 'Easy Pieces', releaseYear: '1985' },
+            { albumName: 'Mainstream', releaseYear: '1987' },
+          ],
+          'gb',
+          '1982'
+        );
+        expect(res.itunesArtistId).toBe(273751183);
+        expect(res.imageUrl).toContain('600x600bb.jpg');
+      } finally {
+        mixedSpy.mockRestore();
+      }
+
+      // Case B: Single-album GB "Mainstream" returning ONLY solo #530142 must fail closed to Tier 4 (never attach solo #530142)
+      const soloOnlySpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 530142, artistName: 'Lloyd Cole', primaryGenreName: 'Rock' }],
+            }),
+          } as any;
+        }
+        if (url.includes('entity=song&limit=15')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'track', kind: 'song', artistId: 530142, artistName: 'Lloyd Cole & Lloyd Cole & The Commotions', collectionId: 1442246476, collectionName: 'Mainstream', trackName: 'Mainstream', primaryGenreName: 'Rock', releaseDate: '1987-10-26T08:00:00Z' },
+                { wrapperType: 'track', kind: 'song', artistId: 530142, artistName: 'Lloyd Cole', collectionId: 1442246476, collectionName: 'Mainstream', trackName: 'My Bag', primaryGenreName: 'Rock', releaseDate: '1987-10-26T08:00:00Z' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const soloRejected = await scrapeImageUrlBackend(
+          'Lloyd Cole and the Commotions',
+          'artist',
+          'Indie Pop',
+          'Scottish indie pop band.',
+          'Glasgow, Scotland, UK',
+          [{ albumName: 'Mainstream', releaseYear: '1987' }],
+          'gb',
+          '1982'
+        );
+        expect(soloRejected).toEqual({
+          imageUrl: null,
+          reconciledDiscography: [{ albumName: 'Mainstream', releaseYear: '1987' }],
+          itunesArtistId: null,
+        });
+      } finally {
+        soloOnlySpy.mockRestore();
+      }
+    });
+
+    it('5. recovers Florence + the Machine, Sam & Dave without Sam Dave collision, and Echo and the Bunnymen without Spoken Word homonym', async () => {
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          if (url.includes('Florence')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 281070699, artistName: 'Florence + the Machine', primaryGenreName: 'Alternative' },
+                  { wrapperType: 'artist', artistId: 924551002, artistName: 'Conway the Machine', primaryGenreName: 'Hip-Hop/Rap' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('Sam')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 721242, artistName: 'Sam & Dave', primaryGenreName: 'R&B/Soul' },
+                  { wrapperType: 'artist', artistId: 1399216754, artistName: 'Sam Dave', primaryGenreName: 'R&B/Soul' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('Echo')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 829532, artistName: 'Echo & The Bunnymen', primaryGenreName: 'Alternative' },
+                  { wrapperType: 'artist', artistId: 1531322991, artistName: 'Echo and the Bunnymen', primaryGenreName: 'Spoken Word' },
+                ],
+              }),
+            } as any;
+          }
+        }
+        if (url.includes('lookup?id=281070699&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 281070699, artistName: 'Florence + the Machine', primaryGenreName: 'Alternative' },
+                { wrapperType: 'collection', artistId: 281070699, collectionId: 1440765580, collectionName: 'Lungs', primaryGenreName: 'Alternative', releaseDate: '2009-07-03T08:00:00Z', trackCount: 13, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/lungs/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=721242&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 721242, artistName: 'Sam & Dave', primaryGenreName: 'R&B/Soul' },
+                { wrapperType: 'collection', artistId: 721242, collectionId: 58325412, collectionName: 'Hold On, I’m Comin’', primaryGenreName: 'R&B/Soul', releaseDate: '1966-03-01T08:00:00Z', trackCount: 12, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/holdon/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=829532&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 829532, artistName: 'Echo & The Bunnymen', primaryGenreName: 'Alternative' },
+                { wrapperType: 'collection', artistId: 829532, collectionId: 40014200, collectionName: 'Ocean Rain', primaryGenreName: 'Alternative', releaseDate: '1984-05-04T08:00:00Z', trackCount: 9, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/oceanrain/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const florence = await scrapeImageUrlBackend(
+          'Florence and the Machine',
+          'artist',
+          'Indie Rock',
+          'British indie rock band.',
+          'London, UK',
+          [{ albumName: 'Lungs', releaseYear: '2009' }],
+          'gb',
+          '2007'
+        );
+        expect(florence.itunesArtistId).toBe(281070699);
+
+        const samAndDave = await scrapeImageUrlBackend(
+          'Sam and Dave',
+          'artist',
+          'Soul',
+          'American soul duo.',
+          'Miami, Florida, USA',
+          [{ albumName: "Hold On, I'm Comin'", releaseYear: '1966' }],
+          'us',
+          '1961'
+        );
+        expect(samAndDave.itunesArtistId).toBe(721242);
+
+        const echo = await scrapeImageUrlBackend(
+          'Echo and the Bunnymen',
+          'artist',
+          'Post-Punk',
+          'Liverpool post-punk band.',
+          'Liverpool, UK',
+          [{ albumName: 'Ocean Rain', releaseYear: '1984' }],
+          'gb',
+          '1978'
+        );
+        expect(echo.itunesArtistId).toBe(829532);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('6. emits Tier 1 Name Filter Miss diagnostic log when raw iTunes hits exist but 0 pass name matching', async () => {
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 99001, artistName: 'Unrelated Tribute Act', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 99002, artistName: 'Another Mismatch', primaryGenreName: 'Pop' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Obscure Local Band',
+          'artist',
+          'Indie Rock',
+          'Underground act.',
+          'London, UK',
+          [],
+          'gb',
+          '1995'
+        );
+        expect(res.imageUrl).toBeNull();
+        expect(
+          logSpy.mock.calls.some((c) => {
+            const msg = String(c[0]);
+            return (
+              msg.includes('[Tier 1 Name Filter Miss | GB]') &&
+              msg.includes('had 2 raw iTunes result(s) but 0 exact name matches') &&
+              msg.includes("'Unrelated Tribute Act'#99001")
+            );
+          })
+        ).toBe(true);
+      } finally {
+        fetchSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+    });
+
+    it('7. scripts/backfillNotFoundItunes.cjs computeBackfillUpdate preserves Rule 38 text-only discography on not-found and guards version on rateLimit/deadline', () => {
+      const require = createRequire(import.meta.url);
+      const { computeBackfillUpdate } = require(path.resolve(__dirname, '../../scripts/backfillNotFoundItunes.cjs'));
+
+      const textDiscog = [
+        { albumName: 'Rattlesnakes', releaseYear: '1984', itunesCollectionId: 99999 },
+        { albumName: 'Easy Pieces', releaseYear: '1985' },
+      ];
+
+      // (a) Repeated not-found: preserves sanitized text-only discography (never wipes to []), stamps version
+      const repeatedNotFound = computeBackfillUpdate(
+        { imageUrl: null, reconciledDiscography: undefined, itunesArtistId: null },
+        textDiscog,
+        3,
+        CURRENT_ITUNES_SCRAPE_VERSION,
+        sanitizeTextOnlyDiscography
+      );
+      expect(repeatedNotFound.nextImageUrl).toBe('not-found');
+      expect(repeatedNotFound.nextArtistId).toBeNull();
+      expect(repeatedNotFound.nextDiscog).toEqual([
+        { albumName: 'Rattlesnakes', releaseYear: '1984' },
+        { albumName: 'Easy Pieces', releaseYear: '1985' },
+      ]);
+      expect(repeatedNotFound.nextScrapeVersion).toBe(CURRENT_ITUNES_SCRAPE_VERSION);
+
+      // (b) Transient rateLimited / deadlineReached: preserves existingScrapeVersion and text-only discography
+      const rateLimitedRes = computeBackfillUpdate(
+        { imageUrl: null, reconciledDiscography: [{ albumName: 'Rattlesnakes', releaseYear: '1984' }], itunesArtistId: null, rateLimited: true },
+        textDiscog,
+        2,
+        CURRENT_ITUNES_SCRAPE_VERSION,
+        sanitizeTextOnlyDiscography
+      );
+      expect(rateLimitedRes.nextScrapeVersion).toBe(2);
+      expect(rateLimitedRes.isTransientAbort).toBe(true);
+      expect(rateLimitedRes.nextDiscog).toEqual([{ albumName: 'Rattlesnakes', releaseYear: '1984' }]);
+
+      const deadlineRes = computeBackfillUpdate(
+        { imageUrl: null, reconciledDiscography: [{ albumName: 'Rattlesnakes', releaseYear: '1984' }], itunesArtistId: null, deadlineReached: true },
+        textDiscog,
+        0,
+        CURRENT_ITUNES_SCRAPE_VERSION,
+        sanitizeTextOnlyDiscography
+      );
+      expect(deadlineRes.nextScrapeVersion).toBe(0);
+      expect(deadlineRes.isTransientAbort).toBe(true);
+
+      // (c) Verified hit: writes verified artwork, reconciled discography, artistId, and current version
+      const verifiedHit = computeBackfillUpdate(
+        {
+          imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/lloyd/600x600bb.jpg',
+          reconciledDiscography: [{ albumName: 'Rattlesnakes', releaseYear: '1984', itunesCollectionId: 1444138482 }],
+          itunesArtistId: 273751183,
+        },
+        textDiscog,
+        4,
+        CURRENT_ITUNES_SCRAPE_VERSION,
+        sanitizeTextOnlyDiscography
+      );
+      expect(verifiedHit.nextImageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/lloyd/600x600bb.jpg');
+      expect(verifiedHit.nextArtistId).toBe(273751183);
+      expect(verifiedHit.nextDiscog).toEqual([{ albumName: 'Rattlesnakes', releaseYear: '1984', itunesCollectionId: 1444138482 }]);
+      expect(verifiedHit.nextScrapeVersion).toBe(CURRENT_ITUNES_SCRAPE_VERSION);
     });
   });
 });

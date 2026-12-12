@@ -18,40 +18,6 @@
  */
 
 const path = require('path');
-const { initializeApp, cert } = require('firebase-admin/app');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-
-const {
-  scrapeImageUrlBackend,
-  shouldRunRule38NotFoundUpgrade,
-  CURRENT_ITUNES_SCRAPE_VERSION,
-} = require(path.resolve(__dirname, '../functions/lib/services/curatorService.js'));
-const {
-  extractTrailingCountryIso,
-  stripCountrySlug,
-} = require(path.resolve(__dirname, '../functions/lib/shared/isoCountries.js'));
-
-const args = process.argv.slice(2);
-const isApply = args.includes('--apply');
-const isForce = args.includes('--force');
-const artistArg = args.find((a) => a.startsWith('--artist='));
-const targetArtistSlug = artistArg ? artistArg.slice('--artist='.length).trim().toLowerCase() : null;
-const limitArg = args.find((a) => a.startsWith('--limit='));
-const maxLimit = limitArg ? Math.max(1, parseInt(limitArg.slice('--limit='.length), 10) || 0) : Infinity;
-const delayArg = args.find((a) => a.startsWith('--delay-ms='));
-const delayMs = delayArg ? Math.max(0, parseInt(delayArg.slice('--delay-ms='.length), 10) || 3500) : 3500;
-
-if (isForce && !targetArtistSlug) {
-  console.error('[backfillNotFoundItunes] --force is strictly gated to require an explicit --artist=<slug> (never allowed on global sweeps).');
-  process.exit(1);
-}
-
-const serviceAccountPath = path.resolve(__dirname, '../firebase-service-account.json');
-const serviceAccount = require(serviceAccountPath);
-
-initializeApp({ credential: cert(serviceAccount) });
-const db = getFirestore();
-db.settings({ ignoreUndefinedProperties: true });
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -86,7 +52,63 @@ function formatDiscogSummary(discog) {
   return '[' + discog.map((d) => `${d.albumName} (${d.releaseYear || '?'}${d.itunesCollectionId ? ` #${d.itunesCollectionId}` : ''})`).join(', ') + ']';
 }
 
+function computeBackfillUpdate(result, existingDiscog, existingScrapeVersion, currentVersion, sanitizeFn) {
+  const hasVerifiedImage = Boolean(result && result.imageUrl);
+  const isTransientAbort = Boolean(result && (result.rateLimited || result.deadlineReached));
+  const nextImageUrl = hasVerifiedImage ? result.imageUrl : 'not-found';
+  const nextDiscog = hasVerifiedImage
+    ? (Array.isArray(result.reconciledDiscography) ? result.reconciledDiscography : [])
+    : (Array.isArray(result && result.reconciledDiscography)
+        ? result.reconciledDiscography
+        : (typeof sanitizeFn === 'function' ? sanitizeFn(existingDiscog) : (Array.isArray(existingDiscog) ? existingDiscog : [])));
+  const nextArtistId = hasVerifiedImage && result.itunesArtistId ? result.itunesArtistId : null;
+  const nextScrapeVersion = (!hasVerifiedImage && isTransientAbort)
+    ? existingScrapeVersion
+    : currentVersion;
+  return {
+    nextImageUrl,
+    nextDiscog,
+    nextArtistId,
+    nextScrapeVersion,
+    isTransientAbort,
+  };
+}
+
 async function run() {
+  const { initializeApp, cert } = require('firebase-admin/app');
+  const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+  const {
+    scrapeImageUrlBackend,
+    shouldRunRule38NotFoundUpgrade,
+    sanitizeTextOnlyDiscography,
+    CURRENT_ITUNES_SCRAPE_VERSION,
+  } = require(path.resolve(__dirname, '../functions/lib/services/curatorService.js'));
+  const {
+    extractTrailingCountryIso,
+    stripCountrySlug,
+  } = require(path.resolve(__dirname, '../functions/lib/shared/isoCountries.js'));
+
+  const args = process.argv.slice(2);
+  const isApply = args.includes('--apply');
+  const isForce = args.includes('--force');
+  const artistArg = args.find((a) => a.startsWith('--artist='));
+  const targetArtistSlug = artistArg ? artistArg.slice('--artist='.length).trim().toLowerCase() : null;
+  const limitArg = args.find((a) => a.startsWith('--limit='));
+  const maxLimit = limitArg ? Math.max(1, parseInt(limitArg.slice('--limit='.length), 10) || 0) : Infinity;
+  const delayArg = args.find((a) => a.startsWith('--delay-ms='));
+  const delayMs = delayArg ? Math.max(0, parseInt(delayArg.slice('--delay-ms='.length), 10) || 3500) : 3500;
+
+  if (isForce && !targetArtistSlug) {
+    console.error('[backfillNotFoundItunes] --force is strictly gated to require an explicit --artist=<slug> (never allowed on global sweeps).');
+    process.exit(1);
+  }
+
+  const serviceAccountPath = path.resolve(__dirname, '../firebase-service-account.json');
+  const serviceAccount = require(serviceAccountPath);
+
+  initializeApp({ credential: cert(serviceAccount) });
+  const db = getFirestore();
+  db.settings({ ignoreUndefinedProperties: true });
   console.log('=================================================================');
   console.log(`Rule 38 v47.10 Non-Destructive iTunes-Only Backfill (${isApply ? 'APPLY MODE' : 'DRY-RUN MODE — NO WRITES'})`);
   console.log(`Target: ${targetArtistSlug ? `artists/${targetArtistSlug}${isForce ? ' (--force)' : ''}` : 'all eligible /artists docs'} | Limit: ${Number.isFinite(maxLimit) ? maxLimit : 'none'} | Pacing: ${delayMs}ms`);
@@ -203,13 +225,19 @@ async function run() {
         foundedYear
       );
 
-      const nextImageUrl = result && result.imageUrl ? result.imageUrl : 'not-found';
-      const nextDiscog = result && result.imageUrl && Array.isArray(result.reconciledDiscography)
-        ? result.reconciledDiscography
-        : [];
-      const nextArtistId = result && result.imageUrl && result.itunesArtistId
-        ? result.itunesArtistId
-        : null;
+      const {
+        nextImageUrl,
+        nextDiscog,
+        nextArtistId,
+        nextScrapeVersion,
+        isTransientAbort,
+      } = computeBackfillUpdate(
+        result,
+        existingDiscog,
+        existingScrapeVersion,
+        CURRENT_ITUNES_SCRAPE_VERSION,
+        sanitizeTextOnlyDiscography
+      );
 
       if (nextImageUrl !== 'not-found') {
         upgraded++;
@@ -217,7 +245,8 @@ async function run() {
         stillNotFound++;
       }
 
-      console.log(`  AFTER:  imageUrl=${JSON.stringify(nextImageUrl)} | itunesArtistId=${JSON.stringify(nextArtistId)} | itunesScrapeVersion=${CURRENT_ITUNES_SCRAPE_VERSION}`);
+      const versionNote = isTransientAbort ? ` (preserved at ${nextScrapeVersion} due to transient rateLimit/deadline)` : '';
+      console.log(`  AFTER:  imageUrl=${JSON.stringify(nextImageUrl)} | itunesArtistId=${JSON.stringify(nextArtistId)} | itunesScrapeVersion=${nextScrapeVersion}${versionNote}`);
       console.log(`          discography=${formatDiscogSummary(nextDiscog)}`);
 
       if (isApply) {
@@ -226,7 +255,7 @@ async function run() {
             'detailsCache.imageUrl': nextImageUrl,
             'detailsCache.discography': nextDiscog,
             'detailsCache.itunesArtistId': nextArtistId,
-            'detailsCache.itunesScrapeVersion': CURRENT_ITUNES_SCRAPE_VERSION,
+            'detailsCache.itunesScrapeVersion': nextScrapeVersion,
             updatedAt: FieldValue.serverTimestamp(),
           });
         } else {
@@ -235,7 +264,7 @@ async function run() {
             imageUrl: nextImageUrl,
             discography: nextDiscog,
             itunesArtistId: nextArtistId,
-            itunesScrapeVersion: CURRENT_ITUNES_SCRAPE_VERSION,
+            itunesScrapeVersion: nextScrapeVersion,
           };
           await docSnap.ref.update({
             detailsCache: updatedProfile,
@@ -257,9 +286,13 @@ async function run() {
   console.log('=================================================================');
 }
 
-run()
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error('[backfillNotFoundItunes] Fatal error:', err);
-    process.exit(1);
-  });
+if (require.main === module) {
+  run()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('[backfillNotFoundItunes] Fatal error:', err);
+      process.exit(1);
+    });
+}
+
+module.exports = { computeBackfillUpdate, parseDetailsCache };

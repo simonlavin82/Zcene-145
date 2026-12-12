@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -3947,6 +3947,23 @@ const fetchItunesJsonWithRetryDetailed = async (url, timeoutMs = 4000, pacer, ar
 };
 exports.CURRENT_ITUNES_SCRAPE_VERSION = 4;
 /**
+ * Scraper-only artist name normalizer for iTunes identity verification (Rule 38).
+ * Symmetrically canonicalizes infix "&" (including tight "X&Y" / "Above&Beyond" and punctuated "B.B. & Q. Band" / "Sunn O))) & Boris")
+ * and whitespace-bounded infix "+" ("Florence + the Machine", "Dan + Shay") to "and" before stripping non-alphanumerics.
+ * Preserves leading/trailing "&" ("&ME"), doubled "&&", prefix/suffix/tight "+" ("+44", "A+", "C++", "2+2", "A+B"),
+ * and symbol-only inputs ("+/-" -> ""). Strict equality only — never containment, never deletes conjunctions.
+ */
+const normalizeScraperArtistName = (name) => {
+    const trimmed = String(name || '').trim().toLowerCase();
+    if (!trimmed || !/[a-z0-9]/.test(trimmed))
+        return '';
+    return trimmed
+        .replace(/(?<=[a-z0-9][^\s&]*)\s*&\s*(?=[^\s&]*[a-z0-9])/g, ' and ')
+        .replace(/(?<=[a-z0-9][^\s+]*)\s+\+\s+(?=[^\s+]*[a-z0-9])/g, ' and ')
+        .replace(/[^a-z0-9]/g, '');
+};
+exports.normalizeScraperArtistName = normalizeScraperArtistName;
+/**
  * V47.16: Bidirectional Leading "The " Artist Name Equivalence Helper.
  * Matches artist names across optional leading "The " (e.g. "Murder City Devils" <-> "The Murder City Devils")
  * while guarding against collapsing "The The" -> "The" and protecting single-word uncorroborated names
@@ -3957,7 +3974,9 @@ const artistNamesMatchWithOptionalThe = (a, b, options) => {
     const rawB = String(b || '').trim();
     if (!rawA || !rawB)
         return false;
-    const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const norm = options?.normalizeConjunctions
+        ? exports.normalizeScraperArtistName
+        : (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
     const normA = norm(rawA);
     const normB = norm(rawB);
     if (!normA || !normB)
@@ -4124,12 +4143,11 @@ exports.resolveItunesCanonicalArtistNameBackend = resolveItunesCanonicalArtistNa
 const isSelfTitledAlbumMatch = (normTitle, cleanArtistName) => {
     if (!normTitle || !cleanArtistName)
         return false;
-    const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const normArtist = norm(cleanArtistName);
+    const normArtist = (0, exports.normalizeScraperArtistName)(cleanArtistName);
     if (normTitle === normArtist)
         return true;
     const bareArtist = cleanArtistName.replace(/^the\s+/i, '').trim();
-    const normBare = norm(bareArtist);
+    const normBare = (0, exports.normalizeScraperArtistName)(bareArtist);
     if (normBare.length >= 3 && normBare !== 'the') {
         if (normTitle === normBare || normTitle === `the${normBare}`)
             return true;
@@ -5226,7 +5244,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
     if (cleanArtistName.includes('-') && !cleanArtistName.includes(' ')) {
         cleanArtistName = (0, exports.titleCaseArtistId)(cleanArtistName);
     }
-    const normName = (name) => (name || "").toLowerCase().replace(/[^a-z0-9]/g, '');
+    const normName = exports.normalizeScraperArtistName;
     const sanityContext = { genre, summary, foundedYear };
     const parsedFoundedYear = parseFoundedYear(foundedYear);
     const { families: zceneGenreFamilies } = (0, exports.resolveGenreFamilies)((0, exports.normalizeGenreText)(genre), (0, exports.normalizeGenreText)(summary));
@@ -5288,7 +5306,15 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 primaryOptionalTheMatches = results.filter((r) => normName(r.artistName) !== targetNorm &&
                     (0, exports.artistNamesMatchWithOptionalThe)(r.artistName, cleanArtistName, {
                         requireMultiWordForOptionalThe: !requiresCatalogCorroboration,
+                        normalizeConjunctions: true,
                     }));
+                if (results.length > 0 && baseExactMatches.length === 0 && primaryOptionalTheMatches.length === 0) {
+                    const sample = results
+                        .slice(0, 3)
+                        .map((r) => `'${r?.artistName || ''}'#${r?.artistId || '?'}`)
+                        .join(', ');
+                    console.log(`[scrapeImageUrlBackend] [Tier 1 Name Filter Miss | ${storefrontLabel}] "${cleanArtistName}" had ${results.length} raw iTunes result(s) but 0 exact name matches. Top raw: [${sample}]`);
+                }
             }
         }
         catch (err) {
@@ -5451,6 +5477,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             Boolean(articleVariantName) &&
             (0, exports.artistNamesMatchWithOptionalThe)(articleVariantName, cleanArtistName, {
                 requireMultiWordForOptionalThe: !requiresCatalogCorroboration,
+                normalizeConjunctions: true,
             });
         if (canTryOptionalTheInTier1 && articleVariantName) {
             if (primaryOptionalTheMatches.length > 0) {
@@ -5802,7 +5829,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                         const rawTrackArtist = String(track.artistName || '').trim();
                         if (!rawTrackArtist || rawTrackArtist.toLowerCase() === 'various artists')
                             continue;
-                        if (!(0, exports.artistNamesMatchWithOptionalThe)(rawTrackArtist, cleanArtistName))
+                        if (!(0, exports.artistNamesMatchWithOptionalThe)(rawTrackArtist, cleanArtistName, { normalizeConjunctions: true }))
                             continue;
                         artistMatchCount++;
                         const numericArtistId = Number(track.artistId);

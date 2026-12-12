@@ -5866,4 +5866,30 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(computeAutosaveDocSnapshot(base)).toBe(computeAutosaveDocSnapshot(withDetailsCache));
     });
   });
+
+  describe('Rules 5 & 29 Self-Contained Project Snapshot Lock (Guardrail 1 / batchHydrateDetailsCache)', () => {
+    it('keeps batchHydrateDetailsCache and Guardrail 1 strictly air-gapped from global /artists/ probes on terminal not-found snapshots', () => {
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf8');
+      const batchStart = appSrc.indexOf('const batchHydrateDetailsCache = useCallback(');
+      const batchEnd = appSrc.indexOf('// Re-hydrate and Sync current project from Firestore (Real-Time)', batchStart);
+      expect(batchStart).toBeGreaterThan(-1);
+      expect(batchEnd).toBeGreaterThan(batchStart);
+      const batchSlice = appSrc.slice(batchStart, batchEnd);
+
+      // 1. Pre-filter skips any local entry with a non-sentinel summary >= 5 chars without bypassing for 'not-found'
+      expect(batchSlice).toContain('if (existing && existing.summary && existing.summary.trim().length >= 5 && !existing._isSentinel)');
+      expect(batchSlice).toContain('return false;');
+
+      // 2. Guardrail 1 bypasses the global database probe for populated local profiles and never contains a 'not-found' bypass
+      expect(batchSlice).toContain('GUARDRAIL 1: LOCAL PAYLOAD PRE-CHECK (V22 Architecture)');
+      expect(batchSlice).toContain('if (localExisting && localExisting.summary && localExisting.summary.trim().length >= 5 && !localExisting._isSentinel && hasValidStyle)');
+      expect(batchSlice).not.toContain('isLocalNotFoundArtist');
+      expect(batchSlice).not.toContain('shouldRefreshLocalDetailsFromGlobal');
+      expect(batchSlice).not.toContain("'not-found'");
+
+      // 3. batchHydrateDetailsCache never mutates project docs directly
+      expect(batchSlice).not.toContain('setDoc(');
+      expect(batchSlice).not.toContain('updateDoc(');
+    });
+  });
 });
