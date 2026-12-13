@@ -4650,12 +4650,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Toasts</h2>
                         <div className="space-y-4">
                             <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                Transient feedback banners render at the global top-most overlay layer (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10000]</code> with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">pointer-events-none</code> wrapper) so confirmations remain crisp and unobstructed above modals (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">z-[2000]</code>) and full-screen Zine views.
+                                Transient feedback banners render inside a full-width centered wrapper (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">fixed top-4 inset-x-0 z-[10000] flex justify-center px-4 pointer-events-none</code>) so confirmations remain crisp and unobstructed above modals (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">z-[2000]</code>) and full-screen Zine views. Standard pills size to content (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-fit max-w-full sm:max-w-[560px]</code>) without a leading checkmark icon, giving mobile viewports full horizontal breathing room.
                             </p>
                             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
                                 <div className="flex flex-col items-center justify-center p-6 sm:p-8 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
-                                     <div className="w-fit max-w-[min(560px,100%)] bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-primary/50">
-                                        <span className="material-symbols-outlined !text-[20px] shrink-0">check_circle</span>
+                                     <div className="w-fit max-w-full sm:max-w-[560px] bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-primary/50">
                                         <span className="flex-1 min-w-0 text-sm font-medium leading-snug line-clamp-2 break-words">Root artist registered in the curation queue</span>
                                         <button className="relative w-5 h-5 shrink-0 flex items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100 before:absolute before:inset-[-8px] before:content-['']">
                                             <span className="material-symbols-outlined !text-[16px]">close</span>
@@ -4664,8 +4663,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                      <span className="text-[11px] text-zinc-500 font-mono">Standard Transient Toast (3s)</span>
                                 </div>
                                 <div className="flex flex-col items-center justify-center p-6 sm:p-8 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
-                                     <div className="w-fit max-w-[min(560px,100%)] bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-primary/50">
-                                        <span className="material-symbols-outlined !text-[20px] shrink-0">check_circle</span>
+                                     <div className="w-fit max-w-full sm:max-w-[560px] bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-primary/50">
                                         <span className="flex-1 min-w-0 text-sm font-medium leading-snug line-clamp-2 break-words">Your Zcene is ready: My Chemical Romance + Radiohead</span>
                                         <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap shrink-0">Open</span>
                                         <button className="relative w-5 h-5 shrink-0 flex items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100 before:absolute before:inset-[-8px] before:content-['']">

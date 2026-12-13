@@ -262,12 +262,28 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     const toastMessage = screen.getByTestId('toast-message');
     const closeBtn = screen.getByTestId('toast-close-btn');
     expect(toastOuter).not.toBeNull();
-    expect(toastOuter!.className).toContain('w-fit');
-    expect(toastOuter!.className).toContain('max-w-[min(560px,calc(100vw-2rem))]');
-    expect(toastOuter!.className).not.toContain('max-w-sm');
+    expect(toastOuter!.className).toContain('fixed');
+    expect(toastOuter!.className).toContain('top-4');
+    expect(toastOuter!.className).toContain('inset-x-0');
+    expect(toastOuter!.className).toContain('z-[10000]');
+    expect(toastOuter!.className).toContain('flex');
+    expect(toastOuter!.className).toContain('justify-center');
+    expect(toastOuter!.className).toContain('px-4');
+    expect(toastOuter!.className).toContain('pointer-events-none');
+    expect(toastOuter!.className).not.toContain('left-1/2');
+    expect(toastOuter!.className).not.toContain('-translate-x-1/2');
+
+    expect(toastBanner.className).toContain('w-fit');
+    expect(toastBanner.className).toContain('max-w-full');
+    expect(toastBanner.className).toContain('sm:max-w-[560px]');
+    expect(toastBanner.className).toContain('pointer-events-auto');
+    expect(toastBanner.className).not.toContain('max-w-sm');
     expect(toastBanner.className).toContain('px-4');
     expect(toastBanner.className).toContain('py-3');
     expect(toastBanner.className).toContain('gap-3');
+    expect(toastBanner.firstElementChild).toBe(toastMessage);
+    expect(toastBanner.querySelectorAll('svg')).toHaveLength(1);
+    expect(closeBtn.querySelector('svg')).not.toBeNull();
     expect(toastMessage.className).toContain('flex-1');
     expect(toastMessage.className).toContain('min-w-0');
     expect(toastMessage.className).toContain('leading-snug');
@@ -282,6 +298,15 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     fireEvent.click(openBtn);
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+    const toastsStart = dsSrc.indexOf('<section id="toasts">');
+    const toastsEnd = dsSrc.indexOf('</section>', toastsStart);
+    const toastsSection = dsSrc.slice(toastsStart, toastsEnd);
+    expect(toastsSection).toContain('inset-x-0');
+    expect(toastsSection).toContain('w-fit max-w-full sm:max-w-[560px]');
+    expect(toastsSection).not.toContain('check_circle');
+    expect(toastsSection).not.toContain('—');
   });
 
   it('7. renders single-line Ready Chime switch in Header profile dropdown and syncs with localStorage', () => {

@@ -1720,7 +1720,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('rounded-tr-[28px] rounded-b-[28px] rounded-tl-none border border-zinc-800 p-3');
     expect(dsSrc).toContain('rounded-t-xl');
     expect(dsSrc).toContain('md:w-[350px]');
-    expect(dsSrc).toContain('max-w-[min(560px,100%)]');
+    expect(dsSrc).toContain('w-fit max-w-full sm:max-w-[560px]');
     expect(dsSrc).not.toContain('md:w-[360px]');
     expect(dsSrc).toContain('DocsPageShell');
     expect(dsSrc).toContain('DocsDesktopSidebar');
