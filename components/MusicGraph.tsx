@@ -443,7 +443,10 @@ interface MusicGraphProps {
     data: GraphData;
     libraryArtists: string[];
     seedArtists: string[];
+    activeNodes?: Node[];
+    pinnedNodes?: Set<string>;
     onNodeClick: (node: Node | null) => void;
+    onMobileBannerStep?: (node: Node) => void;
     selectedNode: Node | null;
     peekedNode?: Node | null;
     isSmallScreen: boolean;
@@ -1069,7 +1072,7 @@ export const resolveNavigableSnippetTarget = ({
 };
 
 const MusicGraph: React.FC<MusicGraphProps> = ({
-    data, libraryArtists, seedArtists, onNodeClick, selectedNode, peekedNode, isSmallScreen,
+    data, libraryArtists, seedArtists, activeNodes, pinnedNodes, onNodeClick, onMobileBannerStep, selectedNode, peekedNode, isSmallScreen,
     isPassiveSelection = false,
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
@@ -1144,7 +1147,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     }, []);
     const pinnedMetadataNodeId = pinnedLens?.kind === 'metadata' ? pinnedLens.node.id : null;
     const prevSelectedNodeIdRef = useRef<string | null>(selectedNode?.id ?? null);
-    const [isCardExpanded, setIsCardExpanded] = useState(false);
+    const [mobileSheetSnap, setMobileSheetSnap] = useState<'short' | 'tall'>('short');
+    const [hasMobileOverflow, setHasMobileOverflow] = useState(false);
     const [failedSnippetImageUrls, setFailedSnippetImageUrls] = useState<Set<string>>(() => new Set());
     const markSnippetImageFailed = useCallback((url: string) => {
         if (!url) return;
@@ -1156,8 +1160,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         });
     }, []);
     const mobileBannerRef = useRef<HTMLDivElement>(null);
-    const mobileHandleTouchStartRef = useRef<{ x: number; y: number } | null>(null);
-    const pendingMobileTapPanRef = useRef<{ nodeId: string; worldX: number; worldY: number; centerHorizontal?: boolean } | null>(null);
+    const mobileBannerScrollRef = useRef<HTMLDivElement | null>(null);
+    const mobileHandleDragRef = useRef<{
+        active: boolean;
+        startY: number;
+        lastY: number;
+        lastTime: number;
+        startHeight: number;
+        startSnap: 'short' | 'tall';
+        moved: boolean;
+        rafId: number | null;
+        source: 'touch' | 'pointer';
+    } | null>(null);
+    const suppressMobileHandleClickUntilRef = useRef<number>(0);
+    const mobileBodySwipeRef = useRef<{
+        startX: number;
+        startY: number;
+        axis: 'none' | 'x' | 'y';
+        lastX: number;
+    } | null>(null);
+    const pendingMobileTapPanRef = useRef<{ nodeId: string; worldX: number; worldY: number; centerHorizontal?: boolean; centerVerticalInSafeBand?: boolean } | null>(null);
     const desktopTooltipRef = useRef<HTMLDivElement>(null);
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
     const measuredTooltipHeightRef = useRef<number>(380);
@@ -1202,9 +1224,21 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [hoveredLink, measuredTooltipHeight, isSmallScreen]);
 
-    useEffect(() => {
-        setIsCardExpanded(false);
-    }, [hoveredLink?.sourceId]);
+    useLayoutEffect(() => {
+        setMobileSheetSnap('short');
+        if (mobileBannerRef.current) {
+            mobileBannerRef.current.style.transition = '';
+            mobileBannerRef.current.style.maxHeight = '';
+        }
+        if (mobileBannerScrollRef.current) {
+            mobileBannerScrollRef.current.scrollTop = 0;
+        }
+        if (mobileHandleDragRef.current?.rafId != null) {
+            cancelAnimationFrame(mobileHandleDragRef.current.rafId);
+        }
+        mobileHandleDragRef.current = null;
+        mobileBodySwipeRef.current = null;
+    }, [hoveredLink?.nodeId, hoveredLink?.sourceId, isSmallScreen]);
     const hoveredNodeIdRef = useRef<string | null>(null);
     const activeHoveredNodeRef = useRef<Node | null>(null);
     const scenesRef = useRef<ProjectScene[]>(scenes || []);
@@ -1370,18 +1404,20 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     }, []);
 
     const onNodeClickRef = useRef(onNodeClick);
+    const onMobileBannerStepRef = useRef(onMobileBannerStep);
     const onInteractionRef = useRef(onInteraction);
     const selectedNodeRef = useRef(selectedNode);
     const peekedNodeRef = useRef(peekedNode);
 
     useEffect(() => {
         onNodeClickRef.current = onNodeClick;
+        onMobileBannerStepRef.current = onMobileBannerStep;
         onInteractionRef.current = onInteraction;
         selectedNodeRef.current = selectedNode;
         peekedNodeRef.current = peekedNode;
 
         // No longer kicking the simulation on selection to maintain absolute stability.
-    }, [onNodeClick, onInteraction, selectedNode, peekedNode]);
+    }, [onNodeClick, onMobileBannerStep, onInteraction, selectedNode, peekedNode]);
 
     // NOTE: The details useMemo + simulation restart was removed.
     // Previously, this restarted the simulation every time detailsCache changed
@@ -1418,6 +1454,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         return () => {
             simulationRef.current?.stop();
             stopTracking();
+            if (mobileHandleDragRef.current?.rafId != null) {
+                cancelAnimationFrame(mobileHandleDragRef.current.rafId);
+                mobileHandleDragRef.current = null;
+            }
         };
     }, [stopTracking]);
 
@@ -1964,8 +2004,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [focusedSceneCluster, focusSceneCluster]);
 
-    // Pure viewport pan on mobile when an initial node tap is obstructed by the top snippet or bottom nav bar.
-    // Consumes pendingMobileTapPanRef once so toggling "View X more" or background cache refreshes never re-pan.
+    // Pure viewport pan on mobile when an initial node tap is obstructed by the top snippet or bottom nav bar,
+    // or when stepping across Artists/Labels in the mobile banner rail.
+    // Consumes pendingMobileTapPanRef once so expanding the sheet or background cache refreshes never re-pan.
     useLayoutEffect(() => {
         if (!isSmallScreen || !hoveredLink || !pendingMobileTapPanRef.current) return;
         if (hoveredLink.nodeId && pendingMobileTapPanRef.current.nodeId !== hoveredLink.nodeId) return;
@@ -1999,26 +2040,33 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const nodeScreenY = transform.y + transform.k * worldY;
         const width = containerRect.width > 0 ? containerRect.width : dimensionsRef.current.width;
 
-        const pan = computeMobileSnippetObstructionPan({
-            nodeScreenY,
-            snippetBottom,
-            bottomNavTop,
-            currentTx: transform.x,
-            currentTy: transform.y,
-            currentK: transform.k,
-        });
-
         let nextTx = transform.x;
-        let nextTy = pan ? pan.nextTy : transform.y;
+        let nextTy = transform.y;
 
-        if (req.centerHorizontal && width > 0 && Number.isFinite(worldX)) {
-            if (Math.abs(nodeScreenX - width / 2) > 24 || nodeScreenX < 40 || nodeScreenX > width - 40) {
-                nextTx = width / 2 - transform.k * worldX;
-            }
-            // If node is off-screen below bottomNavTop (so obstruction check didn't trigger), center vertically inside the safe band too
-            if (!pan && Number.isFinite(worldY) && nodeScreenY > bottomNavTop - 48) {
-                const safeCenterY = (snippetBottom + bottomNavTop) / 2;
-                nextTy = safeCenterY - transform.k * worldY;
+        if (req.centerVerticalInSafeBand && width > 0 && Number.isFinite(worldX) && Number.isFinite(worldY) && bottomNavTop > snippetBottom) {
+            nextTx = width / 2 - transform.k * worldX;
+            nextTy = (snippetBottom + bottomNavTop) / 2 - transform.k * worldY;
+        } else {
+            const pan = computeMobileSnippetObstructionPan({
+                nodeScreenY,
+                snippetBottom,
+                bottomNavTop,
+                currentTx: transform.x,
+                currentTy: transform.y,
+                currentK: transform.k,
+            });
+
+            nextTy = pan ? pan.nextTy : transform.y;
+
+            if (req.centerHorizontal && width > 0 && Number.isFinite(worldX)) {
+                if (Math.abs(nodeScreenX - width / 2) > 24 || nodeScreenX < 40 || nodeScreenX > width - 40) {
+                    nextTx = width / 2 - transform.k * worldX;
+                }
+                // If node is off-screen below bottomNavTop (so obstruction check didn't trigger), center vertically inside the safe band too
+                if (!pan && Number.isFinite(worldY) && nodeScreenY > bottomNavTop - 48) {
+                    const safeCenterY = (snippetBottom + bottomNavTop) / 2;
+                    nextTy = safeCenterY - transform.k * worldY;
+                }
             }
         }
 
@@ -3422,7 +3470,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 worldX: d.x ?? 0,
                                 worldY: d.y ?? 0,
                             };
-                            setIsCardExpanded(false);
+                            setMobileSheetSnap('short');
+                            if (mobileBannerRef.current) {
+                                mobileBannerRef.current.style.transition = '';
+                                mobileBannerRef.current.style.maxHeight = '';
+                            }
+                            if (mobileBannerScrollRef.current) {
+                                mobileBannerScrollRef.current.scrollTop = 0;
+                            }
                         }
                         setPinnedLensSync({ node: d, kind: 'metadata' });
                         triggerNodeHoverRef.current(d, false);
@@ -3448,7 +3503,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 worldX: d.x ?? 0,
                                 worldY: d.y ?? 0,
                             };
-                            setIsCardExpanded(false);
+                            setMobileSheetSnap('short');
+                            if (mobileBannerRef.current) {
+                                mobileBannerRef.current.style.transition = '';
+                                mobileBannerRef.current.style.maxHeight = '';
+                            }
+                            if (mobileBannerScrollRef.current) {
+                                mobileBannerScrollRef.current.scrollTop = 0;
+                            }
                         }
                         triggerNodeHoverRef.current(d);
                         onInteractionRef.current?.();
@@ -3894,7 +3956,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             if (pinnedLensRef.current) {
                 setPinnedLensSync(null);
             }
-            setIsCardExpanded(false);
+            setMobileSheetSnap('short');
+            if (mobileBannerRef.current) {
+                mobileBannerRef.current.style.transition = '';
+                mobileBannerRef.current.style.maxHeight = '';
+            }
+            if (mobileBannerScrollRef.current) {
+                mobileBannerScrollRef.current.scrollTop = 0;
+            }
             pendingMobileTapPanRef.current = {
                 nodeId: String(targetNode.id),
                 worldX: targetNode.x ?? 0,
@@ -3977,6 +4046,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         const activeIdStr = String(activeNode.id || '');
         if (lastCameraFollowedNodeIdRef.current === activeIdStr) {
+            return;
+        }
+        if (
+            isSmallScreenRef.current &&
+            hoveredLinkRef.current?.nodeId &&
+            (hoveredLinkRef.current.nodeId.toLowerCase() === activeIdStr.toLowerCase() ||
+                isSameNodeId(hoveredLinkRef.current.nodeId, activeIdStr))
+        ) {
+            lastCameraFollowedNodeIdRef.current = activeIdStr;
             return;
         }
         lastCameraFollowedNodeIdRef.current = activeIdStr;
@@ -4085,9 +4163,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 (activePin.node.id.toLowerCase() === resolvedActiveNode.id.toLowerCase() ||
                     (!String(resolvedActiveNode.id).includes('::') && isSameNodeId(activePin.node.id, resolvedActiveNode.id)))
             );
-            // Keep pinned Entity tooltip open when triggered by a canvas click;
+            const isMobileBannerEntityMatch = Boolean(
+                isSmallScreenRef.current &&
+                hoveredLinkRef.current?.nodeId &&
+                (hoveredLinkRef.current.nodeId.toLowerCase() === resolvedActiveNode.id.toLowerCase() ||
+                    isSameNodeId(hoveredLinkRef.current.nodeId, resolvedActiveNode.id))
+            );
+            // Keep pinned Desktop Entity tooltip and active Mobile Entity banner open;
             // use programmatic spotlight (no tooltip) when navigating via Deep Cuts < > / dots.
-            triggerNodeHoverRef.current(resolvedActiveNode, !isPinnedEntityMatch);
+            triggerNodeHoverRef.current(resolvedActiveNode, !(isPinnedEntityMatch || isMobileBannerEntityMatch));
         } else if (clearNodeHoverRef.current) {
             clearNodeHoverRef.current();
         }
@@ -4387,6 +4471,154 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, visibleLinks, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet]);
 
+    const mobileNavigableDeck = useMemo(() => {
+        const sourceList = activeNodes && activeNodes.length > 0 ? activeNodes : visibleNodes;
+        const entityNodes = sourceList.filter(n => n && (n.type === 'artist' || n.type === 'label'));
+        let ordered = entityNodes;
+        if (pinnedNodes && pinnedNodes.size > 0) {
+            const pinnedSeq = Array.from(pinnedNodes);
+            const isPinnedEntry = (node: Node) => {
+                const rawId = String(node.id || '');
+                const lowerId = rawId.toLowerCase();
+                const canon = stripSceneNamespace(node.canonicalId || rawId);
+                return pinnedNodes.has(rawId) || pinnedNodes.has(lowerId) || pinnedNodes.has(canon) || pinnedNodes.has(canon.toLowerCase());
+            };
+            const getPinIndex = (node: Node) => {
+                const rawId = String(node.id || '');
+                const lowerId = rawId.toLowerCase();
+                const canon = stripSceneNamespace(node.canonicalId || rawId);
+                const canonLower = canon.toLowerCase();
+                for (const candidate of [rawId, lowerId, canon, canonLower]) {
+                    const idx = pinnedSeq.indexOf(candidate);
+                    if (idx !== -1) return idx;
+                }
+                return Number.MAX_SAFE_INTEGER;
+            };
+            ordered = [...entityNodes].sort((a, b) => {
+                const aPinned = isPinnedEntry(a);
+                const bPinned = isPinnedEntry(b);
+                if (aPinned && !bPinned) return -1;
+                if (!aPinned && bPinned) return 1;
+                if (aPinned && bPinned) return getPinIndex(a) - getPinIndex(b);
+                return 0;
+            });
+        }
+
+        const seenKeys = new Set<string>();
+        const deck: Node[] = [];
+        for (const entry of ordered) {
+            const canonRaw = stripSceneNamespace(entry.canonicalId || entry.id);
+            const canonKey = `${entry.type}::${normalizeCanonicalEntityId(canonRaw) || canonRaw.toLowerCase()}`;
+            if (seenKeys.has(canonKey)) continue;
+
+            const resolved = resolveVisibleTwinNode(
+                entry,
+                visibleNodes,
+                activeSceneId,
+                dimmedSceneIdsSet,
+                dimmedDuplicateNodeIdsSet,
+                activeFilters,
+                seedArtists
+            );
+            if (
+                !resolved ||
+                isNodeInDimmedScene(resolved, dimmedSceneIdsSet) ||
+                isNodeDimmedDuplicate(resolved, dimmedDuplicateNodeIdsSet) ||
+                isNodeFilteredOut(resolved, activeFilters, seedArtists)
+            ) {
+                continue;
+            }
+            seenKeys.add(canonKey);
+            deck.push(resolved);
+        }
+        return deck;
+    }, [activeNodes, visibleNodes, pinnedNodes, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]);
+
+    const mobileDeckIndex = useMemo(() => {
+        if (!hoveredLink?.nodeId || mobileNavigableDeck.length === 0) return -1;
+        const targetLower = hoveredLink.nodeId.toLowerCase();
+        const exactIdx = mobileNavigableDeck.findIndex(n => String(n.id || '').toLowerCase() === targetLower);
+        if (exactIdx !== -1) return exactIdx;
+        return mobileNavigableDeck.findIndex(n => isSameNodeId(n.id, hoveredLink.nodeId));
+    }, [hoveredLink?.nodeId, mobileNavigableDeck]);
+
+    const activeMobileDeckNode = mobileDeckIndex >= 0 ? mobileNavigableDeck[mobileDeckIndex] : undefined;
+    const activeMobileSceneName = useMemo(() => {
+        if (!scenes || scenes.length <= 1 || !activeMobileDeckNode) return null;
+        const byIdIdx = activeMobileDeckNode.sceneId
+            ? scenes.findIndex((s, i) => (s.sceneId || s.id || `scene-${i + 1}`) === activeMobileDeckNode.sceneId)
+            : -1;
+        const resolvedIdx = byIdIdx >= 0
+            ? byIdIdx
+            : (typeof activeMobileDeckNode.sceneIndex === 'number' && activeMobileDeckNode.sceneIndex >= 0 && activeMobileDeckNode.sceneIndex < scenes.length
+                ? activeMobileDeckNode.sceneIndex
+                : -1);
+        if (resolvedIdx < 0) return null;
+        return getSceneDisplayName(scenes[resolvedIdx], resolvedIdx);
+    }, [scenes, activeMobileDeckNode]);
+
+    const viewportHeightPx = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 667;
+    const canvasHeightPx = dimensions.height > 0 ? dimensions.height : Math.max(300, viewportHeightPx - 56);
+    const mobileShortMaxPx = Math.min(250, Math.round(viewportHeightPx * 0.38));
+    const mobileTallMaxPx = Math.min(Math.round(viewportHeightPx * 0.65), Math.max(mobileShortMaxPx + 80, canvasHeightPx - 110));
+    const isMobileMetadataBanner = Boolean(hoveredLink && isMetadataLensNodeType(hoveredLink.nodeType));
+    const showMobileTopPagingRail = Boolean(isSmallScreen && hoveredLink && !isMobileMetadataBanner && mobileNavigableDeck.length > 1);
+    const shortBodyBudgetPx = Math.max(80, mobileShortMaxPx - (showMobileTopPagingRail ? 36 : 0));
+
+    useLayoutEffect(() => {
+        if (!isSmallScreen || !hoveredLink || !mobileBannerScrollRef.current) {
+            setHasMobileOverflow(false);
+            return;
+        }
+        const scrollEl = mobileBannerScrollRef.current;
+        const measureOverflow = () => {
+            setHasMobileOverflow(scrollEl.scrollHeight > shortBodyBudgetPx + 4);
+        };
+        measureOverflow();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => measureOverflow());
+        observer.observe(scrollEl);
+        return () => observer.disconnect();
+    }, [isSmallScreen, hoveredLink, showMobileTopPagingRail, shortBodyBudgetPx, failedSnippetImageUrls]);
+
+    const stepMobileBanner = useCallback((delta: -1 | 1) => {
+        if (!isSmallScreenRef.current || mobileNavigableDeck.length <= 1) return;
+        const currentNodeId = hoveredLinkRef.current?.nodeId;
+        if (!currentNodeId) return;
+        const currentLower = currentNodeId.toLowerCase();
+        let currentIdx = mobileNavigableDeck.findIndex(n => String(n.id || '').toLowerCase() === currentLower);
+        if (currentIdx === -1) {
+            currentIdx = mobileNavigableDeck.findIndex(n => isSameNodeId(n.id, currentNodeId));
+        }
+        if (currentIdx === -1) return;
+        const nextIdx = currentIdx + delta;
+        if (nextIdx < 0 || nextIdx >= mobileNavigableDeck.length) return;
+        const nextNode = mobileNavigableDeck[nextIdx];
+
+        if (pinnedLensRef.current) {
+            setPinnedLensSync(null);
+        }
+        setMobileSheetSnap('short');
+        if (mobileBannerRef.current) {
+            mobileBannerRef.current.style.transition = '';
+            mobileBannerRef.current.style.maxHeight = '';
+        }
+        if (mobileBannerScrollRef.current) {
+            mobileBannerScrollRef.current.scrollTop = 0;
+        }
+        lastCameraFollowedNodeIdRef.current = String(nextNode.id || '');
+        pendingMobileTapPanRef.current = {
+            nodeId: String(nextNode.id),
+            worldX: nextNode.x ?? 0,
+            worldY: nextNode.y ?? 0,
+            centerHorizontal: true,
+            centerVerticalInSafeBand: true,
+        };
+        triggerNodeHoverRef.current(nextNode, false);
+        onMobileBannerStepRef.current?.(nextNode);
+        onInteractionRef.current?.();
+    }, [mobileNavigableDeck, setPinnedLensSync]);
+
     const renderSceneVisibilityPill = (
         item: { sceneKey: string; displayName: string },
         compact: boolean
@@ -4632,6 +4864,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             {hoveredLink && isSmallScreen && (() => {
                 const isMetadataBanner = isMetadataLensNodeType(hoveredLink.nodeType);
                 const dismissMobileBanner = () => {
+                    if (mobileHandleDragRef.current?.rafId != null) {
+                        cancelAnimationFrame(mobileHandleDragRef.current.rafId);
+                    }
+                    mobileHandleDragRef.current = null;
+                    mobileBodySwipeRef.current = null;
+                    setMobileSheetSnap('short');
+                    setHasMobileOverflow(false);
                     pendingMobileTapPanRef.current = null;
                     setPinnedLensSync(null);
                     activeHoveredNodeRef.current = null;
@@ -4642,190 +4881,426 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     clearNodeHoverRef.current({ forceClearPin: true });
                 };
 
+                const startHandleDrag = (clientY: number, source: 'touch' | 'pointer', e?: React.SyntheticEvent) => {
+                    e?.stopPropagation();
+                    if (mobileHandleDragRef.current?.rafId != null) {
+                        cancelAnimationFrame(mobileHandleDragRef.current.rafId);
+                    }
+                    const bannerEl = mobileBannerRef.current;
+                    const measuredHeight = bannerEl ? bannerEl.getBoundingClientRect().height : 0;
+                    const fallbackHeight = mobileSheetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx;
+                    const startHeight = measuredHeight > 0 ? measuredHeight : fallbackHeight;
+                    if (bannerEl) {
+                        bannerEl.style.transition = 'none';
+                    }
+                    mobileHandleDragRef.current = {
+                        active: true,
+                        startY: clientY,
+                        lastY: clientY,
+                        lastTime: Date.now(),
+                        startHeight,
+                        startSnap: mobileSheetSnap,
+                        moved: false,
+                        rafId: null,
+                        source,
+                    };
+                };
+
+                const moveHandleDrag = (clientY: number, source: 'touch' | 'pointer', e?: React.SyntheticEvent) => {
+                    const drag = mobileHandleDragRef.current;
+                    if (!drag || !drag.active || drag.source !== source) return;
+                    e?.stopPropagation();
+                    const dy = clientY - drag.startY;
+                    if (Math.abs(dy) >= 6) {
+                        drag.moved = true;
+                    }
+                    drag.lastY = clientY;
+                    drag.lastTime = Date.now();
+                    const nextHeight = Math.round(Math.max(88, Math.min(mobileTallMaxPx + 24, drag.startHeight + dy)));
+                    if (drag.rafId == null && mobileBannerRef.current) {
+                        drag.rafId = requestAnimationFrame(() => {
+                            if (mobileBannerRef.current && mobileHandleDragRef.current) {
+                                mobileBannerRef.current.style.maxHeight = `${nextHeight}px`;
+                                mobileHandleDragRef.current.rafId = null;
+                            }
+                        });
+                    }
+                };
+
+                const cancelHandleDrag = (source: 'touch' | 'pointer') => {
+                    const drag = mobileHandleDragRef.current;
+                    if (!drag || drag.source !== source) return;
+                    if (drag.rafId != null) {
+                        cancelAnimationFrame(drag.rafId);
+                    }
+                    mobileHandleDragRef.current = null;
+                    if (mobileBannerRef.current) {
+                        mobileBannerRef.current.style.transition = '';
+                        mobileBannerRef.current.style.maxHeight = `${mobileSheetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
+                    }
+                };
+
+                const endHandleDrag = (clientY: number, source: 'touch' | 'pointer', e?: React.SyntheticEvent) => {
+                    const drag = mobileHandleDragRef.current;
+                    if (!drag || !drag.active || drag.source !== source) return;
+                    e?.stopPropagation();
+                    if (drag.rafId != null) {
+                        cancelAnimationFrame(drag.rafId);
+                    }
+                    mobileHandleDragRef.current = null;
+                    suppressMobileHandleClickUntilRef.current = Date.now() + 300;
+
+                    const dy = clientY - drag.startY;
+                    const dt = Math.max(16, Date.now() - drag.lastTime);
+                    const vy = (clientY - drag.lastY) / dt;
+
+                    if (mobileBannerRef.current) {
+                        mobileBannerRef.current.style.transition = '';
+                    }
+
+                    if (!drag.moved || Math.abs(dy) < 8) {
+                        const toggledSnap: 'short' | 'tall' = drag.startSnap === 'tall' ? 'short' : 'tall';
+                        if (mobileBannerRef.current) {
+                            mobileBannerRef.current.style.maxHeight = `${toggledSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
+                        }
+                        setMobileSheetSnap(toggledSnap);
+                        return;
+                    }
+
+                    if (drag.startSnap === 'short') {
+                        if (dy <= -36 || vy < -0.5) {
+                            dismissMobileBanner();
+                            return;
+                        }
+                        const targetSnap: 'short' | 'tall' = (dy >= 40 || vy > 0.35) ? 'tall' : 'short';
+                        if (mobileBannerRef.current) {
+                            mobileBannerRef.current.style.maxHeight = `${targetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
+                        }
+                        setMobileSheetSnap(targetSnap);
+                        return;
+                    }
+
+                    const targetSnap: 'short' | 'tall' = (dy <= -40 || vy < -0.35) ? 'short' : 'tall';
+                    if (mobileBannerRef.current) {
+                        mobileBannerRef.current.style.maxHeight = `${targetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
+                    }
+                    setMobileSheetSnap(targetSnap);
+                };
+
+                const isPrevDisabled = mobileDeckIndex <= 0;
+                const isNextDisabled = mobileDeckIndex < 0 || mobileDeckIndex >= mobileNavigableDeck.length - 1;
+                const canStepForward = mobileDeckIndex >= 0 && mobileDeckIndex < mobileNavigableDeck.length - 1;
+                const canStepBackward = mobileDeckIndex > 0;
+
                 return (
                     <div
                         ref={mobileBannerRef}
+                        data-sheet-snap={mobileSheetSnap}
                         style={{
                             position: 'absolute',
                             top: 0,
                             left: 0,
                             right: 0,
-                            pointerEvents: isCardExpanded || (hoveredLink.connections && hoveredLink.connections.length > 3) ? 'auto' : 'none',
-                            zIndex: 50
+                            pointerEvents: 'auto',
+                            zIndex: 50,
+                            maxHeight: `${mobileSheetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`,
                         }}
-                        className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col gap-1.5 text-left max-h-[55vh] overflow-hidden"
+                        className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col text-left overflow-hidden transition-[max-height] duration-200 ease-out"
                         data-testid="musicgraph-mobile-banner"
                     >
-                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 scrollbar-hide">
-                            {isMetadataBanner ? (
-                                <>
-                                    <div className="text-xs leading-snug min-w-0 break-words shrink-0">
-                                        <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
-                                        {hoveredLink.metadataCue && (
-                                            <>
-                                                <span className="text-zinc-600 mx-1.5">·</span>
-                                                <span className="text-zinc-300 font-normal">{hoveredLink.metadataCue}</span>
-                                            </>
-                                        )}
-                                    </div>
-                                    {hoveredLink.nodeType === 'genre' && hoveredLink.dna && (
-                                        <p className="text-xs leading-normal font-normal text-zinc-400 m-0">
-                                            {hoveredLink.dna}
-                                        </p>
-                                    )}
-                                </>
-                            ) : (() => {
-                                const hasDna = Boolean(hoveredLink.dna);
-                                const resolvedSnippetImageUrl =
-                                    hoveredLink.nodeType === 'artist' &&
-                                    hasDna &&
-                                    hoveredLink.imageUrl &&
-                                    !failedSnippetImageUrls.has(hoveredLink.imageUrl)
-                                        ? hoveredLink.imageUrl
-                                        : undefined;
-                                const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
-                                const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
-
-                                return (
-                                    <>
-                                        {/* Zone 1: Spiderweb DNA (Narrative First) */}
-                                        {hasDna && (
-                                            <div data-testid="snippet-zone-1-dna" className="min-w-0 w-full shrink-0">
-                                                <div className="flex items-start gap-2.5 min-w-0">
-                                                    {resolvedSnippetImageUrl && (
-                                                        <div
-                                                            data-testid="snippet-artist-thumbnail"
-                                                            className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0"
-                                                        >
-                                                            <img
-                                                                src={resolvedSnippetImageUrl}
-                                                                alt={hoveredLink.sourceId}
-                                                                decoding="async"
-                                                                className="w-full h-full object-cover block"
-                                                                onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
-                                                            />
-                                                        </div>
-                                                    )}
-                                                    <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
-                                                        {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
-                                                            segment.isMatch ? (
-                                                                <span key={i} className="text-primary font-normal">{segment.text}</span>
-                                                            ) : (
-                                                                <React.Fragment key={i}>{segment.text}</React.Fragment>
-                                                            )
-                                                        )}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* Zone 1.5: Read-Only Gravity Strip (Between Editorial Hook and Connection Bullets) */}
-                                        {hasGravity && (
-                                            <div
-                                                data-testid="snippet-zone-1-5-gravity"
-                                                className={`${hasDna ? 'pt-1.5 border-t border-zinc-800/60 ' : ''}min-w-0 w-full shrink-0${hasZone2 ? ' pb-1.5 border-b border-zinc-800/60' : ''}`}
-                                            >
-                                                <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
-                                            </div>
-                                        )}
-
-                                        {/* Zone 2: Direct Connections / Fallback */}
-                                        {hasZone2 && (
-                                            <div
-                                                data-testid="snippet-zone-2-connections"
-                                                className={`${!hasDna && !hasGravity ? 'min-w-0 w-full' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
-                                            >
-                                                <div className="flex flex-col gap-1 min-w-0">
-                                                    {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                        (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => {
-                                                            const resolvedTarget = isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId);
-                                                            const canClickTarget = Boolean(resolvedTarget);
-                                                            return (
-                                                                <div key={i} className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
-                                                                    <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                    <span className="min-w-0 break-words">
-                                                                        <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                                        {canClickTarget ? (
-                                                                            <button
-                                                                                type="button"
-                                                                                data-testid={`snippet-connection-link-${c.targetNodeId}`}
-                                                                                data-resolved-target-id={resolvedTarget!.id}
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    handleSnippetConnectionClick(c.targetNodeId);
-                                                                                }}
-                                                                                className="pointer-events-auto inline text-left text-primary font-normal hover:underline active:opacity-80 decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer"
-                                                                            >
-                                                                                {c.targetName}
-                                                                            </button>
-                                                                        ) : (
-                                                                            <span className="text-primary font-normal">{c.targetName}</span>
-                                                                        )}
-                                                                    </span>
-                                                                </div>
-                                                            );
-                                                        })
-                                                    ) : hoveredLink.fallbackMessage ? (
-                                                        <div className="text-xs italic text-zinc-500 font-normal leading-normal shrink-0">
-                                                            {hoveredLink.fallbackMessage}
-                                                        </div>
-                                                    ) : null}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </>
-                                );
-                            })()}
-                        </div>
-
-                        {/* Expand / Collapse Connections CTA */}
-                        {!isMetadataBanner && hoveredLink.connections && hoveredLink.connections.length > 3 && (
-                            <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => setIsCardExpanded(prev => !prev)}
+                        {showMobileTopPagingRail && (
+                            <div
+                                data-testid="mobile-snippet-paging-rail"
+                                className="h-9 px-3 border-b border-zinc-800/70 flex items-center justify-between gap-2 shrink-0 select-none"
+                            >
+                                <button
+                                    type="button"
+                                    data-testid="mobile-snippet-prev"
+                                    aria-label="Previous entity"
+                                    disabled={isPrevDisabled}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        stepMobileBanner(-1);
+                                    }}
+                                    className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:scale-90 transition-all disabled:opacity-20 shrink-0 cursor-pointer"
                                 >
-                                    {isCardExpanded ? 'Show less' : `View ${hoveredLink.connections.length - 3} more`}
-                                </Button>
+                                    <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
+                                </button>
+                                <div
+                                    data-testid="mobile-snippet-paging-label"
+                                    className="min-w-0 flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-zinc-400"
+                                >
+                                    {scenes && scenes.length > 1 && activeMobileSceneName && (
+                                        <>
+                                            <span className="truncate min-w-0 text-zinc-300">{activeMobileSceneName}</span>
+                                            <span className="text-zinc-600 shrink-0" aria-hidden="true">·</span>
+                                        </>
+                                    )}
+                                    <span className="shrink-0 tabular-nums">
+                                        {mobileDeckIndex >= 0 ? mobileDeckIndex + 1 : 1} / {mobileNavigableDeck.length}
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    data-testid="mobile-snippet-next"
+                                    aria-label="Next entity"
+                                    disabled={isNextDisabled}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        stepMobileBanner(1);
+                                    }}
+                                    className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:scale-90 transition-all disabled:opacity-20 shrink-0 cursor-pointer"
+                                >
+                                    <span className="material-symbols-outlined !text-[18px]">chevron_right</span>
+                                </button>
                             </div>
                         )}
 
-                        {/* Gutter-free centered bottom grab-handle pill (tap or swipe up on handle to dismiss) */}
-                        <button
-                            type="button"
-                            data-testid="mobile-snippet-dismiss-handle"
-                            aria-label="Dismiss snippet"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                dismissMobileBanner();
-                            }}
-                            onTouchStart={(e) => {
-                                const t = e.touches?.[0];
-                                if (t) {
-                                    mobileHandleTouchStartRef.current = { x: t.clientX, y: t.clientY };
-                                }
-                            }}
-                            onTouchEnd={(e) => {
-                                const start = mobileHandleTouchStartRef.current;
-                                mobileHandleTouchStartRef.current = null;
-                                const t = e.changedTouches?.[0];
-                                if (!start || !t) return;
-                                const dy = t.clientY - start.y;
-                                const dx = Math.abs(t.clientX - start.x);
-                                if (dy <= -24 && Math.abs(dy) > dx) {
-                                    e.preventDefault();
+                        <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+                            <div
+                                ref={mobileBannerScrollRef}
+                                data-testid="musicgraph-mobile-banner-body"
+                                style={{ overscrollBehaviorY: 'contain' }}
+                                onTouchStart={(e) => {
+                                    if (!showMobileTopPagingRail) return;
+                                    const t = e.touches?.[0];
+                                    if (!t) return;
+                                    mobileBodySwipeRef.current = {
+                                        startX: t.clientX,
+                                        startY: t.clientY,
+                                        lastX: t.clientX,
+                                        axis: 'none',
+                                    };
+                                }}
+                                onTouchMove={(e) => {
+                                    const swipe = mobileBodySwipeRef.current;
+                                    if (!swipe || !showMobileTopPagingRail) return;
+                                    const t = e.touches?.[0];
+                                    if (!t) return;
+                                    const dx = t.clientX - swipe.startX;
+                                    const dy = t.clientY - swipe.startY;
+                                    if (swipe.axis === 'none') {
+                                        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+                                            swipe.axis = 'x';
+                                        } else if (Math.abs(dy) > 10) {
+                                            swipe.axis = 'y';
+                                        }
+                                    }
+                                    if (swipe.axis === 'x') {
+                                        e.stopPropagation();
+                                        swipe.lastX = t.clientX;
+                                    }
+                                }}
+                                onTouchEnd={(e) => {
+                                    const swipe = mobileBodySwipeRef.current;
+                                    mobileBodySwipeRef.current = null;
+                                    if (!swipe || !showMobileTopPagingRail) return;
+                                    const t = e.changedTouches?.[0];
+                                    const endX = t ? t.clientX : swipe.lastX;
+                                    const endY = t ? t.clientY : swipe.startY;
+                                    const dx = endX - swipe.startX;
+                                    const dy = endY - swipe.startY;
+                                    const isHorizontalSwipe =
+                                        swipe.axis === 'x' ||
+                                        (swipe.axis === 'none' && Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.25);
+                                    if (isHorizontalSwipe && Math.abs(dx) >= 44) {
+                                        e.stopPropagation();
+                                        if (dx < 0 && canStepForward) {
+                                            stepMobileBanner(1);
+                                        } else if (dx > 0 && canStepBackward) {
+                                            stepMobileBanner(-1);
+                                        }
+                                    }
+                                }}
+                                onTouchCancel={() => {
+                                    mobileBodySwipeRef.current = null;
+                                }}
+                                className="overflow-y-auto flex-1 min-h-0 px-4 py-3 flex flex-col gap-1.5 scrollbar-hide touch-pan-y"
+                            >
+                                {isMetadataBanner ? (
+                                    <>
+                                        <div className="text-xs leading-snug min-w-0 break-words shrink-0">
+                                            <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
+                                            {hoveredLink.metadataCue && (
+                                                <>
+                                                    <span className="text-zinc-600 mx-1.5">·</span>
+                                                    <span className="text-zinc-300 font-normal">{hoveredLink.metadataCue}</span>
+                                                </>
+                                            )}
+                                        </div>
+                                        {hoveredLink.nodeType === 'genre' && hoveredLink.dna && (
+                                            <p className="text-xs leading-normal font-normal text-zinc-400 m-0">
+                                                {hoveredLink.dna}
+                                            </p>
+                                        )}
+                                    </>
+                                ) : (() => {
+                                    const hasDna = Boolean(hoveredLink.dna);
+                                    const resolvedSnippetImageUrl =
+                                        hoveredLink.nodeType === 'artist' &&
+                                        hasDna &&
+                                        hoveredLink.imageUrl &&
+                                        !failedSnippetImageUrls.has(hoveredLink.imageUrl)
+                                            ? hoveredLink.imageUrl
+                                            : undefined;
+                                    const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
+                                    const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
+
+                                    return (
+                                        <>
+                                            {/* Zone 1: Spiderweb DNA (Narrative First) */}
+                                            {hasDna && (
+                                                <div data-testid="snippet-zone-1-dna" className="min-w-0 w-full shrink-0">
+                                                    <div className="flex items-start gap-2.5 min-w-0">
+                                                        {resolvedSnippetImageUrl && (
+                                                            <div
+                                                                data-testid="snippet-artist-thumbnail"
+                                                                className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0"
+                                                            >
+                                                                <img
+                                                                    src={resolvedSnippetImageUrl}
+                                                                    alt={hoveredLink.sourceId}
+                                                                    decoding="async"
+                                                                    className="w-full h-full object-cover block"
+                                                                    onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                        <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
+                                                            {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
+                                                                segment.isMatch ? (
+                                                                    <span key={i} className="text-primary font-normal">{segment.text}</span>
+                                                                ) : (
+                                                                    <React.Fragment key={i}>{segment.text}</React.Fragment>
+                                                                )
+                                                            )}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Zone 1.5: Read-Only Gravity Strip (Between Editorial Hook and Connection Bullets) */}
+                                            {hasGravity && (
+                                                <div
+                                                    data-testid="snippet-zone-1-5-gravity"
+                                                    className={`${hasDna ? 'pt-1.5 border-t border-zinc-800/60 ' : ''}min-w-0 w-full shrink-0${hasZone2 ? ' pb-1.5 border-b border-zinc-800/60' : ''}`}
+                                                >
+                                                    <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
+                                                </div>
+                                            )}
+
+                                            {/* Zone 2: Direct Connections / Fallback */}
+                                            {hasZone2 && (
+                                                <div
+                                                    data-testid="snippet-zone-2-connections"
+                                                    className={`${!hasDna && !hasGravity ? 'min-w-0 w-full' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
+                                                >
+                                                    <div className="flex flex-col gap-1 min-w-0">
+                                                        {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
+                                                            hoveredLink.connections.map((c, i) => {
+                                                                const resolvedTarget = isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId);
+                                                                const canClickTarget = Boolean(resolvedTarget);
+                                                                return (
+                                                                    <div key={i} className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                        <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                        <span className="min-w-0 break-words">
+                                                                            <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                            {canClickTarget ? (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    data-testid={`snippet-connection-link-${c.targetNodeId}`}
+                                                                                    data-resolved-target-id={resolvedTarget!.id}
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        handleSnippetConnectionClick(c.targetNodeId);
+                                                                                    }}
+                                                                                    className="pointer-events-auto inline text-left text-primary font-normal hover:underline active:opacity-80 decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer"
+                                                                                >
+                                                                                    {c.targetName}
+                                                                                </button>
+                                                                            ) : (
+                                                                                <span className="text-primary font-normal">{c.targetName}</span>
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                );
+                                                            })
+                                                        ) : hoveredLink.fallbackMessage ? (
+                                                            <div className="text-xs italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                                {hoveredLink.fallbackMessage}
+                                                            </div>
+                                                        ) : null}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </>
+                                    );
+                                })()}
+                            </div>
+
+                            {hasMobileOverflow && mobileSheetSnap === 'short' && (
+                                <div
+                                    data-testid="mobile-snippet-overflow-fade"
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-transparent"
+                                />
+                            )}
+                        </div>
+
+                        {/* Overflow-only real working bottom drag handle (Short <-> Tall, or swipe up from Short to dismiss) */}
+                        {hasMobileOverflow && (
+                            <button
+                                type="button"
+                                data-testid="mobile-snippet-dismiss-handle"
+                                aria-label={mobileSheetSnap === 'tall' ? 'Collapse snippet' : 'Expand snippet'}
+                                aria-expanded={mobileSheetSnap === 'tall'}
+                                onClick={(e) => {
                                     e.stopPropagation();
-                                    dismissMobileBanner();
-                                }
-                            }}
-                            className="pointer-events-auto pt-1.5 pb-1 -mb-1.5 w-full shrink-0 flex items-center justify-center cursor-pointer touch-none focus-visible:outline-none group"
-                        >
-                            <span
-                                aria-hidden="true"
-                                className="w-8 h-1 rounded-full bg-zinc-700/80 group-hover:bg-zinc-500 group-active:bg-zinc-500 transition-colors"
-                            />
-                        </button>
+                                    if (Date.now() < suppressMobileHandleClickUntilRef.current) return;
+                                    const nextSnap: 'short' | 'tall' = mobileSheetSnap === 'tall' ? 'short' : 'tall';
+                                    if (mobileBannerRef.current) {
+                                        mobileBannerRef.current.style.transition = '';
+                                        mobileBannerRef.current.style.maxHeight = `${nextSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
+                                    }
+                                    setMobileSheetSnap(nextSnap);
+                                }}
+                                onTouchStart={(e) => {
+                                    const t = e.touches?.[0];
+                                    if (t) startHandleDrag(t.clientY, 'touch', e);
+                                }}
+                                onTouchMove={(e) => {
+                                    const t = e.touches?.[0];
+                                    if (t) moveHandleDrag(t.clientY, 'touch', e);
+                                }}
+                                onTouchEnd={(e) => {
+                                    const t = e.changedTouches?.[0];
+                                    if (t) endHandleDrag(t.clientY, 'touch', e);
+                                }}
+                                onTouchCancel={() => cancelHandleDrag('touch')}
+                                onPointerDown={(e) => {
+                                    if (e.pointerType === 'touch') return;
+                                    startHandleDrag(e.clientY, 'pointer', e);
+                                }}
+                                onPointerMove={(e) => {
+                                    if (e.pointerType === 'touch') return;
+                                    moveHandleDrag(e.clientY, 'pointer', e);
+                                }}
+                                onPointerUp={(e) => {
+                                    if (e.pointerType === 'touch') return;
+                                    endHandleDrag(e.clientY, 'pointer', e);
+                                }}
+                                onPointerCancel={(e) => {
+                                    if (e.pointerType === 'touch') return;
+                                    cancelHandleDrag('pointer');
+                                }}
+                                className="pointer-events-auto h-8 w-full shrink-0 flex items-center justify-center cursor-ns-resize touch-none select-none focus-visible:outline-none group border-t border-zinc-800/40 bg-zinc-950/95"
+                            >
+                                <span
+                                    aria-hidden="true"
+                                    className="w-8 h-1 rounded-full bg-zinc-700/80 group-hover:bg-zinc-500 group-active:bg-zinc-500 transition-colors"
+                                />
+                            </button>
+                        )}
                     </div>
                 );
             })()}

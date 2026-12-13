@@ -2495,51 +2495,68 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       });
     });
 
-    it('renders Mobile Top-Drop Banner Zone 1.5 above bullets and shortens expand CTA to "View X more"', async () => {
-      const { data, scenes, detailsCache } = buildSnippetFixture();
-      const { container } = render(
-        <MusicGraph
-          data={data}
-          libraryArtists={[]}
-          seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
-          onNodeClick={vi.fn()}
-          selectedNode={null}
-          isSmallScreen={true}
-          activeFilters={allFilters}
-          searchQuery=""
-          setSearchQuery={vi.fn()}
-          toggleFilter={vi.fn()}
-          legendConfig={baseLegend}
-          legendOrder={[...legendOrder]}
-          scenes={scenes}
-          activeSceneId="scene-1"
-          detailsCache={detailsCache}
-        />
-      );
-
-      let fiddleheadEl: Element | undefined;
-      await waitFor(() => {
-        const els = Array.from(container.querySelectorAll('g.node-element'));
-        fiddleheadEl = els.find((el) => el.textContent?.includes('Fiddlehead'));
-        expect(fiddleheadEl).toBeTruthy();
+    it('renders Mobile Top-Drop Banner Zone 1.5 above bullets with all connections in-scroll and overflow-only drag handle (zero View X more button)', async () => {
+      const origScrollHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get() {
+          return this.getAttribute?.('data-testid') === 'musicgraph-mobile-banner-body' ? 420 : 120;
+        },
       });
+      try {
+        const { data, scenes, detailsCache } = buildSnippetFixture();
+        const { container } = render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
+            onNodeClick={vi.fn()}
+            selectedNode={null}
+            isSmallScreen={true}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={[...legendOrder]}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            detailsCache={detailsCache}
+          />
+        );
 
-      fireEvent.click(fiddleheadEl!);
-      const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
-      const zone1 = within(mobileBanner).getByTestId('snippet-zone-1-dna');
-      const zone15 = within(mobileBanner).getByTestId('snippet-zone-1-5-gravity');
-      const zone2 = within(mobileBanner).getByTestId('snippet-zone-2-connections');
+        let fiddleheadEl: Element | undefined;
+        await waitFor(() => {
+          const els = Array.from(container.querySelectorAll('g.node-element'));
+          fiddleheadEl = els.find((el) => el.textContent?.includes('Fiddlehead'));
+          expect(fiddleheadEl).toBeTruthy();
+        });
 
-      expect(zone1.compareDocumentPosition(zone15) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(zone15.compareDocumentPosition(zone2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(fiddleheadEl!);
+        const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+        const zone1 = within(mobileBanner).getByTestId('snippet-zone-1-dna');
+        const zone15 = within(mobileBanner).getByTestId('snippet-zone-1-5-gravity');
+        const zone2 = within(mobileBanner).getByTestId('snippet-zone-2-connections');
 
-      // Shortened mobile CTA: "View 2 more" (retains count, drops "connections")
-      const expandBtn = within(mobileBanner).getByRole('button', { name: 'View 2 more' });
-      expect(expandBtn).toBeInTheDocument();
-      expect(mobileBanner.textContent).not.toContain('more connections');
+        expect(zone1.compareDocumentPosition(zone15) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(zone15.compareDocumentPosition(zone2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-      fireEvent.click(expandBtn);
-      expect(within(mobileBanner).getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+        // All 5 connections render directly inside the scrollable container without "View X more" / "Show less" buttons
+        expect(within(zone2).getAllByTestId(/^snippet-connection-link-/).length).toBe(5);
+        expect(within(mobileBanner).queryByRole('button', { name: /View \d+ more/i })).toBeNull();
+        expect(within(mobileBanner).queryByRole('button', { name: /Show less/i })).toBeNull();
+
+        const handle = within(mobileBanner).getByTestId('mobile-snippet-dismiss-handle');
+        expect(mobileBanner).toHaveAttribute('data-sheet-snap', 'short');
+        fireEvent.click(handle);
+        expect(mobileBanner).toHaveAttribute('data-sheet-snap', 'tall');
+      } finally {
+        if (origScrollHeightDesc) {
+          Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeightDesc);
+        } else {
+          delete (HTMLElement.prototype as any).scrollHeight;
+        }
+      }
     });
 
     it('navigates cleanly when clicking yellow connected entity links in mobile banners and pinned desktop tooltips without mutating canvasLayout', async () => {
@@ -2856,7 +2873,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(isolatedTip.textContent).not.toContain('[Indirect recommendation]');
       unmountDesktop();
 
-      // B. Mobile check: 3 non-self + 1 self-bridge = 3 total -> NO "View 1 more" button; adding a 4th non-self yields "View 1 more" (never "View 2 more")
+      // B. Mobile check: 3 non-self + 1 self-bridge = 3 total rendered bullets (zero View X more button, zero self-bridge prose); adding a 4th yields 4 rendered links
       const { container: mobileEl, rerender: rerenderMobile, unmount: unmountMobile } = render(
         <MusicGraph
           data={multiGraph}
@@ -2888,9 +2905,10 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const mobileBanner3 = await screen.findByTestId('musicgraph-mobile-banner');
       expect(mobileBanner3.textContent).not.toContain('Bridges both constellations');
       expect(within(mobileBanner3).queryByRole('button', { name: /View \d+ more/i })).toBeNull();
+      expect(within(mobileBanner3).getAllByTestId(/^snippet-connection-link-/).length).toBe(3);
       expect(within(mobileBanner3).getByTestId('snippet-connection-link-scene-2::the-smashing-pumpkins-us')).toBeInTheDocument();
 
-      // Add 4th non-self artist link -> View 1 more (not View 2 more)
+      // Add 4th non-self artist link -> 4 rendered non-self links (self-bridge remains excluded)
       const fourNonSelfGraph: GraphData = {
         nodes: [
           ...multiNodes,
@@ -2926,7 +2944,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         fireEvent.click(target!);
       });
       const mobileBanner4 = await screen.findByTestId('musicgraph-mobile-banner');
-      expect(within(mobileBanner4).getByRole('button', { name: 'View 1 more' })).toBeInTheDocument();
+      expect(within(mobileBanner4).getAllByTestId(/^snippet-connection-link-/).length).toBe(4);
+      expect(within(mobileBanner4).queryByRole('button', { name: /View \d+ more/i })).toBeNull();
       unmountMobile();
     });
 

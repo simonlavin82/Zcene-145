@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -1376,7 +1376,9 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
         });
 
-        // Mobile Entity tap opens flush banner with centered bottom grab-handle (zero × button)
+        // Non-overflowing mobile Metadata & Entity banners omit drag handle + fade mask (zero × button) and dismiss via empty-canvas tap
+        expect(screen.queryByTestId('mobile-snippet-dismiss-handle')).toBeNull();
+        expect(screen.queryByTestId('mobile-snippet-overflow-fade')).toBeNull();
         const roadrunnerEl = Array.from(container.querySelectorAll('g.node-element')).find(
           el => el.textContent?.includes('Roadrunner')
         )!;
@@ -1387,22 +1389,357 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(entityBanner.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
         expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
-        const grabHandle = screen.getByTestId('mobile-snippet-dismiss-handle');
-        expect(grabHandle).toBeInTheDocument();
-        fireEvent.click(grabHandle);
+        expect(screen.queryByTestId('mobile-snippet-dismiss-handle')).toBeNull();
+        expect(screen.queryByTestId('mobile-snippet-overflow-fade')).toBeNull();
+        fireEvent.click(container.querySelector('svg')!);
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
+        });
+      });
+
+      it('renders overflow-only Short <-> Tall drag handle + bottom fade mask and dismisses on pull-up from Short', async () => {
+        const origScrollHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+          configurable: true,
+          get() {
+            return this.getAttribute?.('data-testid') === 'musicgraph-mobile-banner-body' ? 420 : 120;
+          },
         });
 
-        // Re-tap empty canvas -> verify upward swipe on grab-handle also dismisses cleanly
-        fireEvent.click(roadrunnerEl);
-        await screen.findByTestId('musicgraph-mobile-banner');
-        const grabHandleSwipe = screen.getByTestId('mobile-snippet-dismiss-handle');
-        fireEvent.touchStart(grabHandleSwipe, { touches: [{ clientX: 180, clientY: 220 }] });
-        fireEvent.touchEnd(grabHandleSwipe, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+        try {
+          const data: GraphData = {
+            nodes: [
+              {
+                id: 'scene-1::madball-us',
+                canonicalId: 'madball-us',
+                sceneId: 'scene-1',
+                sceneIndex: 0,
+                type: 'artist',
+                label: 'Madball',
+                isSeed: true,
+                isSceneSeed: true,
+                group: 1,
+                narrativeSnippet: 'Madball anchored NYHC street aggression with towering grooves.',
+                x: 1000,
+                y: 1000,
+                fx: 1000,
+                fy: 1000,
+              },
+              {
+                id: 'scene-1::sick-of-it-all-us',
+                canonicalId: 'sick-of-it-all-us',
+                sceneId: 'scene-1',
+                sceneIndex: 0,
+                type: 'artist',
+                label: 'Sick Of It All',
+                group: 2,
+                x: 1090,
+                y: 1000,
+                fx: 1090,
+                fy: 1000,
+              },
+            ],
+            links: [
+              {
+                source: 'scene-1::madball-us',
+                target: 'scene-1::sick-of-it-all-us',
+                value: 1,
+                forwardContext: 'shared Lower East Side hardcore stages with',
+              },
+            ],
+          };
+
+          const { container } = render(
+            <MusicGraph
+              data={data}
+              libraryArtists={[]}
+              seedArtists={['Madball']}
+              onNodeClick={vi.fn()}
+              selectedNode={null}
+              isSmallScreen={true}
+              activeFilters={allFilters}
+              searchQuery=""
+              setSearchQuery={vi.fn()}
+              toggleFilter={vi.fn()}
+              legendConfig={baseLegend}
+              legendOrder={legendOrder}
+              scenes={[{ id: 'scene-1', seedArtists: ['Madball'], curatedSceneName: 'NYHC', isBridge: false } as unknown as ProjectScene]}
+              activeSceneId="scene-1"
+            />
+          );
+
+          await waitFor(() => {
+            expect(container.querySelector('g.node-element')).toBeTruthy();
+          });
+          const madballEl = Array.from(container.querySelectorAll('g.node-element')).find(el =>
+            el.textContent?.includes('Madball')
+          )!;
+          fireEvent.click(madballEl);
+
+          const banner = await screen.findByTestId('musicgraph-mobile-banner');
+          expect(banner).toHaveAttribute('data-sheet-snap', 'short');
+          expect(within(banner).getByTestId('mobile-snippet-overflow-fade')).toBeInTheDocument();
+          const handle = within(banner).getByTestId('mobile-snippet-dismiss-handle');
+          expect(handle).toHaveAttribute('aria-expanded', 'false');
+
+          // Tap handle toggles Short -> Tall (fade mask disappears when expanded)
+          fireEvent.click(handle);
+          expect(banner).toHaveAttribute('data-sheet-snap', 'tall');
+          expect(handle).toHaveAttribute('aria-expanded', 'true');
+          expect(within(banner).queryByTestId('mobile-snippet-overflow-fade')).toBeNull();
+
+          // Drag up from Tall (dy <= -40) snaps back to Short without dismissing
+          fireEvent.touchStart(handle, { touches: [{ clientX: 180, clientY: 400 }] });
+          fireEvent.touchMove(handle, { touches: [{ clientX: 180, clientY: 340 }] });
+          fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 180, clientY: 340 }] });
+          expect(banner).toHaveAttribute('data-sheet-snap', 'short');
+          expect(within(banner).getByTestId('mobile-snippet-overflow-fade')).toBeInTheDocument();
+
+          // Drag down from Short (dy >= 40) snaps to Tall
+          fireEvent.touchStart(handle, { touches: [{ clientX: 180, clientY: 220 }] });
+          fireEvent.touchMove(handle, { touches: [{ clientX: 180, clientY: 280 }] });
+          fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 180, clientY: 280 }] });
+          expect(banner).toHaveAttribute('data-sheet-snap', 'tall');
+
+          // Tap back to Short, then pull up from Short (dy <= -36) dismisses cleanly
+          fireEvent.touchStart(handle, { touches: [{ clientX: 180, clientY: 400 }] });
+          fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 180, clientY: 400 }] });
+          expect(banner).toHaveAttribute('data-sheet-snap', 'short');
+
+          fireEvent.touchStart(handle, { touches: [{ clientX: 180, clientY: 220 }] });
+          fireEvent.touchMove(handle, { touches: [{ clientX: 180, clientY: 165 }] });
+          fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 180, clientY: 165 }] });
+          await waitFor(() => {
+            expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
+          });
+        } finally {
+          if (origScrollHeightDesc) {
+            Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeightDesc);
+          } else {
+            delete (HTMLElement.prototype as any).scrollHeight;
+          }
+        }
+      });
+
+      it('renders fixed top < ... > paging rail and horizontal swipe across visible Artists & Labels (Ordering A + pinned-first, multi/single scene labels, background Deep Cuts sync)', async () => {
+        const scenes: ProjectScene[] = [
+          {
+            id: 'scene-1',
+            sceneId: 'scene-1',
+            seedArtists: ['Radiohead'],
+            curatedSceneName: 'Alternative Rock',
+            graphData: { nodes: [{ id: 'scene-1::radiohead-gb' } as any], links: [] },
+          } as any,
+          {
+            id: 'scene-2',
+            sceneId: 'scene-2',
+            seedArtists: ['Madball'],
+            curatedSceneName: 'Hardcore Punk',
+            graphData: { nodes: [{ id: 'scene-2::madball-us' } as any], links: [] },
+          } as any,
+        ];
+
+        const radiohead: Node = {
+          id: 'scene-1::radiohead-gb',
+          canonicalId: 'radiohead-gb',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'Radiohead',
+          isSeed: true,
+          isSceneSeed: true,
+          group: 1,
+          narrativeSnippet: 'Radiohead rebuilt UK guitar rock around spectral dread.',
+          x: 1000,
+          y: 1000,
+          fx: 1000,
+          fy: 1000,
+        };
+        const parlophone: Node = {
+          id: 'scene-1::parlophone',
+          canonicalId: 'parlophone',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'label',
+          label: 'Parlophone',
+          group: 3,
+          narrativeSnippet: 'Parlophone issued landmark British alternative records.',
+          x: 1120,
+          y: 1040,
+          fx: 1120,
+          fy: 1040,
+        };
+        const madball: Node = {
+          id: 'scene-2::madball-us',
+          canonicalId: 'madball-us',
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          type: 'artist',
+          label: 'Madball',
+          isSeed: true,
+          isSceneSeed: true,
+          group: 1,
+          narrativeSnippet: 'Madball drove New York hardcore forward.',
+          x: 2050,
+          y: 1000,
+          fx: 2050,
+          fy: 1000,
+        };
+        const madballDupDimmed: Node = {
+          id: 'scene-1::madball-us',
+          canonicalId: 'madball-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'Madball',
+          group: 2,
+          x: 1180,
+          y: 960,
+          fx: 1180,
+          fy: 960,
+        };
+        const genreNode: Node = {
+          id: 'genre-alt',
+          canonicalId: 'genre-alt',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'genre',
+          label: 'Alternative Rock',
+          group: 4,
+          x: 920,
+          y: 1080,
+          fx: 920,
+          fy: 1080,
+        };
+
+        const data: GraphData = {
+          nodes: [radiohead, parlophone, madball, madballDupDimmed, genreNode],
+          links: [
+            { source: 'scene-1::radiohead-gb', target: 'scene-1::parlophone', value: 1, forwardContext: 'released seminal albums on' },
+            { source: 'scene-1::radiohead-gb', target: 'genre-alt', value: 1 },
+            { source: 'scene-2::madball-us', target: 'scene-1::madball-us', value: 1, isCrossSceneBridge: true, bridgeType: 'identity' },
+          ],
+        };
+
+        // Ordering A from GraphPage: [radiohead, parlophone, madball], with parlophone pinned so deck order becomes [parlophone, radiohead, madball]
+        const activeNodes = [radiohead, parlophone, madball];
+        const pinnedNodes = new Set<string>(['scene-1::parlophone']);
+
+        const MobileHost = () => {
+          const [selNode, setSelNode] = React.useState<Node | null>(null);
+          const onNodeClickSpy = React.useRef(vi.fn());
+          const onStepSpy = React.useRef(vi.fn((node: Node) => setSelNode(node)));
+          return (
+            <div>
+              <MusicGraph
+                data={data}
+                libraryArtists={[]}
+                seedArtists={['Radiohead', 'Madball']}
+                activeNodes={activeNodes}
+                pinnedNodes={pinnedNodes}
+                onNodeClick={onNodeClickSpy.current}
+                onMobileBannerStep={onStepSpy.current}
+                selectedNode={selNode}
+                isSmallScreen={true}
+                activeFilters={allFilters}
+                searchQuery=""
+                setSearchQuery={vi.fn()}
+                toggleFilter={vi.fn()}
+                legendConfig={baseLegend}
+                legendOrder={legendOrder}
+                scenes={scenes}
+                activeSceneId="scene-1"
+                dimmedDuplicateSceneIds={['scene-1']}
+              />
+              <div data-testid="selected-node-tracker">{selNode?.id || 'none'}</div>
+            </div>
+          );
+        };
+
+        const { container, unmount } = render(<MobileHost />);
         await waitFor(() => {
-          expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
+          expect(container.querySelectorAll('g.node-element').length).toBeGreaterThanOrEqual(4);
         });
+
+        // 1. Metadata banner omits paging rail cleanly
+        const altGenreEl = Array.from(container.querySelectorAll('g.node-element')).find(el =>
+          el.textContent?.includes('Alternative Rock')
+        )!;
+        fireEvent.click(altGenreEl);
+        await screen.findByTestId('musicgraph-mobile-banner');
+        expect(screen.queryByTestId('mobile-snippet-paging-rail')).toBeNull();
+
+        // 2. Tap pinned Label first: shows Alternative Rock · 1 / 3 (Madball dup skipped -> count is 3)
+        const labelEl = Array.from(container.querySelectorAll('g.node-element')).find(el =>
+          el.textContent?.includes('Parlophone')
+        )!;
+        fireEvent.click(labelEl);
+        const rail = await screen.findByTestId('mobile-snippet-paging-rail');
+        expect(within(rail).getByTestId('mobile-snippet-paging-label')).toHaveTextContent('Alternative Rock·1 / 3');
+        expect(within(rail).getByTestId('mobile-snippet-prev')).toBeDisabled();
+        expect(within(rail).getByTestId('mobile-snippet-next')).not.toBeDisabled();
+
+        // 3. Click Next -> Radiohead (Alternative Rock · 2 / 3), banner stays open and selectedNode syncs!
+        fireEvent.click(within(rail).getByTestId('mobile-snippet-next'));
+        await waitFor(() => {
+          expect(screen.getByTestId('mobile-snippet-paging-label')).toHaveTextContent('Alternative Rock·2 / 3');
+          expect(screen.getByTestId('selected-node-tracker')).toHaveTextContent('scene-1::radiohead-gb');
+          expect(screen.getByTestId('musicgraph-mobile-banner')).toBeInTheDocument();
+        });
+
+        // 4. Horizontal swipe left (dx < -44) -> Madball (Hardcore Punk · 3 / 3)
+        const bodyEl = screen.getByTestId('musicgraph-mobile-banner-body');
+        fireEvent.touchStart(bodyEl, { touches: [{ clientX: 280, clientY: 110 }] });
+        fireEvent.touchMove(bodyEl, { touches: [{ clientX: 200, clientY: 115 }] });
+        fireEvent.touchEnd(bodyEl, { changedTouches: [{ clientX: 200, clientY: 115 }] });
+        await waitFor(() => {
+          expect(screen.getByTestId('mobile-snippet-paging-label')).toHaveTextContent('Hardcore Punk·3 / 3');
+          expect(screen.getByTestId('selected-node-tracker')).toHaveTextContent('scene-2::madball-us');
+          expect(screen.getByTestId('mobile-snippet-next')).toBeDisabled();
+        });
+
+        // 5. Horizontal swipe right (dx > +44) -> back to Radiohead (Alternative Rock · 2 / 3)
+        fireEvent.touchStart(bodyEl, { touches: [{ clientX: 120, clientY: 110 }] });
+        fireEvent.touchMove(bodyEl, { touches: [{ clientX: 210, clientY: 114 }] });
+        fireEvent.touchEnd(bodyEl, { changedTouches: [{ clientX: 210, clientY: 114 }] });
+        await waitFor(() => {
+          expect(screen.getByTestId('mobile-snippet-paging-label')).toHaveTextContent('Alternative Rock·2 / 3');
+        });
+        unmount();
+
+        // 6. Single-scene board omits scene name prefix (shows pure "1 / 2")
+        render(
+          <MusicGraph
+            data={{
+              nodes: [radiohead, parlophone],
+              links: [{ source: 'scene-1::radiohead-gb', target: 'scene-1::parlophone', value: 1 }],
+            }}
+            libraryArtists={[]}
+            seedArtists={['Radiohead']}
+            activeNodes={[radiohead, parlophone]}
+            onNodeClick={vi.fn()}
+            onMobileBannerStep={vi.fn()}
+            selectedNode={null}
+            isSmallScreen={true}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={[scenes[0]]}
+            activeSceneId="scene-1"
+          />
+        );
+        await waitFor(() => {
+          expect(document.querySelectorAll('g.node-element').length).toBe(2);
+        });
+        const singleRadiohead = Array.from(document.querySelectorAll('g.node-element')).find(el =>
+          el.textContent?.includes('Radiohead')
+        )!;
+        fireEvent.click(singleRadiohead);
+        const singleLabel = await screen.findByTestId('mobile-snippet-paging-label');
+        expect(singleLabel.textContent?.trim()).toBe('1 / 2');
       });
 
       it('renders unified text-xs snippet typography and 44px cached album artwork thumbnail on desktop and mobile artists while omitting non-artists, missing DNA, not-found, Wikimedia hosts, and onError failures', async () => {

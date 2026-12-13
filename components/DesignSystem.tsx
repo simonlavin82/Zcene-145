@@ -1881,7 +1881,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="text-xs font-semibold uppercase tracking-wider">Inline List Expansion</span>
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Essential Listening</strong>, <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), <code className="text-zinc-300">View N more</code> / <code className="text-zinc-300">Show less</code> on Connections mobile banners, and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>).
+                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Essential Listening</strong>, <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
                                         </p>
                                     </div>
                                 </div>
@@ -5118,79 +5118,96 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="space-y-3">
                                                 <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Mobile Variant (Top Drop Banner)</h5>
                                                 <div className="bg-zinc-900/30 border border-zinc-800 flex flex-col items-center justify-start h-[360px] relative overflow-hidden rounded-lg">
-                                                     <div className="w-full bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 backdrop-blur-md flex flex-col gap-1.5 text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] absolute top-0 left-0 max-h-[55vh]">
-                                                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 scrollbar-hide">
-                                                             <div className="min-w-0 w-full shrink-0">
-                                                                  <div className="flex items-start gap-2.5 min-w-0">
-                                                                      <div className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0">
-                                                                          <img
-                                                                              src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
-                                                                              alt="Never Hungrier artwork preview"
-                                                                              className="w-full h-full object-cover block"
-                                                                          />
-                                                                      </div>
-                                                                      <p className={`text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words${!demoMobileBannerExpanded ? ' line-clamp-4' : ''}`}>A defining force in modern beatdown hardcore, originating from Michigan.</p>
-                                                                  </div>
-                                                             </div>
-                                                             <div className="flex flex-col gap-1 mt-1 pt-1.5">
-                                                                 <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
-                                                                     <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                     <span>
-                                                                         <span className="text-zinc-400 font-normal">Performs in the genre of</span>{" "}
-                                                                         <span className="text-primary font-normal">Beatdown Hardcore</span>
-                                                                     </span>
-                                                                 </div>
-                                                                 <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
-                                                                     <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                     <span>
-                                                                         <span className="text-zinc-400 font-normal">Releases music on</span>{" "}
-                                                                         <span className="text-primary font-normal">Triple B Records</span>
-                                                                     </span>
-                                                                 </div>
-                                                                 
-                                                                 {demoMobileBannerExpanded && (
-                                                                     <>
-                                                                         <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
-                                                                             <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                             <span>
-                                                                                 <span className="text-zinc-400 font-normal">Signed to</span>{" "}
-                                                                                 <span className="text-primary font-normal">Closed Casket Activities</span>
-                                                                             </span>
-                                                                         </div>
-                                                                         <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
-                                                                             <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                             <span>
-                                                                                 <span className="text-zinc-400 font-normal">Shared early LA scene with</span>{" "}
-                                                                                 <span className="text-primary font-normal">God's Hate</span>
-                                                                             </span>
-                                                                         </div>
-                                                                         <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
-                                                                             <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                             <span>
-                                                                                 <span className="text-zinc-400 font-normal">Toured extensively with</span>{" "}
-                                                                                 <span className="text-primary font-normal">Terror</span>
-                                                                             </span>
-                                                                         </div>
-                                                                     </>
-                                                                 )}
-                                                             </div>
-                                                         </div>
-                                                         
-                                                         <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
-                                                             <Button
+                                                     <div
+                                                         style={{ maxHeight: demoMobileBannerExpanded ? '290px' : '220px' }}
+                                                         className="w-full bg-zinc-950/95 border-b border-zinc-700/80 backdrop-blur-md flex flex-col text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] absolute top-0 left-0 overflow-hidden transition-[max-height] duration-200 ease-out"
+                                                     >
+                                                         <div className="h-9 px-3 border-b border-zinc-800/70 flex items-center justify-between gap-2 shrink-0 select-none">
+                                                             <button
                                                                  type="button"
-                                                                 variant="secondary"
-                                                                 size="sm"
-                                                                 onClick={() => setDemoMobileBannerExpanded(prev => !prev)}
+                                                                 aria-label="Previous entity"
+                                                                 className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:scale-90 transition-all shrink-0 cursor-pointer"
                                                              >
-                                                                 {demoMobileBannerExpanded ? 'Show less' : 'View 7 more'}
-                                                             </Button>
+                                                                 <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
+                                                             </button>
+                                                             <div className="min-w-0 flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                                                                 <span className="truncate min-w-0 text-zinc-300">Alternative Rock</span>
+                                                                 <span className="text-zinc-600 shrink-0" aria-hidden="true">·</span>
+                                                                 <span className="shrink-0 tabular-nums">1 / 55</span>
+                                                             </div>
+                                                             <button
+                                                                 type="button"
+                                                                 aria-label="Next entity"
+                                                                 className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:scale-90 transition-all shrink-0 cursor-pointer"
+                                                             >
+                                                                 <span className="material-symbols-outlined !text-[18px]">chevron_right</span>
+                                                             </button>
+                                                         </div>
+                                                         <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+                                                             <div className="overflow-y-auto flex-1 min-h-0 px-4 py-3 flex flex-col gap-1.5 scrollbar-hide touch-pan-y">
+                                                                 <div className="min-w-0 w-full shrink-0">
+                                                                      <div className="flex items-start gap-2.5 min-w-0">
+                                                                          <div className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0">
+                                                                              <img
+                                                                                  src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
+                                                                                  alt="Never Hungrier artwork preview"
+                                                                                  className="w-full h-full object-cover block"
+                                                                              />
+                                                                          </div>
+                                                                          <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                                      </div>
+                                                                 </div>
+                                                                 <div className="flex flex-col gap-1 mt-1 pt-1.5">
+                                                                     <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                         <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                         <span>
+                                                                             <span className="text-zinc-400 font-normal">Performs in the genre of</span>{" "}
+                                                                             <span className="text-primary font-normal">Beatdown Hardcore</span>
+                                                                         </span>
+                                                                     </div>
+                                                                     <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                         <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                         <span>
+                                                                             <span className="text-zinc-400 font-normal">Releases music on</span>{" "}
+                                                                             <span className="text-primary font-normal">Triple B Records</span>
+                                                                         </span>
+                                                                     </div>
+                                                                     <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                         <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                         <span>
+                                                                             <span className="text-zinc-400 font-normal">Signed to</span>{" "}
+                                                                             <span className="text-primary font-normal">Closed Casket Activities</span>
+                                                                         </span>
+                                                                     </div>
+                                                                     <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                         <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                         <span>
+                                                                             <span className="text-zinc-400 font-normal">Shared early LA scene with</span>{" "}
+                                                                             <span className="text-primary font-normal">God's Hate</span>
+                                                                         </span>
+                                                                     </div>
+                                                                     <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                         <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                         <span>
+                                                                             <span className="text-zinc-400 font-normal">Toured extensively with</span>{" "}
+                                                                             <span className="text-primary font-normal">Terror</span>
+                                                                         </span>
+                                                                     </div>
+                                                                 </div>
+                                                             </div>
+                                                             {!demoMobileBannerExpanded && (
+                                                                 <div
+                                                                     aria-hidden="true"
+                                                                     className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-transparent"
+                                                                 />
+                                                             )}
                                                          </div>
                                                          <button
                                                              type="button"
-                                                             aria-label="Dismiss snippet"
-                                                             onClick={() => setDemoMobileBannerExpanded(false)}
-                                                             className="pointer-events-auto pt-1.5 pb-1 -mb-1.5 w-full shrink-0 flex items-center justify-center cursor-pointer group"
+                                                             aria-label={demoMobileBannerExpanded ? 'Collapse snippet' : 'Expand snippet'}
+                                                             aria-expanded={demoMobileBannerExpanded}
+                                                             onClick={() => setDemoMobileBannerExpanded(prev => !prev)}
+                                                             className="pointer-events-auto h-8 w-full shrink-0 flex items-center justify-center cursor-ns-resize touch-none select-none group border-t border-zinc-800/40 bg-zinc-950/95"
                                                          >
                                                              <span aria-hidden="true" className="w-8 h-1 rounded-full bg-zinc-700/80 group-hover:bg-zinc-500 group-active:bg-zinc-500 transition-colors" />
                                                          </button>
@@ -5208,7 +5225,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <li><strong>Artist Album Artwork Thumbnail:</strong> Artist snippets with DNA copy and a validated cached <code>detailsCache</code> artwork URL render a pure visual <code>44px</code> square thumbnail (<code>w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0</code>, zero play overlay) beside the lead blurb inside a <code>flex items-start gap-2.5</code> row on both desktop and mobile. Non-artist nodes (Labels, Genres, Origins, Founded), missing DNA copy, <code>not-found</code> monograms, disallowed Wikimedia/Wikipedia hosts, and failed <code>onError</code> images omit the thumbnail cleanly with zero CLS and zero extra network fetches.</li>
                                                 <li><strong>Relational Contexts &amp; Clickable Connected Entities:</strong> Uses <code>text-xs leading-snug text-zinc-400 font-normal</code> for structural descriptions and <code>text-primary font-normal</code> for connected entity names. Inside Zone 2 of mobile banners and pinned desktop tooltips, visible navigable artists and labels render as interactive yellow links (<code>pointer-events-auto</code>, underline on hover) that smoothly center the target node on the canvas (keeping mobile in Connections with horizontal and obstruction-safe vertical pan, while re-pinning and syncing Deep Cuts on desktop with zero layout persistence churn). Same-entity cross-scene identity twins (<code>bridgeType: &apos;identity&apos;</code> or matching canonical artist/label) are excluded from Zone 2 bullets while distinct cross-scene <code>sonic_lineage</code> peers remain prioritized at the top.</li>
                                                 <li><strong>Unified Micro-Bio / Snippet Typography:</strong> Zone 1 DNA copy uses <code>text-xs leading-normal font-normal text-zinc-400</code> (12px) matching Zone 2&apos;s <code>text-xs leading-snug</code> bullets and Metadata titles for crisp vertical density on dark backgrounds. Rendered as a block-level <code>&lt;p&gt;</code> element so line-height applies correctly.</li>
-                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code>, dismissing via empty-canvas tap (<code>clickDistance(6)</code>) or a centered bottom grab-handle pill (<code>w-8 h-1 rounded-full bg-zinc-700/80</code>, tap or upward swipe on the handle), paired with an optional <code>View N more</code> / <code>Show less</code> expansion toggle. Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
+                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner at <code>top: 0</code>. Artist and Label banners (<code>mobileNavigableDeck.length &gt; 1</code>) render a fixed <code>h-9</code> top <code>&lt; ... &gt;</code> paging rail matching Deep Cuts chevron tokens (<code>w-8 h-8 rounded-xl</code>), displaying <code>&#123;Scene Name&#125; · &#123;idx + 1&#125; / &#123;len&#125;</code> on multi-scene boards or <code>&#123;idx + 1&#125; / &#123;len&#125;</code> on single-scene boards, stepping strictly across visible Artists and Labels in Ordering A + pinned-first parity while silently syncing Deep Cuts in the background without leaving Connections. Metadata banners omit the paging rail cleanly. Touch input uses 3-axis arbitration: horizontal body swipe (<code>|dx| &gt;= 44px</code>) pages next/previous entities, vertical body scroll (<code>overscroll-behavior-y: contain</code>) scrolls connections, and vertical handle drag (<code>h-8</code> hit target, <code>touch-action: none</code>, <code>rAF</code> direct-DOM <code>maxHeight</code>) smoothly resizes between Short (<code>~38vh</code>, max 250px) and Tall (<code>65vh</code>, leaving tappable canvas above the mobile bottom nav) or dismisses when pulled up from Short. The bottom drag handle and Short-mode gradient fade mask render strictly when content overflows; non-overflowing banners hug their natural height and dismiss via empty-canvas tap (<code>clickDistance(6)</code>).</li>
                                                 <li><strong>Client-Side US English:</strong> Upstream Firestore description strings flow directly, relying on standard US English from the backend.</li>
                                             </ul>
                                         </div>
@@ -5791,7 +5808,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Pins the contextual snippet container with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), wider <code>+36px</code> node ring clearance (<code>DESKTOP_TOOLTIP_NODE_GAP</code>), canvas-aware bounds clamping (clearing the <code>CONNECTIONS</code> header, top Legend bar, and bottom panel edge while left-flipping inside <code>CONNECTIONS</code> before <code>DEEP CUTS</code> with a narrow-column viewport fallback), pan/zoom screen position freeze once pinned (clearing transient unpinned hover previews on drag start), single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets unify onto the <code>text-xs</code> scale (<code>leading-normal</code> lead DNA and <code>leading-snug</code> connection bullets), render a pure visual <code>w-11 h-11</code> cached artwork thumbnail beside the lead blurb (omitted on non-artist nodes, missing DNA, <code>not-found</code>, disallowed hosts, and <code>onError</code>), and display a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned stationary until dismissed via <code>Escape</code>, re-click, or background click (where <code>Escape</code> and re-click close only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with empty-canvas tap or centered bottom grab-handle dismissal.
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), wider <code>+36px</code> node ring clearance (<code>DESKTOP_TOOLTIP_NODE_GAP</code>), canvas-aware bounds clamping (clearing the <code>CONNECTIONS</code> header, top Legend bar, and bottom panel edge while left-flipping inside <code>CONNECTIONS</code> before <code>DEEP CUTS</code> with a narrow-column viewport fallback), pan/zoom screen position freeze once pinned (clearing transient unpinned hover previews on drag start), single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets unify onto the <code>text-xs</code> scale (<code>leading-normal</code> lead DNA and <code>leading-snug</code> connection bullets), render a pure visual <code>w-11 h-11</code> cached artwork thumbnail beside the lead blurb (omitted on non-artist nodes, missing DNA, <code>not-found</code>, disallowed hosts, and <code>onError</code>), and display a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned stationary until dismissed via <code>Escape</code>, re-click, or background click (where <code>Escape</code> and re-click close only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner; Artist and Label banners include a fixed top <code>&lt; ... &gt;</code> paging rail plus horizontal body swipe across visible Artists and Labels (Ordering A + pinned-first parity, centering each stepped node in the open safe band and keeping Connections active while Deep Cuts syncs in the background), paired with an overflow-only Short (<code>~38vh</code>) to Tall (<code>65vh</code>) real bottom drag handle (tap to toggle, drag down to expand, pull up from Short or tap empty canvas to dismiss).
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">

@@ -2145,7 +2145,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     expect(180 + tightWindow!.deltaY).toBe(370);
   });
 
-  it('29. mobile snippet tap auto-pans obstructed node once without mutating canvasLayout or panning on View X more / Show less', async () => {
+  it('29. mobile snippet tap auto-pans obstructed node once without mutating canvasLayout or panning on overflow handle toggle', async () => {
     const origResizeObserver = global.ResizeObserver;
     const roObservers: Array<{ cb: any; target: any }> = [];
     global.ResizeObserver = class {
@@ -2178,6 +2178,13 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     ];
 
     const origGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    const origScrollHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return this.getAttribute?.('data-testid') === 'musicgraph-mobile-banner-body' ? 420 : 120;
+      },
+    });
     HTMLElement.prototype.getBoundingClientRect = function () {
       const testId = this.getAttribute?.('data-testid');
       if (testId === 'musicgraph-mobile-banner') {
@@ -2227,20 +2234,26 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       // Auto-pan must never mutate canvasLayout / trigger onCoordinatesSettled
       expect(onCoordinatesSettled).not.toHaveBeenCalled();
 
-      // If "View X more" toggle is rendered, toggling it must NOT trigger a pan or persistence write
-      const expandBtn = screen.queryByRole('button', { name: /View \d+ more/i });
-      if (expandBtn) {
+      // Toggling the overflow drag handle Short <-> Tall must NOT trigger a pan or persistence write
+      const expandHandle = screen.queryByTestId('mobile-snippet-dismiss-handle');
+      expect(expandHandle).toBeInTheDocument();
+      if (expandHandle) {
         const mainGroup = container.querySelector('g.main-container');
         const transformBeforeExpand = mainGroup?.getAttribute('transform');
         act(() => {
-          fireEvent.click(expandBtn);
+          fireEvent.click(expandHandle);
         });
-        expect(screen.getByRole('button', { name: /Show less/i })).toBeInTheDocument();
+        expect(banner).toHaveAttribute('data-sheet-snap', 'tall');
         expect(mainGroup?.getAttribute('transform')).toBe(transformBeforeExpand);
         expect(onCoordinatesSettled).not.toHaveBeenCalled();
       }
     } finally {
       HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
+      if (origScrollHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeightDesc);
+      } else {
+        delete (HTMLElement.prototype as any).scrollHeight;
+      }
       global.ResizeObserver = origResizeObserver;
     }
   });
