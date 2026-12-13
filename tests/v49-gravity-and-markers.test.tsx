@@ -37,6 +37,7 @@ import MusicGraph, {
   ZOOM_OUT_STEP_MULTIPLIER,
   SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP,
   SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE,
+  SCENE_FOCUS_MOBILE_VERTICAL_CAP,
 } from '../components/MusicGraph';
 import { GravityReadout, computeSnippetGravityRows } from '../components/GravityReadout';
 import HelpPage from '../components/HelpPage';
@@ -2788,7 +2789,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(ZOOM_IN_STEP_MULTIPLIER).toBe(1.5);
       expect(ZOOM_OUT_STEP_MULTIPLIER).toBe(0.75);
       expect(SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP).toBe(1.25);
-      expect(SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE).toBe(1.5);
+      expect(SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE).toBe(2.25);
+      expect(SCENE_FOCUS_MOBILE_VERTICAL_CAP).toBe(1.575);
     });
 
     it('frames Desktop Wide (+32px Y offset below 74px legend bar) at 1.25x in focus mode and 1.0x in fit mode', () => {
@@ -2850,7 +2852,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(fit.ty + cy * fit.k).toBeCloseTo(600 / 2, 5);
     });
 
-    it('frames Mobile portrait (375x611 and 390x788) at 1.5x with -24px Y offset and scaleY * 1.05 vertical safety cap', () => {
+    it('frames Mobile portrait (375x611 and 390x788) at 2.25x (+1 notch) with -24px Y offset, root-artist centering, and scaleY * 1.575 vertical safety cap', () => {
       const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780
       const cy = (sceneBox.minY + sceneBox.maxY) / 2;
 
@@ -2862,8 +2864,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         isCompactMode: true,
         mode: 'focus',
       });
-      // availableWidth = 375 - 80 = 295 -> fitScale = 295 / 820 = 0.359756... -> * 1.5 = 0.539634...
-      expect(seFocus.k).toBeCloseTo((295 / 820) * 1.5, 4);
+      // availableWidth = 375 - 80 = 295 -> fitScale = 295 / 820 = 0.359756... -> * 2.25 = 0.809451...
+      expect(seFocus.k).toBeCloseTo((295 / 820) * 2.25, 4);
       expect(seFocus.ty + cy * seFocus.k).toBeCloseTo(611 / 2 - 24, 5);
 
       const modernFocus = computeCameraFraming({
@@ -2874,10 +2876,38 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         isCompactMode: true,
         mode: 'focus',
       });
-      expect(modernFocus.k).toBeCloseTo(((390 - 80) / 820) * 1.5, 4);
+      expect(modernFocus.k).toBeCloseTo(((390 - 80) / 820) * 2.25, 4);
       expect(modernFocus.ty + cy * modernFocus.k).toBeCloseTo(788 / 2 - 24, 5);
 
-      // Tall/narrow scene: scaleX * 1.5 would clip vertically, so scaleY * 1.05 caps k
+      // Root-artist focusCenterX/focusCenterY centers mobile focus directly on the active scene's root
+      const rootFocused = computeCameraFraming({
+        viewportWidth: 375,
+        viewportHeight: 611,
+        ...sceneBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'focus',
+        focusCenterX: 920,
+        focusCenterY: 1080,
+      });
+      expect(rootFocused.tx + 920 * rootFocused.k).toBeCloseTo(375 / 2, 5);
+      expect(rootFocused.ty + 1080 * rootFocused.k).toBeCloseTo(611 / 2 - 24, 5);
+
+      // Fit mode ignores focusCenterX/focusCenterY and stays centered on full bounding box
+      const fitIgnoredFocusCenter = computeCameraFraming({
+        viewportWidth: 375,
+        viewportHeight: 611,
+        ...sceneBox,
+        isSmallScreen: true,
+        isCompactMode: true,
+        mode: 'fit',
+        focusCenterX: 920,
+        focusCenterY: 1080,
+      });
+      expect(fitIgnoredFocusCenter.tx + 1000 * fitIgnoredFocusCenter.k).toBeCloseTo(375 / 2, 5);
+      expect(fitIgnoredFocusCenter.ty + 1000 * fitIgnoredFocusCenter.k).toBeCloseTo(611 / 2 - 24, 5);
+
+      // Tall/narrow scene: scaleX * 2.25 would clip vertically, so scaleY * 1.575 caps k
       const tallBox = { minX: 850, maxX: 1150, minY: 500, maxY: 1500 }; // 300 x 1000
       const tallFocus = computeCameraFraming({
         viewportWidth: 375,
@@ -2888,7 +2918,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         mode: 'focus',
       });
       const availableHeight = 611 - 28 - 76; // 507
-      const expectedScaleYCap = (availableHeight / 1000) * 1.05;
+      const expectedScaleYCap = (availableHeight / 1000) * 1.575;
       expect(tallFocus.k).toBeCloseTo(expectedScaleYCap, 5);
     });
 

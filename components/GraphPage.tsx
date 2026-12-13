@@ -3061,7 +3061,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${isGuest ? 'pb-[calc(env(safe-area-inset-bottom)+5.5rem)] md:pb-4' : ''}`}
         style={{ overscrollBehaviorY: 'contain' }}
       >
-        <div className="flex flex-col" role="tablist" aria-label="Project Scenes">
+        <div className="flex flex-col min-w-0" role="tablist" aria-label="Project Scenes">
           {orderedSceneEntries.map((entry, visualIdx) => {
             const { scene, sceneKey, stopNumber } = entry;
             const isCurrent = sceneKey === activeSceneKeyResolved;
@@ -3150,7 +3150,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       handleSceneCardToggle();
                     }
                   }}
-                  className={`relative rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
+                  className={`relative min-w-0 rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
                     isSceneDimmed
                       ? isCurrent
                         ? 'bg-zinc-950/70 border-dashed border-primary/50 shadow-sm'
@@ -3170,7 +3170,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 >
                   {/* Card Header Row — locked to top rail so expand/collapse and multi-line wrapping never shift badges or actions */}
                   <div className="pl-3 pr-4 py-3">
-                    <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                    <div className="flex items-center justify-between gap-2 min-h-[20px] min-w-0">
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <span
                           data-testid={`scene-stop-badge-${sceneKey}`}
@@ -3281,10 +3281,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
                     {/* Collapsed-only wrapping artist list (3-line clamp) + quiet N ANCHORS micro-line */}
                     {!isCardExpanded && (
-                      <div className="pl-[30px] mt-1 space-y-1.5">
+                      <div className="pl-[30px] mt-1 space-y-1.5 min-w-0">
                         <p
                           data-testid={`scene-roots-subtitle-${sceneKey}`}
-                          className={`text-[11px] leading-snug line-clamp-3 break-words ${
+                          title={seedCount > 0 ? collapsedRootsSubtitle : undefined}
+                          className={`text-[11px] leading-snug line-clamp-3 break-words min-w-0 ${
                             seedCount > 0 ? 'text-zinc-400' : 'text-zinc-600 italic'
                           } ${isSceneDimmed ? 'opacity-60' : ''}`}
                         >
@@ -3307,16 +3308,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   {/* Smooth CSS Grid-Row Inline Accordion Body (clears overflow-hidden once open for Anchors dropdowns) */}
                   {!isGuest && (
                     <div
-                      className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                      className={`grid grid-cols-1 transition-[grid-template-rows] duration-200 ease-out ${
                         isCardExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
                       }`}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className={isCardExpanded && isOverflowOpen ? 'overflow-visible' : 'overflow-hidden'}>
+                      <div className={`min-w-0 ${isCardExpanded && isOverflowOpen ? 'overflow-visible' : 'overflow-hidden'}`}>
                         {isCardExpanded && (
-                          <div className="px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2 cursor-default">
-                            <div ref={seedInputContainerRef} className="relative pt-1.5">
-                              <form onSubmit={handleAddFromSearch} className="relative">
+                          <div className="min-w-0 px-3 pb-3 pt-1 border-t border-zinc-800/70 space-y-2 cursor-default">
+                            <div ref={seedInputContainerRef} className="relative pt-1.5 min-w-0">
+                              <form onSubmit={handleAddFromSearch} className="relative min-w-0">
                                 <input
                                   autoComplete="off"
                                   data-1p-ignore="true"
@@ -3343,7 +3344,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   aria-autocomplete="list"
                                   aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
                                   aria-controls="seed-autocomplete-list"
-                                  className={`w-full h-10 appearance-none rounded-xl border ${
+                                  className={`w-full min-w-0 h-10 appearance-none rounded-xl border ${
                                     isOptionalEmptyDraftScene
                                       ? 'border-zinc-800 focus:border-zinc-600 focus:ring-1 focus:ring-zinc-500/50'
                                       : 'border-zinc-700 focus:ring-1 focus:ring-primary'
@@ -3378,16 +3379,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             </div>
 
                             {selectedSeedArtists.length > 0 && (
-                              <div className="space-y-1.5 pt-0.5">
+                              <div className="space-y-1.5 pt-0.5 min-w-0">
                                 {selectedSeedArtists.map(artist => {
                                   const displayArtistName = cleanArtistDisplayName(artist.name, data?.nodes);
                                   return (
                                     <div
                                       key={artist.name}
                                       data-testid="seed-artist-row"
-                                      className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
+                                      className="h-8 w-full min-w-0 flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white transition-colors"
                                     >
-                                      <span title={displayArtistName} className="text-[13px] font-normal select-none truncate min-w-0">
+                                      <span title={displayArtistName} className="flex-1 min-w-0 text-[13px] font-normal select-none truncate">
                                         {displayArtistName}
                                       </span>
                                       {!isGuest && (
@@ -3395,7 +3396,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                           type="button"
                                           disabled={isLoading || Boolean(isHydrating) || isPreFlightChecking}
                                           onClick={() => handleRemoveArtist(artist.name)}
-                                          className="flex-shrink-0 w-8 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-700/70 transition-colors leading-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                          className="shrink-0 w-8 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-700/70 transition-colors leading-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                           title={`Remove ${displayArtistName}`}
                                           aria-label={`Remove ${displayArtistName}`}
                                         >
@@ -3598,7 +3599,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       {!isGuest && (
         <div
           data-testid="roots-pinned-cta-footer"
-          className="shrink-0 border-t border-zinc-800/80 bg-zinc-900 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-3 z-20"
+          className="shrink-0 border-t border-zinc-800/80 bg-zinc-900 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+5rem)] md:pb-3 z-20"
         >
           <Button
             ref={createZceneBtnRef}
@@ -4364,8 +4365,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
 
                 {/* Mobile Floating Navigation Bar */}
-                <div className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-sm md:hidden transition-all duration-300 ease-in-out print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 pointer-events-auto translate-y-0'}`}>
-                    <nav className="flex items-center justify-between p-1.5 bg-zinc-900/95 border border-zinc-700/80 rounded-xl shadow-[0_12px_36px_rgba(0,0,0,0.6),0_2px_8px_rgba(0,0,0,0.4)]">
+                <div
+                    data-testid="mobile-bottom-nav"
+                    className={`fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-sm md:hidden transition-all duration-300 ease-in-out print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none translate-y-4' : 'opacity-100 pointer-events-auto translate-y-0'}`}
+                >
+                    <nav className="flex items-center justify-between gap-1 p-1 bg-zinc-950/95 backdrop-blur-md border border-zinc-700/90 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]">
                         {(['artists', 'spiderweb', 'details'] as MobileTab[]).map(tab => {
                             const isActive = activeTab === tab;
                             const totalDetails = displayBadgeCount;
@@ -4380,9 +4384,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                             updateOnboarding('step5');
                                         }
                                     }}
-                                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-[color,background-color,border-color,transform] duration-200 touch-manipulation select-none cursor-pointer active:scale-95 ${
+                                    className={`flex-auto min-w-0 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold uppercase tracking-wide transition-[color,background-color,border-color,transform] duration-200 touch-manipulation select-none cursor-pointer active:scale-95 ${
                                         isActive
-                                            ? 'bg-zinc-800 text-primary shadow-sm border border-zinc-700/60'
+                                            ? 'bg-zinc-800 text-primary shadow-sm border border-zinc-700/70'
                                             : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                                     }`}
                                 >

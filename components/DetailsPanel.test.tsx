@@ -6795,6 +6795,10 @@ describe('DetailsPanel', () => {
                 const connectionSelect = screen.getByLabelText('What is the connection to');
                 const firstPresetChip = screen.getByText('What sound do they have?');
                 expect(connectionSelect.compareDocumentPosition(firstPresetChip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+                expect(connectionSelect.className).toContain('w-fit');
+                expect(connectionSelect.className).toContain('max-w-full');
+                expect(connectionSelect.className).toContain('inline-flex');
+                expect(connectionSelect.className.split(/\s+/)).not.toContain('w-full');
 
                 // Verify label node uses clean label placeholder in Deep Web mode
                 render(
@@ -7873,6 +7877,90 @@ describe('DetailsPanel', () => {
                 expect(headerEl!.className).toContain('print:hidden');
                 expect(headerEl!.className).not.toContain('h-0');
                 expect(headerEl!.className).not.toContain('transition-all');
+            });
+
+            it('renders content-sized "What is the connection to..." trigger on mobile with a wide Design-System listbox popover and aligned Zine clearance', () => {
+                const rhNode = { id: 'radiohead-gb', canonicalId: 'radiohead-gb', type: 'artist' as const, group: 1, label: 'Radiohead', isSeed: true };
+                const longPeerNode = {
+                    id: 'the-world-is-a-beautiful-place-us',
+                    canonicalId: 'the-world-is-a-beautiful-place-us',
+                    type: 'artist' as const,
+                    group: 1,
+                    label: 'The World Is A Beautiful Place & I Am No Longer Afraid to Die',
+                };
+                const onSendMessage = vi.fn();
+
+                const { container } = render(
+                    <NodeDetailsCard
+                        node={rhNode}
+                        details={{ summary: 'British art rock.', details: { artist: 'Radiohead', genre: 'Art Rock', origin: 'UK', founded: '1985' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{
+                            nodes: [rhNode, longPeerNode],
+                            links: [{ source: 'radiohead-gb', target: longPeerNode.id, value: 1, weight: 0.8 }],
+                        }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={true}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={vi.fn()}
+                        onNavigate={vi.fn()}
+                        chatHistory={[]}
+                        onSendMessage={onSendMessage}
+                        isChatLoading={false}
+                        chatMode="instant"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={0}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                    />
+                );
+
+                // Trigger pill is content-sized on mobile with truncate label and shrink-0 chevron
+                const trigger = screen.getByRole('button', { name: 'What is the connection to' });
+                expect(trigger.className).toContain('w-fit');
+                expect(trigger.className).toContain('max-w-full');
+                expect(trigger.className).toContain('inline-flex');
+                expect(trigger.className).toContain('items-center');
+                expect(trigger.className).toContain('gap-2');
+                expect(trigger.className.split(/\s+/)).not.toContain('w-full');
+                const triggerLabel = trigger.querySelector('span');
+                expect(triggerLabel?.className).toContain('truncate');
+                const chevron = trigger.querySelector('.material-symbols-outlined');
+                expect(chevron?.className).toContain('shrink-0');
+
+                // Clicking opens a Design-System listbox popover (min-w-60, max-w-full, no overflow-hidden on absolute shell)
+                fireEvent.click(trigger);
+                const listbox = screen.getByRole('listbox', { name: 'Select artist to compare' });
+                expect(listbox.className).toContain('min-w-60');
+                expect(listbox.className).toContain('max-w-full');
+                expect(listbox.className).toContain('rounded-xl');
+                expect(listbox.className).toContain('bg-zinc-950');
+                expect(listbox.className).not.toContain('overflow-hidden');
+
+                // Escape closes cleanly
+                fireEvent.keyDown(document, { key: 'Escape' });
+                expect(screen.queryByRole('listbox', { name: 'Select artist to compare' })).not.toBeInTheDocument();
+
+                // Re-open and select peer dispatches connection question and closes
+                fireEvent.click(trigger);
+                const option = screen.getByRole('option', { name: longPeerNode.label });
+                fireEvent.click(option);
+                expect(onSendMessage).toHaveBeenCalledWith(`What is the connection to ${longPeerNode.label}?`);
+                expect(screen.queryByRole('listbox', { name: 'Select artist to compare' })).not.toBeInTheDocument();
+
+                // Scrollable panel container enforces md:pb-20 and +9.5rem mobile bottom padding
+                const scrollInner = container.querySelector('.min-h-full');
+                expect(scrollInner?.className).toContain('pb-[calc(env(safe-area-inset-bottom)+9.5rem)]');
+                expect(scrollInner?.className).toContain('md:pb-20');
+                expect(scrollInner?.className).not.toContain('sm:pb-20');
+
+                // Mobile DetailsPanel Zine button wrapper uses +5.5rem clearance
+                const detailsPanelSrc = fs.readFileSync(path.resolve(__dirname, './DetailsPanel.tsx'), 'utf-8');
+                expect(detailsPanelSrc).toContain("bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]");
             });
         });
     });

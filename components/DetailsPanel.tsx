@@ -995,6 +995,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
     const [clickedChips, setClickedChips] = useState<Set<string>>(new Set());
     const [isChipsExpanded, setIsChipsExpanded] = useState(false);
+    const [isConnectionMenuOpen, setIsConnectionMenuOpen] = useState(false);
+    const [connectionMenuFlipUp, setConnectionMenuFlipUp] = useState(false);
+    const connectionMenuRef = useRef<HTMLDivElement>(null);
     const [isCatalogOpen, setIsCatalogOpen] = useState(!isFullScreenMode);
     const [isConnectionsOpen, setIsConnectionsOpen] = useState(!isFullScreenMode);
     const [isDiscographyExpanded, setIsDiscographyExpanded] = useState(false);
@@ -1011,7 +1014,32 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     useEffect(() => {
         setIsChipsExpanded(false);
         setClickedChips(new Set());
+        setIsConnectionMenuOpen(false);
     }, [node.id]);
+
+    useEffect(() => {
+        setIsConnectionMenuOpen(false);
+    }, [chatMode, isConnectionsOpen]);
+
+    useEffect(() => {
+        if (!isConnectionMenuOpen) return;
+        const handleOutsideClick = (event: MouseEvent) => {
+            if (connectionMenuRef.current && !connectionMenuRef.current.contains(event.target as globalThis.Node)) {
+                setIsConnectionMenuOpen(false);
+            }
+        };
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setIsConnectionMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideClick);
+        document.addEventListener('keydown', handleEscape);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideClick);
+            document.removeEventListener('keydown', handleEscape);
+        };
+    }, [isConnectionMenuOpen]);
 
     useEffect(() => {
         if (!isFullScreenMode && !isActive) {
@@ -1682,7 +1710,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const panelContent = (
         <>
             <div
-                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? '' : 'pb-[calc(env(safe-area-inset-bottom)+9rem)] sm:pb-20'}`}
+                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? '' : 'pb-[calc(env(safe-area-inset-bottom)+9.5rem)] md:pb-20'}`}
                 style={!isStaticMockup && !isFullScreenMode && isLocked ? { minHeight: `calc(100% + ${expandedHeaderHeight || 72}px)` } : undefined}
             >
                 {isFullScreenMode ? (
@@ -2695,33 +2723,88 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             ) : (
                                                                 <div className="flex flex-col items-start gap-2.5">
                                                                     {!isLabelNode && connectionDropdownGroups.length > 0 && (
-                                                                        <div className="relative w-full sm:w-auto max-w-full">
-                                                                            <select
+                                                                        <div
+                                                                            ref={connectionMenuRef}
+                                                                            className={`relative w-full max-w-full ${isConnectionMenuOpen ? 'z-50' : 'z-10'}`}
+                                                                        >
+                                                                            <button
+                                                                                type="button"
                                                                                 aria-label="What is the connection to"
-                                                                                className="appearance-none w-full sm:w-auto max-w-full truncate px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-300 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary pr-8"
-                                                                                onChange={(e) => {
-                                                                                    if (e.target.value) {
-                                                                                        const query = `What is the connection to ${e.target.value}?`;
-                                                                                        setClickedChips(prev => new Set(prev).add(query));
-                                                                                        if (onSendMessageById) {
-                                                                                            onSendMessageById(node.id, query);
-                                                                                        } else {
-                                                                                            onSendMessage?.(query);
-                                                                                        }
-                                                                                        e.target.value = "";
+                                                                                aria-haspopup="listbox"
+                                                                                aria-expanded={isConnectionMenuOpen}
+                                                                                disabled={isChatLoading}
+                                                                                onClick={() => {
+                                                                                    if (!isConnectionMenuOpen && connectionMenuRef.current && typeof window !== 'undefined') {
+                                                                                        const rect = connectionMenuRef.current.getBoundingClientRect();
+                                                                                        const spaceBelow = window.innerHeight - rect.bottom;
+                                                                                        setConnectionMenuFlipUp(spaceBelow < 240 && rect.top > 240);
                                                                                     }
+                                                                                    setIsConnectionMenuOpen(prev => !prev);
                                                                                 }}
+                                                                                className="w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors text-xs text-zinc-300 rounded-full cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
                                                                             >
-                                                                                <option value="">What is the connection to...</option>
-                                                                                {connectionDropdownGroups.map(group => (
-                                                                                    <optgroup key={group.label} label={group.label}>
-                                                                                        {group.peers.map(peer => (
-                                                                                            <option key={`${group.label}-${peer}`} value={peer}>{peer}</option>
+                                                                                <span className="truncate">What is the connection to...</span>
+                                                                                <span
+                                                                                    className={`material-symbols-outlined !text-[14px] shrink-0 text-zinc-400 transition-transform duration-150 ${
+                                                                                        isConnectionMenuOpen ? 'rotate-180' : ''
+                                                                                    }`}
+                                                                                >
+                                                                                    expand_more
+                                                                                </span>
+                                                                            </button>
+                                                                            {isConnectionMenuOpen && (
+                                                                                <div
+                                                                                    role="listbox"
+                                                                                    aria-label="Select artist to compare"
+                                                                                    className={`absolute left-0 ${
+                                                                                        connectionMenuFlipUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                                                                                    } z-[70] min-w-60 w-max max-w-full rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl antialiased`}
+                                                                                >
+                                                                                    <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5 rounded-xl bg-zinc-950 scrollbar-thin scrollbar-thumb-zinc-800">
+                                                                                        {connectionDropdownGroups.map((group, groupIdx) => (
+                                                                                            <div key={group.label}>
+                                                                                                {groupIdx > 0 && <div className="border-t border-zinc-800/80 my-1.5" />}
+                                                                                                <div className="px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                                                                                                    {group.label}
+                                                                                                </div>
+                                                                                                {group.peers.map(peer => {
+                                                                                                    const query = `What is the connection to ${peer}?`;
+                                                                                                    const isPeerClicked = clickedChips.has(query);
+                                                                                                    return (
+                                                                                                        <button
+                                                                                                            key={`${group.label}-${peer}`}
+                                                                                                            type="button"
+                                                                                                            role="option"
+                                                                                                            aria-selected={isPeerClicked}
+                                                                                                            disabled={isChatLoading}
+                                                                                                            title={peer}
+                                                                                                            onClick={() => {
+                                                                                                                setClickedChips(prev => new Set(prev).add(query));
+                                                                                                                setIsConnectionMenuOpen(false);
+                                                                                                                if (onSendMessageById) {
+                                                                                                                    onSendMessageById(node.id, query);
+                                                                                                                } else {
+                                                                                                                    onSendMessage?.(query);
+                                                                                                                }
+                                                                                                            }}
+                                                                                                            className={`w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50 ${
+                                                                                                                isPeerClicked
+                                                                                                                    ? 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300'
+                                                                                                                    : 'text-zinc-300 hover:bg-zinc-800 hover:text-zinc-200'
+                                                                                                            }`}
+                                                                                                        >
+                                                                                                            <span className="truncate min-w-0">{peer}</span>
+                                                                                                            {isPeerClicked && (
+                                                                                                                <span className="material-symbols-outlined !text-[14px] text-zinc-500 shrink-0">check</span>
+                                                                                                            )}
+                                                                                                        </button>
+                                                                                                    );
+                                                                                                })}
+                                                                                            </div>
                                                                                         ))}
-                                                                                    </optgroup>
-                                                                                ))}
-                                                                            </select>
-                                                                            <span className="material-symbols-outlined !text-[14px] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">expand_more</span>
+                                                                                    </div>
+                                                                                </div>
+                                                                            )}
                                                                         </div>
                                                                     )}
                                                                     <div className="flex flex-wrap gap-2 w-full">
@@ -6554,7 +6637,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         )}
 
                         {!isStaticMockup && !isMagazineViewOpen && isProfileGenuinelyDisplayed && (
-                            <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5.75rem)]' : 'bottom-6'} left-0 right-0 flex justify-center pointer-events-none z-50`}>
+                            <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]' : 'bottom-6'} left-0 right-0 flex justify-center pointer-events-none z-50`}>
                                 <Button
                                     variant="primary"
                                     size="md"

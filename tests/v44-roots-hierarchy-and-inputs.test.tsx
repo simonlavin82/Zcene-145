@@ -399,6 +399,84 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(InputSizes.md.search).toContain('h-10');
     expect(InputSizes.md.magazineSearch).toContain('h-10');
   });
+
+  it('contains long artist names inside ROOTS Scene cards without clipping open dropdowns or pushing remove/input controls off-screen, and renders concentric mobile bottom nav', () => {
+    const longBandName = 'The World Is A Beautiful Place & I Am No Longer Afraid to Die';
+    render(
+      <GraphPage
+        {...baseProps}
+        isSmallScreen={true}
+        seedArtists={longBandName}
+        scenes={[
+          { sceneId: 'scene-1', title: 'Scene 1', seedArtists: longBandName, graphData: { nodes: [], links: [] } },
+          { sceneId: 'scene-2', title: 'Scene 2', seedArtists: longBandName, graphData: { nodes: [], links: [] } },
+        ]}
+        activeSceneId="scene-1"
+      />
+    );
+
+    // 1. Open Scene 1 card uses min-w-0 & zero overflow-hidden on card shell
+    const scene1Card = screen.getByTestId('scene-pill-scene-1');
+    expect(scene1Card.className).toContain('min-w-0');
+    expect(scene1Card.className).not.toContain('overflow-hidden');
+
+    // Accordion grid enforces grid-cols-1 (minmax(0,1fr)) and keeps overflow-visible when expanded
+    const accordionGrid = scene1Card.querySelector('.grid');
+    expect(accordionGrid).toBeTruthy();
+    expect(accordionGrid!.className).toContain('grid-cols-1');
+    const accordionInner = accordionGrid!.firstElementChild as HTMLElement;
+    expect(accordionInner.className).toContain('min-w-0');
+    expect(accordionInner.className).toContain('overflow-visible');
+    expect(accordionInner.className).not.toContain('overflow-hidden');
+
+    // Long band pill truncates with flex-1 min-w-0 and keeps shrink-0 close button + title tooltip
+    const seedRow = screen.getByTestId('seed-artist-row');
+    expect(seedRow.className).toContain('min-w-0');
+    const pillLabel = seedRow.querySelector('span')!;
+    expect(pillLabel.textContent).toBe(longBandName);
+    expect(pillLabel.className).toContain('flex-1');
+    expect(pillLabel.className).toContain('min-w-0');
+    expect(pillLabel.className).toContain('truncate');
+    expect(pillLabel).toHaveAttribute('title', longBandName);
+
+    const removeBtn = screen.getByLabelText(`Remove ${longBandName}`);
+    expect(removeBtn.className).toContain('shrink-0');
+
+    // Sibling Add root artist input stays constrained via min-w-0 with symmetrical padding
+    const seedInput = screen.getByTestId('seed-input');
+    expect(seedInput.className).toContain('min-w-0');
+    expect(seedInput.className).toContain('pl-4');
+    expect(seedInput.className).toContain('pr-11');
+
+    // Collapsed Scene 2 subtitle carries min-w-0 and title tooltip
+    const collapsedSubtitle = screen.getByTestId('scene-roots-subtitle-scene-2');
+    expect(collapsedSubtitle.className).toContain('min-w-0');
+    expect(collapsedSubtitle).toHaveAttribute('title', longBandName);
+
+    // 2. Mobile bottom nav bar uses symmetric 1rem+safe-area offset, concentric rounded-xl/p-1/rounded-lg geometry, and stronger dark glass
+    const mobileNavWrapper = screen.getByTestId('mobile-bottom-nav');
+    expect(mobileNavWrapper.className).toContain('bottom-[calc(1rem+env(safe-area-inset-bottom))]');
+    const navEl = mobileNavWrapper.querySelector('nav')!;
+    expect(navEl.className).toContain('p-1');
+    expect(navEl.className).toContain('rounded-xl');
+    expect(navEl.className).toContain('bg-zinc-950/95');
+    expect(navEl.className).toContain('backdrop-blur-md');
+
+    const activeTabBtn = screen.getByRole('button', { name: /Roots/i });
+    expect(activeTabBtn.className).toContain('rounded-lg');
+    expect(activeTabBtn.className).not.toContain('rounded-full');
+    const navButtons = Array.from(navEl.querySelectorAll('button'));
+    expect(navButtons).toHaveLength(3);
+    navButtons.forEach(btn => {
+      expect(btn.className).toContain('flex-auto');
+      expect(btn.className.split(/\s+/)).not.toContain('flex-1');
+      expect(btn.className).toContain('tracking-wide');
+      expect(btn.className.split(/\s+/)).not.toContain('tracking-wider');
+    });
+
+    const pinnedFooter = screen.getByTestId('roots-pinned-cta-footer');
+    expect(pinnedFooter.className).toContain('pb-[calc(env(safe-area-inset-bottom)+5rem)]');
+  });
 });
 
 describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', () => {

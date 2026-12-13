@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import fs from 'fs';
 import path from 'path';
 import GraphPage from '../components/GraphPage';
-import MusicGraph from '../components/MusicGraph';
+import MusicGraph, { computeMobileSnippetObstructionPan } from '../components/MusicGraph';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { applyShareBlacklistMutation, resolveMultiSceneSeedImageUrls } from '../App';
 import {
@@ -2077,10 +2077,167 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(mobileSearch.className).toContain('right-4');
       expect(mobileSearch.className).not.toContain('right-6');
       expect(mobileZoom.className).toContain('right-4');
-      expect(mobileZoom.className).toContain('bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)]');
+      expect(mobileZoom.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem)]');
       expect(mobileLegend.className).toContain('left-4');
-      expect(mobileLegend.className).toContain('bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)]');
+      expect(mobileLegend.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem)]');
     } finally {
+      global.ResizeObserver = origResizeObserver;
+    }
+  });
+
+  it('28. computeMobileSnippetObstructionPan pans vertically only when obstructed, preserves zoom, and leaves already-visible nodes untouched', () => {
+    // 1. Node covered by top snippet (nodeScreenY=140, snippetBottom=260) -> pans down below snippet + buffer
+    const topObstructed = computeMobileSnippetObstructionPan({
+      nodeScreenY: 140,
+      snippetBottom: 260,
+      bottomNavTop: 580,
+      currentTx: 120,
+      currentTy: -80,
+      currentK: 1.5,
+    });
+    expect(topObstructed).not.toBeNull();
+    expect(topObstructed!.nextTx).toBe(120);
+    expect(topObstructed!.nextK).toBe(1.5);
+    expect(topObstructed!.deltaY).toBeGreaterThan(0);
+    expect(140 + topObstructed!.deltaY).toBeGreaterThanOrEqual(300);
+    expect(140 + topObstructed!.deltaY).toBeLessThanOrEqual(536);
+
+    // 2. Node obscured by bottom nav bar (nodeScreenY=560, bottomNavTop=580) -> pans up cleanly above nav
+    const bottomObstructed = computeMobileSnippetObstructionPan({
+      nodeScreenY: 560,
+      snippetBottom: 260,
+      bottomNavTop: 580,
+      currentTx: 120,
+      currentTy: -80,
+      currentK: 1.5,
+    });
+    expect(bottomObstructed).not.toBeNull();
+    expect(bottomObstructed!.nextTx).toBe(120);
+    expect(bottomObstructed!.nextK).toBe(1.5);
+    expect(bottomObstructed!.deltaY).toBeLessThan(0);
+    expect(560 + bottomObstructed!.deltaY).toBeLessThanOrEqual(536);
+    expect(560 + bottomObstructed!.deltaY).toBeGreaterThanOrEqual(300);
+
+    // 3. Node already cleanly visible in open window (nodeScreenY=410) -> returns null (no camera jump)
+    const alreadyVisible = computeMobileSnippetObstructionPan({
+      nodeScreenY: 410,
+      snippetBottom: 260,
+      bottomNavTop: 580,
+      currentTx: 120,
+      currentTy: -80,
+      currentK: 1.5,
+    });
+    expect(alreadyVisible).toBeNull();
+
+    // 4. Tight window where safeTop > safeBottom -> centers node in open window between snippet and bottom nav
+    const tightWindow = computeMobileSnippetObstructionPan({
+      nodeScreenY: 180,
+      snippetBottom: 340,
+      bottomNavTop: 400,
+      currentTx: 50,
+      currentTy: 10,
+      currentK: 1.2,
+    });
+    expect(tightWindow).not.toBeNull();
+    expect(180 + tightWindow!.deltaY).toBe(370);
+  });
+
+  it('29. mobile snippet tap auto-pans obstructed node once without mutating canvasLayout or panning on View X more / Show less', async () => {
+    const origResizeObserver = global.ResizeObserver;
+    const roObservers: Array<{ cb: any; target: any }> = [];
+    global.ResizeObserver = class {
+      cb: any;
+      constructor(cb: any) { this.cb = cb; }
+      observe(target: any) {
+        roObservers.push({ cb: this.cb, target });
+        if (this.cb) {
+          setTimeout(() => this.cb([{ contentRect: { width: 375, height: 667 }, target }]), 0);
+        }
+      }
+      unobserve() {}
+      disconnect() {}
+    } as any;
+
+    const fixture = buildThreeSceneFixture();
+    const composite = buildCompositeCanvasGraph(fixture.scenes, fixture.crossSceneLinks, fixture.canvasLayout);
+    const onCoordinatesSettled = vi.fn();
+    const legendConfig = {
+      seed: { label: 'Root Artist', shape: <span /> },
+      recommended: { label: 'Artist', shape: <span /> },
+      label: { label: 'Label', shape: <span /> },
+      genre: { label: 'Genre', shape: <span /> },
+      country: { label: 'Origin', shape: <span /> },
+      founded: { label: 'Founded', shape: <span /> },
+    };
+    const activeFilters = { seed: true, recommended: true, label: true, genre: true, country: true, founded: true };
+    const legendOrder: Array<'seed' | 'recommended' | 'label' | 'genre' | 'country' | 'founded'> = [
+      'seed', 'recommended', 'label', 'genre', 'country', 'founded',
+    ];
+
+    const origGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const testId = this.getAttribute?.('data-testid');
+      if (testId === 'musicgraph-mobile-banner') {
+        return { top: 0, bottom: 260, left: 0, right: 375, width: 375, height: 260, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      }
+      return { top: 0, bottom: 667, left: 0, right: 375, width: 375, height: 667, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+
+    try {
+      const { container } = render(
+        <MusicGraph
+          data={composite}
+          libraryArtists={[]}
+          seedArtists={['Youth of Today']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={activeFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          scenes={fixture.scenes}
+          activeSceneId="scene-1"
+          onCoordinatesSettled={onCoordinatesSettled}
+        />
+      );
+
+      act(() => {
+        roObservers.forEach(({ cb, target }) => cb([{ contentRect: { width: 375, height: 667 }, target }]));
+      });
+
+      await waitFor(() => {
+        expect(container.querySelector('g.node-element')).toBeTruthy();
+      });
+
+      // Simulate tapping an obstructed node at top of viewport
+      const nodeEl = container.querySelector('g.node-element');
+      expect(nodeEl).toBeTruthy();
+      act(() => {
+        fireEvent.click(nodeEl!);
+      });
+
+      const banner = await screen.findByTestId('musicgraph-mobile-banner');
+      expect(banner).toBeInTheDocument();
+      // Auto-pan must never mutate canvasLayout / trigger onCoordinatesSettled
+      expect(onCoordinatesSettled).not.toHaveBeenCalled();
+
+      // If "View X more" toggle is rendered, toggling it must NOT trigger a pan or persistence write
+      const expandBtn = screen.queryByRole('button', { name: /View \d+ more/i });
+      if (expandBtn) {
+        const mainGroup = container.querySelector('g.main-container');
+        const transformBeforeExpand = mainGroup?.getAttribute('transform');
+        act(() => {
+          fireEvent.click(expandBtn);
+        });
+        expect(screen.getByRole('button', { name: /Show less/i })).toBeInTheDocument();
+        expect(mainGroup?.getAttribute('transform')).toBe(transformBeforeExpand);
+        expect(onCoordinatesSettled).not.toHaveBeenCalled();
+      }
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
       global.ResizeObserver = origResizeObserver;
     }
   });

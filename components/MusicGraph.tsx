@@ -1,5 +1,5 @@
 
-import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import * as d3 from 'd3';
 import { Loader2 } from 'lucide-react';
@@ -108,10 +108,86 @@ export function computeDesktopTooltipPosition({
     return { left, top, isFlipped };
 }
 
+export interface MobileSnippetObstructionPanInput {
+    nodeScreenY: number;
+    snippetBottom: number;
+    bottomNavTop: number;
+    currentTx: number;
+    currentTy: number;
+    currentK: number;
+    topBuffer?: number;
+    bottomBuffer?: number;
+}
+
+export interface MobileSnippetObstructionPanResult {
+    nextTx: number;
+    nextTy: number;
+    nextK: number;
+    deltaY: number;
+}
+
+export function computeMobileSnippetObstructionPan(
+    input: MobileSnippetObstructionPanInput
+): MobileSnippetObstructionPanResult | null {
+    const {
+        nodeScreenY,
+        snippetBottom,
+        bottomNavTop,
+        currentTx,
+        currentTy,
+        currentK,
+        topBuffer = 40,
+        bottomBuffer = 44,
+    } = input;
+    if (
+        !Number.isFinite(nodeScreenY) ||
+        !Number.isFinite(snippetBottom) ||
+        !Number.isFinite(bottomNavTop) ||
+        !Number.isFinite(currentTx) ||
+        !Number.isFinite(currentTy) ||
+        !Number.isFinite(currentK) ||
+        bottomNavTop <= snippetBottom
+    ) {
+        return null;
+    }
+
+    const safeTop = snippetBottom + topBuffer;
+    const safeBottom = bottomNavTop - bottomBuffer;
+
+    // Already cleanly visible in the open window: do not move the camera
+    if (safeTop <= safeBottom && nodeScreenY >= safeTop && nodeScreenY <= safeBottom) {
+        return null;
+    }
+
+    const openMidY = (snippetBottom + bottomNavTop) / 2;
+    let targetY: number;
+    if (safeTop > safeBottom) {
+        // Tight window: center vertically between snippet bottom and bottom nav bar
+        targetY = openMidY;
+    } else if (nodeScreenY < safeTop) {
+        // Obstructed by top snippet: pan down just enough to sit comfortably below snippet
+        targetY = Math.min(safeBottom, Math.min(safeTop + 16, Math.max(safeTop, openMidY)));
+    } else {
+        // Obstructed by bottom nav bar: pan up just enough to sit comfortably above nav bar
+        targetY = Math.max(safeTop, Math.max(safeBottom - 16, Math.min(safeBottom, openMidY)));
+    }
+
+    const deltaY = targetY - nodeScreenY;
+    if (Math.abs(deltaY) < 2) return null;
+
+    return {
+        nextTx: currentTx,
+        nextTy: currentTy + deltaY,
+        nextK: currentK,
+        deltaY,
+    };
+}
+
 export const ZOOM_IN_STEP_MULTIPLIER = 1.5;
 export const ZOOM_OUT_STEP_MULTIPLIER = 0.75;
 export const SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP = 1.25;
-export const SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE = 1.5;
+export const SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE = 2.25;
+export const SCENE_FOCUS_MOBILE_VERTICAL_CAP = 1.575;
 
 export interface CameraFramingParams {
     viewportWidth: number;
@@ -123,6 +199,8 @@ export interface CameraFramingParams {
     isSmallScreen: boolean;
     isCompactMode: boolean;
     mode: 'fit' | 'focus';
+    focusCenterX?: number;
+    focusCenterY?: number;
 }
 
 export interface CameraFramingResult {
@@ -136,7 +214,8 @@ export interface CameraFramingResult {
  * - Desktop wide (!isSmallScreen && !isCompactMode): shifts downward (+32px) below the 74px top legend bar.
  * - Desktop compact (!isSmallScreen && isCompactMode): centers symmetrically with top legend collapsed.
  * - Mobile (isSmallScreen): shifts upward (-24px) above the bottom floating navigation bar.
- * Applies +1 reading notch in 'focus' mode and keeps 'fit' at true 1.0x full-board overview.
+ * Applies 1.25x reading framing on desktop and 2.25x (+1 zoom notch, capped by scaleY * 1.575) centered on
+ * focusCenterX/focusCenterY (the active scene's root artist) on mobile in 'focus' mode, while 'fit' remains true 1.0x full-board overview.
  */
 export function computeCameraFraming({
     viewportWidth,
@@ -148,13 +227,19 @@ export function computeCameraFraming({
     isSmallScreen,
     isCompactMode,
     mode,
+    focusCenterX,
+    focusCenterY,
 }: CameraFramingParams): CameraFramingResult {
     const rawWidth = maxX - minX;
     const rawHeight = maxY - minY;
     const contentWidth = mode === 'focus' ? Math.max(300, rawWidth) : (rawWidth || 1);
     const contentHeight = mode === 'focus' ? Math.max(300, rawHeight) : (rawHeight || 1);
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
+    const cx = mode === 'focus' && typeof focusCenterX === 'number' && Number.isFinite(focusCenterX)
+        ? focusCenterX
+        : (minX + maxX) / 2;
+    const cy = mode === 'focus' && typeof focusCenterY === 'number' && Number.isFinite(focusCenterY)
+        ? focusCenterY
+        : (minY + maxY) / 2;
 
     const paddingX = isSmallScreen ? 40 : (isCompactMode ? 48 : 64);
     const paddingTop = isSmallScreen ? 28 : (isCompactMode ? 48 : 92);
@@ -171,7 +256,7 @@ export function computeCameraFraming({
         const minScale = 0.3;
         const maxScale = isSmallScreen ? 1.15 : 1.35;
         const boostedScale = isSmallScreen
-            ? Math.min(fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE, scaleY * 1.05)
+            ? Math.min(fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE, scaleY * SCENE_FOCUS_MOBILE_VERTICAL_CAP)
             : fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP;
         k = Math.max(minScale, Math.min(boostedScale, maxScale));
     } else {
@@ -851,6 +936,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const compactLegendWrapperRef = useRef<HTMLDivElement | null>(null);
     const [isCompactMode, setIsCompactMode] = useState(false);
     const [hoveredLink, setHoveredLink] = useState<{
+        nodeId?: string;
         sourceId: string;
         nodeType?: Node['type'];
         targetId?: string;
@@ -884,6 +970,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const pinnedMetadataNodeId = pinnedLens?.kind === 'metadata' ? pinnedLens.node.id : null;
     const prevSelectedNodeIdRef = useRef<string | null>(selectedNode?.id ?? null);
     const [isCardExpanded, setIsCardExpanded] = useState(false);
+    const mobileBannerRef = useRef<HTMLDivElement>(null);
+    const pendingMobileTapPanRef = useRef<{ nodeId: string; worldX: number; worldY: number } | null>(null);
     const desktopTooltipRef = useRef<HTMLDivElement>(null);
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
     const measuredTooltipHeightRef = useRef<number>(380);
@@ -939,6 +1027,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     detailsCacheRef.current = detailsCache;
     const crossSceneLinksRef = useRef<CrossSceneLink[] | undefined>(crossSceneLinks);
     crossSceneLinksRef.current = crossSceneLinks;
+    const seedArtistsRef = useRef<string[]>(seedArtists);
+    seedArtistsRef.current = seedArtists;
 
     const triggerNodeHoverRef = useRef<(d: Node, isProgrammatic?: boolean) => void>(() => { });
     const clearNodeHoverRef = useRef<(options?: { forceClearPin?: boolean }) => void>(() => { });
@@ -1644,6 +1734,23 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             maxY = center.y + 350;
         }
 
+        let focusCenterX: number | undefined;
+        let focusCenterY: number | undefined;
+        if (isSmallScreenRef.current && validCount > 0) {
+            const positionedSeeds = clusterNodes.filter(
+                n =>
+                    isNodeSeedInOwnScene(n, seedArtistsRef.current) &&
+                    typeof n.x === 'number' &&
+                    typeof n.y === 'number' &&
+                    !isNaN(n.x) &&
+                    !isNaN(n.y)
+            );
+            if (positionedSeeds.length > 0) {
+                focusCenterX = positionedSeeds.reduce((sum, n) => sum + (n.x as number), 0) / positionedSeeds.length;
+                focusCenterY = positionedSeeds.reduce((sum, n) => sum + (n.y as number), 0) / positionedSeeds.length;
+            }
+        }
+
         const { k, tx, ty } = computeCameraFraming({
             viewportWidth: width,
             viewportHeight: height,
@@ -1654,6 +1761,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             isSmallScreen: isSmallScreenRef.current,
             isCompactMode: isCompactModeRef.current,
             mode: 'focus',
+            focusCenterX,
+            focusCenterY,
         });
 
         if (duration === 0) {
@@ -1676,6 +1785,59 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             focusSceneCluster(focusedSceneCluster.sceneId, 750);
         }
     }, [focusedSceneCluster, focusSceneCluster]);
+
+    // Pure viewport pan on mobile when an initial node tap is obstructed by the top snippet or bottom nav bar.
+    // Consumes pendingMobileTapPanRef once so toggling "View X more" or background cache refreshes never re-pan.
+    useLayoutEffect(() => {
+        if (!isSmallScreen || !hoveredLink || !pendingMobileTapPanRef.current) return;
+        if (hoveredLink.nodeId && pendingMobileTapPanRef.current.nodeId !== hoveredLink.nodeId) return;
+
+        const req = pendingMobileTapPanRef.current;
+        pendingMobileTapPanRef.current = null;
+
+        if (!svgRef.current || !zoomRef.current || !containerRef.current || !mobileBannerRef.current) return;
+
+        const containerRect = containerRef.current.getBoundingClientRect();
+        const bannerRect = mobileBannerRef.current.getBoundingClientRect();
+        const snippetBottom =
+            bannerRect.height > 0
+                ? bannerRect.bottom - containerRect.top
+                : mobileBannerRef.current.offsetHeight;
+        if (!Number.isFinite(snippetBottom) || snippetBottom <= 0) return;
+
+        const navEl = typeof document !== 'undefined' ? document.querySelector('[data-testid="mobile-bottom-nav"]') : null;
+        const navRect = navEl?.getBoundingClientRect();
+        const fallbackHeight = containerRect.height > 0 ? containerRect.height : dimensionsRef.current.height;
+        const bottomNavTop =
+            navRect && navRect.height > 0
+                ? navRect.top - containerRect.top
+                : fallbackHeight - 64;
+
+        const liveNode = visibleNodesRef.current.find(n => String(n.id) === req.nodeId);
+        const worldY = typeof liveNode?.y === 'number' && !Number.isNaN(liveNode.y) ? liveNode.y : req.worldY;
+        const transform = d3.zoomTransform(svgRef.current);
+        const nodeScreenY = transform.y + transform.k * worldY;
+
+        const pan = computeMobileSnippetObstructionPan({
+            nodeScreenY,
+            snippetBottom,
+            bottomNavTop,
+            currentTx: transform.x,
+            currentTy: transform.y,
+            currentK: transform.k,
+        });
+        if (!pan) return;
+
+        stopTracking();
+        d3.select(svgRef.current)
+            .transition()
+            .duration(350)
+            .ease(d3.easeCubicOut)
+            .call(
+                zoomRef.current.transform as any,
+                d3.zoomIdentity.translate(pan.nextTx, pan.nextTy).scale(pan.nextK)
+            );
+    }, [hoveredLink?.nodeId, hoveredLink?.sourceId, isSmallScreen, stopTracking]);
 
     useEffect(() => {
         fitGraphToScreenRef.current = fitGraphToScreen;
@@ -1929,6 +2091,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         if (isSmallScreenRef.current) {
                             desktopTooltipCoordsRef.current = null;
                             setHoveredLink({
+                                nodeId: String(d.id),
                                 sourceId: displayLabel,
                                 nodeType: d.type,
                                 metadataCue: spotlight.countCue,
@@ -2212,6 +2375,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         if (isSmallScreenRef.current) {
                             desktopTooltipCoordsRef.current = null;
                             setHoveredLink({
+                                nodeId: String(d.id),
                                 sourceId: toDisplayLabel(d),
                                 nodeType: d.type,
                                 connections: connections.length > 0 ? connections : undefined,
@@ -2519,6 +2683,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     return;
                 }
                 setPinnedLensSync(null);
+                pendingMobileTapPanRef.current = null;
                 stopTracking();
                 onNodeClickRef.current(null);
                 clearNodeHover({ forceClearPin: true });
@@ -3043,6 +3208,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         setPinnedLensSync(null);
                         clearNodeHoverRef.current({ forceClearPin: true });
                     } else {
+                        if (isSmallScreenRef.current) {
+                            pendingMobileTapPanRef.current = {
+                                nodeId: String(d.id),
+                                worldX: d.x ?? 0,
+                                worldY: d.y ?? 0,
+                            };
+                            setIsCardExpanded(false);
+                        }
                         setPinnedLensSync({ node: d, kind: 'metadata' });
                         triggerNodeHoverRef.current(d, false);
                     }
@@ -3061,6 +3234,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                     // If first tap on this node, only trigger the connection snippet overlay
                     if (!currentHoveredNodeId || !isSameNodeId(currentHoveredNodeId, d.id)) {
+                        if (isSmallScreenRef.current) {
+                            pendingMobileTapPanRef.current = {
+                                nodeId: String(d.id),
+                                worldX: d.x ?? 0,
+                                worldY: d.y ?? 0,
+                            };
+                            setIsCardExpanded(false);
+                        }
                         triggerNodeHoverRef.current(d);
                         onInteractionRef.current?.();
                         return; // Do not trigger Deep Cut navigation
@@ -4162,6 +4343,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             {hoveredLink && isSmallScreen && (() => {
                 const isMetadataBanner = isMetadataLensNodeType(hoveredLink.nodeType);
                 const dismissMobileBanner = () => {
+                    pendingMobileTapPanRef.current = null;
                     setPinnedLensSync(null);
                     activeHoveredNodeRef.current = null;
                     hoveredNodeIdRef.current = null;
@@ -4173,6 +4355,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
                 return (
                     <div
+                        ref={mobileBannerRef}
                         style={{
                             position: 'absolute',
                             top: 0,
@@ -4311,7 +4494,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
             <div
                 data-testid="musicgraph-zoom-controls"
-                className={`absolute ${isSmallScreen ? 'bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)] right-4' : 'bottom-6 right-6'} flex flex-col gap-3 z-30`}
+                className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4' : 'bottom-6 right-6'} flex flex-col gap-3 z-30`}
             >
                 <button onClick={handleCenter} className={CanvasControlStyles}>
                     <span className="material-symbols-outlined !text-[20px]">center_focus_strong</span>
@@ -4332,7 +4515,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 ref={legendRef}
                 data-testid="musicgraph-legend-container"
                 className={`absolute ${!isCompactMode && isSceneConsoleExpanded ? 'z-50' : 'z-30'} pointer-events-none flex flex-col ${isCompactMode
-                    ? `${isSmallScreen ? 'bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)] left-4' : 'bottom-6 left-6'} items-start`
+                    ? `${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] left-4' : 'bottom-6 left-6'} items-start`
                     : 'top-6 left-1/2 -translate-x-1/2 items-center w-full max-w-[95%]'
                     }`}
             >

@@ -699,6 +699,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoCardMenuId, setDemoCardMenuId] = useState<string | null>(null);
     const [demoCrateCardMenuId, setDemoCrateCardMenuId] = useState<string | null>(null);
     const [demoRouteMenuOpen, setDemoRouteMenuOpen] = useState<boolean>(false);
+    const [demoQaConnectionMenuOpen, setDemoQaConnectionMenuOpen] = useState<boolean>(false);
     const [demoRouteActiveStop, setDemoRouteActiveStop] = useState<1 | 2>(1);
     const [demoRouteAnchorsOpen, setDemoRouteAnchorsOpen] = useState<boolean>(true);
     const [demoFilterCountry, setDemoFilterCountry] = useState<string>('United Kingdom');
@@ -2086,20 +2087,46 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Interactive Connection Dropdown</p>
-                                        <div className="relative inline-block max-w-full group">
-                                            <select className="px-4 py-1.5 max-w-full truncate text-xs text-zinc-300 border border-zinc-700 rounded-full appearance-none hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary pr-8">
-                                                <option value="">What is the connection to...</option>
-                                                <optgroup label="Direct Connections">
-                                                    <option value="node-1">Spaced</option>
-                                                    <option value="node-2">Buggin</option>
-                                                </optgroup>
-                                            </select>
-                                            <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 !text-[16px] text-zinc-400 pointer-events-none group-hover:text-zinc-300">expand_more</span>
+                                        <div className={`relative w-full max-w-full ${demoQaConnectionMenuOpen ? 'z-50' : 'z-10'}`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setDemoQaConnectionMenuOpen(prev => !prev)}
+                                                aria-haspopup="listbox"
+                                                aria-expanded={demoQaConnectionMenuOpen}
+                                                className="w-fit max-w-full inline-flex items-center gap-2 px-4 py-1.5 text-xs text-zinc-300 border border-zinc-700 rounded-full hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary"
+                                            >
+                                                <span className="truncate">What is the connection to...</span>
+                                                <span className={`material-symbols-outlined !text-[14px] shrink-0 text-zinc-400 transition-transform duration-150 ${demoQaConnectionMenuOpen ? 'rotate-180' : ''}`}>expand_more</span>
+                                            </button>
+                                            {demoQaConnectionMenuOpen && (
+                                                <div
+                                                    role="listbox"
+                                                    aria-label="Select artist to compare"
+                                                    className="absolute left-0 top-full mt-1.5 z-[70] min-w-60 w-max max-w-full rounded-xl border border-zinc-700 bg-zinc-950 shadow-2xl antialiased"
+                                                >
+                                                    <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5 rounded-xl bg-zinc-950 scrollbar-thin scrollbar-thumb-zinc-800">
+                                                        <div className="px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                                                            Direct Connections
+                                                        </div>
+                                                        {['Spaced', 'Buggin'].map(peer => (
+                                                            <button
+                                                                key={peer}
+                                                                type="button"
+                                                                role="option"
+                                                                onClick={() => setDemoQaConnectionMenuOpen(false)}
+                                                                className="w-full text-left px-3.5 py-2.5 rounded-lg text-sm font-medium text-zinc-300 hover:bg-zinc-800 hover:text-zinc-200 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                                                            >
+                                                                <span className="truncate min-w-0">{peer}</span>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
                                         <div className="flex flex-wrap gap-1.5 pt-2">
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                 <span className="w-2 h-2 rounded-sm bg-zinc-900 border border-zinc-700"></span>
-                                                bg-zinc-900 border-zinc-700
+                                                w-fit max-w-full · min-w-60 popover
                                             </span>
                                             <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500">
                                                 focus:ring-primary
@@ -3435,8 +3462,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                     </div>
                                                                 </div>
                                                             </div>
-                                                            <div className="h-8 w-full flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white">
-                                                                <span className="text-[13px] font-normal select-none truncate">Radiohead</span>
+                                                            <div className="h-8 w-full min-w-0 flex items-center justify-between gap-2 pl-3.5 pr-1 rounded-lg bg-zinc-800/70 border border-zinc-800 text-white">
+                                                                <span className="flex-1 min-w-0 text-[13px] font-normal select-none truncate">Radiohead</span>
                                                                 <div className="text-zinc-400 w-8 h-7 flex items-center justify-center rounded-lg shrink-0">
                                                                     <span className="material-symbols-outlined !text-[16px]">close</span>
                                                                 </div>
@@ -5767,7 +5794,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     {/* Floating Nav Preview */}
                                     <div className="relative z-10 w-full max-w-sm">
-                                        <nav className="flex items-center justify-between p-1.5 bg-zinc-900/90 backdrop-blur-xl border border-zinc-700/80 rounded-xl shadow-[0_12px_36px_rgba(0,0,0,0.6),0_2px_8px_rgba(0,0,0,0.4)]">
+                                        <nav className="flex items-center justify-between gap-1 p-1 bg-zinc-950/95 backdrop-blur-md border border-zinc-700/90 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]">
                                             {(['artists', 'spiderweb', 'details'] as const).map(tab => {
                                                 const isActive = demoMobileNavTab === tab;
                                                 const label = tab === 'details' ? 'Deep Cuts' : tab === 'artists' ? 'Roots' : 'Connections';
@@ -5775,9 +5802,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     <button
                                                         key={tab}
                                                         onClick={() => setDemoMobileNavTab(tab)}
-                                                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all duration-200 select-none cursor-pointer active:scale-95 ${
+                                                        className={`flex-auto min-w-0 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold uppercase tracking-wide transition-all duration-200 select-none cursor-pointer active:scale-95 ${
                                                             isActive
-                                                                ? 'bg-zinc-800 text-primary shadow-sm border border-zinc-700/60'
+                                                                ? 'bg-zinc-800 text-primary shadow-sm border border-zinc-700/70'
                                                                 : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
                                                         }`}
                                                     >
@@ -5809,13 +5836,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         Glassmorphism Container Shell
                                     </h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        The outer shell floats at <code>z-40</code> with safe-area responsive positioning, allowing underlying artist content, canvas nodes, and cards to bleed completely to the bottom edge of the screen.
+                                        The outer shell floats at <code>z-40</code> with symmetric <code>1rem</code> bottom/side margins and safe-area lift, allowing underlying artist content, canvas nodes, and cards to bleed cleanly underneath without washing out active tabs.
                                     </p>
                                     <ul className="space-y-2 text-xs font-mono text-zinc-400 bg-zinc-950 p-4 border border-zinc-800 rounded-lg">
-                                        <li><strong className="text-zinc-200">Positioning:</strong> <code className="text-primary">fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2</code></li>
-                                        <li><strong className="text-zinc-200">Backdrop:</strong> <code className="text-primary">bg-zinc-900/95</code></li>
-                                        <li><strong className="text-zinc-200">Border:</strong> <code className="text-primary">border border-zinc-700/80 rounded-xl</code></li>
-                                        <li><strong className="text-zinc-200">Shadow:</strong> <code className="text-primary">shadow-[0_12px_36px_rgba(0,0,0,0.6),0_2px_8px_rgba(0,0,0,0.4)]</code></li>
+                                        <li><strong className="text-zinc-200">Positioning:</strong> <code className="text-primary">fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2</code></li>
+                                        <li><strong className="text-zinc-200">Backdrop:</strong> <code className="text-primary">bg-zinc-950/95 backdrop-blur-md</code></li>
+                                        <li><strong className="text-zinc-200">Border:</strong> <code className="text-primary">border border-zinc-700/90 rounded-xl p-1</code></li>
+                                        <li><strong className="text-zinc-200">Shadow:</strong> <code className="text-primary">shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]</code></li>
                                     </ul>
                                 </div>
 
@@ -5825,13 +5852,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         Segment States & Tactility
                                     </h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Inner segments are rendered as discrete 12px rounded buttons (<code>rounded-xl</code>) inside the continuous parent shell, adhering strictly to the interactive button design standard.
+                                        Inner segments use mathematically concentric 8px frames (<code>rounded-lg</code> inside <code>rounded-xl</code> + <code>p-1</code>) with proportional <code>flex-auto</code> tab sizing so <strong>ROOTS</strong>, <strong>CONNECTIONS</strong>, and <strong>DEEP CUTS</strong> (including 2–3 digit counter badges) render untruncated at <code>375px</code>.
                                     </p>
                                     <ul className="space-y-2 text-xs font-mono text-zinc-400 bg-zinc-950 p-4 border border-zinc-800 rounded-lg">
-                                        <li><strong className="text-zinc-200">Active State:</strong> <code className="text-primary">bg-zinc-800 text-primary shadow-sm border border-zinc-700/60</code></li>
-                                        <li><strong className="text-zinc-200">Inactive State:</strong> <code className="text-primary">text-zinc-400 hover:text-zinc-200 border border-transparent</code></li>
+                                        <li><strong className="text-zinc-200">Active State:</strong> <code className="text-primary">bg-zinc-800 text-primary shadow-sm border border-zinc-700/70 rounded-lg</code></li>
+                                        <li><strong className="text-zinc-200">Inactive State:</strong> <code className="text-primary">text-zinc-400 hover:text-zinc-200 border border-transparent rounded-lg</code></li>
                                         <li><strong className="text-zinc-200">Touch Scale:</strong> <code className="text-primary">active:scale-95 transition-all duration-200</code></li>
-                                        <li><strong className="text-zinc-200">Typography:</strong> <code className="text-primary">text-xs font-semibold uppercase tracking-wider</code></li>
+                                        <li><strong className="text-zinc-200">Typography:</strong> <code className="text-primary">text-xs font-semibold uppercase tracking-wide (flex-auto)</code></li>
                                     </ul>
                                 </div>
                             </div>
@@ -5843,7 +5870,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h4 className="text-xs font-semibold uppercase tracking-wider">Vertical Stacking & Clearance Guidelines</h4>
                                 </div>
                                 <p className="text-xs text-zinc-300 leading-relaxed">
-                                    To eliminate visual collisions and prevent accidental mis-taps on mobile viewports, floating overlay CTAs (such as the primary <strong>Magazine</strong> button in the Deep Cuts card view) must be positioned at <code>bottom-[calc(env(safe-area-inset-bottom)+5.75rem)]</code>. This guarantees a safe ~36px vertical clearance above the navigation bar. Scrollable card content must provide matching bottom padding (<code>pb-[calc(env(safe-area-inset-bottom)+9rem)]</code>) so that all text, actions, and media can scroll completely clear of the floating CTA. On the Connections canvas, the bottom-left Legend filter trigger and bottom-right zoom/recenter stack use <code>bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.5rem)]</code>, anchored to the tab bar&apos;s <code>max(0.75rem, env(safe-area-inset-bottom))</code> baseline for consistent ~22px clearance across standard and notched mobile viewports, while Search shares the <code>right-4</code> vertical axis with the zoom stack.
+                                    To eliminate visual collisions and prevent accidental mis-taps on mobile viewports, floating overlay CTAs (such as the primary <strong>Zine</strong> button in the Deep Cuts card view) must be positioned at <code>bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]</code>. This guarantees a safe ~26px vertical clearance above the navigation bar. Scrollable card content must provide matching bottom padding (<code>pb-[calc(env(safe-area-inset-bottom)+9.5rem)] md:pb-20</code>) so that all text, actions, and media can scroll completely clear of the floating CTA. On the Connections canvas, the bottom-left Legend filter trigger and bottom-right zoom/recenter stack use <code>bottom-[calc(env(safe-area-inset-bottom)+5rem)]</code> (matching the ROOTS pinned <strong>Create Zcene</strong> footer&apos;s <code>pb-[calc(env(safe-area-inset-bottom)+5rem)] md:pb-3</code> clearance), anchored to the tab bar&apos;s <code>1rem + env(safe-area-inset-bottom)</code> baseline for consistent ~18px clearance across standard and notched mobile viewports, while Search shares the <code>right-4</code> vertical axis with the zoom stack.
                                 </p>
                             </div>
                         </div>
