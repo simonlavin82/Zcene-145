@@ -12,7 +12,7 @@ import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDispla
 import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '../shared/linkContext';
 import { extractCountrySlug } from '../shared/isoCountries';
 import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes } from '../shared/genreNormalization';
-import { getSceneCenterOffset, stripSceneNamespace, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, getSceneDisplayName } from '../shared/multiSceneUtils';
+import { getSceneCenterOffset, stripSceneNamespace, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
@@ -918,6 +918,91 @@ const resolveVisibleTwinNode = (
     return rawNode;
 };
 
+export interface ResolveNavigableSnippetTargetParams {
+    targetNodeId?: string;
+    visibleNodes: Node[];
+    activeFilters: Record<FilterKeys, boolean>;
+    seedArtists: string[];
+    dimmedSceneIdsSet: Set<string>;
+    dimmedDuplicateNodeIdsSet: Set<string>;
+    activeSceneId?: string;
+    excludeNodeId?: string;
+}
+
+/**
+ * Resolves a snippet Zone 2 targetNodeId to a navigable, non-filtered, non-dimmed canvas node.
+ * When the direct target is a dimmed duplicate (e.g., Bridge Scene copy of a Root Artist)
+ * or sits in a dimmed scene, resolves it to its primary visible canonical twin on the canvas.
+ */
+export const resolveNavigableSnippetTarget = ({
+    targetNodeId,
+    visibleNodes,
+    activeFilters,
+    seedArtists,
+    dimmedSceneIdsSet,
+    dimmedDuplicateNodeIdsSet,
+    activeSceneId,
+    excludeNodeId,
+}: ResolveNavigableSnippetTargetParams): Node | null => {
+    if (!targetNodeId || !Array.isArray(visibleNodes) || visibleNodes.length === 0) return null;
+    const lowerTarget = targetNodeId.toLowerCase();
+    const lowerExclude = excludeNodeId ? excludeNodeId.toLowerCase() : null;
+
+    const directTarget =
+        visibleNodes.find(n => String(n.id) === targetNodeId) ||
+        visibleNodes.find(n => String(n.id).toLowerCase() === lowerTarget);
+    if (!directTarget) return null;
+    if (directTarget.type !== 'artist' && directTarget.type !== 'label') return null;
+
+    const isDirectDimmedDup = isNodeDimmedDuplicate(directTarget, dimmedDuplicateNodeIdsSet);
+    const isDirectDimmedScene = isNodeInDimmedScene(directTarget, dimmedSceneIdsSet);
+    const isDirectFiltered = isNodeFilteredOut(directTarget, activeFilters, seedArtists);
+
+    // Fast path: non-dimmed direct target strictly respects Legend filters and never jumps scenes.
+    if (!isDirectDimmedDup && !isDirectDimmedScene) {
+        if (isDirectFiltered) return null;
+        if (lowerExclude && String(directTarget.id).toLowerCase() === lowerExclude) return null;
+        return directTarget;
+    }
+
+    // Dimmed duplicate or dimmed-scene target: resolve to the best primary navigable canonical twin.
+    const directIdLower = String(directTarget.id).toLowerCase();
+    const navigableTwins = visibleNodes.filter(candidate => {
+        if (!candidate || candidate.type !== directTarget.type) return false;
+        const candIdLower = String(candidate.id || '').toLowerCase();
+        if (!candIdLower || candIdLower === directIdLower) return false;
+        if (lowerExclude && candIdLower === lowerExclude) return false;
+        const isCanonicalMatch =
+            isSameCanonicalEntityNode(directTarget, candidate) ||
+            (directTarget.type === 'artist' && areDuplicateArtistNodes(directTarget, candidate));
+        if (!isCanonicalMatch) return false;
+        if (
+            isNodeFilteredOut(candidate, activeFilters, seedArtists) ||
+            isNodeInDimmedScene(candidate, dimmedSceneIdsSet) ||
+            isNodeDimmedDuplicate(candidate, dimmedDuplicateNodeIdsSet)
+        ) {
+            return false;
+        }
+        return true;
+    });
+
+    if (navigableTwins.length === 0) return null;
+
+    const sorted = [...navigableTwins].sort((a, b) => {
+        const aSeed = a.type === 'artist' && isNodeSeedInOwnScene(a, seedArtists) ? 0 : 1;
+        const bSeed = b.type === 'artist' && isNodeSeedInOwnScene(b, seedArtists) ? 0 : 1;
+        if (aSeed !== bSeed) return aSeed - bSeed;
+        if (activeSceneId) {
+            const aActive = (a.sceneId === activeSceneId || String(a.id).startsWith(activeSceneId + '::')) ? 0 : 1;
+            const bActive = (b.sceneId === activeSceneId || String(b.id).startsWith(activeSceneId + '::')) ? 0 : 1;
+            if (aActive !== bActive) return aActive - bActive;
+        }
+        return (a.sceneIndex ?? 999) - (b.sceneIndex ?? 999);
+    });
+
+    return sorted[0];
+};
+
 const MusicGraph: React.FC<MusicGraphProps> = ({
     data, libraryArtists, seedArtists, onNodeClick, selectedNode, peekedNode, isSmallScreen,
     isPassiveSelection = false,
@@ -1359,24 +1444,16 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     }, [visibleNodes, selectedNode, peekedNode]);
 
     const sceneDuplicateMap = useMemo(() => computeSceneDuplicateNodeMap(visibleNodes, visibleLinks), [visibleNodes, visibleLinks]);
+    const liveDuplicateState = useMemo(
+        () => computeLiveSceneDuplicateState(visibleNodes, visibleLinks, dimmedSceneIds, dimmedDuplicateSceneIds),
+        [visibleNodes, visibleLinks, dimmedSceneIds, dimmedDuplicateSceneIds]
+    );
     const resolvedSceneDuplicateCounts = useMemo(() => {
         if (sceneDuplicateCounts) return sceneDuplicateCounts;
-        const counts: Record<string, number> = {};
-        sceneDuplicateMap.forEach((entry, sid) => {
-            counts[sid] = entry.duplicateArtistIds.size;
-        });
-        return counts;
-    }, [sceneDuplicateCounts, sceneDuplicateMap]);
+        return liveDuplicateState.displayDuplicateCounts;
+    }, [sceneDuplicateCounts, liveDuplicateState]);
 
-    const dimmedDuplicateNodeIdsSet = useMemo(() => {
-        if (dimmedDuplicateSceneIdsSet.size === 0) return new Set<string>();
-        const out = new Set<string>();
-        dimmedDuplicateSceneIdsSet.forEach((sid) => {
-            const dupSet = sceneDuplicateMap.get(sid)?.dimmedNodeIds;
-            if (dupSet) dupSet.forEach((id) => out.add(id));
-        });
-        return out;
-    }, [dimmedDuplicateSceneIdsSet, sceneDuplicateMap]);
+    const dimmedDuplicateNodeIdsSet = liveDuplicateState.dimmedNodeIdsSet;
     const dimmedDuplicateNodeIdsRef = useRef<Set<string>>(dimmedDuplicateNodeIdsSet);
     dimmedDuplicateNodeIdsRef.current = dimmedDuplicateNodeIdsSet;
 
@@ -3707,26 +3784,25 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const lastCameraFollowedNodeIdRef = useRef<string | null>(null);
     const lastReorderCameraNonceRef = useRef<number>(0);
 
-    const isSnippetTargetNavigable = useCallback((targetNodeId?: string): Node | null => {
-        if (!targetNodeId) return null;
-        const lowerTarget = targetNodeId.toLowerCase();
-        const targetNode =
-            visibleNodesRef.current.find(n => String(n.id) === targetNodeId) ||
-            visibleNodesRef.current.find(n => String(n.id).toLowerCase() === lowerTarget);
-        if (!targetNode) return null;
-        if (targetNode.type !== 'artist' && targetNode.type !== 'label') return null;
-        if (
-            isNodeFilteredOut(targetNode, activeFilters, seedArtists) ||
-            isNodeInDimmedScene(targetNode, dimmedSceneIdsRef.current) ||
-            isNodeDimmedDuplicate(targetNode, dimmedDuplicateNodeIdsRef.current)
-        ) {
-            return null;
-        }
-        return targetNode;
-    }, [activeFilters, seedArtists]);
+    const isSnippetTargetNavigable = useCallback((targetNodeId?: string, excludeNodeId?: string): Node | null => {
+        const nodesForLookup = visibleNodesRef.current.length > 0 ? visibleNodesRef.current : visibleNodes;
+        return resolveNavigableSnippetTarget({
+            targetNodeId,
+            visibleNodes: nodesForLookup,
+            activeFilters,
+            seedArtists,
+            dimmedSceneIdsSet: dimmedSceneIdsRef.current,
+            dimmedDuplicateNodeIdsSet: dimmedDuplicateNodeIdsRef.current,
+            activeSceneId,
+            excludeNodeId,
+        });
+    }, [activeFilters, seedArtists, activeSceneId, visibleNodes, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet]);
 
     const handleSnippetConnectionClick = useCallback((targetNodeId?: string) => {
-        const targetNode = isSnippetTargetNavigable(targetNodeId);
+        const targetNode = isSnippetTargetNavigable(
+            targetNodeId,
+            activeHoveredNodeRef.current?.id || hoveredLinkRef.current?.nodeId
+        );
         if (!targetNode) return;
 
         if (isSmallScreenRef.current) {
@@ -4433,7 +4509,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                 <div className="flex flex-col gap-1 min-w-0">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
                                                         hoveredLink.connections.map((c, i) => {
-                                                            const canClickTarget = isPinnedDesktop && Boolean(isSnippetTargetNavigable(c.targetNodeId));
+                                                            const resolvedTarget = isPinnedDesktop ? isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId) : null;
+                                                            const canClickTarget = Boolean(resolvedTarget);
                                                             return (
                                                                 <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
                                                                     <span className="text-zinc-500 font-normal shrink-0">•</span>
@@ -4443,6 +4520,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                             <button
                                                                                 type="button"
                                                                                 data-testid={`snippet-connection-link-${c.targetNodeId}`}
+                                                                                data-resolved-target-id={resolvedTarget!.id}
                                                                                 onClick={(e) => {
                                                                                     e.stopPropagation();
                                                                                     handleSnippetConnectionClick(c.targetNodeId);
@@ -4590,7 +4668,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                 <div className="flex flex-col gap-1 min-w-0 flex-1">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
                                                         (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => {
-                                                            const canClickTarget = Boolean(isSnippetTargetNavigable(c.targetNodeId));
+                                                            const resolvedTarget = isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId);
+                                                            const canClickTarget = Boolean(resolvedTarget);
                                                             return (
                                                                 <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
                                                                     <span className="text-zinc-500 font-normal shrink-0">•</span>
@@ -4600,6 +4679,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                             <button
                                                                                 type="button"
                                                                                 data-testid={`snippet-connection-link-${c.targetNodeId}`}
+                                                                                data-resolved-target-id={resolvedTarget!.id}
                                                                                 onClick={(e) => {
                                                                                     e.stopPropagation();
                                                                                     handleSnippetConnectionClick(c.targetNodeId);

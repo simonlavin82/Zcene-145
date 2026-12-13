@@ -35,12 +35,14 @@ import MusicGraph, {
   computeCameraFraming,
   isSameCanonicalEntityNode,
   isSelfBridgeSnippetLink,
+  resolveNavigableSnippetTarget,
   ZOOM_IN_STEP_MULTIPLIER,
   ZOOM_OUT_STEP_MULTIPLIER,
   SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP,
   SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE,
   SCENE_FOCUS_MOBILE_VERTICAL_CAP,
 } from '../components/MusicGraph';
+import { areDuplicateArtistNodes } from '../shared/multiSceneUtils';
 import { GravityReadout, computeSnippetGravityRows } from '../components/GravityReadout';
 import HelpPage from '../components/HelpPage';
 import { GraphData, Node as ZceneNode, NodeDetails, ProjectScene, CrossSceneLink } from '../types';
@@ -2927,6 +2929,441 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       });
       const mobileBanner4 = await screen.findByTestId('musicgraph-mobile-banner');
       expect(within(mobileBanner4).getByRole('button', { name: 'View 1 more' })).toBeInTheDocument();
+      unmountMobile();
+    });
+
+    it('resolves dimmed duplicate & dimmed-scene snippet targets to canonical primary nodes while preserving Legend & homonym guards', () => {
+      const radioheadS1: ZceneNode = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', sceneIndex: 0, label: 'Radiohead', type: 'artist', group: 1, isSceneSeed: true };
+      const radioheadS2Dup: ZceneNode = { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', sceneIndex: 1, label: 'Radiohead', type: 'artist', group: 1, isSceneSeed: true };
+      const radioheadS2NoIso: ZceneNode = { id: 'scene-2::radiohead', canonicalId: 'radiohead', sceneId: 'scene-2', sceneIndex: 1, label: 'Radiohead', type: 'artist', group: 1, isSceneSeed: true };
+      const madballS3: ZceneNode = { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', sceneIndex: 2, label: 'Madball', type: 'artist', group: 1, isSceneSeed: true };
+      const madballS2Dup: ZceneNode = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Madball', type: 'artist', group: 1, isSceneSeed: true };
+      const caveInS2: ZceneNode = { id: 'scene-2::cave-in-us', canonicalId: 'cave-in-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Cave In', type: 'artist', group: 2, isSceneSeed: false };
+      const earthCrisisS3: ZceneNode = { id: 'scene-3::earth-crisis-us', canonicalId: 'earth-crisis-us', sceneId: 'scene-3', sceneIndex: 2, label: 'Earth Crisis', type: 'artist', group: 2, isSceneSeed: false };
+
+      // Leading "The" & trailing country-slug parity vs homonym rejection
+      const pumpkinsS1: ZceneNode = { id: 'scene-1::the-smashing-pumpkins-us', canonicalId: 'the-smashing-pumpkins-us', sceneId: 'scene-1', sceneIndex: 0, label: 'The Smashing Pumpkins', type: 'artist', group: 2, isSceneSeed: false };
+      const pumpkinsS2: ZceneNode = { id: 'scene-2::smashing-pumpkins-us', canonicalId: 'smashing-pumpkins-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Smashing Pumpkins', type: 'artist', group: 2, isSceneSeed: false };
+      const nirvanaGb: ZceneNode = { id: 'scene-1::nirvana-gb', canonicalId: 'nirvana-gb', sceneId: 'scene-1', sceneIndex: 0, label: 'Nirvana', type: 'artist', group: 2, isSceneSeed: false };
+      const nirvanaUs: ZceneNode = { id: 'scene-2::nirvana-us', canonicalId: 'nirvana-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Nirvana', type: 'artist', group: 2, isSceneSeed: false };
+
+      // Label twin parity
+      const roadrunnerS1: ZceneNode = { id: 'scene-1::roadrunner-records', canonicalId: 'roadrunner-records', sceneId: 'scene-1', sceneIndex: 0, label: 'Roadrunner Records', type: 'label', group: 3 };
+      const roadrunnerS2: ZceneNode = { id: 'scene-2::roadrunner', canonicalId: 'roadrunner', sceneId: 'scene-2', sceneIndex: 1, label: 'Roadrunner', type: 'label', group: 3 };
+
+      // Secondary non-seed appearance vs primary Root Artist tie-break
+      const radioheadS4Rec: ZceneNode = { id: 'scene-4::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-4', sceneIndex: 0, label: 'Radiohead', type: 'artist', group: 2, isSceneSeed: false };
+
+      expect(areDuplicateArtistNodes(radioheadS1, radioheadS2NoIso)).toBe(true);
+      expect(areDuplicateArtistNodes(pumpkinsS1, pumpkinsS2)).toBe(true);
+      expect(areDuplicateArtistNodes(nirvanaGb, nirvanaUs)).toBe(false);
+
+      const baseNodes = [
+        radioheadS4Rec,
+        radioheadS1,
+        radioheadS2Dup,
+        radioheadS2NoIso,
+        madballS3,
+        madballS2Dup,
+        caveInS2,
+        earthCrisisS3,
+        pumpkinsS1,
+        pumpkinsS2,
+        nirvanaGb,
+        nirvanaUs,
+        roadrunnerS1,
+        roadrunnerS2,
+      ];
+      const dimmedDupSet = new Set([
+        'scene-2::radiohead-gb',
+        'scene-2::radiohead',
+        'scene-2::madball-us',
+        'scene-2::smashing-pumpkins-us',
+        'scene-2::nirvana-us',
+        'scene-2::roadrunner',
+      ]);
+
+      // 1. Dimmed duplicate Root Artists resolve to primary Root Artist copy (even if a non-seed copy has lower sceneIndex)
+      const resolvedRadiohead = resolveNavigableSnippetTarget({
+        targetNodeId: 'scene-2::radiohead-gb',
+        visibleNodes: baseNodes,
+        activeFilters: allFilters,
+        seedArtists: ['Radiohead', 'Madball'],
+        dimmedSceneIdsSet: new Set(),
+        dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        activeSceneId: 'scene-2',
+        excludeNodeId: 'scene-2::cave-in-us',
+      });
+      expect(resolvedRadiohead?.id).toBe('scene-1::radiohead-gb');
+
+      const resolvedMadball = resolveNavigableSnippetTarget({
+        targetNodeId: 'scene-2::madball-us',
+        visibleNodes: baseNodes,
+        activeFilters: allFilters,
+        seedArtists: ['Radiohead', 'Madball'],
+        dimmedSceneIdsSet: new Set(),
+        dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        activeSceneId: 'scene-2',
+        excludeNodeId: 'scene-2::cave-in-us',
+      });
+      expect(resolvedMadball?.id).toBe('scene-3::madball-us');
+
+      // 2. Trailing country-slug & leading "The" variants resolve to canonical primary node; homonyms NEVER cross-resolve
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::radiohead',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })?.id
+      ).toBe('scene-1::radiohead-gb');
+
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::smashing-pumpkins-us',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })?.id
+      ).toBe('scene-1::the-smashing-pumpkins-us');
+
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::nirvana-us',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      // 3. Label twin parity & Label filter guard
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::roadrunner',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })?.id
+      ).toBe('scene-1::roadrunner-records');
+
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::roadrunner',
+          visibleNodes: baseNodes,
+          activeFilters: { ...allFilters, label: false },
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      // 4. Legend filter guards for Root Artist & Artist
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::madball-us',
+          visibleNodes: baseNodes,
+          activeFilters: { ...allFilters, seed: false },
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::smashing-pumpkins-us',
+          visibleNodes: baseNodes,
+          activeFilters: { ...allFilters, recommended: false },
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      // Non-dimmed filtered-out target never jumps to another scene
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-1::the-smashing-pumpkins-us',
+          visibleNodes: baseNodes,
+          activeFilters: { ...allFilters, recommended: false },
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      // 5. Scene-dimming guards:
+      // 5a. Single-copy target in dimmed scene -> null
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-3::earth-crisis-us',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(['scene-3']),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      // 5b. Anchor scene dimmed AND Bridge duplicate dimmed -> null
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-2::madball-us',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(['scene-3']),
+          dimmedDuplicateNodeIdsSet: dimmedDupSet,
+        })
+      ).toBeNull();
+
+      // 5c. Direct scene dimmed, un-dimmed bright twin exists in active scene -> resolves to bright twin
+      expect(
+        resolveNavigableSnippetTarget({
+          targetNodeId: 'scene-3::madball-us',
+          visibleNodes: baseNodes,
+          activeFilters: allFilters,
+          seedArtists: ['Radiohead', 'Madball'],
+          dimmedSceneIdsSet: new Set(['scene-3']),
+          dimmedDuplicateNodeIdsSet: new Set(),
+          activeSceneId: 'scene-2',
+        })?.id
+      ).toBe('scene-2::madball-us');
+    });
+
+    it('renders clickable yellow Radiohead & Madball links on Bridge Scene Cave In / Deftones tooltips and navigates to canonical primary nodes without layout churn', async () => {
+      const bridgeNodes: ZceneNode[] = [
+        { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', sceneIndex: 0, label: 'Radiohead', type: 'artist', group: 1, isSceneSeed: true, narrativeSnippet: 'Radiohead reshaped modern art rock.', x: 1000, y: 1000, fx: 1000, fy: 1000 },
+        { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', sceneIndex: 1, label: 'Radiohead', type: 'artist', group: 1, isSceneSeed: true, narrativeSnippet: 'Bridge copy of Radiohead.', x: 2050, y: 950, fx: 2050, fy: 950 },
+        { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Madball', type: 'artist', group: 1, isSceneSeed: true, narrativeSnippet: 'Bridge copy of Madball.', x: 2050, y: 1080, fx: 2050, fy: 1080 },
+        { id: 'scene-2::cave-in-us', canonicalId: 'cave-in-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Cave In', type: 'artist', group: 2, isSceneSeed: false, narrativeSnippet: 'Cave In mutated metallic hardcore into space rock.', x: 2120, y: 1010, fx: 2120, fy: 1010 },
+        { id: 'scene-2::deftones-us', canonicalId: 'deftones-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Deftones', type: 'artist', group: 2, isSceneSeed: false, narrativeSnippet: 'Deftones fused alt-metal with shoegaze.', x: 1980, y: 1010, fx: 1980, fy: 1010 },
+        { id: 'scene-2::quicksand-us', canonicalId: 'quicksand-us', sceneId: 'scene-2', sceneIndex: 1, label: 'Quicksand', type: 'artist', group: 2, isSceneSeed: false, narrativeSnippet: 'Quicksand bridged post-hardcore grooves.', x: 1950, y: 1090, fx: 1950, fy: 1090 },
+        { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', sceneIndex: 2, label: 'Madball', type: 'artist', group: 1, isSceneSeed: true, narrativeSnippet: 'Madball anchored NYHC.', x: 3100, y: 1000, fx: 3100, fy: 1000 },
+        { id: 'scene-3::earth-crisis-us', canonicalId: 'earth-crisis-us', sceneId: 'scene-3', sceneIndex: 2, label: 'Earth Crisis', type: 'artist', group: 2, isSceneSeed: false, narrativeSnippet: 'Earth Crisis pioneered metallic vegan hardcore.', x: 3180, y: 1080, fx: 3180, fy: 1080 },
+      ];
+      const bridgeLinks: GraphData['links'] = [
+        { source: 'scene-2::cave-in-us', target: 'scene-2::radiohead-gb', value: 1, weight: 0.8, forwardContext: 'drew heavy progressive inspiration from', inverseContext: 'inspired progressive space-rock shifts in' },
+        { source: 'scene-2::cave-in-us', target: 'scene-2::madball-us', value: 1, weight: 0.85, forwardContext: 'emerged from the aggressive heavy hardcore underground alongside', inverseContext: 'shared heavy underground roots with' },
+        { source: 'scene-2::cave-in-us', target: 'scene-3::earth-crisis-us', value: 2, weight: 0.75, isCrossSceneBridge: true, bridgeType: 'sonic_lineage', forwardContext: 'drew formative underground metallic hardcore influence from', inverseContext: 'shaped metallic hardcore pioneers including' },
+        { source: 'scene-2::deftones-us', target: 'scene-2::radiohead-gb', value: 1, weight: 0.8, forwardContext: 'constantly cited the sonic experimentation and moody textures of', inverseContext: 'influenced experimental textures in' },
+        { source: 'scene-2::deftones-us', target: 'scene-2::quicksand-us', value: 1, weight: 0.82, forwardContext: 'toured extensively with the influential post-hardcore pioneers', inverseContext: 'toured extensively with' },
+      ];
+      const bridgeScenes: ProjectScene[] = [
+        { sceneId: 'scene-1', sceneIndex: 0, title: 'Radiohead', customName: 'Alternative Rock', seedArtists: 'Radiohead', seedIds: ['radiohead-gb'], discoveryFilters: {}, graphData: { nodes: [bridgeNodes[0]], links: [] }, synthesisRationale: 'Alt rock.', centerOffset: { x: 1000, y: 1000 }, status: 'ready', updatedAt: 1 },
+        { sceneId: 'scene-2', sceneIndex: 1, title: 'Radiohead + Madball', customName: 'Bridge Scene', generationType: 'bridge', seedArtists: 'Radiohead::Madball', seedIds: ['radiohead-gb', 'madball-us'], discoveryFilters: {}, graphData: { nodes: bridgeNodes.slice(1, 6), links: bridgeLinks.slice(0, 2) }, synthesisRationale: 'Bridge.', centerOffset: { x: 2050, y: 1000 }, status: 'ready', updatedAt: 1 },
+        { sceneId: 'scene-3', sceneIndex: 2, title: 'Madball', customName: 'Hardcore Punk', seedArtists: 'Madball', seedIds: ['madball-us'], discoveryFilters: {}, graphData: { nodes: bridgeNodes.slice(6), links: [] }, synthesisRationale: 'NYHC.', centerOffset: { x: 3100, y: 1000 }, status: 'ready', updatedAt: 1 },
+      ];
+      const bridgeGraph: GraphData = { nodes: bridgeNodes, links: bridgeLinks };
+
+      // A. Desktop verification
+      const onNodeClickDesktop = vi.fn();
+      const onCoordinatesSettledDesktop = vi.fn();
+      const { container: desktopContainer, rerender: rerenderDesktop, unmount: unmountDesktop } = render(
+        <MusicGraph
+          data={bridgeGraph}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Madball']}
+          onNodeClick={onNodeClickDesktop}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={bridgeScenes}
+          activeSceneId="scene-2"
+          dimmedDuplicateSceneIds={['scene-2']}
+          onCoordinatesSettled={onCoordinatesSettledDesktop}
+        />
+      );
+
+      let caveInEl: Element | undefined;
+      await waitFor(() => {
+        caveInEl = Array.from(desktopContainer.querySelectorAll('g.node-element')).find((el) =>
+          el.textContent?.includes('Cave In')
+        );
+        expect(caveInEl).toBeTruthy();
+      });
+
+      // Pin Cave In -> Radiohead, Madball, and Earth Crisis are all clickable; dimmed duplicates resolve to canonical primaries
+      fireEvent.click(caveInEl!);
+      const caveInTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      const radioheadLink = within(caveInTip).getByTestId('snippet-connection-link-scene-2::radiohead-gb');
+      const madballLink = within(caveInTip).getByTestId('snippet-connection-link-scene-2::madball-us');
+      expect(radioheadLink).toHaveAttribute('data-resolved-target-id', 'scene-1::radiohead-gb');
+      expect(madballLink).toHaveAttribute('data-resolved-target-id', 'scene-3::madball-us');
+      expect(within(caveInTip).getByTestId('snippet-connection-link-scene-3::earth-crisis-us')).toBeInTheDocument();
+
+      // Click Radiohead -> navigates to Scene 1 primary Radiohead node without mutating layout
+      fireEvent.click(radioheadLink);
+      expect(onNodeClickDesktop).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-1::radiohead-gb' }));
+      expect(onCoordinatesSettledDesktop).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Radiohead reshaped modern art rock.');
+      });
+
+      // Re-pin Cave In and click Madball -> navigates to Scene 3 primary Madball node
+      fireEvent.click(caveInEl!);
+      const caveInTip2 = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      const madballLink2 = within(caveInTip2).getByTestId('snippet-connection-link-scene-2::madball-us');
+      fireEvent.click(madballLink2);
+      expect(onNodeClickDesktop).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-3::madball-us' }));
+      await waitFor(() => {
+        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Madball anchored NYHC.');
+      });
+
+      // Re-pin Cave In, then test dimmedSceneIds=['scene-1'] -> sole-bright-copy guard keeps Radiohead bright in Bridge Scene (resolves to scene-2::radiohead-gb),
+      // while dimmedSceneIds=['scene-3'] suppresses single-copy Earth Crisis (static) and keeps Madball bright in Bridge Scene (resolves to scene-2::madball-us)
+      fireEvent.click(caveInEl!);
+      await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      rerenderDesktop(
+        <MusicGraph
+          data={bridgeGraph}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Madball']}
+          onNodeClick={onNodeClickDesktop}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={bridgeScenes}
+          activeSceneId="scene-2"
+          dimmedSceneIds={['scene-1']}
+          dimmedDuplicateSceneIds={['scene-2']}
+          onCoordinatesSettled={onCoordinatesSettledDesktop}
+        />
+      );
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).getByTestId('snippet-connection-link-scene-2::radiohead-gb')).toHaveAttribute(
+          'data-resolved-target-id',
+          'scene-2::radiohead-gb'
+        );
+        expect(within(tip).getByTestId('snippet-connection-link-scene-2::madball-us')).toHaveAttribute(
+          'data-resolved-target-id',
+          'scene-3::madball-us'
+        );
+      });
+
+      rerenderDesktop(
+        <MusicGraph
+          data={bridgeGraph}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Madball']}
+          onNodeClick={onNodeClickDesktop}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={bridgeScenes}
+          activeSceneId="scene-2"
+          dimmedSceneIds={['scene-3']}
+          dimmedDuplicateSceneIds={['scene-2']}
+          onCoordinatesSettled={onCoordinatesSettledDesktop}
+        />
+      );
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).queryByTestId('snippet-connection-link-scene-3::earth-crisis-us')).toBeNull();
+        expect(within(tip).getByTestId('snippet-connection-link-scene-2::madball-us')).toHaveAttribute(
+          'data-resolved-target-id',
+          'scene-2::madball-us'
+        );
+      });
+
+      // Legend filter guard: seed: false -> both Radiohead & Madball become static, non-seed Earth Crisis stays clickable
+      rerenderDesktop(
+        <MusicGraph
+          data={bridgeGraph}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Madball']}
+          onNodeClick={onNodeClickDesktop}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={{ ...allFilters, seed: false }}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={bridgeScenes}
+          activeSceneId="scene-2"
+          dimmedDuplicateSceneIds={['scene-2']}
+          onCoordinatesSettled={onCoordinatesSettledDesktop}
+        />
+      );
+      await waitFor(() => {
+        const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(within(tip).queryByTestId('snippet-connection-link-scene-2::radiohead-gb')).toBeNull();
+        expect(within(tip).queryByTestId('snippet-connection-link-scene-2::madball-us')).toBeNull();
+        expect(within(tip).getByTestId('snippet-connection-link-scene-3::earth-crisis-us')).toBeInTheDocument();
+      });
+      unmountDesktop();
+
+      // B. Mobile verification
+      const onNodeClickMobile = vi.fn();
+      const onCoordinatesSettledMobile = vi.fn();
+      const { container: mobileContainer, unmount: unmountMobile } = render(
+        <MusicGraph
+          data={bridgeGraph}
+          libraryArtists={[]}
+          seedArtists={['Radiohead', 'Madball']}
+          onNodeClick={onNodeClickMobile}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={bridgeScenes}
+          activeSceneId="scene-2"
+          dimmedDuplicateSceneIds={['scene-2']}
+          onCoordinatesSettled={onCoordinatesSettledMobile}
+        />
+      );
+
+      let caveInMobileEl: Element | undefined;
+      await waitFor(() => {
+        caveInMobileEl = Array.from(mobileContainer.querySelectorAll('g.node-element')).find((el) =>
+          el.textContent?.includes('Cave In')
+        );
+        expect(caveInMobileEl).toBeTruthy();
+      });
+
+      fireEvent.click(caveInMobileEl!);
+      const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+      const mobileRadioheadLink = within(mobileBanner).getByTestId('snippet-connection-link-scene-2::radiohead-gb');
+      expect(mobileRadioheadLink).toHaveAttribute('data-resolved-target-id', 'scene-1::radiohead-gb');
+      expect(within(mobileBanner).getByTestId('snippet-connection-link-scene-2::madball-us')).toHaveAttribute('data-resolved-target-id', 'scene-3::madball-us');
+
+      fireEvent.click(mobileRadioheadLink);
+      await waitFor(() => {
+        const updatedBanner = screen.getByTestId('musicgraph-mobile-banner');
+        expect(updatedBanner.textContent).toContain('Radiohead reshaped modern art rock.');
+      });
+      expect(onNodeClickMobile).not.toHaveBeenCalled();
+      expect(onCoordinatesSettledMobile).not.toHaveBeenCalled();
       unmountMobile();
     });
   });

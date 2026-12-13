@@ -16,7 +16,7 @@ import {
   getPrimaryGenreLabel,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
-import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
+import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
 import { countActiveDiscoveryAnchors, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
@@ -1686,13 +1686,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
     () => computeSceneDuplicateNodeMap(data?.nodes || [], data?.links || []),
     [data?.nodes, data?.links]
   );
-  const sceneDuplicateCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    sceneDuplicateMap.forEach((entry, sid) => {
-      counts[sid] = entry.duplicateArtistIds.size;
-    });
-    return counts;
-  }, [sceneDuplicateMap]);
+  const liveDuplicateState = useMemo(
+    () => computeLiveSceneDuplicateState(data?.nodes || [], data?.links || [], dimmedSceneIds, dimmedDuplicateSceneIds),
+    [data?.nodes, data?.links, dimmedSceneIds, dimmedDuplicateSceneIds]
+  );
+  const sceneDuplicateCounts = liveDuplicateState.displayDuplicateCounts;
+  const rootsCompositeDuplicateMap = useMemo(() => buildCompositeSceneDuplicateMap(scenes), [scenes]);
 
   const boardIdentityKey = useMemo(
     () => projectId || `share::${projectName}::${scenes.map(s => s.seedArtists || '').join('|')}`,
@@ -1782,12 +1781,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
       if (prev.includes(targetSceneKey)) {
         return prev.filter(id => id !== targetSceneKey);
       }
-      if ((sceneDuplicateMap.get(targetSceneKey)?.duplicateArtistIds.size ?? 0) === 0) {
+      if (dimmedSceneIdSet.has(targetSceneKey)) {
+        return prev;
+      }
+      if ((liveDuplicateState.activeDuplicateCounts[targetSceneKey] ?? 0) <= 0) {
         return prev;
       }
       return [...prev, targetSceneKey];
     });
-  }, [scenes, sceneDuplicateMap]);
+  }, [scenes, dimmedSceneIdSet, liveDuplicateState]);
 
   const [readNodeIds, setReadNodeIds] = useState<Set<string>>(new Set());
 
@@ -3164,7 +3166,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const visibleCuratedCount = curatedSceneKeys.filter(k => !dimmedSceneIdSet.has(k)).length;
     const isCurrentMapped = (entry.scene.graphData?.nodes?.length ?? 0) > 0;
     const isSceneDimmed = isCurrentMapped && dimmedSceneIdSet.has(entry.sceneKey);
-    const duplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.duplicateArtistIds.size ?? 0;
+    const rawDuplicateCount = sceneDuplicateMap.get(entry.sceneKey)?.duplicateArtistIds.size ?? 0;
+    const activeDuplicateCount = liveDuplicateState.activeDuplicateCounts[entry.sceneKey] ?? 0;
+    const effectivelyDimmedCount = liveDuplicateState.effectivelyDimmedArtistCounts[entry.sceneKey] ?? 0;
     const isDuplicatesDimmed = isCurrentMapped && dimmedDuplicateSceneIdSet.has(entry.sceneKey);
     const displayName = getSceneDisplayName(entry.scene, entry.stopNumber - 1);
     return {
@@ -3172,13 +3176,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
       displayName,
       isCurrentMapped,
       isSceneDimmed,
-      duplicateCount,
+      rawDuplicateCount,
+      activeDuplicateCount,
+      effectivelyDimmedCount,
       isDuplicatesDimmed,
       curatedScenesCount,
       draftScenesCount,
       visibleCuratedCount,
     };
-  }, [activeSceneMenuId, orderedSceneEntries, scenes, dimmedSceneIdSet, dimmedDuplicateSceneIdSet, sceneDuplicateMap]);
+  }, [activeSceneMenuId, orderedSceneEntries, scenes, dimmedSceneIdSet, dimmedDuplicateSceneIdSet, sceneDuplicateMap, liveDuplicateState]);
 
   const ArtistsPanelContent = (
     <div className="flex flex-col flex-1 bg-zinc-900 overflow-hidden relative min-h-0">
@@ -3239,6 +3245,22 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
             const sceneFiltersForSummary = isCurrent ? discoveryFilters : scene.discoveryFilters;
             const sceneActiveAnchorCount = countActiveDiscoveryAnchors(sceneFiltersForSummary);
+            const effectivelyDimmedCount = liveDuplicateState.effectivelyDimmedArtistCounts[sceneKey] ?? 0;
+            const bridgeArtistCounts = isCurrentMapped
+              ? computeBridgeSceneArtistCounts({
+                  scene,
+                  sceneKey,
+                  scenes,
+                  sceneDuplicateMap: rootsCompositeDuplicateMap,
+                  extraSeedCandidates: sceneSeeds,
+                })
+              : null;
+            const uniqueBridgeArtistsCount = bridgeArtistCounts?.uniqueArtistsCount ?? 0;
+            const showBridgeUniqueArtists = Boolean(
+              isCurrentMapped &&
+              bridgeArtistCounts?.isStructuralBridge &&
+              uniqueBridgeArtistsCount > 0
+            );
             const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
             const rightSeeds = nextEntry ? getSceneSeedNames(nextEntry.scene, nextEntry.sceneKey) : [];
             const isUntouchedBridge = isUntouchedBridgeScene({
@@ -3388,7 +3410,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           </button>
                         )}
 
-                        {isDuplicatesDimmed && !isSceneDimmed && (
+                        {isDuplicatesDimmed && !isSceneDimmed && effectivelyDimmedCount > 0 && (
                           <button
                             type="button"
                             data-testid={`scene-undim-duplicates-button-${sceneKey}`}
@@ -3441,7 +3463,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       </div>
                     </div>
 
-                    {/* Collapsed-only wrapping artist list (3-line clamp) + quiet N ANCHORS micro-line */}
+                    {/* Collapsed-only wrapping artist list (3-line clamp) + quiet N UNIQUE ARTISTS / N ANCHORS micro-line */}
                     {!isCardExpanded && (
                       <div className="pl-[30px] mt-1 space-y-1.5 min-w-0">
                         <p
@@ -3453,15 +3475,30 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         >
                           {collapsedRootsSubtitle}
                         </p>
-                        {sceneActiveAnchorCount > 0 && (
-                          <p
-                            data-testid={`scene-anchors-summary-${sceneKey}`}
-                            className={`text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none ${
-                              isSceneDimmed ? 'opacity-60' : ''
-                            }`}
-                          >
-                            {sceneActiveAnchorCount} {sceneActiveAnchorCount === 1 ? 'Anchor' : 'Anchors'}
-                          </p>
+                        {(showBridgeUniqueArtists || sceneActiveAnchorCount > 0) && (
+                          <div className={`flex items-center flex-wrap gap-x-2 gap-y-1 ${isSceneDimmed ? 'opacity-60' : ''}`}>
+                            {showBridgeUniqueArtists && (
+                              <p
+                                data-testid={`scene-unique-artists-summary-${sceneKey}`}
+                                className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 leading-none"
+                              >
+                                {uniqueBridgeArtistsCount} {uniqueBridgeArtistsCount === 1 ? 'Unique Artist' : 'Unique Artists'}
+                              </p>
+                            )}
+                            {showBridgeUniqueArtists && sceneActiveAnchorCount > 0 && (
+                              <span aria-hidden="true" className="text-[10px] font-mono text-zinc-700 leading-none">
+                                ·
+                              </span>
+                            )}
+                            {sceneActiveAnchorCount > 0 && (
+                              <p
+                                data-testid={`scene-anchors-summary-${sceneKey}`}
+                                className="text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none"
+                              >
+                                {sceneActiveAnchorCount} {sceneActiveAnchorCount === 1 ? 'Anchor' : 'Anchors'}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}
@@ -4019,14 +4056,17 @@ const GraphPage: React.FC<GraphPageProps> = ({
               {/* Ephemeral Per-Scene Duplicate Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests) */}
               {activeSceneMenuContext.isCurrentMapped && activeSceneMenuContext.curatedScenesCount >= 2 && (() => {
                 const isSceneAlreadyDimmed = activeSceneMenuContext.isSceneDimmed;
-                const hasDuplicates = activeSceneMenuContext.duplicateCount > 0;
-                const isDisabled = isSceneAlreadyDimmed || !hasDuplicates;
+                const isActive = activeSceneMenuContext.isDuplicatesDimmed;
+                const hasRawDuplicates = activeSceneMenuContext.rawDuplicateCount > 0;
+                const hasActiveDuplicates = activeSceneMenuContext.activeDuplicateCount > 0;
+                const isDisabled = isSceneAlreadyDimmed || (!isActive && !hasActiveDuplicates);
                 const disabledTitle = isSceneAlreadyDimmed
                   ? 'Scene is already dimmed on map'
-                  : !hasDuplicates
+                  : !isActive && !hasRawDuplicates
                     ? 'No shared artists with other scenes'
-                    : undefined;
-                const isActive = activeSceneMenuContext.isDuplicatesDimmed;
+                    : !isActive && !hasActiveDuplicates
+                      ? 'Shared artists are already dimmed in other scenes'
+                      : undefined;
                 return (
                   <button
                     type="button"

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
@@ -5882,27 +5882,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         return Array.from(nodeMap.values());
     }, [activeNodes, graphData?.nodes, scenes]);
 
-    const zineSceneDuplicateMap = useMemo(() => {
-        if (!Array.isArray(scenes) || scenes.length < 2) {
-            return new Map<string, { duplicateArtistIds: Set<string>; dimmedNodeIds: Set<string> }>();
-        }
-        const compositeNodes: Node[] = [];
-        scenes.forEach((sc, idx) => {
-            const sid = sc?.sceneId || sc?.id || `scene-${idx + 1}`;
-            for (const n of sc?.graphData?.nodes || []) {
-                if (!n || !n.id) continue;
-                const rawCanon = stripSceneNamespace(String(n.canonicalId || n.id || n.label || ''));
-                if (!rawCanon) continue;
-                compositeNodes.push({
-                    ...n,
-                    id: namespaceSceneNodeId(sid, rawCanon),
-                    canonicalId: rawCanon,
-                    sceneId: sid,
-                });
-            }
-        });
-        return computeSceneDuplicateNodeMap(compositeNodes, []);
-    }, [scenes]);
+    const zineSceneDuplicateMap = useMemo(() => buildCompositeSceneDuplicateMap(scenes), [scenes]);
 
     const nodeByIdMap = useMemo(() => {
         const map = new Map<string, Node>();
@@ -6435,42 +6415,25 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         if (!effectiveSceneCopy && sceneSeeds.length === 0) {
                                             return null;
                                         }
-                                        const isStructuralBridge = isCrossoverSceneOnBoard(scene, scenes);
-                                        const sceneDupArtistIds = zineSceneDuplicateMap.get(sceneKey)?.duplicateArtistIds;
-                                        const sceneSeedCandidates = [...rawSeeds, ...sceneSeeds];
-                                        const seenSceneArtists = new Set<string>();
-                                        const seenUniqueBridgeArtists = new Set<string>();
+                                        const {
+                                            isStructuralBridge,
+                                            totalArtistsCount: sceneArtistsCount,
+                                            uniqueArtistsCount: uniqueBridgeArtistsCount,
+                                        } = computeBridgeSceneArtistCounts({
+                                            scene,
+                                            sceneKey,
+                                            scenes,
+                                            sceneDuplicateMap: zineSceneDuplicateMap,
+                                            extraSeedCandidates: sceneSeeds,
+                                        });
                                         const seenSceneLabels = new Set<string>();
                                         for (const n of scene.graphData?.nodes || []) {
-                                            if (!n) continue;
-                                            if (n.type === 'artist') {
-                                                const rawCanon = stripSceneNamespace(n.canonicalId || n.id || n.label || '');
-                                                if (
-                                                    n.isSeed ||
-                                                    (n as any).isRoot ||
-                                                    isCanonicalSeedMatch(rawCanon, sceneSeedCandidates) ||
-                                                    (n.label && isCanonicalSeedMatch(n.label, sceneSeedCandidates)) ||
-                                                    isNodeInSeedList(rawCanon, sceneSeedCandidates) ||
-                                                    (n.label && isNodeInSeedList(n.label, sceneSeedCandidates))
-                                                ) {
-                                                    continue;
-                                                }
-                                                const artistKey = normalizeCanonicalEntityId(rawCanon) || rawCanon.toLowerCase();
-                                                if (artistKey) {
-                                                    seenSceneArtists.add(artistKey);
-                                                    const namespacedLower = namespaceSceneNodeId(sceneKey, rawCanon).toLowerCase();
-                                                    if (!sceneDupArtistIds?.has(namespacedLower)) {
-                                                        seenUniqueBridgeArtists.add(artistKey);
-                                                    }
-                                                }
-                                            } else if (n.type === 'label') {
+                                            if (n?.type === 'label') {
                                                 const rawLbl = stripSceneNamespace(n.label || n.canonicalId || n.id || '');
                                                 const labelKey = normalizeLabelId(rawLbl) || rawLbl.toLowerCase();
                                                 if (labelKey) seenSceneLabels.add(labelKey);
                                             }
                                         }
-                                        const sceneArtistsCount = seenSceneArtists.size;
-                                        const uniqueBridgeArtistsCount = seenUniqueBridgeArtists.size;
                                         const sceneLabelsCount = seenSceneLabels.size;
                                         return (
                                             <div
