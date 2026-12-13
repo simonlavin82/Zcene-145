@@ -318,11 +318,13 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
   gravityTargetRootsCache,
 }) => {
   const [localSelectedRootCanonId, setLocalSelectedRootCanonId] = useState<string | null>(null);
+  const [promotedRootOrder, setPromotedRootOrder] = useState<string[]>([]);
   const [isOverflowOpen, setIsOverflowOpen] = useState(false);
   const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number } | null>(null);
 
   const overflowBtnRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const visibleChipsRef = useRef<RankedGravityTargetRoot[]>([]);
 
   const isControlled = onSelectRoot !== undefined;
   const effectiveSelectedRootCanonId = isControlled
@@ -330,7 +332,22 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     : localSelectedRootCanonId;
 
   const handleSelectRoot = useCallback(
-    (canonicalId: string) => {
+    (canonicalId: string, options?: { fromOverflow?: boolean }) => {
+      if (options?.fromOverflow) {
+        setPromotedRootOrder((prev) => {
+          const currentSlot1 = visibleChipsRef.current[0]?.canonicalId;
+          const next = [canonicalId];
+          if (currentSlot1 && currentSlot1 !== canonicalId) {
+            next.push(currentSlot1);
+          }
+          for (const id of prev) {
+            if (id !== canonicalId && id !== currentSlot1) {
+              next.push(id);
+            }
+          }
+          return next;
+        });
+      }
       if (isControlled) {
         onSelectRoot?.(canonicalId);
       } else {
@@ -345,9 +362,17 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
   useEffect(() => {
     if (!isControlled) {
       setLocalSelectedRootCanonId(null);
+      setPromotedRootOrder([]);
     }
     setIsOverflowOpen(false);
   }, [artistNode.id, artistNode.canonicalId, isControlled]);
+
+  // Clear promoted queue order when controlled Deep Cuts selection resets (e.g. project switch)
+  useEffect(() => {
+    if (isControlled && !selectedRootId) {
+      setPromotedRootOrder([]);
+    }
+  }, [isControlled, selectedRootId]);
 
   // Infer the best default scene ID for this card (handles both Deep Cuts and multi-scene Zine)
   const effectiveSceneId = useMemo(() => {
@@ -453,21 +478,52 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     [artistSonicDna, rootSonicDna]
   );
 
-  // Determine inline chips (capped at 2) + overflow roots
-  const { visibleChips, overflowCount } = useMemo(() => {
+  // Determine inline chips (capped at 2) + hidden overflow roots only
+  const { visibleChips, overflowRoots, overflowCount } = useMemo(() => {
     if (targetRoots.length <= MAX_INLINE_ROOT_CHIPS) {
-      return { visibleChips: targetRoots, overflowCount: 0 };
+      return { visibleChips: targetRoots, overflowRoots: [] as RankedGravityTargetRoot[], overflowCount: 0 };
     }
-    const base = targetRoots.slice(0, MAX_INLINE_ROOT_CHIPS);
-    const activeIsVisible = activeRoot && base.some((r) => r.canonicalId === activeRoot.canonicalId);
-    const chips = activeIsVisible || !activeRoot
-      ? base
-      : [targetRoots[0], activeRoot];
+
+    const rootById = new Map(targetRoots.map((r) => [r.canonicalId, r]));
+    const chips: RankedGravityTargetRoot[] = [];
+    const pushUnique = (root?: RankedGravityTargetRoot | null) => {
+      if (!root) return;
+      if (chips.some((c) => c.canonicalId === root.canonicalId)) return;
+      if (chips.length < MAX_INLINE_ROOT_CHIPS) {
+        chips.push(root);
+      }
+    };
+
+    const validPromoted = promotedRootOrder
+      .map((id) => rootById.get(id))
+      .filter((r): r is RankedGravityTargetRoot => Boolean(r));
+
+    // If activeRoot exists and isn't already in the top-2 candidate slots (e.g. sticky Deep Cuts selection across card flips), promote it to slot 1
+    const candidateTopTwo = [
+      ...validPromoted.slice(0, MAX_INLINE_ROOT_CHIPS),
+      ...targetRoots.filter((r) => !validPromoted.slice(0, MAX_INLINE_ROOT_CHIPS).some((p) => p.canonicalId === r.canonicalId)),
+    ].slice(0, MAX_INLINE_ROOT_CHIPS);
+
+    if (activeRoot && !candidateTopTwo.some((r) => r.canonicalId === activeRoot.canonicalId)) {
+      pushUnique(activeRoot);
+    }
+    for (const r of validPromoted) {
+      pushUnique(r);
+    }
+    for (const r of targetRoots) {
+      pushUnique(r);
+    }
+
+    const visibleIds = new Set(chips.map((c) => c.canonicalId));
+    const hidden = targetRoots.filter((r) => !visibleIds.has(r.canonicalId));
     return {
       visibleChips: chips,
-      overflowCount: targetRoots.length - chips.length,
+      overflowRoots: hidden,
+      overflowCount: hidden.length,
     };
-  }, [targetRoots, activeRoot]);
+  }, [targetRoots, activeRoot, promotedRootOrder]);
+
+  visibleChipsRef.current = visibleChips;
 
   const computePopoverPosition = useCallback(() => {
     const btn = overflowBtnRef.current;
@@ -476,7 +532,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     const popoverWidth = 224;
     const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const estimatedHeight = Math.min(260, Math.max(88, targetRoots.length * 36 + 16));
+    const estimatedHeight = Math.min(260, Math.max(48, overflowRoots.length * 36 + 16));
 
     let left = rect.right - popoverWidth;
     if (left < 12) left = Math.max(12, rect.left);
@@ -490,7 +546,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     }
 
     setPopoverCoords({ top, left });
-  }, [targetRoots.length]);
+  }, [overflowRoots.length]);
 
   useEffect(() => {
     if (!isOverflowOpen) return;
@@ -705,7 +761,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
           }}
           className="w-56 max-h-[260px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-1.5 flex flex-col gap-0.5 scrollbar-thin scrollbar-thumb-zinc-800 print:hidden"
         >
-          {targetRoots.map((root) => {
+          {overflowRoots.map((root) => {
             const isSelected = root.canonicalId === activeRoot.canonicalId;
             return (
               <button
@@ -714,7 +770,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
                 role="option"
                 aria-selected={isSelected}
                 data-testid={`gravity-overflow-option-${root.canonicalId}`}
-                onClick={() => handleSelectRoot(root.canonicalId)}
+                onClick={() => handleSelectRoot(root.canonicalId, { fromOverflow: true })}
                 className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-zinc-800 text-white font-medium'

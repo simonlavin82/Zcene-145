@@ -1103,6 +1103,13 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
 };
 
 // --- Token Confirmation Interceptor Dialog Component (V38 Token Spend & Top-Up Gate) ---
+export interface TokenConfirmationSceneBreakdown {
+  totalScenes: number;
+  rootScenes: number;
+  bridgeScenes: number;
+  isUpdate?: boolean;
+}
+
 export const TokenConfirmationDialog: React.FC<{
   isOpen: boolean;
   onClose: () => void;
@@ -1118,6 +1125,7 @@ export const TokenConfirmationDialog: React.FC<{
   onBack?: () => void;
   error?: string | null;
   isLoading?: boolean;
+  sceneBreakdown?: TokenConfirmationSceneBreakdown;
 }> = ({
   isOpen,
   onClose,
@@ -1133,6 +1141,7 @@ export const TokenConfirmationDialog: React.FC<{
   onBack,
   error,
   isLoading = false,
+  sceneBreakdown,
 }) => {
   const [internalSubmitting, setInternalSubmitting] = useState(false);
 
@@ -1273,6 +1282,22 @@ export const TokenConfirmationDialog: React.FC<{
                     </span>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {type !== 'live_chat_search' && sceneBreakdown && sceneBreakdown.totalScenes > 0 && (
+              <div
+                data-testid="token-gate-scene-breakdown"
+                className="flex items-center justify-between gap-2 font-mono text-xs pb-2.5 border-b border-zinc-800"
+              >
+                <span className="text-zinc-400 whitespace-nowrap">
+                  {sceneBreakdown.isUpdate ? 'New Scenes:' : 'Scenes:'}
+                </span>
+                <span className="text-zinc-200 text-right">
+                  {sceneBreakdown.bridgeScenes > 0
+                    ? `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'} (${sceneBreakdown.rootScenes} Root · ${sceneBreakdown.bridgeScenes} Bridge)`
+                    : `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'}`}
+                </span>
               </div>
             )}
 

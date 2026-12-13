@@ -864,6 +864,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     expect(screen.getByText(/any artist, label, or Zcene, with no expiration/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('token-gate-scene-breakdown')).toBeNull();
 
     // 2. unlockDeepWebSessionCallable in tokenWallet.ts scopes canonicalSessionId to _global_deepweb_pass
     const walletSrc = fs.readFileSync(path.resolve(__dirname, '../functions/src/tokenWallet.ts'), 'utf-8');
@@ -901,6 +902,59 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(analyticsSrc).toContain("case 'refund':");
     expect(analyticsSrc).toContain("case 'admin_refund':");
     expect(analyticsSrc).toContain('DeepConnectionsQueryLog');
+  });
+
+  it('renders compact Scenes receipt row inside TokenConfirmationDialog for single, multi-scene with Bridge, and update flows', () => {
+    const { rerender } = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_synthesis"
+        cachedArtists={[]}
+        missingArtists={['Valencia', 'Veils']}
+        tokenCost={20}
+        tokenBalance={15}
+        isAdmin={true}
+        sceneBreakdown={{ totalScenes: 3, rootScenes: 2, bridgeScenes: 1, isUpdate: false }}
+      />
+    );
+
+    const multiRow = screen.getByTestId('token-gate-scene-breakdown');
+    expect(multiRow).toHaveTextContent('Scenes:');
+    expect(multiRow).toHaveTextContent('3 Scenes (2 Root · 1 Bridge)');
+
+    rerender(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="generation"
+        cachedArtists={['Madball']}
+        missingArtists={[]}
+        tokenCost={5}
+        tokenBalance={50}
+        sceneBreakdown={{ totalScenes: 1, rootScenes: 1, bridgeScenes: 0, isUpdate: false }}
+      />
+    );
+    expect(screen.getByTestId('token-gate-scene-breakdown')).toHaveTextContent('1 Scene');
+
+    rerender(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_synthesis"
+        cachedArtists={[]}
+        missingArtists={['Mogwai']}
+        tokenCost={20}
+        tokenBalance={50}
+        sceneBreakdown={{ totalScenes: 2, rootScenes: 1, bridgeScenes: 1, isUpdate: true }}
+      />
+    );
+    const updateRow = screen.getByTestId('token-gate-scene-breakdown');
+    expect(updateRow).toHaveTextContent('New Scenes:');
+    expect(updateRow).toHaveTextContent('2 Scenes (1 Root · 1 Bridge)');
   });
 
   it('enforces V39 security fix in server.js and client label imageUrl: null sanitization', () => {

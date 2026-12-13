@@ -43,7 +43,7 @@ import GraphPage from './components/GraphPage';
 import HomePage from './components/HomePage';
 import Dashboard from './components/Dashboard';
 import SplashScreen from './components/SplashScreen';
-import { MyStackDialog, TokenConfirmationDialog, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed } from './components/SharedModals';
+import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody } from './components/ui/Dialog';
 import { Button, Checkbox } from './components/ui/Primitives';
@@ -1583,6 +1583,7 @@ const App: React.FC = () => {
     missingArtists: string[];
     enrichmentArtists?: string[];
     tokenCost?: number;
+    sceneBreakdown?: TokenConfirmationSceneBreakdown;
     onConfirm: (authorization?: string) => void;
     onCancel: () => void;
     onBack?: () => void;
@@ -1619,7 +1620,8 @@ const App: React.FC = () => {
     enrichmentArtists?: string[],
     showBack?: boolean,
     errorMsg?: string,
-    tokenCost?: number
+    tokenCost?: number,
+    sceneBreakdown?: TokenConfirmationSceneBreakdown
   ) => {
     return new Promise<string | false | 'back'>((resolve) => {
       setTokenConfirmation({
@@ -1629,6 +1631,7 @@ const App: React.FC = () => {
         missingArtists,
         enrichmentArtists,
         tokenCost,
+        sceneBreakdown,
         error: errorMsg,
         onConfirm: (authorization?: string) => {
           setTokenConfirmation(null);
@@ -6413,6 +6416,17 @@ const App: React.FC = () => {
       }, 0);
       const projectTokenCost = aggregateBatchCost;
 
+      const batchBridgeScenes = uncuratedOrDirtyScenes.filter((sc) => {
+        const rawLabel = (sc.customName || sc.title || sc.name || '').trim();
+        return isDefaultBridgeSceneName(rawLabel) || rawLabel.toLowerCase() === 'crossover';
+      }).length;
+      const batchSceneBreakdown: TokenConfirmationSceneBreakdown = {
+        totalScenes: uncuratedOrDirtyScenes.length,
+        rootScenes: Math.max(0, uncuratedOrDirtyScenes.length - batchBridgeScenes),
+        bridgeScenes: batchBridgeScenes,
+        isUpdate: (scenesRef.current || []).some(s => (s.graphData?.nodes?.length ?? 0) > 0),
+      };
+
       // Count scenes in batch that need live AI generation (not instant topology hits)
       let uncachedScenesCount = 0;
       uncuratedOrDirtyScenes.forEach(sc => {
@@ -6456,7 +6470,8 @@ const App: React.FC = () => {
           undefined,
           false,
           undefined,
-          projectTokenCost
+          projectTokenCost,
+          batchSceneBreakdown
         );
         if (!confirmedToken || confirmedToken === 'back') {
           setIsPreFlightChecking(false);
@@ -6967,7 +6982,7 @@ const App: React.FC = () => {
 
       // Secondary safeguard for bypassDisambiguation=true callers that didn't yet confirm tokens
       if (!bypassTokenConfirmation && !sessionTokenApprovedRef.current) {
-          const confirmedToken = await confirmTokenUsage(tokenType as any, [], artistList, undefined, false, undefined, projectTokenCost);
+          const confirmedToken = await confirmTokenUsage(tokenType as any, [], artistList, undefined, false, undefined, projectTokenCost, batchSceneBreakdown);
           if (!confirmedToken || confirmedToken === 'back') {
             resetAbortedPreFlightState();
             return;
@@ -13518,6 +13533,7 @@ const App: React.FC = () => {
         missingArtists={tokenConfirmation?.missingArtists || []}
         enrichmentArtists={tokenConfirmation?.enrichmentArtists || []}
         tokenCost={tokenConfirmation?.tokenCost}
+        sceneBreakdown={tokenConfirmation?.sceneBreakdown}
         tokenBalance={profile?.tokenBalance ?? 0}
         isAdmin={isAdmin}
         onOpenTopUp={(tierId) => setSimulatedStripeModal({ isOpen: true, initialTierId: tierId || 'gbp_10' })}

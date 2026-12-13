@@ -2791,17 +2791,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
       ? "Loading connections... Ready in a few seconds."
       : "Mapping your Zcene connections... This usually takes 3–5 minutes to find the best musical paths.";
 
-  const totalPendingCount = useMemo(() => {
-    const trimmedSearch = searchTerm.trim();
-    if (!trimmedSearch) return boardUniqueRootArtistsCount;
-    const pendingTyped = trimmedSearch.split(';').map(a => a.trim()).filter(Boolean);
-    if (pendingTyped.length === 0) return boardUniqueRootArtistsCount;
-    return getAllProjectSeedArtistsList([
-      ...effectiveScenesForRootCount,
-      { sceneIndex: effectiveScenesForRootCount.length, seedArtists: pendingTyped.join('::') } as ProjectScene,
-    ]).length;
-  }, [searchTerm, boardUniqueRootArtistsCount, effectiveScenesForRootCount]);
-
   const createButtonLabel = useMemo(() => {
     if (isPreFlightChecking) {
       return hasAnyMappedScene ? 'Verifying...' : 'Checking...';
@@ -3727,9 +3716,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
               <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
             )}
             <span>{createButtonLabel}</span>
-            <ContextualIndicator size="md" state="on-light" data-testid="roots-cta-count">
-              {totalPendingCount}
-            </ContextualIndicator>
           </Button>
         </div>
       )}

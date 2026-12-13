@@ -941,7 +941,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         nodeType?: Node['type'];
         targetId?: string;
         context?: string;
-        connections?: { context: string; targetName: string }[];
+        connections?: { context: string; targetName: string; targetNodeId?: string; targetNodeType?: Node['type']; isBridge?: boolean }[];
         fallbackMessage?: string;
         dna?: string;
         gravityRows?: SnippetGravityRow[];
@@ -971,7 +971,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const prevSelectedNodeIdRef = useRef<string | null>(selectedNode?.id ?? null);
     const [isCardExpanded, setIsCardExpanded] = useState(false);
     const mobileBannerRef = useRef<HTMLDivElement>(null);
-    const pendingMobileTapPanRef = useRef<{ nodeId: string; worldX: number; worldY: number } | null>(null);
+    const pendingMobileTapPanRef = useRef<{ nodeId: string; worldX: number; worldY: number; centerHorizontal?: boolean } | null>(null);
     const desktopTooltipRef = useRef<HTMLDivElement>(null);
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
     const measuredTooltipHeightRef = useRef<number>(380);
@@ -1030,7 +1030,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const seedArtistsRef = useRef<string[]>(seedArtists);
     seedArtistsRef.current = seedArtists;
 
-    const triggerNodeHoverRef = useRef<(d: Node, isProgrammatic?: boolean) => void>(() => { });
+    const triggerNodeHoverRef = useRef<(d: Node, isProgrammatic?: boolean, overrideCanvasPos?: { canvasX: number; canvasY: number }) => void>(() => { });
     const clearNodeHoverRef = useRef<(options?: { forceClearPin?: boolean }) => void>(() => { });
 
     useEffect(() => {
@@ -1814,9 +1814,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 : fallbackHeight - 64;
 
         const liveNode = visibleNodesRef.current.find(n => String(n.id) === req.nodeId);
+        const worldX = typeof liveNode?.x === 'number' && !Number.isNaN(liveNode.x) ? liveNode.x : req.worldX;
         const worldY = typeof liveNode?.y === 'number' && !Number.isNaN(liveNode.y) ? liveNode.y : req.worldY;
         const transform = d3.zoomTransform(svgRef.current);
+        const nodeScreenX = transform.x + transform.k * worldX;
         const nodeScreenY = transform.y + transform.k * worldY;
+        const width = containerRect.width > 0 ? containerRect.width : dimensionsRef.current.width;
 
         const pan = computeMobileSnippetObstructionPan({
             nodeScreenY,
@@ -1826,7 +1829,22 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             currentTy: transform.y,
             currentK: transform.k,
         });
-        if (!pan) return;
+
+        let nextTx = transform.x;
+        let nextTy = pan ? pan.nextTy : transform.y;
+
+        if (req.centerHorizontal && width > 0 && Number.isFinite(worldX)) {
+            if (Math.abs(nodeScreenX - width / 2) > 24 || nodeScreenX < 40 || nodeScreenX > width - 40) {
+                nextTx = width / 2 - transform.k * worldX;
+            }
+            // If node is off-screen below bottomNavTop (so obstruction check didn't trigger), center vertically inside the safe band too
+            if (!pan && Number.isFinite(worldY) && nodeScreenY > bottomNavTop - 48) {
+                const safeCenterY = (snippetBottom + bottomNavTop) / 2;
+                nextTy = safeCenterY - transform.k * worldY;
+            }
+        }
+
+        if (Math.abs(nextTx - transform.x) < 1 && Math.abs(nextTy - transform.y) < 1) return;
 
         stopTracking();
         d3.select(svgRef.current)
@@ -1835,7 +1853,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             .ease(d3.easeCubicOut)
             .call(
                 zoomRef.current.transform as any,
-                d3.zoomIdentity.translate(pan.nextTx, pan.nextTy).scale(pan.nextK)
+                d3.zoomIdentity.translate(nextTx, nextTy).scale(transform.k)
             );
     }, [hoveredLink?.nodeId, hoveredLink?.sourceId, isSmallScreen, stopTracking]);
 
@@ -1990,7 +2008,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         };
 
-        const triggerNodeHover = (d: Node, isProgrammatic = false) => {
+        const triggerNodeHover = (d: Node, isProgrammatic = false, overrideCanvasPos?: { canvasX: number; canvasY: number }) => {
             if (isProgrammatic && isPassiveSelectionRef.current) return;
             const dimmedSet = dimmedSceneIdsRef.current;
             const dimmedDupSet = dimmedDuplicateNodeIdsRef.current;
@@ -2317,6 +2335,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return {
                             context: capitalizedContext,
                             targetName,
+                            targetNodeId: String(node.id),
+                            targetNodeType: node.type,
                             isBridge: Boolean(isCrossScenePeer)
                         };
                     });
@@ -2387,14 +2407,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             });
                         } else {
                             const transform = d3.zoomTransform(svgRef.current);
-                            const canvasX = transform.applyX(d.x ?? 0);
-                            const canvasY = transform.applyY(d.y ?? 0);
+                            const canvasX = overrideCanvasPos ? overrideCanvasPos.canvasX : transform.applyX(d.x ?? 0);
+                            const canvasY = overrideCanvasPos ? overrideCanvasPos.canvasY : transform.applyY(d.y ?? 0);
                             const containerRect = containerRef.current?.getBoundingClientRect();
                             const screenX = containerRect ? containerRect.left + canvasX : canvasX;
                             const screenY = containerRect ? containerRect.top + canvasY : canvasY;
                             desktopTooltipCoordsRef.current = { screenX, screenY };
 
                             setHoveredLink({
+                                nodeId: String(d.id),
                                 sourceId: toDisplayLabel(d),
                                 nodeType: d.type,
                                 connections: connections.length > 0 ? connections : undefined,
@@ -3661,6 +3682,79 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const lastCameraFollowedNodeIdRef = useRef<string | null>(null);
     const lastReorderCameraNonceRef = useRef<number>(0);
 
+    const isSnippetTargetNavigable = useCallback((targetNodeId?: string): Node | null => {
+        if (!targetNodeId) return null;
+        const lowerTarget = targetNodeId.toLowerCase();
+        const targetNode =
+            visibleNodesRef.current.find(n => String(n.id) === targetNodeId) ||
+            visibleNodesRef.current.find(n => String(n.id).toLowerCase() === lowerTarget);
+        if (!targetNode) return null;
+        if (targetNode.type !== 'artist' && targetNode.type !== 'label') return null;
+        if (
+            isNodeFilteredOut(targetNode, activeFilters, seedArtists) ||
+            isNodeInDimmedScene(targetNode, dimmedSceneIdsRef.current) ||
+            isNodeDimmedDuplicate(targetNode, dimmedDuplicateNodeIdsRef.current)
+        ) {
+            return null;
+        }
+        return targetNode;
+    }, [activeFilters, seedArtists]);
+
+    const handleSnippetConnectionClick = useCallback((targetNodeId?: string) => {
+        const targetNode = isSnippetTargetNavigable(targetNodeId);
+        if (!targetNode) return;
+
+        if (isSmallScreenRef.current) {
+            if (pinnedLensRef.current) {
+                setPinnedLensSync(null);
+            }
+            setIsCardExpanded(false);
+            pendingMobileTapPanRef.current = {
+                nodeId: String(targetNode.id),
+                worldX: targetNode.x ?? 0,
+                worldY: targetNode.y ?? 0,
+                centerHorizontal: true,
+            };
+            triggerNodeHoverRef.current(targetNode);
+            onInteractionRef.current?.();
+            return;
+        }
+
+        // Desktop: smoothly pan camera to target node, transfer pinned tooltip to its centered destination, and sync Deep Cuts
+        frozenPinnedTooltipPosRef.current = null;
+        lastCameraFollowedNodeIdRef.current = String(targetNode.id || '');
+        stopTracking();
+
+        let overrideCanvasPos: { canvasX: number; canvasY: number } | undefined;
+        if (
+            svgRef.current &&
+            zoomRef.current &&
+            dimensionsRef.current.width > 0 &&
+            dimensionsRef.current.height > 0 &&
+            typeof targetNode.x === 'number' &&
+            typeof targetNode.y === 'number' &&
+            !Number.isNaN(targetNode.x) &&
+            !Number.isNaN(targetNode.y)
+        ) {
+            const { width, height } = dimensionsRef.current;
+            const currentK = d3.zoomTransform(svgRef.current).k;
+            const targetK = currentK < 0.65 ? 0.85 : currentK;
+            const targetTx = width / 2 - targetK * targetNode.x;
+            const targetTy = height / 2 - targetK * targetNode.y;
+            d3.select(svgRef.current)
+                .transition()
+                .duration(500)
+                .ease(d3.easeCubicOut)
+                .call(zoomRef.current.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetK));
+            overrideCanvasPos = { canvasX: width / 2, canvasY: height / 2 };
+        }
+
+        setPinnedLensSync({ node: targetNode, kind: 'entity' });
+        triggerNodeHoverRef.current(targetNode, false, overrideCanvasPos);
+        onNodeClickRef.current(targetNode);
+        onInteractionRef.current?.();
+    }, [isSnippetTargetNavigable, setPinnedLensSync, stopTracking]);
+
     // V47.20: Full-constellation camera fit after 0-Token Scene Reordering.
     // Runs immediately BEFORE Smart Camera Follow so pre-seeding lastCameraFollowedNodeIdRef
     // (when actively selected) prevents remapped selection from fighting or canceling fitGraphToScreen(750),
@@ -4313,15 +4407,32 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                             >
                                                 <div className="flex flex-col gap-1 min-w-0">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                        hoveredLink.connections.map((c, i) => (
-                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
-                                                                <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                <span className="min-w-0 break-words">
-                                                                    <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                                    <span className="text-primary font-normal">{c.targetName}</span>
-                                                                </span>
-                                                            </div>
-                                                        ))
+                                                        hoveredLink.connections.map((c, i) => {
+                                                            const canClickTarget = isPinnedDesktop && Boolean(isSnippetTargetNavigable(c.targetNodeId));
+                                                            return (
+                                                                <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
+                                                                    <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                    <span className="min-w-0 break-words">
+                                                                        <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                        {canClickTarget ? (
+                                                                            <button
+                                                                                type="button"
+                                                                                data-testid={`snippet-connection-link-${c.targetNodeId}`}
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    handleSnippetConnectionClick(c.targetNodeId);
+                                                                                }}
+                                                                                className="pointer-events-auto inline text-left text-primary font-normal hover:underline decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer"
+                                                                            >
+                                                                                {c.targetName}
+                                                                            </button>
+                                                                        ) : (
+                                                                            <span className="text-primary font-normal">{c.targetName}</span>
+                                                                        )}
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        })
                                                     ) : hoveredLink.fallbackMessage ? (
                                                         <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
                                                             {hoveredLink.fallbackMessage}
@@ -4453,15 +4564,32 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                             >
                                                 <div className="flex flex-col gap-1 min-w-0 flex-1">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
-                                                        (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => (
-                                                            <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
-                                                                <span className="text-zinc-500 font-normal shrink-0">•</span>
-                                                                <span className="min-w-0 break-words">
-                                                                    <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
-                                                                    <span className="text-primary font-normal">{c.targetName}</span>
-                                                                </span>
-                                                            </div>
-                                                        ))
+                                                        (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => {
+                                                            const canClickTarget = Boolean(isSnippetTargetNavigable(c.targetNodeId));
+                                                            return (
+                                                                <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
+                                                                    <span className="text-zinc-500 font-normal shrink-0">•</span>
+                                                                    <span className="min-w-0 break-words">
+                                                                        <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
+                                                                        {canClickTarget ? (
+                                                                            <button
+                                                                                type="button"
+                                                                                data-testid={`snippet-connection-link-${c.targetNodeId}`}
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    handleSnippetConnectionClick(c.targetNodeId);
+                                                                                }}
+                                                                                className="pointer-events-auto inline text-left text-primary font-normal hover:underline active:opacity-80 decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer"
+                                                                            >
+                                                                                {c.targetName}
+                                                                            </button>
+                                                                        ) : (
+                                                                            <span className="text-primary font-normal">{c.targetName}</span>
+                                                                        )}
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        })
                                                     ) : hoveredLink.fallbackMessage ? (
                                                         <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
                                                             {hoveredLink.fallbackMessage}

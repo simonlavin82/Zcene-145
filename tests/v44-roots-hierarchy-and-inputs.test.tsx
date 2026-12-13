@@ -240,9 +240,9 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('2 Anchors');
     expect(screen.queryByTestId('scene-anchors-summary-scene-3')).not.toBeInTheDocument();
 
-    // Board-wide deduplicated root artist parity across mobile Roots tab and Create Zcene CTA (never 1->2->1 or 4)
+    // Board-wide deduplicated root artist parity lives in ROOTS header/mobile tab without duplicating a badge inside the Create Zcene CTA
     expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+    expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
     rerender(
       <GraphPage
@@ -254,7 +254,7 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
       />
     );
     expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+    expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
     rerender(
       <GraphPage
@@ -266,23 +266,21 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
       />
     );
     expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+    expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
-    // Typed uncommitted roots deduplicate case-insensitively against board roots and split on ';' (not ',')
+    // Typed uncommitted roots do not prematurely bump ROOTS mobile tab tally before add, and CTA stays badge-free
     const draftSeedInput = screen.getByTestId('seed-input');
     fireEvent.change(draftSeedInput, { target: { value: 'madball' } });
     expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+    expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
     fireEvent.change(draftSeedInput, { target: { value: 'Agnostic Front; Cro-Mags' } });
     expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('4');
-
-    fireEvent.change(draftSeedInput, { target: { value: 'Tyler, The Creator' } });
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('3');
+    expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
     fireEvent.change(draftSeedInput, { target: { value: '' } });
-    expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('roots-mobile-tab-count')).toHaveTextContent('2');
+    expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
     // DesignSystem.tsx documents formal 3-tier Accent / Active button variant and omits stale + Add Scene utility-pill mention
     const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
@@ -822,10 +820,10 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(screen.queryByRole('heading', { name: /^roots$/i })).not.toBeInTheDocument();
       expect(screen.getByTestId('roots-collapsed-count')).toHaveTextContent('2');
 
-      // Expanding reveals board-wide ROOTS header & Update Zcene CTA parity across settled multi-scene switches
+      // Expanding reveals board-wide ROOTS header parity without duplicate CTA count badge
       fireEvent.click(screen.getByTitle('Expand Panel'));
       expect(screen.getByTestId('roots-header-count')).toHaveTextContent('2');
-      expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+      expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
       const curatedTriptychScenes: any = [
         {
@@ -896,7 +894,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
           />
         );
         expect(screen.getByTestId('roots-header-count')).toHaveTextContent('2');
-        expect(screen.getByTestId('roots-cta-count')).toHaveTextContent('2');
+        expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
         expect(screen.queryByTestId('scene-root-count-scene-2')).not.toBeInTheDocument();
       }
 

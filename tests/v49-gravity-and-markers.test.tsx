@@ -1857,25 +1857,38 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Turnstile');
 
       // Open portaled +4 popover -> must mount directly under document.body with position: fixed & z-index: 70
+      // and list ONLY the 4 hidden overflow roots (omitting Title Fight & Turnstile already visible inline)
       fireEvent.click(overflowBtn);
       const popover = screen.getByTestId('gravity-root-overflow-popover');
       expect(popover.parentElement).toBe(document.body);
       expect(popover).toHaveStyle({ position: 'fixed', zIndex: '70' });
-      const selectedOverflowOpt = within(popover).getByTestId('gravity-overflow-option-turnstile-us');
-      expect(selectedOverflowOpt.className).toContain('text-white');
-      expect(selectedOverflowOpt.className).not.toContain('text-primary');
+      expect(within(popover).getAllByRole('option')).toHaveLength(4);
+      expect(within(popover).queryByTestId('gravity-overflow-option-title-fight-us')).toBeNull();
+      expect(within(popover).queryByTestId('gravity-overflow-option-turnstile-us')).toBeNull();
 
-      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> 0 dots Unlinked + live Sound contrast in @container grid
+      // Select unbridged Kraftwerk (has sonicDna, zero lineage path) -> promotes Kraftwerk to slot 1, shifts Title Fight to slot 2, moves Turnstile into overflow
       fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
       expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
+      const promotedChipButtons = within(screen.getByTestId('gravity-root-chips')).getAllByRole('button').filter(b => b.getAttribute('data-testid')?.startsWith('gravity-root-chip-'));
+      expect(promotedChipButtons.map(b => b.getAttribute('data-testid'))).toEqual([
+        'gravity-root-chip-kraftwerk-de',
+        'gravity-root-chip-title-fight-us',
+      ]);
+      expect(promotedChipButtons[0]).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('gravity-meters-grid').className).toContain('@[350px]:grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
       expect(within(screen.getByTestId('gravity-lineage-meter')).getByRole('img')).toHaveAttribute('data-dots', '0');
       expect(screen.getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
 
-      // Select legacy Fugazi (missing sonicDna) -> Lineage renders cleanly, Sound strictly omitted, grid keeps single-column
+      // Select legacy Fugazi (missing sonicDna) -> Turnstile is now inside overflow, Fugazi promotes to slot 1, Kraftwerk shifts to slot 2
       fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
+      expect(within(screen.getByTestId('gravity-root-overflow-popover')).getByTestId('gravity-overflow-option-turnstile-us')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('gravity-overflow-option-fugazi-us'));
+      const fugaziPromotedChips = within(screen.getByTestId('gravity-root-chips')).getAllByRole('button').filter(b => b.getAttribute('data-testid')?.startsWith('gravity-root-chip-'));
+      expect(fugaziPromotedChips.map(b => b.getAttribute('data-testid'))).toEqual([
+        'gravity-root-chip-fugazi-us',
+        'gravity-root-chip-kraftwerk-de',
+      ]);
       expect(screen.getByTestId('gravity-meters-grid').className).toContain('grid-cols-1');
       expect(screen.getByTestId('gravity-meters-grid').className).not.toContain('@[350px]:grid-cols-2');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
@@ -1969,9 +1982,11 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(overflow25Btn).toHaveTextContent('+23');
       fireEvent.click(overflow25Btn);
       const popover25 = screen.getByTestId('gravity-root-overflow-popover');
-      expect(within(popover25).getAllByRole('option')).toHaveLength(25);
+      expect(within(popover25).getAllByRole('option')).toHaveLength(23);
       fireEvent.click(within(popover25).getByTestId('gravity-overflow-option-root-25-us'));
-      expect(screen.getByTestId('gravity-root-chip-root-25-us')).toHaveAttribute('aria-pressed', 'true');
+      const chip25Buttons = within(screen.getByTestId('gravity-root-chips')).getAllByRole('button').filter(b => b.getAttribute('data-testid')?.startsWith('gravity-root-chip-'));
+      expect(chip25Buttons[0]).toHaveAttribute('data-testid', 'gravity-root-chip-root-25-us');
+      expect(chip25Buttons[0]).toHaveAttribute('aria-pressed', 'true');
 
       // Sticky cross-scene root selection across Deep Cuts flips (DetailsPanel) + Zine independence
       const scene2Peer: ZceneNode = {
@@ -2522,6 +2537,134 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
 
       fireEvent.click(expandBtn);
       expect(within(mobileBanner).getByRole('button', { name: 'Show less' })).toBeInTheDocument();
+    });
+
+    it('navigates cleanly when clicking yellow connected entity links in mobile banners and pinned desktop tooltips without mutating canvasLayout', async () => {
+      const { data, scenes, detailsCache } = buildSnippetFixture();
+      const onNodeClickMobile = vi.fn();
+      const onCoordinatesSettledMobile = vi.fn();
+
+      const { container: mobileContainer, unmount: unmountMobile } = render(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
+          onNodeClick={onNodeClickMobile}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+          onCoordinatesSettled={onCoordinatesSettledMobile}
+        />
+      );
+
+      let fiddleheadMobileEl: Element | undefined;
+      await waitFor(() => {
+        const els = Array.from(mobileContainer.querySelectorAll('g.node-element'));
+        fiddleheadMobileEl = els.find((el) => el.textContent?.includes('Fiddlehead'));
+        expect(fiddleheadMobileEl).toBeTruthy();
+      });
+
+      // 1. Mobile: tap Fiddlehead -> banner opens with clickable yellow link to Title Fight -> tapping it switches banner to Title Fight WITHOUT opening Deep Cuts (onNodeClick not called) or mutating layout
+      fireEvent.click(fiddleheadMobileEl!);
+      const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+      const mobileLink = within(mobileBanner).getByTestId('snippet-connection-link-scene-1::title-fight-us');
+      expect(mobileLink.className).toContain('pointer-events-auto');
+      expect(mobileLink.className).toContain('text-primary');
+
+      fireEvent.click(mobileLink);
+      await waitFor(() => {
+        const updatedBanner = screen.getByTestId('musicgraph-mobile-banner');
+        expect(updatedBanner.textContent).toContain('Title Fight');
+        expect(within(updatedBanner).queryByTestId('snippet-connection-link-scene-1::title-fight-us')).toBeNull();
+      });
+      expect(onNodeClickMobile).not.toHaveBeenCalled();
+      expect(onCoordinatesSettledMobile).not.toHaveBeenCalled();
+      unmountMobile();
+
+      // 2. Desktop: pinned tooltip renders connected entity as clickable link; clicking it calls onNodeClick, re-pins tooltip, and does not mutate layout; unpinned hover stays static
+      const onNodeClickDesktop = vi.fn();
+      const onCoordinatesSettledDesktop = vi.fn();
+      const { container: desktopContainer, rerender: rerenderDesktop, unmount: unmountDesktop } = render(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
+          onNodeClick={onNodeClickDesktop}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+          onCoordinatesSettled={onCoordinatesSettledDesktop}
+        />
+      );
+
+      let fiddleheadDesktopEl: Element | undefined;
+      await waitFor(() => {
+        const els = Array.from(desktopContainer.querySelectorAll('g.node-element'));
+        fiddleheadDesktopEl = els.find((el) => el.textContent?.includes('Fiddlehead'));
+        expect(fiddleheadDesktopEl).toBeTruthy();
+      });
+
+      // Hover (unpinned): static span only
+      fireEvent.mouseEnter(fiddleheadDesktopEl!);
+      const hoverTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(within(hoverTip).queryByTestId('snippet-connection-link-scene-1::title-fight-us')).toBeNull();
+
+      // Click to pin: clickable button appears; click Title Fight link -> syncs Deep Cuts & re-pins tooltip
+      fireEvent.click(fiddleheadDesktopEl!);
+      const pinnedTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      const desktopLink = await within(pinnedTip).findByTestId('snippet-connection-link-scene-1::title-fight-us');
+      fireEvent.click(desktopLink);
+
+      expect(onNodeClickDesktop).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-1::title-fight-us' }));
+      expect(onCoordinatesSettledDesktop).not.toHaveBeenCalled();
+      await waitFor(() => {
+        const nextTip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
+        expect(nextTip.textContent).toContain('Title Fight');
+      });
+
+      // 3. Filtered-out target guard: turning off 'recommended' hides Fiddlehead link on Title Fight's tooltip
+      rerenderDesktop(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Title Fight', 'Turnstile', 'Fugazi']}
+          onNodeClick={onNodeClickDesktop}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={{ ...allFilters, recommended: false }}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+        />
+      );
+      await waitFor(() => {
+        const tip = screen.queryByTestId('musicgraph-desktop-hover-tooltip');
+        if (tip) {
+          expect(within(tip).queryByTestId('snippet-connection-link-scene-1::fiddlehead-us')).toBeNull();
+        }
+      });
+      unmountDesktop();
     });
   });
 
