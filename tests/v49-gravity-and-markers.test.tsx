@@ -3556,5 +3556,95 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(mgSrc).toContain('className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words"');
       expect(mgSrc).toContain('<span className="min-w-0 break-words">');
     });
+
+    it('sizes the Gravity +N overflow popover dynamically to its longest artist name with 120px-240px bounds and 375px mobile clamping', () => {
+      const origInnerWidth = window.innerWidth;
+      const origInnerHeight = window.innerHeight;
+      const origGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+      try {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 667 });
+
+        HTMLElement.prototype.getBoundingClientRect = function () {
+          const testId = this.getAttribute('data-testid');
+          if (testId === 'gravity-root-overflow-btn') {
+            return { top: 120, bottom: 142, left: 315, right: 355, width: 40, height: 22, x: 315, y: 120, toJSON: () => ({}) } as DOMRect;
+          }
+          if (testId === 'gravity-root-overflow-popover') {
+            // Simulate short name measurement (140px wide) vs ultra-long clamped at 240px
+            const hasUltraLong = (this.textContent || '').includes('The World Is a Beautiful Place');
+            const w = hasUltraLong ? 240 : 148;
+            return { top: 148, bottom: 200, left: 0, right: w, width: w, height: 52, x: 0, y: 148, toJSON: () => ({}) } as DOMRect;
+          }
+          return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+        };
+
+        const shortNodes: ZceneNode[] = [
+          { id: 'scene-1::mcr-us', canonicalId: 'mcr-us', sceneId: 'scene-1', label: 'My Chemical Romance', type: 'artist', group: 1, isSceneSeed: true },
+          { id: 'scene-2::kettama-ie', canonicalId: 'kettama-ie', sceneId: 'scene-2', label: 'KETTAMA', type: 'artist', group: 1, isSceneSeed: true },
+          { id: 'scene-3::jmj-fr', canonicalId: 'jmj-fr', sceneId: 'scene-3', label: 'Jean-Michel Jarre', type: 'artist', group: 1, isSceneSeed: true },
+          { id: 'scene-1::the-used-us', canonicalId: 'the-used-us', sceneId: 'scene-1', label: 'The Used', type: 'artist', group: 2 },
+        ];
+        const shortLinks = [
+          { source: 'scene-1::the-used-us', target: 'scene-1::mcr-us', value: 1, weight: 0.9 },
+        ];
+
+        const { rerender, unmount } = render(
+          <GravityReadout
+            artistNode={shortNodes[3]}
+            graphData={{ nodes: shortNodes, links: shortLinks }}
+            seedArtists={['My Chemical Romance', 'KETTAMA', 'Jean-Michel Jarre']}
+            activeSceneId="scene-1"
+          />
+        );
+
+        fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
+        const shortPopover = screen.getByTestId('gravity-root-overflow-popover');
+        expect(shortPopover.className).toContain('w-max');
+        expect(shortPopover.className).toContain('min-w-[120px]');
+        expect(shortPopover.className).toContain('max-w-[min(240px,calc(100vw-24px))]');
+        expect(shortPopover.className).not.toContain('w-56');
+
+        // Right-aligned to trigger right edge (355 - 148 = 207), safely within [12, 363 - 148]
+        const shortLeft = parseFloat(shortPopover.style.left);
+        expect(shortLeft).toBeGreaterThanOrEqual(12);
+        expect(shortLeft + 148).toBeLessThanOrEqual(375 - 12);
+        expect(shortLeft).toBeCloseTo(355 - 148, 0);
+
+        unmount();
+
+        // Ultra-long band name in overflow -> clamps to max 240px and stays within 375px viewport
+        const longBand = 'The World Is a Beautiful Place & I Am No Longer Afraid to Die';
+        const longNodes: ZceneNode[] = [
+          { id: 'scene-1::mcr-us', canonicalId: 'mcr-us', sceneId: 'scene-1', label: 'My Chemical Romance', type: 'artist', group: 1, isSceneSeed: true },
+          { id: 'scene-2::kettama-ie', canonicalId: 'kettama-ie', sceneId: 'scene-2', label: 'KETTAMA', type: 'artist', group: 1, isSceneSeed: true },
+          { id: 'scene-3::twiabp-us', canonicalId: 'twiabp-us', sceneId: 'scene-3', label: longBand, type: 'artist', group: 1, isSceneSeed: true },
+          { id: 'scene-1::the-used-us', canonicalId: 'the-used-us', sceneId: 'scene-1', label: 'The Used', type: 'artist', group: 2 },
+        ];
+
+        render(
+          <GravityReadout
+            artistNode={longNodes[3]}
+            graphData={{ nodes: longNodes, links: shortLinks }}
+            seedArtists={['My Chemical Romance', 'KETTAMA', longBand]}
+            activeSceneId="scene-1"
+          />
+        );
+
+        fireEvent.click(screen.getByTestId('gravity-root-overflow-btn'));
+        const longPopover = screen.getByTestId('gravity-root-overflow-popover');
+        const longLeft = parseFloat(longPopover.style.left);
+        expect(longLeft).toBeGreaterThanOrEqual(12);
+        expect(longLeft + 240).toBeLessThanOrEqual(375 - 12);
+        const longOptionSpan = within(longPopover).getByText(longBand);
+        expect(longOptionSpan.className).toContain('truncate');
+        expect(longOptionSpan).toHaveAttribute('title', longBand);
+      } finally {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
+        HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
+      }
+    });
   });
 });

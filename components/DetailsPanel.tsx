@@ -3422,6 +3422,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
             return (
                 <h1
                     data-testid={`zine-heading-${sectionKey}`}
+                    data-zine-anchor={`heading:${sectionKey}`}
                     className={headingClasses}
                     style={{ wordBreak: 'break-word' }}
                 >
@@ -3432,6 +3433,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         return (
             <h2
                 data-testid={`zine-heading-${sectionKey}`}
+                data-zine-anchor={`heading:${sectionKey}`}
                 className={headingClasses}
                 style={{ wordBreak: 'break-word' }}
             >
@@ -3445,6 +3447,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
             <form
                 onSubmit={handleSubmit}
                 data-testid={`zine-heading-form-${sectionKey}`}
+                data-zine-anchor={`heading:${sectionKey}`}
                 className="mb-8 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 max-w-3xl space-y-3"
             >
                 <div className="flex items-center justify-end">
@@ -3535,6 +3538,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                 {level === 'h1' ? (
                     <h1
                         data-testid={`zine-heading-${sectionKey}`}
+                        data-zine-anchor={`heading:${sectionKey}`}
                         className={`${headingClasses} !mb-0`}
                         style={{ wordBreak: 'break-word' }}
                     >
@@ -3543,6 +3547,7 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
                 ) : (
                     <h2
                         data-testid={`zine-heading-${sectionKey}`}
+                        data-zine-anchor={`heading:${sectionKey}`}
                         className={`${headingClasses} !mb-0`}
                         style={{ wordBreak: 'break-word' }}
                     >
@@ -3837,6 +3842,7 @@ interface ZineColumnImageSlotProps {
     isEditingZine: boolean;
     hasFailed: boolean;
     blockChips?: BlockArtistChip[];
+    isSmallScreen?: boolean;
     onMarkFailed: (url: string) => void;
     onSaveSlot: (entry: ZineEditorialImageEntry) => void;
     onSwapSlots?: (indexA: number, indexB: number) => void;
@@ -3850,6 +3856,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     isEditingZine,
     hasFailed,
     blockChips,
+    isSmallScreen = false,
     onMarkFailed,
     onSaveSlot,
     onSwapSlots,
@@ -3864,6 +3871,11 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     const urlInputRef = useRef<HTMLInputElement | null>(null);
 
     const chips = blockChips || [];
+    const isTouchViewport =
+        Boolean(isSmallScreen) ||
+        (typeof window !== 'undefined' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(pointer: coarse)').matches);
 
     useEffect(() => {
         if (!isEditingZine) {
@@ -3886,9 +3898,36 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         setValidationError(null);
         setDraftCaption(chip.name);
         setIsInputOpen(true);
-        setTimeout(() => {
+        if (!isTouchViewport) {
+            setTimeout(() => {
+                urlInputRef.current?.focus();
+            }, 0);
+        }
+    };
+
+    const handlePasteFromClipboard = async () => {
+        if (
+            typeof navigator === 'undefined' ||
+            !navigator.clipboard ||
+            typeof navigator.clipboard.readText !== 'function'
+        ) {
+            setValidationError('Clipboard access blocked. Long-press the field to paste.');
             urlInputRef.current?.focus();
-        }, 0);
+            return;
+        }
+        try {
+            const raw = await navigator.clipboard.readText();
+            const cleaned = (raw || '').trim().slice(0, INPUT_LIMITS.IMAGE_URL);
+            if (!cleaned) {
+                setValidationError('Clipboard is empty. Copy an image URL first.');
+                return;
+            }
+            setDraftUrl(cleaned);
+            if (validationError) setValidationError(null);
+        } catch {
+            setValidationError('Clipboard access blocked. Long-press the field to paste.');
+            urlInputRef.current?.focus();
+        }
     };
 
     if (!isEditingZine) {
@@ -3896,6 +3935,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         return (
             <figure
                 data-testid={`zine-image-figure-${sectionKey}-${slotIndex}`}
+                data-zine-anchor={`figure:${sectionKey}:${slotIndex}`}
                 className="mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50"
             >
                 <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
@@ -3956,7 +3996,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             <form
                 onSubmit={handleSubmit}
                 data-testid={`zine-slot-form-${sectionKey}-${slotIndex}`}
-                className="mb-6 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-3.5 space-y-2.5"
+                className="mb-6 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-3.5 space-y-2.5 select-text touch-auto"
             >
                 <div className="flex items-center justify-between">
                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
@@ -3992,9 +4032,10 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         ref={urlInputRef}
                         variant="md"
                         type="url"
+                        inputMode="url"
                         maxLength={INPUT_LIMITS.IMAGE_URL}
-                        autoFocus
-                        className="pr-10"
+                        autoFocus={!isTouchViewport}
+                        className={`${draftUrl ? 'pr-10' : 'pr-20'} select-text touch-auto`}
                         data-testid={`zine-slot-input-${sectionKey}-${slotIndex}`}
                         placeholder="https://example.com/press-photo.jpg"
                         value={draftUrl}
@@ -4003,7 +4044,19 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                             if (validationError) setValidationError(null);
                         }}
                     />
-                    {draftUrl && (
+                    {!draftUrl ? (
+                        <button
+                            type="button"
+                            data-testid={`zine-slot-paste-${sectionKey}-${slotIndex}`}
+                            onClick={handlePasteFromClipboard}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 px-2 rounded-lg border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 hover:text-white text-zinc-200 text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            aria-label="Paste image URL"
+                            title="Paste image URL from clipboard"
+                        >
+                            <span className="material-symbols-outlined !text-[13px] leading-none">content_paste</span>
+                            <span>Paste</span>
+                        </button>
+                    ) : (
                         <button
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
@@ -4024,7 +4077,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         variant="md"
                         type="text"
                         maxLength={INPUT_LIMITS.ZINE_CAPTION}
-                        className="pr-10"
+                        className="pr-10 select-text touch-auto"
                         data-testid={`zine-slot-caption-input-${sectionKey}-${slotIndex}`}
                         placeholder="Optional caption (e.g. American Football)"
                         value={draftCaption}
@@ -4174,6 +4227,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         return (
             <figure
                 data-testid={`zine-image-figure-${sectionKey}-${slotIndex}`}
+                data-zine-anchor={`figure:${sectionKey}:${slotIndex}`}
                 className="mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50"
             >
                 <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
@@ -4280,6 +4334,7 @@ interface ZineEditorialColumnsProps {
     images?: ZineEditorialImageEntry[];
     viewportTier: ZineViewportTier;
     isEditingZine: boolean;
+    isSmallScreen?: boolean;
     failedUrls: Set<string>;
     artistNodes?: Node[];
     detailsCache?: Map<string, NodeDetails>;
@@ -4298,6 +4353,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     images,
     viewportTier,
     isEditingZine,
+    isSmallScreen = false,
     failedUrls,
     artistNodes,
     detailsCache,
@@ -4326,7 +4382,10 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
 
     if (!isEditingZine && !hasAnyValidImages) {
         return (
-            <div className="markdown-bio text-base leading-relaxed text-zinc-300 columns-1 md:columns-2 lg:columns-3 gap-12 font-sans">
+            <div
+                data-zine-section-body={sectionKey}
+                className="markdown-bio text-base leading-relaxed text-zinc-300 columns-1 md:columns-2 lg:columns-3 gap-12 font-sans"
+            >
                 {renderMarkdown(markdown)}
             </div>
         );
@@ -4348,6 +4407,8 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
             <div
                 key={`${sectionKey}-block-${blockIdx}`}
                 data-testid={`zine-editorial-block-${sectionKey}-${blockIdx}`}
+                data-zine-anchor={`block:${sectionKey}:${blockIdx}`}
+                data-zine-section={sectionKey}
                 className="min-w-0 flex flex-col"
             >
                 {canRenderSlot && (
@@ -4357,6 +4418,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
                         totalBlocks={blockCount}
                         slot={slot}
                         isEditingZine={isEditingZine}
+                        isSmallScreen={isSmallScreen}
                         hasFailed={Boolean(slot && failedUrls.has(slot.url))}
                         blockChips={blockChips}
                         onMarkFailed={onMarkFailed}
@@ -4373,6 +4435,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
         return (
             <div
                 data-testid={`zine-editorial-grid-${sectionKey}`}
+                data-zine-section-body={sectionKey}
                 className="markdown-bio flex flex-col font-sans text-base leading-relaxed text-zinc-300"
             >
                 {blocks.map((_, blockIdx) => renderBlockUnit(blockIdx))}
@@ -4387,6 +4450,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
         return (
             <div
                 data-testid={`zine-editorial-grid-${sectionKey}`}
+                data-zine-section-body={sectionKey}
                 className="markdown-bio font-sans text-base leading-relaxed text-zinc-300"
             >
                 <div
@@ -4409,6 +4473,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     return (
         <div
             data-testid={`zine-editorial-grid-${sectionKey}`}
+            data-zine-section-body={sectionKey}
             className="markdown-bio grid grid-cols-3 gap-x-12 items-start font-sans text-base leading-relaxed text-zinc-300"
         >
             {([0, 1, 2] as const).map((colIdx) => (
@@ -4980,6 +5045,188 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const lastScrolledNodeIdRef = useRef<string | null>(null);
     const isProgrammaticScrollRef = useRef(false);
     const magazineScrollContainerRef = useRef<HTMLDivElement>(null);
+    const pendingZineEditAnchorRef = useRef<{
+        anchorId?: string;
+        fallbackBlockAnchorId?: string;
+        sectionKey?: string;
+        textPrefix?: string;
+        textOccurrence: number;
+        prevOffset: number;
+        wasAtBottom: boolean;
+    } | null>(null);
+
+    const handleToggleEditZine = useCallback(() => {
+        const scrollEl =
+            magazineScrollContainerRef.current ||
+            (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
+
+        if (!scrollEl || !isMagazineViewOpen || scrollEl.scrollTop <= 8) {
+            pendingZineEditAnchorRef.current = null;
+            setIsEditingZine((prev) => !prev);
+            return;
+        }
+
+        const normalizeAnchorText = (val: string | null | undefined) =>
+            (val || '').replace(/\s+/g, ' ').trim();
+
+        const containerRect = scrollEl.getBoundingClientRect();
+        const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+        const wasAtBottom = maxScroll > 0 && maxScroll - scrollEl.scrollTop <= 8;
+
+        const rawCandidates = Array.from(
+            scrollEl.querySelectorAll(
+                '[data-zine-anchor^="heading:"], [data-zine-anchor^="figure:"], [data-zine-section-body] p, [data-zine-section-body] li, [data-zine-anchor^="card:"]'
+            )
+        ) as HTMLElement[];
+        const candidates =
+            rawCandidates.length > 0
+                ? rawCandidates
+                : (Array.from(
+                      scrollEl.querySelectorAll(
+                          '[data-zine-anchor^="block:"], [data-zine-anchor^="section:"]'
+                      )
+                  ) as HTMLElement[]);
+
+        const visible = candidates
+            .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+            .filter(
+                ({ rect }) =>
+                    rect.height > 0 &&
+                    rect.bottom > containerRect.top + 8 &&
+                    rect.top < containerRect.bottom
+            )
+            .sort((a, b) => a.rect.top - b.rect.top);
+
+        const chosen =
+            visible.find(({ rect }) => rect.top >= containerRect.top - 24) || visible[0];
+
+        if (!chosen) {
+            pendingZineEditAnchorRef.current = null;
+            setIsEditingZine((prev) => !prev);
+            return;
+        }
+
+        const { el, rect } = chosen;
+        const explicitAnchorId = el.getAttribute('data-zine-anchor') || undefined;
+        const blockAncestor = el.closest('[data-zine-anchor^="block:"]') as HTMLElement | null;
+        const fallbackBlockAnchorId = blockAncestor?.getAttribute('data-zine-anchor') || undefined;
+        const sectionBodyEl = el.closest('[data-zine-section-body]') as HTMLElement | null;
+        let sectionKey =
+            el.getAttribute('data-zine-section') ||
+            sectionBodyEl?.getAttribute('data-zine-section-body') ||
+            undefined;
+
+        if (!sectionKey && explicitAnchorId) {
+            const parts = explicitAnchorId.split(':');
+            if (parts.length >= 2 && (parts[0] === 'heading' || parts[0] === 'figure' || parts[0] === 'block' || parts[0] === 'section')) {
+                sectionKey = parts[1];
+            }
+        }
+
+        const textPrefix =
+            !explicitAnchorId || explicitAnchorId.startsWith('block:')
+                ? normalizeAnchorText(el.textContent).slice(0, 64)
+                : undefined;
+
+        let textOccurrence = 0;
+        if (textPrefix && sectionBodyEl) {
+            const matchingEls = (Array.from(sectionBodyEl.querySelectorAll('p, li')) as HTMLElement[]).filter(
+                (cand) => normalizeAnchorText(cand.textContent).slice(0, 64) === textPrefix
+            );
+            const idx = matchingEls.indexOf(el);
+            if (idx >= 0) textOccurrence = idx;
+        }
+
+        pendingZineEditAnchorRef.current = {
+            anchorId: explicitAnchorId,
+            fallbackBlockAnchorId,
+            sectionKey,
+            textPrefix,
+            textOccurrence,
+            prevOffset: rect.top - containerRect.top,
+            wasAtBottom,
+        };
+        setIsEditingZine((prev) => !prev);
+    }, [isMagazineViewOpen]);
+
+    useLayoutEffect(() => {
+        const anchor = pendingZineEditAnchorRef.current;
+        pendingZineEditAnchorRef.current = null;
+        if (!anchor || !isMagazineViewOpen) return;
+
+        const scrollEl =
+            magazineScrollContainerRef.current ||
+            (typeof document !== 'undefined' ? document.getElementById('magazine-scroll-container') : null);
+        if (!scrollEl) return;
+
+        const safeEscape = (val: string) =>
+            typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(val) : val;
+        const normalizeAnchorText = (val: string | null | undefined) =>
+            (val || '').replace(/\s+/g, ' ').trim();
+
+        let targetEl: HTMLElement | null = null;
+        if (anchor.anchorId) {
+            targetEl = scrollEl.querySelector(
+                `[data-zine-anchor="${safeEscape(anchor.anchorId)}"]`
+            ) as HTMLElement | null;
+        }
+        if (!targetEl && anchor.sectionKey && anchor.textPrefix) {
+            const sectionBody = scrollEl.querySelector(
+                `[data-zine-section-body="${safeEscape(anchor.sectionKey)}"]`
+            ) as HTMLElement | null;
+            if (sectionBody) {
+                const textEls = Array.from(sectionBody.querySelectorAll('p, li')) as HTMLElement[];
+                const exactMatches = textEls.filter(
+                    (cand) => normalizeAnchorText(cand.textContent).slice(0, 64) === anchor.textPrefix
+                );
+                if (exactMatches.length > 0) {
+                    targetEl = exactMatches[Math.min(anchor.textOccurrence, exactMatches.length - 1)];
+                } else {
+                    const shortPrefix = anchor.textPrefix.slice(0, 32);
+                    if (shortPrefix) {
+                        targetEl =
+                            textEls.find((cand) =>
+                                normalizeAnchorText(cand.textContent).includes(shortPrefix)
+                            ) || null;
+                    }
+                }
+            }
+        }
+        if (!targetEl && anchor.fallbackBlockAnchorId) {
+            targetEl = scrollEl.querySelector(
+                `[data-zine-anchor="${safeEscape(anchor.fallbackBlockAnchorId)}"]`
+            ) as HTMLElement | null;
+        }
+        if (!targetEl && anchor.sectionKey) {
+            targetEl =
+                (scrollEl.querySelector(
+                    `[data-zine-anchor="heading:${safeEscape(anchor.sectionKey)}"]`
+                ) as HTMLElement | null) ||
+                (scrollEl.querySelector(
+                    `[data-zine-anchor="section:${safeEscape(anchor.sectionKey)}"]`
+                ) as HTMLElement | null);
+        }
+
+        const hasScrollBounds = scrollEl.scrollHeight > scrollEl.clientHeight;
+        const nextMaxScroll = hasScrollBounds
+            ? Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight)
+            : Number.MAX_SAFE_INTEGER;
+
+        let nextScrollTop = scrollEl.scrollTop;
+        if (targetEl) {
+            const containerRect = scrollEl.getBoundingClientRect();
+            const targetRect = targetEl.getBoundingClientRect();
+            const delta = targetRect.top - containerRect.top - anchor.prevOffset;
+            nextScrollTop = Math.max(0, Math.min(nextMaxScroll, scrollEl.scrollTop + delta));
+        } else if (anchor.wasAtBottom && hasScrollBounds) {
+            nextScrollTop = nextMaxScroll;
+        }
+
+        isProgrammaticScrollRef.current = true;
+        scrollEl.scrollTop = nextScrollTop;
+        isProgrammaticScrollRef.current = false;
+        setShowScrollTop(scrollEl.scrollTop > 500);
+    }, [isEditingZine, isMagazineViewOpen]);
 
     const selectedNodeRawId = selectedNode?.id ?? null;
     const selectedNodeCanonRaw = selectedNode ? stripSceneNamespace(selectedNode.canonicalId || selectedNode.id) : null;
@@ -5859,7 +6106,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     iconPosition="left"
                                     type="button"
                                     data-testid="zine-edit-toggle-btn-mobile"
-                                    onClick={() => setIsEditingZine((prev) => !prev)}
+                                    onClick={handleToggleEditZine}
                                     className="w-[88px]"
                                     title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                 >
@@ -5928,7 +6175,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             iconPosition="left"
                                             type="button"
                                             data-testid="zine-edit-toggle-btn"
-                                            onClick={() => setIsEditingZine((prev) => !prev)}
+                                            onClick={handleToggleEditZine}
                                             className="min-w-[88px]"
                                             title={isEditingZine ? 'Done Editing Zine' : 'Edit Zine Images'}
                                         >
@@ -6064,10 +6311,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         className={`${isStaticMockup ? 'overflow-hidden h-auto' : 'flex-grow relative min-h-0'} ${isMagazineViewOpen ? 'overflow-y-auto px-4 md:px-6 lg:px-8 scrollbar-thin scrollbar-thumb-zinc-800 overflow-x-clip zine-print-unlock' : 'overflow-hidden'}`}
                         onScroll={isMagazineViewOpen ? handleScroll : undefined}
                         onWheel={isMagazineViewOpen ? () => { lastScrolledNodeIdRef.current = null; } : undefined}
-                        onTouchStart={handleTouchStart}
-                        onTouchMove={isMagazineViewOpen ? () => { lastScrolledNodeIdRef.current = null; } : handleTouchMove}
-                        onTouchEnd={handleTouchEnd}
-                        style={isMagazineViewOpen ? { touchAction: 'pan-y', overscrollBehaviorY: 'auto', overflowAnchor: 'none' } : {}}
+                        onTouchStart={isMagazineViewOpen ? undefined : handleTouchStart}
+                        onTouchMove={isMagazineViewOpen ? undefined : handleTouchMove}
+                        onTouchEnd={isMagazineViewOpen ? undefined : handleTouchEnd}
+                        style={isMagazineViewOpen ? { overscrollBehaviorY: 'contain' } : {}}
                     >
                         {isMagazineViewOpen && (
                             <div
@@ -6096,6 +6343,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 <div
                                     className={showSceneEditorialsStack ? 'pb-12 mb-12 border-b border-zinc-800/60' : 'pb-2'}
                                     data-testid="overarching-zine-section"
+                                    data-zine-anchor="section:overarching"
                                 >
                                     <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
                                         <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
@@ -6145,6 +6393,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             images={overarchingZineImages}
                                             viewportTier={zineViewportTier}
                                             isEditingZine={isEditingZine}
+                                            isSmallScreen={isSmallScreen}
                                             failedUrls={failedZineImageUrls}
                                             artistNodes={allZineArtistNodes}
                                             detailsCache={detailsCache}
@@ -6227,6 +6476,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             <div
                                                 key={sceneKey}
                                                 data-testid={`zine-scene-section-${sceneKey}`}
+                                                data-zine-anchor={`section:${sceneKey}`}
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
                                                 <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
@@ -6291,6 +6541,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         images={scene.zineImages}
                                                         viewportTier={zineViewportTier}
                                                         isEditingZine={isEditingZine}
+                                                        isSmallScreen={isSmallScreen}
                                                         failedUrls={failedZineImageUrls}
                                                         artistNodes={allZineArtistNodes}
                                                         detailsCache={detailsCache}
@@ -6329,7 +6580,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             ).filter(Boolean);
 
                             return (
-                            <div className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0">
+                            <div
+                                data-zine-anchor={`section:${singleSceneKey}`}
+                                className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0"
+                            >
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
                                     <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
                                         ROOT ARTISTS: {seedCount}
@@ -6395,6 +6649,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     images={singleScene?.zineImages}
                                     viewportTier={zineViewportTier}
                                     isEditingZine={isEditingZine}
+                                    isSmallScreen={isSmallScreen}
                                     failedUrls={failedZineImageUrls}
                                     artistNodes={allZineArtistNodes}
                                     detailsCache={detailsCache}
@@ -6566,6 +6821,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 id={`magazine-card-${node.id}`}
                                                 data-node-id={node.id}
                                                 data-canonical-id={nodeCanonId}
+                                                data-zine-anchor={`card:${node.id}`}
                                                 className={`${renderMode === 'magazine'
                                                     ? 'inline-block w-full max-w-2xl text-left zine-print-card'
                                                     : `w-full ${isStaticMockup ? 'h-auto' : 'h-full'} flex-shrink-0 overflow-hidden`}`}

@@ -3492,6 +3492,211 @@ describe('DetailsPanel', () => {
                 expect(headlineInput.value).toBe('');
                 expect(screen.queryByLabelText('Clear headline')).not.toBeInTheDocument();
             });
+
+            it('provides one-tap Paste on empty Photo Slot URL input, swaps cleanly with Clear (×), and handles empty or blocked clipboard', async () => {
+                const origClipboard = navigator.clipboard;
+                const readTextMock = vi.fn().mockResolvedValue('  https://images.unsplash.com/pasted.jpg  ');
+                Object.defineProperty(navigator, 'clipboard', {
+                    configurable: true,
+                    value: { readText: readTextMock, writeText: vi.fn() },
+                });
+
+                try {
+                    render(<DetailsPanel {...baseProps()} />);
+
+                    fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+                    fireEvent.click(screen.getByTestId('zine-slot-add-scene-1-0'));
+
+                    const urlInput = screen.getByTestId('zine-slot-input-scene-1-0') as HTMLInputElement;
+                    expect(urlInput).toHaveAttribute('inputMode', 'url');
+                    expect(urlInput.className).toContain('select-text');
+                    expect(urlInput.className).toContain('touch-auto');
+
+                    // Empty input shows Paste button and hides Clear button
+                    const pasteBtn = screen.getByTestId('zine-slot-paste-scene-1-0');
+                    expect(pasteBtn).toHaveAttribute('aria-label', 'Paste image URL');
+                    expect(screen.queryByLabelText('Clear image URL')).not.toBeInTheDocument();
+
+                    // One-tap Paste fills trimmed URL and swaps to Clear (×)
+                    await act(async () => {
+                        fireEvent.click(pasteBtn);
+                    });
+                    expect(readTextMock).toHaveBeenCalledTimes(1);
+                    expect(urlInput.value).toBe('https://images.unsplash.com/pasted.jpg');
+                    expect(screen.queryByTestId('zine-slot-paste-scene-1-0')).not.toBeInTheDocument();
+                    expect(screen.getByLabelText('Clear image URL')).toBeInTheDocument();
+
+                    // Clear returns to Paste button
+                    fireEvent.click(screen.getByLabelText('Clear image URL'));
+                    expect(urlInput.value).toBe('');
+                    expect(screen.getByTestId('zine-slot-paste-scene-1-0')).toBeInTheDocument();
+
+                    // Empty clipboard shows non-blocking hint
+                    readTextMock.mockResolvedValueOnce('   ');
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('zine-slot-paste-scene-1-0'));
+                    });
+                    expect(screen.getByTestId('zine-slot-error-scene-1-0')).toHaveTextContent(
+                        'Clipboard is empty. Copy an image URL first.'
+                    );
+
+                    // Permission denied shows em-dash-free fallback and focuses URL input
+                    readTextMock.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+                    await act(async () => {
+                        fireEvent.click(screen.getByTestId('zine-slot-paste-scene-1-0'));
+                    });
+                    const errEl = screen.getByTestId('zine-slot-error-scene-1-0');
+                    expect(errEl).toHaveTextContent('Clipboard access blocked. Long-press the field to paste.');
+                    expect(errEl.textContent).not.toContain('—');
+                    expect(document.activeElement).toBe(urlInput);
+                } finally {
+                    Object.defineProperty(navigator, 'clipboard', {
+                        configurable: true,
+                        value: origClipboard,
+                    });
+                }
+            });
+
+            it('disables Zine scroll container touch-action pan-y interference on mobile and uses single overflow-hidden overlay in GraphPage', () => {
+                render(<DetailsPanel {...baseProps({ isSmallScreen: true })} />);
+
+                const scrollContainer = document.getElementById('magazine-scroll-container')!;
+                expect(scrollContainer.style.touchAction).toBe('');
+                expect(scrollContainer.style.overflowAnchor).toBe('');
+                expect(scrollContainer.style.overscrollBehaviorY).toBe('contain');
+
+                fireEvent.click(screen.getByTestId('zine-edit-toggle-btn-mobile'));
+                fireEvent.click(screen.getByTestId('zine-slot-add-scene-1-0'));
+                const form = screen.getByTestId('zine-slot-form-scene-1-0');
+                expect(form.className).toContain('select-text');
+                expect(form.className).toContain('touch-auto');
+                const captionInput = screen.getByTestId('zine-slot-caption-input-scene-1-0');
+                expect(captionInput.className).toContain('select-text');
+                expect(captionInput.className).toContain('touch-auto');
+
+                const graphPageSrc = fs.readFileSync(path.resolve(__dirname, './GraphPage.tsx'), 'utf-8');
+                expect(graphPageSrc).toContain(
+                    'className="fixed inset-0 z-[1000] bg-zinc-900 overflow-hidden overscroll-contain zine-print-unlock"'
+                );
+            });
+
+            it('preserves visual reading position across Edit ↔ Done toggles (top-of-page, mid-article photo/heading, image-free heading, and Deep Cuts cards)', () => {
+                const origGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+                let currentTestPhase: 'top' | 'mid' | 'imageFree' | 'bottom' = 'top';
+
+                try {
+                    HTMLElement.prototype.getBoundingClientRect = function () {
+                        const id = this.id;
+                        const anchor = this.getAttribute('data-zine-anchor');
+                        const inEditMode = Boolean(
+                            document.querySelector('[data-testid="zine-edit-toggle-btn"]')?.textContent?.includes('Done')
+                        );
+                        if (id === 'magazine-scroll-container') {
+                            return { top: 64, bottom: 731, left: 0, right: 375, width: 375, height: 667, x: 0, y: 64, toJSON: () => ({}) } as DOMRect;
+                        }
+                        if (currentTestPhase === 'mid') {
+                            if (anchor === 'heading:overarching') {
+                                return { top: -1500, bottom: -1440, left: 0, right: 375, width: 375, height: 60, x: 0, y: -1500, toJSON: () => ({}) } as DOMRect;
+                            }
+                            if (anchor === 'figure:scene-1:0') {
+                                // In Edit mode figure sits at viewport y = 144 (80px below containerTop 64).
+                                // After Done collapses ~950px of above-fold slots, its raw rect before scrollTop adjustment jumps up to -806.
+                                const top = inEditMode ? 144 : -806;
+                                return { top, bottom: top + 200, left: 0, right: 375, width: 375, height: 200, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+                            }
+                        }
+                        if (currentTestPhase === 'imageFree') {
+                            if (anchor === 'heading:scene-1') {
+                                // Reading mode -> Edit mode expands ~600px above Scene 1 heading
+                                const top = inEditMode ? 720 : 120;
+                                return { top, bottom: top + 40, left: 0, right: 375, width: 375, height: 40, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+                            }
+                        }
+                        if (currentTestPhase === 'bottom') {
+                            if (anchor?.startsWith('card:')) {
+                                const top = inEditMode ? 180 : -720;
+                                return { top, bottom: top + 300, left: 0, right: 375, width: 375, height: 300, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+                            }
+                        }
+                        return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+                    };
+
+                    // 1. Top-of-page stays at 0 (starts in Reading mode -> clicks Edit)
+                    const sceneWithPhoto: any = {
+                        ...baseZineScenes[0],
+                        curatedSceneName: 'First Scene',
+                        synthesisRationale: 'Scene 1 paragraph one.\n\nScene 1 paragraph two.',
+                        zineImages: [{ url: 'https://example.com/scene1.jpg', caption: 'Scene 1' }],
+                    };
+                    const sceneTwo: any = {
+                        sceneId: 'scene-2',
+                        id: 'scene-2',
+                        name: 'Scene 2',
+                        title: 'Scene 2',
+                        seedArtists: 'American Football',
+                        synthesisRationale: 'Scene 2 paragraph one.\n\nScene 2 paragraph two.',
+                        graphData: {
+                            nodes: [{ id: 'scene-2::af', label: 'American Football', type: 'artist' }],
+                            links: [],
+                        },
+                    };
+                    const { unmount } = render(
+                        <DetailsPanel
+                            {...baseProps({
+                                scenes: [sceneWithPhoto, sceneTwo],
+                                overarchingZineImages: [],
+                            })}
+                        />
+                    );
+                    const scrollEl = document.getElementById('magazine-scroll-container')!;
+                    scrollEl.scrollTop = 0;
+                    fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+                    expect(scrollEl.scrollTop).toBe(0);
+
+                    // 2. Mid-article photo stays pinned on Done when 950px collapses above it (currently in Edit mode)
+                    currentTestPhase = 'mid';
+                    scrollEl.scrollTop = 1400;
+                    Object.defineProperty(scrollEl, 'scrollHeight', { configurable: true, value: 4000 });
+                    Object.defineProperty(scrollEl, 'clientHeight', { configurable: true, value: 667 });
+                    fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+                    expect(scrollEl.scrollTop).toBe(450);
+
+                    unmount();
+
+                    // 3. Image-free section: Reading -> Edit keeps Scene 1 heading pinned across columns-3 <-> flex-block swap
+                    currentTestPhase = 'imageFree';
+                    render(
+                        <DetailsPanel
+                            {...baseProps({
+                                scenes: [
+                                    {
+                                        ...baseZineScenes[0],
+                                        curatedSceneName: 'First Scene',
+                                        synthesisRationale: 'Paragraph one.\n\nParagraph two explores the underground sound.\n\nParagraph three.',
+                                        zineImages: [],
+                                    },
+                                ],
+                                overarchingRationale: undefined,
+                                overarchingZineImages: [],
+                            })}
+                        />
+                    );
+                    const imgFreeScroll = document.getElementById('magazine-scroll-container')!;
+                    imgFreeScroll.scrollTop = 300;
+                    Object.defineProperty(imgFreeScroll, 'scrollHeight', { configurable: true, value: 3000 });
+                    Object.defineProperty(imgFreeScroll, 'clientHeight', { configurable: true, value: 667 });
+                    fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+                    expect(imgFreeScroll.scrollTop).toBe(900);
+
+                    // 4. Bottom Deep Cuts card anchor shifts scrollTop cleanly on Done (currently in Edit mode)
+                    currentTestPhase = 'bottom';
+                    imgFreeScroll.scrollTop = 2100;
+                    fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+                    expect(imgFreeScroll.scrollTop).toBe(1200);
+                } finally {
+                    HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
+                }
+            });
         });
 
         describe('Curator Note Dual Access Dictation & Teardown Lifecycle', () => {

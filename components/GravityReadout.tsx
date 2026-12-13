@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Node,
@@ -529,10 +529,28 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     const btn = overflowBtnRef.current;
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
-    const popoverWidth = 224;
     const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const viewportH = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const estimatedHeight = Math.min(260, Math.max(48, overflowRoots.length * 36 + 16));
+
+    const maxNameLen = overflowRoots.reduce(
+      (max, r) => Math.max(max, (r.displayName || '').length),
+      0
+    );
+    const maxAllowedWidth = Math.min(240, Math.max(120, viewportW - 24));
+    const estimatedWidth = Math.max(
+      120,
+      Math.min(maxAllowedWidth, Math.ceil(maxNameLen * 7.2 + 36))
+    );
+    const popoverRect = popoverRef.current?.getBoundingClientRect();
+    const measuredWidth = popoverRect ? popoverRect.width : 0;
+    const measuredHeight = popoverRect ? popoverRect.height : 0;
+
+    const popoverWidth =
+      measuredWidth > 0 ? Math.min(maxAllowedWidth, measuredWidth) : estimatedWidth;
+    const popoverHeight =
+      measuredHeight > 0
+        ? measuredHeight
+        : Math.min(260, Math.max(48, overflowRoots.length * 36 + 16));
 
     let left = rect.right - popoverWidth;
     if (left < 12) left = Math.max(12, rect.left);
@@ -541,12 +559,28 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     }
 
     let top = rect.bottom + 6;
-    if (top + estimatedHeight > viewportH - 12 && rect.top - estimatedHeight - 6 >= 12) {
-      top = rect.top - estimatedHeight - 6;
+    if (top + popoverHeight > viewportH - 12 && rect.top - popoverHeight - 6 >= 12) {
+      top = rect.top - popoverHeight - 6;
     }
 
-    setPopoverCoords({ top, left });
-  }, [overflowRoots.length]);
+    setPopoverCoords((prev) => {
+      if (prev && Math.abs(prev.top - top) < 0.5 && Math.abs(prev.left - left) < 0.5) {
+        return prev;
+      }
+      return { top, left };
+    });
+  }, [overflowRoots]);
+
+  const hasPopoverCoords = Boolean(popoverCoords);
+  useLayoutEffect(() => {
+    if (!isOverflowOpen) {
+      if (hasPopoverCoords) {
+        setPopoverCoords(null);
+      }
+      return;
+    }
+    computePopoverPosition();
+  }, [isOverflowOpen, hasPopoverCoords, computePopoverPosition]);
 
   useEffect(() => {
     if (!isOverflowOpen) return;
@@ -759,7 +793,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
             left: `${popoverCoords.left}px`,
             zIndex: 70,
           }}
-          className="w-56 max-h-[260px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-1.5 flex flex-col gap-0.5 scrollbar-thin scrollbar-thumb-zinc-800 print:hidden"
+          className="w-max min-w-[120px] max-w-[min(240px,calc(100vw-24px))] max-h-[260px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-1.5 flex flex-col gap-0.5 scrollbar-thin scrollbar-thumb-zinc-800 print:hidden"
         >
           {overflowRoots.map((root) => {
             const isSelected = root.canonicalId === activeRoot.canonicalId;

@@ -1373,6 +1373,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
       setIsLeftPanelCollapsed(!isFirst);
   }, [data.nodes.length, seedArtists]);
   const [isDetailsPanelCollapsed, setIsDetailsPanelCollapsed] = useState(true);
+  const hasUserManuallyCollapsedDetailsRef = useRef(false);
+  const prevAutoExpandNodeIdRef = useRef<string | null>(null);
   const [deepWebSession, setDeepWebSession] = useState<{ sessionId: string; remainingMessages: number } | null>(null);
   const effectiveDeepWebSession = propsActiveDeepWebSession !== undefined ? propsActiveDeepWebSession : deepWebSession;
 
@@ -1929,6 +1931,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     // Reset tabs and collapse panels
     setActiveTab('artists');
     onUpdateIsMagazineViewOpen(false);
+    hasUserManuallyCollapsedDetailsRef.current = false;
     setIsDetailsPanelCollapsed(true);
     setIsLeftPanelCollapsed(false);
     
@@ -2075,6 +2078,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
       if (isEntityNode) {
         if (!isSmallScreen) {
           setIsLeftPanelCollapsed(true);
+          hasUserManuallyCollapsedDetailsRef.current = false;
+          setIsDetailsPanelCollapsed(false);
         } else {
           setActiveTab('details');
         }
@@ -2105,13 +2110,22 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [selectedNode, isDetailsVisible]);
 
   useEffect(() => {
+    const currentNodeId = selectedNode?.id ?? null;
     if (selectedNode && (selectedNode.type === 'artist' || selectedNode.type === 'label') && isDetailsPanelCollapsed) {
+      const isSameNodeUpdate = prevAutoExpandNodeIdRef.current === currentNodeId;
+      if (hasUserManuallyCollapsedDetailsRef.current && (isPassiveSelection || isSameNodeUpdate)) {
+        prevAutoExpandNodeIdRef.current = currentNodeId;
+        return;
+      }
+      hasUserManuallyCollapsedDetailsRef.current = false;
       setIsDetailsPanelCollapsed(false);
     }
+    prevAutoExpandNodeIdRef.current = currentNodeId;
   }, [selectedNode]);
 
   useEffect(() => {
     if (isMagazineViewOpen && isDetailsPanelCollapsed) {
+      hasUserManuallyCollapsedDetailsRef.current = false;
       setIsDetailsPanelCollapsed(false);
     }
   }, [isMagazineViewOpen, isDetailsPanelCollapsed]);
@@ -2660,7 +2674,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
     if (isOpening && !isDetailsPanelCollapsed) {
         const totalWidth = window.innerWidth;
         const potentialCenterWidth = totalWidth - leftPanelPreCollapseWidth.current - rightPanelPreCollapseWidth.current - (16 * 3);
-        if (potentialCenterWidth < MIN_GRAPH_WIDTH) setIsDetailsPanelCollapsed(true);
+        if (potentialCenterWidth < MIN_GRAPH_WIDTH) {
+            hasUserManuallyCollapsedDetailsRef.current = true;
+            setIsDetailsPanelCollapsed(true);
+        }
     }
     setIsLeftPanelCollapsed(prev => !prev);
   }, [isLeftPanelCollapsed, isDetailsPanelCollapsed]);
@@ -2681,6 +2698,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             if (wouldBeCramped) setIsLeftPanelCollapsed(true);
         }
     }
+    hasUserManuallyCollapsedDetailsRef.current = !isOpening;
     setIsDetailsPanelCollapsed(prev => !prev);
   }, [isDetailsPanelCollapsed, isLeftPanelCollapsed, leftPanelWidth, onboardingProgress.step5, selectedNode, readNodeIds, selectFirstUnread]);
 
@@ -4533,7 +4551,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             </main>
         )}
         {isSmallScreen && isMagazineViewOpen && (
-            <div data-zine-overlay="true" className="fixed inset-0 z-[1000] bg-zinc-900 overflow-y-auto overscroll-contain zine-print-unlock">
+            <div data-zine-overlay="true" className="fixed inset-0 z-[1000] bg-zinc-900 overflow-hidden overscroll-contain zine-print-unlock">
                 {detailsPanelElement}
             </div>
         )}

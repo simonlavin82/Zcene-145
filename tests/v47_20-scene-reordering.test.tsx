@@ -2241,4 +2241,102 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       global.ResizeObserver = origResizeObserver;
     }
   });
+
+  it('26. Desktop GraphPage respects manually collapsed Deep Cuts across ROOTS scene switches while reopening on explicit canvas entity click', async () => {
+    const origMatchMedia = window.matchMedia;
+    const origInnerWidth = window.innerWidth;
+    const origResizeObserver = global.ResizeObserver;
+    const roObservers: Array<{ cb: ResizeObserverCallback; target: Element }> = [];
+
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes('min-width: 768px'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })) as any;
+
+      global.ResizeObserver = class {
+        private cb: ResizeObserverCallback;
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb;
+        }
+        observe(target: Element) {
+          roObservers.push({ cb: this.cb, target });
+        }
+        unobserve() {}
+        disconnect() {}
+      } as any;
+
+      const baseProps = buildGraphPageProps({ isPassiveSelection: true });
+      const scene1Node = baseProps.data.nodes.find((n: any) => n.id === 'scene-1::youth-of-today-us') || baseProps.data.nodes[0];
+      const scene2Node = baseProps.data.nodes.find((n: any) => n.id === 'scene-2::radiohead-gb') || baseProps.data.nodes[1];
+
+      const { container, rerender } = render(
+        <GraphPage
+          {...baseProps}
+          selectedNode={scene1Node}
+          isPassiveSelection={true}
+        />
+      );
+
+      act(() => {
+        roObservers.forEach(({ cb, target }) => cb([{ contentRect: { width: 800, height: 600 }, target } as any], {} as any));
+      });
+
+      // 1. Initial load opens Deep Cuts cleanly
+      expect(await screen.findByTitle('Collapse Deep Cuts')).toBeInTheDocument();
+
+      // 2. User manually collapses Deep Cuts
+      fireEvent.click(screen.getByTitle('Collapse Deep Cuts'));
+      expect(await screen.findByTitle('Expand Deep Cuts')).toBeInTheDocument();
+      expect(screen.queryByTitle('Collapse Deep Cuts')).not.toBeInTheDocument();
+
+      // 3. Expand ROOTS and switch scenes (passive sync) -> must keep Deep Cuts collapsed
+      const expandRootsBtn = screen.queryByTitle('Expand Panel');
+      if (expandRootsBtn) {
+        fireEvent.click(expandRootsBtn);
+      }
+      fireEvent.click(screen.getByTestId('scene-pill-scene-2'));
+      expect(baseProps.onSelectScene).toHaveBeenCalledWith('scene-2');
+      rerender(
+        <GraphPage
+          {...baseProps}
+          activeSceneId="scene-2"
+          selectedNode={scene2Node}
+          isPassiveSelection={true}
+        />
+      );
+      expect(screen.getByTitle('Expand Deep Cuts')).toBeInTheDocument();
+      expect(screen.queryByTitle('Collapse Deep Cuts')).not.toBeInTheDocument();
+
+      // 4. Direct Artist/Label click on Connections canvas reopens Deep Cuts
+      await waitFor(() => {
+        expect(container.querySelectorAll('g.node-element').length).toBeGreaterThan(0);
+      });
+      const artistCanvasNode =
+        Array.from(container.querySelectorAll('g.node-element')).find((el) =>
+          (el.textContent || '').includes('Radiohead')
+        ) || container.querySelector('g.node-element')!;
+
+      fireEvent.click(artistCanvasNode);
+      expect(await screen.findByTitle('Collapse Deep Cuts')).toBeInTheDocument();
+
+      // 5. Collapse again, dismiss the pinned tooltip (Law 49 re-click/Escape), and click the ALREADY-SELECTED entity node on canvas -> still reopens
+      fireEvent.click(screen.getByTitle('Collapse Deep Cuts'));
+      expect(await screen.findByTitle('Expand Deep Cuts')).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(artistCanvasNode);
+      expect(await screen.findByTitle('Collapse Deep Cuts')).toBeInTheDocument();
+    } finally {
+      window.matchMedia = origMatchMedia;
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+      global.ResizeObserver = origResizeObserver;
+    }
+  });
 });
