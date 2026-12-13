@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ConsolidatedValidationModal, PreFlightSeed, TokenConfirmationDialog } from '../components/SharedModals';
-import { LoadingSpinner } from '../components/Icons';
+import { LoadingSpinner, GRAPH_THINKING_STEPS } from '../components/Icons';
 import GraphPage from '../components/GraphPage';
 import {
   DetailsPanel,
@@ -780,6 +780,13 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
     it('defaults to realistic 3–5 minute copy in LoadingSpinner', () => {
       render(<LoadingSpinner />);
       expect(screen.getByText('Mapping your Zcene connections... This usually takes 3–5 minutes to find the best musical paths.')).toBeInTheDocument();
+    });
+
+    it('uses root artist terminology in GRAPH_THINKING_STEPS without legacy seed wording', () => {
+      expect(GRAPH_THINKING_STEPS[0]).toBe('Analyzing root artists...');
+      for (const step of GRAPH_THINKING_STEPS) {
+        expect(step).not.toMatch(/\bseeds?\b/i);
+      }
     });
   });
 

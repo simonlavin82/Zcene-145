@@ -306,7 +306,7 @@ async function resolveSceneTopologyBackend(params) {
                     };
                 }
                 else {
-                    throw new https_1.HttpsError("failed-precondition", `Validation failed for seed: ${seed}.`);
+                    throw new https_1.HttpsError("failed-precondition", `Validation failed for root artist: ${seed}.`);
                 }
             }
         }

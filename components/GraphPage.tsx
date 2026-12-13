@@ -1085,7 +1085,7 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
                     </button>
                 </ModalHeader>
                 <ModalBody>
-                    To ensure the best performance and graph quality, you can only add up to 5 seeds.
+                    To ensure the best performance and graph quality, you can only add up to 5 root artists.
                 </ModalBody>
                 <ModalFooter>
                     <Button type="button" variant="primary" size="md" onClick={onClose}>
@@ -1394,6 +1394,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   const lastEmittedSeedsRef = useRef<string>(seedArtists);
   const prevActiveSceneIdRef = useRef<string | undefined>(activeSceneId);
+  const isProgrammaticFocusRef = useRef<boolean>(false);
+  const pendingExplicitAddSceneFocusRef = useRef<boolean>(false);
+  const autoFocusedFreshProjectKeyRef = useRef<string | null>(null);
 
   if (
     syncedSeedProps.activeSceneId !== activeSceneId ||
@@ -1421,17 +1424,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
     lastEmittedSeedsRef.current = seedString;
     onUpdateSeedArtists?.(seedString);
   }, [onUpdateSeedArtists]);
-
-  useEffect(() => {
-    const sceneChanged = activeSceneId !== prevActiveSceneIdRef.current;
-    prevActiveSceneIdRef.current = activeSceneId;
-    // V45.1 (Phase B2.4): Auto-focus Add artist input if switching to a new empty scene
-    if (sceneChanged && selectedSeedArtists.length === 0) {
-      requestAnimationFrame(() => {
-        artistInputRef.current?.focus();
-      });
-    }
-  }, [activeSceneId, selectedSeedArtists.length]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isSeedDropdownOpen, setIsSeedDropdownOpen] = useState(false);
@@ -1510,6 +1502,25 @@ const GraphPage: React.FC<GraphPageProps> = ({
   // Tooltip Target Refs
   const artistInputRef = useRef<HTMLInputElement>(null);
   const createZceneBtnRef = useRef<HTMLButtonElement>(null);
+
+  const canDesktopAutoFocus = useCallback((): boolean => {
+    if (isSmallScreen) return false;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      if (window.matchMedia('(pointer: coarse)').matches) return false;
+    }
+    return true;
+  }, [isSmallScreen]);
+
+  const focusArtistInputProgrammatically = useCallback(() => {
+    const el = artistInputRef.current;
+    if (!el) return;
+    isProgrammaticFocusRef.current = true;
+    try {
+      el.focus({ preventScroll: true });
+    } finally {
+      isProgrammaticFocusRef.current = false;
+    }
+  }, []);
   
   const mobileGraphAreaRef = useRef<HTMLDivElement>(null);
   const desktopGraphAreaRef = useRef<HTMLDivElement>(null);
@@ -1606,10 +1617,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
       return false;
     }
     hasAutoTeasedScene2Ref.current = true;
+    pendingExplicitAddSceneFocusRef.current = false;
     onAddScene();
-    requestAnimationFrame(() => {
-      artistInputRef.current?.focus();
-    });
+    artistInputRef.current?.blur();
     return true;
   }, [isGuest, onAddScene, data.nodes.length, scenes]);
 
@@ -2276,7 +2286,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       return "Maximum of 5 scenes reached for this Zcene";
     }
     if (hasSceneWithoutSeeds) {
-      return "Add at least one seed artist to each scene before adding another scene";
+      return "Add at least one root artist to each scene before adding another scene";
     }
     return "Add a new Scene cluster to this Zcene board";
   }, [scenes.length, hasSceneWithoutSeeds]);
@@ -2375,11 +2385,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
       const next = [...selectedSeedArtists, ...artistsToAdd.map(name => ({ name, enabled: true }))];
       setSelectedSeedArtists(next);
       notifySeedArtistsChange(next);
-      maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
+      const didAutoTease = maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
       setSearchTerm('');
       setIsSeedDropdownOpen(false);
       setHighlightedSeedIndex(-1);
       if (!onboardingProgress.step1) updateOnboarding('step1');
+      if (didAutoTease) {
+        artistInputRef.current?.blur();
+      }
     }
   };
 
@@ -2506,15 +2519,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
-    const didAutoTease = maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
+    maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
     if (!onboardingProgress.step1) updateOnboarding('step1');
     // Stop locking focus inside Add artist after selecting a root so the user's eye naturally moves to + Add Scene / Create Zcene
-    if (!didAutoTease) {
-      artistInputRef.current?.blur();
-    }
+    artistInputRef.current?.blur();
   };
 
   const handleSelectGlobalArtist = (suggestion: GlobalArtistSuggestion) => {
@@ -2535,14 +2546,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
-    const didAutoTease = maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
+    maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
     if (!onboardingProgress.step1) updateOnboarding('step1');
-    if (!didAutoTease) {
-      artistInputRef.current?.blur();
-    }
+    artistInputRef.current?.blur();
   };
 
   const handleSeedInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -2918,6 +2927,106 @@ const GraphPage: React.FC<GraphPageProps> = ({
     }
   }, [activeSceneId, activeScene, scenes, hasAnyMappedScene, expandedSceneId, projectId, orderedSceneEntries]);
 
+  useEffect(() => {
+    pendingExplicitAddSceneFocusRef.current = false;
+  }, [projectId]);
+
+  // Intentional desktop-only auto-focus after explicit "+ Add Scene" click once the new empty card is expanded
+  useEffect(() => {
+    const sceneChanged = activeSceneId !== prevActiveSceneIdRef.current;
+    prevActiveSceneIdRef.current = activeSceneId;
+
+    if (!pendingExplicitAddSceneFocusRef.current) return;
+    if (!isActive || isGuest || isLeftPanelCollapsed || !canDesktopAutoFocus()) {
+      if (sceneChanged) pendingExplicitAddSceneFocusRef.current = false;
+      return;
+    }
+    if (expandedSceneId !== activeSceneKeyResolved) return;
+
+    pendingExplicitAddSceneFocusRef.current = false;
+    if (selectedSeedArtists.length > 0) return;
+
+    const rafId = requestAnimationFrame(() => {
+      focusArtistInputProgrammatically();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    activeSceneId,
+    activeSceneKeyResolved,
+    expandedSceneId,
+    isActive,
+    isGuest,
+    isLeftPanelCollapsed,
+    selectedSeedArtists.length,
+    canDesktopAutoFocus,
+    focusArtistInputProgrammatically,
+  ]);
+
+  // Intentional desktop-only auto-focus on fresh blank project arrival (one-shot per project, never steals focus on populated/curated/guest/mobile)
+  useEffect(() => {
+    const currentProjectKey = projectId || '__blank__';
+    if (!isActive || isGuest) return;
+    // Guard loading/hydrating BEFORE consuming the project key so transient project-switch frames never consume against stale nodes/scenes
+    if (isLoading || isHydrating || isPreFlightChecking) return;
+
+    const isPopulatedProject =
+      hasAnyMappedScene ||
+      data.nodes.length > 0 ||
+      boardUniqueRootArtistsCount > 0 ||
+      selectedSeedArtists.length > 0 ||
+      scenes.length > 1;
+
+    if (isPopulatedProject) {
+      autoFocusedFreshProjectKeyRef.current = currentProjectKey;
+      return;
+    }
+
+    if (autoFocusedFreshProjectKeyRef.current === currentProjectKey) return;
+    if (!canDesktopAutoFocus() || isLeftPanelCollapsed) return;
+    if (
+      isLibraryDialogOpen ||
+      isUpdateModalOpen ||
+      showConfirmDelete ||
+      showLimitDialog ||
+      Boolean(sceneToRename) ||
+      Boolean(sceneRemovalIntercept) ||
+      isMagazineViewOpen
+    ) {
+      return;
+    }
+    if (expandedSceneId !== activeSceneKeyResolved) return;
+
+    autoFocusedFreshProjectKeyRef.current = currentProjectKey;
+    const rafId = requestAnimationFrame(() => {
+      focusArtistInputProgrammatically();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    projectId,
+    isActive,
+    isGuest,
+    isLoading,
+    isHydrating,
+    isPreFlightChecking,
+    hasAnyMappedScene,
+    data.nodes.length,
+    boardUniqueRootArtistsCount,
+    selectedSeedArtists.length,
+    scenes.length,
+    canDesktopAutoFocus,
+    isLeftPanelCollapsed,
+    isLibraryDialogOpen,
+    isUpdateModalOpen,
+    showConfirmDelete,
+    showLimitDialog,
+    sceneToRename,
+    sceneRemovalIntercept,
+    isMagazineViewOpen,
+    expandedSceneId,
+    activeSceneKeyResolved,
+    focusArtistInputProgrammatically,
+  ]);
+
   const getSceneSeedNames = useCallback((scene: ProjectScene, sceneKey: string): string[] => {
     if (sceneKey === activeSceneKeyResolved) {
       return selectedSeedArtists.filter(a => a.enabled).map(a => a.name);
@@ -3089,12 +3198,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
               rightSeeds,
               activeAnchorCount: sceneActiveAnchorCount,
             });
-            const isOptionalEmptyDraftScene =
+            const isUncommittedEmptyScene =
               !isGuest &&
-              !hasAnyMappedScene &&
               !isCurrentMapped &&
               !isUntouchedBridge &&
-              seedCount === 0 &&
+              seedCount === 0;
+            const isOptionalEmptyDraftScene =
+              isUncommittedEmptyScene &&
+              !hasAnyMappedScene &&
               stopNumber >= 2 &&
               boardUniqueRootArtistsCount > 0;
             const emptyDraftPlaceholder = isOptionalEmptyDraftScene
@@ -3141,6 +3252,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
                   data-untouched-bridge={isUntouchedBridge ? 'true' : 'false'}
+                  data-uncommitted-empty={isUncommittedEmptyScene ? 'true' : 'false'}
                   data-optional-draft={isOptionalEmptyDraftScene ? 'true' : 'false'}
                   onClick={handleSceneCardToggle}
                   onKeyDown={(e) => {
@@ -3158,13 +3270,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       : isCurrent
                         ? isUntouchedBridge
                           ? 'bg-zinc-800/60 border-dashed border-primary shadow-sm'
-                          : isOptionalEmptyDraftScene
-                            ? 'bg-zinc-950/70 border-zinc-700/80 hover:border-zinc-600'
+                          : isUncommittedEmptyScene
+                            ? 'bg-transparent border-zinc-700/80 hover:border-zinc-600'
                             : 'bg-zinc-950 border-primary shadow-sm'
                         : isUntouchedBridge
                           ? 'bg-zinc-800/60 border-dashed border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
-                          : isOptionalEmptyDraftScene
-                            ? 'bg-zinc-950/70 border-zinc-800/80 hover:border-zinc-700'
+                          : isUncommittedEmptyScene
+                            ? 'bg-transparent border-zinc-800 hover:border-zinc-700'
                             : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
@@ -3178,7 +3290,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             isCurrent
                               ? isUntouchedBridge
                                 ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
-                                : isOptionalEmptyDraftScene
+                                : isUncommittedEmptyScene
                                   ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
                                   : 'bg-primary/15 border-primary/40 text-primary'
                               : isUntouchedBridge
@@ -3196,10 +3308,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 ? 'text-primary/70 opacity-70'
                                 : 'text-zinc-500 opacity-70'
                               : isCurrent
-                                ? isOptionalEmptyDraftScene
+                                ? isUncommittedEmptyScene
                                   ? 'text-zinc-300'
                                   : 'text-primary'
-                                : isOptionalEmptyDraftScene
+                                : isUncommittedEmptyScene
                                   ? 'text-zinc-400'
                                   : 'text-zinc-200'
                           }`}
@@ -3325,7 +3437,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   data-testid="seed-input"
                                   ref={artistInputRef}
                                   onFocus={() => {
-                                    if (!onboardingProgress.step1) updateOnboarding('step1');
+                                    if (!isProgrammaticFocusRef.current && !onboardingProgress.step1) {
+                                      updateOnboarding('step1');
+                                    }
                                     if (searchTerm.trim().length > 0) {
                                       setIsSeedDropdownOpen(true);
                                     }
@@ -3346,9 +3460,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   aria-controls="seed-autocomplete-list"
                                   className={`w-full min-w-0 h-10 appearance-none rounded-xl border ${
                                     isOptionalEmptyDraftScene
-                                      ? 'border-zinc-800 focus:border-zinc-600 focus:ring-1 focus:ring-zinc-500/50'
+                                      ? 'border-zinc-800 focus:border-zinc-700 focus:ring-1 focus:ring-primary'
                                       : 'border-zinc-700 focus:ring-1 focus:ring-primary'
-                                  } bg-zinc-950 py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-11'} text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none transition-all`}
+                                  } ${isUncommittedEmptyScene ? 'bg-zinc-900' : 'bg-zinc-950'} py-2 pl-4 ${searchTerm ? 'pr-20' : 'pr-11'} text-sm font-normal text-white placeholder:text-zinc-500 focus:outline-none transition-all`}
                                 />
                                 <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
                                   {searchTerm && (
@@ -3515,10 +3629,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
               fullWidth
               data-testid="add-scene-button"
               onClick={() => {
+                pendingExplicitAddSceneFocusRef.current = canDesktopAutoFocus();
                 onAddScene();
-                requestAnimationFrame(() => {
-                  artistInputRef.current?.focus();
-                });
               }}
               disabled={isAddSceneDisabled}
               className="cursor-pointer"

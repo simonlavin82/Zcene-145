@@ -2030,7 +2030,7 @@ export const FilterGuidanceModal: React.FC<{
         <div className="flex-grow overflow-y-auto p-5 space-y-5 max-h-[70vh]">
           <div className="text-sm text-zinc-300 leading-relaxed space-y-3">
             <p>
-              The curation engine could not discover any relational bridges between the requested seeds within the applied filters.
+              The curation engine could not discover any relational bridges between the requested root artists within the applied filters.
             </p>
             {errorMessage && (
               <p className="text-xs text-zinc-500 font-mono p-3 bg-zinc-900/80 rounded-xl border border-zinc-800">
@@ -2045,7 +2045,7 @@ export const FilterGuidanceModal: React.FC<{
           <div className="bg-zinc-900/40 p-4 border border-zinc-800/80 rounded-none space-y-4">
             <div className="space-y-1.5">
               <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
-                Target Seeds
+                Target Root Artists
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {seedArtists.map(artist => (

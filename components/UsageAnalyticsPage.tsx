@@ -1743,7 +1743,7 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                 <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">Top Artist Discoveries (<span className="font-mono">{user.artistSearches.globalCount}</span> Total)</h4>
                 <div className="space-y-2">
                     {user.artistSearches.topSearches.length === 0 ? (
-                        <div className="text-xs text-zinc-500 italic">No artist seeds recorded yet.</div>
+                        <div className="text-xs text-zinc-500 italic">No root artists recorded yet.</div>
                     ) : (
                         user.artistSearches.topSearches.map((search, i) => (
                             <div key={i} className="flex justify-between gap-3 border-b border-zinc-800/50 pb-1">

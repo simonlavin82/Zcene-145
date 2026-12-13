@@ -60,7 +60,7 @@ export const VisibilityOffIcon: React.FC<{ className?: string }> = ({ className 
 );
 
 export const GRAPH_THINKING_STEPS = [
-    "Analyzing seeds...",
+    "Analyzing root artists...",
     "Identifying core genres and influences...",
     "Searching for related artists...",
     "Mapping connections to record labels...",

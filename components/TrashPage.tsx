@@ -358,7 +358,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                 No Zcenes found matching &ldquo;{searchQuery}&rdquo;
               </h3>
               <p className="text-sm text-zinc-400 max-w-md mb-6">
-                Try searching for a different project title or seed artist.
+                Try searching for a different project title or root artist.
               </p>
               <Button
                 type="button"

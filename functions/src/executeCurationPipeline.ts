@@ -403,7 +403,7 @@ export async function resolveSceneTopologyBackend(
               links: []
             };
           } else {
-            throw new HttpsError("failed-precondition", `Validation failed for seed: ${seed}.`);
+            throw new HttpsError("failed-precondition", `Validation failed for root artist: ${seed}.`);
           }
         }
      }

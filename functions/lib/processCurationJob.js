@@ -1445,7 +1445,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 });
                             }
                             else {
-                                throw new Error(`Validation failed for seed: ${seed}. It is not recognized as a valid musical entity.`);
+                                throw new Error(`Validation failed for root artist: ${seed}. It is not recognized as a valid musical entity.`);
                             }
                         }
                     }

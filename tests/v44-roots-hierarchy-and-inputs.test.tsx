@@ -1654,7 +1654,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(pruned.sceneIdMap['scene-4']).toBeUndefined();
     });
 
-    it('runs one-shot optional Scene 2 auto-tease on 0 -> 1 root add, uses knocked-back solid tokens (no border-dashed), and syncs DesignSystem.tsx', () => {
+    it('runs one-shot optional Scene 2 auto-tease on 0 -> 1 root add, uses hollow solid tokens on uncommitted empty scenes (no border-dashed), commits to solid Recessed Surface, and syncs DesignSystem.tsx', () => {
       const onAddScene = vi.fn();
       const onUpdateSeedArtists = vi.fn();
       const freshScenes: any[] = [
@@ -1680,15 +1680,25 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
 
+      // Fresh empty Scene 1 on initial arrival renders hollow (bg-transparent + solid border + bg-zinc-900 input)
+      const emptyScene1Card = screen.getByTestId('scene-pill-scene-1');
+      expect(emptyScene1Card.getAttribute('data-uncommitted-empty')).toBe('true');
+      expect(emptyScene1Card.className).toContain('bg-transparent');
+      expect(emptyScene1Card.className).toContain('border-zinc-700/80');
+      expect(emptyScene1Card.className).not.toContain('bg-zinc-950');
+      expect(emptyScene1Card.className).not.toContain('border-dashed');
+      expect(emptyScene1Card.className).not.toContain('border-primary');
+
       const input = screen.getByTestId('seed-input');
       expect(input).toHaveAttribute('placeholder', 'Add root artist');
+      expect(input.className).toContain('bg-zinc-900');
       fireEvent.change(input, { target: { value: 'Massive Attack' } });
       fireEvent.submit(input.closest('form')!);
 
       expect(onUpdateSeedArtists).toHaveBeenCalledWith('Massive Attack');
       expect(onAddScene).toHaveBeenCalledTimes(1);
 
-      // Rerender with auto-teased empty Scene 2 active
+      // Rerender with Scene 1 committed and auto-teased empty Scene 2 active
       const teasedScenes: any[] = [
         {
           id: 'scene-1',
@@ -1720,10 +1730,17 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
 
+      const committedScene1Card = screen.getByTestId('scene-pill-scene-1');
+      expect(committedScene1Card.getAttribute('data-uncommitted-empty')).toBe('false');
+      expect(committedScene1Card.className).toContain('bg-zinc-950');
+      expect(committedScene1Card.className).not.toContain('bg-transparent');
+
       const scene2Card = screen.getByTestId('scene-pill-scene-2');
+      expect(scene2Card.getAttribute('data-uncommitted-empty')).toBe('true');
       expect(scene2Card.getAttribute('data-optional-draft')).toBe('true');
-      expect(scene2Card.className).toContain('bg-zinc-950/70');
+      expect(scene2Card.className).toContain('bg-transparent');
       expect(scene2Card.className).toContain('border-zinc-700/80');
+      expect(scene2Card.className).not.toContain('bg-zinc-950');
       expect(scene2Card.className).not.toContain('border-dashed');
       expect(scene2Card.className).not.toContain('border-primary');
 
@@ -1733,7 +1750,12 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
 
       const scene2Input = screen.getByTestId('seed-input');
       expect(scene2Input).toHaveAttribute('placeholder', 'Add 2nd artist (optional)');
+      expect(scene2Input.className).toContain('bg-zinc-900');
       expect(scene2Input.className).toContain('border-zinc-800');
+      expect(scene2Input.className).toContain('focus:ring-1');
+      expect(scene2Input.className).toContain('focus:ring-primary');
+      expect(scene2Input.className).not.toContain('focus:ring-zinc-500/50');
+      expect(scene2Input.className).not.toContain('focus:border-zinc-600');
 
       // Clicking back into Scene 1 and adding a 2nd root does NOT re-trigger onAddScene
       rerender(
@@ -1752,15 +1774,256 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.submit(scene1Input.closest('form')!);
       expect(onAddScene).toHaveBeenCalledTimes(1);
 
-      // DesignSystem.tsx documents knocked-back Optional Empty Draft state without em-dashes
+      // DesignSystem.tsx documents hollow Uncommitted / Optional Empty Draft state + Recessed Surface + unified primary focus ring without em-dashes
       const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
-      expect(dsSrc).toContain('Optional Empty Draft (Knocked-Back Solid)');
+      expect(dsSrc).toContain('Uncommitted / Optional Empty Draft (Hollow Solid)');
+      expect(dsSrc).toContain('Recessed Surface');
+      expect(dsSrc).toContain('#09090b');
       expect(dsSrc).toContain('Add 2nd artist (optional)');
+      expect(dsSrc).not.toContain('neutral focus ring');
       const routeSectionSlice = dsSrc.slice(
         dsSrc.indexOf('Route / Stops Scene Cards &amp; Action Menu'),
         dsSrc.indexOf('Sectioned Toolbar Popover')
       );
       expect(routeSectionSlice).not.toContain('\u2014');
+    });
+
+    it('auto-focuses Scene 1 on desktop fresh blank arrival without dismissing onboarding, keeps auto-teased Scene 2 unfocused, focuses explicit + Add Scene on desktop, and suppresses auto-focus on mobile/populated/guest boards', () => {
+      const mockMatchMedia = (desktop: boolean, coarse = false) => {
+        Object.defineProperty(window, 'matchMedia', {
+          writable: true,
+          value: vi.fn().mockImplementation((query: string) => ({
+            matches: query.includes('min-width: 768px') ? desktop : query.includes('pointer: coarse') ? coarse : false,
+            media: query,
+            onchange: null,
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            dispatchEvent: vi.fn(),
+          })),
+        });
+      };
+
+      const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+        cb(0);
+        return 0;
+      });
+
+      try {
+        // 1. Desktop fresh blank arrival: focuses Scene 1 without firing onUpdateProfile (Onboarding Step 1 preserved)
+        mockMatchMedia(true, false);
+        const onUpdateProfile = vi.fn();
+        const onAddScene = vi.fn();
+        const onUpdateSeedArtists = vi.fn();
+        const blankScenes: any[] = [
+          {
+            id: 'scene-1',
+            sceneId: 'scene-1',
+            sceneIndex: 0,
+            title: 'Scene 1',
+            seedArtists: '',
+            graphData: { nodes: [], links: [] },
+          },
+        ];
+
+        const { rerender, unmount } = render(
+          <GraphPage
+            {...baseProps}
+            projectId="fresh-desktop-1"
+            seedArtists=""
+            scenes={blankScenes}
+            activeSceneId="scene-1"
+            user={{ uid: 'u1' }}
+            profile={{ onboardingProgress: {} }}
+            onUpdateProfile={onUpdateProfile}
+            onAddScene={onAddScene}
+            onUpdateSeedArtists={onUpdateSeedArtists}
+          />
+        );
+
+        const scene1Input = screen.getByTestId('seed-input');
+        expect(document.activeElement).toBe(scene1Input);
+        expect(onUpdateProfile).not.toHaveBeenCalled();
+
+        // 2. Auto-teased Scene 2 (0 -> 1 root on fresh board): stays quietly unfocused
+        fireEvent.change(scene1Input, { target: { value: 'Massive Attack' } });
+        fireEvent.submit(scene1Input.closest('form')!);
+        expect(onAddScene).toHaveBeenCalledTimes(1);
+
+        const teasedScenes: any[] = [
+          {
+            id: 'scene-1',
+            sceneId: 'scene-1',
+            sceneIndex: 0,
+            title: 'Massive Attack',
+            seedArtists: 'Massive Attack',
+            graphData: { nodes: [], links: [] },
+          },
+          {
+            id: 'scene-2',
+            sceneId: 'scene-2',
+            sceneIndex: 1,
+            title: 'Scene 2',
+            seedArtists: '',
+            graphData: { nodes: [], links: [] },
+          },
+        ];
+
+        rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="fresh-desktop-1"
+            seedArtists=""
+            scenes={teasedScenes}
+            activeSceneId="scene-2"
+            user={{ uid: 'u1' }}
+            profile={{ onboardingProgress: { step1: true } }}
+            onUpdateProfile={onUpdateProfile}
+            onAddScene={onAddScene}
+            onUpdateSeedArtists={onUpdateSeedArtists}
+          />
+        );
+
+        const teasedScene2Input = screen.getByTestId('seed-input');
+        expect(teasedScene2Input).toHaveAttribute('placeholder', 'Add 2nd artist (optional)');
+        expect(document.activeElement).not.toBe(teasedScene2Input);
+
+        // 3. Explicit + Add Scene click on desktop: focuses newly added empty scene input
+        fireEvent.click(screen.getByTestId('scene-pill-scene-1'));
+        rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="fresh-desktop-1"
+            seedArtists="Massive Attack"
+            scenes={teasedScenes.slice(0, 1)}
+            activeSceneId="scene-1"
+            user={{ uid: 'u1' }}
+            profile={{ onboardingProgress: { step1: true } }}
+            onUpdateProfile={onUpdateProfile}
+            onAddScene={onAddScene}
+            onUpdateSeedArtists={onUpdateSeedArtists}
+          />
+        );
+
+        fireEvent.click(screen.getByTestId('add-scene-button'));
+        rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="fresh-desktop-1"
+            seedArtists=""
+            scenes={teasedScenes}
+            activeSceneId="scene-2"
+            user={{ uid: 'u1' }}
+            profile={{ onboardingProgress: { step1: true } }}
+            onUpdateProfile={onUpdateProfile}
+            onAddScene={onAddScene}
+            onUpdateSeedArtists={onUpdateSeedArtists}
+          />
+        );
+        expect(document.activeElement).toBe(screen.getByTestId('seed-input'));
+        unmount();
+
+        // 4. Transient hydrating project switching to fresh blank project: must still focus once settled
+        const hydratingPopulated = render(
+          <GraphPage
+            {...baseProps}
+            projectId="fresh-desktop-2"
+            isHydrating={true}
+            data={{ nodes: [], links: [] }}
+            seedArtists=""
+            scenes={teasedScenes}
+            activeSceneId="scene-1"
+          />
+        );
+        expect(document.activeElement).not.toBe(screen.getByTestId('seed-input'));
+        hydratingPopulated.rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="fresh-desktop-2"
+            isHydrating={false}
+            data={{ nodes: [], links: [] }}
+            seedArtists=""
+            scenes={blankScenes}
+            activeSceneId="scene-1"
+          />
+        );
+        expect(document.activeElement).toBe(screen.getByTestId('seed-input'));
+        hydratingPopulated.unmount();
+
+        // 5. Populated / curated / guest boards never steal focus
+        const populatedRender = render(
+          <GraphPage
+            {...baseProps}
+            projectId="curated-proj-1"
+            seedArtists="Massive Attack"
+            scenes={[
+              {
+                id: 'scene-1',
+                sceneId: 'scene-1',
+                sceneIndex: 0,
+                title: 'Massive Attack',
+                seedArtists: 'Massive Attack',
+                graphData: { nodes: [{ id: 'scene-1::massive-attack-gb', label: 'Massive Attack', type: 'artist', group: 1 }], links: [] },
+              },
+            ]}
+            activeSceneId="scene-1"
+          />
+        );
+        expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
+        populatedRender.unmount();
+
+        // 6. Mobile viewport (< 768px): suppresses auto-focus on blank arrival and on explicit + Add Scene
+        mockMatchMedia(false, true);
+        const mobileOnAddScene = vi.fn();
+        const mobileRender = render(
+          <GraphPage
+            {...baseProps}
+            projectId="mobile-proj-1"
+            seedArtists=""
+            scenes={blankScenes}
+            activeSceneId="scene-1"
+            onAddScene={mobileOnAddScene}
+          />
+        );
+        const mobileInput = screen.getByTestId('seed-input');
+        expect(document.activeElement).not.toBe(mobileInput);
+
+        mobileRender.rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="mobile-proj-1"
+            seedArtists="Massive Attack"
+            scenes={[
+              {
+                id: 'scene-1',
+                sceneId: 'scene-1',
+                sceneIndex: 0,
+                title: 'Massive Attack',
+                seedArtists: 'Massive Attack',
+                graphData: { nodes: [], links: [] },
+              },
+            ]}
+            activeSceneId="scene-1"
+            onAddScene={mobileOnAddScene}
+          />
+        );
+        fireEvent.click(screen.getByTestId('add-scene-button'));
+        mobileRender.rerender(
+          <GraphPage
+            {...baseProps}
+            projectId="mobile-proj-1"
+            seedArtists=""
+            scenes={teasedScenes}
+            activeSceneId="scene-2"
+            onAddScene={mobileOnAddScene}
+          />
+        );
+        expect(document.activeElement).not.toBe(screen.getByTestId('seed-input'));
+        mobileRender.unmount();
+      } finally {
+        rafSpy.mockRestore();
+      }
     });
 
     it('prunes stranded untouched draft Bridge Scenes on neighbor deletion (even with empty autoManagedBridgeIds) while protecting customized and curated scenes', () => {

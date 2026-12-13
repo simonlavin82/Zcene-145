@@ -173,7 +173,7 @@ exports.ERROR_MAPPING_RULES = [
     {
         scenario: "Empty Bridge / Orphan",
         rawPattern: "relational bridges",
-        finalMessage: "Synthesis constrained. The curation engine could not discover any relational bridges between the requested seeds within the applied filters. Try widening your search parameters.",
+        finalMessage: "Synthesis constrained. The curation engine could not discover any relational bridges between the requested root artists within the applied filters. Try widening your search parameters.",
         severity: "system",
         targetComponent: "Global Error Overlay"
     }
@@ -181,7 +181,7 @@ exports.ERROR_MAPPING_RULES = [
 exports.TOAST_MAPPING_RULES = {
     'Logged in successfully': 'Authentication complete. The curation archive is online.',
     'Logged out': 'Session closed. The archives have receded into a read-only state.',
-    'No graph data to share!': 'The canvas is empty. Seed a project before initiating a share.',
+    'No graph data to share!': 'The canvas is empty. Add a root artist and create a Zcene before sharing.',
     'Link copied to clipboard!': 'Share link captured. Ready for transmission.',
     'Database quota reached. Please try again tomorrow.': 'Operational threshold reached. Database write limits are exhausted. Resuming tomorrow.',
     'Zcene deleted': 'Project purged. Cache successfully wiped.',
