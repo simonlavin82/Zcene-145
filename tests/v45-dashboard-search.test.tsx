@@ -522,4 +522,64 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     const trashPrompt = screen.getByText(/You can restore it free \(0T\) anytime within 30 days/i);
     expect(trashPrompt.className).toContain('break-words');
   });
+
+  it('12. enforces concentric crate, card, tab, and CreateProjectCard corner geometry across Grid and List views', () => {
+    const project = createMockProject({
+      id: 'proj-concentric',
+      name: 'Title Fight',
+      seedArtists: 'Title Fight',
+      graphData: JSON.stringify({
+        nodes: [
+          { id: 'title-fight-us', label: 'Title Fight', type: 'artist', isSeed: true },
+          { id: 'post-hardcore', label: 'Post-Hardcore', type: 'genre' },
+        ],
+        links: [],
+      }),
+    });
+
+    const { container } = renderDashboard([project]);
+
+    // Inner DashboardProjectCard uses rounded-2xl (16px) with rounded-[15px] artwork & scrim layers
+    const cardHeading = screen.getByRole('heading', { name: 'Title Fight' });
+    const cardRoot = cardHeading.closest('.group.relative.border');
+    expect(cardRoot).not.toBeNull();
+    expect(cardRoot!.className).toContain('rounded-2xl');
+    expect(cardRoot!.className).not.toContain('rounded-lg');
+    expect(cardRoot!.querySelectorAll('.rounded-\\[15px\\]')).toHaveLength(2);
+
+    // Card Grid wrapper uses gap-3 md:gap-4
+    const cardGrid = cardRoot!.parentElement;
+    expect(cardGrid).not.toBeNull();
+    expect(cardGrid!.className).toContain('gap-3');
+    expect(cardGrid!.className).toContain('md:gap-4');
+
+    // Outer Crate container uses 28px concentric radius with rounded-tl-none & p-3 across mobile and desktop
+    const crateContainer = cardGrid!.parentElement;
+    expect(crateContainer).not.toBeNull();
+    expect(crateContainer!.className).toContain('rounded-tr-[28px]');
+    expect(crateContainer!.className).toContain('rounded-b-[28px]');
+    expect(crateContainer!.className).toContain('rounded-tl-none');
+    expect(crateContainer!.className).toContain('p-3');
+    expect(crateContainer!.className).not.toContain('md:p-4');
+
+    // Grid Genre Divider Tab uses rounded-t-xl (12px)
+    const gridTabLabel = screen.getByText('POST HARDCORE');
+    const gridTab = gridTabLabel.parentElement;
+    expect(gridTab).not.toBeNull();
+    expect(gridTab!.className).toContain('rounded-t-xl');
+    expect(gridTab!.className).not.toContain('rounded-t-lg');
+
+    // Standalone CreateProjectCard echoes 1-card Crate silhouette (28px, 204px height, 374px desktop width)
+    const createBtn = screen.getByTestId('create-project-card');
+    expect(createBtn.className).toContain('rounded-[28px]');
+    expect(createBtn.className).toContain('h-[204px]');
+    expect(createBtn.className).toContain('md:w-[374px]');
+
+    // List View (Desktop & Mobile) inline Genre Divider Tabs also use rounded-t-xl
+    fireEvent.click(screen.getByRole('button', { name: 'List View' }));
+    const desktopTab = screen.getByText('POST HARDCORE').parentElement;
+    expect(desktopTab!.className).toContain('rounded-t-xl');
+    expect(desktopTab!.className).not.toContain('rounded-t-lg');
+    expect(container.querySelectorAll('.rounded-t-lg')).toHaveLength(0);
+  });
 });

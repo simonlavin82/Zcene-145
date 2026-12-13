@@ -76,7 +76,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
     >
       
       {/* Background Layer: Smart Fallback cascade (0 images = monogram, 1 image = full bleed, 2+ images = split card) */}
-      <div className="absolute inset-0 z-0 rounded-2xl overflow-hidden pointer-events-none bg-zinc-950">
+      <div className="absolute inset-0 z-0 rounded-[15px] overflow-hidden pointer-events-none bg-zinc-950">
         {imageUrls.length >= 2 ? (
           <>
             {/* Left artist: anchored left, cross-fades out across the right half */}
@@ -134,7 +134,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
       </div>
 
       {/* Uniform scrim: even 55% dark backdrop — artwork shows through evenly with no directional patches */}
-      <div className="absolute inset-0 z-10 bg-zinc-950/55 rounded-2xl" />
+      <div className="absolute inset-0 z-10 bg-zinc-950/55 rounded-[15px]" />
 
       {/* Content Container (z-20) */}
       <div className="relative z-20 flex flex-col h-full justify-between">

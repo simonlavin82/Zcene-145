@@ -257,8 +257,28 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     );
 
     expect(screen.getByText('Your Zcene is ready: Fugazi')).toBeInTheDocument();
+    const toastBanner = screen.getByTestId('toast-banner');
+    const toastOuter = toastBanner.parentElement;
+    const toastMessage = screen.getByTestId('toast-message');
+    const closeBtn = screen.getByTestId('toast-close-btn');
+    expect(toastOuter).not.toBeNull();
+    expect(toastOuter!.className).toContain('w-fit');
+    expect(toastOuter!.className).toContain('max-w-[min(560px,calc(100vw-2rem))]');
+    expect(toastOuter!.className).not.toContain('max-w-sm');
+    expect(toastBanner.className).toContain('px-4');
+    expect(toastBanner.className).toContain('py-3');
+    expect(toastBanner.className).toContain('gap-3');
+    expect(toastMessage.className).toContain('flex-1');
+    expect(toastMessage.className).toContain('min-w-0');
+    expect(toastMessage.className).toContain('leading-snug');
+    expect(toastMessage.className).toContain('line-clamp-2');
+    expect(closeBtn.className).toContain('w-5');
+    expect(closeBtn.className).toContain('h-5');
+    expect(closeBtn.className).toContain('shrink-0');
+
     const openBtn = screen.getByTestId('toast-action-btn');
     expect(openBtn).toHaveTextContent('Open');
+    expect(openBtn.className).toContain('shrink-0');
     fireEvent.click(openBtn);
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);

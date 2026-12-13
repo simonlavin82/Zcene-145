@@ -947,12 +947,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="h-16 w-16 bg-primary rounded-2xl flex items-center justify-center text-brand-black font-semibold">16px</div>
                                     <div>
                                         <h4 className="text-sm font-semibold text-white uppercase tracking-widest">Structural (rounded-2xl)</h4>
-                                        <p className="text-xs text-zinc-500 mt-1">Used for all <strong>Primary Layout Panels</strong> (Roots, Connections, Deep Cuts), <strong>Dialog Windows</strong>, and <strong>Project Cards</strong>. Encloses the workspace in a soft, modern architectural silhouette.</p>
+                                        <p className="text-xs text-zinc-500 mt-1">Used for all <strong>Primary Layout Panels</strong> (Roots, Connections, Deep Cuts), <strong>Dialog Windows</strong>, <strong>DataTable Frames</strong>, <strong>Telemetry Cards</strong>, and <strong>Dashboard Project Cards</strong> (16px card + 12px <code className="text-[10px] text-primary">p-3</code> crate bezel = 28px concentric crate paired with 12px <code className="text-[10px] text-primary">rounded-t-xl</code> genre tabs).</p>
                                         <ul className="text-[10px] text-zinc-600 mt-2 space-y-1 list-disc pl-3 uppercase tracking-wider font-semibold">
                                             <li>Three main layout panel wrappers</li>
                                             <li>Modal and dialog window containers</li>
-                                            <li>Dashboard project grid cards</li>
-                                            <li>Telemetry and analytics cards</li>
+                                            <li>Dashboard project grid cards (16px)</li>
+                                            <li>DataTable &amp; telemetry cards</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -978,7 +978,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <li>ViewToggle inner button frames (8px)</li>
                                             <li>Sliding active status badges (6px)</li>
                                             <li>List item hover states (8px)</li>
-                                            <li>Status counters & micro badges</li>
+                                            <li>Status counters &amp; micro badges</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -2627,15 +2627,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </a>.
                             </p>
 
-                            {/* ── Project Card — Grid View Preview (Live <DashboardProjectCard />) ── */}
+                            {/* Project Card: Grid View Preview (Live <DashboardProjectCard />) */}
                             <div className="space-y-4">
                                 <div className="border-b border-zinc-800 pb-4">
                                     <div className="flex items-center gap-3">
                                         <span className="material-symbols-outlined text-primary">grid_view</span>
-                                        <h3 className="text-xl font-medium text-zinc-200">Project Card — Grid View Preview</h3>
+                                        <h3 className="text-xl font-medium text-zinc-200">Project Card: Grid View Preview</h3>
                                     </div>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
-                                        Live <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;DashboardProjectCard /&gt;</code> specimen (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-2xl</code>). Card footer badges wrap naturally via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">flex items-center flex-wrap gap-x-1 gap-y-1.5</code> with <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectMetricPill variant=&quot;card&quot; /&gt;</code> (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">SCENES</code> first). Completed cards intentionally suppress a redundant <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Mapped</code> chip via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge variant=&quot;card&quot; /&gt;</code>, reserving card header status badges for <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Unmapped</code>, active <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">curating</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Failed</code>, and Trash <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">N DAYS LEFT</code>.
+                                        Live <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;DashboardProjectCard /&gt;</code> specimen (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-2xl</code>, 16px card radius with <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-[15px]</code> inner artwork and scrim layers). Card footer badges wrap naturally via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">flex items-center flex-wrap gap-x-1 gap-y-1.5</code> with <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectMetricPill variant=&quot;card&quot; /&gt;</code> (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">SCENES</code> first). Completed cards intentionally suppress a redundant <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Mapped</code> chip via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge variant=&quot;card&quot; /&gt;</code>, reserving card header status badges for <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Unmapped</code>, active <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">curating</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Failed</code>, and Trash <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">N DAYS LEFT</code>.
                                     </p>
                                 </div>
 
@@ -2677,25 +2677,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             The folder compartment relies on absolute positioning of the index tab relative to the compartment container. The left edge of the tab is offset by <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">left-[-1px]</code>, overlaying and hiding the container&apos;s top-left corner border. By enforcing a solid <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">border-zinc-800</code> on both components, the seam merges cleanly.
                                         </p>
                                         <p className="text-sm text-zinc-400 leading-relaxed mt-3">
-                                            To prevent trailing voids on ultra-wide desktop monitors while guaranteeing strict container margins on mobile and tablet screens, crate folders use <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-fit max-w-full min-w-0</code>. Card grid columns map responsively (1 column on mobile, 2 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:</code> 768px+, 3 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:</code> 1280px+) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-[360px]</code> card bounds to eliminate edge clipping.
+                                            To prevent trailing voids on ultra-wide desktop monitors while guaranteeing strict container margins on mobile and tablet screens, crate folders use <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-fit max-w-full min-w-0</code>. Card grid columns map responsively (1 column on mobile, 2 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:</code> 768px+, 3 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:</code> 1280px+) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-[350px]</code> card bounds to eliminate edge clipping. Concentric corner math holds cleanly across both mobile and desktop: 16px card (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-2xl</code>) + 12px bezel padding (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-3</code>) yields exact 28px outer crate corners (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tr-[28px] rounded-b-[28px]</code>), keeping <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tl-none</code> under the 12px (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-t-xl</code>) genre tab.
                                         </p>
                                         <div className="space-y-4 pt-2">
                                             <div>
                                                 <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Compartment Container Classes</p>
                                                 <code className="text-xs font-mono text-primary bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 block overflow-x-auto whitespace-nowrap">
-                                                    w-full md:w-fit max-w-full rounded-tr-xl rounded-b-xl rounded-tl-none border border-zinc-800 p-4 relative min-w-0
+                                                    w-full md:w-fit max-w-full rounded-tr-[28px] rounded-b-[28px] rounded-tl-none border border-zinc-800 p-3 relative min-w-0
                                                 </code>
                                             </div>
                                             <div>
                                                 <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Card Wrapper Classes</p>
                                                 <code className="text-xs font-mono text-primary bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-3 block overflow-x-auto whitespace-nowrap">
-                                                    grid gap-5 w-full md:w-fit max-w-full (mapped: grid-cols-1 md:grid-cols-2 xl:grid-cols-3)
+                                                    grid gap-3 md:gap-4 w-full md:w-fit max-w-full (mapped: grid-cols-1 md:grid-cols-2 xl:grid-cols-3)
                                                 </code>
                                             </div>
                                             <div>
                                                 <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Index Tab Classes</p>
                                                 <code className="text-xs font-mono text-primary bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 block overflow-x-auto whitespace-nowrap">
-                                                    w-[160px] border-t border-l border-r border-zinc-800 rounded-t-lg text-[9px] font-mono absolute -top-[24.5px] left-[-1px] pl-3 pr-1.5 py-1 h-[25px]
+                                                    w-[160px] border-t border-l border-r border-zinc-800 rounded-t-xl text-[9px] font-mono absolute -top-[24.5px] left-[-1px] pl-3 pr-1.5 py-1 h-[25px]
                                                 </code>
                                             </div>
                                         </div>
@@ -2706,12 +2706,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Live Colored Crate Preview</p>
                                         <div className="p-8 bg-zinc-900/30 rounded-2xl border border-zinc-800 flex justify-center">
                                             <div
-                                                className="w-full md:w-fit max-w-full rounded-tr-xl rounded-b-xl rounded-tl-none border border-zinc-800 p-4 relative mt-6 min-w-0"
+                                                className="w-full md:w-fit max-w-full rounded-tr-[28px] rounded-b-[28px] rounded-tl-none border border-zinc-800 p-3 relative mt-6 min-w-0"
                                                 style={{ backgroundColor: '#ec489933' }}
                                             >
                                                 {/* Colored Index Tab */}
                                                 <div
-                                                    className="w-[160px] text-white border-t border-l border-r border-zinc-800 rounded-t-lg text-[9px] font-mono absolute -top-[24.5px] left-[-1px] pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] z-10 select-none"
+                                                    className="w-[160px] text-white border-t border-l border-r border-zinc-800 rounded-t-xl text-[9px] font-mono absolute -top-[24.5px] left-[-1px] pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] z-10 select-none"
                                                     style={{ backgroundColor: '#ec4899' }}
                                                 >
                                                     <div className="truncate text-ellipsis whitespace-nowrap uppercase tracking-widest font-bold">
@@ -2723,7 +2723,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </div>
 
                                                 {/* Live DashboardProjectCard inside this tinted crate compartment */}
-                                                <div className="grid grid-cols-1 gap-4 w-full md:w-fit">
+                                                <div className="grid grid-cols-1 gap-3 md:gap-4 w-full md:w-fit">
                                                     <DashboardProjectCard
                                                         project={DEMO_DESIGN_SYSTEM_PROJECT}
                                                         onSelectProject={() => {}}
@@ -2782,7 +2782,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="p-8 bg-zinc-900/30 rounded-2xl border border-zinc-800 flex justify-center">
                                             <div className="relative pt-6">
                                                 {/* Specimen Index Tab */}
-                                                <div className="w-[160px] bg-[#ec4899] text-white border-t border-l border-r border-zinc-800 rounded-t-lg text-[9px] font-mono absolute top-0 left-0 pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] select-none">
+                                                <div className="w-[160px] bg-[#ec4899] text-white border-t border-l border-r border-zinc-800 rounded-t-xl text-[9px] font-mono absolute top-0 left-0 pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] select-none">
                                                     <div className="truncate text-ellipsis whitespace-nowrap uppercase tracking-widest font-bold">
                                                         POST HARDCORE
                                                     </div>
@@ -4450,7 +4450,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <tr className="select-none bg-zinc-900">
                                                     <td colSpan={9} className="pt-5 pb-0 px-4 align-bottom bg-zinc-900 border-none">
                                                         <div
-                                                            className="w-[150px] sm:w-[160px] border-t border-l border-r border-zinc-800 rounded-t-lg pl-3 pr-1.5 py-1.5 font-mono tracking-widest text-[9px] sm:text-[10px] uppercase font-bold relative -mb-[1px] text-white"
+                                                            className="w-[150px] sm:w-[160px] border-t border-l border-r border-zinc-800 rounded-t-xl pl-3 pr-1.5 py-1.5 font-mono tracking-widest text-[9px] sm:text-[10px] uppercase font-bold relative -mb-[1px] text-white"
                                                             style={{ backgroundColor: '#ec4899' }}
                                                         >
                                                             POST HARDCORE
@@ -4547,7 +4547,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <ResponsiveTableFrame mode="mobile" className="max-w-md">
                                             <div className="bg-zinc-900 px-3.5 pt-4 pb-0 border-b border-zinc-800/80 rounded-t-[15px]">
                                                 <div
-                                                    className="w-[150px] border-t border-l border-r border-zinc-800 rounded-t-lg px-3 py-1.5 font-mono tracking-widest text-[9px] uppercase font-bold text-white relative -mb-[1px]"
+                                                    className="w-[150px] border-t border-l border-r border-zinc-800 rounded-t-xl px-3 py-1.5 font-mono tracking-widest text-[9px] uppercase font-bold text-white relative -mb-[1px]"
                                                     style={{ backgroundColor: '#ec4899' }}
                                                 >
                                                     POST HARDCORE
@@ -4616,31 +4616,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
                                 Transient feedback banners render at the global top-most overlay layer (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10000]</code> with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">pointer-events-none</code> wrapper) so confirmations remain crisp and unobstructed above modals (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">z-[2000]</code>) and full-screen Zine views.
                             </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="flex flex-col items-center justify-center p-10 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
-                                     <div className="bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 border border-primary/50 w-full max-w-sm">
-                                        <div className="flex items-center gap-3">
-                                            <span className="material-symbols-outlined !text-[20px]">check_circle</span>
-                                            <span className="text-sm font-semibold tracking-tight pr-2">Root artist registered in the curation queue</span>
-                                        </div>
-                                        <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                                <div className="flex flex-col items-center justify-center p-6 sm:p-8 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
+                                     <div className="w-fit max-w-[min(560px,100%)] bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-primary/50">
+                                        <span className="material-symbols-outlined !text-[20px] shrink-0">check_circle</span>
+                                        <span className="flex-1 min-w-0 text-sm font-medium leading-snug line-clamp-2 break-words">Root artist registered in the curation queue</span>
+                                        <button className="relative w-5 h-5 shrink-0 flex items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100 before:absolute before:inset-[-8px] before:content-['']">
                                             <span className="material-symbols-outlined !text-[16px]">close</span>
                                         </button>
                                      </div>
                                      <span className="text-[11px] text-zinc-500 font-mono">Standard Transient Toast (3s)</span>
                                 </div>
-                                <div className="flex flex-col items-center justify-center p-10 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
-                                     <div className="bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-2 border border-primary/50 w-full max-w-sm">
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <span className="material-symbols-outlined !text-[20px] shrink-0">check_circle</span>
-                                            <span className="text-sm font-semibold tracking-tight pr-1 truncate">Your Zcene is ready: Radiohead</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap">Open</span>
-                                            <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
-                                                <span className="material-symbols-outlined !text-[16px]">close</span>
-                                            </button>
-                                        </div>
+                                <div className="flex flex-col items-center justify-center p-6 sm:p-8 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
+                                     <div className="w-fit max-w-[min(560px,100%)] bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-primary/50">
+                                        <span className="material-symbols-outlined !text-[20px] shrink-0">check_circle</span>
+                                        <span className="flex-1 min-w-0 text-sm font-medium leading-snug line-clamp-2 break-words">Your Zcene is ready: My Chemical Romance + Radiohead</span>
+                                        <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap shrink-0">Open</span>
+                                        <button className="relative w-5 h-5 shrink-0 flex items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100 before:absolute before:inset-[-8px] before:content-['']">
+                                            <span className="material-symbols-outlined !text-[16px]">close</span>
+                                        </button>
                                      </div>
                                      <span className="text-[11px] text-zinc-500 font-mono">Cross-View Ready Toast + Open CTA (8s, permission-free)</span>
                                 </div>

@@ -377,42 +377,47 @@ export const Toast: React.FC<ToastProps> = ({ message, onClose, action, duration
   const cleanMessage = message.replace(/^[⚠️⚡✅]\s?/, '').trim();
 
   return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] pointer-events-none px-4 w-full max-w-sm">
+    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[10000] pointer-events-none w-fit max-w-[min(560px,calc(100vw-2rem))]">
       <motion.div
+        data-testid="toast-banner"
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -20 }}
-        className={`px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-2 pointer-events-auto backdrop-blur-md border ${
+        className={`px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 pointer-events-auto backdrop-blur-md border ${
           isWarning
             ? 'bg-yellow-950/90 border-yellow-500/50 text-yellow-400'
             : 'bg-brand-black border-primary/50 text-primary'
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          {isWarning
-            ? <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-            : <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
-          }
-          <span className="text-sm font-medium pr-1 break-words">{cleanMessage}</span>
-        </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {action && (
-            <button
-              type="button"
-              data-testid="toast-action-btn"
-              onClick={() => {
-                action.onClick();
-                onClose();
-              }}
-              className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              {action.label}
-            </button>
-          )}
-          <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
-            <X className="w-4 h-4" />
+        {isWarning
+          ? <AlertTriangle className="w-5 h-5 shrink-0" />
+          : <CheckCircle2 className="w-5 h-5 shrink-0" />
+        }
+        <span data-testid="toast-message" className="flex-1 min-w-0 text-sm font-medium leading-snug line-clamp-2 break-words">
+          {cleanMessage}
+        </span>
+        {action && (
+          <button
+            type="button"
+            data-testid="toast-action-btn"
+            onClick={() => {
+              action.onClick();
+              onClose();
+            }}
+            className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            {action.label}
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          aria-label="Dismiss notification"
+          data-testid="toast-close-btn"
+          onClick={onClose}
+          className="relative w-5 h-5 shrink-0 flex items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100 cursor-pointer before:absolute before:inset-[-8px] before:content-['']"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </motion.div>
     </div>
   );

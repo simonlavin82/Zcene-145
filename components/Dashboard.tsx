@@ -686,14 +686,14 @@ const Dashboard: React.FC<DashboardProps> = ({
                 return (
                   <div 
                     key={bucketKey} 
-                    className={`w-full md:w-fit max-w-full rounded-tr-xl rounded-b-xl rounded-tl-none border border-zinc-800 p-4 relative flex-shrink-0 min-w-0 ${isBucketActive ? 'z-50' : 'z-0'}`}
+                    className={`w-full md:w-fit max-w-full rounded-tr-[28px] rounded-b-[28px] rounded-tl-none border border-zinc-800 p-3 relative flex-shrink-0 min-w-0 ${isBucketActive ? 'z-50' : 'z-0'}`}
                     style={{
                       backgroundColor: crateColor.toLowerCase() === '#18181b' ? `${crateColor}26` : `${crateColor}33`
                     }}
                   >
                     {/* Unified Folder Index Tab */}
                     <div 
-                      className={`group w-[160px] border-t border-l border-r border-zinc-800 rounded-t-lg text-[9px] font-mono absolute -top-[24.5px] left-[-1px] pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] select-none ${openColorPopover === bucketKey ? 'z-[70]' : 'z-10'} ${!isUnassigned && isSmallScreen ? 'cursor-pointer active:brightness-95 before:absolute before:inset-[-6px] before:content-[\'\']' : ''}`}
+                      className={`group w-[160px] border-t border-l border-r border-zinc-800 rounded-t-xl text-[9px] font-mono absolute -top-[24.5px] left-[-1px] pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] select-none ${openColorPopover === bucketKey ? 'z-[70]' : 'z-10'} ${!isUnassigned && isSmallScreen ? 'cursor-pointer active:brightness-95 before:absolute before:inset-[-6px] before:content-[\'\']' : ''}`}
                       style={{
                         backgroundColor: crateColor
                       }}
@@ -762,7 +762,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                     </div>
 
                     {/* Cards inside this parent record crate compartment */}
-                    <div className={`grid ${gridColsClass} gap-5 w-full md:w-fit max-w-full`}>
+                    <div className={`grid ${gridColsClass} gap-3 md:gap-4 w-full md:w-fit max-w-full`}>
                       {projectsInBucket.map((project, idx) => (
                         <DashboardProjectCard
                           key={project.id}
@@ -809,7 +809,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                       } ${openColorPopover === bucketKey ? 'z-50' : 'z-0'}`}
                     >
                       <div
-                        className={`group w-[150px] sm:w-[160px] border-t border-l border-r border-zinc-800 rounded-t-lg pl-3 pr-1.5 py-1.5 font-mono tracking-widest text-[9px] sm:text-[10px] uppercase font-bold relative -mb-[1px] flex items-center justify-between select-none ${
+                        className={`group w-[150px] sm:w-[160px] border-t border-l border-r border-zinc-800 rounded-t-xl pl-3 pr-1.5 py-1.5 font-mono tracking-widest text-[9px] sm:text-[10px] uppercase font-bold relative -mb-[1px] flex items-center justify-between select-none ${
                           openColorPopover === bucketKey ? 'z-[70]' : 'z-10'
                         } ${!isUnassigned ? "cursor-pointer active:brightness-95 before:absolute before:inset-[-6px] before:content-['']" : ''}`}
                         style={{ backgroundColor: crateColor }}
@@ -945,7 +945,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                           <td colSpan={9} className="pt-6 pb-0 px-4 align-bottom bg-zinc-900 border-none">
                             {/* The Folder Tab */}
                             <div 
-                              className={`group w-[140px] sm:w-[160px] border-t border-l border-r border-zinc-800 rounded-t-lg pl-3 pr-1.5 py-1.5 font-mono tracking-widest text-[9px] sm:text-[10px] uppercase font-bold relative -mb-[1px] flex items-center justify-between pointer-events-auto ${openColorPopover === bucketKey ? 'z-[70]' : 'z-0'}`}
+                              className={`group w-[140px] sm:w-[160px] border-t border-l border-r border-zinc-800 rounded-t-xl pl-3 pr-1.5 py-1.5 font-mono tracking-widest text-[9px] sm:text-[10px] uppercase font-bold relative -mb-[1px] flex items-center justify-between pointer-events-auto ${openColorPopover === bucketKey ? 'z-[70]' : 'z-0'}`}
                               style={{
                                 backgroundColor: crateColor
                               }}

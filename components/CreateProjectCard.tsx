@@ -32,7 +32,7 @@ export const CreateProjectCard: React.FC<CreateProjectCardProps> = ({
         onClick={handleClick}
         disabled={isCreatingProject}
         data-testid={isLockedByActiveCuration ? 'create-project-card-curating-lock' : 'create-project-card'}
-        className={`group relative bg-zinc-950/40 border-2 border-dashed rounded-xl p-5 flex flex-col items-center justify-center gap-3 transition-all h-[212px] w-full md:w-[382px] disabled:opacity-50 cursor-pointer overflow-hidden ${
+        className={`group relative bg-zinc-950/40 border-2 border-dashed rounded-[28px] p-5 flex flex-col items-center justify-center gap-3 transition-all h-[204px] w-full md:w-[374px] disabled:opacity-50 cursor-pointer overflow-hidden ${
           isLockedByActiveCuration
             ? 'border-primary/40 hover:border-primary/70'
             : 'border-zinc-800/80 hover:border-primary/50'
