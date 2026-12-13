@@ -921,7 +921,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(onNodeClick).not.toHaveBeenCalled();
       });
 
-      it('renders 2-zone contextual Label tooltip with cross-scene bridge prioritized first and Scene 2 own-scene fallback rationale', async () => {
+      it('renders 2-zone contextual Label tooltip excluding self-referential twin Label bridge bullet while preserving Scene 2 fallback rationale and bridge arc', async () => {
         const { data, scenes } = buildMultiSceneFixtures();
         const detailsCache = new Map();
         detailsCache.set('roadrunner', {
@@ -957,7 +957,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           expect(labelEls.length).toBe(2);
         });
 
-        // Hover Scene 1 Roadrunner: scene narrativeSnippet + bridge bullet first + specific artist context
+        // Hover Scene 1 Roadrunner: scene narrativeSnippet + self-referential twin Label bullet excluded + specific artist context preserved + bridge arc intact
         fireEvent.mouseEnter(labelEls[0]);
         const tooltip1 = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
         // Hover-only desktop preview stays transient: pointer-events: none, NO × button, AND permanent pr-8 zero-reflow gutter
@@ -965,13 +965,10 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
         expect(tooltip1.querySelector('.pr-8')).toBeTruthy();
         expect(tooltip1.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
-        expect(tooltip1.textContent).toContain('Anchors both scenes through shared label roster with');
+        expect(tooltip1.textContent).not.toContain('Anchors both scenes through shared label roster with');
         expect(tooltip1.textContent).toContain('Championed the raw debut records of');
         expect(tooltip1.textContent).toContain('Madball');
-        // Bridge bullet appears BEFORE intra-scene artist bullet
-        const bridgePos = tooltip1.textContent!.indexOf('Anchors both scenes');
-        const artistPos = tooltip1.textContent!.indexOf('Championed the raw debut');
-        expect(bridgePos).toBeLessThan(artistPos);
+        expect(container.querySelectorAll('path.bridge-visual-line').length).toBeGreaterThan(0);
 
         // Hover Scene 2 Roadrunner (missing scene snippet -> global recommendationReason fallback; missing edge context -> Scene 2 essay fallback)
         fireEvent.mouseEnter(labelEls[1]);

@@ -487,6 +487,30 @@ const isSameNodeId = (id1: any, id2: any): boolean => {
     return Boolean(c1 && c2 && (c1 === c2 || normalizeArtistId(c1) === normalizeArtistId(c2)));
 };
 
+export const isSameCanonicalEntityNode = (
+    a: Pick<Node, 'id' | 'canonicalId' | 'label' | 'type'> | null | undefined,
+    b: Pick<Node, 'id' | 'canonicalId' | 'label' | 'type'> | null | undefined
+): boolean => {
+    if (!a || !b || a.type !== b.type) return false;
+    const aCanon = stripSceneNamespace(String(a.canonicalId || a.id || ''));
+    const bCanon = stripSceneNamespace(String(b.canonicalId || b.id || ''));
+    if (a.type === 'label') {
+        const aLabelNorm = normalizeLabelId(a.label || aCanon);
+        const bLabelNorm = normalizeLabelId(b.label || bCanon);
+        if (aLabelNorm && bLabelNorm && aLabelNorm === bLabelNorm) return true;
+    }
+    return isSameNodeId(a.canonicalId || a.id, b.canonicalId || b.id);
+};
+
+export const isSelfBridgeSnippetLink = (
+    link: Pick<Link, 'bridgeType'>,
+    sourceNode: Pick<Node, 'id' | 'canonicalId' | 'label' | 'type'> | null | undefined,
+    targetNode: Pick<Node, 'id' | 'canonicalId' | 'label' | 'type'> | null | undefined
+): boolean => {
+    if (link?.bridgeType === 'identity') return true;
+    return isSameCanonicalEntityNode(sourceNode, targetNode);
+};
+
 const escapeRegExp = (string: string) => {
     return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 };
@@ -2258,10 +2282,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const otherId = isDirectNodeMatch(sId) ? tId : sId;
                         const otherNode = visibleNodeByLowerId.get(otherId.toLowerCase());
                         if (!otherNode) return false;
+                        if (isSelfBridgeSnippetLink(l, d, otherNode)) return false;
                         if (d.type === 'artist') {
                             return otherNode.type === 'artist';
                         }
-                        // For Label nodes: show connected Artists + cross-scene twin Label bridge
+                        // For Label nodes: show connected Artists (same-label cross-scene identity twins are excluded above)
                         return otherNode.type === 'artist' || (Boolean(l.isCrossSceneBridge) && otherNode.type === 'label');
                     });
 

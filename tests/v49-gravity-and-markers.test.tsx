@@ -33,6 +33,8 @@ import Header from '../components/Header';
 import MusicGraph, {
   splitSnippetSubjectHighlight,
   computeCameraFraming,
+  isSameCanonicalEntityNode,
+  isSelfBridgeSnippetLink,
   ZOOM_IN_STEP_MULTIPLIER,
   ZOOM_OUT_STEP_MULTIPLIER,
   SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP,
@@ -1863,6 +1865,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(popover.parentElement).toBe(document.body);
       expect(popover).toHaveStyle({ position: 'fixed', zIndex: '70' });
       expect(within(popover).getAllByRole('option')).toHaveLength(4);
+      expect(within(popover).queryAllByRole('img')).toHaveLength(0);
       expect(within(popover).queryByTestId('gravity-overflow-option-title-fight-us')).toBeNull();
       expect(within(popover).queryByTestId('gravity-overflow-option-turnstile-us')).toBeNull();
 
@@ -2665,6 +2668,266 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         }
       });
       unmountDesktop();
+    });
+
+    it('filters same-entity cross-scene self-bridges from Zone 2 bullets while keeping distinct sonic_lineage peers, accurate View X more counts, and canvas bridge arcs', async () => {
+      // 1. Pure predicate checks: identity bridges, untyped self-links, label twin aliases, and homonym country slugs
+      const mcrS1: ZceneNode = { id: 'scene-1::my-chemical-romance-us', canonicalId: 'my-chemical-romance-us', sceneId: 'scene-1', label: 'My Chemical Romance', type: 'artist', group: 1 };
+      const mcrS2: ZceneNode = { id: 'scene-2::my-chemical-romance-us', canonicalId: 'my-chemical-romance-us', sceneId: 'scene-2', label: 'My Chemical Romance', type: 'artist', group: 2 };
+      const pumpkinsS2: ZceneNode = { id: 'scene-2::the-smashing-pumpkins-us', canonicalId: 'the-smashing-pumpkins-us', sceneId: 'scene-2', label: 'The Smashing Pumpkins', type: 'artist', group: 2 };
+      const nirvanaGb: ZceneNode = { id: 'scene-1::nirvana-gb', canonicalId: 'nirvana-gb', sceneId: 'scene-1', label: 'Nirvana', type: 'artist', group: 2 };
+      const nirvanaUs: ZceneNode = { id: 'scene-2::nirvana-us', canonicalId: 'nirvana-us', sceneId: 'scene-2', label: 'Nirvana', type: 'artist', group: 2 };
+      const roadrunnerS1: ZceneNode = { id: 'scene-1::roadrunner', canonicalId: 'roadrunner', sceneId: 'scene-1', label: 'Roadrunner', type: 'label', group: 3 };
+      const roadrunnerS2: ZceneNode = { id: 'scene-2::roadrunner-records', canonicalId: 'roadrunner-records', sceneId: 'scene-2', label: 'Roadrunner Records', type: 'label', group: 3 };
+      const warnerS1: ZceneNode = { id: 'scene-1::warner-bros', canonicalId: 'warner-bros', sceneId: 'scene-1', label: 'Warner Bros.', type: 'label', group: 3 };
+      const warnerS2: ZceneNode = { id: 'scene-2::warner', canonicalId: 'warner', sceneId: 'scene-2', label: 'Warner', type: 'label', group: 3 };
+
+      expect(isSameCanonicalEntityNode(mcrS1, mcrS2)).toBe(true);
+      expect(isSelfBridgeSnippetLink({ bridgeType: 'identity' }, mcrS1, mcrS2)).toBe(true);
+      // Untyped legacy self-bridge (no bridgeType property)
+      expect(isSelfBridgeSnippetLink({}, mcrS1, mcrS2)).toBe(true);
+      // Label twin aliases caught cleanly
+      expect(isSameCanonicalEntityNode(roadrunnerS1, roadrunnerS2)).toBe(true);
+      expect(isSameCanonicalEntityNode(warnerS1, warnerS2)).toBe(true);
+      expect(isSelfBridgeSnippetLink({ bridgeType: 'identity' }, roadrunnerS1, roadrunnerS2)).toBe(true);
+      // Distinct cross-scene sonic_lineage peer preserved
+      expect(isSameCanonicalEntityNode(mcrS1, pumpkinsS2)).toBe(false);
+      expect(isSelfBridgeSnippetLink({ bridgeType: 'sonic_lineage' }, mcrS1, pumpkinsS2)).toBe(false);
+      // Country-disambiguated homonyms are NOT falsely treated as self-bridges
+      expect(isSameCanonicalEntityNode(nirvanaGb, nirvanaUs)).toBe(false);
+      expect(isSelfBridgeSnippetLink({ bridgeType: 'sonic_lineage' }, nirvanaGb, nirvanaUs)).toBe(false);
+
+      // 2. Rendered multi-scene MusicGraph test
+      const multiNodes: ZceneNode[] = [
+        { ...mcrS1, isSceneSeed: true, narrativeSnippet: 'My Chemical Romance fused raw post-hardcore intensity with glam rock grandiosity.', x: 1000, y: 1000, fx: 1000, fy: 1000 },
+        { id: 'scene-1::thursday-us', canonicalId: 'thursday-us', sceneId: 'scene-1', label: 'Thursday', type: 'artist', group: 2, narrativeSnippet: 'Thursday bridged NJ post-hardcore and emo.', x: 960, y: 1080, fx: 960, fy: 1080 },
+        { id: 'scene-1::the-used-us', canonicalId: 'the-used-us', sceneId: 'scene-1', label: 'The Used', type: 'artist', group: 2, narrativeSnippet: 'The Used married screamo intensity with pop hooks.', x: 1040, y: 1080, fx: 1040, fy: 1080 },
+        { id: 'scene-1::isolated-twin-us', canonicalId: 'isolated-twin-us', sceneId: 'scene-1', label: 'Isolated Twin', type: 'artist', group: 2, narrativeSnippet: 'Isolated Twin anchors only across scenes.', x: 1090, y: 1040, fx: 1090, fy: 1040 },
+        { ...roadrunnerS1, narrativeSnippet: 'Label known for heavy guitar rosters.', x: 940, y: 1020, fx: 940, fy: 1020 },
+        { ...mcrS2, narrativeSnippet: 'Appears in Bridge Scene 1.', x: 1400, y: 1000, fx: 1400, fy: 1000 },
+        { ...pumpkinsS2, narrativeSnippet: 'The Smashing Pumpkins built towering alt-rock dynamics.', x: 1440, y: 1080, fx: 1440, fy: 1080 },
+        { id: 'scene-2::isolated-twin-us', canonicalId: 'isolated-twin-us', sceneId: 'scene-2', label: 'Isolated Twin', type: 'artist', group: 2, narrativeSnippet: 'Isolated Twin twin instance.', x: 1480, y: 1040, fx: 1480, fy: 1040 },
+        { ...roadrunnerS2, narrativeSnippet: 'Roadrunner Records twin.', x: 1380, y: 1020, fx: 1380, fy: 1020 },
+      ];
+      const multiLinks: GraphData['links'] = [
+        // MCR Scene 1 has 2 intra-scene artists + 1 distinct sonic_lineage bridge (= 3 non-self) + 1 same-artist identity self-bridge
+        { source: 'scene-1::my-chemical-romance-us', target: 'scene-1::thursday-us', value: 1, weight: 0.85, forwardContext: 'received vital early mentorship from', inverseContext: 'mentored' },
+        { source: 'scene-1::my-chemical-romance-us', target: 'scene-1::the-used-us', value: 1, weight: 0.8, forwardContext: 'shared massive headlining arena tours with', inverseContext: 'shared massive headlining arena tours with' },
+        {
+          source: 'scene-1::my-chemical-romance-us',
+          target: 'scene-2::the-smashing-pumpkins-us',
+          value: 2,
+          weight: 0.75,
+          isCrossSceneBridge: true,
+          bridgeType: 'sonic_lineage',
+          forwardContext: 'inherited grand gothic alternative ambitions from',
+          inverseContext: 'passed theatrical guitar ambition to',
+        },
+        {
+          source: 'scene-1::my-chemical-romance-us',
+          target: 'scene-2::my-chemical-romance-us',
+          value: 2,
+          weight: 1,
+          isCrossSceneBridge: true,
+          bridgeType: 'identity',
+          forwardContext: 'bridges both constellations as a shared anchor with',
+          inverseContext: 'bridges both constellations as a shared anchor with',
+        },
+        // Isolated Twin: only link is an untyped cross-scene self-bridge
+        {
+          source: 'scene-1::isolated-twin-us',
+          target: 'scene-2::isolated-twin-us',
+          value: 2,
+          weight: 1,
+          isCrossSceneBridge: true,
+          forwardContext: 'appears as a foundational Root Artist in',
+          inverseContext: 'emerged as a recommended peer within',
+        },
+        // Label Roadrunner connects to Thursday and has a twin Label bridge to Roadrunner Records
+        { source: 'scene-1::thursday-us', target: 'scene-1::roadrunner', value: 1, weight: 0.6, forwardContext: 'released early records via', inverseContext: 'championed early screamo via' },
+        {
+          source: 'scene-1::roadrunner',
+          target: 'scene-2::roadrunner-records',
+          value: 2,
+          weight: 1,
+          isCrossSceneBridge: true,
+          bridgeType: 'identity',
+          forwardContext: 'anchors both scenes through shared label roster with',
+          inverseContext: 'anchors both scenes through shared label roster with',
+        },
+      ];
+      const multiScenes: ProjectScene[] = [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'My Chemical Romance',
+          seedArtists: 'My Chemical Romance',
+          seedIds: ['my-chemical-romance-us'],
+          discoveryFilters: {},
+          graphData: { nodes: multiNodes.slice(0, 5), links: multiLinks.slice(0, 2) },
+          synthesisRationale: 'Scene 1 rationale.',
+          centerOffset: { x: 1000, y: 1000 },
+          status: 'ready',
+          updatedAt: 1,
+        },
+        {
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          title: 'Bridge Scene',
+          customName: 'Bridge Scene 1',
+          generationType: 'bridge',
+          seedArtists: 'My Chemical Romance',
+          seedIds: ['my-chemical-romance-us'],
+          discoveryFilters: {},
+          graphData: { nodes: multiNodes.slice(5), links: [] },
+          synthesisRationale: 'Bridge scene rationale.',
+          centerOffset: { x: 1400, y: 1000 },
+          status: 'ready',
+          updatedAt: 1,
+        },
+      ];
+      const multiGraph: GraphData = { nodes: multiNodes, links: multiLinks };
+
+      // A. Desktop check
+      const onNodeClick = vi.fn();
+      const { container: desktopEl, unmount: unmountDesktop } = render(
+        <MusicGraph
+          data={multiGraph}
+          libraryArtists={[]}
+          seedArtists={['My Chemical Romance']}
+          onNodeClick={onNodeClick}
+          selectedNode={null}
+          isSmallScreen={false}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={multiScenes}
+          activeSceneId="scene-1"
+        />
+      );
+
+      let mcrNodeEl: Element | undefined;
+      let isolatedNodeEl: Element | undefined;
+      let roadrunnerNodeEl: Element | undefined;
+      await waitFor(() => {
+        const els = Array.from(desktopEl.querySelectorAll('g.node-element'));
+        mcrNodeEl = els.find((el) => el.textContent?.includes('My Chemical Romance'));
+        isolatedNodeEl = els.find((el) => el.textContent?.includes('Isolated Twin'));
+        roadrunnerNodeEl = els.find((el) => el.textContent?.includes('Roadrunner'));
+        expect(mcrNodeEl).toBeTruthy();
+        expect(isolatedNodeEl).toBeTruthy();
+        expect(roadrunnerNodeEl).toBeTruthy();
+      });
+
+      // Underlying structural bridge arc stays rendered on canvas
+      expect(desktopEl.querySelectorAll('path.bridge-visual-line').length).toBeGreaterThan(0);
+
+      // Click/pin MCR -> self-bridge omitted, distinct sonic_lineage peer shown FIRST and clickable
+      fireEvent.click(mcrNodeEl!);
+      const mcrTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(mcrTip.textContent).not.toContain('Bridges both constellations');
+      expect(mcrTip.textContent).not.toContain('My Chemical Romance (Bridge Scene 1)');
+      const zone2 = within(mcrTip).getByTestId('snippet-zone-2-connections');
+      expect(zone2.textContent).toContain('The Smashing Pumpkins (Bridge Scene 1)');
+      expect(zone2.textContent).toContain('Thursday');
+      expect(zone2.textContent).toContain('The Used');
+      const linkButtons = within(zone2).getAllByRole('button');
+      expect(linkButtons[0]).toHaveAttribute('data-testid', 'snippet-connection-link-scene-2::the-smashing-pumpkins-us');
+      fireEvent.click(linkButtons[0]);
+      expect(onNodeClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-2::the-smashing-pumpkins-us' }));
+
+      // Hover Label Roadrunner -> twin Roadrunner Records excluded, connected artist Thursday preserved
+      fireEvent.click(screen.getByRole('button', { name: 'Close snippet' }));
+      fireEvent.mouseEnter(roadrunnerNodeEl!);
+      const labelTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(labelTip.textContent).toContain('Label known for heavy guitar rosters.');
+      expect(labelTip.textContent).not.toContain('shared label roster');
+      expect(labelTip.textContent).not.toContain('Roadrunner Records');
+      expect(within(labelTip).getByTestId('snippet-zone-2-connections').textContent).toContain('Thursday');
+
+      // Hover Isolated Twin (only link is self-bridge) -> Zone 2 omitted cleanly with NO bogus "[Indirect recommendation]"
+      fireEvent.mouseEnter(isolatedNodeEl!);
+      const isolatedTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(within(isolatedTip).getByTestId('snippet-zone-1-dna')).toHaveTextContent('Isolated Twin anchors only across scenes.');
+      expect(within(isolatedTip).queryByTestId('snippet-zone-2-connections')).toBeNull();
+      expect(isolatedTip.textContent).not.toContain('[Indirect recommendation]');
+      unmountDesktop();
+
+      // B. Mobile check: 3 non-self + 1 self-bridge = 3 total -> NO "View 1 more" button; adding a 4th non-self yields "View 1 more" (never "View 2 more")
+      const { container: mobileEl, rerender: rerenderMobile, unmount: unmountMobile } = render(
+        <MusicGraph
+          data={multiGraph}
+          libraryArtists={[]}
+          seedArtists={['My Chemical Romance']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={multiScenes}
+          activeSceneId="scene-1"
+        />
+      );
+
+      let mcrMobileEl: Element | undefined;
+      await waitFor(() => {
+        mcrMobileEl = Array.from(mobileEl.querySelectorAll('g.node-element')).find((el) =>
+          el.textContent?.includes('My Chemical Romance')
+        );
+        expect(mcrMobileEl).toBeTruthy();
+      });
+
+      fireEvent.click(mcrMobileEl!);
+      const mobileBanner3 = await screen.findByTestId('musicgraph-mobile-banner');
+      expect(mobileBanner3.textContent).not.toContain('Bridges both constellations');
+      expect(within(mobileBanner3).queryByRole('button', { name: /View \d+ more/i })).toBeNull();
+      expect(within(mobileBanner3).getByTestId('snippet-connection-link-scene-2::the-smashing-pumpkins-us')).toBeInTheDocument();
+
+      // Add 4th non-self artist link -> View 1 more (not View 2 more)
+      const fourNonSelfGraph: GraphData = {
+        nodes: [
+          ...multiNodes,
+          { id: 'scene-1::senses-fail-us', canonicalId: 'senses-fail-us', sceneId: 'scene-1', label: 'Senses Fail', type: 'artist', group: 2, x: 930, y: 1120, fx: 930, fy: 1120 },
+        ],
+        links: [
+          ...multiLinks,
+          { source: 'scene-1::my-chemical-romance-us', target: 'scene-1::senses-fail-us', value: 1, weight: 0.7, forwardContext: 'ran in parallel regional circuits alongside', inverseContext: 'ran alongside' },
+        ],
+      };
+      rerenderMobile(
+        <MusicGraph
+          data={fourNonSelfGraph}
+          libraryArtists={[]}
+          seedArtists={['My Chemical Romance']}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isSmallScreen={true}
+          activeFilters={allFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={baseLegend}
+          legendOrder={[...legendOrder]}
+          scenes={multiScenes}
+          activeSceneId="scene-1"
+        />
+      );
+      await waitFor(() => {
+        const els = Array.from(mobileEl.querySelectorAll('g.node-element'));
+        const target = els.find((el) => el.textContent?.includes('My Chemical Romance'));
+        expect(target).toBeTruthy();
+        fireEvent.click(target!);
+      });
+      const mobileBanner4 = await screen.findByTestId('musicgraph-mobile-banner');
+      expect(within(mobileBanner4).getByRole('button', { name: 'View 1 more' })).toBeInTheDocument();
+      unmountMobile();
     });
   });
 

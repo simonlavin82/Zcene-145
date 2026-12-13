@@ -771,20 +771,13 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
                 aria-selected={isSelected}
                 data-testid={`gravity-overflow-option-${root.canonicalId}`}
                 onClick={() => handleSelectRoot(root.canonicalId, { fromOverflow: true })}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
+                className={`w-full flex items-center px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-zinc-800 text-white font-medium'
                     : 'text-zinc-300 hover:bg-zinc-800/60 hover:text-white'
                 }`}
               >
-                <span title={root.displayName} className="min-w-0 truncate">{root.displayName}</span>
-                <GravityDots
-                  dots={root.lineage.dots}
-                  tone="lineage"
-                  kind="Lineage"
-                  label={root.lineage.label}
-                  size="sm"
-                />
+                <span title={root.displayName} className="block w-full min-w-0 truncate">{root.displayName}</span>
               </button>
             );
           })}
