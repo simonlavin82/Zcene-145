@@ -18,6 +18,7 @@ import { httpsCallable } from 'firebase/functions';
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
+import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
 import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './ui/Primitives';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
@@ -563,6 +564,9 @@ interface NodeDetailsCardProps {
     libraryArtistSet?: Set<string>;
     artistGraphNodes?: Node[];
     gravityTargetRootsCache?: Map<string, RankedGravityTargetRoot[]>;
+    dimmedSceneIds?: string[];
+    dimmedDuplicateNodeIds?: Set<string>;
+    activeFilters?: Record<string, boolean>;
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -783,7 +787,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
     isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
     selectedGravityRootId, onSelectGravityRoot,
-    nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache
+    nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
+    dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters
 }) => {
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
@@ -1216,6 +1221,19 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const effectiveArtistGraphNodes = useMemo(
         () => artistGraphNodes ?? (graphData?.nodes || []).filter(n => n.type === 'artist'),
         [artistGraphNodes, graphData?.nodes]
+    );
+    const qaArtistLinkIndex = useMemo(
+        () => buildQaArtistLinkIndex({
+            artistGraphNodes: effectiveArtistGraphNodes,
+            currentNode: node,
+            activeSceneId,
+            detailsCache,
+            dimmedSceneIds,
+            dimmedDuplicateNodeIds,
+            activeFilters,
+            seedArtists,
+        }),
+        [effectiveArtistGraphNodes, node, activeSceneId, detailsCache, dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters, seedArtists]
     );
 
     const resolvedArtistName = getArtistDisplayName(details, node);
@@ -2559,10 +2577,37 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                     >
                                                         <div ref={chatContainerRef} className={`max-h-80 sm:max-h-96 overflow-y-auto space-y-4 scrollbar-thin scrollbar-thumb-zinc-800 pr-1 ${chatHistory.length === 0 ? 'hidden' : 'mb-4'}`}>
                                                             {chatHistory.length === 0 ? null : (
-                                                                chatHistory.map((msg, i) => (
+                                                                chatHistory.map((msg, i) => {
+                                                                    const shouldLinkifyQa =
+                                                                        msg.role === 'model' &&
+                                                                        !(isChatLoading && i === chatHistory.length - 1) &&
+                                                                        qaArtistLinkIndex.length > 0;
+                                                                    const qaSegments = shouldLinkifyQa
+                                                                        ? tokenizeQaMessageWithArtistLinks(msg.text, qaArtistLinkIndex)
+                                                                        : null;
+                                                                    return (
                                                                     <div key={i} className={`flex flex-col group relative ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                                                                         <div className={`max-w-[90%] px-4 py-2 text-sm break-words whitespace-pre-line ${msg.role === 'user' ? 'bg-zinc-800 text-zinc-200 border-r-4 border-primary' : 'bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 shadow-sm'} rounded-xl`}>
-                                                                            {msg.text}
+                                                                            {qaSegments ? qaSegments.map((seg, segIdx) => (
+                                                                                seg.type === 'artist' ? (
+                                                                                    <button
+                                                                                        key={segIdx}
+                                                                                        type="button"
+                                                                                        data-testid={`qa-artist-link-${stripSceneNamespace(seg.node.canonicalId || seg.node.id)}`}
+                                                                                        data-resolved-node-id={seg.node.id}
+                                                                                        aria-label={`View ${seg.text} in Deep Cuts`}
+                                                                                        onClick={(e) => {
+                                                                                            e.stopPropagation();
+                                                                                            onNodeClick(seg.node, true);
+                                                                                        }}
+                                                                                        className="inline text-left text-primary font-normal hover:underline decoration-primary/70 underline-offset-2 focus-visible:outline-none focus-visible:underline cursor-pointer"
+                                                                                    >
+                                                                                        {seg.text}
+                                                                                    </button>
+                                                                                ) : (
+                                                                                    <React.Fragment key={segIdx}>{seg.text}</React.Fragment>
+                                                                                )
+                                                                            )) : msg.text}
                                                                         </div>
                                                                         {msg.timestamp && (
                                                                             <span className="font-mono text-xs text-zinc-300 font-normal mt-1 px-1 flex items-center gap-2">
@@ -2579,7 +2624,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             </span>
                                                                         )}
                                                                     </div>
-                                                                ))
+                                                                    );
+                                                                })
                                                             )}
                                                             {isChatLoading && (
                                                                 <div className="flex items-start">
@@ -4545,6 +4591,9 @@ interface DetailsPanelProps {
     onSwapZineImages?: (target: 'overarching' | string, indexA: number, indexB: number) => void;
     onUpdateZineTitle?: (target: 'overarching' | string, title: string | null) => void;
     onUpdateZineIntro?: (target: 'overarching' | string, intro: string | null) => void;
+    dimmedSceneIds?: string[];
+    dimmedDuplicateNodeIds?: Set<string>;
+    activeFilters?: Record<string, boolean>;
 }
 
 const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
@@ -4556,7 +4605,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, projectName, onStashArtist, onOpenStackDrawer,
     activeDeepWebSession, onUpdateDeepWebSession, isStaticMockup = false,
     scenes = [], activeSceneId, crossSceneLinks, overarchingRationale,
-    overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro
+    overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
+    dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
     const [chatLoadingMap, setChatLoadingMap] = useState<Map<string, boolean>>(new Map());
@@ -6842,6 +6892,9 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     libraryArtistSet={sharedLibraryArtistSet}
                                                     artistGraphNodes={artistGraphNodes}
                                                     gravityTargetRootsCache={gravityTargetRootsCache}
+                                                    dimmedSceneIds={dimmedSceneIds}
+                                                    dimmedDuplicateNodeIds={dimmedDuplicateNodeIds}
+                                                    activeFilters={activeFilters}
                                                 />
                                             </div>
                                         );

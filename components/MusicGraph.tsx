@@ -8,11 +8,12 @@ import { LegendSymbol } from './Icons';
 import { CanvasControlStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
 import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
-import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName } from '../services/artistCacheService';
+import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName, stripCountrySlug } from '../services/artistCacheService';
+import { isDisallowedArtistImageHost } from '../services/cacheQualification';
 import { sanitizeDirectionalLinkContext, resolveFallbackRelationContext } from '../shared/linkContext';
 import { extractCountrySlug } from '../shared/isoCountries';
 import { normalizeGenreId, formatGenreDisplayLabel, stripEmDashes } from '../shared/genreNormalization';
-import { getSceneCenterOffset, stripSceneNamespace, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
+import { getSceneCenterOffset, stripSceneNamespace, normalizeCanonicalEntityId, resolveSceneNodeOverlaps, resolveCrossSceneTargetName, SCENE_TERRITORY_MAX_DX, SCENE_TERRITORY_MAX_DY, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, getSceneDisplayName, areDuplicateArtistNodes } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 
 type FilterKeys = 'genre' | 'label' | 'country' | 'founded' | 'seed' | 'recommended';
@@ -567,6 +568,70 @@ export function splitSnippetSubjectHighlight(
     return [{ text: dna, isMatch: false }];
 }
 
+/**
+ * Resolves a validated cached album artwork URL for an Artist snippet from `detailsCache`
+ * without triggering any network fetches. Returns `undefined` for non-artist nodes,
+ * terminal `'not-found'` monograms, non-HTTP URLs, and disallowed hosts.
+ */
+export function resolveSnippetArtworkUrl(
+    node: Node | null | undefined,
+    detailsCache?: Map<string, NodeDetails> | null
+): string | undefined {
+    if (!node || node.type !== 'artist' || !detailsCache || detailsCache.size === 0) {
+        return undefined;
+    }
+
+    const candidates: string[] = [];
+    const seen = new Set<string>();
+    const addCandidate = (key?: string | null) => {
+        if (!key || typeof key !== 'string') return;
+        const trimmed = key.trim();
+        if (!trimmed || seen.has(trimmed)) return;
+        seen.add(trimmed);
+        candidates.push(trimmed);
+    };
+    const addVariants = (raw?: string | null) => {
+        if (!raw || typeof raw !== 'string') return;
+        const trimmed = raw.trim();
+        if (!trimmed) return;
+        addCandidate(trimmed);
+        addCandidate(trimmed.toLowerCase());
+        const stripped = stripSceneNamespace(trimmed);
+        if (stripped) {
+            addCandidate(stripped);
+            addCandidate(stripped.toLowerCase());
+            const norm = normalizeArtistId(stripped);
+            if (norm) addCandidate(norm);
+            const canon = normalizeCanonicalEntityId(stripped);
+            if (canon) addCandidate(canon);
+            const bare = stripCountrySlug(norm || stripped.toLowerCase());
+            if (bare) addCandidate(bare);
+        }
+    };
+
+    addVariants(node.canonicalId);
+    addVariants(node.id);
+
+    for (const key of candidates) {
+        const entry = detailsCache.get(key);
+        if (!entry) continue;
+        const rawUrl = entry.imageUrl ?? (entry.details as any)?.imageUrl;
+        if (typeof rawUrl !== 'string') continue;
+        const trimmedUrl = rawUrl.trim();
+        if (
+            !trimmedUrl ||
+            trimmedUrl.toLowerCase() === 'not-found' ||
+            !/^https?:\/\//i.test(trimmedUrl) ||
+            isDisallowedArtistImageHost(trimmedUrl)
+        ) {
+            continue;
+        }
+        return trimmedUrl;
+    }
+
+    return undefined;
+}
+
 const computeNodeDepths = (nodes: Node[], links: Link[], seedArtistsOrSet: Set<string> | string[]): Map<string, number> => {
     const seedList = Array.isArray(seedArtistsOrSet) ? seedArtistsOrSet : Array.from(seedArtistsOrSet);
     const depths = new Map<string, number>();
@@ -1053,6 +1118,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         connections?: { context: string; targetName: string; targetNodeId?: string; targetNodeType?: Node['type']; isBridge?: boolean }[];
         fallbackMessage?: string;
         dna?: string;
+        imageUrl?: string;
         gravityRows?: SnippetGravityRow[];
         metadataCue?: string;
         isPinned?: boolean;
@@ -1079,7 +1145,18 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const pinnedMetadataNodeId = pinnedLens?.kind === 'metadata' ? pinnedLens.node.id : null;
     const prevSelectedNodeIdRef = useRef<string | null>(selectedNode?.id ?? null);
     const [isCardExpanded, setIsCardExpanded] = useState(false);
+    const [failedSnippetImageUrls, setFailedSnippetImageUrls] = useState<Set<string>>(() => new Set());
+    const markSnippetImageFailed = useCallback((url: string) => {
+        if (!url) return;
+        setFailedSnippetImageUrls(prev => {
+            if (prev.has(url)) return prev;
+            const next = new Set(prev);
+            next.add(url);
+            return next;
+        });
+    }, []);
     const mobileBannerRef = useRef<HTMLDivElement>(null);
+    const mobileHandleTouchStartRef = useRef<{ x: number; y: number } | null>(null);
     const pendingMobileTapPanRef = useRef<{ nodeId: string; worldX: number; worldY: number; centerHorizontal?: boolean } | null>(null);
     const desktopTooltipRef = useRef<HTMLDivElement>(null);
     const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState<number>(380);
@@ -2462,6 +2539,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         liveDetailsCache?.get(normId)?.recommendationReason ||
                         liveDetailsCache?.get(d.id)?.recommendationReason;
                     const nodeDna = rawNodeDna ? stripEmDashes(rawNodeDna) : undefined;
+                    const snippetImageUrl = d.type === 'artist' ? resolveSnippetArtworkUrl(d, liveDetailsCache) : undefined;
 
                     // V49.0: Read-only Map Snippet Gravity rows (strictly non-seed artists, own scene root(s), <=2 rows)
                     const isSeedForGravity =
@@ -2503,6 +2581,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 connections: connections.length > 0 ? connections : undefined,
                                 fallbackMessage: fallbackMessage || undefined,
                                 dna: nodeDna || undefined,
+                                imageUrl: snippetImageUrl,
                                 gravityRows: gravityRows.length > 0 ? gravityRows : undefined,
                                 x: 0,
                                 y: 0,
@@ -2523,6 +2602,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 connections: connections.length > 0 ? connections : undefined,
                                 fallbackMessage: fallbackMessage || undefined,
                                 dna: nodeDna || undefined,
+                                imageUrl: snippetImageUrl,
                                 gravityRows: gravityRows.length > 0 ? gravityRows : undefined,
                                 isPinned: isNodeCurrentlyPinned,
                                 x: canvasX,
@@ -2733,6 +2813,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             container.append("g").attr("class", "link-group").attr("stroke", "#e4e4e7");
             container.append("g").attr("class", "node-group");
             const zoom = d3.zoom<SVGSVGElement, unknown>()
+                .clickDistance(6)
                 .scaleExtent([0.1, 4])
                 .on("zoom", (event) => {
                     container.attr("transform", event.transform);
@@ -2802,17 +2883,21 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 // unpins only the metadata lens without disturbing the user's active Deep Cut.
                 if (pinnedLensRef.current?.kind === 'metadata') {
                     setPinnedLensSync(null);
+                    hoveredNodeIdRef.current = null;
+                    setHoveredNodeId(null);
                     clearNodeHover({ forceClearPin: true });
                     return;
                 }
                 setPinnedLensSync(null);
                 pendingMobileTapPanRef.current = null;
+                hoveredNodeIdRef.current = null;
+                setHoveredNodeId(null);
+                activeHoveredNodeRef.current = null;
+                desktopTooltipCoordsRef.current = null;
+                setHoveredLink(null);
                 stopTracking();
                 onNodeClickRef.current(null);
                 clearNodeHover({ forceClearPin: true });
-                if (activeHoveredNodeRef.current || activeHoveredLinkRef.current) {
-                    setHoveredLink(null);
-                }
             }
         });
 
@@ -4416,11 +4501,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         className="bg-zinc-950/95 border border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md rounded-xl flex flex-col text-left max-h-[520px] overflow-hidden"
                         data-testid="musicgraph-desktop-hover-tooltip"
                     >
-                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
+                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
                             {isMetadataTooltip ? (
                                 <>
-                                    <div className="relative pr-8 min-w-0 w-full shrink-0">
-                                        <div className="text-sm leading-snug min-w-0 break-words">
+                                    <div className="min-w-0 w-full shrink-0">
+                                        <div className="text-xs leading-snug min-w-0 break-words">
                                             <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
                                             {hoveredLink.metadataCue && (
                                                 <>
@@ -4429,63 +4514,55 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                 </>
                                             )}
                                         </div>
-                                        {isPinnedDesktop && (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    dismissPinnedDesktopLens();
-                                                }}
-                                                aria-label="Close snippet"
-                                                className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
-                                            >
-                                                <span className="material-symbols-outlined !text-[18px]">close</span>
-                                            </button>
-                                        )}
                                     </div>
                                     {hoveredLink.nodeType === 'genre' && hoveredLink.dna && (
-                                        <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0">
+                                        <p className="text-xs leading-normal font-normal text-zinc-400 m-0">
                                             {hoveredLink.dna}
                                         </p>
                                     )}
                                 </>
                             ) : (() => {
                                 const hasDna = Boolean(hoveredLink.dna);
+                                const resolvedSnippetImageUrl =
+                                    hoveredLink.nodeType === 'artist' &&
+                                    hasDna &&
+                                    hoveredLink.imageUrl &&
+                                    !failedSnippetImageUrls.has(hoveredLink.imageUrl)
+                                        ? hoveredLink.imageUrl
+                                        : undefined;
                                 const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
                                 const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
-                                const closeInZone1 = hasDna;
-                                const closeInZone15 = !hasDna && hasGravity;
-                                const closeInZone2 = !hasDna && !hasGravity;
-
-                                const desktopCloseButton = isPinnedDesktop ? (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            dismissPinnedDesktopLens();
-                                        }}
-                                        aria-label="Close snippet"
-                                        className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
-                                    >
-                                        <span className="material-symbols-outlined !text-[18px]">close</span>
-                                    </button>
-                                ) : null;
 
                                 return (
                                     <>
                                         {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                         {hasDna && (
-                                            <div data-testid="snippet-zone-1-dna" className="relative pr-8 min-w-0 w-full shrink-0">
-                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words">
-                                                    {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
-                                                        segment.isMatch ? (
-                                                            <span key={i} className="text-primary font-normal">{segment.text}</span>
-                                                        ) : (
-                                                            <React.Fragment key={i}>{segment.text}</React.Fragment>
-                                                        )
+                                            <div data-testid="snippet-zone-1-dna" className="min-w-0 w-full shrink-0">
+                                                <div className="flex items-start gap-2.5 min-w-0">
+                                                    {resolvedSnippetImageUrl && (
+                                                        <div
+                                                            data-testid="snippet-artist-thumbnail"
+                                                            className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0"
+                                                        >
+                                                            <img
+                                                                src={resolvedSnippetImageUrl}
+                                                                alt={hoveredLink.sourceId}
+                                                                decoding="async"
+                                                                className="w-full h-full object-cover block"
+                                                                onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
+                                                            />
+                                                        </div>
                                                     )}
-                                                </p>
-                                                {closeInZone1 && desktopCloseButton}
+                                                    <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
+                                                        {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
+                                                            segment.isMatch ? (
+                                                                <span key={i} className="text-primary font-normal">{segment.text}</span>
+                                                            ) : (
+                                                                <React.Fragment key={i}>{segment.text}</React.Fragment>
+                                                            )
+                                                        )}
+                                                    </p>
+                                                </div>
                                             </div>
                                         )}
 
@@ -4493,10 +4570,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         {hasGravity && (
                                             <div
                                                 data-testid="snippet-zone-1-5-gravity"
-                                                className={`${closeInZone15 ? 'relative pr-8 min-w-0 w-full shrink-0' : 'pt-1.5 border-t border-zinc-800/60 min-w-0 w-full shrink-0'} ${hasZone2 ? 'pb-1.5 border-b border-zinc-800/60' : ''}`}
+                                                className={`${hasDna ? 'pt-1.5 border-t border-zinc-800/60 ' : ''}min-w-0 w-full shrink-0${hasZone2 ? ' pb-1.5 border-b border-zinc-800/60' : ''}`}
                                             >
                                                 <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
-                                                {closeInZone15 && desktopCloseButton}
                                             </div>
                                         )}
 
@@ -4504,7 +4580,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         {hasZone2 && (
                                             <div
                                                 data-testid="snippet-zone-2-connections"
-                                                className={`${closeInZone2 ? 'relative pr-8 min-w-0 w-full' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
+                                                className={`${!hasDna && !hasGravity ? 'min-w-0 w-full' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
                                             >
                                                 <div className="flex flex-col gap-1 min-w-0">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
@@ -4512,7 +4588,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                             const resolvedTarget = isPinnedDesktop ? isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId) : null;
                                                             const canClickTarget = Boolean(resolvedTarget);
                                                             return (
-                                                                <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
+                                                                <div key={i} className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                     <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                     <span className="min-w-0 break-words">
                                                                         <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
@@ -4537,12 +4613,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                             );
                                                         })
                                                     ) : hoveredLink.fallbackMessage ? (
-                                                        <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                        <div className="text-xs italic text-zinc-500 font-normal leading-normal shrink-0">
                                                             {hoveredLink.fallbackMessage}
                                                         </div>
                                                     ) : null}
                                                 </div>
-                                                {closeInZone2 && desktopCloseButton}
                                             </div>
                                         )}
                                     </>
@@ -4578,71 +4653,69 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             pointerEvents: isCardExpanded || (hoveredLink.connections && hoveredLink.connections.length > 3) ? 'auto' : 'none',
                             zIndex: 50
                         }}
-                        className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col gap-2 text-left max-h-[55vh] overflow-hidden"
+                        className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col gap-1.5 text-left max-h-[55vh] overflow-hidden"
                         data-testid="musicgraph-mobile-banner"
                     >
-                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-hide">
+                        <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 scrollbar-hide">
                             {isMetadataBanner ? (
                                 <>
-                                    <div className="flex items-start justify-between gap-2 shrink-0">
-                                        <div className="text-sm leading-snug min-w-0 break-words">
-                                            <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
-                                            {hoveredLink.metadataCue && (
-                                                <>
-                                                    <span className="text-zinc-600 mx-1.5">·</span>
-                                                    <span className="text-zinc-300 font-normal">{hoveredLink.metadataCue}</span>
-                                                </>
-                                            )}
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={dismissMobileBanner}
-                                            aria-label="Close snippet"
-                                            className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
-                                        >
-                                            <span className="material-symbols-outlined !text-[18px]">close</span>
-                                        </button>
+                                    <div className="text-xs leading-snug min-w-0 break-words shrink-0">
+                                        <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
+                                        {hoveredLink.metadataCue && (
+                                            <>
+                                                <span className="text-zinc-600 mx-1.5">·</span>
+                                                <span className="text-zinc-300 font-normal">{hoveredLink.metadataCue}</span>
+                                            </>
+                                        )}
                                     </div>
                                     {hoveredLink.nodeType === 'genre' && hoveredLink.dna && (
-                                        <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0">
+                                        <p className="text-xs leading-normal font-normal text-zinc-400 m-0">
                                             {hoveredLink.dna}
                                         </p>
                                     )}
                                 </>
                             ) : (() => {
                                 const hasDna = Boolean(hoveredLink.dna);
+                                const resolvedSnippetImageUrl =
+                                    hoveredLink.nodeType === 'artist' &&
+                                    hasDna &&
+                                    hoveredLink.imageUrl &&
+                                    !failedSnippetImageUrls.has(hoveredLink.imageUrl)
+                                        ? hoveredLink.imageUrl
+                                        : undefined;
                                 const hasGravity = Boolean(hoveredLink.gravityRows && hoveredLink.gravityRows.length > 0);
                                 const hasZone2 = Boolean((hoveredLink.connections && hoveredLink.connections.length > 0) || hoveredLink.fallbackMessage);
-                                const closeInZone1 = hasDna;
-                                const closeInZone15 = !hasDna && hasGravity;
-                                const closeInZone2 = !hasDna && !hasGravity;
-
-                                const mobileCloseButton = (
-                                    <button
-                                        type="button"
-                                        onClick={dismissMobileBanner}
-                                        aria-label="Close snippet"
-                                        className="pointer-events-auto -mr-1 -mt-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white active:bg-zinc-800 shrink-0"
-                                    >
-                                        <span className="material-symbols-outlined !text-[18px]">close</span>
-                                    </button>
-                                );
 
                                 return (
                                     <>
                                         {/* Zone 1: Spiderweb DNA (Narrative First) */}
                                         {hasDna && (
-                                            <div data-testid="snippet-zone-1-dna" className="flex items-start justify-between gap-2 shrink-0">
-                                                <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words">
-                                                    {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
-                                                        segment.isMatch ? (
-                                                            <span key={i} className="text-primary font-normal">{segment.text}</span>
-                                                        ) : (
-                                                            <React.Fragment key={i}>{segment.text}</React.Fragment>
-                                                        )
+                                            <div data-testid="snippet-zone-1-dna" className="min-w-0 w-full shrink-0">
+                                                <div className="flex items-start gap-2.5 min-w-0">
+                                                    {resolvedSnippetImageUrl && (
+                                                        <div
+                                                            data-testid="snippet-artist-thumbnail"
+                                                            className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0"
+                                                        >
+                                                            <img
+                                                                src={resolvedSnippetImageUrl}
+                                                                alt={hoveredLink.sourceId}
+                                                                decoding="async"
+                                                                className="w-full h-full object-cover block"
+                                                                onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
+                                                            />
+                                                        </div>
                                                     )}
-                                                </p>
-                                                {closeInZone1 && mobileCloseButton}
+                                                    <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
+                                                        {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
+                                                            segment.isMatch ? (
+                                                                <span key={i} className="text-primary font-normal">{segment.text}</span>
+                                                            ) : (
+                                                                <React.Fragment key={i}>{segment.text}</React.Fragment>
+                                                            )
+                                                        )}
+                                                    </p>
+                                                </div>
                                             </div>
                                         )}
 
@@ -4650,12 +4723,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         {hasGravity && (
                                             <div
                                                 data-testid="snippet-zone-1-5-gravity"
-                                                className={`${closeInZone15 ? 'flex items-start justify-between gap-2 shrink-0' : 'pt-1.5 border-t border-zinc-800/60 shrink-0'} ${hasZone2 ? 'pb-1.5 border-b border-zinc-800/60' : ''}`}
+                                                className={`${hasDna ? 'pt-1.5 border-t border-zinc-800/60 ' : ''}min-w-0 w-full shrink-0${hasZone2 ? ' pb-1.5 border-b border-zinc-800/60' : ''}`}
                                             >
-                                                <div className="min-w-0 flex-1">
-                                                    <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
-                                                </div>
-                                                {closeInZone15 && mobileCloseButton}
+                                                <SnippetGravityStrip rows={hoveredLink.gravityRows!} />
                                             </div>
                                         )}
 
@@ -4663,15 +4733,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         {hasZone2 && (
                                             <div
                                                 data-testid="snippet-zone-2-connections"
-                                                className={`flex items-start justify-between gap-2 ${closeInZone2 ? '' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
+                                                className={`${!hasDna && !hasGravity ? 'min-w-0 w-full' : hasGravity ? 'pt-0.5' : 'mt-1 pt-1.5'}`}
                                             >
-                                                <div className="flex flex-col gap-1 min-w-0 flex-1">
+                                                <div className="flex flex-col gap-1 min-w-0">
                                                     {hoveredLink.connections && hoveredLink.connections.length > 0 ? (
                                                         (isCardExpanded ? hoveredLink.connections : hoveredLink.connections.slice(0, 3)).map((c, i) => {
                                                             const resolvedTarget = isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId);
                                                             const canClickTarget = Boolean(resolvedTarget);
                                                             return (
-                                                                <div key={i} className="text-sm font-medium text-zinc-300 leading-tight flex gap-1 min-w-0">
+                                                                <div key={i} className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                     <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                     <span className="min-w-0 break-words">
                                                                         <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
@@ -4696,12 +4766,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                             );
                                                         })
                                                     ) : hoveredLink.fallbackMessage ? (
-                                                        <div className="text-sm italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                        <div className="text-xs italic text-zinc-500 font-normal leading-normal shrink-0">
                                                             {hoveredLink.fallbackMessage}
                                                         </div>
                                                     ) : null}
                                                 </div>
-                                                {closeInZone2 && mobileCloseButton}
                                             </div>
                                         )}
                                     </>
@@ -4709,7 +4778,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             })()}
                         </div>
 
-                        {/* Expand / Collapse Connections CTA (dismissal lives uniformly in the top-right × icon) */}
+                        {/* Expand / Collapse Connections CTA */}
                         {!isMetadataBanner && hoveredLink.connections && hoveredLink.connections.length > 3 && (
                             <div className="pt-2 shrink-0 flex justify-center pointer-events-auto">
                                 <Button
@@ -4721,6 +4790,42 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 </Button>
                             </div>
                         )}
+
+                        {/* Gutter-free centered bottom grab-handle pill (tap or swipe up on handle to dismiss) */}
+                        <button
+                            type="button"
+                            data-testid="mobile-snippet-dismiss-handle"
+                            aria-label="Dismiss snippet"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                dismissMobileBanner();
+                            }}
+                            onTouchStart={(e) => {
+                                const t = e.touches?.[0];
+                                if (t) {
+                                    mobileHandleTouchStartRef.current = { x: t.clientX, y: t.clientY };
+                                }
+                            }}
+                            onTouchEnd={(e) => {
+                                const start = mobileHandleTouchStartRef.current;
+                                mobileHandleTouchStartRef.current = null;
+                                const t = e.changedTouches?.[0];
+                                if (!start || !t) return;
+                                const dy = t.clientY - start.y;
+                                const dx = Math.abs(t.clientX - start.x);
+                                if (dy <= -24 && Math.abs(dy) > dx) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    dismissMobileBanner();
+                                }
+                            }}
+                            className="pointer-events-auto pt-1.5 pb-1 -mb-1.5 w-full shrink-0 flex items-center justify-center cursor-pointer touch-none focus-visible:outline-none group"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className="w-8 h-1 rounded-full bg-zinc-700/80 group-hover:bg-zinc-500 group-active:bg-zinc-500 transition-colors"
+                            />
+                        </button>
                     </div>
                 );
             })()}

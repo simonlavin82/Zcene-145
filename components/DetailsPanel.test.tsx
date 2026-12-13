@@ -11,6 +11,7 @@ import { streamNodeChat } from '../services/geminiService';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { normalizeZineTitle, normalizeZineIntro, resolveZineImageSlot } from '../shared/multiSceneUtils';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
+import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
 import { Button } from './DesignSystem';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
 import { GravityReadout } from './GravityReadout';
@@ -8166,6 +8167,142 @@ describe('DetailsPanel', () => {
                 // Mobile DetailsPanel Zine button wrapper uses +5.5rem clearance
                 const detailsPanelSrc = fs.readFileSync(path.resolve(__dirname, './DetailsPanel.tsx'), 'utf-8');
                 expect(detailsPanelSrc).toContain("bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]");
+            });
+
+            it('auto-links on-board artists in Instant and Deep Web assistant Q&A replies with case-sensitive, diacritic-aware, dimmed-duplicate-safe routing', () => {
+                // 1. Pure tokenizer unit checks: case-sensitive anti-misfire, diacritics, punctuation, possessives, longest-match
+                const blurNode: Node = { id: 'scene-1::blur-gb', canonicalId: 'blur-gb', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Blur', group: 2 };
+                const pulpNode: Node = { id: 'scene-1::pulp-gb', canonicalId: 'pulp-gb', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Pulp', group: 2 };
+                const sigurNode: Node = { id: 'scene-1::sigur-ros-is', canonicalId: 'sigur-ros-is', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Sigur Rós', group: 2 };
+                const remNode: Node = { id: 'scene-1::rem-us', canonicalId: 'rem-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'R.E.M.', group: 2 };
+                const pumpkinsShort: Node = { id: 'scene-1::smashing-pumpkins-us', canonicalId: 'smashing-pumpkins-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Smashing Pumpkins', group: 2 };
+                const pumpkinsFull: Node = { id: 'scene-1::the-smashing-pumpkins-us', canonicalId: 'the-smashing-pumpkins-us', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'The Smashing Pumpkins', group: 2 };
+                const selfNode: Node = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Radiohead', isSeed: true, isSceneSeed: true, group: 1 };
+
+                const index = buildQaArtistLinkIndex({
+                    artistGraphNodes: [selfNode, blurNode, pulpNode, sigurNode, remNode, pumpkinsShort, pumpkinsFull],
+                    currentNode: selfNode,
+                    activeSceneId: 'scene-1',
+                });
+
+                const sampleText =
+                    "Radiohead blurred the line between Blur and pulp fiction, toured with R.E.M. and Sigur Ros, and echoed The Smashing Pumpkins's, Sigur Rós's, Blur, and The Smashing Pumpkins dynamics.";
+                const tokens = tokenizeQaMessageWithArtistLinks(sampleText, index);
+                const linkedArtists = tokens.filter((t): t is { type: 'artist'; text: string; node: Node } => t.type === 'artist');
+
+                // Self-reference "Radiohead", lowercase "pulp" / "blurred", AND repeated mentions in the same message (including "The Smashing Pumpkins" not falling through to "Smashing Pumpkins" or second "Sigur Rós"/"Blur") stay plain text
+                expect(linkedArtists.map(t => t.text)).toEqual([
+                    'Blur',
+                    'R.E.M.',
+                    'Sigur Ros',
+                    'The Smashing Pumpkins',
+                ]);
+                expect(linkedArtists[3].node.id).toBe('scene-1::the-smashing-pumpkins-us');
+                expect(tokens.map(t => t.text).join('')).toBe(sampleText);
+
+                // 2. Multi-scene dimmed-duplicate resolution + Deep Cuts-first fallback + component rendering
+                const rhScene1: Node = { id: 'scene-1::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-1', sceneIndex: 0, type: 'artist', label: 'Radiohead', isSeed: true, isSceneSeed: true, group: 1 };
+                const rhScene2Dimmed: Node = { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Radiohead', isSeed: true, isSceneSeed: true, group: 1 };
+                const madballScene2Dimmed: Node = { id: 'scene-2::madball-us', canonicalId: 'madball-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true, group: 1 };
+                const madballScene3: Node = { id: 'scene-3::madball-us', canonicalId: 'madball-us', sceneId: 'scene-3', sceneIndex: 2, type: 'artist', label: 'Madball', isSeed: true, isSceneSeed: true, group: 1 };
+                const caveInScene2: Node = { id: 'scene-2::cave-in-us', canonicalId: 'cave-in-us', sceneId: 'scene-2', sceneIndex: 1, type: 'artist', label: 'Cave In', group: 2 };
+                const solelyDimmedSceneNode: Node = { id: 'scene-4::biohazard-us', canonicalId: 'biohazard-us', sceneId: 'scene-4', sceneIndex: 3, type: 'artist', label: 'Biohazard', group: 2 };
+
+                const onNodeClick = vi.fn();
+                const allBoardArtists = [rhScene1, rhScene2Dimmed, madballScene2Dimmed, madballScene3, caveInScene2, solelyDimmedSceneNode];
+                const dimmedDupSet = new Set(['scene-2::radiohead-gb', 'scene-2::madball-us']);
+                const dimmedScenes = ['scene-4'];
+
+                const { rerender } = render(
+                    <NodeDetailsCard
+                        node={caveInScene2}
+                        details={{ summary: 'Spacey post-hardcore.', details: { artist: 'Cave In', genre: 'Post-Hardcore', origin: 'US', founded: '1995' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: allBoardArtists, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead', 'Madball']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={onNodeClick}
+                        onNavigate={vi.fn()}
+                        chatHistory={[
+                            { role: 'user', text: 'How does Cave In connect to Radiohead and Madball?', timestamp: 1000 },
+                            { role: 'model', text: "Cave In bridges Radiohead's atmosphere, Madball's grit, Biohazard's heaviness, and later echoed Radiohead and Madball again.", timestamp: 1001 },
+                            { role: 'model', text: 'Streaming partial Radiohead', timestamp: 1002 },
+                        ]}
+                        isChatLoading={true}
+                        chatMode="live"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={1}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                        activeSceneId="scene-2"
+                        artistGraphNodes={allBoardArtists}
+                        dimmedSceneIds={dimmedScenes}
+                        dimmedDuplicateNodeIds={dimmedDupSet}
+                    />
+                );
+
+                // User message is never linkified; streaming final model message is deferred while isChatLoading=true
+                expect(screen.getAllByTestId('qa-artist-link-radiohead-gb')).toHaveLength(1);
+
+                // Settled model message links Radiohead (bright scene-1 copy, not dimmed scene-2), Madball (bright scene-3 copy, not dimmed scene-2), and Biohazard (Deep Cuts-first fallback even when sole scene-4 is dimmed)
+                const rhLink = screen.getByTestId('qa-artist-link-radiohead-gb');
+                expect(rhLink.getAttribute('data-resolved-node-id')).toBe('scene-1::radiohead-gb');
+                expect(rhLink.className).toContain('text-primary');
+                fireEvent.click(rhLink);
+                expect(onNodeClick).toHaveBeenCalledWith(rhScene1, true);
+
+                const madballLink = screen.getByTestId('qa-artist-link-madball-us');
+                expect(madballLink.getAttribute('data-resolved-node-id')).toBe('scene-3::madball-us');
+                fireEvent.click(madballLink);
+                expect(onNodeClick).toHaveBeenCalledWith(madballScene3, true);
+
+                const biohazardLink = screen.getByTestId('qa-artist-link-biohazard-us');
+                expect(biohazardLink.getAttribute('data-resolved-node-id')).toBe('scene-4::biohazard-us');
+                fireEvent.click(biohazardLink);
+                expect(onNodeClick).toHaveBeenCalledWith(solelyDimmedSceneNode, true);
+
+                // Current artist "Cave In" is never self-linked
+                expect(screen.queryByTestId('qa-artist-link-cave-in-us')).not.toBeInTheDocument();
+
+                // Once streaming finishes (isChatLoading=false), final model reply activates its artist link too
+                rerender(
+                    <NodeDetailsCard
+                        node={caveInScene2}
+                        details={{ summary: 'Spacey post-hardcore.', details: { artist: 'Cave In', genre: 'Post-Hardcore', origin: 'US', founded: '1995' }, links: [] }}
+                        isLoading={false}
+                        isGlobalLoading={false}
+                        graphData={{ nodes: allBoardArtists, links: [] }}
+                        libraryArtists={[]}
+                        seedArtists={['Radiohead', 'Madball']}
+                        onAddArtist={vi.fn()}
+                        isSmallScreen={false}
+                        onTogglePin={vi.fn()}
+                        isPinned={false}
+                        onNodeClick={onNodeClick}
+                        onNavigate={vi.fn()}
+                        chatHistory={[
+                            { role: 'user', text: 'How does Cave In connect to Radiohead and Madball?', timestamp: 1000 },
+                            { role: 'model', text: "Cave In bridges Radiohead's atmosphere, Madball's grit, Biohazard's heaviness, and later echoed Radiohead and Madball again.", timestamp: 1001 },
+                            { role: 'model', text: 'Streaming partial Radiohead', timestamp: 1002 },
+                        ]}
+                        isChatLoading={false}
+                        chatMode="live"
+                        onChatModeChange={vi.fn()}
+                        liveMessageCount={1}
+                        onAddToStack={vi.fn()}
+                        isGuest={false}
+                        activeSceneId="scene-2"
+                        artistGraphNodes={allBoardArtists}
+                        dimmedSceneIds={dimmedScenes}
+                        dimmedDuplicateNodeIds={dimmedDupSet}
+                    />
+                );
+                expect(screen.getAllByTestId('qa-artist-link-radiohead-gb')).toHaveLength(2);
             });
         });
     });

@@ -2669,7 +2669,9 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
         />
       );
 
-      // 1. ROOTS Bridge Scene card renders "2 Unique Artists" alongside "2 Anchors", standalone cards omit it
+      // 1. ROOTS Bridge Scene card renders "2 Unique Artists" alongside "2 Anchors", standalone Anchor cards render N Artists (omitting Unique Artists)
+      expect(screen.getByTestId('scene-artists-summary-scene-1')).toHaveTextContent('3 Artists');
+      expect(screen.getByTestId('scene-artists-summary-scene-3')).toHaveTextContent('4 Artists');
       const bridgeUniqueEl = screen.getByTestId('scene-unique-artists-summary-scene-2');
       expect(bridgeUniqueEl).toHaveTextContent('2 Unique Artists');
       expect(bridgeUniqueEl.className).toContain('text-zinc-500');
@@ -2677,6 +2679,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       const bridgeAnchorsEl = screen.getByTestId('scene-anchors-summary-scene-2');
       expect(bridgeAnchorsEl).toHaveTextContent('2 Anchors');
       expect(bridgeAnchorsEl.className).toContain('text-[8px]');
+      expect(screen.queryByTestId('scene-artists-summary-scene-2')).not.toBeInTheDocument();
       expect(screen.queryByTestId('scene-unique-artists-summary-scene-1')).not.toBeInTheDocument();
       expect(screen.queryByTestId('scene-unique-artists-summary-scene-3')).not.toBeInTheDocument();
 
@@ -2777,9 +2780,111 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       );
       expect(screen.getByTestId('scene-unique-artists-summary-scene-2')).toHaveTextContent('2 Unique Artists');
       expect(screen.getByTestId('scene-anchors-summary-scene-2')).toHaveTextContent('2 Anchors');
+      expect(screen.getByTestId('scene-artists-summary-scene-1')).toHaveTextContent('3 Artists');
+      expect(screen.getByTestId('scene-artists-summary-scene-3')).toHaveTextContent('4 Artists');
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
       global.ResizeObserver = origResizeObserver;
     }
+  });
+
+  it('renders N Artist(s) on ROOTS Anchor & single-scene cards with Anchors pairing and hides on drafts, expanded cards, and 0 artists', () => {
+    const makeArtistNode = (sceneId: string, canon: string, label: string, isRoot = false) => ({
+      id: `${sceneId}::${canon}`,
+      canonicalId: canon,
+      sceneId,
+      label,
+      type: 'artist' as const,
+      group: isRoot ? 1 : 2,
+      ...(isRoot ? { isSeed: true, isSceneSeed: true } : {}),
+      x: 1000,
+      y: 1000,
+      fx: 1000,
+      fy: 1000,
+    });
+
+    const singleArtistScene: ProjectScene = {
+      id: 'scene-1',
+      sceneId: 'scene-1',
+      sceneIndex: 0,
+      title: 'Radiohead',
+      customName: 'Oxford Alt',
+      seedArtists: 'Radiohead',
+      curatedSeedArtists: 'Radiohead',
+      seedIds: ['radiohead-gb'],
+      discoveryFilters: { includeGenres: ['Art Rock'] } as any,
+      graphData: {
+        nodes: [
+          makeArtistNode('scene-1', 'radiohead-gb', 'Radiohead', true),
+          makeArtistNode('scene-1', 'supergrass-gb', 'Supergrass', false),
+        ],
+        links: [],
+      },
+      synthesisRationale: 'Oxford.',
+      centerOffset: { x: 1000, y: 1000 },
+      status: 'completed',
+      updatedAt: 1,
+    };
+
+    const draftScene: ProjectScene = {
+      id: 'scene-2',
+      sceneId: 'scene-2',
+      sceneIndex: 1,
+      title: 'Madball',
+      seedArtists: 'Madball',
+      seedIds: ['madball-us'],
+      discoveryFilters: {},
+      graphData: { nodes: [], links: [] },
+      synthesisRationale: '',
+      centerOffset: { x: 2050, y: 1000 },
+      status: 'unmapped',
+      updatedAt: 1,
+    };
+
+    const { rerender } = render(
+      <GraphPage
+        {...buildGraphPageProps({
+          projectId: 'proj-anchor-counts',
+          projectName: 'Radiohead',
+          data: buildCompositeCanvasGraph([singleArtistScene], [], []),
+          scenes: [singleArtistScene, draftScene],
+          activeSceneId: 'scene-1',
+          discoveryFilters: { includeGenres: ['Art Rock'] } as any,
+          activeNodes: buildCanonicalDeduplicatedNodesFromScenes([singleArtistScene]),
+        })}
+      />
+    );
+
+    // 1. Singular "1 Artist" paired with "1 Anchor" on mapped single-scene Anchor card; draft scene omits count
+    const summaryEl = screen.getByTestId('scene-artists-summary-scene-1');
+    expect(summaryEl).toHaveTextContent('1 Artist');
+    expect(summaryEl.className).toContain('text-[8px]');
+    expect(summaryEl.className).toContain('text-zinc-500');
+    expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('1 Anchor');
+    expect(screen.queryByTestId('scene-artists-summary-scene-2')).not.toBeInTheDocument();
+
+    // 2. Expanding the card hides the collapsed micro-line
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    fireEvent.click(screen.getByTestId('edit-roots-scene-scene-1'));
+    expect(screen.queryByTestId('scene-artists-summary-scene-1')).not.toBeInTheDocument();
+
+    // 3. 0 non-root artists omits the micro-line cleanly
+    const zeroArtistScene: ProjectScene = {
+      ...singleArtistScene,
+      graphData: { nodes: [makeArtistNode('scene-1', 'radiohead-gb', 'Radiohead', true)], links: [] },
+    };
+    rerender(
+      <GraphPage
+        {...buildGraphPageProps({
+          projectId: 'proj-anchor-zero',
+          projectName: 'Radiohead',
+          data: buildCompositeCanvasGraph([zeroArtistScene], [], []),
+          scenes: [zeroArtistScene],
+          activeSceneId: 'scene-1',
+          activeNodes: buildCanonicalDeduplicatedNodesFromScenes([zeroArtistScene]),
+        })}
+      />
+    );
+    expect(screen.queryByTestId('scene-artists-summary-scene-1')).not.toBeInTheDocument();
   });
 });

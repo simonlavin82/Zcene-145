@@ -3256,10 +3256,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 })
               : null;
             const uniqueBridgeArtistsCount = bridgeArtistCounts?.uniqueArtistsCount ?? 0;
+            const totalSceneArtistsCount = bridgeArtistCounts?.totalArtistsCount ?? 0;
             const showBridgeUniqueArtists = Boolean(
               isCurrentMapped &&
               bridgeArtistCounts?.isStructuralBridge &&
               uniqueBridgeArtistsCount > 0
+            );
+            const showAnchorArtistsCount = Boolean(
+              isCurrentMapped &&
+              !bridgeArtistCounts?.isStructuralBridge &&
+              totalSceneArtistsCount > 0
             );
             const leftSeeds = prevEntry ? getSceneSeedNames(prevEntry.scene, prevEntry.sceneKey) : [];
             const rightSeeds = nextEntry ? getSceneSeedNames(nextEntry.scene, nextEntry.sceneKey) : [];
@@ -3475,7 +3481,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         >
                           {collapsedRootsSubtitle}
                         </p>
-                        {(showBridgeUniqueArtists || sceneActiveAnchorCount > 0) && (
+                        {(showBridgeUniqueArtists || showAnchorArtistsCount || sceneActiveAnchorCount > 0) && (
                           <div className={`flex items-center flex-wrap gap-x-2 gap-y-1 ${isSceneDimmed ? 'opacity-60' : ''}`}>
                             {showBridgeUniqueArtists && (
                               <p
@@ -3485,7 +3491,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                 {uniqueBridgeArtistsCount} {uniqueBridgeArtistsCount === 1 ? 'Unique Artist' : 'Unique Artists'}
                               </p>
                             )}
-                            {showBridgeUniqueArtists && sceneActiveAnchorCount > 0 && (
+                            {showAnchorArtistsCount && (
+                              <p
+                                data-testid={`scene-artists-summary-${sceneKey}`}
+                                className="text-[8px] font-mono uppercase tracking-widest text-zinc-500 leading-none"
+                              >
+                                {totalSceneArtistsCount} {totalSceneArtistsCount === 1 ? 'Artist' : 'Artists'}
+                              </p>
+                            )}
+                            {(showBridgeUniqueArtists || showAnchorArtistsCount) && sceneActiveAnchorCount > 0 && (
                               <span aria-hidden="true" className="text-[8px] font-mono text-zinc-700 leading-none">
                                 ·
                               </span>
@@ -4366,6 +4380,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
           onOpenTasteModal={handleDetailsOpenTasteModal}
           onStashArtist={handleDetailsStashArtist}
           onOpenStackDrawer={handleDetailsOpenStackDrawer}
+          dimmedSceneIds={dimmedSceneIds}
+          dimmedDuplicateNodeIds={liveDuplicateState.dimmedNodeIdsSet}
+          activeFilters={activeFilters}
       />
   );
 

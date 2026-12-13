@@ -31,6 +31,7 @@ import MusicGraph, {
   computeMetadataCrossSceneSpotlight,
   isNodeFilteredOut,
   isLinkFilteredOut,
+  resolveSnippetArtworkUrl,
 } from '../components/MusicGraph';
 import {
   splitSentencesSafely,
@@ -732,8 +733,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(tooltip.textContent).toContain('Blistering tempos, stripped-down riffs');
         expect(tooltip.textContent).not.toContain('Pinned · Esc');
         expect(tooltip.textContent).not.toContain('—');
-        // Pinned desktop metadata tooltip is interactive (pointer-events: auto) with a permanent pr-8 gutter,
-        // inner-scroll px-3.5 py-2.5 (unclipped × hover corners), and absolute × button
+        // Pinned desktop metadata tooltip is interactive (pointer-events: auto), flush full-width (no pr-8 / × gutter),
+        // with inner-scroll px-3.5 py-2.5
         expect(tooltip).toHaveStyle({ pointerEvents: 'auto' });
         expect(tooltip.className).not.toContain('px-3.5');
         expect(tooltip.className).not.toContain('py-2.5');
@@ -741,11 +742,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(metaScrollWrapper.className).toContain('overflow-y-auto');
         expect(metaScrollWrapper.className).toContain('px-3.5');
         expect(metaScrollWrapper.className).toContain('py-2.5');
-        const pinCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
-        expect(pinCloseBtn).toBeInTheDocument();
-        expect(pinCloseBtn.className).toContain('absolute');
-        expect(pinCloseBtn.parentElement?.className).toContain('relative');
-        expect(pinCloseBtn.parentElement?.className).toContain('pr-8');
+        expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
+        expect(tooltip.querySelector('.pr-8')).toBeNull();
 
         // Transient yellow cross-scene arc rendered inside .link-group
         const metadataArcs = container.querySelectorAll('path.metadata-bridge-line');
@@ -770,7 +768,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         const lockedMetaTooltip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
         expect(lockedMetaTooltip.textContent).toContain('Hardcore Punk');
         expect(lockedMetaTooltip.textContent).not.toContain('Roadrunner');
-        expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
         expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(1);
 
         // Clicking a different Metadata node while pinned transfers the pin cleanly without calling onNodeClick
@@ -780,16 +778,23 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           const transferredTooltip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
           expect(transferredTooltip.textContent).toContain('1980');
           expect(transferredTooltip.textContent).not.toContain('Hardcore Punk');
-          expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+          expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
         });
-        // Transfer pin back to Hardcore Punk before testing × and Escape dismissal
+        // Transfer pin back to Hardcore Punk before testing re-click, empty-canvas click, and Escape dismissal
         fireEvent.click(genreEl!);
         await waitFor(() => {
           expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Hardcore Punk');
         });
 
-        // Clicking × on pinned metadata tooltip unpins cleanly; re-pin then Escape also unpins cleanly
-        fireEvent.click(screen.getByRole('button', { name: 'Close snippet' }));
+        // Re-clicking or clicking empty canvas on pinned metadata tooltip unpins cleanly; re-pin then Escape also unpins cleanly
+        fireEvent.click(genreEl!);
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+          expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
+        });
+        fireEvent.click(genreEl!);
+        await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+        fireEvent.click(container.querySelector('svg')!);
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
           expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
@@ -960,10 +965,10 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         // Hover Scene 1 Roadrunner: scene narrativeSnippet + self-referential twin Label bullet excluded + specific artist context preserved + bridge arc intact
         fireEvent.mouseEnter(labelEls[0]);
         const tooltip1 = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
-        // Hover-only desktop preview stays transient: pointer-events: none, NO × button, AND permanent pr-8 zero-reflow gutter
+        // Hover-only desktop preview stays transient: pointer-events: none, NO × button, NO pr-8 gutter
         expect(tooltip1).toHaveStyle({ pointerEvents: 'none' });
         expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
-        expect(tooltip1.querySelector('.pr-8')).toBeTruthy();
+        expect(tooltip1.querySelector('.pr-8')).toBeNull();
         expect(tooltip1.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
         expect(tooltip1.textContent).not.toContain('Anchors both scenes through shared label roster with');
         expect(tooltip1.textContent).toContain('Championed the raw debut records of');
@@ -1015,9 +1020,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(entityScrollWrapper.className).toContain('overflow-y-auto');
         expect(entityScrollWrapper.className).toContain('px-3.5');
         expect(entityScrollWrapper.className).toContain('py-2.5');
-        const entityCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
-        expect(entityCloseBtn.className).toContain('absolute');
-        expect(entityCloseBtn.parentElement?.className).toContain('pr-8');
+        expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
+        expect(pinnedEntityTooltip.querySelector('.pr-8')).toBeNull();
 
         // Moving mouse off node / canvas or brushing other nodes while pinned keeps pinned tooltip locked (zero hover-hijacking)
         fireEvent.mouseLeave(labelEls[0]);
@@ -1027,14 +1031,14 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         const stillPinnedEntity = screen.getByTestId('musicgraph-desktop-hover-tooltip');
         expect(stillPinnedEntity.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
         expect(stillPinnedEntity.textContent).not.toContain('Global fallback reason for Roadrunner.');
-        expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
 
         // Clicking a different Entity node while pinned transfers the pin cleanly
         fireEvent.click(labelEls[1]);
         await waitFor(() => {
           const transferredEntity = screen.getByTestId('musicgraph-desktop-hover-tooltip');
           expect(transferredEntity.textContent).toContain('Global fallback reason for Roadrunner.');
-          expect(screen.getByRole('button', { name: 'Close snippet' })).toBeInTheDocument();
+          expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
         });
         // Transfer back to Scene 1 Roadrunner, then re-click the SAME pinned Entity to toggle tooltip off while keeping #F6E468 bridge active
         fireEvent.click(labelEls[0]);
@@ -1047,12 +1051,12 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           const lockedBridgeAfterReclick = container.querySelector('path.bridge-visual-line');
           expect(lockedBridgeAfterReclick?.getAttribute('stroke')).toMatch(/#F6E468|rgb\(246,\s*228,\s*104\)/i);
         });
-        // Re-click same Entity a 3rd time to re-pin cleanly before testing × dismissal
+        // Re-click same Entity a 3rd time to re-pin cleanly before testing Escape dismissal
         fireEvent.click(labelEls[0]);
         await screen.findByTestId('musicgraph-desktop-hover-tooltip');
 
-        // Clicking × dismisses ONLY the floating tooltip while keeping #F6E468 arcs locked
-        fireEvent.click(screen.getByRole('button', { name: 'Close snippet' }));
+        // Pressing Escape dismisses ONLY the floating tooltip while keeping #F6E468 arcs locked
+        fireEvent.keyDown(window, { key: 'Escape' });
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
         });
@@ -1363,15 +1367,16 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         expect(mobileBanner.textContent).toContain('Hardcore Punk');
         expect(mobileBanner.textContent).toContain('3 artists across 2 scenes');
         expect(mobileBanner.textContent).toContain('Blistering tempos, stripped-down riffs');
+        expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
 
-        const closeBtn = screen.getByRole('button', { name: 'Close snippet' });
-        fireEvent.click(closeBtn);
+        // Tapping empty canvas dismisses mobile Genre banner cleanly
+        fireEvent.click(container.querySelector('svg')!);
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
           expect(container.querySelectorAll('path.metadata-bridge-line').length).toBe(0);
         });
 
-        // Unified mobile banner close control: Entity tap also renders top-right × (no bottom Close pill)
+        // Mobile Entity tap opens flush banner with centered bottom grab-handle (zero × button)
         const roadrunnerEl = Array.from(container.querySelectorAll('g.node-element')).find(
           el => el.textContent?.includes('Roadrunner')
         )!;
@@ -1381,11 +1386,243 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         const entityBanner = await screen.findByTestId('musicgraph-mobile-banner');
         expect(entityBanner.textContent).toContain('Roadrunner brought raw New York metallic hardcore');
         expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
-        const entityCloseBtn = screen.getByRole('button', { name: 'Close snippet' });
-        fireEvent.click(entityCloseBtn);
+        expect(screen.queryByRole('button', { name: 'Close snippet' })).toBeNull();
+        const grabHandle = screen.getByTestId('mobile-snippet-dismiss-handle');
+        expect(grabHandle).toBeInTheDocument();
+        fireEvent.click(grabHandle);
         await waitFor(() => {
           expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
         });
+
+        // Re-tap empty canvas -> verify upward swipe on grab-handle also dismisses cleanly
+        fireEvent.click(roadrunnerEl);
+        await screen.findByTestId('musicgraph-mobile-banner');
+        const grabHandleSwipe = screen.getByTestId('mobile-snippet-dismiss-handle');
+        fireEvent.touchStart(grabHandleSwipe, { touches: [{ clientX: 180, clientY: 220 }] });
+        fireEvent.touchEnd(grabHandleSwipe, { changedTouches: [{ clientX: 180, clientY: 180 }] });
+        await waitFor(() => {
+          expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
+        });
+      });
+
+      it('renders unified text-xs snippet typography and 44px cached album artwork thumbnail on desktop and mobile artists while omitting non-artists, missing DNA, not-found, Wikimedia hosts, and onError failures', async () => {
+        const artistImgUrl = 'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ok-computer.jpg';
+        const fallbackNode: Node = {
+          id: 'scene-1::madball-us',
+          canonicalId: 'madball-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'Madball',
+          isSeed: true,
+          isSceneSeed: true,
+          group: 1,
+          narrativeSnippet: 'Madball anchored NYHC street aggression.',
+          x: 1000,
+          y: 1000,
+          fx: 1000,
+          fy: 1000,
+        };
+        const noArtArtist: Node = {
+          id: 'scene-1::no-art-us',
+          canonicalId: 'no-art-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'No Art',
+          group: 2,
+          narrativeSnippet: 'No Art played DIY basements.',
+          x: 1090,
+          y: 1040,
+          fx: 1090,
+          fy: 1040,
+        };
+        const noDnaArtist: Node = {
+          id: 'scene-1::no-dna-us',
+          canonicalId: 'no-dna-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'No DNA',
+          group: 2,
+          x: 1120,
+          y: 1080,
+          fx: 1120,
+          fy: 1080,
+        };
+        const wikiArtist: Node = {
+          id: 'scene-1::wiki-us',
+          canonicalId: 'wiki-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'Wiki Band',
+          group: 2,
+          narrativeSnippet: 'Wiki Band had an invalid host.',
+          x: 1160,
+          y: 1080,
+          fx: 1160,
+          fy: 1080,
+        };
+        const labelNode: Node = {
+          id: 'scene-1::roadrunner-records',
+          canonicalId: 'roadrunner-records',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'label',
+          label: 'Roadrunner',
+          group: 1,
+          narrativeSnippet: 'Roadrunner pushed NY metallic hardcore.',
+          x: 1050,
+          y: 940,
+          fx: 1050,
+          fy: 940,
+        };
+
+        const detailsCache = new Map<string, any>([
+          ['madball-us', { summary: 'NYHC', imageUrl: artistImgUrl, details: { artist: 'Madball', genre: 'Hardcore', origin: 'US' }, links: [] }],
+          ['no-art-us', { summary: 'DIY', imageUrl: 'not-found', details: { artist: 'No Art', genre: 'Hardcore', origin: 'US' }, links: [] }],
+          ['no-dna-us', { summary: 'No DNA', imageUrl: artistImgUrl, details: { artist: 'No DNA', genre: 'Hardcore', origin: 'US' }, links: [] }],
+          ['wiki-us', { summary: 'Wiki', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/test.jpg', details: { artist: 'Wiki Band', genre: 'Hardcore', origin: 'US' }, links: [] }],
+          ['roadrunner-records', { summary: 'Label', imageUrl: artistImgUrl, details: { artist: 'Roadrunner', genre: 'Hardcore', origin: 'US' }, links: [] }],
+        ]);
+
+        // Pure helper checks
+        expect(resolveSnippetArtworkUrl(fallbackNode, detailsCache)).toBe(artistImgUrl);
+        expect(resolveSnippetArtworkUrl(noArtArtist, detailsCache)).toBeUndefined();
+        expect(resolveSnippetArtworkUrl(wikiArtist, detailsCache)).toBeUndefined();
+        expect(resolveSnippetArtworkUrl(labelNode, detailsCache)).toBeUndefined();
+
+        const data = {
+          nodes: [fallbackNode, noArtArtist, noDnaArtist, wikiArtist, labelNode],
+          links: [
+            { source: fallbackNode.id, target: noArtArtist.id, value: 1, forwardContext: 'Toured with', inverseContext: 'Opened for' },
+            { source: fallbackNode.id, target: labelNode.id, value: 1, forwardContext: 'Released on', inverseContext: 'Released' },
+            { source: noDnaArtist.id, target: fallbackNode.id, value: 1, forwardContext: 'Inspired by', inverseContext: 'Influenced' },
+          ],
+        };
+        const scenes: ProjectScene[] = [
+          {
+            ...createEmptyScene(0, 'Madball'),
+            sceneId: 'scene-1',
+            status: 'completed',
+            graphData: data,
+          },
+        ];
+
+        // 1. Desktop pinned Artist snippet renders 44px thumbnail + text-xs unified scale
+        const { container, rerender, unmount } = render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball']}
+            onNodeClick={vi.fn()}
+            selectedNode={null}
+            isSmallScreen={false}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            detailsCache={detailsCache}
+          />
+        );
+
+        await waitFor(() => {
+          expect(container.querySelectorAll('g.node-element').length).toBe(5);
+        });
+
+        const getNodeEl = (label: string) =>
+          Array.from(container.querySelectorAll('g.node-element')).find(el => el.textContent?.includes(label))!;
+
+        fireEvent.click(getNodeEl('Madball'));
+        const desktopTooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+        const thumbWrap = screen.getByTestId('snippet-artist-thumbnail');
+        expect(thumbWrap.className).toContain('w-11');
+        expect(thumbWrap.className).toContain('h-11');
+        const thumbImg = thumbWrap.querySelector('img') as HTMLImageElement;
+        expect(thumbImg.getAttribute('src')).toBe(artistImgUrl);
+        const zone1P = screen.getByTestId('snippet-zone-1-dna').querySelector('p')!;
+        expect(zone1P.className).toContain('text-xs');
+        expect(zone1P.className).toContain('leading-normal');
+        const zone2 = screen.getByTestId('snippet-zone-2-connections');
+        expect(zone2.innerHTML).toContain('text-xs');
+        expect(zone2.innerHTML).toContain('leading-snug');
+        expect(desktopTooltip.querySelector('button[aria-label*="Play"]')).toBeNull();
+
+        // Non-artist Label node omits thumbnail
+        fireEvent.click(getNodeEl('Roadrunner'));
+        await waitFor(() => {
+          expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Roadrunner pushed NY metallic hardcore');
+        });
+        expect(screen.queryByTestId('snippet-artist-thumbnail')).toBeNull();
+
+        // Artist with missing DNA omits thumbnail (no orphan square above Zone 2)
+        fireEvent.click(getNodeEl('No DNA'));
+        await waitFor(() => {
+          expect(screen.getByTestId('snippet-zone-2-connections')).toBeInTheDocument();
+        });
+        expect(screen.queryByTestId('snippet-artist-thumbnail')).toBeNull();
+
+        // Artist with 'not-found' or Wikimedia omits thumbnail
+        fireEvent.click(getNodeEl('No Art'));
+        await waitFor(() => {
+          expect(screen.getByTestId('snippet-zone-1-dna').textContent).toContain('No Art played DIY basements');
+        });
+        expect(screen.queryByTestId('snippet-artist-thumbnail')).toBeNull();
+
+        fireEvent.click(getNodeEl('Wiki Band'));
+        await waitFor(() => {
+          expect(screen.getByTestId('snippet-zone-1-dna').textContent).toContain('Wiki Band had an invalid host');
+        });
+        expect(screen.queryByTestId('snippet-artist-thumbnail')).toBeNull();
+
+        // onError suppresses failed URL cleanly on current and subsequent inspections
+        fireEvent.click(getNodeEl('Madball'));
+        const madballImg = (await screen.findByTestId('snippet-artist-thumbnail')).querySelector('img')!;
+        fireEvent.error(madballImg);
+        await waitFor(() => {
+          expect(screen.queryByTestId('snippet-artist-thumbnail')).toBeNull();
+        });
+
+        // 2. Mobile top-drop banner renders 44px thumbnail + text-xs scale cleanly on fresh mount
+        unmount();
+        render(
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={['Madball']}
+            onNodeClick={vi.fn()}
+            selectedNode={null}
+            isSmallScreen={true}
+            activeFilters={allFilters}
+            searchQuery=""
+            setSearchQuery={vi.fn()}
+            toggleFilter={vi.fn()}
+            legendConfig={baseLegend}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            detailsCache={detailsCache}
+          />
+        );
+
+        await waitFor(() => {
+          expect(document.querySelectorAll('g.node-element').length).toBe(5);
+        });
+        const mobileMadball = Array.from(document.querySelectorAll('g.node-element')).find(el =>
+          el.textContent?.includes('Madball')
+        )!;
+        fireEvent.click(mobileMadball);
+        const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+        const mobileThumb = screen.getByTestId('snippet-artist-thumbnail');
+        expect(mobileThumb.className).toContain('w-11');
+        expect(mobileThumb.className).toContain('h-11');
+        expect(mobileBanner.querySelector('[data-testid="snippet-zone-1-dna"] p')?.className).toContain('text-xs');
+        expect(mobileBanner.querySelector('[data-testid="snippet-zone-2-connections"]')?.innerHTML).toContain('text-xs');
       });
     });
   });

@@ -3455,7 +3455,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         </div>
                                                         <div className="pl-[30px] mt-1 space-y-1.5">
                                                             <p className="text-[11px] leading-snug text-zinc-400 line-clamp-3 break-words">Madball</p>
-                                                            <p className="text-[8px] font-mono uppercase tracking-widest text-primary/75 leading-none">2 Anchors</p>
+                                                            <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
+                                                                <p className="text-[8px] font-mono uppercase tracking-widest text-zinc-500 leading-none">13 Artists</p>
+                                                                <span aria-hidden="true" className="text-[8px] font-mono text-zinc-700 leading-none">·</span>
+                                                                <p className="text-[8px] font-mono uppercase tracking-widest text-primary/75 leading-none">2 Anchors</p>
+                                                            </div>
                                                         </div>
                                                     </div>
 
@@ -5063,16 +5067,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 <div className="mt-6">
                                     <InteractiveLegendConsoleDemo />
-                                </div>
-                                <p className="text-xs text-zinc-500 mt-4 italic">
-                                    Interactive legend items and compound scene pills share canonical <code>h-8 rounded-xl border</code> geometry across desktop and mobile. The symbols themselves maintain their geometric integrity.
-                                </p>
-
-                                {/* Connections Hover Container Component Documentation */}
-                                <div className="mt-12 space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Connections Hover Container</h3>
                                     <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                        A contextual container displayed over graph nodes on hover and pinned on desktop click across both Entity (Root Artist, Artist, Label) and Metadata (Genre, Origin, Founded) nodes. It renders high-contrast relational context with a zero-reflow <code className="text-zinc-300">relative pr-8</code> reserved right gutter so the pinned top-right <code className="text-zinc-300">&times;</code> dismiss control never shifts text wrapping, and dismisses cleanly via top-right <code className="text-zinc-300">&times;</code> or <code className="text-zinc-300">Escape</code>.
+                                        A contextual container displayed over graph nodes on hover and pinned on desktop click across both Entity (Root Artist, Artist, Label) and Metadata (Genre, Origin, Founded) nodes. It renders high-contrast relational context with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), dismissing cleanly via <code>Escape</code>, re-click, or empty-canvas click on desktop, and empty-canvas tap or a centered bottom grab-handle pill on mobile.
                                     </p>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                         <div className="space-y-8">
@@ -5080,29 +5077,31 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             
                                             {/* Desktop Variant */}
                                             <div className="space-y-3">
-                                                <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Desktop Variant (Floating Card — Pinned State)</h5>
+                                                <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Desktop Variant (Floating Card, Pinned State)</h5>
                                                 <div className="p-8 bg-zinc-900/30 border border-zinc-800 flex items-center justify-center min-h-[260px] rounded-lg">
                                                      <div className="w-[320px] bg-zinc-950/95 border border-zinc-700/80 backdrop-blur-md rounded-xl flex flex-col text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] overflow-hidden">
-                                                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
-                                                             <div className="relative pr-8 min-w-0 w-full shrink-0">
-                                                                  <p className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0">A defining force in modern beatdown hardcore, originating from Michigan.</p>
-                                                                  <button
-                                                                      type="button"
-                                                                      aria-label="Close snippet"
-                                                                      className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
-                                                                  >
-                                                                      <span className="material-symbols-outlined !text-[18px]">close</span>
-                                                                  </button>
+                                                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
+                                                             <div className="min-w-0 w-full shrink-0">
+                                                                  <div className="flex items-start gap-2.5 min-w-0">
+                                                                      <div className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0">
+                                                                          <img
+                                                                              src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
+                                                                              alt="Never Hungrier artwork preview"
+                                                                              className="w-full h-full object-cover block"
+                                                                          />
+                                                                      </div>
+                                                                      <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                                  </div>
                                                              </div>
                                                              <div className="flex flex-col gap-1 mt-1 pt-1.5">
-                                                                 <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                 <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                      <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                      <span>
                                                                          <span className="text-zinc-400 font-normal">Performs in the genre of</span>{" "}
                                                                          <span className="text-primary font-normal">Beatdown Hardcore</span>
                                                                      </span>
                                                                  </div>
-                                                                 <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                 <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                      <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                      <span>
                                                                          <span className="text-zinc-400 font-normal">Releases music on</span>{" "}
@@ -5119,28 +5118,29 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="space-y-3">
                                                 <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Mobile Variant (Top Drop Banner)</h5>
                                                 <div className="bg-zinc-900/30 border border-zinc-800 flex flex-col items-center justify-start h-[360px] relative overflow-hidden rounded-lg">
-                                                     <div className="w-full bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 backdrop-blur-md flex flex-col gap-2 text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] absolute top-0 left-0 max-h-[55vh]">
-                                                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-2 scrollbar-hide">
-                                                             <div className="relative pr-8 min-w-0 w-full shrink-0">
-                                                                  <p className={`text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0${!demoMobileBannerExpanded ? ' line-clamp-4' : ''}`}>A defining force in modern beatdown hardcore, originating from Michigan.</p>
-                                                                  <button
-                                                                      type="button"
-                                                                      onClick={() => setDemoMobileBannerExpanded(false)}
-                                                                      aria-label="Close snippet"
-                                                                      className="absolute -top-1 -right-1 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/80 active:bg-zinc-800 cursor-pointer"
-                                                                  >
-                                                                      <span className="material-symbols-outlined !text-[18px]">close</span>
-                                                                  </button>
+                                                     <div className="w-full bg-zinc-950/95 border-b border-zinc-700/80 px-4 py-3 backdrop-blur-md flex flex-col gap-1.5 text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] absolute top-0 left-0 max-h-[55vh]">
+                                                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 scrollbar-hide">
+                                                             <div className="min-w-0 w-full shrink-0">
+                                                                  <div className="flex items-start gap-2.5 min-w-0">
+                                                                      <div className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0">
+                                                                          <img
+                                                                              src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
+                                                                              alt="Never Hungrier artwork preview"
+                                                                              className="w-full h-full object-cover block"
+                                                                          />
+                                                                      </div>
+                                                                      <p className={`text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words${!demoMobileBannerExpanded ? ' line-clamp-4' : ''}`}>A defining force in modern beatdown hardcore, originating from Michigan.</p>
+                                                                  </div>
                                                              </div>
                                                              <div className="flex flex-col gap-1 mt-1 pt-1.5">
-                                                                 <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                 <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                      <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                      <span>
                                                                          <span className="text-zinc-400 font-normal">Performs in the genre of</span>{" "}
                                                                          <span className="text-primary font-normal">Beatdown Hardcore</span>
                                                                      </span>
                                                                  </div>
-                                                                 <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                 <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                      <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                      <span>
                                                                          <span className="text-zinc-400 font-normal">Releases music on</span>{" "}
@@ -5150,21 +5150,21 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                  
                                                                  {demoMobileBannerExpanded && (
                                                                      <>
-                                                                         <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                         <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                              <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                              <span>
                                                                                  <span className="text-zinc-400 font-normal">Signed to</span>{" "}
                                                                                  <span className="text-primary font-normal">Closed Casket Activities</span>
                                                                              </span>
                                                                          </div>
-                                                                         <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                         <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                              <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                              <span>
                                                                                  <span className="text-zinc-400 font-normal">Shared early LA scene with</span>{" "}
                                                                                  <span className="text-primary font-normal">God's Hate</span>
                                                                              </span>
                                                                          </div>
-                                                                         <div className="text-sm font-medium text-zinc-300 leading-tight flex gap-1">
+                                                                         <div className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                              <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                              <span>
                                                                                  <span className="text-zinc-400 font-normal">Toured extensively with</span>{" "}
@@ -5186,6 +5186,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                  {demoMobileBannerExpanded ? 'Show less' : 'View 7 more'}
                                                              </Button>
                                                          </div>
+                                                         <button
+                                                             type="button"
+                                                             aria-label="Dismiss snippet"
+                                                             onClick={() => setDemoMobileBannerExpanded(false)}
+                                                             className="pointer-events-auto pt-1.5 pb-1 -mb-1.5 w-full shrink-0 flex items-center justify-center cursor-pointer group"
+                                                         >
+                                                             <span aria-hidden="true" className="w-8 h-1 rounded-full bg-zinc-700/80 group-hover:bg-zinc-500 group-active:bg-zinc-500 transition-colors" />
+                                                         </button>
                                                      </div>
                                                 </div>
                                             </div>
@@ -5193,13 +5201,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="space-y-6">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Specifications & Class Tokens</h4>
                                             <ul className="space-y-3 text-sm text-zinc-400">
-                                                <li><strong>Background Architecture:</strong> Outer card uses <code>bg-zinc-950/95 border border-zinc-700/80 backdrop-blur-md overflow-hidden</code> while inner <code>overflow-y-auto</code> scroll wrapper carries <code>px-3.5 py-2.5</code> so all four rounded corners of the <code>-top-1 -right-1</code> close hover pill render unclipped.</li>
+                                                <li><strong>Background Architecture:</strong> Outer card uses <code>bg-zinc-950/95 border border-zinc-700/80 backdrop-blur-md overflow-hidden</code> while inner <code>overflow-y-auto</code> scroll wrapper carries <code>gap-1.5 px-3.5 py-2.5</code> so all zones align flush without a right-hand close gutter.</li>
                                                 <li><strong>Border Radius:</strong> <code>rounded-xl</code> (12px) for consistent, modern container framing.</li>
-                                                <li><strong>Desktop Click-to-Pin, Locked Hover Isolation &amp; Zero-Reflow Gutter:</strong> Clicking any Entity or Metadata node pins the desktop card with an <code>absolute -top-1 -right-1</code> top-right <code>&times;</code> button inside a permanent <code>relative pr-8 min-w-0 w-full</code> top wrapper so text wrapping stays identical between hover preview and pinned states. While pinned, brushing neighboring nodes during cursor travel or pan/zoom is suppressed (zero hover-hijacking) until the user clicks another node to transfer the pin or dismisses via <code>&times;</code>, <code>Escape</code>, re-click, or canvas background click (keeping Deep Cuts and <code>#F6E468</code> arcs active on Entity <code>&times;</code>, <code>Escape</code>, or re-click).</li>
+                                                <li><strong>Desktop Click-to-Pin, Locked Hover Isolation &amp; Flush Alignment:</strong> Clicking any Entity or Metadata node pins the desktop card with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 so text wrapping stays identical between hover preview and pinned states. While pinned, brushing neighboring nodes during cursor travel or pan/zoom is suppressed (zero hover-hijacking) until the user clicks another node to transfer the pin or dismisses via <code>Escape</code>, re-click, or empty-canvas click (keeping Deep Cuts and <code>#F6E468</code> arcs active on Entity <code>Escape</code> or re-click).</li>
                                                 <li><strong>Stacking Band &amp; Modal Isolation:</strong> Portals to <code>document.body</code> at <code>zIndex: 60</code> so floating cards stay unclipped above the <code>z-50</code> <code>ROOTS</code> and <code>DEEP CUTS</code> split panes while remaining strictly underneath portaled <code>&lt;ModalBackdrop&gt;</code> modals (<code>z-[100]+</code>, with <code>TokenConfirmationDialog</code>, <code>FullRationaleModal</code>, and <code>SynthesisConstrainedModal</code> at <code>z-[1200]</code> strictly above Desktop/Mobile Zine overlays at <code>z-[1000]</code>, and below <code>ProfileModal</code> at <code>z-[2000]</code> and <code>SimulatedStripeModal</code> at <code>z-[2200]</code>, <code>data-modal-backdrop=&quot;true&quot;</code>), <code>&lt;Header&gt;</code> dropdowns (<code>z-[100]</code>), and full-screen Desktop/Mobile Zine overlays (<code>z-[1000]</code>, <code>data-zine-overlay=&quot;true&quot;</code>). Global <code>Escape</code> unpinning automatically yields whenever a modal or Zine overlay is open.</li>
-                                                <li><strong>Relational Contexts &amp; Clickable Connected Entities:</strong> Uses <code>text-zinc-400 font-normal</code> for structural descriptions and <code>text-primary font-normal</code> for connected entity names. Inside Zone 2 of mobile banners and pinned desktop tooltips, visible navigable artists and labels render as interactive yellow links (<code>pointer-events-auto</code>, underline on hover) that smoothly center the target node on the canvas (keeping mobile in Connections with horizontal and obstruction-safe vertical pan, while re-pinning and syncing Deep Cuts on desktop with zero layout persistence churn). Same-entity cross-scene identity twins (<code>bridgeType: &apos;identity&apos;</code> or matching canonical artist/label) are excluded from Zone 2 bullets while distinct cross-scene <code>sonic_lineage</code> peers remain prioritized at the top.</li>
-                                                <li><strong>Micro-Bio / Editorial Typography:</strong> Bio description text uses <code>text-sm leading-relaxed font-normal text-zinc-400</code> matching the 14px Deep Cuts scale to maximize legibility on dark backgrounds. Rendered as a block-level <code>&lt;p&gt;</code> element so line-height applies correctly.</li>
-                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code> with a unified top-right <code>&times;</code> dismiss button (paired with an optional <code>View N more</code> / <code>Show less</code> expansion toggle). Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
+                                                <li><strong>Artist Album Artwork Thumbnail:</strong> Artist snippets with DNA copy and a validated cached <code>detailsCache</code> artwork URL render a pure visual <code>44px</code> square thumbnail (<code>w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0</code>, zero play overlay) beside the lead blurb inside a <code>flex items-start gap-2.5</code> row on both desktop and mobile. Non-artist nodes (Labels, Genres, Origins, Founded), missing DNA copy, <code>not-found</code> monograms, disallowed Wikimedia/Wikipedia hosts, and failed <code>onError</code> images omit the thumbnail cleanly with zero CLS and zero extra network fetches.</li>
+                                                <li><strong>Relational Contexts &amp; Clickable Connected Entities:</strong> Uses <code>text-xs leading-snug text-zinc-400 font-normal</code> for structural descriptions and <code>text-primary font-normal</code> for connected entity names. Inside Zone 2 of mobile banners and pinned desktop tooltips, visible navigable artists and labels render as interactive yellow links (<code>pointer-events-auto</code>, underline on hover) that smoothly center the target node on the canvas (keeping mobile in Connections with horizontal and obstruction-safe vertical pan, while re-pinning and syncing Deep Cuts on desktop with zero layout persistence churn). Same-entity cross-scene identity twins (<code>bridgeType: &apos;identity&apos;</code> or matching canonical artist/label) are excluded from Zone 2 bullets while distinct cross-scene <code>sonic_lineage</code> peers remain prioritized at the top.</li>
+                                                <li><strong>Unified Micro-Bio / Snippet Typography:</strong> Zone 1 DNA copy uses <code>text-xs leading-normal font-normal text-zinc-400</code> (12px) matching Zone 2&apos;s <code>text-xs leading-snug</code> bullets and Metadata titles for crisp vertical density on dark backgrounds. Rendered as a block-level <code>&lt;p&gt;</code> element so line-height applies correctly.</li>
+                                                <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner restricted to <code>max-h-[55vh]</code> at <code>top: 0</code>, dismissing via empty-canvas tap (<code>clickDistance(6)</code>) or a centered bottom grab-handle pill (<code>w-8 h-1 rounded-full bg-zinc-700/80</code>, tap or upward swipe on the handle), paired with an optional <code>View N more</code> / <code>Show less</code> expansion toggle. Internally, it utilizes a unified <code>overflow-y-auto</code> layout wrapper combining both narrative DNA and direct connection lists to ensure uniform, synchronized scrolling.</li>
                                                 <li><strong>Client-Side US English:</strong> Upstream Firestore description strings flow directly, relying on standard US English from the backend.</li>
                                             </ul>
                                         </div>
@@ -5223,7 +5232,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-col items-start">
                                             <div className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest mb-1 ml-1">Zcene AI</div>
                                             <div className="bg-zinc-900/50 text-zinc-300 border-l-4 border-zinc-600 px-4 py-2.5 rounded-xl text-base shadow-sm max-w-[90%]">
-                                                They were a defining part of the second wave of emo, often compared to Sunny Day Real Estate.
+                                                They were a defining part of the second wave of emo, often compared to{' '}
+                                                <span className="text-primary font-normal hover:underline decoration-primary/70 underline-offset-2 cursor-pointer">
+                                                    Sunny Day Real Estate
+                                                </span>.
                                             </div>
                                         </div>
                                         <div className="flex flex-col items-end">
@@ -5250,6 +5262,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="space-y-2">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">User Input</h4>
                                             <p className="text-sm text-zinc-400">Uses <strong>bg-zinc-800</strong> with a <strong>border-r-4 border-primary</strong> accent. The <strong>rounded-xl</strong> visually anchors the message to the user's side of the conversation.</p>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Clickable On-Board Artist Links</h4>
+                                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                                Assistant replies in both <strong>Instant</strong> and <strong>Deep Web</strong> Q&amp;A automatically link the first mention of each canonical on-board artist per message using <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">text-primary font-normal hover:underline</code> (resetting cleanly on subsequent messages and deferred until streaming completes). Matching is case-sensitive, diacritic-aware, boundary-safe, and longest-match-first, excluding user messages and the current artist. Multi-scene resolution prioritizes bright, non-dimmed primary nodes (with a Deep Cuts-first fallback if an artist&apos;s only scene is dimmed or filtered out) and navigates directly via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">onNodeClick(node, true)</code>.
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -5773,7 +5791,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Pins the contextual snippet container with unified top-right <code>&times;</code> dismissal inside a zero-reflow <code>relative pr-8</code> gutter, wider <code>+36px</code> node ring clearance (<code>DESKTOP_TOOLTIP_NODE_GAP</code>), canvas-aware bounds clamping (clearing the <code>CONNECTIONS</code> header, top Legend bar, and bottom panel edge while left-flipping inside <code>CONNECTIONS</code> before <code>DEEP CUTS</code> with a narrow-column viewport fallback), pan/zoom screen position freeze once pinned (clearing transient unpinned hover previews on drag start), single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets render a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned stationary until dismissed via <code>&times;</code>, <code>Escape</code>, re-click, or background click (where <code>&times;</code> / <code>Escape</code> closes only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with top-right <code>&times;</code> dismissal.
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), wider <code>+36px</code> node ring clearance (<code>DESKTOP_TOOLTIP_NODE_GAP</code>), canvas-aware bounds clamping (clearing the <code>CONNECTIONS</code> header, top Legend bar, and bottom panel edge while left-flipping inside <code>CONNECTIONS</code> before <code>DEEP CUTS</code> with a narrow-column viewport fallback), pan/zoom screen position freeze once pinned (clearing transient unpinned hover previews on drag start), single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets unify onto the <code>text-xs</code> scale (<code>leading-normal</code> lead DNA and <code>leading-snug</code> connection bullets), render a pure visual <code>w-11 h-11</code> cached artwork thumbnail beside the lead blurb (omitted on non-artist nodes, missing DNA, <code>not-found</code>, disallowed hosts, and <code>onError</code>), and display a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets, paired with the shortened mobile <code>View X more</code> expand CTA. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned stationary until dismissed via <code>Escape</code>, re-click, or background click (where <code>Escape</code> and re-click close only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner with empty-canvas tap or centered bottom grab-handle dismissal.
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
@@ -5782,7 +5800,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <h4 className="text-base font-semibold text-zinc-200 uppercase tracking-widest">State 2: Action Gateway</h4>
                                         </div>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong>Trigger:</strong> Re-click or top-right <code>&times;</code> / <code>Escape</code> on a pinned desktop Entity node, Tap 2 on mobile, or Deep Cut pagination selection.
+                                            <strong>Trigger:</strong> Re-click or <code>Escape</code> on a pinned desktop Entity node, Tap 2 on mobile, or Deep Cut pagination selection.
                                             <br /><br />
                                             <strong>Behavior:</strong> Dismisses the floating snippet box to keep the connections canvas unobstructed while retaining the sidebar Deep Cuts panel (housing the <code>Explore</code> compass action and node controls) and keeping all 1st-degree <code>#F6E468</code> yellow connection lines and cross-scene arcs illuminated.
                                         </p>

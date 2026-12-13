@@ -2450,29 +2450,27 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       }
       expect(within(zone15).queryAllByRole('button')).toHaveLength(0);
 
-      // 2. Hover non-seed artist WITHOUT DNA: Zone 1.5 takes permanent pr-8 zero-reflow gutter, Sound omitted cleanly
+      // 2. Hover non-seed artist WITHOUT DNA: Zone 1.5 renders flush full-width (no pr-8 / × gutter), Sound omitted cleanly
       fireEvent.mouseEnter(noDnaEl!);
       await waitFor(() => {
         const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
         expect(within(tip).queryByTestId('snippet-zone-1-dna')).toBeNull();
         const z15 = within(tip).getByTestId('snippet-zone-1-5-gravity');
-        expect(z15.className).toContain('pr-8');
+        expect(z15.className).not.toContain('pr-8');
         expect(within(z15).queryByTestId('snippet-gravity-sound')).toBeNull();
         expect(within(z15).getAllByTestId('snippet-gravity-lineage').length).toBeGreaterThan(0);
       });
 
-      // Pin NoDnaBand on click -> × button mounts directly inside Zone 1.5 with zero gutter shift
+      // Pin NoDnaBand on click -> zero × button, flush alignment, Escape dismisses pinned tooltip cleanly
       fireEvent.click(noDnaEl!);
-      let closeBtn!: HTMLElement;
       await waitFor(() => {
         const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
-        const z15 = within(tip).getByTestId('snippet-zone-1-5-gravity');
-        closeBtn = within(z15).getByRole('button', { name: 'Close snippet' });
-        expect(closeBtn).toBeInTheDocument();
+        expect(within(tip).getByTestId('snippet-zone-1-5-gravity')).toBeInTheDocument();
+        expect(within(tip).queryByRole('button', { name: 'Close snippet' })).toBeNull();
       });
 
-      // Dismiss pinned tooltip via × inside Zone 1.5 before testing transient hovers on Root/Label/Genre
-      fireEvent.click(closeBtn);
+      // Dismiss pinned tooltip via Escape before testing transient hovers on Root/Label/Genre
+      fireEvent.keyDown(window, { key: 'Escape' });
       await waitFor(() => {
         expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
       });
@@ -2842,7 +2840,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(onNodeClick).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-2::the-smashing-pumpkins-us' }));
 
       // Hover Label Roadrunner -> twin Roadrunner Records excluded, connected artist Thursday preserved
-      fireEvent.click(screen.getByRole('button', { name: 'Close snippet' }));
+      fireEvent.keyDown(window, { key: 'Escape' });
       fireEvent.mouseEnter(roadrunnerNodeEl!);
       const labelTip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
       expect(labelTip.textContent).toContain('Label known for heavy guitar rosters.');
@@ -3989,8 +3987,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(printRootLabel.className).toContain('print:break-words');
 
       const mgSrc = readRepoFile('components/MusicGraph.tsx');
-      expect(mgSrc).toContain('className="text-sm leading-snug min-w-0 break-words"');
-      expect(mgSrc).toContain('className="text-sm leading-relaxed font-normal text-zinc-400 m-0 min-w-0 break-words"');
+      expect(mgSrc).toContain('className="text-xs leading-snug min-w-0 break-words"');
+      expect(mgSrc).toContain('className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words"');
       expect(mgSrc).toContain('<span className="min-w-0 break-words">');
     });
 
