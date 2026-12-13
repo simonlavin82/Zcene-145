@@ -226,9 +226,11 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     fireEvent.click(screen.getByTestId('topup-preset-150'));
-    expect(screen.getByTestId('stripe-sim-headline')).toHaveTextContent(
-      'Stripe Checkout Simulation — Confirm £15.00 Top-Up for 150 Tokens'
-    );
+    expect(screen.getByTestId('topup-summary-tokens')).toHaveTextContent('150 Tokens');
+    expect(screen.getByTestId('topup-computed-price')).toHaveTextContent('£15.00');
+    expect(screen.getByTestId('topup-receipt-summary')).toHaveTextContent('20T');
+    expect(screen.getByTestId('topup-receipt-summary')).toHaveTextContent('170 Tokens');
+    expect(screen.queryByText(/Stripe Checkout Simulation/i)).not.toBeInTheDocument();
 
     // Confirm button remains disabled until UK/EU immediate delivery waiver is checked
     const confirmBtn = screen.getByTestId('stripe-confirm-button');

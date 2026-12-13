@@ -106,7 +106,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       updatedAt: { toMillis: () => Date.now() - 86400000 },
     };
 
-    it('restructures slide-out drawer menu in Header to the exact 10-item sequence', () => {
+    it('restructures slide-out drawer menu in Header to the 4-group hairline-divided sequence', () => {
       const onNavigate = vi.fn();
       const onLogout = vi.fn();
       const setIsProfileOpen = vi.fn();
@@ -136,39 +136,49 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         />
       );
 
-      // Verify menu buttons
-      const menuButtons = screen.getAllByRole('button');
+      // Verify menu buttons inside profile dropdown
+      const dropdown = screen.getByTestId('header-profile-dropdown');
+      const menuButtons = Array.from(dropdown.querySelectorAll('button'));
       const menuTextList = menuButtons.map(b => b.textContent?.trim() || '');
 
-      // Check presence and relative order of the items
+      // Check presence and relative 4-group order of the items
       const discoveryIndex = menuTextList.findIndex(t => t.includes('Discovery Ledger'));
       const trashIndex = menuTextList.findIndex(t => t.includes('Trash'));
+      const readyChimeIndex = menuTextList.findIndex(t => t.includes('Ready Chime'));
+      const restartIndex = menuTextList.findIndex(t => t.includes('Restart Walkthrough'));
       const helpIndex = menuTextList.findIndex(t => t.includes('Help'));
+      const termsIndex = menuTextList.findIndex(t => t.includes('Terms & Privacy'));
       const engineIndex = menuTextList.findIndex(t => t.includes('Engine'));
       const designIndex = menuTextList.findIndex(t => t.includes('Design System'));
-      const restartIndex = menuTextList.findIndex(t => t.includes('Restart Walkthrough'));
       const instagramIndex = menuTextList.findIndex(t => t.includes('Instagram'));
       const signOutIndex = menuTextList.findIndex(t => t.includes('Sign Out'));
       const deleteAccountIndex = menuTextList.findIndex(t => t.includes('Delete Account'));
 
       expect(discoveryIndex).toBeGreaterThan(-1);
       expect(trashIndex).toBeGreaterThan(discoveryIndex);
-      expect(helpIndex).toBeGreaterThan(trashIndex);
-      expect(engineIndex).toBeGreaterThan(helpIndex);
+      expect(readyChimeIndex).toBeGreaterThan(trashIndex);
+      expect(restartIndex).toBeGreaterThan(readyChimeIndex);
+      expect(helpIndex).toBeGreaterThan(restartIndex);
+      expect(termsIndex).toBeGreaterThan(helpIndex);
+      expect(engineIndex).toBeGreaterThan(termsIndex);
       expect(designIndex).toBeGreaterThan(engineIndex);
-      expect(restartIndex).toBeGreaterThan(designIndex);
-      expect(instagramIndex).toBeGreaterThan(restartIndex);
+      expect(instagramIndex).toBeGreaterThan(designIndex);
       expect(signOutIndex).toBeGreaterThan(instagramIndex);
       // V47.6: Sole Admin account never sees Delete Account in Profile Menu
       expect(deleteAccountIndex).toBe(-1);
+      expect(dropdown.querySelectorAll('.border-t').length).toBe(3);
 
       // Verify Trash item has NO count badges or contextual indicators
       const trashBtn = screen.getByRole('button', { name: /^delete\s*Trash$/i });
       expect(trashBtn).toBeInTheDocument();
       expect(trashBtn.textContent).not.toMatch(/\d+/);
+
+      // Verify Terms & Privacy routes cleanly to /terms
+      fireEvent.click(screen.getByTestId('profile-terms-btn'));
+      expect(onNavigate).toHaveBeenCalledWith('terms');
     });
 
-    it('renders Delete Account below Sign Out for standard non-admin users in Header', () => {
+    it('renders Delete Account below Sign Out for standard non-admin users in Header with 4 grouped sections', () => {
       render(
         <Header
           user={{ uid: 'member-123', email: 'member@zcene.online' } as any}
@@ -192,13 +202,31 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         />
       );
 
-      const menuButtons = screen.getAllByRole('button');
+      const dropdown = screen.getByTestId('header-profile-dropdown');
+      const menuButtons = Array.from(dropdown.querySelectorAll('button'));
       const menuTextList = menuButtons.map(b => b.textContent?.trim() || '');
+      const topUpIndex = menuTextList.findIndex(t => t.includes('Top Up Tokens'));
+      const discoveryIndex = menuTextList.findIndex(t => t.includes('Discovery Ledger'));
+      const trashIndex = menuTextList.findIndex(t => t.includes('Trash'));
+      const readyChimeIndex = menuTextList.findIndex(t => t.includes('Ready Chime'));
+      const restartIndex = menuTextList.findIndex(t => t.includes('Restart Walkthrough'));
+      const helpIndex = menuTextList.findIndex(t => t.includes('Help'));
+      const termsIndex = menuTextList.findIndex(t => t.includes('Terms & Privacy'));
+      const instagramIndex = menuTextList.findIndex(t => t.includes('Instagram'));
       const signOutIndex = menuTextList.findIndex(t => t.includes('Sign Out'));
       const deleteAccountIndex = menuTextList.findIndex(t => t.includes('Delete Account'));
 
-      expect(signOutIndex).toBeGreaterThan(-1);
+      expect(topUpIndex).toBe(0);
+      expect(discoveryIndex).toBeGreaterThan(topUpIndex);
+      expect(trashIndex).toBeGreaterThan(discoveryIndex);
+      expect(readyChimeIndex).toBeGreaterThan(trashIndex);
+      expect(restartIndex).toBeGreaterThan(readyChimeIndex);
+      expect(helpIndex).toBeGreaterThan(restartIndex);
+      expect(termsIndex).toBeGreaterThan(helpIndex);
+      expect(instagramIndex).toBeGreaterThan(termsIndex);
+      expect(signOutIndex).toBeGreaterThan(instagramIndex);
       expect(deleteAccountIndex).toBeGreaterThan(signOutIndex);
+      expect(dropdown.querySelectorAll('.border-t').length).toBe(3);
     });
 
     it('renders clean Dashboard with static heading, strictly active projects, and no toolbar trash icon', () => {

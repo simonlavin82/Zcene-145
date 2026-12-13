@@ -3012,7 +3012,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header/Footer</h4>
-                                            <p className="text-sm text-zinc-400">Uses <strong>bg-zinc-900</strong> to provide visual anchoring against the main body. Features consistent 1px borders for separation. Split footers (e.g., <code className="text-xs text-zinc-300">MyStackDialog</code> <strong>Stack Archive</strong> + <strong>Cancel</strong> / <strong>Done</strong>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code> <strong>Token Activity</strong> + <strong>Cancel</strong> / <strong>Confirm</strong> on <code className="text-xs text-zinc-300">sm:max-w-[480px]</code>, and <code className="text-xs text-zinc-300">TokenConfirmationDialog</code> <strong>Token Pricing</strong> + <strong>Cancel</strong> / <strong>Confirm</strong> with customer-parity <strong>ADMIN · 0T</strong> header pill, compact <strong>Scenes</strong> receipt breakdown (<code className="text-xs text-zinc-300">3 Scenes (2 Root · 1 Bridge)</code> / <code className="text-xs text-zinc-300">1 Scene</code>, omitted for Deep Web), and inline <strong>Wallet Balance</strong> row) standardize on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">px-3</code> Cancel so 375px viewports retain clean horizontal breathing room without stacking.</p>
+                                            <p className="text-sm text-zinc-400">Uses <strong>bg-zinc-900</strong> to provide visual anchoring against the main body. Features consistent 1px borders for separation. Split footers (e.g., <code className="text-xs text-zinc-300">MyStackDialog</code> <strong>Stack Archive</strong> + <strong>Cancel</strong> / <strong>Done</strong>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code> <strong>Token Activity</strong> + <strong>Cancel</strong> / <strong>Confirm</strong> on <code className="text-xs text-zinc-300">sm:max-w-[480px]</code> with symmetrical <code className="text-xs text-zinc-300">£5 / £10 / £15</code> presets, full-width custom quantity input, compact 3-row receipt summary (<code className="text-xs text-zinc-300">Top-Up</code>, <code className="text-xs text-zinc-300">Total</code>, <code className="text-xs text-zinc-300">Wallet Balance</code>), and unboxed <code className="text-xs text-zinc-300">&lt;Checkbox /&gt;</code> legal waiver, and <code className="text-xs text-zinc-300">TokenConfirmationDialog</code> <strong>Token Pricing</strong> + <strong>Cancel</strong> / <strong>Confirm</strong> with customer-parity <strong>ADMIN · 0T</strong> header pill, compact <strong>Scenes</strong> receipt breakdown (<code className="text-xs text-zinc-300">3 Scenes (2 Root · 1 Bridge)</code> / <code className="text-xs text-zinc-300">1 Scene</code>, omitted for Deep Web), and inline <strong>Wallet Balance</strong> row) standardize on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">px-3</code> Cancel so 375px viewports retain clean horizontal breathing room without stacking.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Animation</h4>
@@ -3261,6 +3261,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <p className="text-sm font-medium text-zinc-200 truncate">user@example.com</p>
                                             </div>
                                             
+                                            {/* Group 1: Wallet & Workspace */}
                                             <div className="p-0.5 space-y-0.5">
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary rounded-lg flex items-center justify-between gap-2 whitespace-nowrap">
                                                     <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
@@ -3276,8 +3277,41 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     Discovery Ledger
                                                 </div>
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">delete</span>
+                                                    Trash
+                                                </div>
+                                            </div>
+
+                                            <div className="border-t border-zinc-800/80 my-1" />
+
+                                            {/* Group 2: Preferences */}
+                                            <div className="p-0.5 space-y-0.5">
+                                                <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center justify-between gap-2 whitespace-nowrap">
+                                                    <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
+                                                        <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">notifications_active</span>
+                                                        Ready Chime
+                                                    </span>
+                                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border bg-zinc-800 border-zinc-600 text-zinc-100 whitespace-nowrap shrink-0">
+                                                        On
+                                                    </span>
+                                                </div>
+                                                <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
+                                                    Restart Walkthrough
+                                                </div>
+                                            </div>
+
+                                            <div className="border-t border-zinc-800/80 my-1" />
+
+                                            {/* Group 3: Resources & Legal */}
+                                            <div className="p-0.5 space-y-0.5">
+                                                <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
                                                     <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">help</span>
                                                     Help
+                                                </div>
+                                                <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
+                                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">policy</span>
+                                                    Terms &amp; Privacy
                                                 </div>
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
                                                     <InstagramIcon className="w-[18px] h-[18px] text-zinc-500 shrink-0" />
@@ -3286,14 +3320,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </div>
                                             </div>
 
-                                            <div className="border-t border-zinc-800/80 my-2" />
-                                            
+                                            <div className="border-t border-zinc-800/80 my-1" />
+
+                                            {/* Group 4: Session & Account */}
                                             <div className="p-0.5 space-y-0.5">
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 rounded-lg flex items-center gap-2.5 whitespace-nowrap">
                                                     <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">logout</span>
                                                     Sign Out
                                                 </div>
-                                                <div className="border-t border-zinc-800/80 my-2" />
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] rounded-lg flex items-center gap-2.5 whitespace-nowrap">
                                                     <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete_forever</span>
                                                     Delete Account
@@ -3699,8 +3733,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Design Guidelines</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Grouping & Hierarchy</h4>
-                                            <p className="text-sm text-zinc-400">Separate distinct item groups (account info/guest sign-in, utilities, and session/destructive actions) using thin borders (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">border-zinc-800/80</code>) to maximize reading scannability.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Grouping &amp; Hierarchy</h4>
+                                            <p className="text-sm text-zinc-400">Authenticated profile menus organize items into 4 compact groups (Wallet &amp; Workspace, Preferences, Resources &amp; Legal, and Session &amp; Account) separated by quiet hairline dividers (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">border-t border-zinc-800/80 my-1</code>) with zero section subheaders so the menu remains scannable and clears 375x667 viewports without vertical clipping.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Border Radius & Dimensions</h4>
@@ -3720,7 +3754,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Sign-In Action CTA</h4>
-                                            <p className="text-sm text-zinc-400">Unauthenticated Guest Account dropdowns across Landing, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/help</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/terms</code>, and shared <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/z/:id</code> previews feature a primary white CTA button (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">bg-white text-brand-black rounded-xl px-4 py-2.5 text-sm font-semibold</code>) followed strictly by <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Help</code> and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Instagram</code>, hiding signed-in utilities (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Discovery Ledger</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Trash</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Restart Walkthrough</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">My Stack</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Style</code>).</p>
+                                            <p className="text-sm text-zinc-400">Unauthenticated Guest Account dropdowns across Landing, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/help</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/terms</code>, and shared <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">/z/:id</code> previews feature a primary white CTA button (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">bg-white text-brand-black rounded-xl px-4 py-2.5 text-sm font-semibold</code>) followed strictly by <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Help</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Terms &amp; Privacy</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Instagram</code> with zero stray dividers, hiding signed-in utilities (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Discovery Ledger</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Trash</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Ready Chime</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Restart Walkthrough</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">My Stack</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Markers</code>).</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Multi-Select Filtering</h4>

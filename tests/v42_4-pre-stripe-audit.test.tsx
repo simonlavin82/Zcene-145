@@ -172,9 +172,9 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     const analyticsSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf-8');
     const htmlSrc = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf-8');
 
-    // SimulatedStripeModal
-    expect(modalsSrc).toContain('Questions about billing or token balances? Contact support at');
-    expect(modalsSrc).toContain('ZCENE_SUPPORT_EMAIL');
+    // SimulatedStripeModal stays decluttered (no redundant support contact line; support remains in Help, Terms, GlobalFooter, and UsageAnalyticsPage)
+    expect(modalsSrc).not.toContain('Questions about billing or token balances? Contact support at');
+    expect(modalsSrc).not.toContain('ZCENE_SUPPORT_EMAIL');
 
     // TokenConfirmationDialog links directly to /help#token-economy (where Automated Error Refund Guarantee lives)
     expect(modalsSrc).toContain('href="/help#token-economy"');

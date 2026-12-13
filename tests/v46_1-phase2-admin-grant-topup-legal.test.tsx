@@ -85,17 +85,25 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     const modalBody = screen.getByTestId('simulated-stripe-modal-body');
     expect(modalBody).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto');
 
-    // Preset buttons exist and 100T (£10.00) carries the Popular badge
+    // Preset buttons sit symmetrically without Popular badge, and verbose simulation/support copy is removed
     expect(screen.getByTestId('topup-preset-50')).toHaveTextContent('£5.00');
     expect(screen.getByTestId('topup-preset-100')).toHaveTextContent('£10.00');
-    expect(screen.getByTestId('topup-preset-100')).toHaveTextContent('Popular');
     expect(screen.getByTestId('topup-preset-150')).toHaveTextContent('£15.00');
+    expect(screen.getByTestId('topup-preset-50')).not.toHaveTextContent(/Popular/i);
+    expect(screen.getByTestId('topup-preset-100')).not.toHaveTextContent(/Popular/i);
+    expect(screen.getByTestId('topup-preset-150')).not.toHaveTextContent(/Popular/i);
+    expect(screen.queryByText(/Stripe Checkout Simulation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No real card charge is made/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/support@zcene\.online/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('simulated-stripe-modal').textContent).not.toContain('—');
 
-    // Waiver starts unchecked -> Confirm button disabled
+    // Waiver starts unchecked -> Confirm button disabled; unboxed Checkbox carries AI-inaccuracy + waiver copy
     const waiverCheckbox = screen.getByTestId('stripe-waiver-checkbox') as HTMLInputElement;
     const confirmBtn = screen.getByTestId('stripe-confirm-button');
     expect(waiverCheckbox.checked).toBe(false);
     expect(confirmBtn).toBeDisabled();
+    expect(screen.getByTestId('simulated-stripe-modal')).toHaveTextContent(/minor AI inaccuracies/i);
+    expect(screen.getByTestId('simulated-stripe-modal')).toHaveTextContent(/14-day statutory right of withdrawal/i);
 
     // Terms link opens /terms in a new tab
     const termsLink = screen.getByTestId('stripe-waiver-terms-link');
@@ -115,9 +123,12 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(screen.getByTestId('topup-quantity-error')).toBeInTheDocument();
     expect(confirmBtn).toBeDisabled();
 
-    // Valid custom integer (75T -> £7.50) enables Confirm and calls simulateStripeTopUpCallable
+    // Valid custom integer (75T -> £7.50) updates compact receipt summary live, enables Confirm, and calls simulateStripeTopUpCallable
     fireEvent.change(customInput, { target: { value: '75' } });
+    expect(screen.getByTestId('topup-summary-tokens')).toHaveTextContent('75 Tokens');
     expect(screen.getByTestId('topup-computed-price')).toHaveTextContent('£7.50');
+    expect(screen.getByTestId('topup-receipt-summary')).toHaveTextContent('10T');
+    expect(screen.getByTestId('topup-receipt-summary')).toHaveTextContent('85 Tokens');
     expect(confirmBtn).not.toBeDisabled();
 
     fireEvent.click(confirmBtn);
@@ -236,10 +247,12 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
 
   it('renders TermsPage with UK/EU waiver & 30-day service discontinuation GDPR wind-down clause, linked from GlobalFooter', () => {
     const onNavigate = vi.fn();
+    const onNavigateMenu = vi.fn();
     const onLogin = vi.fn();
     const { unmount: unmountTerms } = render(
       <TermsPage
         onNavigate={onNavigate}
+        onNavigateMenu={onNavigateMenu}
         user={null}
         onLogin={onLogin}
         isProfileOpen={true}
@@ -247,26 +260,40 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
       />
     );
 
-    expect(screen.getByTestId('terms-page')).toBeInTheDocument();
+    const termsPage = screen.getByTestId('terms-page');
+    expect(termsPage).toBeInTheDocument();
+    expect(termsPage).toHaveTextContent(/Last updated: December 2026/i);
+    expect(termsPage.textContent).not.toContain('—');
     expect(screen.getByTestId('terms-digital-waiver-section')).toHaveTextContent(/14-day statutory right of withdrawal/i);
+    expect(screen.getByTestId('terms-refund-guarantee-section')).toHaveTextContent(/technical curation failures/i);
+    expect(screen.getByTestId('terms-ai-accuracy-section')).toHaveTextContent(/AI Curation & Accuracy/i);
+    expect(screen.getByTestId('terms-ai-accuracy-section')).toHaveTextContent(/subjective categorizations or minor factual errors/i);
     expect(screen.getByTestId('terms-discontinuation-section')).toHaveTextContent(/30 days' prior written notice/i);
     expect(screen.getByTestId('terms-discontinuation-section')).toHaveTextContent(/GDPR/i);
+    expect(screen.getByTestId('terms-privacy-section')).toHaveTextContent(/Markers/i);
+    expect(screen.getByTestId('terms-privacy-section')).not.toHaveTextContent(/Style profiles/i);
     expect(screen.getByTestId('terms-privacy-section')).toHaveTextContent(/support@zcene\.online/i);
 
-    // Signed-out Guest Account dropdown on public subpages (/terms, /help) shows only Sign In with Google, Help, Instagram
+    // Signed-out Guest Account dropdown on public subpages (/terms, /help) shows Sign In with Google, Help, Terms & Privacy, Instagram (0 stray dividers)
     const profileDropdown = screen.getByTestId('header-profile-dropdown');
     const dropdownQueries = within(profileDropdown);
     const signInBtn = dropdownQueries.getByRole('button', { name: /Sign In with Google/i });
     expect(signInBtn).toBeInTheDocument();
     expect(dropdownQueries.getByRole('button', { name: /Help/i })).toBeInTheDocument();
+    const termsDropdownBtn = dropdownQueries.getByRole('button', { name: /Terms & Privacy/i });
+    expect(termsDropdownBtn).toBeInTheDocument();
     expect(dropdownQueries.getByRole('button', { name: /Instagram/i })).toBeInTheDocument();
-    expect(dropdownQueries.getAllByRole('button')).toHaveLength(3);
+    expect(dropdownQueries.getAllByRole('button')).toHaveLength(4);
+    expect(profileDropdown.querySelectorAll('.border-t').length).toBe(0);
     expect(dropdownQueries.queryByText(/Discovery Ledger/i)).not.toBeInTheDocument();
     expect(dropdownQueries.queryByRole('button', { name: /Trash/i })).not.toBeInTheDocument();
     expect(dropdownQueries.queryByText(/Restart Walkthrough/i)).not.toBeInTheDocument();
     expect(screen.queryByTitle('My Stack')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Markers')).not.toBeInTheDocument();
     expect(screen.queryByTestId('header-token-pill')).not.toBeInTheDocument();
+
+    fireEvent.click(termsDropdownBtn);
+    expect(onNavigateMenu).toHaveBeenCalledWith('terms');
 
     fireEvent.click(signInBtn);
     expect(onLogin).toHaveBeenCalledTimes(1);
@@ -432,8 +459,14 @@ describe('Phase 2 (v46.1): Admin Token Grant UI, Flexible Simulation Top-Up Moda
     expect(wallSrc).toContain("window.addEventListener('popstate', syncPathname)");
     expect(helpSrc).toContain('onLogin?: () => void;');
     expect(helpSrc).toContain('onLogin={onLogin}');
-    expect(homeSrc).toMatch(/\{user && \(\s*<button[\s\S]*?Restart Walkthrough\s*<\/button>\s*\)\}/);
+    expect(homeSrc).toMatch(/\{user && \(\s*<>[\s\S]*?Restart Walkthrough[\s\S]*?<\/>\s*\)\}/);
+    expect(homeSrc).toContain('Terms &amp; Privacy');
+    expect(homeSrc).toContain('onNavigate(View.Terms)');
+    expect(homeSrc.slice(homeSrc.indexOf('homepage-profile-dropdown'))).not.toContain('group-hover:text-primary');
+    expect(appSrc).toContain('saved Stack, Markers, shared links');
+    expect(appSrc).not.toContain('Style profiles');
     expect(dsSrc).toContain('bg-white text-brand-black rounded-xl px-4 py-2.5 text-sm font-semibold');
     expect(dsSrc).toContain('Discovery Ledger');
+    expect(dsSrc).toContain('Terms &amp; Privacy');
   });
 });

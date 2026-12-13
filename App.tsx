@@ -13593,7 +13593,7 @@ const App: React.FC = () => {
 
               <ModalBody className="flex-1 min-h-0 space-y-3.5 overflow-y-auto">
                 <p className="text-zinc-300 text-sm leading-relaxed">
-                  This will permanently erase your profile, Zcenes, Zines, saved Stack, Style profiles, shared links, and login credentials. This action is irreversible.
+                  This will permanently erase your profile, Zcenes, Zines, saved Stack, Markers, shared links, and login credentials. This action is irreversible.
                 </p>
 
                 <div

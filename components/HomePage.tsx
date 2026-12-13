@@ -221,42 +221,85 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                         </div>
                       )}
 
+                      {/* Group 1: Wallet & Workspace */}
+                      {user && (
+                        <>
+                          <div className="p-0.5 space-y-0.5">
+                            <button
+                              onClick={() => { setIsProfileOpen(false); onNavigate(View.Analytics); }}
+                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                            >
+                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">monitoring</span>
+                              Discovery Ledger
+                            </button>
+                          </div>
+                          <div className="border-t border-zinc-800/80 my-1" />
+                        </>
+                      )}
+
+                      {/* Group 2: Preferences */}
+                      {user && (
+                        <>
+                          <div className="p-0.5 space-y-0.5">
+                            <button
+                              onClick={() => {
+                                setIsProfileOpen(false);
+                                if (onRestartWalkthrough) {
+                                  onRestartWalkthrough();
+                                } else {
+                                  try {
+                                    localStorage.removeItem('zcene_onboarding_progress');
+                                  } catch (e) {
+                                    console.error(e);
+                                  }
+                                }
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                            >
+                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
+                              Restart Walkthrough
+                            </button>
+                          </div>
+                          <div className="border-t border-zinc-800/80 my-1" />
+                        </>
+                      )}
+
+                      {/* Group 3: Resources & Legal */}
                       <div className="p-0.5 space-y-0.5">
                         <button
                           onClick={() => { setIsProfileOpen(false); onNavigate(View.Help); }}
                           className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
                         >
-                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">help</span>
+                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">help</span>
                           Help
+                        </button>
+
+                        <button
+                          data-testid="homepage-profile-terms-btn"
+                          onClick={() => { setIsProfileOpen(false); onNavigate(View.Terms); }}
+                          className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                        >
+                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">policy</span>
+                          Terms &amp; Privacy
                         </button>
 
                         {isAdmin && (
                           <>
                             <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate(View.StyleGuide); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">grid_view</span>
-                              Design System
-                            </button>
-                            <button
                               onClick={() => { setIsProfileOpen(false); onNavigate(View.Engine); }}
                               className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
                             >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">settings_input_component</span>
+                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">settings_input_component</span>
                               Engine
                             </button>
+                            <button
+                              onClick={() => { setIsProfileOpen(false); onNavigate(View.StyleGuide); }}
+                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                            >
+                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">grid_view</span>
+                              Design System
+                            </button>
                           </>
-                        )}
-
-                        {user && (
-                          <button
-                            onClick={() => { setIsProfileOpen(false); onNavigate(View.Analytics); }}
-                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                          >
-                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">monitoring</span>
-                            Discovery Ledger
-                          </button>
                         )}
 
                         <button
@@ -266,42 +309,22 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                           }}
                           className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
                         >
-                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">camera_alt</span>
+                          <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">camera_alt</span>
                           Instagram
                           <span className="material-symbols-outlined !text-[12px] ml-auto opacity-40 shrink-0">open_in_new</span>
                         </button>
-
-                        {user && (
-                          <button
-                            onClick={() => {
-                              setIsProfileOpen(false);
-                              if (onRestartWalkthrough) {
-                                onRestartWalkthrough();
-                              } else {
-                                try {
-                                  localStorage.removeItem('zcene_onboarding_progress');
-                                } catch (e) {
-                                  console.error(e);
-                                }
-                              }
-                            }}
-                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                          >
-                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">restart_alt</span>
-                            Restart Walkthrough
-                          </button>
-                        )}
                       </div>
 
+                      {/* Group 4: Session & Account */}
                       {user && (
                         <>
-                          <div className="border-t border-zinc-800/80 my-2" />
+                          <div className="border-t border-zinc-800/80 my-1" />
                           <div className="p-0.5 space-y-0.5">
                             <button
                               onClick={() => { setIsProfileOpen(false); onLogout(); }}
                               className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
                             >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 group-hover:text-primary shrink-0">logout</span>
+                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">logout</span>
                               Sign Out
                             </button>
                           </div>

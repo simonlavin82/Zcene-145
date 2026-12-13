@@ -112,7 +112,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               Terms of Service &amp; Privacy
             </h1>
             <p className="text-xs font-mono text-zinc-500">
-              Last updated: November 2026 · Contact: {ZCENE_SUPPORT_EMAIL}
+              Last updated: December 2026 · Contact: {ZCENE_SUPPORT_EMAIL}
             </p>
           </header>
 
@@ -133,7 +133,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
               2. Automated System-Error Refund Guarantee
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              If a curation pipeline fails due to an AI generation failure, backend timeout, or system error before delivering a completed Zcene, spent settlement tokens are refunded automatically back to your wallet balance and recorded in your immutable Discovery Ledger. If you believe an error was not refunded automatically, email{' '}
+              If a curation pipeline fails due to a technical generation error, backend timeout, or system failure before delivering a completed Zcene, spent settlement tokens are refunded automatically back to your wallet balance and recorded in your immutable Discovery Ledger. Automatic refunds apply strictly to technical curation failures and do not apply to subjective AI categorizations or minor metadata inaccuracies (see Section 3). If you believe a technical failure was not refunded automatically, email{' '}
               <a href={ZCENE_SUPPORT_MAILTO} className="text-primary hover:underline font-mono">
                 {ZCENE_SUPPORT_EMAIL}
               </a>{' '}
@@ -141,9 +141,21 @@ export const TermsPage: React.FC<TermsPageProps> = ({
             </p>
           </section>
 
+          <section className="space-y-3" data-testid="terms-ai-accuracy-section">
+            <h2 className="text-xl font-medium text-white">
+              3. AI Curation &amp; Accuracy
+            </h2>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              Zcene is an AI-assisted music discovery tool built for creative exploration and editorial inspiration. While we combine automated curation with catalog verification and continuously strive for accuracy, AI-generated artist connections, sonic profiles, editorial commentary, and metadata (such as genres, record labels, origins, lineups, or album details) may occasionally contain subjective categorizations or minor factual errors.
+            </p>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              Because Zcene is designed for creative discovery rather than as a definitive reference encyclopedia, subjective connections or minor factual inaccuracies in a delivered Zcene or Deep Web Q&amp;A response do not qualify for token refunds. Automatic refunds apply strictly to technical curation failures as described in Section 2.
+            </p>
+          </section>
+
           <section className="space-y-3" data-testid="terms-discontinuation-section">
             <h2 className="text-xl font-medium text-white">
-              3. 30-Day Service Discontinuation &amp; GDPR Wind-Down Clause
+              4. 30-Day Service Discontinuation &amp; GDPR Wind-Down Clause
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
               Zcene is an independent music discovery service. Should we ever decide to permanently discontinue the service, we commit to providing at least <strong className="text-zinc-200">30 days&apos; prior written notice</strong> via your registered Google Sign-In email address and a prominent in-app banner.
@@ -159,13 +171,13 @@ export const TermsPage: React.FC<TermsPageProps> = ({
 
           <section className="space-y-3" data-testid="terms-privacy-section">
             <h2 className="text-xl font-medium text-white">
-              4. Account Data, Privacy &amp; Self-Service Deletion
+              5. Account Data, Privacy &amp; Self-Service Deletion
             </h2>
             <p className="text-sm text-zinc-400 leading-relaxed">
               We collect only the Google Sign-In email address and profile display name necessary to authenticate your account, persist your private Zcene workspaces, and maintain your immutable token wallet ledger. We do not sell personal data or display third-party advertising. You may decline optional Google Analytics telemetry via the consent banner and may permanently delete your account at any time from your Profile menu (recent Google re-authentication is verified for your security).
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Voluntary self-service account deletion permanently erases your Google login link, profile, Zcenes, Zines, saved Stack, Style profiles, shared links, and personal query records in accordance with UK GDPR and EU GDPR Article 17. Any remaining unused token balance or active Deep Web Q&amp;A pass is permanently forfeited and non-refundable upon voluntary deletion. Minimal anonymised aggregate billing totals (containing zero personal data) are retained exclusively for statutory tax and accounting compliance.
+              Voluntary self-service account deletion permanently erases your Google login link, profile, Zcenes, Zines, saved Stack, Markers, shared links, and personal query records in accordance with UK GDPR and EU GDPR Article 17. Any remaining unused token balance or active Deep Web Q&amp;A pass is permanently forfeited and non-refundable upon voluntary deletion. Minimal anonymised aggregate billing totals (containing zero personal data) are retained exclusively for statutory tax and accounting compliance.
             </p>
             <p className="text-sm text-zinc-400 leading-relaxed">
               For privacy inquiries, GDPR data requests, or billing support, contact{' '}

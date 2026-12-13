@@ -1,5 +1,5 @@
 import { ModalFooter, ModalFooterLink, ModalContainer, ModalBackdrop, ModalHeader, ModalBody } from './ui/Dialog';
-import { Input, Button } from './ui/Primitives';
+import { Input, Button, Checkbox } from './ui/Primitives';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   StackItem, Node, UserTaste, DisambiguationCandidateStub, 
@@ -27,8 +27,6 @@ import {
   MAX_TOP_UP_TOKENS,
   formatGbpFromTokens,
   TokenTopUpTierId,
-  ZCENE_SUPPORT_EMAIL,
-  ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 
@@ -928,7 +926,6 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
           <div className="grid grid-cols-3 gap-2.5">
             {TOP_UP_PRESET_QUANTITIES.map((presetQty) => {
               const isSelected = isValidQuantity && parsedQuantity === presetQty;
-              const isPopular = presetQty === 100;
               return (
                 <button
                   key={presetQty}
@@ -945,11 +942,6 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
                       : 'bg-zinc-900/70 border-zinc-800 text-zinc-300 hover:border-zinc-600'
                   }`}
                 >
-                  {isPopular && (
-                    <span className="absolute -top-2 px-1.5 py-0.2 rounded-full bg-primary text-brand-black text-[9px] font-bold uppercase tracking-wider">
-                      Popular
-                    </span>
-                  )}
                   <span className="text-lg font-semibold text-white">{formatGbpFromTokens(presetQty)}</span>
                   <span className="text-xs font-mono text-primary font-semibold mt-0.5">
                     {presetQty} Tokens
@@ -965,28 +957,23 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
               <span>Custom token quantity</span>
               <span className="font-mono text-[11px] text-zinc-500">Min {MIN_TOP_UP_TOKENS}T · £0.10 / Token</span>
             </label>
-            <div className="flex items-center gap-2.5">
-              <input
-                id="topup-custom-quantity"
-                type="number"
-                inputMode="numeric"
-                min={MIN_TOP_UP_TOKENS}
-                max={MAX_TOP_UP_TOKENS}
-                step={1}
-                data-testid="topup-custom-quantity"
-                disabled={isProcessing}
-                value={quantityInput}
-                onChange={(e) => {
-                  setQuantityInput(e.target.value);
-                  setErrorMsg(null);
-                }}
-                placeholder={`Min ${MIN_TOP_UP_TOKENS}`}
-                className="flex-1 h-[38px] appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary disabled:opacity-50"
-              />
-              <div className="px-3 h-[38px] rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center font-mono text-xs text-white whitespace-nowrap" data-testid="topup-computed-price">
-                {isValidQuantity ? priceDisplay : '—'}
-              </div>
-            </div>
+            <input
+              id="topup-custom-quantity"
+              type="number"
+              inputMode="numeric"
+              min={MIN_TOP_UP_TOKENS}
+              max={MAX_TOP_UP_TOKENS}
+              step={1}
+              data-testid="topup-custom-quantity"
+              disabled={isProcessing}
+              value={quantityInput}
+              onChange={(e) => {
+                setQuantityInput(e.target.value);
+                setErrorMsg(null);
+              }}
+              placeholder={`Min ${MIN_TOP_UP_TOKENS}`}
+              className="w-full h-[38px] appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary disabled:opacity-50"
+            />
             {quantityValidationError && (
               <p className="text-[11px] text-amber-400" data-testid="topup-quantity-error">
                 {quantityValidationError}
@@ -994,54 +981,57 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
             )}
           </div>
 
-          <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3.5 space-y-2">
-            <div className="text-xs font-medium text-white leading-relaxed" data-testid="stripe-sim-headline">
-              {isValidQuantity
-                ? `Stripe Checkout Simulation — Confirm ${priceDisplay} Top-Up for ${parsedQuantity} Tokens`
-                : `Stripe Checkout Simulation — Enter at least ${MIN_TOP_UP_TOKENS} Tokens`}
-            </div>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">
-              No real card charge is made during beta testing. Confirming credits {isValidQuantity ? parsedQuantity : 0} Tokens directly to your Zcene wallet.
-            </p>
-            <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between font-mono text-xs">
-              <span className="text-zinc-500">Wallet Balance:</span>
-              <span className="text-zinc-200">
-                {currentBalance}T <span className="text-zinc-500">→</span>{' '}
-                <strong className="text-primary">{currentBalance + displayQuantity} Tokens</strong>
+          {/* Compact Receipt Summary */}
+          <div
+            data-testid="topup-receipt-summary"
+            className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3.5 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2 font-mono text-xs">
+              <span className="text-zinc-400">Top-Up:</span>
+              <span className="text-zinc-200 font-medium" data-testid="topup-summary-tokens">
+                {isValidQuantity ? `${parsedQuantity} Tokens` : '--'}
               </span>
             </div>
-            <p className="text-[10px] text-zinc-500 pt-1.5 border-t border-zinc-800/60 leading-relaxed">
-              Questions about billing or token balances? Contact support at{' '}
-              <a href={ZCENE_SUPPORT_MAILTO} className="text-zinc-400 hover:text-primary underline">
-                {ZCENE_SUPPORT_EMAIL}
-              </a>.
-            </p>
+            <div className="flex items-center justify-between gap-2 font-mono text-xs">
+              <span className="text-zinc-400">Total:</span>
+              <span className="text-primary font-bold text-sm" data-testid="topup-computed-price">
+                {isValidQuantity ? priceDisplay : '--'}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2 font-mono text-xs">
+              <span className="text-zinc-500 whitespace-nowrap">Wallet Balance:</span>
+              <span className="text-zinc-200 text-right">
+                {currentBalance}T <span className="text-zinc-500">→</span>{' '}
+                <strong className="text-primary">
+                  {currentBalance + displayQuantity} {currentBalance + displayQuantity === 1 ? 'Token' : 'Tokens'}
+                </strong>
+              </span>
+            </div>
           </div>
 
           {/* Required UK/EU Digital Goods Immediate Delivery Waiver */}
-          <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              data-testid="stripe-waiver-checkbox"
-              checked={waiverAccepted}
-              disabled={isProcessing}
-              onChange={(e) => setWaiverAccepted(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-primary cursor-pointer shrink-0"
-            />
-            <span className="text-[11px] text-zinc-400 leading-relaxed">
-              I request immediate digital delivery of these Zcene tokens, acknowledge that I waive my 14-day statutory right of withdrawal once credited, and agree that spent tokens are non-refundable (subject to our automatic system-error refund guarantee). I agree to the{' '}
-              <a
-                href="/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="stripe-waiver-terms-link"
-                onClick={(e) => e.stopPropagation()}
-                className="text-primary hover:underline font-medium"
-              >
-                Terms of Service
-              </a>.
-            </span>
-          </label>
+          <Checkbox
+            data-testid="stripe-waiver-checkbox"
+            checked={waiverAccepted}
+            disabled={isProcessing}
+            onChange={(e) => setWaiverAccepted(e.target.checked)}
+            className="gap-2.5 py-0.5 select-none"
+            label={
+              <span className="block text-[11px] text-zinc-400 leading-relaxed">
+                I request immediate digital delivery of these Zcene tokens and waive my 14-day statutory right of withdrawal once credited. I agree that spent tokens are non-refundable, including for minor AI inaccuracies (automatic refunds apply strictly to system or generation failures), and accept the{' '}
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="stripe-waiver-terms-link"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-primary hover:underline font-medium"
+                >
+                  Terms of Service
+                </a>.
+              </span>
+            }
+          />
         </ModalBody>
 
         {errorMsg && (

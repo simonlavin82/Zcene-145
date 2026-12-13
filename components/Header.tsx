@@ -470,50 +470,114 @@ const Header: React.FC<HeaderProps> = ({
                             </button>
                           </div>
                         )}
-                        <div className="p-0.5 space-y-0.5">
-                          {/* 1. Top Up Tokens */}
-                          {user && !isGuest && !isAdmin && (
-                            <button
-                              data-testid="profile-topup-btn"
-                              onClick={() => { setIsProfileOpen(false); triggerTopUpModal(); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group"
-                            >
-                              <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
-                                <span className="material-symbols-outlined !text-[18px] text-primary shrink-0">bolt</span>
-                                Top Up Tokens
-                              </span>
-                              <span
-                                data-testid="profile-topup-badge"
-                                className="font-mono text-[10px] bg-primary/15 border border-primary/30 px-1.5 py-0.5 rounded text-primary whitespace-nowrap shrink-0"
+                        {/* Group 1: Wallet & Workspace */}
+                        {user && !isGuest && (
+                          <>
+                            <div className="p-0.5 space-y-0.5">
+                              {!isAdmin && (
+                                <button
+                                  data-testid="profile-topup-btn"
+                                  onClick={() => { setIsProfileOpen(false); triggerTopUpModal(); }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group"
+                                >
+                                  <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
+                                    <span className="material-symbols-outlined !text-[18px] text-primary shrink-0">bolt</span>
+                                    Top Up Tokens
+                                  </span>
+                                  <span
+                                    data-testid="profile-topup-badge"
+                                    className="font-mono text-[10px] bg-primary/15 border border-primary/30 px-1.5 py-0.5 rounded text-primary whitespace-nowrap shrink-0"
+                                  >
+                                    {tokenBalance}
+                                  </span>
+                                </button>
+                              )}
+
+                              <button
+                                onClick={() => { setIsProfileOpen(false); onNavigate('analytics'); }}
+                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
                               >
-                                {tokenBalance}
-                              </span>
-                            </button>
-                          )}
+                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">monitoring</span>
+                                Discovery Ledger
+                              </button>
 
-                          {/* 2. Discovery Ledger */}
-                          {user && !isGuest && (
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate('analytics'); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">monitoring</span>
-                              Discovery Ledger
-                            </button>
-                          )}
+                              <button
+                                onClick={() => { setIsProfileOpen(false); onNavigate('trash'); }}
+                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                              >
+                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">delete</span>
+                                Trash
+                              </button>
+                            </div>
+                            <div className="border-t border-zinc-800/80 my-1" />
+                          </>
+                        )}
 
-                          {/* 3. Trash (No contextual count indicators) */}
-                          {user && !isGuest && (
-                            <button
-                              onClick={() => { setIsProfileOpen(false); onNavigate('trash'); }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">delete</span>
-                              Trash
-                            </button>
-                          )}
+                        {/* Group 2: Preferences */}
+                        {user && (
+                          <>
+                            <div className="p-0.5 space-y-0.5">
+                              {!isGuest && (
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={isReadyChimeEnabled}
+                                  data-testid="profile-ready-chime-toggle"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const next = !isReadyChimeEnabled;
+                                    setReadyChimeEnabled(next);
+                                    setIsReadyChimeEnabled(next);
+                                    if (next) {
+                                      unlockAudioContext();
+                                    }
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group cursor-pointer"
+                                >
+                                  <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
+                                    <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
+                                      {isReadyChimeEnabled ? 'notifications_active' : 'notifications_off'}
+                                    </span>
+                                    Ready Chime
+                                  </span>
+                                  <span
+                                    data-testid="profile-ready-chime-badge"
+                                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
+                                      isReadyChimeEnabled
+                                        ? 'bg-zinc-800 border-zinc-600 text-zinc-100'
+                                        : 'bg-zinc-950 border-zinc-800 text-zinc-500'
+                                    }`}
+                                  >
+                                    {isReadyChimeEnabled ? 'On' : 'Off'}
+                                  </span>
+                                </button>
+                              )}
 
-                          {/* 4. Help */}
+                              <button
+                                onClick={() => {
+                                  setIsProfileOpen(false);
+                                  if (onRestartWalkthrough) {
+                                    onRestartWalkthrough();
+                                  } else {
+                                    try {
+                                      localStorage.removeItem('zcene_onboarding_progress');
+                                    } catch (e) {
+                                      console.error(e);
+                                    }
+                                  }
+                                }}
+                                className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                              >
+                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
+                                Restart Walkthrough
+                              </button>
+                            </div>
+                            <div className="border-t border-zinc-800/80 my-1" />
+                          </>
+                        )}
+
+                        {/* Group 3: Resources & Legal */}
+                        <div className="p-0.5 space-y-0.5">
                           <button
                             onClick={() => { setIsProfileOpen(false); onNavigate('help'); }}
                             className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
@@ -522,7 +586,15 @@ const Header: React.FC<HeaderProps> = ({
                             Help
                           </button>
 
-                          {/* 5. Engine (Admin only) */}
+                          <button
+                            data-testid="profile-terms-btn"
+                            onClick={() => { setIsProfileOpen(false); onNavigate('terms'); }}
+                            className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                          >
+                            <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">policy</span>
+                            Terms &amp; Privacy
+                          </button>
+
                           {isAdmin && (
                             <button
                               onClick={() => { setIsProfileOpen(false); onNavigate('engine'); }}
@@ -533,7 +605,6 @@ const Header: React.FC<HeaderProps> = ({
                             </button>
                           )}
 
-                          {/* 6. Design System (Admin only) */}
                           {isAdmin && (
                             <button
                               onClick={() => { setIsProfileOpen(false); onNavigate('design'); }}
@@ -544,66 +615,6 @@ const Header: React.FC<HeaderProps> = ({
                             </button>
                           )}
 
-                          {/* 7. Restart Walkthrough */}
-                          {user && (
-                            <button
-                              onClick={() => {
-                                setIsProfileOpen(false);
-                                if (onRestartWalkthrough) {
-                                  onRestartWalkthrough();
-                                } else {
-                                  try {
-                                    localStorage.removeItem('zcene_onboarding_progress');
-                                  } catch (e) {
-                                    console.error(e);
-                                  }
-                                }
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                            >
-                              <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
-                              Restart Walkthrough
-                            </button>
-                          )}
-
-                          {/* 8. Ready Chime Preference */}
-                          {user && !isGuest && (
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={isReadyChimeEnabled}
-                              data-testid="profile-ready-chime-toggle"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const next = !isReadyChimeEnabled;
-                                setReadyChimeEnabled(next);
-                                setIsReadyChimeEnabled(next);
-                                if (next) {
-                                  unlockAudioContext();
-                                }
-                              }}
-                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group cursor-pointer"
-                            >
-                              <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
-                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
-                                  {isReadyChimeEnabled ? 'notifications_active' : 'notifications_off'}
-                                </span>
-                                Ready Chime
-                              </span>
-                              <span
-                                data-testid="profile-ready-chime-badge"
-                                className={`font-mono text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
-                                  isReadyChimeEnabled
-                                    ? 'bg-zinc-800 border-zinc-600 text-zinc-100'
-                                    : 'bg-zinc-950 border-zinc-800 text-zinc-500'
-                                }`}
-                              >
-                                {isReadyChimeEnabled ? 'On' : 'Off'}
-                              </span>
-                            </button>
-                          )}
-
-                          {/* 8. Instagram (External link) */}
                           <button
                             onClick={() => {
                               setIsProfileOpen(false);
@@ -617,9 +628,10 @@ const Header: React.FC<HeaderProps> = ({
                           </button>
                         </div>
 
+                        {/* Group 4: Session & Account */}
                         {user && (
                           <>
-                            <div className="border-t border-zinc-800/80 my-2" />
+                            <div className="border-t border-zinc-800/80 my-1" />
                             <div className="p-0.5 space-y-0.5">
                               <button
                                 onClick={() => { setIsProfileOpen(false); onLogout(); }}
@@ -629,16 +641,13 @@ const Header: React.FC<HeaderProps> = ({
                                 Sign Out
                               </button>
                               {!(isAdmin || isProtectedAdminIdentity(user?.uid, user?.email)) && (
-                                <>
-                                  <div className="border-t border-zinc-800/80 my-2" />
-                                  <button
-                                    onClick={() => { setIsProfileOpen(false); setIsDeleteAccountModalOpen(true); }}
-                                    className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-[#ef4444]/10 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
-                                  >
-                                    <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete_forever</span>
-                                    Delete Account
-                                  </button>
-                                </>
+                                <button
+                                  onClick={() => { setIsProfileOpen(false); setIsDeleteAccountModalOpen(true); }}
+                                  className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-[#ef4444] hover:bg-[#ef4444]/10 transition-all rounded-lg flex items-center gap-2.5 whitespace-nowrap group"
+                                >
+                                  <span className="material-symbols-outlined !text-[18px] text-[#ef4444] shrink-0">delete_forever</span>
+                                  Delete Account
+                                </button>
                               )}
                             </div>
                           </>
