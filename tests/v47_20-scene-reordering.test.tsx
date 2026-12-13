@@ -2673,7 +2673,10 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       const bridgeUniqueEl = screen.getByTestId('scene-unique-artists-summary-scene-2');
       expect(bridgeUniqueEl).toHaveTextContent('2 Unique Artists');
       expect(bridgeUniqueEl.className).toContain('text-zinc-500');
-      expect(screen.getByTestId('scene-anchors-summary-scene-2')).toHaveTextContent('2 Anchors');
+      expect(bridgeUniqueEl.className).toContain('text-[8px]');
+      const bridgeAnchorsEl = screen.getByTestId('scene-anchors-summary-scene-2');
+      expect(bridgeAnchorsEl).toHaveTextContent('2 Anchors');
+      expect(bridgeAnchorsEl.className).toContain('text-[8px]');
       expect(screen.queryByTestId('scene-unique-artists-summary-scene-1')).not.toBeInTheDocument();
       expect(screen.queryByTestId('scene-unique-artists-summary-scene-3')).not.toBeInTheDocument();
 

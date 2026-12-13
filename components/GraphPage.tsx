@@ -3480,20 +3480,20 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             {showBridgeUniqueArtists && (
                               <p
                                 data-testid={`scene-unique-artists-summary-${sceneKey}`}
-                                className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 leading-none"
+                                className="text-[8px] font-mono uppercase tracking-widest text-zinc-500 leading-none"
                               >
                                 {uniqueBridgeArtistsCount} {uniqueBridgeArtistsCount === 1 ? 'Unique Artist' : 'Unique Artists'}
                               </p>
                             )}
                             {showBridgeUniqueArtists && sceneActiveAnchorCount > 0 && (
-                              <span aria-hidden="true" className="text-[10px] font-mono text-zinc-700 leading-none">
+                              <span aria-hidden="true" className="text-[8px] font-mono text-zinc-700 leading-none">
                                 ·
                               </span>
                             )}
                             {sceneActiveAnchorCount > 0 && (
                               <p
                                 data-testid={`scene-anchors-summary-${sceneKey}`}
-                                className="text-[10px] font-mono uppercase tracking-widest text-primary/75 leading-none"
+                                className="text-[8px] font-mono uppercase tracking-widest text-primary/75 leading-none"
                               >
                                 {sceneActiveAnchorCount} {sceneActiveAnchorCount === 1 ? 'Anchor' : 'Anchors'}
                               </p>
