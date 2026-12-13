@@ -9,6 +9,12 @@ import { MoreVertical } from 'lucide-react';
 import { MyTasteDialog } from './SharedModals';
 import { ZCENE_INSTAGRAM_URL, isProtectedAdminIdentity } from '../shared/tokenEconomy';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
+import {
+  getReadyChimeEnabled,
+  setReadyChimeEnabled,
+  subscribeReadyChimePreference,
+  unlockAudioContext,
+} from '../utils/curationNotifier';
 
 interface HeaderProps {
   user: User | null;
@@ -97,6 +103,9 @@ const Header: React.FC<HeaderProps> = ({
   const [isTasteDialogOpen, setIsTasteDialogOpen] = React.useState(false);
   const [localTaste, setLocalTaste] = React.useState<UserTaste>([]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const [isReadyChimeEnabled, setIsReadyChimeEnabled] = React.useState<boolean>(() => getReadyChimeEnabled());
+
+  React.useEffect(() => subscribeReadyChimePreference(setIsReadyChimeEnabled), []);
 
   React.useEffect(() => {
     if (!isActive) return;
@@ -554,6 +563,43 @@ const Header: React.FC<HeaderProps> = ({
                             >
                               <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">restart_alt</span>
                               Restart Walkthrough
+                            </button>
+                          )}
+
+                          {/* 8. Ready Chime Preference */}
+                          {user && !isGuest && (
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isReadyChimeEnabled}
+                              data-testid="profile-ready-chime-toggle"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const next = !isReadyChimeEnabled;
+                                setReadyChimeEnabled(next);
+                                setIsReadyChimeEnabled(next);
+                                if (next) {
+                                  unlockAudioContext();
+                                }
+                              }}
+                              className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group cursor-pointer"
+                            >
+                              <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
+                                <span className="material-symbols-outlined !text-[18px] text-zinc-500 shrink-0">
+                                  {isReadyChimeEnabled ? 'notifications_active' : 'notifications_off'}
+                                </span>
+                                Ready Chime
+                              </span>
+                              <span
+                                data-testid="profile-ready-chime-badge"
+                                className={`font-mono text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
+                                  isReadyChimeEnabled
+                                    ? 'bg-zinc-800 border-zinc-600 text-zinc-100'
+                                    : 'bg-zinc-950 border-zinc-800 text-zinc-500'
+                                }`}
+                              >
+                                {isReadyChimeEnabled ? 'On' : 'Off'}
+                              </span>
                             </button>
                           )}
 

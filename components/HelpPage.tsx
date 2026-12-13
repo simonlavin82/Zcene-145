@@ -1031,6 +1031,12 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         </p>
                                     </div>
                                     <div className="flex gap-4">
+                                        <span className="material-symbols-outlined text-primary flex-shrink-0">notifications_active</span>
+                                        <p className="text-sm text-zinc-400 leading-relaxed">
+                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Dashboard, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Chime when ready</strong> on the loading screen or <strong>Ready Chime</strong> in your Profile menu), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
+                                        </p>
+                                    </div>
+                                    <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">shield_person</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong className="text-zinc-200">Privacy &amp; Account Deletion:</strong> Zcene is 100% ad-free and never sells your data. You can opt out of optional Google Analytics via the cookie banner, or permanently delete your account from your Profile menu (<strong>Delete Account</strong>). For security, Zcene verifies a recent Google sign-in and completes full server-side erasure of your profile, Zcenes, Zines, Stack, Markers, shared links, and login credentials while retaining only zero-PII aggregate billing totals for statutory accounting. Voluntary account deletion is permanent and any remaining unused tokens are forfeited and non-refundable. For GDPR Article 17 questions or billing inquiries, email{' '}

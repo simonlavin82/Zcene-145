@@ -1,0 +1,393 @@
+import React from 'react';
+import fs from 'fs';
+import path from 'path';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  READY_CHIME_STORAGE_KEY,
+  READY_DOCUMENT_TITLE,
+  DEFAULT_FAVICON_HREF,
+  READY_FAVICON_HREF,
+  getReadyChimeEnabled,
+  setReadyChimeEnabled,
+  subscribeReadyChimePreference,
+  unlockAudioContext,
+  playReadyChime,
+  setReadyFavicon,
+  restoreDefaultFavicon,
+  isReadyFaviconActive,
+  resolveNotificationDocumentTitle,
+  formatReadyToastMessage,
+  shouldTriggerReadyNotification,
+  __resetCurationNotifierForTests,
+} from '../utils/curationNotifier';
+import { BRAND_DOCUMENT_TITLE, resolveDocumentTitle, Toast } from '../App';
+import { View } from '../types';
+import Header from '../components/Header';
+import { TokenConfirmationDialog, ConsolidatedValidationModal, PreFlightSeed } from '../components/SharedModals';
+
+describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Sync', () => {
+  beforeEach(() => {
+    __resetCurationNotifierForTests();
+    localStorage.clear();
+    document.title = BRAND_DOCUMENT_TITLE;
+    document.head.querySelectorAll('link[rel="icon"]').forEach((el) => el.remove());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    __resetCurationNotifierForTests();
+    document.title = BRAND_DOCUMENT_TITLE;
+  });
+
+  it('1. persists ready chime preference in localStorage (default ON) and broadcasts updates', () => {
+    expect(getReadyChimeEnabled()).toBe(true);
+
+    const listener = vi.fn();
+    const unsub = subscribeReadyChimePreference(listener);
+
+    setReadyChimeEnabled(false);
+    expect(localStorage.getItem(READY_CHIME_STORAGE_KEY)).toBe('false');
+    expect(getReadyChimeEnabled()).toBe(false);
+    expect(listener).toHaveBeenCalledWith(false);
+
+    setReadyChimeEnabled(true);
+    expect(localStorage.getItem(READY_CHIME_STORAGE_KEY)).toBe('true');
+    expect(getReadyChimeEnabled()).toBe(true);
+    expect(listener).toHaveBeenCalledWith(true);
+
+    unsub();
+  });
+
+  it('2. unlocks AudioContext synchronously and plays two-note chime safely (no throw when missing or blocked)', () => {
+    // Missing AudioContext fails silently
+    expect(unlockAudioContext()).toBe(false);
+    expect(playReadyChime()).toBe(false);
+
+    const startMock = vi.fn();
+    const stopMock = vi.fn();
+    const connectMock = vi.fn();
+    const resumeMock = vi.fn().mockResolvedValue(undefined);
+    const setValueAtTimeMock = vi.fn();
+    const linearRampMock = vi.fn();
+    const expRampMock = vi.fn();
+
+    class MockAudioContext {
+      state = 'suspended';
+      currentTime = 1.5;
+      destination = {};
+      resume = resumeMock;
+      createBuffer = vi.fn(() => ({}));
+      createBufferSource = vi.fn(() => ({
+        buffer: null,
+        connect: connectMock,
+        start: startMock,
+      }));
+      createOscillator = vi.fn(() => ({
+        type: 'sine',
+        frequency: { setValueAtTime: setValueAtTimeMock },
+        connect: connectMock,
+        start: startMock,
+        stop: stopMock,
+      }));
+      createGain = vi.fn(() => ({
+        gain: {
+          setValueAtTime: setValueAtTimeMock,
+          linearRampToValueAtTime: linearRampMock,
+          exponentialRampToValueAtTime: expRampMock,
+        },
+        connect: connectMock,
+      }));
+    }
+
+    vi.stubGlobal('AudioContext', MockAudioContext);
+
+    expect(unlockAudioContext()).toBe(true);
+    expect(resumeMock).toHaveBeenCalledTimes(1);
+    expect(startMock).toHaveBeenCalledWith(0);
+
+    // Chime disabled -> skips audio scheduling
+    setReadyChimeEnabled(false);
+    expect(playReadyChime()).toBe(false);
+
+    // Chime enabled -> schedules two-note C5/E5 chime
+    setReadyChimeEnabled(true);
+    expect(playReadyChime()).toBe(true);
+    expect(setValueAtTimeMock).toHaveBeenCalledWith(523.25, 1.5);
+    expect(setValueAtTimeMock).toHaveBeenCalledWith(659.25, expect.closeTo(1.64, 5));
+    expect(linearRampMock).toHaveBeenCalledWith(0.08, expect.closeTo(1.52, 5));
+    expect(linearRampMock).toHaveBeenCalledWith(0.08, expect.closeTo(1.66, 5));
+    expect(stopMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('3. swaps inline SVG favicon to emerald-badged variant and restores exact original href', () => {
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.href = DEFAULT_FAVICON_HREF;
+    document.head.appendChild(link);
+
+    expect(isReadyFaviconActive()).toBe(false);
+    expect(setReadyFavicon()).toBe(true);
+    expect(isReadyFaviconActive()).toBe(true);
+    expect(link.getAttribute('href')).toBe(READY_FAVICON_HREF);
+    expect(READY_FAVICON_HREF).toContain('%2310b981');
+
+    restoreDefaultFavicon();
+    expect(isReadyFaviconActive()).toBe(false);
+    expect(link.getAttribute('href')).toBe(DEFAULT_FAVICON_HREF);
+  });
+
+  it('4. preserves 3-arg resolveDocumentTitle parity and resets background ready title/favicon on visibilitychange & focus', () => {
+    expect(resolveDocumentTitle(View.Graph, true, 'Radiohead')).toBe('Radiohead - Zcene');
+    expect(resolveDocumentTitle(View.Dashboard, false, 'Radiohead')).toBe(BRAND_DOCUMENT_TITLE);
+
+    expect(resolveNotificationDocumentTitle('Radiohead - Zcene', true)).toBe(READY_DOCUMENT_TITLE);
+    expect(resolveNotificationDocumentTitle('Radiohead - Zcene', false)).toBe('Radiohead - Zcene');
+    expect(READY_DOCUMENT_TITLE).not.toContain('—');
+    expect(READY_DOCUMENT_TITLE.toLowerCase()).not.toContain('cooked');
+
+    const link = document.createElement('link');
+    link.rel = 'icon';
+    link.href = DEFAULT_FAVICON_HREF;
+    document.head.appendChild(link);
+
+    let hiddenState = true;
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => hiddenState,
+    });
+
+    const TitleVisibilityHarness: React.FC = () => {
+      const [hasUnread, setHasUnread] = React.useState(true);
+      React.useEffect(() => {
+        if (hasUnread) setReadyFavicon();
+      }, [hasUnread]);
+      React.useEffect(() => {
+        document.title = resolveNotificationDocumentTitle('Radiohead - Zcene', hasUnread);
+      }, [hasUnread]);
+      React.useEffect(() => {
+        const clearOnReturn = () => {
+          if (!document.hidden && hasUnread) {
+            setHasUnread(false);
+            restoreDefaultFavicon();
+          }
+        };
+        document.addEventListener('visibilitychange', clearOnReturn);
+        window.addEventListener('focus', clearOnReturn);
+        return () => {
+          document.removeEventListener('visibilitychange', clearOnReturn);
+          window.removeEventListener('focus', clearOnReturn);
+        };
+      }, [hasUnread]);
+      return null;
+    };
+
+    render(<TitleVisibilityHarness />);
+    expect(document.title).toBe(READY_DOCUMENT_TITLE);
+    expect(link.getAttribute('href')).toBe(READY_FAVICON_HREF);
+
+    act(() => {
+      hiddenState = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(document.title).toBe('Radiohead - Zcene');
+    expect(link.getAttribute('href')).toBe(DEFAULT_FAVICON_HREF);
+  });
+
+  it('5. suppresses notifications on partialError and 3s synchronous Direct Hits while allowing clean background curations', () => {
+    expect(
+      shouldTriggerReadyNotification({
+        isBackgroundJob: true,
+        hasPartialError: false,
+        expectedSpeed: 'deep',
+      })
+    ).toBe(true);
+
+    expect(
+      shouldTriggerReadyNotification({
+        isBackgroundJob: true,
+        hasPartialError: true,
+        expectedSpeed: 'deep',
+      })
+    ).toBe(false);
+
+    expect(
+      shouldTriggerReadyNotification({
+        isBackgroundJob: false,
+        hasPartialError: false,
+        expectedSpeed: 'instant',
+      })
+    ).toBe(false);
+
+    expect(
+      shouldTriggerReadyNotification({
+        isBackgroundJob: false,
+        hasPartialError: false,
+        expectedSpeed: 'partial',
+      })
+    ).toBe(true);
+
+    // App.tsx explicitly guards completion observers on !data.partialError
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('!data.partialError');
+    expect(appSrc).not.toContain('Notification.requestPermission');
+    expect(appSrc).not.toContain('new Notification(');
+    const notifierSrc = fs.readFileSync(path.resolve(__dirname, '../utils/curationNotifier.ts'), 'utf-8');
+    expect(notifierSrc).not.toContain('Notification.requestPermission');
+    expect(notifierSrc).not.toContain('new Notification(');
+  });
+
+  it('6. formats cross-view ready toast cleanly without em-dashes and triggers Open navigation CTA', () => {
+    expect(formatReadyToastMessage('Radiohead + Madball')).toBe('Your Zcene is ready: Radiohead + Madball');
+    expect(formatReadyToastMessage('Untitled Zcene')).toBe('Your Zcene is ready');
+    expect(formatReadyToastMessage('')).toBe('Your Zcene is ready');
+    expect(formatReadyToastMessage('Fugazi')).not.toContain('—');
+
+    const onOpen = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <Toast
+        message={formatReadyToastMessage('Fugazi')}
+        action={{ label: 'Open', onClick: onOpen }}
+        onClose={onClose}
+      />
+    );
+
+    expect(screen.getByText('Your Zcene is ready: Fugazi')).toBeInTheDocument();
+    const openBtn = screen.getByTestId('toast-action-btn');
+    expect(openBtn).toHaveTextContent('Open');
+    fireEvent.click(openBtn);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('7. renders single-line Ready Chime switch in Header profile dropdown and syncs with localStorage', () => {
+    render(
+      <Header
+        user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+        onLogoClick={vi.fn()}
+        view="dashboard"
+        isSmallScreen={false}
+        isMagazineViewOpen={false}
+        stackCount={0}
+        isStackNew={false}
+        onOpenStack={vi.fn()}
+        onNavigate={vi.fn()}
+        onLogout={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        isAdmin={false}
+        isProfileOpen={true}
+        setIsProfileOpen={vi.fn()}
+        isDeleteAccountModalOpen={false}
+        setIsDeleteAccountModalOpen={vi.fn()}
+        isMenuOpen={false}
+        setIsMenuOpen={vi.fn()}
+        tokenBalance={50}
+      />
+    );
+
+    const toggle = screen.getByTestId('profile-ready-chime-toggle');
+    const badge = screen.getByTestId('profile-ready-chime-badge');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle.className).toContain('whitespace-nowrap');
+    expect(badge).toHaveTextContent('On');
+    expect(badge.className).toContain('whitespace-nowrap');
+    expect(badge.className).toContain('shrink-0');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(badge).toHaveTextContent('Off');
+    expect(getReadyChimeEnabled()).toBe(false);
+  });
+
+  it('8. unlocks AudioContext synchronously on Confirm and Confirm & Generate clicks', async () => {
+    const startMock = vi.fn();
+    const resumeMock = vi.fn().mockResolvedValue(undefined);
+    class GestureAudioContext {
+      state = 'suspended';
+      destination = {};
+      resume = resumeMock;
+      createBuffer = vi.fn(() => ({}));
+      createBufferSource = vi.fn(() => ({
+        buffer: null,
+        connect: vi.fn(),
+        start: startMock,
+      }));
+    }
+    vi.stubGlobal('AudioContext', GestureAudioContext);
+
+    const onTokenConfirm = vi.fn();
+    const { unmount } = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={onTokenConfirm}
+        type="live_synthesis"
+        cachedArtists={[]}
+        missingArtists={['Fugazi']}
+        tokenCost={5}
+        tokenBalance={50}
+        isAdmin={false}
+      />
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('token-authorize-button'));
+    });
+    expect(onTokenConfirm).toHaveBeenCalledTimes(1);
+    expect(startMock).toHaveBeenCalledTimes(1);
+    unmount();
+
+    __resetCurationNotifierForTests();
+    const seeds: PreFlightSeed[] = [
+      {
+        id: 'fugazi-us',
+        query: 'Fugazi',
+        predictedOrigin: 'Washington, D.C., United States',
+        isKnownCacheHit: false,
+        isVerifyingOrigin: false,
+        isAmbiguous: false,
+        candidates: [],
+      },
+    ];
+    const onValidationConfirm = vi.fn();
+    render(
+      <ConsolidatedValidationModal
+        isOpen={true}
+        seeds={seeds}
+        onCancel={vi.fn()}
+        onConfirm={onValidationConfirm}
+      />
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('validation-confirm-button'));
+    });
+    expect(onValidationConfirm).toHaveBeenCalledTimes(1);
+    expect(startMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('9. keeps GraphPage loader chime pill restricted to non-instant curations and syncs Phase 0/1 docs without em-dashes', () => {
+    const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf-8');
+    expect(graphPageSrc).toContain("expectedCurationSpeed !== 'instant'");
+    expect(graphPageSrc).toContain('loader-ready-chime-toggle');
+    expect(graphPageSrc).toContain('Chime when ready');
+
+    const truthSrc = fs.readFileSync(path.resolve(__dirname, '../architecture_truth.md'), 'utf-8');
+    const engineSrc = fs.readFileSync(path.resolve(__dirname, '../components/EnginePage.tsx'), 'utf-8');
+    const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf-8');
+
+    for (const docSrc of [truthSrc, engineSrc]) {
+      expect(docSrc).not.toContain('5 x 5 grid');
+      expect(docSrc).toContain('TokenConfirmationSceneBreakdown');
+      expect(docSrc).toContain('utils/curationNotifier.ts');
+      expect(docSrc).toContain('Chime when ready');
+    }
+    expect(helpSrc).toContain('Background Ready Signals');
+    expect(helpSrc).toContain('Ready Chime');
+    // Zero em-dashes in newly added HelpPage section
+    const readySectionIdx = helpSrc.indexOf('Background Ready Signals');
+    expect(helpSrc.slice(readySectionIdx, readySectionIdx + 600)).not.toContain('—');
+  });
+});

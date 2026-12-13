@@ -3672,7 +3672,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Typography & Sizing</h4>
-                                            <p className="text-sm text-zinc-400">Labels use comfortable <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-sm font-medium</code> (14px) styling with 18px icons and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">px-3.5 py-2.5</code> (40px–42px row height) to ensure universal accessibility across both desktop and mobile viewports, with metadata labels in tiny caps (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-[9px] font-bold uppercase</code>) like GUEST ACCOUNT. <strong>Single-Line + Right-Badge Guardrail:</strong> Every menu button carrying a label and trailing badge (e.g., <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Top Up Tokens</code> + <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">9999</code>) MUST apply <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap</code> on the row/label wrapper and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> on leading icons and trailing pills. The container uses <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">antialiased</code> font smoothing.</p>
+                                            <p className="text-sm text-zinc-400">Labels use comfortable <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-sm font-medium</code> (14px) styling with 18px icons and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">px-3.5 py-2.5</code> (40px–42px row height) to ensure universal accessibility across both desktop and mobile viewports, with metadata labels in tiny caps (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">text-[9px] font-bold uppercase</code>) like GUEST ACCOUNT. <strong>Single-Line + Right-Badge Guardrail:</strong> Every menu button carrying a label and trailing badge (e.g., <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Top Up Tokens</code> + <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">9999</code>, or <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Ready Chime</code> + <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">On</code>/<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Off</code>) MUST apply <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap</code> on the row/label wrapper and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> on leading icons and trailing pills. The container uses <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">antialiased</code> font smoothing.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Icon Hover States</h4>
@@ -4241,13 +4241,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Global Thinking Loader</h3>
-                                    <div className="p-12 bg-zinc-900/50 rounded-xl border border-zinc-800 flex flex-col items-center justify-center">
+                                    <div className="p-12 bg-zinc-900/50 rounded-xl border border-zinc-800 flex flex-col items-center justify-center gap-4">
                                         <LoadingSpinner
                                             steps={GRAPH_THINKING_STEPS}
-                                            subtext="Curating your Zcene connections — tracing roots, scenes, and discographies."
+                                            subtext="Mapping your Zcene connections... This usually takes 3–5 minutes to find the best musical paths."
                                         />
+                                        <button
+                                            type="button"
+                                            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium bg-zinc-800 border-zinc-600 text-zinc-100"
+                                        >
+                                            <span className="material-symbols-outlined !text-[15px] leading-none">notifications_active</span>
+                                            <span>Chime when ready</span>
+                                        </button>
                                     </div>
-                                    <p className="text-sm text-zinc-500 leading-relaxed">Wired directly to live <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">GRAPH_THINKING_STEPS</code> during primary connections graph curation.</p>
+                                    <p className="text-sm text-zinc-500 leading-relaxed">Wired directly to live <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">GRAPH_THINKING_STEPS</code> during primary connections graph curation. Non-instant runs (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">expectedCurationSpeed !== &apos;instant&apos;</code>) mount a single quiet monochrome <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Chime when ready</code> toggle pill synced with Header <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Ready Chime</code> (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">zcene_ready_chime_enabled</code>).</p>
                                 </div>
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">In-Panel Detail Loader</h3>
@@ -4609,16 +4616,34 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
                                 Transient feedback banners render at the global top-most overlay layer (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10000]</code> with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">pointer-events-none</code> wrapper) so confirmations remain crisp and unobstructed above modals (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">z-[2000]</code>) and full-screen Zine views.
                             </p>
-                            <div className="flex justify-center p-12 bg-zinc-950 rounded-xl border border-zinc-800">
-                                 <div className="bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 border border-primary/50 w-full max-w-sm">
-                                    <div className="flex items-center gap-3">
-                                        <span className="material-symbols-outlined !text-[20px]">check_circle</span>
-                                        <span className="text-sm font-semibold tracking-tight pr-2">Root artist registered in the curation queue</span>
-                                    </div>
-                                    <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
-                                        <span className="material-symbols-outlined !text-[16px]">close</span>
-                                    </button>
-                                 </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="flex flex-col items-center justify-center p-10 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
+                                     <div className="bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 border border-primary/50 w-full max-w-sm">
+                                        <div className="flex items-center gap-3">
+                                            <span className="material-symbols-outlined !text-[20px]">check_circle</span>
+                                            <span className="text-sm font-semibold tracking-tight pr-2">Root artist registered in the curation queue</span>
+                                        </div>
+                                        <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
+                                            <span className="material-symbols-outlined !text-[16px]">close</span>
+                                        </button>
+                                     </div>
+                                     <span className="text-[11px] text-zinc-500 font-mono">Standard Transient Toast (3s)</span>
+                                </div>
+                                <div className="flex flex-col items-center justify-center p-10 bg-zinc-950 rounded-xl border border-zinc-800 gap-3">
+                                     <div className="bg-brand-black text-primary px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-2 border border-primary/50 w-full max-w-sm">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <span className="material-symbols-outlined !text-[20px] shrink-0">check_circle</span>
+                                            <span className="text-sm font-semibold tracking-tight pr-1 truncate">Your Zcene is ready: Radiohead</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <span className="px-2.5 py-1 rounded-lg bg-primary/15 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap">Open</span>
+                                            <button className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
+                                                <span className="material-symbols-outlined !text-[16px]">close</span>
+                                            </button>
+                                        </div>
+                                     </div>
+                                     <span className="text-[11px] text-zinc-500 font-mono">Cross-View Ready Toast + Open CTA (8s, permission-free)</span>
+                                </div>
                             </div>
                         </div>
                     </section>

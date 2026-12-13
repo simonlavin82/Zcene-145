@@ -31,6 +31,12 @@ import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox,
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
+import {
+  getReadyChimeEnabled,
+  setReadyChimeEnabled,
+  subscribeReadyChimePreference,
+  unlockAudioContext,
+} from '../utils/curationNotifier';
 
 // Inform TypeScript about the SpeechRecognition and WakeLock APIs
 declare global {
@@ -2798,6 +2804,43 @@ const GraphPage: React.FC<GraphPageProps> = ({
     [effectiveScenesForRootCount]
   );
 
+  const [isReadyChimeEnabled, setIsReadyChimeEnabled] = useState<boolean>(() => getReadyChimeEnabled());
+  useEffect(() => subscribeReadyChimePreference(setIsReadyChimeEnabled), []);
+
+  const showReadyChimeToggle =
+    !isGuest &&
+    isLoading &&
+    expectedCurationSpeed !== 'instant' &&
+    (projectStatus === 'curating' || expectedCurationSpeed === 'deep' || expectedCurationSpeed === 'partial');
+
+  const handleToggleLoaderChime = useCallback(() => {
+    const next = !isReadyChimeEnabled;
+    setReadyChimeEnabled(next);
+    setIsReadyChimeEnabled(next);
+    if (next) {
+      unlockAudioContext();
+    }
+  }, [isReadyChimeEnabled]);
+
+  const loaderReadyChimeToggle = showReadyChimeToggle ? (
+    <button
+      type="button"
+      data-testid="loader-ready-chime-toggle"
+      aria-pressed={isReadyChimeEnabled}
+      onClick={handleToggleLoaderChime}
+      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+        isReadyChimeEnabled
+          ? 'bg-zinc-800 border-zinc-600 text-zinc-100 hover:border-zinc-500'
+          : 'bg-zinc-900/80 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+      }`}
+    >
+      <span className="material-symbols-outlined !text-[15px] leading-none">
+        {isReadyChimeEnabled ? 'notifications_active' : 'notifications_off'}
+      </span>
+      <span>Chime when ready</span>
+    </button>
+  ) : null;
+
   const loadingSubtext =
     expectedCurationSpeed === 'instant'
       ? "Loading connections... Ready in a few seconds."
@@ -4467,7 +4510,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             <div className="w-full flex-shrink-0 flex flex-col min-h-0 overflow-hidden relative">
                                 <div className="h-full flex flex-col overflow-hidden">
 
-                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} />{loaderReadyChimeToggle}</div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                                 </div>
                             </div>
                             <div className={`w-full flex-shrink-0 h-full flex flex-col min-h-0 overflow-hidden relative`}>
@@ -4534,7 +4577,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     <div className="flex-1 relative min-h-0 flex flex-col bg-zinc-900 border border-zinc-600/50 overflow-hidden rounded-2xl">
                         <div className={`${LayoutSizes.headerBar} px-4 flex-shrink-0 border-b border-zinc-600/50 flex items-center justify-between overflow-hidden`}><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Connections</h2></div>
-                        <div className="flex-grow relative min-h-0" ref={desktopGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                        <div className="flex-grow relative min-h-0" ref={desktopGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} />{loaderReadyChimeToggle}</div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} onNodeClick={handleNodeClickInternal} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                     </div>
                 </div>
                 

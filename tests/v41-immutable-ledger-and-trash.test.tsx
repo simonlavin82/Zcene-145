@@ -726,7 +726,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('32 test suites (847 unit/integration tests');
+      expect(runbookContent).toContain('33 test suites (878 unit/integration tests');
+      expect(runbookContent).not.toContain('847 unit/integration tests');
       expect(runbookContent).not.toContain('846 unit/integration tests');
       expect(runbookContent).not.toContain('844 unit/integration tests');
       expect(runbookContent).not.toContain('841 unit/integration tests');
@@ -753,7 +754,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('11 suites, 217 tests');
+      expect(runbookContent).toContain('11 suites, 224 tests');
+      expect(runbookContent).not.toContain('11 suites, 217 tests');
       expect(runbookContent).not.toContain('11 suites, 214 tests');
       expect(runbookContent).not.toContain('11 suites, 213 tests');
       expect(runbookContent).not.toContain('11 suites, 212 tests');
@@ -770,6 +772,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).toContain('npx vitest run tests/v47_20-scene-reordering.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v48-contextual-labels-genres-metadata-arcs.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v49-gravity-and-markers.test.tsx');
+      expect(runbookContent).toContain('npx vitest run tests/v49_1-ready-notifications.test.tsx');
       expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');

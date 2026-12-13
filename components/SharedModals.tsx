@@ -14,6 +14,7 @@ import { sanitizeAnchorLabelInput, ExpectedCurationSpeed } from '../services/cac
 export type { ExpectedCurationSpeed };
 import { Waypoints } from 'lucide-react';
 import { formatSystemTimestamp } from '../utils/formatters';
+import { unlockAudioContext } from '../utils/curationNotifier';
 import { db, functions } from '../services/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -1151,6 +1152,9 @@ export const TokenConfirmationDialog: React.FC<{
 
   const handleConfirmClick = async () => {
     if (isBusy) return;
+    if (type !== 'live_chat_search') {
+      unlockAudioContext();
+    }
     setInternalSubmitting(true);
     try {
       await Promise.resolve(onConfirm('authorized'));
@@ -2677,6 +2681,7 @@ export function ConsolidatedValidationModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isConfirmDisabled) return;
+    unlockAudioContext();
     setIsSubmitting(true);
     try {
       await Promise.resolve(onConfirm(localSeeds));

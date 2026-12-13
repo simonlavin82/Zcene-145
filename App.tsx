@@ -9,7 +9,15 @@ import { sanitizeSonicDna } from './shared/gravity';
 import { INPUT_LIMITS, clampText } from './shared/inputLimits';
 import { generateGraphData, fetchNodeDetails, resolveArtistCandidatesViaAI } from './services/geminiService';
 import { serializePersistedChatHistories } from './services/qaContextBuilder';
-import { normalizeArtistId, normalizeLabelId, readArtistCacheMany, readLabelCacheMany, writeArtistCacheMany, assembleGraphFromCache, incrementCacheHit, readLegacyArtistCache, normalizeGraphData, extractArtistSubGraph, isCacheExpired, getArtistDocWithRedirect, getEntityDocWithRedirect, getLabelDocWithRedirect, getAnyEntityDocWithRedirect, titleCaseArtistId, cleanArtistDisplayName, findCanonicalNodeForArtist, buildCompositeCacheKey, enforceArtistCacheSchema, stripUndefinedProperties, isNodeInSeedList, extractCountrySlug, triggerAssetHealing, stripCountrySlug, canonicalizeEntitySlugWithCountry, stripLeadingTheFromSlug } from './services/artistCacheService';
+import { normalizeArtistId, normalizeLabelId, readArtistCacheMany, readLabelCacheMany, writeArtistCacheMany, assembleGraphFromCache, incrementCacheHit, readLegacyArtistCache, normalizeGraphData, extractArtistSubGraph, isCacheExpired, getArtistDocWithRedirect, getEntityDocWithRedirect, getLabelDocWithRedirect, getAnyEntityDocWithRedirect, titleCaseArtistId, cleanArtistDisplayName, getProjectDisplayTitle, findCanonicalNodeForArtist, buildCompositeCacheKey, enforceArtistCacheSchema, stripUndefinedProperties, isNodeInSeedList, extractCountrySlug, triggerAssetHealing, stripCountrySlug, canonicalizeEntitySlugWithCountry, stripLeadingTheFromSlug } from './services/artistCacheService';
+import {
+  playReadyChime,
+  setReadyFavicon,
+  restoreDefaultFavicon,
+  resolveNotificationDocumentTitle,
+  formatReadyToastMessage,
+  shouldTriggerReadyNotification,
+} from './utils/curationNotifier';
 export { canonicalizeEntitySlugWithCountry };
 import { qualifyCacheEntry, deriveRoutingDecision, isLocallyRenderable, CacheVerdict, RoutingDecision, hasActiveDiscoveryFilters, hasActiveTier2Filters, sanitizeDiscoveryFilters, classifyCurationSpeed, ExpectedCurationSpeed } from './services/cacheQualification';
 import { normalizeCountry } from './utils/normalization';
@@ -345,11 +353,24 @@ const ErrorOverlay: React.FC<ErrorOverlayProps> = ({ message, onClose, onRetryKe
   );
 };
 
-const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, onClose }) => {
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastProps {
+  message: string;
+  onClose: () => void;
+  action?: ToastAction;
+  durationMs?: number;
+}
+
+export const Toast: React.FC<ToastProps> = ({ message, onClose, action, durationMs }) => {
   useEffect(() => {
-    const timer = setTimeout(onClose, 3000);
+    const timeoutMs = typeof durationMs === 'number' ? durationMs : (action ? 8000 : 3000);
+    const timer = setTimeout(onClose, timeoutMs);
     return () => clearTimeout(timer);
-  }, [onClose]);
+  }, [onClose, action, durationMs]);
 
   const isWarning = message.startsWith('⚠️');
   // Strip leading status emoji so it isn't rendered twice alongside the icon
@@ -361,22 +382,37 @@ const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, on
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -20 }}
-        className={`px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between pointer-events-auto backdrop-blur-md border ${
+        className={`px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-2 pointer-events-auto backdrop-blur-md border ${
           isWarning
             ? 'bg-yellow-950/90 border-yellow-500/50 text-yellow-400'
             : 'bg-brand-black border-primary/50 text-primary'
         }`}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           {isWarning
             ? <AlertTriangle className="w-5 h-5 flex-shrink-0" />
             : <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
           }
-          <span className="text-sm font-medium pr-2">{cleanMessage}</span>
+          <span className="text-sm font-medium pr-1 break-words">{cleanMessage}</span>
         </div>
-        <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {action && (
+            <button
+              type="button"
+              data-testid="toast-action-btn"
+              onClick={() => {
+                action.onClick();
+                onClose();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/40 text-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              {action.label}
+            </button>
+          )}
+          <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center transition-opacity leading-none opacity-60 hover:opacity-100">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </motion.div>
     </div>
   );
@@ -1461,7 +1497,11 @@ const App: React.FC = () => {
   isLoadingRef.current = isLoading;
   const lastRehydratedStatusKeyRef = useRef<string>('');
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ message: string; id: number } | null>(null);
+  const [toast, setToast] = useState<{ message: string; id: number; action?: ToastAction; durationMs?: number } | null>(null);
+  const [hasUnreadReadyAlert, setHasUnreadReadyAlert] = useState<boolean>(false);
+  const lastNotifiedCompletionRef = useRef<Map<string, number>>(new Map());
+  const prevProjectsStatusMapRef = useRef<Map<string, string>>(new Map());
+  const hasSeededProjectsStatusRef = useRef<boolean>(false);
   const [libraryArtists, setLibraryArtists] = useState<ParsedArtist[]>([]);
   const [seedArtists, setSeedArtists] = useState<string>('');
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
@@ -1575,6 +1615,8 @@ const App: React.FC = () => {
     }
   });
   const [expectedCurationSpeed, setExpectedCurationSpeed] = useState<ExpectedCurationSpeed | undefined>(undefined);
+  const expectedCurationSpeedRef = useRef<ExpectedCurationSpeed | undefined>(undefined);
+  useEffect(() => { expectedCurationSpeedRef.current = expectedCurationSpeed; }, [expectedCurationSpeed]);
   const [pendingAuthAction, setPendingAuthAction] = useState<{ type: string; payload: any } | null>(null);
   const [tokenConfirmation, setTokenConfirmation] = useState<{
     isOpen: boolean;
@@ -3859,7 +3901,56 @@ const App: React.FC = () => {
   const fetchingNodeIdsRef = useRef<Set<string>>(new Set());
   const lastProgressTimestampRef = useRef<number>(Date.now());
 
-  const showToast = useCallback((message: string) => setToast({ message: translateToast(message), id: Date.now() }), []);
+  const showToast = useCallback(
+    (message: string, options?: { action?: ToastAction; durationMs?: number }) =>
+      setToast({
+        message: translateToast(message),
+        id: Date.now(),
+        action: options?.action,
+        durationMs: options?.durationMs,
+      }),
+    []
+  );
+  const notifyCurationReady = useCallback((params: {
+    projectId: string;
+    projectTitle?: string | null;
+    isBackgroundJob: boolean;
+    hasPartialError?: boolean;
+    expectedSpeed?: ExpectedCurationSpeed | null;
+  }) => {
+    if (!params.projectId) return;
+    if (!shouldTriggerReadyNotification({
+      isBackgroundJob: params.isBackgroundJob,
+      hasPartialError: params.hasPartialError,
+      expectedSpeed: params.expectedSpeed,
+    })) {
+      return;
+    }
+    const now = Date.now();
+    const prevNotifiedAt = lastNotifiedCompletionRef.current.get(params.projectId) || 0;
+    if (now - prevNotifiedAt < 15_000) return;
+    lastNotifiedCompletionRef.current.set(params.projectId, now);
+
+    playReadyChime();
+
+    if (typeof document !== 'undefined' && document.hidden) {
+      setHasUnreadReadyAlert(true);
+      setReadyFavicon();
+    }
+
+    const isViewingCompletedProject =
+      currentViewRef.current === View.Graph &&
+      currentProjectIdRef.current === params.projectId;
+    if (!isViewingCompletedProject) {
+      showToast(formatReadyToastMessage(params.projectTitle), {
+        durationMs: 8000,
+        action: {
+          label: 'Open',
+          onClick: () => navigate(`/p/${params.projectId}`),
+        },
+      });
+    }
+  }, [showToast, navigate]);
   const hasShownCacheToastRef = useRef(false);
   const showCacheToast = useCallback(() => {
     if (!hasShownCacheToastRef.current) {
@@ -4326,10 +4417,35 @@ const App: React.FC = () => {
     return 'Untitled Zcene';
   }, [projectName, seedArtists, scenes, graphData]);
 
+  const displayProjectNameRef = useRef<string>(displayProjectName);
+  useEffect(() => {
+    displayProjectNameRef.current = displayProjectName;
+  }, [displayProjectName]);
+
   useEffect(() => {
     const isProjectActive = Boolean(currentProjectId) || isViewingShare;
-    document.title = resolveDocumentTitle(currentView, isProjectActive, displayProjectName);
-  }, [currentView, currentProjectId, isViewingShare, displayProjectName]);
+    const baseTitle = resolveDocumentTitle(currentView, isProjectActive, displayProjectName);
+    document.title = resolveNotificationDocumentTitle(baseTitle, hasUnreadReadyAlert);
+  }, [currentView, currentProjectId, isViewingShare, displayProjectName, hasUnreadReadyAlert]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const clearUnreadIfVisible = () => {
+      if (!document.hidden && hasUnreadReadyAlert) {
+        setHasUnreadReadyAlert(false);
+        restoreDefaultFavicon();
+      }
+    };
+    clearUnreadIfVisible();
+    document.addEventListener('visibilitychange', clearUnreadIfVisible);
+    window.addEventListener('focus', clearUnreadIfVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', clearUnreadIfVisible);
+      window.removeEventListener('focus', clearUnreadIfVisible);
+    };
+  }, [hasUnreadReadyAlert]);
+
+  useEffect(() => () => { restoreDefaultFavicon(); }, []);
 
   useEffect(() => {
     const hasCuratedGraph = Boolean(graphData && graphData.nodes && graphData.nodes.length > 0);
@@ -9158,10 +9274,16 @@ const App: React.FC = () => {
       return;
     }
 
+    prevProjectsStatusMapRef.current = new Map();
+    hasSeededProjectsStatusRef.current = false;
+
     const projectsRef = collection(db, 'users', user.uid, 'projects');
     const unsubscribe = onSnapshot(projectsRef, (snapshot) => {
       const projs: Project[] = [];
       const nowMs = Date.now();
+      const nextStatusMap = new Map<string, string>();
+      const newlyCompletedProjects: Array<{ id: string; title: string }> = [];
+
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
 
@@ -9183,7 +9305,24 @@ const App: React.FC = () => {
           }
         }
 
-        projs.push({
+        let wasStrandedHeal = false;
+        const resolvedStatus = (() => {
+          // Safeguard 2: Only auto-heal stranded projects when not actively in Stage 1 curation in current session
+          const isActivelyCuratingThisProj = docSnap.id === currentProjectIdRef.current && (isCurrentlyCurating || isProjectLoadingRef.current || isPreFlightChecking);
+          if ((data.status === 'curating' || data.status === 'idle') && !data.activeJobId && !isActivelyCuratingThisProj) {
+            const parsedScenesList = data.scenes ? parseProjectScenes(data.scenes) : [];
+            const hasNodes = (typeof data.graphData === 'string' && data.graphData.length > 20) || parsedScenesList.some((s: any) => (s.graphData?.nodes?.length ?? 0) > 0);
+            const healed = hasNodes ? 'completed' : 'idle';
+            if (healed !== data.status) {
+              wasStrandedHeal = true;
+              updateDoc(docSnap.ref, { status: healed, updatedAt: serverTimestamp() }).catch(() => {});
+            }
+            return healed;
+          }
+          return data.status;
+        })();
+
+        const projItem: Project = {
           id: docSnap.id,
           name: data.name || '',
           seedArtists: data.seedArtists || '',
@@ -9197,20 +9336,7 @@ const App: React.FC = () => {
           canvasLayout: data.canvasLayout,
           activeNodes: data.activeNodes,
           isMagazineViewOpen: data.isMagazineViewOpen,
-          status: (() => {
-            // Safeguard 2: Only auto-heal stranded projects when not actively in Stage 1 curation in current session
-            const isActivelyCuratingThisProj = docSnap.id === currentProjectIdRef.current && (isCurrentlyCurating || isProjectLoadingRef.current || isPreFlightChecking);
-            if ((data.status === 'curating' || data.status === 'idle') && !data.activeJobId && !isActivelyCuratingThisProj) {
-              const parsedScenesList = data.scenes ? parseProjectScenes(data.scenes) : [];
-              const hasNodes = (typeof data.graphData === 'string' && data.graphData.length > 20) || parsedScenesList.some((s: any) => (s.graphData?.nodes?.length ?? 0) > 0);
-              const healed = hasNodes ? 'completed' : 'idle';
-              if (healed !== data.status) {
-                updateDoc(docSnap.ref, { status: healed, updatedAt: serverTimestamp() }).catch(() => {});
-              }
-              return healed;
-            }
-            return data.status;
-          })(),
+          status: resolvedStatus,
           coverImage: data.coverImage,
           seedImageUrl: data.seedImageUrl,
           seedImageUrls: data.seedImageUrls,
@@ -9233,8 +9359,38 @@ const App: React.FC = () => {
           purgeAt: data.purgeAt,
           deletedAt: data.deletedAt,
           activeNodesCount: data.activeNodesCount
-        });
+        };
+        projs.push(projItem);
+
+        const statusStr = typeof resolvedStatus === 'string' ? resolvedStatus : '';
+        nextStatusMap.set(docSnap.id, statusStr);
+        const prevStatus = prevProjectsStatusMapRef.current.get(docSnap.id);
+        if (
+          hasSeededProjectsStatusRef.current &&
+          prevStatus === 'curating' &&
+          resolvedStatus === 'completed' &&
+          !wasStrandedHeal &&
+          !data.partialError
+        ) {
+          newlyCompletedProjects.push({
+            id: docSnap.id,
+            title: getProjectDisplayTitle(projItem) || data.name || '',
+          });
+        }
       });
+
+      prevProjectsStatusMapRef.current = nextStatusMap;
+      hasSeededProjectsStatusRef.current = true;
+
+      for (const completedProj of newlyCompletedProjects) {
+        notifyCurationReady({
+          projectId: completedProj.id,
+          projectTitle: completedProj.title,
+          isBackgroundJob: true,
+          hasPartialError: false,
+        });
+      }
+
       setProjects(projs);
       setIsProjectsSynced(true);
       console.log(`[Projects Listener] Synchronized ${projs.length} projects.`);
@@ -9243,8 +9399,12 @@ const App: React.FC = () => {
       setIsProjectsSynced(true);
     });
 
-    return () => unsubscribe();
-  }, [user, isAuthInitialized, isFirebaseReady]);
+    return () => {
+      prevProjectsStatusMapRef.current = new Map();
+      hasSeededProjectsStatusRef.current = false;
+      unsubscribe();
+    };
+  }, [user, isAuthInitialized, isFirebaseReady, notifyCurationReady]);
 
   // Architecture V45.1 (Phase B2.2): Session-scoped hydration locks to prevent concurrent batch stampedes
   // and eliminate infinite re-fetching loops on sparse entities (e.g. record labels without bios).
@@ -9795,6 +9955,7 @@ const App: React.FC = () => {
         };
       }
       const prevProjectStatus = projectStatusRef.current;
+      const prevActiveJobId = activeJobIdRef.current;
       projectStatusRef.current = incomingStatus;
       setProjectStatus(incomingStatus);
       activeJobIdRef.current = incomingJobId;
@@ -9807,6 +9968,15 @@ const App: React.FC = () => {
 
       // Always restore non-graph metadata (available in both new and legacy formats)
       let didLiveCurationCompleteInSnapshot = prevProjectStatus === 'curating' && incomingStatus === 'completed';
+      if (didLiveCurationCompleteInSnapshot && !data.partialError) {
+        notifyCurationReady({
+          projectId: currentProjectId,
+          projectTitle: data.name || displayProjectNameRef.current,
+          isBackgroundJob: Boolean(prevActiveJobId) || expectedCurationSpeedRef.current !== 'instant',
+          hasPartialError: Boolean(data.partialError),
+          expectedSpeed: expectedCurationSpeedRef.current,
+        });
+      }
       let completionLandingSceneIdFromSnapshot = activeSceneIdRef.current || 'scene-1';
       if (data.scenes !== undefined) {
         try {
@@ -10694,6 +10864,14 @@ const App: React.FC = () => {
         setProjectStatus('completed');
         projectStatusRef.current = 'completed';
         isHydratingSessionRef.current = false;
+
+        notifyCurationReady({
+          projectId: currentProjectId,
+          projectTitle: displayProjectNameRef.current || projectName,
+          isBackgroundJob: true,
+          hasPartialError: false,
+          expectedSpeed: expectedCurationSpeedRef.current,
+        });
 
         const targetLandingSceneId =
           scenesRef.current[0]?.sceneId || scenesRef.current[0]?.id || 'scene-1';
@@ -13062,7 +13240,15 @@ const App: React.FC = () => {
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {toast && <Toast key={toast.id} message={toast.message} onClose={() => setToast(null)} />}
+        {toast && (
+          <Toast
+            key={toast.id}
+            message={toast.message}
+            action={toast.action}
+            durationMs={toast.durationMs}
+            onClose={() => setToast(null)}
+          />
+        )}
       </AnimatePresence>
       <div className="flex-grow relative overflow-hidden h-full zine-print-unlock">
         {currentView === View.Home && (
