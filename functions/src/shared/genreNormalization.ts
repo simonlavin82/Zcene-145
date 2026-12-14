@@ -351,3 +351,60 @@ export const isGenreDocSoftExpired = (docData: any, nowMs: number = Date.now()):
   if (createdMs === null) return true;
   return nowMs - createdMs > GENRE_SOFT_TTL_MS;
 };
+
+/**
+ * Extracts a 4-digit historical formation or birth year in 1400..2100.
+ * Kept separate from modern `parseFoundedYear` (1900..2100) so modern
+ * era gates remain strictly untouched.
+ */
+export const parseHistoricalFoundedYear = (raw?: string | number | null): number | undefined => {
+  if (raw === undefined || raw === null) return undefined;
+  const match = String(raw).match(/\b(1[4-9]\d\d|20\d\d)\b/);
+  if (!match) return undefined;
+  const parsed = parseInt(match[1], 10);
+  return !isNaN(parsed) && parsed >= 1400 && parsed <= 2100 ? parsed : undefined;
+};
+
+const CLASSICAL_CROSSOVER_HYBRID_RE =
+  /\b(?:baroque\s+pop|chamber\s+pop|chamber\s+folk|symphonic\s+(?:metal|rock|black\s+metal)|neoclassical\s+metal|rock\s+opera|metal\s+opera|opera\s+metal)\b/gi;
+
+const CLASSICAL_FAMILY_TOKEN_RE =
+  /\b(?:classical|baroque|romantic|opera|chamber|chamber\s+music|symphony|symphonic|orchestral|choral|early\s+music|renaissance|medieval|neoclassical|modern\s+classical|impressionist)\b/;
+
+/**
+ * Evaluates whether a genre string identifies classical/art-music lineage while
+ * excluding modern crossover rock/metal/pop hybrids (e.g. Baroque Pop, Symphonic Metal).
+ */
+export const isClassicalGenreText = (genre?: string | null): boolean => {
+  if (!genre || typeof genre !== 'string') return false;
+  const normalized = genre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return false;
+
+  const strippedCrossovers = normalized
+    .replace(CLASSICAL_CROSSOVER_HYBRID_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!strippedCrossovers) return false;
+
+  return CLASSICAL_FAMILY_TOKEN_RE.test(strippedCrossovers);
+};
+
+/**
+ * Identifies pre-recording historical classical composers (born/active before 1920
+ * with classical genre lineage), leaving modern neoclassical artists (e.g. Max Richter)
+ * and all modern genres strictly false.
+ */
+export const isPreRecordingClassicalComposer = (
+  genre?: string | null,
+  founded?: string | number | null
+): boolean => {
+  const year = parseHistoricalFoundedYear(founded);
+  if (year === undefined || year >= 1920) return false;
+  return isClassicalGenreText(genre);
+};

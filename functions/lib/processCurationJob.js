@@ -626,6 +626,7 @@ function normalizeDetailsForWrite(details) {
     if (!details || typeof details !== 'object' || Array.isArray(details))
         return details;
     const { _isReadOnly, ...rest } = details;
+    delete rest.essentialAlbums;
     return {
         ...rest,
         imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
@@ -1858,7 +1859,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     const lockedOriginForScrape = (expectedNodeIso && !(0, isoCountries_1.doesOriginMatchExpectedIso)(details.details.origin, expectedNodeIso))
                                         ? (resolvedOriginHint || isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] || details.details.origin)
                                         : (details.details.origin || resolvedOriginHint || "");
-                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, { pacer: jobItunesPacer });
+                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, { pacer: jobItunesPacer, essentialAlbums: details.essentialAlbums });
                                     if (scrapeResult && scrapeResult.imageUrl) {
                                         details.imageUrl = scrapeResult.imageUrl;
                                         if (Array.isArray(scrapeResult.reconciledDiscography)) {
@@ -1882,7 +1883,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         // TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
                                         const preservedDiscography = Array.isArray(scrapeResult?.reconciledDiscography)
                                             ? scrapeResult.reconciledDiscography
-                                            : (0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography);
+                                            : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums);
                                         const skipReason = scrapeResult?.rateLimited
                                             ? 'rate-limited'
                                             : scrapeResult?.deadlineReached
@@ -1907,7 +1908,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     else {
                                         console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving sanitized text-only discography.`);
                                         details.imageUrl = 'not-found';
-                                        details.discography = (0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography);
+                                        details.discography = (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums);
                                         details.itunesArtistId = null;
                                     }
                                 }
@@ -1915,6 +1916,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             else if (isLabel) {
                                 details.imageUrl = null;
                             }
+                            delete details.essentialAlbums;
                             const finalCleanArtistName = verifiedItunesArtistName ||
                                 (typeof details.details.artist === 'string' && details.details.artist.trim()) ||
                                 seedNamesMap[artistNormId] ||

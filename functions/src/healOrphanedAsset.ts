@@ -10,6 +10,7 @@ import {
   createItunesPacer,
   CURRENT_ITUNES_SCRAPE_VERSION,
   sanitizeTextOnlyDiscography,
+  applyEssentialAlbumBadges,
   fetchNodeDetailsBackend,
   UsageCollector
 } from "./services/curatorService";
@@ -229,7 +230,7 @@ export const healOrphanedAsset = onCall({
           synthesizedDetails.discography || [],
           resolvedCountryIso,
           synthesizedDetails.details?.founded,
-          { pacer: jitItunesPacer }
+          { pacer: jitItunesPacer, essentialAlbums: synthesizedDetails.essentialAlbums }
         );
         if (scrapeResult && scrapeResult.imageUrl) {
           synthesizedDetails.imageUrl = scrapeResult.imageUrl;
@@ -249,7 +250,10 @@ export const healOrphanedAsset = onCall({
           synthesizedDetails.imageUrl = 'not-found';
           synthesizedDetails.discography = Array.isArray(scrapeResult?.reconciledDiscography)
             ? scrapeResult.reconciledDiscography
-            : sanitizeTextOnlyDiscography(synthesizedDetails.discography);
+            : applyEssentialAlbumBadges(
+                sanitizeTextOnlyDiscography(synthesizedDetails.discography),
+                synthesizedDetails.essentialAlbums
+              );
           synthesizedDetails.itunesArtistId = null;
           if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
             synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
@@ -258,11 +262,15 @@ export const healOrphanedAsset = onCall({
       } catch (scrapeErr: any) {
         console.warn(`[JIT Healer] Image scraper error for "${searchArtistName}":`, scrapeErr.message);
         synthesizedDetails.imageUrl = 'not-found';
-        synthesizedDetails.discography = sanitizeTextOnlyDiscography(synthesizedDetails.discography);
+        synthesizedDetails.discography = applyEssentialAlbumBadges(
+          sanitizeTextOnlyDiscography(synthesizedDetails.discography),
+          synthesizedDetails.essentialAlbums
+        );
       }
     } else {
       synthesizedDetails.imageUrl = null;
     }
+    delete synthesizedDetails.essentialAlbums;
 
     // 4. [Rule 40] Write Gate Guard: verify profile is fully qualified AND satisfies Origin-Suffix Parity before persisting
     if (!isFullyQualifiedEntityProfile(synthesizedDetails, isLabel, resolvedCountryIso)) {

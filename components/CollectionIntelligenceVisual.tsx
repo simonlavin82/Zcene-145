@@ -88,8 +88,8 @@ const mockGetUpKidsDetails: NodeDetails = {
     drive: 8,
   },
   discography: [
-    { albumName: "Four Minute Mile", releaseYear: "1997", itunesCollectionId: 1646482253 },
-    { albumName: "Something to Write Home About", releaseYear: "1999", itunesCollectionId: 1450931751 },
+    { albumName: "Four Minute Mile", releaseYear: "1997", itunesCollectionId: 1646482253, isEssential: true },
+    { albumName: "Something to Write Home About", releaseYear: "1999", itunesCollectionId: 1450931751, isEssential: true },
     { albumName: "On a Wire", releaseYear: "2002", itunesCollectionId: 1441452370 },
     { albumName: "Guilt Show", releaseYear: "2004", itunesCollectionId: 1441451072 },
     { albumName: "There Are Rules", releaseYear: "2011", itunesCollectionId: 1651281423 },

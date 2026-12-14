@@ -28,6 +28,7 @@ import {
   sanitizeDirectionalLinkContext,
   resolveFallbackRelationContext,
 } from '../shared/linkContext';
+import { isPreRecordingClassicalComposer } from '../shared/genreNormalization';
 import {
   stripSceneNamespace,
   extractSceneIdFromNodeId,
@@ -1681,13 +1682,27 @@ export function buildDeepWebProjectBrief(ctx: QaEntityContext): string {
     subjectLines.push(`Members: ${ctx.details!.members!.slice(0, 6).join(', ')}`);
   }
   if (Array.isArray(ctx.details?.discography) && ctx.details!.discography!.length > 0) {
-    const albums = ctx.details!.discography!
+    const discogList = ctx.details!.discography!;
+    const showEssentialTag = !ctx.isLabel && discogList.length >= 4;
+    const albums = discogList
       .slice(0, 5)
-      .map((a) => (a.releaseYear ? `${a.albumName} (${a.releaseYear})` : a.albumName))
+      .map((a) => {
+        const isEss = showEssentialTag && a.isEssential === true;
+        if (a.releaseYear && isEss) return `${a.albumName} (${a.releaseYear}, Essential)`;
+        if (a.releaseYear) return `${a.albumName} (${a.releaseYear})`;
+        if (isEss) return `${a.albumName} (Essential)`;
+        return a.albumName;
+      })
       .join(', ');
-    subjectLines.push(
-      `${ctx.isLabel ? 'Key Catalog Releases' : 'Essential Listening'}: ${albums}`
-    );
+    const isClassical =
+      !ctx.isLabel &&
+      isPreRecordingClassicalComposer(ctx.details?.details?.genre, ctx.details?.details?.founded);
+    const sectionLabel = ctx.isLabel
+      ? 'Key Catalog Releases'
+      : isClassical
+        ? 'Selected Works'
+        : 'Discography';
+    subjectLines.push(`${sectionLabel}: ${albums}`);
   }
   if (ctx.isLabel && ctx.onMapRoster.length > 0) {
     subjectLines.push(

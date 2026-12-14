@@ -177,7 +177,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                     maxCooldownRetries: 1,
                     deadlineMs: Date.now() + 30_000,
                 });
-                const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(searchArtistName, 'artist', genre, summary, lockedOrigin, synthesizedDetails.discography || [], resolvedCountryIso, synthesizedDetails.details?.founded, { pacer: jitItunesPacer });
+                const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(searchArtistName, 'artist', genre, summary, lockedOrigin, synthesizedDetails.discography || [], resolvedCountryIso, synthesizedDetails.details?.founded, { pacer: jitItunesPacer, essentialAlbums: synthesizedDetails.essentialAlbums });
                 if (scrapeResult && scrapeResult.imageUrl) {
                     synthesizedDetails.imageUrl = scrapeResult.imageUrl;
                     if (Array.isArray(scrapeResult.reconciledDiscography)) {
@@ -197,7 +197,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                     synthesizedDetails.imageUrl = 'not-found';
                     synthesizedDetails.discography = Array.isArray(scrapeResult?.reconciledDiscography)
                         ? scrapeResult.reconciledDiscography
-                        : (0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography);
+                        : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums);
                     synthesizedDetails.itunesArtistId = null;
                     if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
                         synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
@@ -207,12 +207,13 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
             catch (scrapeErr) {
                 console.warn(`[JIT Healer] Image scraper error for "${searchArtistName}":`, scrapeErr.message);
                 synthesizedDetails.imageUrl = 'not-found';
-                synthesizedDetails.discography = (0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography);
+                synthesizedDetails.discography = (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums);
             }
         }
         else {
             synthesizedDetails.imageUrl = null;
         }
+        delete synthesizedDetails.essentialAlbums;
         // 4. [Rule 40] Write Gate Guard: verify profile is fully qualified AND satisfies Origin-Suffix Parity before persisting
         if (!(0, cacheQualification_1.isFullyQualifiedEntityProfile)(synthesizedDetails, isLabel, resolvedCountryIso)) {
             throw new https_1.HttpsError("internal", `[Rule 40 Write Gate] Synthesized profile for "${cleanTitle}" (${canonicalId}) failed isFullyQualifiedEntityProfile / Origin-Suffix Parity validation.`);

@@ -794,10 +794,10 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
                                             <span className="material-symbols-outlined !text-lg text-primary">play_circle</span>
-                                            30-Second Audio Previews &amp; Essential Listening
+                                            30-Second Audio Previews &amp; Discography
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Preview artists directly from their Deep Cuts header or play 30-second iTunes track snippets on individual albums under Essential Listening, alongside direct Bandcamp and official links.
+                                            Preview artists directly from their Deep Cuts header or play 30-second iTunes track snippets on individual albums under Discography (with Essential badges highlighting 1 to 2 standout entry points on deeper catalogs, or Selected Works for classical composers), alongside direct Bandcamp and official links.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">

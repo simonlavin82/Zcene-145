@@ -19,6 +19,7 @@ import {
   shouldRunRule38NotFoundUpgrade,
   shouldRunRule38ArtistNameUpgrade,
   sanitizeTextOnlyDiscography,
+  applyEssentialAlbumBadges,
   extractArtistSubGraph,
   validateSeedOriginBackend,
   extractCountrySlug,
@@ -782,6 +783,7 @@ export function sanitizeUndefinedProperties(obj: any): any {
 export function normalizeDetailsForWrite(details: any): any {
   if (!details || typeof details !== 'object' || Array.isArray(details)) return details;
   const { _isReadOnly, ...rest } = details;
+  delete (rest as any).essentialAlbums;
   return {
     ...rest,
     imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
@@ -2110,7 +2112,7 @@ export const processCurationJob = onDocumentCreated({
                       details.discography || [],
                       expectedNodeIso,
                       details.details.founded,
-                      { pacer: jobItunesPacer }
+                      { pacer: jobItunesPacer, essentialAlbums: details.essentialAlbums }
                     );
                     if (scrapeResult && scrapeResult.imageUrl) {
                       details.imageUrl = scrapeResult.imageUrl;
@@ -2133,7 +2135,10 @@ export const processCurationJob = onDocumentCreated({
                       // TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
                       const preservedDiscography = Array.isArray(scrapeResult?.reconciledDiscography)
                         ? scrapeResult.reconciledDiscography
-                        : sanitizeTextOnlyDiscography(details.discography);
+                        : applyEssentialAlbumBadges(
+                            sanitizeTextOnlyDiscography(details.discography),
+                            details.essentialAlbums
+                          );
                       const skipReason = scrapeResult?.rateLimited
                         ? 'rate-limited'
                         : scrapeResult?.deadlineReached
@@ -2156,13 +2161,17 @@ export const processCurationJob = onDocumentCreated({
                     } else {
                       console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving sanitized text-only discography.`);
                       details.imageUrl = 'not-found';
-                      details.discography = sanitizeTextOnlyDiscography(details.discography);
+                      details.discography = applyEssentialAlbumBadges(
+                        sanitizeTextOnlyDiscography(details.discography),
+                        details.essentialAlbums
+                      );
                       details.itunesArtistId = null;
                     }
                   }
                 } else if (isLabel) {
                   details.imageUrl = null;
                 }
+                delete details.essentialAlbums;
 
                 const finalCleanArtistName =
                   verifiedItunesArtistName ||

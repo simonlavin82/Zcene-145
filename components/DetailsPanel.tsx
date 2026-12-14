@@ -5,6 +5,7 @@ import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, 
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
+import { isPreRecordingClassicalComposer } from '../shared/genreNormalization';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
 import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
@@ -28,7 +29,7 @@ import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioCont
 import { GravityReadout } from './GravityReadout';
 import type { RankedGravityTargetRoot } from '../shared/gravity';
 const SENTINEL_INSIGHT = 'No insight provided.';
-const ESSENTIAL_LISTENING_INITIAL_CAP = 5;
+const DISCOGRAPHY_INITIAL_CAP = 5;
 const EMPTY_QA_CHIP_PLAN = {
     eligibleChips: [] as string[],
     visibleChips: [] as string[],
@@ -860,7 +861,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         return !!(details && details.summary && details.summary.trim().length > 5 && !details._isSentinel);
     }, [details]);
 
-    // Stop any Essential Listening album preview belonging to this card when switching cards or unmounting
+    // Stop any Discography album preview belonging to this card when switching cards or unmounting
     useEffect(() => {
         const albumPrefix = `${node.id}::album::`;
         return () => {
@@ -2337,15 +2338,36 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 );
                             })()}
 
-                            {((details.discography && details.discography.length > 0) || !isLabelNode) && (
+                            {((details.discography && details.discography.length > 0) || !isLabelNode) && (() => {
+                                const isPreRecordingClassical =
+                                    !isLabelNode &&
+                                    isPreRecordingClassicalComposer(
+                                        details.details?.genre || (node as any)?.genre,
+                                        details.details?.founded
+                                    );
+                                const discographyHeading = isLabelNode
+                                    ? 'Key Catalog Releases'
+                                    : isPreRecordingClassical
+                                        ? 'Selected Works'
+                                        : 'Discography';
+
+                                return (
                                 <div className="zine-print-keep">
                                     <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-widest">
-                                        {isLabelNode ? 'Key Catalog Releases' : 'Essential Listening'}
+                                        {discographyHeading}
                                     </h4>
                                     {details.discography && details.discography.length > 0 ? (() => {
                                         const discographyList = details.discography;
-                                        const canCollapseDiscography = !isStaticMockup && discographyList.length > ESSENTIAL_LISTENING_INITIAL_CAP;
-                                        const hiddenAlbumCount = Math.max(0, discographyList.length - ESSENTIAL_LISTENING_INITIAL_CAP);
+                                        const canCollapseDiscography = !isStaticMockup && discographyList.length > DISCOGRAPHY_INITIAL_CAP;
+                                        const hiddenAlbumCount = Math.max(0, discographyList.length - DISCOGRAPHY_INITIAL_CAP);
+                                        const essentialIndices = new Set<number>();
+                                        if (!isLabelNode && discographyList.length >= 4) {
+                                            for (let idx = 0; idx < discographyList.length && essentialIndices.size < 2; idx++) {
+                                                if (discographyList[idx]?.isEssential === true) {
+                                                    essentialIndices.add(idx);
+                                                }
+                                            }
+                                        }
                                         return (
                                             <>
                                                 <div className="grid grid-cols-1 gap-2">
@@ -2361,7 +2383,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             (typeof album.itunesCollectionId === 'number' && album.itunesCollectionId > 0) ||
                                                             (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
                                                             hasVerifiedArtistImage;
-                                                        const isHiddenOverflowRow = canCollapseDiscography && !isDiscographyExpanded && i >= ESSENTIAL_LISTENING_INITIAL_CAP;
+                                                        const isHiddenOverflowRow = canCollapseDiscography && !isDiscographyExpanded && i >= DISCOGRAPHY_INITIAL_CAP;
+                                                        const isEssentialPick = essentialIndices.has(i);
                                                         return (
                                                             <div
                                                                 key={i}
@@ -2389,11 +2412,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             params: { node_id: node.id, album: album.albumName }
                                                                         });
                                                                     }}
-                                                                    className="flex-1 min-w-0 flex justify-between items-center text-left cursor-pointer rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset"
+                                                                    className="flex-1 min-w-0 flex justify-between items-center gap-2 text-left cursor-pointer rounded focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset"
                                                                     title={`Click to copy "${copyString}"`}
                                                                     aria-label={`Copy album ${album.albumName}`}
                                                                 >
-                                                                    <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                                                                    <div className="flex items-center gap-1.5 min-w-0">
                                                                         <span className="text-zinc-200 group-hover/album:text-white px-0.5 tracking-normal text-sm truncate">
                                                                             {album.albumName}
                                                                         </span>
@@ -2403,7 +2426,17 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                             {isAlbumCopied ? 'check' : 'content_copy'}
                                                                         </span>
                                                                     </div>
-                                                                    <span className="text-zinc-500 flex-shrink-0 font-mono text-[10px]">{album.releaseYear}</span>
+                                                                    <div className="flex items-center gap-2 flex-shrink-0">
+                                                                        {isEssentialPick && (
+                                                                            <span
+                                                                                data-testid={`discography-essential-badge-${i}`}
+                                                                                className="text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/25 leading-none print:bg-transparent print:text-zinc-700 print:border-zinc-400"
+                                                                            >
+                                                                                Essential
+                                                                            </span>
+                                                                        )}
+                                                                        <span className="text-zinc-500 font-mono text-[10px]">{album.releaseYear}</span>
+                                                                    </div>
                                                                 </button>
                                                             </div>
                                                         );
@@ -2434,7 +2467,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         </p>
                                     )}
                                 </div>
-                            )}
+                                );
+                            })()}
 
                             {!isStaticMockup && links.purchase.length > 0 && (
                                 <div className="pt-6 print:hidden">

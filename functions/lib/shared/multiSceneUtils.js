@@ -55,7 +55,11 @@ exports.shiftSceneClusterCoordinates = shiftSceneClusterCoordinates;
 exports.canonicalizeProjectScenes = canonicalizeProjectScenes;
 exports.canonicalizeCrossSceneLinks = canonicalizeCrossSceneLinks;
 exports.reorderProjectScenes = reorderProjectScenes;
+exports.areDuplicateArtistNodes = areDuplicateArtistNodes;
 exports.computeSceneDuplicateNodeMap = computeSceneDuplicateNodeMap;
+exports.computeLiveSceneDuplicateState = computeLiveSceneDuplicateState;
+exports.buildCompositeSceneDuplicateMap = buildCompositeSceneDuplicateMap;
+exports.computeBridgeSceneArtistCounts = computeBridgeSceneArtistCounts;
 exports.isCrossoverSceneOnBoard = isCrossoverSceneOnBoard;
 exports.computeDefaultDimmedCrossoverSceneIds = computeDefaultDimmedCrossoverSceneIds;
 const isoCountries_1 = require("./isoCountries");
@@ -3642,27 +3646,36 @@ const isArtistLikeDuplicateNode = (node) => {
     return !nType || nType === 'artist' || nType === 'root' || nType === 'seed' || Boolean(node?.isRoot);
 };
 /**
- * Computes board-wide overlapping artists (Root Artist + Artist unified) per scene, plus
- * intra-scene orphaned metadata (Label, Genre, Origin, Founded) whose connected artists in
- * that scene are all dimmed duplicates. Surviving shared metadata connected to at least one
- * non-duplicate artist stays bright to preserve bridge discovery context.
+ * Determines whether two artist nodes represent the same canonical duplicate artist
+ * using the exact same descriptor & country-ISO compatibility rules as `computeSceneDuplicateNodeMap`
+ * (matches leading "The" and trailing country-slug variants while rejecting homonyms like gb vs us).
  */
-function computeSceneDuplicateNodeMap(nodes, links = []) {
-    const duplicateMap = new Map();
-    if (!Array.isArray(nodes) || nodes.length === 0)
-        return duplicateMap;
-    const resolveNodeSceneId = (node) => {
-        if (node.sceneId && typeof node.sceneId === 'string' && node.sceneId.trim()) {
-            return node.sceneId.trim();
-        }
-        const fromId = extractSceneIdFromNodeId(String(node.id || ''));
-        if (fromId)
-            return fromId;
-        if (typeof node.sceneIndex === 'number' && Number.isFinite(node.sceneIndex) && node.sceneIndex >= 0) {
-            return `scene-${Math.floor(node.sceneIndex) + 1}`;
-        }
-        return null;
-    };
+function areDuplicateArtistNodes(a, b) {
+    if (!a || !b || !a.id || !b.id)
+        return false;
+    if (!isArtistLikeDuplicateNode(a) || !isArtistLikeDuplicateNode(b))
+        return false;
+    const sceneA = a.sceneId || extractSceneIdFromNodeId(String(a.id)) || '__a__';
+    const sceneB = b.sceneId || extractSceneIdFromNodeId(String(b.id)) || '__b__';
+    const descA = buildArtistDuplicateDescriptor(a, sceneA);
+    const descB = buildArtistDuplicateDescriptor(b, sceneB);
+    if (!descA || !descB)
+        return false;
+    return descA.bareNoThe === descB.bareNoThe && (0, isoCountries_1.areCountryIsosCompatible)(descA.iso, descB.iso);
+}
+const resolveDuplicateNodeSceneId = (node) => {
+    if (node.sceneId && typeof node.sceneId === 'string' && node.sceneId.trim()) {
+        return node.sceneId.trim();
+    }
+    const fromId = extractSceneIdFromNodeId(String(node.id || ''));
+    if (fromId)
+        return fromId;
+    if (typeof node.sceneIndex === 'number' && Number.isFinite(node.sceneIndex) && node.sceneIndex >= 0) {
+        return `scene-${Math.floor(node.sceneIndex) + 1}`;
+    }
+    return null;
+};
+const indexDuplicateGraphNodes = (nodes) => {
     const sceneIdsPresent = new Set();
     const artistBuckets = new Map();
     const nodeSceneByLowerId = new Map();
@@ -3671,16 +3684,10 @@ function computeSceneDuplicateNodeMap(nodes, links = []) {
     for (const node of nodes) {
         if (!node || !node.id)
             continue;
-        const sceneId = resolveNodeSceneId(node);
+        const sceneId = resolveDuplicateNodeSceneId(node);
         if (!sceneId)
             continue;
         sceneIdsPresent.add(sceneId);
-        if (!duplicateMap.has(sceneId)) {
-            duplicateMap.set(sceneId, {
-                duplicateArtistIds: new Set(),
-                dimmedNodeIds: new Set(),
-            });
-        }
         const lowerId = String(node.id).trim().toLowerCase();
         const isArtist = isArtistLikeDuplicateNode(node);
         nodeSceneByLowerId.set(lowerId, sceneId);
@@ -3702,31 +3709,15 @@ function computeSceneDuplicateNodeMap(nodes, links = []) {
         else
             metadataNodesByScene.set(sceneId, [lowerId]);
     }
-    if (sceneIdsPresent.size < 2) {
-        return duplicateMap;
-    }
-    for (const descriptors of artistBuckets.values()) {
-        if (descriptors.length < 2)
-            continue;
-        for (let i = 0; i < descriptors.length; i++) {
-            const a = descriptors[i];
-            for (let j = i + 1; j < descriptors.length; j++) {
-                const b = descriptors[j];
-                if (a.sceneId === b.sceneId)
-                    continue;
-                if (!(0, isoCountries_1.areCountryIsosCompatible)(a.iso, b.iso))
-                    continue;
-                const entryA = duplicateMap.get(a.sceneId);
-                const entryB = duplicateMap.get(b.sceneId);
-                entryA?.duplicateArtistIds.add(a.lowerId);
-                entryA?.dimmedNodeIds.add(a.lowerId);
-                entryB?.duplicateArtistIds.add(b.lowerId);
-                entryB?.dimmedNodeIds.add(b.lowerId);
-            }
-        }
-    }
-    // Cascade intra-scene orphaned metadata: dim metadata badges in a scene only when the scene has
-    // at least one duplicate artist AND every connected intra-scene artist for that badge is a duplicate.
+    return {
+        sceneIdsPresent,
+        artistBuckets,
+        nodeSceneByLowerId,
+        nodeIsArtistByLowerId,
+        metadataNodesByScene,
+    };
+};
+const collectMetadataArtistsInScene = (links, nodeSceneByLowerId, nodeIsArtistByLowerId) => {
     const metadataArtistsInScene = new Map();
     for (const link of Array.isArray(links) ? links : []) {
         if (!link || link.isCrossSceneBridge)
@@ -3758,29 +3749,241 @@ function computeSceneDuplicateNodeMap(nodes, links = []) {
                 metadataArtistsInScene.set(sLower, new Set([tLower]));
         }
     }
-    for (const [sceneId, entry] of duplicateMap.entries()) {
-        if (entry.duplicateArtistIds.size === 0)
+    return metadataArtistsInScene;
+};
+const cascadeOrphanedMetadataForScene = (dimmedArtistIds, sceneMetadata, metadataArtistsInScene, targetSet) => {
+    if (dimmedArtistIds.size === 0 || !sceneMetadata || sceneMetadata.length === 0)
+        return;
+    for (const metaId of sceneMetadata) {
+        const connectedArtists = metadataArtistsInScene.get(metaId);
+        if (!connectedArtists || connectedArtists.size === 0)
             continue;
-        const sceneMetadata = metadataNodesByScene.get(sceneId);
-        if (!sceneMetadata || sceneMetadata.length === 0)
-            continue;
-        for (const metaId of sceneMetadata) {
-            const connectedArtists = metadataArtistsInScene.get(metaId);
-            if (!connectedArtists || connectedArtists.size === 0)
-                continue;
-            let allConnectedArtistsAreDuplicates = true;
-            for (const artistId of connectedArtists) {
-                if (!entry.duplicateArtistIds.has(artistId)) {
-                    allConnectedArtistsAreDuplicates = false;
-                    break;
-                }
+        let allConnectedArtistsAreDuplicates = true;
+        for (const artistId of connectedArtists) {
+            if (!dimmedArtistIds.has(artistId)) {
+                allConnectedArtistsAreDuplicates = false;
+                break;
             }
-            if (allConnectedArtistsAreDuplicates) {
-                entry.dimmedNodeIds.add(metaId);
+        }
+        if (allConnectedArtistsAreDuplicates) {
+            targetSet.add(metaId);
+        }
+    }
+};
+/**
+ * Computes board-wide overlapping artists (Root Artist + Artist unified) per scene, plus
+ * intra-scene orphaned metadata (Label, Genre, Origin, Founded) whose connected artists in
+ * that scene are all dimmed duplicates. Surviving shared metadata connected to at least one
+ * non-duplicate artist stays bright to preserve bridge discovery context.
+ */
+function computeSceneDuplicateNodeMap(nodes, links = []) {
+    const duplicateMap = new Map();
+    if (!Array.isArray(nodes) || nodes.length === 0)
+        return duplicateMap;
+    const { sceneIdsPresent, artistBuckets, nodeSceneByLowerId, nodeIsArtistByLowerId, metadataNodesByScene, } = indexDuplicateGraphNodes(nodes);
+    for (const sceneId of sceneIdsPresent) {
+        duplicateMap.set(sceneId, {
+            duplicateArtistIds: new Set(),
+            dimmedNodeIds: new Set(),
+        });
+    }
+    if (sceneIdsPresent.size < 2) {
+        return duplicateMap;
+    }
+    for (const descriptors of artistBuckets.values()) {
+        if (descriptors.length < 2)
+            continue;
+        for (let i = 0; i < descriptors.length; i++) {
+            const a = descriptors[i];
+            for (let j = i + 1; j < descriptors.length; j++) {
+                const b = descriptors[j];
+                if (a.sceneId === b.sceneId)
+                    continue;
+                if (!(0, isoCountries_1.areCountryIsosCompatible)(a.iso, b.iso))
+                    continue;
+                const entryA = duplicateMap.get(a.sceneId);
+                const entryB = duplicateMap.get(b.sceneId);
+                entryA?.duplicateArtistIds.add(a.lowerId);
+                entryA?.dimmedNodeIds.add(a.lowerId);
+                entryB?.duplicateArtistIds.add(b.lowerId);
+                entryB?.dimmedNodeIds.add(b.lowerId);
             }
         }
     }
+    const metadataArtistsInScene = collectMetadataArtistsInScene(links, nodeSceneByLowerId, nodeIsArtistByLowerId);
+    for (const [sceneId, entry] of duplicateMap.entries()) {
+        cascadeOrphanedMetadataForScene(entry.duplicateArtistIds, metadataNodesByScene.get(sceneId), metadataArtistsInScene, entry.dimmedNodeIds);
+    }
     return duplicateMap;
+}
+/**
+ * Computes live active-duplicate counts and dimmed node IDs across currently visible scenes,
+ * enforcing the sole-bright-copy guarantee (an artist copy is only dimmed when at least one
+ * compatible bright copy remains visible in another un-dimmed scene) and cascading
+ * intra-scene orphaned metadata strictly against effectively dimmed artists.
+ */
+function computeLiveSceneDuplicateState(nodes, links = [], dimmedSceneIds = [], dimmedDuplicateSceneIds = []) {
+    const dimmedNodeIdsSet = new Set();
+    const effectivelyDimmedArtistCounts = {};
+    const activeDuplicateCounts = {};
+    const displayDuplicateCounts = {};
+    if (!Array.isArray(nodes) || nodes.length === 0) {
+        return {
+            dimmedNodeIdsSet,
+            effectivelyDimmedArtistCounts,
+            activeDuplicateCounts,
+            displayDuplicateCounts,
+        };
+    }
+    const dimmedSceneSet = new Set();
+    for (const sid of dimmedSceneIds) {
+        if (typeof sid === 'string' && sid.trim())
+            dimmedSceneSet.add(sid.trim());
+    }
+    const dimmedDuplicateSceneList = [];
+    const dimmedDuplicateSceneSet = new Set();
+    for (const sid of dimmedDuplicateSceneIds) {
+        if (typeof sid === 'string' && sid.trim()) {
+            const trimmed = sid.trim();
+            if (!dimmedDuplicateSceneSet.has(trimmed)) {
+                dimmedDuplicateSceneSet.add(trimmed);
+                dimmedDuplicateSceneList.push(trimmed);
+            }
+        }
+    }
+    const { sceneIdsPresent, artistBuckets, nodeSceneByLowerId, nodeIsArtistByLowerId, metadataNodesByScene, } = indexDuplicateGraphNodes(nodes);
+    const effectivelyDimmedArtistIdsByScene = new Map();
+    const activeDuplicateArtistIdsByScene = new Map();
+    for (const sceneId of sceneIdsPresent) {
+        effectivelyDimmedArtistIdsByScene.set(sceneId, new Set());
+        activeDuplicateArtistIdsByScene.set(sceneId, new Set());
+    }
+    const visibleSceneCount = Array.from(sceneIdsPresent).filter((sid) => !dimmedSceneSet.has(sid)).length;
+    if (visibleSceneCount >= 2) {
+        for (const descriptors of artistBuckets.values()) {
+            const visibleDescriptors = descriptors.filter((d) => !dimmedSceneSet.has(d.sceneId));
+            if (visibleDescriptors.length < 2)
+                continue;
+            const dimmedLowerIds = new Set();
+            // Pass 1: apply duplicate-dimming in order while always keeping >= 1 bright compatible copy.
+            for (const targetScene of dimmedDuplicateSceneList) {
+                if (dimmedSceneSet.has(targetScene))
+                    continue;
+                for (const u of visibleDescriptors) {
+                    if (u.sceneId !== targetScene || dimmedLowerIds.has(u.lowerId))
+                        continue;
+                    const hasBrightCompatiblePeer = visibleDescriptors.some((v) => v.sceneId !== u.sceneId &&
+                        !dimmedLowerIds.has(v.lowerId) &&
+                        (0, isoCountries_1.areCountryIsosCompatible)(u.iso, v.iso));
+                    if (hasBrightCompatiblePeer) {
+                        dimmedLowerIds.add(u.lowerId);
+                        effectivelyDimmedArtistIdsByScene.get(targetScene)?.add(u.lowerId);
+                        dimmedNodeIdsSet.add(u.lowerId);
+                    }
+                }
+            }
+            // Pass 2: count live active overlaps among remaining bright copies in non-duplicate-dimmed scenes.
+            for (const u of visibleDescriptors) {
+                if (dimmedDuplicateSceneSet.has(u.sceneId) || dimmedLowerIds.has(u.lowerId))
+                    continue;
+                const hasOtherBrightPeer = visibleDescriptors.some((v) => v.sceneId !== u.sceneId &&
+                    !dimmedLowerIds.has(v.lowerId) &&
+                    (0, isoCountries_1.areCountryIsosCompatible)(u.iso, v.iso));
+                if (hasOtherBrightPeer) {
+                    activeDuplicateArtistIdsByScene.get(u.sceneId)?.add(u.lowerId);
+                }
+            }
+        }
+        const metadataArtistsInScene = collectMetadataArtistsInScene(links, nodeSceneByLowerId, nodeIsArtistByLowerId);
+        for (const [sceneId, dimmedArtistIds] of effectivelyDimmedArtistIdsByScene.entries()) {
+            cascadeOrphanedMetadataForScene(dimmedArtistIds, metadataNodesByScene.get(sceneId), metadataArtistsInScene, dimmedNodeIdsSet);
+        }
+    }
+    for (const sceneId of sceneIdsPresent) {
+        const effCount = effectivelyDimmedArtistIdsByScene.get(sceneId)?.size ?? 0;
+        const activeCount = activeDuplicateArtistIdsByScene.get(sceneId)?.size ?? 0;
+        effectivelyDimmedArtistCounts[sceneId] = effCount;
+        activeDuplicateCounts[sceneId] = activeCount;
+        if (dimmedSceneSet.has(sceneId)) {
+            displayDuplicateCounts[sceneId] = 0;
+        }
+        else if (dimmedDuplicateSceneSet.has(sceneId)) {
+            displayDuplicateCounts[sceneId] = effCount;
+        }
+        else {
+            displayDuplicateCounts[sceneId] = activeCount;
+        }
+    }
+    return {
+        dimmedNodeIdsSet,
+        effectivelyDimmedArtistCounts,
+        activeDuplicateCounts,
+        displayDuplicateCounts,
+    };
+}
+/**
+ * Builds a composite node-duplicate map across curated scenes (normalizing IDs with `scene-k::canonicalId`)
+ * so Zine headers and ROOTS Bridge Scene cards share identical overlap detection.
+ */
+function buildCompositeSceneDuplicateMap(scenes) {
+    if (!Array.isArray(scenes) || scenes.length < 2) {
+        return new Map();
+    }
+    const compositeNodes = [];
+    scenes.forEach((sc, idx) => {
+        const sid = sc?.sceneId || sc?.id || `scene-${idx + 1}`;
+        for (const n of sc?.graphData?.nodes || []) {
+            if (!n || !n.id)
+                continue;
+            const rawCanon = stripSceneNamespace(String(n.canonicalId || n.id || n.label || ''));
+            if (!rawCanon)
+                continue;
+            compositeNodes.push({
+                ...n,
+                id: namespaceSceneNodeId(sid, rawCanon),
+                canonicalId: rawCanon,
+                sceneId: sid,
+            });
+        }
+    });
+    return computeSceneDuplicateNodeMap(compositeNodes, []);
+}
+/**
+ * Single source of truth for non-root artist totals and unique (non-overlapping) artist counts
+ * on a scene, shared by Zine headers (`ARTISTS` / `UNIQUE ARTISTS`) and ROOTS Bridge Scene cards.
+ */
+function computeBridgeSceneArtistCounts(params) {
+    const { scene, sceneKey, scenes, sceneDuplicateMap, extraSeedCandidates = [] } = params;
+    const isStructuralBridge = isCrossoverSceneOnBoard(scene, scenes);
+    const rawSeeds = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
+    const seedCandidates = [...rawSeeds, ...extraSeedCandidates];
+    const sceneDupArtistIds = sceneDuplicateMap.get(sceneKey)?.duplicateArtistIds;
+    const seenSceneArtists = new Set();
+    const seenUniqueBridgeArtists = new Set();
+    for (const n of scene.graphData?.nodes || []) {
+        if (!n || n.type !== 'artist')
+            continue;
+        const rawCanon = stripSceneNamespace(n.canonicalId || n.id || n.label || '');
+        if (n.isSeed ||
+            n.isRoot ||
+            isCanonicalSeedMatch(rawCanon, seedCandidates) ||
+            (n.label && isCanonicalSeedMatch(n.label, seedCandidates))) {
+            continue;
+        }
+        const artistKey = normalizeCanonicalEntityId(rawCanon) || rawCanon.toLowerCase();
+        if (!artistKey)
+            continue;
+        seenSceneArtists.add(artistKey);
+        const namespacedLower = namespaceSceneNodeId(sceneKey, rawCanon).toLowerCase();
+        if (!sceneDupArtistIds?.has(namespacedLower)) {
+            seenUniqueBridgeArtists.add(artistKey);
+        }
+    }
+    return {
+        isStructuralBridge,
+        totalArtistsCount: seenSceneArtists.size,
+        uniqueArtistsCount: seenUniqueBridgeArtists.size,
+    };
 }
 const resolveDeduplicatedSceneSeeds = (scene) => {
     const raw = resolveSceneSeedList(scene);

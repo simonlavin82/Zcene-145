@@ -88,6 +88,7 @@ export interface NodeDetails {
     releaseYear: string;
     itunesCollectionId?: number;
     previewUrl?: string | null;
+    isEssential?: boolean;
   }>;
   recommendationReason?: string;
   youtubeVideoId?: string;

@@ -3262,8 +3262,8 @@ describe('DetailsPanel', () => {
         });
     });
 
-    describe('V45.10 Essential Listening Empty State', () => {
-        it('renders Essential Listening heading, intentional empty message, and Artist Catalog links when an Artist card has discography: []', async () => {
+    describe('V45.10 Discography Empty State', () => {
+        it('renders Discography heading, intentional empty message, and Artist Catalog links when an Artist card has discography: []', async () => {
             const mockNode = { id: 'lung-leg-gb', type: 'artist', label: 'Lung Leg' };
             const mockDetails = {
                 summary: 'Glasgow 1990s DIY indie rock band.',
@@ -3298,7 +3298,7 @@ describe('DetailsPanel', () => {
                 />
             );
 
-            expect(screen.getByText('Essential Listening')).toBeInTheDocument();
+            expect(screen.getByText('Discography')).toBeInTheDocument();
             const emptyState = screen.getByTestId('essential-listening-empty');
             expect(emptyState).toHaveTextContent(
                 'No verified releases found in the digital catalog. Explore via YouTube or Bandcamp below.'
@@ -8303,6 +8303,197 @@ describe('DetailsPanel', () => {
                     />
                 );
                 expect(screen.getAllByTestId('qa-artist-link-radiohead-gb')).toHaveLength(2);
+            });
+        });
+
+        describe('Adaptive Discography Headers & ESSENTIAL Badges', () => {
+            const makeCardProps = (node: any, details: any) => ({
+                node,
+                details,
+                isLoading: false,
+                isGlobalLoading: false,
+                graphData: { nodes: [node], links: [] } as any,
+                libraryArtists: [],
+                seedArtists: [],
+                onAddArtist: vi.fn(),
+                isSmallScreen: false,
+                onTogglePin: vi.fn(),
+                isPinned: false,
+                onNodeClick: vi.fn(),
+                onNavigate: vi.fn(),
+                chatHistory: [],
+                onSendMessage: vi.fn(),
+                isChatLoading: false,
+                chatMode: 'instant' as const,
+                onChatModeChange: vi.fn(),
+                liveMessageCount: 0,
+                onAddToStack: vi.fn(),
+                isGuest: false,
+            });
+
+            it('renders adaptive headers: Discography for modern & neoclassical artists, Selected Works for pre-recording classical composers, and Key Catalog Releases for labels', () => {
+                const { rerender } = render(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'radiohead-gb', type: 'artist', label: 'Radiohead', group: 1 },
+                            {
+                                summary: 'English experimental rock band formed in Oxfordshire in 1985.',
+                                details: { artist: 'Radiohead', genre: 'Alternative Rock', origin: 'UK', founded: '1985' },
+                                discography: [{ albumName: 'OK Computer', releaseYear: '1997' }],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Discography')).toBeInTheDocument();
+
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'wolfgang-amadeus-mozart-at', type: 'artist', label: 'Wolfgang Amadeus Mozart', group: 1 },
+                            {
+                                summary: 'Austrian Classical-era composer born in Salzburg in 1756.',
+                                details: { artist: 'Wolfgang Amadeus Mozart', genre: 'Classical', origin: 'Austria', founded: '1756' },
+                                discography: [{ albumName: 'Symphony No. 40 in G minor, K. 550', releaseYear: '1788' }],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Selected Works')).toBeInTheDocument();
+
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'max-richter-gb', type: 'artist', label: 'Max Richter', group: 1 },
+                            {
+                                summary: 'German-British neoclassical composer born in 1966.',
+                                details: { artist: 'Max Richter', genre: 'Neoclassical', origin: 'UK', founded: '1966' },
+                                discography: [{ albumName: 'The Blue Notebooks', releaseYear: '2004' }],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Discography')).toBeInTheDocument();
+
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'dischord', type: 'label', label: 'Dischord Records', group: 1 },
+                            {
+                                summary: 'Washington, D.C. independent hardcore punk label founded in 1980.',
+                                details: { artist: 'Dischord Records', genre: 'Hardcore Punk', origin: 'USA', founded: '1980' },
+                                discography: [{ albumName: 'Minor Threat', releaseYear: '1981' }],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
+            });
+
+            it('hides ESSENTIAL badges when catalog has <= 3 items, caps at 2 badges in chronological order when >= 4 items, degrades gracefully on legacy docs, and omits badges on labels', () => {
+                // 1. <= 3 items: 0 badges even if flagged isEssential: true
+                const { rerender } = render(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'short-catalog-us', type: 'artist', label: 'Short Catalog', group: 1 },
+                            {
+                                summary: 'Short catalog artist formed in 1995.',
+                                details: { artist: 'Short Catalog', genre: 'Indie Rock', origin: 'USA', founded: '1995' },
+                                discography: [
+                                    { albumName: 'First', releaseYear: '1996', isEssential: true },
+                                    { albumName: 'Second', releaseYear: '1998', isEssential: true },
+                                    { albumName: 'Third', releaseYear: '2000' },
+                                ],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.queryByText('Essential')).not.toBeInTheDocument();
+
+                // 2. >= 4 items with 4 flags: strictly caps at 2 badges in chronological order with print: monochrome classes
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'madball-us', type: 'artist', label: 'Madball', group: 1 },
+                            {
+                                summary: 'New York hardcore institution formed in 1988.',
+                                details: { artist: 'Madball', genre: 'Hardcore Punk', origin: 'USA', founded: '1988' },
+                                discography: [
+                                    { albumName: 'Ball of Destruction', releaseYear: '1989', isEssential: true },
+                                    { albumName: 'Demonstrating My Style', releaseYear: '1996', isEssential: true },
+                                    { albumName: 'Look My Way', releaseYear: '1998', isEssential: true },
+                                    { albumName: 'Hold It Down', releaseYear: '2000', isEssential: true },
+                                ],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                const badges = screen.getAllByText('Essential');
+                expect(badges).toHaveLength(2);
+                expect(screen.getByTestId('discography-essential-badge-0')).toBeInTheDocument();
+                expect(screen.getByTestId('discography-essential-badge-1')).toBeInTheDocument();
+                expect(screen.queryByTestId('discography-essential-badge-2')).not.toBeInTheDocument();
+                expect(badges[0].className).toContain('print:bg-transparent');
+                expect(badges[0].className).toContain('print:text-zinc-700');
+
+                // Chronological order preserved
+                const row0 = screen.getByTestId('essential-listening-row-0');
+                const row1 = screen.getByTestId('essential-listening-row-1');
+                const row2 = screen.getByTestId('essential-listening-row-2');
+                const row3 = screen.getByTestId('essential-listening-row-3');
+                expect(row0.textContent).toContain('Ball of Destruction');
+                expect(row1.textContent).toContain('Demonstrating My Style');
+                expect(row2.textContent).toContain('Look My Way');
+                expect(row3.textContent).toContain('Hold It Down');
+
+                // 3. Legacy cached artist without isEssential renders 0 badges cleanly
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'legacy-artist-us', type: 'artist', label: 'Legacy Artist', group: 1 },
+                            {
+                                summary: 'Legacy cached artist without essential flags.',
+                                details: { artist: 'Legacy Artist', genre: 'Emo', origin: 'USA', founded: '1994' },
+                                discography: [
+                                    { albumName: 'Record 1', releaseYear: '1995' },
+                                    { albumName: 'Record 2', releaseYear: '1997' },
+                                    { albumName: 'Record 3', releaseYear: '1999' },
+                                    { albumName: 'Record 4', releaseYear: '2001' },
+                                ],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Discography')).toBeInTheDocument();
+                expect(screen.queryByText('Essential')).not.toBeInTheDocument();
+
+                // 4. Label with >= 4 releases renders 0 ESSENTIAL badges even if flagged
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'vagrant', type: 'label', label: 'Vagrant Records', group: 1 },
+                            {
+                                summary: 'Independent record label founded in 1996.',
+                                details: { artist: 'Vagrant Records', genre: 'Emo', origin: 'USA', founded: '1996' },
+                                discography: [
+                                    { albumName: 'Rel 1', releaseYear: '1997', isEssential: true },
+                                    { albumName: 'Rel 2', releaseYear: '1999', isEssential: true },
+                                    { albumName: 'Rel 3', releaseYear: '2001' },
+                                    { albumName: 'Rel 4', releaseYear: '2003' },
+                                ],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
+                expect(screen.queryByText('Essential')).not.toBeInTheDocument();
             });
         });
     });

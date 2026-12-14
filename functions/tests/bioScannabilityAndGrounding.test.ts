@@ -3,7 +3,15 @@ import {
   sanitizeBioText as backendSanitizeBioText,
   sanitizeNotableArtists as backendSanitizeNotableArtists,
   sanitizeAlbumName as backendSanitizeAlbumName,
+  applyEssentialAlbumBadges,
+  deduplicateDiscographyItems,
+  sanitizeTextOnlyDiscography,
+  ARTIST_NODE_DETAILS_SCHEMA,
+  LABEL_NODE_DETAILS_SCHEMA,
 } from '../src/services/curatorService';
+import { isPreRecordingClassicalComposer } from '../../shared/genreNormalization';
+import { isFullyQualifiedEntityProfile } from '../src/services/cacheQualification';
+import { normalizeDetailsForWrite } from '../src/processCurationJob';
 import {
   sanitizeBioText as frontendSanitizeBioText,
   sanitizeNotableArtists as frontendSanitizeNotableArtists,
@@ -244,6 +252,131 @@ Key stylistic traits include:
       expect(labelPayload.imageUrl).toBeNull();
       const parsed = JSON.parse(labelPayload.detailsCache as string);
       expect(parsed.imageUrl).toBeNull();
+    });
+  });
+
+  describe('6. Pre-Recording Classical Helper & ESSENTIAL Badge Matching Hygiene', () => {
+    it('classifies pre-1920 classical composers accurately without catching modern neoclassical or rock hybrids', () => {
+      expect(isPreRecordingClassicalComposer('Classical', '1770')).toBe(true);
+      expect(isPreRecordingClassicalComposer('Impressionist Classical', '1862')).toBe(true);
+      expect(isPreRecordingClassicalComposer('Baroque', '1685')).toBe(true);
+      expect(isPreRecordingClassicalComposer('Neoclassical', '1966')).toBe(false);
+      expect(isPreRecordingClassicalComposer('Baroque Pop', '1966')).toBe(false);
+      expect(isPreRecordingClassicalComposer('Symphonic Metal', '1996')).toBe(false);
+      expect(isPreRecordingClassicalComposer('Hardcore Punk', '1988')).toBe(false);
+      expect(isPreRecordingClassicalComposer('Classical', '')).toBe(false);
+    });
+
+    it('matches edition suffixes, symbol-only titles, Missing early record fallback (Set It Off), caps at 2, and hides <= 3', () => {
+      // Missing early album ("Set It Off") skips cleanly to ranked #2 & #3 without injecting unplayable row
+      const madballReconciled = [
+        { albumName: 'Ball of Destruction', releaseYear: '1989', itunesCollectionId: 101 },
+        { albumName: 'Demonstrating My Style (Bonus Track Version)', releaseYear: '1996', itunesCollectionId: 102 },
+        { albumName: 'Look My Way [Remastered]', releaseYear: '1998', itunesCollectionId: 103 },
+        { albumName: 'Hold It Down (Deluxe Edition)', releaseYear: '2000', itunesCollectionId: 104 },
+      ];
+      const madballBadged = applyEssentialAlbumBadges(madballReconciled, [
+        'Set It Off',
+        'Demonstrating My Style',
+        'Hold It Down',
+      ]);
+      expect(madballBadged).toHaveLength(4);
+      expect(madballBadged.some((d) => /set it off/i.test(d.albumName))).toBe(false);
+      expect(madballBadged.map((d) => Boolean(d.isEssential))).toEqual([false, true, false, true]);
+
+      // Symbol-only title + & vs and + hard cap at 2 even with 3 matches
+      const symbolAndAmpReconciled = [
+        { albumName: '( )', releaseYear: '2002', itunesCollectionId: 201 },
+        { albumName: 'Ágætis byrjun', releaseYear: '1999', itunesCollectionId: 202 },
+        { albumName: 'Takk & More', releaseYear: '2005', itunesCollectionId: 203 },
+        { albumName: 'Valtari', releaseYear: '2012', itunesCollectionId: 204 },
+      ];
+      const symbolBadged = applyEssentialAlbumBadges(symbolAndAmpReconciled, [
+        '( )',
+        'Takk and More',
+        'Valtari',
+      ]);
+      expect(symbolBadged.map((d) => Boolean(d.isEssential))).toEqual([true, false, true, false]);
+
+      // <= 3 items strips all isEssential flags
+      const shortBadged = applyEssentialAlbumBadges(madballReconciled.slice(0, 3), [
+        'Demonstrating My Style',
+        'Look My Way',
+      ]);
+      expect(shortBadged.every((d) => !('isEssential' in d))).toBe(true);
+
+      // Empty essentialAlbums (e.g. $0.00 iTunes-only re-scrape) preserves existing flags capped at 2
+      const preserved = applyEssentialAlbumBadges(
+        [
+          { albumName: 'A', releaseYear: '1990', isEssential: true },
+          { albumName: 'B', releaseYear: '1992', isEssential: true },
+          { albumName: 'C', releaseYear: '1994', isEssential: true },
+          { albumName: 'D', releaseYear: '1996' },
+        ],
+        []
+      );
+      expect(preserved.map((d) => Boolean(d.isEssential))).toEqual([true, true, false, false]);
+    });
+
+    it('preserves isEssential in deduplicateDiscographyItems & sanitizeTextOnlyDiscography, enforces schema/write stripping, and keeps cacheQualification agnostic', () => {
+      const deduped = deduplicateDiscographyItems([
+        { albumName: 'Classic LP', releaseYear: '', isEssential: false },
+        { albumName: 'Classic LP', releaseYear: '1994', isEssential: true, itunesCollectionId: 999 },
+      ]);
+      expect(deduped).toEqual([{ albumName: 'Classic LP', releaseYear: '1994', isEssential: true, itunesCollectionId: 999 }]);
+
+      const textOnly = sanitizeTextOnlyDiscography([
+        { albumName: 'Symphony No. 9', releaseYear: '1824', itunesCollectionId: 12345, isEssential: true },
+      ]);
+      expect(textOnly).toEqual([{ albumName: 'Symphony No. 9', releaseYear: '1824', isEssential: true }]);
+
+      expect(ARTIST_NODE_DETAILS_SCHEMA.properties).toHaveProperty('essentialAlbums');
+      expect(ARTIST_NODE_DETAILS_SCHEMA.required).toContain('essentialAlbums');
+      expect(LABEL_NODE_DETAILS_SCHEMA.properties).not.toHaveProperty('essentialAlbums');
+
+      const writeClean = normalizeDetailsForWrite({
+        _isReadOnly: true,
+        essentialAlbums: ['Album A', 'Album B'],
+        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/a.jpg',
+        discography: [{ albumName: 'Album A', releaseYear: '1999', isEssential: true }],
+      });
+      expect(writeClean).not.toHaveProperty('_isReadOnly');
+      expect(writeClean).not.toHaveProperty('essentialAlbums');
+      expect(writeClean.discography[0].isEssential).toBe(true);
+
+      const baseArtist = {
+        summary: 'A landmark band with a long enough biography to satisfy qualification checks easily.',
+        details: {
+          artist: 'Test Band',
+          genre: 'Post-Hardcore',
+          style: 'Melodic',
+          origin: 'Chicago, USA',
+          founded: '1995',
+          notableArtists: ['Peer One', 'Peer Two'],
+        },
+        members: ['Alex (Vocals)'],
+        discography: [
+          { albumName: 'One', releaseYear: '1996' },
+          { albumName: 'Two', releaseYear: '1998' },
+        ],
+        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/test.jpg',
+        recommendationReason: 'Essential bridge across 1990s Midwestern post-hardcore.',
+        sonicDna: { aggression: 6, atmosphere: 5, melody: 7, experimentation: 5, electronic: 1, drive: 8 },
+      };
+      expect(isFullyQualifiedEntityProfile(baseArtist, false, 'us')).toBe(true);
+      expect(
+        isFullyQualifiedEntityProfile(
+          {
+            ...baseArtist,
+            discography: [
+              { albumName: 'One', releaseYear: '1996', isEssential: true },
+              { albumName: 'Two', releaseYear: '1998' },
+            ],
+          },
+          false,
+          'us'
+        )
+      ).toBe(true);
     });
   });
 });

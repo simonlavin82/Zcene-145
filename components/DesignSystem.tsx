@@ -1686,6 +1686,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 description="Identifies an entity bridging multiple scenes in ascending sequence joined by ampersand (e.g. SCENE 1 & 2, SCENE 1, 2 & 3). Positioned first (leftmost) before entity type."
                                 implementation="text-zinc-300 bg-zinc-800/50"
                             />
+                            <BadgeDisplay 
+                                badge={
+                                    <span className="text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/25 leading-none print:bg-transparent print:text-zinc-700 print:border-zinc-400 w-fit">ESSENTIAL</span>
+                                }
+                                title="Essential Release"
+                                description="Highlights 1 to 2 standout entry-point releases inside Discography or Selected Works when a catalog has 4 or more items (hidden on 3 or fewer items and on record labels). Right-aligned left of release year with monochrome print styling."
+                                implementation="bg-primary/15 text-primary border border-primary/25 print:bg-transparent print:text-zinc-700"
+                            />
                         </div>
 
                         {/* ── Discovery Network Metric Badges ── */}
@@ -1881,7 +1889,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="text-xs font-semibold uppercase tracking-wider">Inline List Expansion</span>
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Essential Listening</strong>, <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
+                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Discography</strong> (<strong>Selected Works</strong> for pre-recording classical composers), <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
                                         </p>
                                     </div>
                                 </div>

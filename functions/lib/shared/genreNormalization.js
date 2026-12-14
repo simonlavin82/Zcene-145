@@ -11,7 +11,7 @@
  * `/genres/{genreId}` self-grows organically via Column 3 Step 4D.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isGenreDocSoftExpired = exports.sanitizeGenreDescription = exports.stripEmDashes = exports.formatGenreDisplayLabel = exports.normalizeGenreId = exports.GENRE_CANONICAL_DISPLAY_LABELS = exports.GENRE_CANONICAL_ALIASES = exports.GENRE_SOFT_TTL_MS = void 0;
+exports.isPreRecordingClassicalComposer = exports.isClassicalGenreText = exports.parseHistoricalFoundedYear = exports.isGenreDocSoftExpired = exports.sanitizeGenreDescription = exports.stripEmDashes = exports.formatGenreDisplayLabel = exports.normalizeGenreId = exports.GENRE_CANONICAL_DISPLAY_LABELS = exports.GENRE_CANONICAL_ALIASES = exports.GENRE_SOFT_TTL_MS = void 0;
 exports.GENRE_SOFT_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 /**
  * Curated orthographic and shorthand alias table.
@@ -347,4 +347,58 @@ const isGenreDocSoftExpired = (docData, nowMs = Date.now()) => {
     return nowMs - createdMs > exports.GENRE_SOFT_TTL_MS;
 };
 exports.isGenreDocSoftExpired = isGenreDocSoftExpired;
+/**
+ * Extracts a 4-digit historical formation or birth year in 1400..2100.
+ * Kept separate from modern `parseFoundedYear` (1900..2100) so modern
+ * era gates remain strictly untouched.
+ */
+const parseHistoricalFoundedYear = (raw) => {
+    if (raw === undefined || raw === null)
+        return undefined;
+    const match = String(raw).match(/\b(1[4-9]\d\d|20\d\d)\b/);
+    if (!match)
+        return undefined;
+    const parsed = parseInt(match[1], 10);
+    return !isNaN(parsed) && parsed >= 1400 && parsed <= 2100 ? parsed : undefined;
+};
+exports.parseHistoricalFoundedYear = parseHistoricalFoundedYear;
+const CLASSICAL_CROSSOVER_HYBRID_RE = /\b(?:baroque\s+pop|chamber\s+pop|chamber\s+folk|symphonic\s+(?:metal|rock|black\s+metal)|neoclassical\s+metal|rock\s+opera|metal\s+opera|opera\s+metal)\b/gi;
+const CLASSICAL_FAMILY_TOKEN_RE = /\b(?:classical|baroque|romantic|opera|chamber|chamber\s+music|symphony|symphonic|orchestral|choral|early\s+music|renaissance|medieval|neoclassical|modern\s+classical|impressionist)\b/;
+/**
+ * Evaluates whether a genre string identifies classical/art-music lineage while
+ * excluding modern crossover rock/metal/pop hybrids (e.g. Baroque Pop, Symphonic Metal).
+ */
+const isClassicalGenreText = (genre) => {
+    if (!genre || typeof genre !== 'string')
+        return false;
+    const normalized = genre
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!normalized)
+        return false;
+    const strippedCrossovers = normalized
+        .replace(CLASSICAL_CROSSOVER_HYBRID_RE, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!strippedCrossovers)
+        return false;
+    return CLASSICAL_FAMILY_TOKEN_RE.test(strippedCrossovers);
+};
+exports.isClassicalGenreText = isClassicalGenreText;
+/**
+ * Identifies pre-recording historical classical composers (born/active before 1920
+ * with classical genre lineage), leaving modern neoclassical artists (e.g. Max Richter)
+ * and all modern genres strictly false.
+ */
+const isPreRecordingClassicalComposer = (genre, founded) => {
+    const year = (0, exports.parseHistoricalFoundedYear)(founded);
+    if (year === undefined || year >= 1920)
+        return false;
+    return (0, exports.isClassicalGenreText)(genre);
+};
+exports.isPreRecordingClassicalComposer = isPreRecordingClassicalComposer;
 //# sourceMappingURL=genreNormalization.js.map

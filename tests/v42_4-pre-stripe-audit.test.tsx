@@ -277,7 +277,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(homeSrc).toContain('Multi-Scene boards (up to 5 scenes)');
     expect(homeSrc).toContain('Gravity and Markers');
     expect(homeSrc).not.toContain('Core Taste');
-    expect(homeSrc).toContain('Essential Listening');
+    expect(homeSrc).toContain('Discography');
     expect(homeSrc).not.toContain('—');
 
     // ArtistFeatureVisual V47.20 Route / Stops ROOTS parity & legacy cleanup
