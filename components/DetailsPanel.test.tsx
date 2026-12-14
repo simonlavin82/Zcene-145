@@ -8850,7 +8850,7 @@ describe('DetailsPanel', () => {
                 expect(within(zineCard!).getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
                 expect(within(zineCard!).getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Madball');
 
-                // 2. Deep Cuts panel mode: +1 popover remains at z-index 70 and switches root cleanly
+                // 2. Deep Cuts panel mode stays live-synced with Zine selection, resets cleanly on default root, and keeps +1 popover at z-index 70
                 rerender(
                     <DetailsPanel
                         {...baseProps}
@@ -8860,6 +8860,13 @@ describe('DetailsPanel', () => {
 
                 const panelCard = document.getElementById('magazine-card-scene-3::luigi-cherubini-it');
                 expect(panelCard).not.toBeNull();
+                expect(within(panelCard!).getByTestId('gravity-root-chip-madball-us')).toHaveAttribute('aria-pressed', 'true');
+                expect(within(panelCard!).getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
+
+                // Reset back to default root so Madball moves back into the +1 overflow popover
+                fireEvent.click(within(panelCard!).getByTestId('gravity-root-chip-ludwig-van-beethoven-de'));
+                expect(within(panelCard!).getByTestId('gravity-root-chip-ludwig-van-beethoven-de')).toHaveAttribute('aria-pressed', 'true');
+
                 fireEvent.click(within(panelCard!).getByTestId('gravity-root-overflow-btn'));
                 const panelPopover = screen.getByTestId('gravity-root-overflow-popover');
                 expect(panelPopover.parentElement).toBe(document.body);

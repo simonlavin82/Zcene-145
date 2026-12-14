@@ -329,6 +329,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
   const overflowBtnRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const visibleChipsRef = useRef<RankedGravityTargetRoot[]>([]);
+  const defaultRootCanonIdRef = useRef<string | null>(null);
 
   const isControlled = onSelectRoot !== undefined;
   const effectiveSelectedRootCanonId = isControlled
@@ -337,7 +338,11 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
 
   const handleSelectRoot = useCallback(
     (canonicalId: string, options?: { fromOverflow?: boolean }) => {
-      if (options?.fromOverflow) {
+      const isDefaultRoot = Boolean(
+        defaultRootCanonIdRef.current && canonicalId === defaultRootCanonIdRef.current
+      );
+      const nextOverrideId = isDefaultRoot ? null : canonicalId;
+      if (options?.fromOverflow && !isDefaultRoot) {
         setPromotedRootOrder((prev) => {
           const currentSlot1 = visibleChipsRef.current[0]?.canonicalId;
           const next = [canonicalId];
@@ -351,27 +356,29 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
           }
           return next;
         });
+      } else if (isDefaultRoot) {
+        setPromotedRootOrder([]);
       }
       if (isControlled) {
-        onSelectRoot?.(canonicalId);
+        onSelectRoot?.(nextOverrideId);
       } else {
-        setLocalSelectedRootCanonId(canonicalId);
+        setLocalSelectedRootCanonId(nextOverrideId);
       }
       setIsOverflowOpen(false);
     },
     [isControlled, onSelectRoot]
   );
 
-  // Reset local root selection & close popover whenever the card switches to a different artist
+  // Reset local root selection, promoted chip queue, & popover whenever the card switches to a different artist
   useEffect(() => {
     if (!isControlled) {
       setLocalSelectedRootCanonId(null);
-      setPromotedRootOrder([]);
     }
+    setPromotedRootOrder([]);
     setIsOverflowOpen(false);
   }, [artistNode.id, artistNode.canonicalId, isControlled]);
 
-  // Clear promoted queue order when controlled Deep Cuts selection resets (e.g. project switch)
+  // Clear promoted queue order when controlled selection resets to default (e.g. project switch or default root clicked)
   useEffect(() => {
     if (isControlled && !selectedRootId) {
       setPromotedRootOrder([]);
@@ -457,6 +464,8 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     }
     return targetRoots[0];
   }, [targetRoots, effectiveSelectedRootCanonId]);
+
+  defaultRootCanonIdRef.current = targetRoots[0]?.canonicalId ?? null;
 
   const artistSonicDna = useMemo(() => {
     const direct = sanitizeSonicDna(artistDetails?.sonicDna);

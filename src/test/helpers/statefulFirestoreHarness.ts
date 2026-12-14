@@ -349,12 +349,12 @@ export class StatefulFirestoreHarness {
     });
   }
 
-  public clientSetDoc(docPath: string, data: Record<string, any>, options?: { merge?: boolean }): void {
+  public clientSetDoc(docPath: string, data: Record<string, any>, options?: { merge?: boolean; mergeFields?: string[] }): void {
     const norm = normalizePath([docPath]);
     const nowMs = Date.now();
     const existing = this.store.get(norm);
     let next: Record<string, any>;
-    if (options?.merge && existing) {
+    if ((options?.merge || options?.mergeFields) && existing) {
       next = deepCloneDoc(existing);
       for (const [k, v] of Object.entries(data)) {
         if (v === undefined) continue;

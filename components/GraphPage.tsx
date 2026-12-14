@@ -168,6 +168,8 @@ interface GraphPageProps {
   projectStatus?: string | null;
   expectedCurationSpeed?: 'instant' | 'partial' | 'deep';
   curationCompleteFocusSignal?: { sceneId: string; timestamp: number };
+  gravityRootOverrides?: Record<string, string>;
+  onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
 }
 
 const DEFAULT_LEFT_PANEL_WIDTH = 320;
@@ -1359,6 +1361,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
   projectStatus,
   expectedCurationSpeed,
   curationCompleteFocusSignal,
+  gravityRootOverrides,
+  onSelectGravityRootOverride,
 }) => {
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(() => {
     const seedCount = seedArtists.split('::').filter(Boolean).length;
@@ -4387,6 +4391,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
           dimmedSceneIds={dimmedSceneIds}
           dimmedDuplicateNodeIds={liveDuplicateState.dimmedNodeIdsSet}
           activeFilters={activeFilters}
+          gravityRootOverrides={gravityRootOverrides}
+          onSelectGravityRootOverride={onSelectGravityRootOverride}
       />
   );
 

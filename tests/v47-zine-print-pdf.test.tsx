@@ -2,8 +2,9 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { DetailsPanel, formatZinePrintDocumentTitle } from '../components/DetailsPanel';
+import { AudioPreviewPlayer, AlbumAudioPreviewButton } from '../components/AudioPreviewPlayer';
 import { GraphData, Node, NodeDetails, ProjectScene } from '../types';
 
 vi.mock('../services/firebase', () => ({
@@ -269,5 +270,65 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     expect(cardEl?.className).not.toContain('print:hidden');
     expect(cardEl).toHaveTextContent('Iconic Washington D.C. post-hardcore band formed by Ian MacKaye.');
     expect(cardEl).toHaveTextContent('Repeater');
+  });
+
+  it('hides hero and album audio preview overlays in print and resets scrolled Zine sticky-header pills back to full-size titles', async () => {
+    const cssSrc = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
+    expect(cssSrc).toContain('[data-testid="audio-preview-button"]');
+    expect(cssSrc).toContain('[data-testid^="album-preview-btn-"]');
+    expect(cssSrc).toContain('.zine-print-root .zine-print-sticky-pill');
+    expect(cssSrc).toContain('.zine-print-root .zine-print-card-title');
+
+    const { unmount } = render(
+      <>
+        <AudioPreviewPlayer
+          nodeId="fugazi"
+          artistName="Fugazi"
+          previewUrl="https://audio-ssl.itunes.apple.com/preview.m4a"
+          previewTrackName="Waiting Room"
+        />
+        <AlbumAudioPreviewButton
+          nodeId="fugazi"
+          albumIndex={0}
+          artistName="Fugazi"
+          albumName="Repeater"
+        />
+      </>
+    );
+
+    const heroPreviewBtn = screen.getByTestId('audio-preview-button');
+    expect(heroPreviewBtn.className).toContain('print:hidden');
+    const albumPreviewBtn = screen.getByTestId('album-preview-btn-0');
+    expect(albumPreviewBtn.className).toContain('print:hidden');
+    unmount();
+
+    renderZineDetailsPanel();
+    const scrollContainer = document.getElementById('magazine-scroll-container')!;
+    const cardEl = document.getElementById('magazine-card-fugazi')!;
+    const sentinel = cardEl.querySelector('div.pointer-events-none') as HTMLElement | null;
+    expect(sentinel).not.toBeNull();
+
+    vi.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
+      top: 0, left: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => {},
+    });
+    vi.spyOn(sentinel!, 'getBoundingClientRect').mockReturnValue({
+      top: -120, left: 0, right: 600, bottom: -119, width: 600, height: 1, x: 0, y: -120, toJSON: () => {},
+    });
+
+    // Simulate card scrolled above the viewport so Zine sticky pill activates
+    await act(async () => {
+      fireEvent.scroll(scrollContainer);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+
+    const stickyPill = cardEl.querySelector('.zine-print-sticky-pill') as HTMLElement | null;
+    const cardTitle = cardEl.querySelector('.zine-print-card-title') as HTMLElement | null;
+    expect(stickyPill).not.toBeNull();
+    expect(stickyPill?.className).toContain('print:bg-transparent');
+    expect(stickyPill?.className).toContain('print:border-transparent');
+    expect(stickyPill?.className).toContain('print:rounded-none');
+    expect(cardTitle).not.toBeNull();
+    expect(cardTitle?.className).toContain('print:text-3xl');
+    expect(cardTitle?.className).toContain('print:font-bold');
   });
 });

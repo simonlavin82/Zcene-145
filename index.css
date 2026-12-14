@@ -318,6 +318,7 @@
     [role="dialog"],
     [data-testid="audio-preview-button"],
     [data-testid^="album-audio-preview"],
+    [data-testid^="album-preview-btn-"],
     [data-testid^="zine-heading-edit-btn-"],
     [data-testid^="zine-heading-quick-reset-"],
     [data-testid^="zine-intro-edit-"],
@@ -437,6 +438,26 @@
     .zine-print-card-header {
       position: static !important;
       top: auto !important;
+    }
+
+    /* Reset scrolled Zine sticky-header pill back to full-width editorial title layout on print */
+    .zine-print-root .zine-print-sticky-pill {
+      width: 100% !important;
+      max-width: 100% !important;
+      background-color: transparent !important;
+      border-color: transparent !important;
+      border-width: 0 !important;
+      border-radius: 0 !important;
+      padding: 0.5rem 0 0.25rem 0 !important;
+      margin-left: 0 !important;
+      box-shadow: none !important;
+    }
+
+    .zine-print-root .zine-print-card-title {
+      font-size: 1.875rem !important;
+      font-weight: 700 !important;
+      letter-spacing: -0.025em !important;
+      line-height: 0.9 !important;
     }
 
     .zine-print-card {

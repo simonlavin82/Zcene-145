@@ -14,11 +14,16 @@ import {
   collectProjectGravityRoots,
   resolveGravityTargetRoots,
   isArtistProjectRoot,
+  normalizeGravityEntityId,
+  normalizeGravityRootOverrides,
+  areGravityRootOverridesEqual,
+  pruneGravityRootOverrides,
   GravityGraphNode,
   GravityGraphLink,
   GravityCrossSceneLink,
   GravitySceneInput,
 } from '../shared/gravity';
+import { computeAutosaveDocSnapshot } from '../utils/projectHydrationFingerprint';
 import { isFullyQualifiedEntityProfile, qualifyCacheEntry } from '../services/cacheQualification';
 import { enforceArtistCacheSchema } from '../services/artistCacheService';
 import {
@@ -2060,7 +2065,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       fireEvent.click(screen.getByTestId('gravity-overflow-option-kraftwerk-de'));
       expect(within(card0).getByTestId('gravity-root-chip-kraftwerk-de')).toHaveAttribute('aria-pressed', 'true');
 
-      // Flip right to Scene 2 Peer -> Kraftwerk stays promoted & selected in Deep Cuts
+      // Flip right to Scene 2 Peer -> per-artist overrides stay scoped per artist (Scene 2 Peer keeps its own default root Turnstile)
       rerenderPanel(
         <DetailsPanel
           projectId="proj-sticky-1"
@@ -2097,7 +2102,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         />
       );
       const card1 = document.getElementById('magazine-card-scene-2::scene2-peer-us')!;
-      expect(within(card1).getByTestId('gravity-root-chip-kraftwerk-de')).toHaveAttribute('aria-pressed', 'true');
+      expect(within(card1).getByTestId('gravity-root-chip-turnstile-us')).toHaveAttribute('aria-pressed', 'true');
 
       // Flip onto Kraftwerk's own root card -> auto-falls back to targetRoots[0] without self-comparison
       rerenderPanel(
@@ -2139,7 +2144,46 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(within(card2).queryByTestId('gravity-root-chip-kraftwerk-de')).toBeNull();
       expect(within(card2).getByTestId('gravity-root-chip-title-fight-us')).toHaveAttribute('aria-pressed', 'true');
 
-      // Project switch resets sticky Deep Cuts comparison root back to own scene root
+      // Zine View stays live-synced with Deep Cuts per artist (Fiddlehead shows Kraftwerk selected)
+      rerenderPanel(
+        <DetailsPanel
+          projectId="proj-sticky-1"
+          selectedNode={sixRootNodes[1]}
+          activeNodes={stickyActiveNodes}
+          detailsCache={stickyCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={stickyGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={true}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={stickyScenes}
+          activeSceneId="scene-1"
+          crossSceneLinks={crossLinks}
+        />
+      );
+      const zineCard0 = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
+      expect(within(zineCard0).getByTestId('gravity-root-chip-kraftwerk-de')).toHaveAttribute('aria-pressed', 'true');
+
+      // Project switch resets uncontrolled local overrides back to own scene root
       rerenderPanel(
         <DetailsPanel
           projectId="proj-sticky-2"
@@ -2178,22 +2222,117 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const resetCard0 = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
       expect(within(resetCard0).getByTestId('gravity-root-chip-title-fight-us')).toHaveAttribute('aria-pressed', 'true');
 
-      // Zine View stays independent (Fiddlehead defaults to its own scene root Title Fight, not Kraftwerk)
-      rerenderPanel(
+      // index.css enforces exact print color adjust with uniform charcoal #27272a on both Lineage and Sound
+      const cssSrc = readRepoFile('index.css');
+      expect(cssSrc).toContain('.zine-print-gravity-dot');
+      expect(cssSrc).toContain('.zine-print-gravity-dot-lineage');
+      expect(cssSrc).toContain('.zine-print-gravity-dot-sound');
+      const lineagePrintSlice = cssSrc.slice(
+        cssSrc.indexOf('.zine-print-gravity-dot-lineage'),
+        cssSrc.indexOf('.zine-print-gravity-dot-sound')
+      );
+      expect(lineagePrintSlice).toContain('#27272a');
+      expect(lineagePrintSlice).not.toContain('#a16207');
+    });
+
+    it('normalizes, prunes, snapshots, and bidirectionally syncs persistent gravityRootOverrides while deleting keys on default root selection', () => {
+      expect(normalizeGravityEntityId('scene-1::Fiddlehead (US)')).toBe('fiddlehead-us');
+      expect(
+        normalizeGravityRootOverrides({
+          'scene-2::Fiddlehead': 'Kraftwerk (DE)',
+          'title-fight-us': 'title-fight-us',
+          invalid: 123 as any,
+        })
+      ).toEqual({
+        fiddlehead: 'kraftwerk-de',
+      });
+
+      expect(
+        areGravityRootOverridesEqual(
+          { 'b-us': 'root-2', 'a-us': 'root-1' },
+          { 'a-us': 'root-1', 'b-us': 'root-2' }
+        )
+      ).toBe(true);
+
+      // Pruning removes overrides pointing to deleted roots or removed artists, and empties single-root boards
+      const pruned = pruneGravityRootOverrides(
+        {
+          'fiddlehead-us': 'kraftwerk-de',
+          'deleted-band-us': 'title-fight-us',
+          'scene2-peer-us': 'deleted-root-gb',
+        },
+        {
+          nodes: [
+            { id: 'scene-1::title-fight-us', canonicalId: 'title-fight-us', sceneId: 'scene-1', isSceneSeed: true, label: 'Title Fight', type: 'artist' },
+            { id: 'scene-1::fiddlehead-us', canonicalId: 'fiddlehead-us', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist' },
+            { id: 'scene-2::kraftwerk-de', canonicalId: 'kraftwerk-de', sceneId: 'scene-2', isSceneSeed: true, label: 'Kraftwerk', type: 'artist' },
+          ],
+          scenes: [
+            { sceneId: 'scene-1', sceneIndex: 0, seedArtists: 'Title Fight', seedIds: ['title-fight-us'] },
+            { sceneId: 'scene-2', sceneIndex: 1, seedArtists: 'Kraftwerk', seedIds: ['kraftwerk-de'] },
+          ],
+        }
+      );
+      expect(pruned).toEqual({ 'fiddlehead-us': 'kraftwerk-de' });
+
+      expect(
+        pruneGravityRootOverrides(
+          { 'fiddlehead-us': 'kraftwerk-de' },
+          {
+            nodes: [
+              { id: 'scene-1::title-fight-us', canonicalId: 'title-fight-us', sceneId: 'scene-1', isSceneSeed: true, label: 'Title Fight', type: 'artist' },
+              { id: 'scene-1::fiddlehead-us', canonicalId: 'fiddlehead-us', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist' },
+            ],
+            scenes: [{ sceneId: 'scene-1', sceneIndex: 0, seedArtists: 'Title Fight', seedIds: ['title-fight-us'] }],
+          }
+        )
+      ).toEqual({});
+
+      // Autosave snapshot treats missing vs {} identically and detects override changes
+      const baseSnap = { name: 'Test', seedArtists: 'Title Fight::Kraftwerk', activeNodes: ['fiddlehead-us'], pinnedNodes: [] };
+      expect(computeAutosaveDocSnapshot(baseSnap)).toBe(
+        computeAutosaveDocSnapshot({ ...baseSnap, gravityRootOverrides: {} })
+      );
+      expect(computeAutosaveDocSnapshot({ ...baseSnap, gravityRootOverrides: { 'fiddlehead-us': 'kraftwerk-de' } })).not.toBe(
+        computeAutosaveDocSnapshot(baseSnap)
+      );
+
+      // Controlled bidirectional sync + key deletion when clicking default root
+      const syncNodes: ZceneNode[] = [
+        { id: 'scene-1::title-fight-us', canonicalId: 'title-fight-us', sceneId: 'scene-1', isSceneSeed: true, label: 'Title Fight', type: 'artist', group: 1 },
+        { id: 'scene-1::fiddlehead-us', canonicalId: 'fiddlehead-us', sceneId: 'scene-1', label: 'Fiddlehead', type: 'artist', group: 1 },
+        { id: 'scene-2::kraftwerk-de', canonicalId: 'kraftwerk-de', sceneId: 'scene-2', isSceneSeed: true, label: 'Kraftwerk', type: 'artist', group: 2 },
+      ];
+      const syncGraph: GraphData = {
+        nodes: syncNodes,
+        links: [{ source: 'scene-1::title-fight-us', target: 'scene-1::fiddlehead-us', value: 1, weight: 0.9 }],
+      };
+      const syncScenes: ProjectScene[] = [
+        { sceneId: 'scene-1', sceneIndex: 0, title: 'Title Fight', seedArtists: 'Title Fight', seedIds: ['title-fight-us'], discoveryFilters: {}, graphData: { nodes: syncNodes.slice(0, 2), links: syncGraph.links }, synthesisRationale: 'S1', centerOffset: { x: 1000, y: 1000 }, status: 'ready', updatedAt: 1 },
+        { sceneId: 'scene-2', sceneIndex: 1, title: 'Kraftwerk', seedArtists: 'Kraftwerk', seedIds: ['kraftwerk-de'], discoveryFilters: {}, graphData: { nodes: [syncNodes[2]], links: [] }, synthesisRationale: 'S2', centerOffset: { x: 2050, y: 1000 }, status: 'ready', updatedAt: 1 },
+      ];
+      const syncCache = new Map<string, NodeDetails>([
+        ['title-fight-us', { summary: 'Title Fight bio', details: { artist: 'Title Fight' }, links: [] }],
+        ['fiddlehead-us', { summary: 'Fiddlehead bio', details: { artist: 'Fiddlehead' }, links: [] }],
+        ['kraftwerk-de', { summary: 'Kraftwerk bio', details: { artist: 'Kraftwerk' }, links: [] }],
+      ]);
+
+      const onOverrideSpy = vi.fn();
+      const { rerender } = render(
         <DetailsPanel
-          projectId="proj-sticky-1"
-          selectedNode={sixRootNodes[1]}
-          activeNodes={stickyActiveNodes}
-          detailsCache={stickyCache}
+          projectId="proj-sync-1"
+          selectedNode={syncNodes[1]}
+          activeNodes={[syncNodes[1]]}
+          detailsCache={syncCache}
           loadingNodeIds={new Set<string>()}
           onTogglePinNode={vi.fn()}
           pinnedNodes={new Set<string>()}
           onRefreshNode={vi.fn()}
           error={null}
           systemError={null}
-          graphData={stickyGraph}
+          graphData={syncGraph}
           libraryArtists={[]}
-          seedArtists={['Title Fight']}
+          seedArtists={['Title Fight', 'Kraftwerk']}
           onAddArtist={vi.fn()}
           isCollapsed={false}
           onToggleCollapse={vi.fn()}
@@ -2209,25 +2348,59 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
           chatHistories={new Map()}
           onUpdateChatHistories={vi.fn()}
           onAddToStack={vi.fn()}
-          scenes={stickyScenes}
+          scenes={syncScenes}
           activeSceneId="scene-1"
-          crossSceneLinks={crossLinks}
+          gravityRootOverrides={{}}
+          onSelectGravityRootOverride={onOverrideSpy}
         />
       );
-      const zineCard0 = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
-      expect(within(zineCard0).getByTestId('gravity-root-chip-title-fight-us')).toHaveAttribute('aria-pressed', 'true');
 
-      // index.css enforces exact print color adjust with uniform charcoal #27272a on both Lineage and Sound
-      const cssSrc = readRepoFile('index.css');
-      expect(cssSrc).toContain('.zine-print-gravity-dot');
-      expect(cssSrc).toContain('.zine-print-gravity-dot-lineage');
-      expect(cssSrc).toContain('.zine-print-gravity-dot-sound');
-      const lineagePrintSlice = cssSrc.slice(
-        cssSrc.indexOf('.zine-print-gravity-dot-lineage'),
-        cssSrc.indexOf('.zine-print-gravity-dot-sound')
+      // Click Kraftwerk in Zine View -> records override 'fiddlehead-us' -> 'kraftwerk-de'
+      const zineEl = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
+      fireEvent.click(within(zineEl).getByTestId('gravity-root-chip-kraftwerk-de'));
+      expect(onOverrideSpy).toHaveBeenLastCalledWith('fiddlehead-us', 'kraftwerk-de');
+
+      // Re-render in Deep Cuts with persisted override -> Kraftwerk is selected in Deep Cuts; clicking default Title Fight sends null to delete key
+      rerender(
+        <DetailsPanel
+          projectId="proj-sync-1"
+          selectedNode={syncNodes[1]}
+          activeNodes={[syncNodes[1]]}
+          detailsCache={syncCache}
+          loadingNodeIds={new Set<string>()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set<string>()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={syncGraph}
+          libraryArtists={[]}
+          seedArtists={['Title Fight', 'Kraftwerk']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={false}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+          scenes={syncScenes}
+          activeSceneId="scene-1"
+          gravityRootOverrides={{ 'fiddlehead-us': 'kraftwerk-de' }}
+          onSelectGravityRootOverride={onOverrideSpy}
+        />
       );
-      expect(lineagePrintSlice).toContain('#27272a');
-      expect(lineagePrintSlice).not.toContain('#a16207');
+      const panelEl = document.getElementById('magazine-card-scene-1::fiddlehead-us')!;
+      expect(within(panelEl).getByTestId('gravity-root-chip-kraftwerk-de')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(within(panelEl).getByTestId('gravity-root-chip-title-fight-us'));
+      expect(onOverrideSpy).toHaveBeenLastCalledWith('fiddlehead-us', null);
     });
   });
 

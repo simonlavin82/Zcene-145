@@ -24,6 +24,12 @@ import { normalizeCountry } from './utils/normalization';
 import { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature } from './utils/projectHydrationFingerprint';
 export { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature };
 import {
+  normalizeGravityEntityId,
+  normalizeGravityRootOverrides,
+  areGravityRootOverridesEqual,
+  pruneGravityRootOverrides,
+} from './shared/gravity';
+import {
   applyUnifiedSceneRename,
   findEntityNodeById,
   formatDismissedGapKey,
@@ -1511,6 +1517,7 @@ const App: React.FC = () => {
   const [peekedNode, setPeekedNode] = useState<Node | null>(null);
   const [activeNodeIds, setActiveNodeIds] = useState<string[]>([]);
   const [pinnedNodes, setPinnedNodes] = useState<Set<string>>(new Set());
+  const [gravityRootOverrides, setGravityRootOverrides] = useState<Record<string, string>>({});
   const [stack, setStack] = useState<StackItem[]>([]);
   const [lastViewedStackCount, setLastViewedStackCount] = useState<number>(0);
   const [requestedLedgerTab, setRequestedLedgerTab] = useState<{ tab: 'activity' | 'stack_archive'; nonce: number } | null>(null);
@@ -2059,6 +2066,7 @@ const App: React.FC = () => {
   const selectedNodeRef = useRef<Node | null>(null);
   const peekedNodeRef = useRef<Node | null>(null);
   const pinnedNodesRef = useRef<Set<string>>(new Set());
+  const gravityRootOverridesRef = useRef<Record<string, string>>({});
   const savingEchoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reorderWriteSeqRef = useRef<number>(0);
   const pendingUnconfirmedForkIdRef = useRef<string | null>(null);
@@ -2101,6 +2109,27 @@ const App: React.FC = () => {
   useEffect(() => { selectedNodeRef.current = selectedNode; }, [selectedNode]);
   useEffect(() => { peekedNodeRef.current = peekedNode; }, [peekedNode]);
   useEffect(() => { pinnedNodesRef.current = pinnedNodes; }, [pinnedNodes]);
+  useEffect(() => { gravityRootOverridesRef.current = gravityRootOverrides; }, [gravityRootOverrides]);
+
+  const handleSelectGravityRootOverride = useCallback((artistCanonicalId: string, rootCanonicalId: string | null) => {
+    const artistKey = normalizeGravityEntityId(artistCanonicalId);
+    if (!artistKey) return;
+    const nextRootKey = rootCanonicalId ? normalizeGravityEntityId(rootCanonicalId) : null;
+    setGravityRootOverrides((prev) => {
+      const currentVal = prev[artistKey] ?? null;
+      if (!nextRootKey || nextRootKey === artistKey) {
+        if (!(artistKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[artistKey];
+        gravityRootOverridesRef.current = next;
+        return next;
+      }
+      if (currentVal === nextRootKey) return prev;
+      const next = normalizeGravityRootOverrides({ ...prev, [artistKey]: nextRootKey });
+      gravityRootOverridesRef.current = next;
+      return next;
+    });
+  }, []);
 
   const syncGraphDataState = useCallback((g: any) => {
     graphDataRef.current = mergeGraphDataWithRationale(graphDataRef.current, g);
@@ -2981,6 +3010,7 @@ const App: React.FC = () => {
         discoveryFilters: JSON.stringify(discoveryFiltersRef.current || {}),
         activeNodes: nextActiveNodeIds.map(id => stripSceneNamespace(id)),
         pinnedNodes: Array.from(pinnedNodesRef.current),
+        gravityRootOverrides: normalizeGravityRootOverrides(gravityRootOverridesRef.current),
         chatHistories: serializePersistedChatHistories(chatHistoriesRef.current),
         lastViewedStackCount: lastViewedStackCountRef.current || 0,
         graphData: serializedGraph,
@@ -3277,6 +3307,12 @@ const App: React.FC = () => {
       const composite = buildCompositeCanvasGraph(remainingScenes, [], shiftedCanvasLayout);
       graphDataRef.current = composite;
       setGraphData(composite);
+      const prunedCaseCOverrides = pruneGravityRootOverrides(gravityRootOverridesRef.current, {
+        nodes: composite.nodes,
+        scenes: remainingScenes,
+      });
+      gravityRootOverridesRef.current = prunedCaseCOverrides;
+      setGravityRootOverrides(prunedCaseCOverrides);
 
       const allSeeds = toSeedArtistsArray(getAllProjectSeedArtistsString(remainingScenes, ''));
       const forkSeedImageUrls = resolveMultiSceneSeedImageUrls(
@@ -3290,7 +3326,7 @@ const App: React.FC = () => {
       projectNameRef.current = nextRemainingName;
       setProjectName(nextRemainingName);
 
-      await setDoc(doc(db, 'users', user.uid, 'projects', targetProjectId!), {
+      const caseCPayload: Record<string, any> = {
         name: nextRemainingName,
         seedArtists: allSeeds.join('::'),
         seedArtistIds: getAllProjectSeedIds(remainingScenes).length > 0
@@ -3301,6 +3337,7 @@ const App: React.FC = () => {
         graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
         canvasLayout: JSON.stringify(shiftedCanvasLayout),
         activeNodes: buildCanonicalDeduplicatedNodesFromScenes(remainingScenes).map(nd => nd.id),
+        gravityRootOverrides: prunedCaseCOverrides,
         detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCacheRef.current, composite.nodes)),
         discoveryFilters: JSON.stringify(discoveryFiltersRef.current || {}),
         scenes: JSON.stringify(sanitizeScenesForTransport(remainingScenes)),
@@ -3313,7 +3350,12 @@ const App: React.FC = () => {
         schemaVersion: 43,
         status: 'curating',
         updatedAt: serverTimestamp(),
-      }, { merge: true });
+      };
+      await setDoc(
+        doc(db, 'users', user.uid, 'projects', targetProjectId!),
+        caseCPayload,
+        action === 'fork' ? undefined : { mergeFields: Object.keys(caseCPayload) }
+      );
 
       try {
         const authorizeCallable = httpsCallable(functions, 'authorizeDirectHitCallable');
@@ -3392,6 +3434,12 @@ const App: React.FC = () => {
         setGraphData(composite);
         const dedupedNodes = buildCanonicalDeduplicatedNodesFromScenes(remainingScenes);
         setActiveNodeIds(dedupedNodes.map(n => n.id));
+        const prunedCaseBOverrides = pruneGravityRootOverrides(gravityRootOverridesRef.current, {
+          nodes: composite.nodes,
+          scenes: remainingScenes,
+        });
+        gravityRootOverridesRef.current = prunedCaseBOverrides;
+        setGravityRootOverrides(prunedCaseBOverrides);
 
         if (user && !isGuest) {
           if (action === 'fork') {
@@ -3419,6 +3467,7 @@ const App: React.FC = () => {
               graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
               canvasLayout: JSON.stringify(shiftedCanvasLayout),
               activeNodes: dedupedNodes.map(n => n.id),
+              gravityRootOverrides: prunedCaseBOverrides,
               detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCacheRef.current, composite.nodes)),
               scenes: JSON.stringify(sanitizeScenesForTransport(remainingScenes)),
               activeSceneId: nextActiveId,
@@ -3443,11 +3492,12 @@ const App: React.FC = () => {
             projectNameRef.current = nextRemainingName;
             setProjectName(nextRemainingName);
 
-            await setDoc(doc(db, 'users', user.uid, 'projects', currentProjectIdRef.current!), {
+            const caseBOverwritePayload: Record<string, any> = {
               name: nextRemainingName,
               graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
               canvasLayout: JSON.stringify(shiftedCanvasLayout),
               activeNodes: dedupedNodes.map(n => n.id),
+              gravityRootOverrides: prunedCaseBOverrides,
               scenes: JSON.stringify(sanitizeScenesForTransport(remainingScenes)),
               activeSceneId: nextActiveId,
               sceneCount: remainingScenes.length,
@@ -3459,7 +3509,10 @@ const App: React.FC = () => {
               overarchingHistory: JSON.stringify(overarchingHistoryRef.current),
               status: 'completed',
               updatedAt: serverTimestamp(),
-            }, { merge: true });
+            };
+            await setDoc(doc(db, 'users', user.uid, 'projects', currentProjectIdRef.current!), caseBOverwritePayload, {
+              mergeFields: Object.keys(caseBOverwritePayload),
+            });
           }
         }
         return;
@@ -3506,6 +3559,12 @@ const App: React.FC = () => {
     setGraphData(composite);
     const dedupedNodes = buildCanonicalDeduplicatedNodesFromScenes(remainingScenes);
     setActiveNodeIds(dedupedNodes.map(n => n.id));
+    const prunedCaseAOverrides = pruneGravityRootOverrides(gravityRootOverridesRef.current, {
+      nodes: composite.nodes,
+      scenes: remainingScenes,
+    });
+    gravityRootOverridesRef.current = prunedCaseAOverrides;
+    setGravityRootOverrides(prunedCaseAOverrides);
 
     if (user && !isGuest) {
       if (action === 'fork') {
@@ -3533,6 +3592,7 @@ const App: React.FC = () => {
           graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
           canvasLayout: JSON.stringify(shiftedCanvasLayout),
           activeNodes: dedupedNodes.map(n => n.id),
+          gravityRootOverrides: prunedCaseAOverrides,
           detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCacheRef.current, composite.nodes)),
           scenes: JSON.stringify(sanitizeScenesForTransport(remainingScenes)),
           activeSceneId: nextActiveId,
@@ -3557,11 +3617,12 @@ const App: React.FC = () => {
         projectNameRef.current = nextRemainingName;
         setProjectName(nextRemainingName);
 
-        await setDoc(doc(db, 'users', user.uid, 'projects', currentProjectIdRef.current!), {
+        const caseAOverwritePayload: Record<string, any> = {
           name: nextRemainingName,
           graphData: JSON.stringify(sanitizeGraphDataForTransport(composite)),
           canvasLayout: JSON.stringify(shiftedCanvasLayout),
           activeNodes: dedupedNodes.map(n => n.id),
+          gravityRootOverrides: prunedCaseAOverrides,
           scenes: JSON.stringify(sanitizeScenesForTransport(remainingScenes)),
           activeSceneId: nextActiveId,
           sceneCount: remainingScenes.length,
@@ -3573,7 +3634,10 @@ const App: React.FC = () => {
           overarchingHistory: JSON.stringify(overarchingHistoryRef.current),
           status: 'completed',
           updatedAt: serverTimestamp(),
-        }, { merge: true });
+        };
+        await setDoc(doc(db, 'users', user.uid, 'projects', currentProjectIdRef.current!), caseAOverwritePayload, {
+          mergeFields: Object.keys(caseAOverwritePayload),
+        });
       }
     }
   }, [user, isGuest, navigate, confirmTokenUsage]);
@@ -4036,6 +4100,8 @@ const App: React.FC = () => {
     setCrossSceneLinks([]);
     overarchingHistoryRef.current = {};
     setOverarchingHistory({});
+    gravityRootOverridesRef.current = {};
+    setGravityRootOverrides({});
 
     // Update route immediately
     navigate(`/p/${newId}`);
@@ -4049,6 +4115,7 @@ const App: React.FC = () => {
         seedArtists: '',
         graphData: JSON.stringify({ nodes: [], links: [] }),
         activeNodes: [],
+        gravityRootOverrides: {},
         detailsCache: '[]',
         chatHistories: '[]',
         discoveryFilters: '{}',
@@ -4609,6 +4676,8 @@ const App: React.FC = () => {
     setCrossSceneLinks([]);
     overarchingHistoryRef.current = {};
     setOverarchingHistory({});
+    gravityRootOverridesRef.current = {};
+    setGravityRootOverrides({});
     curationSessionIdRef.current = null;
     sessionTokenApprovedRef.current = false;
     if (pendingMiddleInsertRef.current) {
@@ -5347,6 +5416,7 @@ const App: React.FC = () => {
       seedArtistIds: allSeedIds,
       activeNodes: hoistedSaveActiveNodes.map(id => stripSceneNamespace(id)),
       pinnedNodes: Array.from(pinnedNodes),
+      gravityRootOverrides: normalizeGravityRootOverrides(gravityRootOverridesRef.current),
       chatHistories: persistedChatHistoriesJson,
       discoveryFilters: JSON.stringify(persistedDiscoveryFilters),
       lastViewedStackCount,
@@ -5385,7 +5455,7 @@ const App: React.FC = () => {
     }
 
     return basePayload;
-  }, [graphData, activeNodeIds, pinnedNodes, persistedChatHistoriesJson, lastViewedStackCount, projectName, detailsCache, user, currentCacheKey, scenes, overarchingZineTitle, overarchingZineIntro, overarchingZineImages, overarchingRationale]);
+  }, [graphData, activeNodeIds, pinnedNodes, gravityRootOverrides, persistedChatHistoriesJson, lastViewedStackCount, projectName, detailsCache, user, currentCacheKey, scenes, overarchingZineTitle, overarchingZineIntro, overarchingZineImages, overarchingRationale]);
 
   const handleSaveToDashboard = useCallback(async () => {
     if (!user) {
@@ -9840,6 +9910,8 @@ const App: React.FC = () => {
         setOverarchingZineTitle('');
         overarchingZineIntroRef.current = '';
         setOverarchingZineIntro('');
+        gravityRootOverridesRef.current = {};
+        setGravityRootOverrides({});
         setSelectedNode(null);
         selectedNodeRef.current = null;
         hasAutoSelectedRef.current = null;
@@ -9872,6 +9944,7 @@ const App: React.FC = () => {
       let wasScenesHealed = false;
       let wasBridgesHealed = false;
       let wasLayoutHealed = false;
+      let wasOverridesPruned = false;
       let canonicalizedSavedLayout: CanvasNodeRef[] | null = null;
 
       // Safeguard 2: Auto-heal stranded curation without an active job (when not actively curating in session)
@@ -10173,6 +10246,12 @@ const App: React.FC = () => {
         }
         return new Set(incomingPinnedArr);
       });
+
+      const incomingGravityOverrides = normalizeGravityRootOverrides(data.gravityRootOverrides);
+      gravityRootOverridesRef.current = incomingGravityOverrides;
+      setGravityRootOverrides((prev) =>
+        areGravityRootOverridesEqual(prev, incomingGravityOverrides) ? prev : incomingGravityOverrides
+      );
 
       const updateLastSyncedSnapshot = () => {
         lastSyncedDocRef.current = computeAutosaveDocSnapshot(data);
@@ -10685,6 +10764,18 @@ const App: React.FC = () => {
         // should gate the toast. This mirrors the validation scope used by
         // handleGenerateGraph's Front Gate Cache path (validateCacheEntry on seed doc only).
         if (hydratedNodes.length > 0) {
+          if (incomingStatus === 'completed' && Object.keys(incomingGravityOverrides).length > 0) {
+            const prunedOverrides = pruneGravityRootOverrides(incomingGravityOverrides, {
+              nodes: hydratedNodes,
+              scenes: scenesRef.current,
+              seedArtists: data.seedArtists,
+            });
+            if (!areGravityRootOverridesEqual(incomingGravityOverrides, prunedOverrides)) {
+              wasOverridesPruned = true;
+              gravityRootOverridesRef.current = prunedOverrides;
+              setGravityRootOverrides(prunedOverrides);
+            }
+          }
           if (incomingStatus !== 'curating' && incomingFingerprint) {
             lastHydratedProjectFingerprintRef.current = incomingFingerprint;
           }
@@ -10719,7 +10810,7 @@ const App: React.FC = () => {
 
       // Update the last synced payload to prevent the autosave hook from running on load
       // unless the Territory & Seed Integrity Sanitizer healed a corrupted layout that should persist.
-      if (!wasLayoutHealed) {
+      if (!wasLayoutHealed && !wasOverridesPruned) {
         updateLastSyncedSnapshot();
       } else {
         lastSyncedDocRef.current = '';
@@ -11184,8 +11275,8 @@ const App: React.FC = () => {
           }
         }
 
-        // Sync project state to Firestore
-        await setDoc(doc(db, projectPath), docPayload, { merge: true });
+        // Sync project state to Firestore (mergeFields replaces map fields wholesale so deleted override keys clear cleanly)
+        await setDoc(doc(db, projectPath), docPayload, { mergeFields: Object.keys(docPayload) });
         console.log(`[Database Reporter] SUCCESS: Project synced.`);
 
         // Update the last synced payload ref
@@ -11199,7 +11290,7 @@ const App: React.FC = () => {
     }, 3000);
 
     return () => clearTimeout(timer);
-  }, [user, isFirebaseReady, isAuthInitialized, currentProjectId, graphData, activeNodes, persistedChatHistoriesJson, lastViewedStackCount, currentCacheKey, pinnedNodes, buildBaseProjectPayload, projectStatus]);
+  }, [user, isFirebaseReady, isAuthInitialized, currentProjectId, graphData, activeNodes, persistedChatHistoriesJson, lastViewedStackCount, currentCacheKey, pinnedNodes, gravityRootOverrides, buildBaseProjectPayload, projectStatus]);
 
   // Phase A — Coordinate Memory
   // Receives the settled artist/label canvas layout from MusicGraph.simulation.on("end")
@@ -11368,6 +11459,8 @@ const App: React.FC = () => {
                 hasAutoSelectedRef.current = null;
                 overarchingHistoryRef.current = {};
                 setOverarchingHistory({});
+                gravityRootOverridesRef.current = {};
+                setGravityRootOverrides({});
                 
                 const localProj = projects.find(p => p.id === projectId);
                 if (localProj) {
@@ -11495,6 +11588,11 @@ const App: React.FC = () => {
                       setOverarchingHistory(parsedHistory);
                     } catch (e) {}
                   }
+                  if (localProj.gravityRootOverrides !== undefined) {
+                    const nextOverrides = normalizeGravityRootOverrides(localProj.gravityRootOverrides);
+                    gravityRootOverridesRef.current = nextOverrides;
+                    setGravityRootOverrides(nextOverrides);
+                  }
 
                   setProjectName(localProj.name || '');
                   setProjectStatus(localProj.status || null);
@@ -11519,6 +11617,8 @@ const App: React.FC = () => {
                   setExpectedCurationSpeed(undefined);
                   overarchingHistoryRef.current = {};
                   setOverarchingHistory({});
+                  gravityRootOverridesRef.current = {};
+                  setGravityRootOverrides({});
                 }
               }
               setCurrentProjectId(projectId);
@@ -11556,6 +11656,8 @@ const App: React.FC = () => {
             setOverarchingZineTitle('');
             overarchingZineIntroRef.current = '';
             setOverarchingZineIntro('');
+            gravityRootOverridesRef.current = {};
+            setGravityRootOverrides({});
             setProjectName('');
             setProjectStatus(null);
             setActiveJobId(null);
@@ -11712,6 +11814,9 @@ const App: React.FC = () => {
                 }
                 if (data.seedImageUrl) sharedSeedImageUrlRef.current = data.seedImageUrl;
                 setPinnedNodes(new Set(data.pinnedNodes || []));
+                const sharedOverrides = normalizeGravityRootOverrides(data.gravityRootOverrides);
+                gravityRootOverridesRef.current = sharedOverrides;
+                setGravityRootOverrides(sharedOverrides);
                 
                 let expandedCache = new Map();
                 if (data.detailsCache) {
@@ -13041,6 +13146,10 @@ const App: React.FC = () => {
                     const forkOverarchingTitle = settledForkScenes.length >= 2 ? (normalizeZineTitle(overarchingZineTitleRef.current) || '') : '';
                     const forkOverarchingIntro = settledForkScenes.length >= 2 ? (normalizeZineIntro(overarchingZineIntroRef.current) || '') : '';
                     const forkOverarchingImages = settledForkScenes.length >= 2 ? (normalizeZineImages(overarchingZineImagesRef.current) || []) : [];
+                    const forkGravityOverrides = pruneGravityRootOverrides(gravityRootOverridesRef.current, {
+                      nodes: forkComposite.nodes,
+                      scenes: forkedScenes,
+                    });
 
                     await setDoc(newDocRef, {
                       name: forkName,
@@ -13053,6 +13162,7 @@ const App: React.FC = () => {
                       graphData: JSON.stringify(sanitizeGraphDataForTransport(forkComposite)),
                       canvasLayout: JSON.stringify(forkCanvasLayout),
                       activeNodes: forkActiveNodes,
+                      gravityRootOverrides: forkGravityOverrides,
                       detailsCache: JSON.stringify(compactDetailsCacheToCanonical(detailsCacheRef.current, forkComposite.nodes)),
                       chatHistories: serializePersistedChatHistories(chatHistoriesRef.current),
                       discoveryFilters: JSON.stringify(forkFilters),
@@ -13103,6 +13213,8 @@ const App: React.FC = () => {
                     crossSceneLinksRef.current = forkBridges;
                     setCrossSceneLinks(forkBridges);
                     projectSeedImageSnapshotRef.current = { names: forkAllSeeds, urls: forkSeedImageUrls };
+                    gravityRootOverridesRef.current = forkGravityOverrides;
+                    setGravityRootOverrides(forkGravityOverrides);
                     projectNameRef.current = forkName;
                     setProjectName(forkName);
                     setProjectStatus('curating');
@@ -13123,6 +13235,7 @@ const App: React.FC = () => {
                     seedArtists: effectiveForkSeedStr,
                     graphData: JSON.stringify({ nodes: [], links: [] }),
                     activeNodes: [],
+                    gravityRootOverrides: {},
                     detailsCache: '[]',
                     chatHistories: '[]',
                     discoveryFilters: '{}',
@@ -13172,6 +13285,8 @@ const App: React.FC = () => {
                   setOverarchingZineIntro('');
                   crossSceneLinksRef.current = [];
                   setCrossSceneLinks([]);
+                  gravityRootOverridesRef.current = {};
+                  setGravityRootOverrides({});
                   setProjectName(defaultName);
                   setProjectStatus('idle');
                   setSelectedNode(null);
@@ -13215,6 +13330,8 @@ const App: React.FC = () => {
                   setOverarchingZineIntro('');
                   crossSceneLinksRef.current = [];
                   setCrossSceneLinks([]);
+                  gravityRootOverridesRef.current = {};
+                  setGravityRootOverrides({});
                   setProjectName("Untitled Zcene");
                   setProjectStatus('idle');
                   setSelectedNode(null);
@@ -13385,6 +13502,8 @@ const App: React.FC = () => {
               isMenuOpen={isMenuOpen}
               setIsMenuOpen={setIsMenuOpen}
               onCoordinatesSettled={handleCoordinatesSettled}
+              gravityRootOverrides={gravityRootOverrides}
+              onSelectGravityRootOverride={handleSelectGravityRootOverride}
             />
           )}
         </div>

@@ -310,6 +310,7 @@ export interface Project {
   // --- Always present ---
   activeNodes: string[];
   pinnedNodes?: string[];
+  gravityRootOverrides?: Record<string, string>;
   chatHistories?: string | null;   // JSON Map; nullified on Stage 2 compaction
   discoveryFilters?: string; // JSON
   lastViewedStackCount?: number;

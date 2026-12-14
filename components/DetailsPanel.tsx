@@ -27,7 +27,8 @@ import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
 import { GravityReadout } from './GravityReadout';
-import type { RankedGravityTargetRoot } from '../shared/gravity';
+import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../shared/gravity';
+const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
 const SENTINEL_INSIGHT = 'No insight provided.';
 const DISCOGRAPHY_INITIAL_CAP = 5;
 const EMPTY_QA_CHIP_PLAN = {
@@ -560,7 +561,7 @@ interface NodeDetailsCardProps {
     crossSceneLinks?: CrossSceneLink[];
     overarchingRationale?: string;
     selectedGravityRootId?: string | null;
-    onSelectGravityRoot?: (rootCanonicalId: string | null) => void;
+    onSelectGravityRootByArtist?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
     nodeByIdMap?: Map<string, Node>;
     libraryArtistSet?: Set<string>;
     artistGraphNodes?: Node[];
@@ -568,6 +569,8 @@ interface NodeDetailsCardProps {
     dimmedSceneIds?: string[];
     dimmedDuplicateNodeIds?: Set<string>;
     activeFilters?: Record<string, boolean>;
+    gravityRootOverrides?: Record<string, string>;
+    onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -787,7 +790,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     chatHistory, onSendMessage, onSendMessageById, isChatLoading, chatMode, onChatModeChange, onChatModeChangeById, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onDeleteMessageById, onClearChat, onClearChatById, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
     isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
-    selectedGravityRootId, onSelectGravityRoot,
+    selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters
 }) => {
@@ -874,6 +877,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
     const isArtistNode = node.type === 'artist';
     const isLabelNode = node.type === 'label';
+    const gravityArtistCanonicalId = normalizeGravityEntityId(node.canonicalId || node.id);
+    const handleCardGravityRootSelect = useCallback((rootCanonicalId: string | null) => {
+        if (!gravityArtistCanonicalId) return;
+        onSelectGravityRootByArtist?.(gravityArtistCanonicalId, rootCanonicalId);
+    }, [onSelectGravityRootByArtist, gravityArtistCanonicalId]);
 
     const sentinelRef = useRef<HTMLDivElement>(null);
     const panelScrollRef = useRef<HTMLDivElement>(null);
@@ -1751,18 +1759,18 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         <div
                             className={`transition-all duration-300 flex-shrink-0 z-40 w-full zine-print-card-header ${isHeaderStuck ? 'sticky top-2' : 'relative'}`}
                         >
-                            <div className={`transition-[background-color,border-color,box-shadow,padding] duration-300 ${isHeaderStuck
-                                ? 'w-fit max-w-full bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4'
+                            <div className={`zine-print-sticky-pill transition-[background-color,border-color,box-shadow,padding] duration-300 ${isHeaderStuck
+                                ? 'w-fit max-w-full bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4 print:w-full print:bg-transparent print:border-transparent print:rounded-none print:px-0 print:pt-2 print:pb-1 print:ml-0 print:shadow-none'
                                 : 'w-full bg-transparent border border-transparent px-0 pt-2 pb-1'
                                 }`}>
-                                <div className={`flex flex-col ${isHeaderStuck ? 'gap-0' : 'gap-1.5'} min-w-0 flex-grow transition-all duration-300`}>
+                                <div className={`flex flex-col ${isHeaderStuck ? 'gap-0 print:gap-1.5' : 'gap-1.5'} min-w-0 flex-grow transition-all duration-300`}>
                                     <div className="flex items-center gap-2">
                                         <div
                                             onClick={handleCopyId}
                                             className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
                                             title="Click to copy name"
                                         >
-                                            <h3 className={`${isHeaderStuck ? 'text-base font-medium' : headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0`}>
+                                            <h3 className={`zine-print-card-title ${isHeaderStuck ? 'text-base font-medium print:text-3xl print:font-bold print:tracking-tight' : headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0`}>
                                                 <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
                                             </h3>
                                             <span
@@ -1780,7 +1788,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     </div>
                                     <div
                                         data-testid="zine-expanded-pills"
-                                        className={`flex-wrap items-center gap-2 transition-all duration-300 overflow-hidden ${isHeaderStuck ? 'hidden print:flex mt-0' : 'flex max-h-10 opacity-100 mt-1'}`}
+                                        className={`flex-wrap items-center gap-2 transition-all duration-300 overflow-hidden ${isHeaderStuck ? 'hidden print:flex mt-0 print:mt-1 print:max-h-none print:opacity-100' : 'flex max-h-10 opacity-100 mt-1'}`}
                                     >
                                         {metadataPills}
                                     </div>
@@ -1960,7 +1968,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     crossSceneLinks={crossSceneLinks}
                                     activeSceneId={activeSceneId}
                                     selectedRootId={selectedGravityRootId}
-                                    onSelectRoot={onSelectGravityRoot}
+                                    onSelectRoot={onSelectGravityRootByArtist ? handleCardGravityRootSelect : undefined}
                                     showInfoTooltip={!isFullScreenMode && !isStaticMockup}
                                     gravityTargetRootsCache={gravityTargetRootsCache}
                                     popoverZIndex={isFullScreenMode ? 1060 : 70}
@@ -2034,6 +2042,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             heroCollectionId={resolvedHeroCollectionId}
                                                             heroAlbumName={heroAlbum?.albumName}
                                                             onPreviewResolved={handlePreviewResolved}
+                                                            className="print:hidden"
                                                         />
                                                     );
                                                 })()}
@@ -2054,6 +2063,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                     previewTrackName={details?.previewTrackName}
                                                     itunesArtistId={details?.itunesArtistId}
                                                     onPreviewResolved={handlePreviewResolved}
+                                                    className="print:hidden"
                                                 />
                                             )}
                                         </div>
@@ -4640,6 +4650,8 @@ interface DetailsPanelProps {
     dimmedSceneIds?: string[];
     dimmedDuplicateNodeIds?: Set<string>;
     activeFilters?: Record<string, boolean>;
+    gravityRootOverrides?: Record<string, string>;
+    onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
 }
 
 const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
@@ -4652,7 +4664,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     activeDeepWebSession, onUpdateDeepWebSession, isStaticMockup = false,
     scenes = [], activeSceneId, crossSceneLinks, overarchingRationale,
     overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
-    dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters
+    dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
+    gravityRootOverrides, onSelectGravityRootOverride
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
     const [chatLoadingMap, setChatLoadingMap] = useState<Map<string, boolean>>(new Map());
@@ -4670,8 +4683,33 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [showScrollTop, setShowScrollTop] = useState(false);
     const [isEditingZine, setIsEditingZine] = useState(false);
     const [failedZineImageUrls, setFailedZineImageUrls] = useState<Set<string>>(new Set());
-    const [selectedDeepCutsGravityRootId, setSelectedDeepCutsGravityRootId] = useState<string | null>(null);
+    const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
     const zineViewportTier = useZineViewportTier(isSmallScreen);
+
+    const effectiveGravityRootOverrides = onSelectGravityRootOverride
+        ? (gravityRootOverrides || EMPTY_GRAVITY_OVERRIDES)
+        : localGravityRootOverrides;
+
+    const handleSelectArtistGravityRoot = useCallback((artistCanonicalId: string, rootCanonicalId: string | null) => {
+        const artistKey = normalizeGravityEntityId(artistCanonicalId);
+        if (!artistKey) return;
+        const nextRootKey = rootCanonicalId ? normalizeGravityEntityId(rootCanonicalId) : null;
+        if (onSelectGravityRootOverride) {
+            onSelectGravityRootOverride(artistKey, nextRootKey);
+            return;
+        }
+        setLocalGravityRootOverrides((prev) => {
+            const currentVal = prev[artistKey] ?? null;
+            if (!nextRootKey || nextRootKey === artistKey) {
+                if (!(artistKey in prev)) return prev;
+                const next = { ...prev };
+                delete next[artistKey];
+                return next;
+            }
+            if (currentVal === nextRootKey) return prev;
+            return { ...prev, [artistKey]: nextRootKey };
+        });
+    }, [onSelectGravityRootOverride]);
 
     const canEditZine = Boolean(!isGuest && user && !isStaticMockup && !isGlobalLoading && onUpdateZineImages);
 
@@ -4869,7 +4907,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         setSelectedZineSceneId('all');
         setZineTypeFilter('all');
         setIsViewMenuOpen(false);
-        setSelectedDeepCutsGravityRootId(null);
+        setLocalGravityRootOverrides({});
     }, [zineBoardResetKey]);
 
     useEffect(() => {
@@ -6931,8 +6969,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     activeSceneId={activeSceneId}
                                                     crossSceneLinks={crossSceneLinks}
                                                     overarchingRationale={overarchingRationale}
-                                                    selectedGravityRootId={!isMagazineViewOpen && !isStaticMockup ? selectedDeepCutsGravityRootId : undefined}
-                                                    onSelectGravityRoot={!isMagazineViewOpen && !isStaticMockup ? setSelectedDeepCutsGravityRootId : undefined}
+                                                    selectedGravityRootId={!isStaticMockup ? (effectiveGravityRootOverrides[normalizeGravityEntityId(node.canonicalId || node.id)] ?? null) : undefined}
+                                                    onSelectGravityRootByArtist={!isStaticMockup ? handleSelectArtistGravityRoot : undefined}
                                                     isStaticMockup={isStaticMockup}
                                                     nodeByIdMap={nodeByIdMap}
                                                     libraryArtistSet={sharedLibraryArtistSet}

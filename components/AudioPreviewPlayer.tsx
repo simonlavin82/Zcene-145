@@ -433,7 +433,8 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
 
   return (
     <div 
-      className={`absolute inset-0 z-30 select-none cursor-pointer flex items-center justify-center ${className}`}
+      data-testid="audio-preview-button"
+      className={`absolute inset-0 z-30 select-none cursor-pointer flex items-center justify-center print:hidden ${className}`}
       onClick={handleTogglePlay}
       tabIndex={0}
       role="button"
@@ -764,7 +765,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
         aria-label={ariaLabel}
         title={titleText}
         data-testid={`album-preview-btn-${albumIndex}`}
-        className={`h-6 px-2 rounded-full inline-flex items-center gap-1 whitespace-nowrap shrink-0 bg-zinc-900/70 border border-zinc-800/80 text-zinc-500 text-[10px] font-medium cursor-not-allowed select-none ${className}`}
+        className={`h-6 px-2 rounded-full inline-flex items-center gap-1 whitespace-nowrap shrink-0 bg-zinc-900/70 border border-zinc-800/80 text-zinc-500 text-[10px] font-medium cursor-not-allowed select-none print:hidden ${className}`}
       >
         <svg className="w-2.5 h-2.5 shrink-0 stroke-current fill-none" viewBox="0 0 16 16" strokeWidth="1.6" aria-hidden="true">
           <circle cx="8" cy="8" r="6" />
@@ -784,7 +785,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
       aria-pressed={isPlaying}
       title={titleText}
       data-testid={`album-preview-btn-${albumIndex}`}
-      className={`group/album-play relative w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-transform duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset ${
+      className={`group/album-play relative w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-transform duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset print:hidden ${
         isLoading
           ? 'text-primary animate-pulse cursor-wait'
           : isPlaying

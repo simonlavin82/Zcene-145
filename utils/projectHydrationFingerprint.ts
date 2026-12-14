@@ -1,4 +1,5 @@
 import { MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { normalizeGravityRootOverrides } from '../shared/gravity';
 
 const normalizeZineEntryForSnapshot = (entry: any): { url: string; caption?: string; hasLegacyOffset: boolean } | null => {
   if (typeof entry === 'string') {
@@ -155,6 +156,7 @@ export const computeAutosaveDocSnapshot = (data: any): string => {
 
   const activeNodes = Array.isArray(data.activeNodes) ? [...data.activeNodes].map(String).sort() : [];
   const pinnedNodes = Array.isArray(data.pinnedNodes) ? [...data.pinnedNodes].map(String).sort() : [];
+  const gravityRootOverrides = normalizeGravityRootOverrides(data.gravityRootOverrides);
   const rawSeedImageUrls = Array.isArray(data.seedImageUrls)
     ? data.seedImageUrls.map((u: any) => (typeof u === 'string' && u.trim() ? u.trim() : null))
     : [];
@@ -179,6 +181,7 @@ export const computeAutosaveDocSnapshot = (data: any): string => {
     discoveryFilters: normalizeJson(data.discoveryFilters, '{}'),
     activeNodes,
     pinnedNodes,
+    gravityRootOverrides,
     chatHistories: normalizeJson(data.chatHistories, '[]'),
     lastViewedStackCount: data.lastViewedStackCount || 0,
     graphSig,
