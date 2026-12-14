@@ -31,6 +31,8 @@ export interface SnippetGravityRow {
 
 const MAX_INLINE_ROOT_CHIPS = 2;
 const MAX_SNIPPET_GRAVITY_ROWS = 2;
+const GRAVITY_OVERFLOW_POPOVER_Z_INDEX_PANEL = 70;
+const GRAVITY_OVERFLOW_POPOVER_Z_INDEX_ZINE = 1060;
 
 /**
  * Resolves a validated `SonicDna` vector for an artist from `detailsCache`, checking
@@ -298,6 +300,7 @@ export interface GravityReadoutProps {
   onSelectRoot?: (rootCanonicalId: string | null) => void;
   showInfoTooltip?: boolean;
   gravityTargetRootsCache?: Map<string, RankedGravityTargetRoot[]>;
+  popoverZIndex?: number;
 }
 
 const GRAVITY_EXPLAINER_ARIA_LABEL =
@@ -316,6 +319,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
   onSelectRoot,
   showInfoTooltip = false,
   gravityTargetRootsCache,
+  popoverZIndex,
 }) => {
   const [localSelectedRootCanonId, setLocalSelectedRootCanonId] = useState<string | null>(null);
   const [promotedRootOrder, setPromotedRootOrder] = useState<string[]>([]);
@@ -625,6 +629,12 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
     };
   }, [isOverflowOpen, computePopoverPosition]);
 
+  const resolvedPopoverZIndex =
+    popoverZIndex ??
+    (overflowBtnRef.current?.closest('[data-zine-overlay="true"]')
+      ? GRAVITY_OVERFLOW_POPOVER_Z_INDEX_ZINE
+      : GRAVITY_OVERFLOW_POPOVER_Z_INDEX_PANEL);
+
   // Never render on non-artists, Labels, or the sole root of a single-root Zcene
   if (!artistNode || artistNode.type !== 'artist' || !activeRoot) {
     return null;
@@ -791,7 +801,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
             position: 'fixed',
             top: `${popoverCoords.top}px`,
             left: `${popoverCoords.left}px`,
-            zIndex: 70,
+            zIndex: resolvedPopoverZIndex,
           }}
           className="w-max min-w-[120px] max-w-[min(240px,calc(100vw-24px))] max-h-[260px] overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-1.5 flex flex-col gap-0.5 scrollbar-thin scrollbar-thumb-zinc-800 print:hidden"
         >

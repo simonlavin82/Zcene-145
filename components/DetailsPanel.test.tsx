@@ -1,7 +1,7 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { NodeDetailsCard, DetailsPanel, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
 import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreviewButton } from './AudioPreviewPlayer';
 import GraphPage from './GraphPage';
@@ -8655,6 +8655,220 @@ describe('DetailsPanel', () => {
                 expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
                 expect(screen.getByTestId('essential-listening-row-0').textContent).toContain('Later Release');
                 expect(screen.getByTestId('essential-listening-row-1').textContent).toContain('Earlier Release');
+            });
+
+            it('opens Gravity +1 overflow popover above Zine View overlay (z-index 1060) and switches active root comparison cleanly in both Zine View and Deep Cuts', () => {
+                const sakamotoRoot: Node = {
+                    id: 'scene-1::ryuichi-sakamoto-jp',
+                    canonicalId: 'ryuichi-sakamoto-jp',
+                    sceneId: 'scene-1',
+                    type: 'artist',
+                    group: 1,
+                    label: 'Ryuichi Sakamoto',
+                    isSeed: true,
+                    isSceneSeed: true,
+                };
+                const madballRoot: Node = {
+                    id: 'scene-2::madball-us',
+                    canonicalId: 'madball-us',
+                    sceneId: 'scene-2',
+                    type: 'artist',
+                    group: 1,
+                    label: 'Madball',
+                    isSeed: true,
+                    isSceneSeed: true,
+                };
+                const beethovenRoot: Node = {
+                    id: 'scene-3::ludwig-van-beethoven-de',
+                    canonicalId: 'ludwig-van-beethoven-de',
+                    sceneId: 'scene-3',
+                    type: 'artist',
+                    group: 1,
+                    label: 'Ludwig van Beethoven',
+                    isSeed: true,
+                    isSceneSeed: true,
+                };
+                const cherubiniNode: Node = {
+                    id: 'scene-3::luigi-cherubini-it',
+                    canonicalId: 'luigi-cherubini-it',
+                    sceneId: 'scene-3',
+                    type: 'artist',
+                    group: 2,
+                    label: 'Luigi Cherubini',
+                };
+
+                const graphData = {
+                    nodes: [sakamotoRoot, madballRoot, beethovenRoot, cherubiniNode],
+                    links: [
+                        { source: beethovenRoot.id, target: cherubiniNode.id, value: 1 },
+                        { source: sakamotoRoot.id, target: beethovenRoot.id, value: 1, type: 'sonic_lineage' as const },
+                    ],
+                };
+
+                const scenes: ProjectScene[] = [
+                    {
+                        id: 'scene-1',
+                        sceneId: 'scene-1',
+                        sceneIndex: 0,
+                        title: 'Tokyo Avant Pop',
+                        seedArtists: 'Ryuichi Sakamoto',
+                        curatedSeedArtists: 'Ryuichi Sakamoto',
+                        seedIds: ['ryuichi-sakamoto-jp'],
+                        discoveryFilters: {},
+                        synthesisRationale: '',
+                        centerOffset: { x: 0, y: 0 },
+                        updatedAt: 0,
+                        status: 'completed',
+                        graphData: { nodes: [sakamotoRoot], links: [] },
+                    },
+                    {
+                        id: 'scene-2',
+                        sceneId: 'scene-2',
+                        sceneIndex: 1,
+                        title: 'NYHC',
+                        seedArtists: 'Madball',
+                        curatedSeedArtists: 'Madball',
+                        seedIds: ['madball-us'],
+                        discoveryFilters: {},
+                        synthesisRationale: '',
+                        centerOffset: { x: 1000, y: 0 },
+                        updatedAt: 0,
+                        status: 'completed',
+                        graphData: { nodes: [madballRoot], links: [] },
+                    },
+                    {
+                        id: 'scene-3',
+                        sceneId: 'scene-3',
+                        sceneIndex: 2,
+                        title: 'Viennese Classical',
+                        seedArtists: 'Ludwig van Beethoven',
+                        curatedSeedArtists: 'Ludwig van Beethoven',
+                        seedIds: ['ludwig-van-beethoven-de'],
+                        discoveryFilters: {},
+                        synthesisRationale: '',
+                        centerOffset: { x: 2000, y: 0 },
+                        updatedAt: 0,
+                        status: 'completed',
+                        graphData: {
+                            nodes: [beethovenRoot, cherubiniNode],
+                            links: [{ source: beethovenRoot.id, target: cherubiniNode.id, value: 1 }],
+                        },
+                    },
+                ];
+
+                const detailsCache = new Map<string, NodeDetails>([
+                    ['ryuichi-sakamoto-jp', {
+                        summary: 'Japanese composer and electronic pioneer.',
+                        details: { artist: 'Ryuichi Sakamoto', genre: 'Art Pop', origin: 'Tokyo, Japan', founded: '1978' },
+                        links: [],
+                        sonicDna: { aggression: 2, atmosphere: 9, melody: 8, experimentation: 8, electronic: 8, drive: 4 },
+                    }],
+                    ['madball-us', {
+                        summary: 'New York hardcore punk institution.',
+                        details: { artist: 'Madball', genre: 'Hardcore Punk', origin: 'New York, USA', founded: '1988' },
+                        links: [],
+                        sonicDna: { aggression: 10, atmosphere: 2, melody: 2, experimentation: 2, electronic: 1, drive: 10 },
+                    }],
+                    ['ludwig-van-beethoven-de', {
+                        summary: 'German Classical and Romantic composer.',
+                        details: { artist: 'Ludwig van Beethoven', genre: 'Classical', origin: 'Bonn, Germany', founded: '1770' },
+                        links: [],
+                        sonicDna: { aggression: 5, atmosphere: 8, melody: 9, experimentation: 6, electronic: 1, drive: 7 },
+                    }],
+                    ['scene-3::luigi-cherubini-it', {
+                        summary: 'Italian Classical composer admired by Beethoven.',
+                        details: { artist: 'Luigi Cherubini', genre: 'Classical', origin: 'Florence, Italy', founded: '1760' },
+                        links: [],
+                        sonicDna: { aggression: 4, atmosphere: 8, melody: 8, experimentation: 5, electronic: 1, drive: 6 },
+                    }],
+                    ['luigi-cherubini-it', {
+                        summary: 'Italian Classical composer admired by Beethoven.',
+                        details: { artist: 'Luigi Cherubini', genre: 'Classical', origin: 'Florence, Italy', founded: '1760' },
+                        links: [],
+                        sonicDna: { aggression: 4, atmosphere: 8, melody: 8, experimentation: 5, electronic: 1, drive: 6 },
+                    }],
+                ]);
+
+                const baseProps = {
+                    selectedNode: cherubiniNode,
+                    activeNodes: [cherubiniNode],
+                    detailsCache,
+                    loadingNodeIds: new Set<string>(),
+                    onTogglePinNode: vi.fn(),
+                    pinnedNodes: new Set<string>(),
+                    onRefreshNode: vi.fn(),
+                    error: null,
+                    systemError: null,
+                    graphData,
+                    libraryArtists: [],
+                    seedArtists: ['Ryuichi Sakamoto', 'Madball', 'Ludwig van Beethoven'],
+                    onAddArtist: vi.fn(),
+                    isCollapsed: false,
+                    onToggleCollapse: vi.fn(),
+                    isSmallScreen: false,
+                    onNodeClick: vi.fn(),
+                    onNavigate: vi.fn(),
+                    isGlobalLoading: false,
+                    onCancelGlobalLoading: vi.fn(),
+                    unreadCount: 0,
+                    isActive: true,
+                    onMagazineViewToggle: vi.fn(),
+                    chatHistories: new Map(),
+                    onUpdateChatHistories: vi.fn(),
+                    onAddToStack: vi.fn(),
+                    scenes,
+                    activeSceneId: 'scene-3',
+                };
+
+                const { rerender } = render(
+                    <DetailsPanel
+                        {...baseProps}
+                        isMagazineViewOpen={true}
+                    />
+                );
+
+                // 1. Zine View: +1 button opens document.body-portaled popover at z-index 1060 (above Zine z-[1000] & pill z-[1050])
+                const zineCard = document.getElementById('magazine-card-scene-3::luigi-cherubini-it');
+                expect(zineCard).not.toBeNull();
+                const zineOverflowBtn = within(zineCard!).getByTestId('gravity-root-overflow-btn');
+                expect(zineOverflowBtn).toHaveTextContent('+1');
+
+                fireEvent.click(zineOverflowBtn);
+                const zinePopover = screen.getByTestId('gravity-root-overflow-popover');
+                expect(zinePopover.parentElement).toBe(document.body);
+                expect(zinePopover).toHaveStyle({ position: 'fixed', zIndex: '1060' });
+                expect(zinePopover.className).toContain('print:hidden');
+
+                // Hidden 3rd root (Madball) appears in the popover; clicking it promotes it to slot 1 & switches Gravity
+                const madballOption = within(zinePopover).getByTestId('gravity-overflow-option-madball-us');
+                fireEvent.click(madballOption);
+                expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
+
+                const promotedChip = within(zineCard!).getByTestId('gravity-root-chip-madball-us');
+                expect(promotedChip).toHaveAttribute('aria-pressed', 'true');
+                expect(within(zineCard!).getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
+                expect(within(zineCard!).getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
+                expect(within(zineCard!).getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Madball');
+
+                // 2. Deep Cuts panel mode: +1 popover remains at z-index 70 and switches root cleanly
+                rerender(
+                    <DetailsPanel
+                        {...baseProps}
+                        isMagazineViewOpen={false}
+                    />
+                );
+
+                const panelCard = document.getElementById('magazine-card-scene-3::luigi-cherubini-it');
+                expect(panelCard).not.toBeNull();
+                fireEvent.click(within(panelCard!).getByTestId('gravity-root-overflow-btn'));
+                const panelPopover = screen.getByTestId('gravity-root-overflow-popover');
+                expect(panelPopover.parentElement).toBe(document.body);
+                expect(panelPopover).toHaveStyle({ position: 'fixed', zIndex: '70' });
+
+                fireEvent.click(within(panelPopover).getByTestId('gravity-overflow-option-madball-us'));
+                expect(screen.queryByTestId('gravity-root-overflow-popover')).toBeNull();
+                expect(within(panelCard!).getByTestId('gravity-root-chip-madball-us')).toHaveAttribute('aria-pressed', 'true');
+                expect(within(panelCard!).getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
             });
         });
     });

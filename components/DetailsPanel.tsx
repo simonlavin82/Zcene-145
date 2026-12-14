@@ -1963,6 +1963,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     onSelectRoot={onSelectGravityRoot}
                                     showInfoTooltip={!isFullScreenMode && !isStaticMockup}
                                     gravityTargetRootsCache={gravityTargetRootsCache}
+                                    popoverZIndex={isFullScreenMode ? 1060 : 70}
                                 />
                             )}
 
