@@ -405,6 +405,17 @@ Key stylistic traits include:
       expect(modernLock).not.toContain('4 to 6 landmark musical compositions');
     });
 
+    it('forbids parenthetical modern-border glosses like (now ...) in details.origin prompt & identity lock', () => {
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain("NEVER append parenthetical modern-border glosses like '(now ...)'");
+
+      const hummelLock = buildHydrationIdentityLockBlock('Johann Nepomuk Hummel', 'artist', {
+        originHint: 'Austria',
+        countryIso: 'at',
+        genreHint: 'Classical',
+      });
+      expect(hummelLock).toContain("without parenthetical '(now ...)' or '(formerly ...)' glosses");
+    });
+
     it('parseHistoricalFoundedYear extracts pre-1900 composer birth years and modern years while rejecting invalid strings', () => {
       expect(parseHistoricalFoundedYear('1770')).toBe(1770);
       expect(parseHistoricalFoundedYear('Born 1756')).toBe(1756);

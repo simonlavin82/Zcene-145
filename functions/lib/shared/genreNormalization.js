@@ -11,7 +11,7 @@
  * `/genres/{genreId}` self-grows organically via Column 3 Step 4D.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isPreRecordingClassicalComposer = exports.isClassicalGenreText = exports.parseHistoricalFoundedYear = exports.isGenreDocSoftExpired = exports.sanitizeGenreDescription = exports.stripEmDashes = exports.formatGenreDisplayLabel = exports.normalizeGenreId = exports.GENRE_CANONICAL_DISPLAY_LABELS = exports.GENRE_CANONICAL_ALIASES = exports.GENRE_SOFT_TTL_MS = void 0;
+exports.isPreRecordingClassicalComposer = exports.isClassicalGenreText = exports.sortDiscographyChronologically = exports.parseHistoricalFoundedYear = exports.isGenreDocSoftExpired = exports.sanitizeGenreDescription = exports.stripEmDashes = exports.formatGenreDisplayLabel = exports.normalizeGenreId = exports.GENRE_CANONICAL_DISPLAY_LABELS = exports.GENRE_CANONICAL_ALIASES = exports.GENRE_SOFT_TTL_MS = void 0;
 exports.GENRE_SOFT_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 /**
  * Curated orthographic and shorthand alias table.
@@ -362,6 +362,25 @@ const parseHistoricalFoundedYear = (raw) => {
     return !isNaN(parsed) && parsed >= 1400 && parsed <= 2100 ? parsed : undefined;
 };
 exports.parseHistoricalFoundedYear = parseHistoricalFoundedYear;
+/**
+ * Deterministically sorts discography/composition items ascending by 4-digit
+ * release or composition year (via `parseHistoricalFoundedYear`), placing undated
+ * or invalid-year entries last with stable original-index tie-breaking and
+ * returning a non-mutating shallow copy.
+ */
+const sortDiscographyChronologically = (items) => {
+    if (!Array.isArray(items) || items.length === 0)
+        return [];
+    return items
+        .map((item, idx) => ({
+        item,
+        idx,
+        year: (0, exports.parseHistoricalFoundedYear)(item?.releaseYear) ?? Number.POSITIVE_INFINITY,
+    }))
+        .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.idx - b.idx))
+        .map((entry) => ({ ...entry.item }));
+};
+exports.sortDiscographyChronologically = sortDiscographyChronologically;
 const CLASSICAL_CROSSOVER_HYBRID_RE = /\b(?:baroque\s+pop|chamber\s+pop|chamber\s+folk|symphonic\s+(?:metal|rock|black\s+metal)|neoclassical\s+metal|rock\s+opera|metal\s+opera|opera\s+metal)\b/gi;
 const CLASSICAL_FAMILY_TOKEN_RE = /\b(?:classical|baroque|romantic|opera|chamber|chamber\s+music|symphony|symphonic|orchestral|choral|early\s+music|renaissance|medieval|neoclassical|modern\s+classical|impressionist)\b/;
 /**

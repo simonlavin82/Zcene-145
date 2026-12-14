@@ -5426,9 +5426,9 @@ describe('Phase 2 (Track 1): Isolated Pre-Recording Classical Fast-Path (Option 
       expect(beethovenResult.itunesArtistId).toBeNull();
       expect(beethovenResult.heroItunesCollectionId).toBe(1452189999);
       expect(beethovenResult.reconciledDiscography).toEqual([
+        { albumName: 'Piano Sonata No. 14 in C-sharp minor ("Moonlight")', releaseYear: '1802' },
         { albumName: 'Symphony No. 5 in C minor, Op. 67', releaseYear: '1808', isEssential: true },
         { albumName: 'Symphony No. 9 in D minor, Op. 125', releaseYear: '1824', isEssential: true },
-        { albumName: 'Piano Sonata No. 14 in C-sharp minor ("Moonlight")', releaseYear: '1802' },
         { albumName: 'String Quartet No. 14 in C-sharp minor, Op. 131', releaseYear: '1826' },
       ]);
 
@@ -5658,5 +5658,42 @@ describe('Phase 2 (Track 1): Isolated Pre-Recording Classical Fast-Path (Option 
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('sorts sanitizeTextOnlyDiscography ascending by historical year (undated last, stable ties) while preserving isEssential badges', () => {
+    const mozartOutOfOrder = [
+      { albumName: 'Symphony No. 40 in G minor, K. 550', releaseYear: '1788', isEssential: true },
+      { albumName: 'Symphony No. 41 in C major, K. 551', releaseYear: '1788' },
+      { albumName: 'Le nozze di Figaro, K. 492', releaseYear: '1786', isEssential: true },
+      { albumName: 'Don Giovanni, K. 527', releaseYear: '1787' },
+      { albumName: 'Die Zauberflote, K. 620', releaseYear: '1791' },
+      { albumName: 'Requiem in D minor, K. 626', releaseYear: '1791' },
+      { albumName: 'Early Fragment', releaseYear: 'Unknown' },
+    ];
+    const mozartSorted = sanitizeTextOnlyDiscography(mozartOutOfOrder);
+    expect(mozartSorted).toEqual([
+      { albumName: 'Le nozze di Figaro, K. 492', releaseYear: '1786', isEssential: true },
+      { albumName: 'Don Giovanni, K. 527', releaseYear: '1787' },
+      { albumName: 'Symphony No. 40 in G minor, K. 550', releaseYear: '1788', isEssential: true },
+      { albumName: 'Symphony No. 41 in C major, K. 551', releaseYear: '1788' },
+      { albumName: 'Die Zauberflote, K. 620', releaseYear: '1791' },
+      { albumName: 'Requiem in D minor, K. 626', releaseYear: '1791' },
+      { albumName: 'Early Fragment', releaseYear: 'Unknown' },
+    ]);
+
+    const lisztOutOfOrder = [
+      { albumName: 'Transcendental Etudes', releaseYear: '1852', itunesCollectionId: 999 },
+      { albumName: 'Piano Sonata in B minor', releaseYear: '1853', isEssential: true },
+      { albumName: 'Les Preludes', releaseYear: '1854' },
+      { albumName: 'Hungarian Rhapsodies', releaseYear: '1853' },
+      { albumName: 'Faust Symphony', releaseYear: '1857', isEssential: true },
+    ];
+    expect(sanitizeTextOnlyDiscography(lisztOutOfOrder)).toEqual([
+      { albumName: 'Transcendental Etudes', releaseYear: '1852' },
+      { albumName: 'Piano Sonata in B minor', releaseYear: '1853', isEssential: true },
+      { albumName: 'Hungarian Rhapsodies', releaseYear: '1853' },
+      { albumName: 'Les Preludes', releaseYear: '1854' },
+      { albumName: 'Faust Symphony', releaseYear: '1857', isEssential: true },
+    ]);
   });
 });

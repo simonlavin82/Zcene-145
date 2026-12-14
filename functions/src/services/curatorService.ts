@@ -26,6 +26,7 @@ import {
   stripEmDashes,
   isClassicalGenreText,
   isPreRecordingClassicalComposer,
+  sortDiscographyChronologically,
 } from "../shared/genreNormalization";
 import {
   computeDeterministicIdentityBridges,
@@ -2923,7 +2924,7 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
         "artist": "Canonical professional display name of the artist or record label (e.g. 'Turnstile', 'Drug Church'). NEVER append geographic acronyms or country tags (NOT 'Turnstile US', NOT 'Drug Church US').",
         "genre": "The primary music genre(s) as a plain string (e.g. 'Hardcore Punk', 'Post-Hardcore', 'Metalcore'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the genre from the bio summary text and the connected scene context provided.",
         "style": "[ARTISTS ONLY] Exactly one canonical style trait from the schema enum. OMIT THIS KEY FOR RECORD LABELS.",
-        "origin": "City, Country format (e.g. 'Baltimore, USA'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the origin from the bio summary text or the band's known regional scene.",
+        "origin": "City, Country format (e.g. 'Baltimore, USA'). NEVER append parenthetical modern-border glosses like '(now ...)' or '(formerly ...)'. NEVER return the literal string 'Unknown', 'N/A', or leave this empty; if grounding is inconclusive, infer the origin from the bio summary text or the band's known regional scene.",
         "founded": "YYYY",
         "notableArtists": ["Artist Name", ...]
       },
@@ -3051,7 +3052,7 @@ export const buildHydrationIdentityLockBlock = (
       ? " For pre-1920 classical composers, list 4 to 6 landmark musical compositions with composition or premiere years (YYYY) in `discography`."
       : "";
     lines.push(
-      `- **MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):** You MUST hydrate ONLY the ${nodeType} "${searchArtistName}" from ${regionDesc}${countryIso ? ` (ISO-3166: ${countryIso.toUpperCase()})` : ''}${genreLabel ? `, associated with ${genreLabel}` : ''}. Returning biography, formation year, members, notable artists, or discography from any US, UK, or foreign homonym with the same name is STRICTLY FORBIDDEN. In \`details.origin\`, state the authentic city/country within ${regionDesc}. Every release in \`discography\` MUST belong exclusively to the ${regionDesc} ${nodeType} (return \`[]\` if uncertain).${classicalWorksNote}`
+      `- **MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):** You MUST hydrate ONLY the ${nodeType} "${searchArtistName}" from ${regionDesc}${countryIso ? ` (ISO-3166: ${countryIso.toUpperCase()})` : ''}${genreLabel ? `, associated with ${genreLabel}` : ''}. Returning biography, formation year, members, notable artists, or discography from any US, UK, or foreign homonym with the same name is STRICTLY FORBIDDEN. In \`details.origin\`, state the authentic city/country within ${regionDesc} in clean 'City, Country' format without parenthetical '(now ...)' or '(formerly ...)' glosses. Every release in \`discography\` MUST belong exclusively to the ${regionDesc} ${nodeType} (return \`[]\` if uncertain).${classicalWorksNote}`
     );
   }
   return lines.join('\n    ');
@@ -5234,7 +5235,7 @@ export const sanitizeTextOnlyDiscography = (
       ...(item.isEssential ? { isEssential: true } : {}),
     });
   }
-  return deduplicateDiscographyItems(stripped);
+  return sortDiscographyChronologically(deduplicateDiscographyItems(stripped));
 };
 
 /**

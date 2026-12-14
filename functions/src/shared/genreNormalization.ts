@@ -365,6 +365,28 @@ export const parseHistoricalFoundedYear = (raw?: string | number | null): number
   return !isNaN(parsed) && parsed >= 1400 && parsed <= 2100 ? parsed : undefined;
 };
 
+/**
+ * Deterministically sorts discography/composition items ascending by 4-digit
+ * release or composition year (via `parseHistoricalFoundedYear`), placing undated
+ * or invalid-year entries last with stable original-index tie-breaking and
+ * returning a non-mutating shallow copy.
+ */
+export const sortDiscographyChronologically = <
+  T extends { releaseYear?: string | number | null }
+>(
+  items?: T[] | null
+): T[] => {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  return items
+    .map((item, idx) => ({
+      item,
+      idx,
+      year: parseHistoricalFoundedYear(item?.releaseYear) ?? Number.POSITIVE_INFINITY,
+    }))
+    .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.idx - b.idx))
+    .map((entry) => ({ ...entry.item }));
+};
+
 const CLASSICAL_CROSSOVER_HYBRID_RE =
   /\b(?:baroque\s+pop|chamber\s+pop|chamber\s+folk|symphonic\s+(?:metal|rock|black\s+metal)|neoclassical\s+metal|rock\s+opera|metal\s+opera|opera\s+metal)\b/gi;
 

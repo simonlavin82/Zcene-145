@@ -5,7 +5,7 @@ import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, 
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
-import { isPreRecordingClassicalComposer } from '../shared/genreNormalization';
+import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
 import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
@@ -2361,7 +2361,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         {discographyHeading}
                                     </h4>
                                     {details.discography && details.discography.length > 0 ? (() => {
-                                        const discographyList = details.discography;
+                                        const discographyList = isLabelNode
+                                            ? details.discography
+                                            : sortDiscographyChronologically(details.discography);
                                         const canCollapseDiscography = !isStaticMockup && discographyList.length > DISCOGRAPHY_INITIAL_CAP;
                                         const hiddenAlbumCount = Math.max(0, discographyList.length - DISCOGRAPHY_INITIAL_CAP);
                                         const essentialIndices = new Set<number>();

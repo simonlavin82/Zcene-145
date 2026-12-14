@@ -8591,6 +8591,71 @@ describe('DetailsPanel', () => {
                     global.fetch = originalFetch;
                 }
             });
+
+            it('defensively sorts already-persisted out-of-order Selected Works chronologically while preserving Essential badges and leaving Label catalog order untouched', () => {
+                const { rerender } = render(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'franz-liszt-hu', type: 'artist', label: 'Franz Liszt', group: 1 },
+                            {
+                                summary: 'Hungarian Romantic composer and virtuoso pianist.',
+                                details: { artist: 'Franz Liszt', genre: 'Classical', origin: 'Raiding, Austria', founded: '1811' },
+                                discography: [
+                                    { albumName: 'Undated Sketch', releaseYear: '' },
+                                    { albumName: 'Transcendental Etudes', releaseYear: '1852' },
+                                    { albumName: 'Piano Sonata in B minor', releaseYear: '1853', isEssential: true },
+                                    { albumName: 'Les Preludes', releaseYear: '1854' },
+                                    { albumName: 'Hungarian Rhapsodies', releaseYear: '1853' },
+                                    { albumName: 'Faust Symphony', releaseYear: '1857', isEssential: true },
+                                ],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+
+                // Click "Show 1 more" to reveal all 6 rows cleanly in DOM order
+                fireEvent.click(screen.getByTestId('essential-listening-toggle'));
+
+                expect(screen.getByText('Selected Works')).toBeInTheDocument();
+                expect(screen.getAllByText('Essential')).toHaveLength(2);
+                const orderedTitles = [
+                    'Transcendental Etudes',
+                    'Piano Sonata in B minor',
+                    'Hungarian Rhapsodies',
+                    'Les Preludes',
+                    'Faust Symphony',
+                    'Undated Sketch',
+                ];
+                orderedTitles.forEach((title, idx) => {
+                    expect(screen.getByTestId(`essential-listening-row-${idx}`).textContent).toContain(title);
+                });
+                // Essential badges follow the sorted positions (indices 1 and 4)
+                expect(screen.getByTestId('discography-essential-badge-1')).toBeInTheDocument();
+                expect(screen.getByTestId('discography-essential-badge-4')).toBeInTheDocument();
+                expect(screen.queryByTestId('discography-essential-badge-0')).not.toBeInTheDocument();
+
+                // Label Key Catalog Releases preserves curated order without chronological re-sorting
+                rerender(
+                    <NodeDetailsCard
+                        {...makeCardProps(
+                            { id: 'artaria', type: 'label', label: 'Artaria', group: 1 },
+                            {
+                                summary: 'Historic Vienna music publishing house founded in 1770.',
+                                details: { artist: 'Artaria', genre: 'Classical', origin: 'Vienna, Austria', founded: '1770' },
+                                discography: [
+                                    { albumName: 'Later Release', releaseYear: '1805' },
+                                    { albumName: 'Earlier Release', releaseYear: '1785' },
+                                ],
+                                links: [],
+                            }
+                        )}
+                    />
+                );
+                expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
+                expect(screen.getByTestId('essential-listening-row-0').textContent).toContain('Later Release');
+                expect(screen.getByTestId('essential-listening-row-1').textContent).toContain('Earlier Release');
+            });
         });
     });
 });

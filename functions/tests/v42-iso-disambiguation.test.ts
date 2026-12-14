@@ -1078,5 +1078,26 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(map.get('evolution')?.imageUrl).toBeNull();
       expect(map.get('evolution')?.details?.style).toBe('Bouncy Techno');
     });
+
+    it('strips strictly temporal parenthetical modern-border glosses in resolveSingleOriginSegmentToIso with bare-city fallback and zero stateful /g leak', () => {
+      // "Pressburg, Austria (now Bratislava, Slovakia)" -> strips gloss -> resolves to Austria ('at'), rejecting Slovakia ('sk')
+      for (let run = 0; run < 3; run++) {
+        expect(extractCountrySlug('Pressburg, Austria (now Bratislava, Slovakia)')).toBe('at');
+        expect(doesOriginMatchExpectedIso('Pressburg, Austria (now Bratislava, Slovakia)', 'johann-nepomuk-hummel-at')).toBe(true);
+        expect(doesOriginMatchExpectedIso('Pressburg, Austria (now Bratislava, Slovakia)', 'sk')).toBe(false);
+      }
+
+      // Bare historical city whose only recognizable country lives inside the gloss falls back safely to raw segment ('sk')
+      expect(extractCountrySlug('Pressburg (now Bratislava, Slovakia)')).toBe('sk');
+      expect(extractCountrySlug('Breslau, Silesia (today Wroclaw, Poland)')).toBe('pl');
+
+      // Modern homonyms & parenthetical country origins remain 100% strict and unchanged
+      expect(extractCountrySlug('London, UK')).toBe('gb');
+      expect(extractCountrySlug('London, Ontario, Canada')).toBe('ca');
+      expect(doesOriginMatchExpectedIso('London, Ontario, Canada', 'gb')).toBe(false);
+      expect(extractCountrySlug('Bangkok (Thailand)')).toBe('th');
+      expect(extractCountrySlug('Toronto, Canada (formerly London, UK)')).toBe('ca');
+      expect(doesOriginMatchExpectedIso('Toronto, Canada (formerly London, UK)', 'gb')).toBe(false);
+    });
   });
 });

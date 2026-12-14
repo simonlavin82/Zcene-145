@@ -672,11 +672,10 @@ const CANONICAL_COUNTRY_NODE_SLUGS: Set<string> = (() => {
   return set;
 })();
 
-const resolveSingleOriginSegmentToIso = (segment: string): string | null => {
-  if (!segment || typeof segment !== 'string') return null;
-  const trimmed = segment.trim();
-  if (!trimmed) return null;
+const HISTORICAL_BORDER_GLOSS_RE =
+  /\(\s*(?:now|modern(?:-day)?|today|present-day|formerly)\b[^)]*\)/gi;
 
+const resolveRawOriginSegmentToIso = (trimmed: string): string | null => {
   const parts = trimmed.split(',').map(s => s.trim()).filter(Boolean);
 
   // 1. Inspect comma-separated parts from right to left (country is conventionally rightmost)
@@ -721,6 +720,27 @@ const resolveSingleOriginSegmentToIso = (segment: string): string | null => {
   }
 
   return null;
+};
+
+const resolveSingleOriginSegmentToIso = (segment: string): string | null => {
+  if (!segment || typeof segment !== 'string') return null;
+  const trimmed = segment.trim();
+  if (!trimmed) return null;
+
+  // Strip strictly temporal modern-border parenthetical glosses (e.g. "Pressburg, Austria (now Bratislava, Slovakia)")
+  // without using stateful /g .test(), falling back to the raw segment only if the stripped prefix resolves to null.
+  const withoutGloss = trimmed
+    .replace(HISTORICAL_BORDER_GLOSS_RE, '')
+    .replace(/\s+,/g, ',')
+    .replace(/,\s*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (withoutGloss && withoutGloss !== trimmed) {
+    const strippedIso = resolveRawOriginSegmentToIso(withoutGloss);
+    if (strippedIso) return strippedIso;
+  }
+
+  return resolveRawOriginSegmentToIso(trimmed);
 };
 
 /**
