@@ -150,22 +150,96 @@ export function isSceneStructuralOrNamedBridge(
   return isCrossoverSceneOnBoard(scene, allScenes);
 }
 
-export function formatDismissedGapKey(leftSceneId: string, rightSceneId: string): string {
-  return `${leftSceneId}|${rightSceneId}`;
+export function formatDismissedBridgePairKey(seedsA: string[], seedsB: string[]): string {
+  if (!areAdjacentSeedListsDisjoint(seedsA, seedsB)) return '';
+  const normalizeSide = (seeds: string[]): string =>
+    Array.from(new Set(seeds.map(getNormalizedSeedSlug).filter(Boolean)))
+      .sort()
+      .join(',');
+  const sideA = normalizeSide(seedsA);
+  const sideB = normalizeSide(seedsB);
+  if (!sideA || !sideB) return '';
+  return sideA <= sideB ? `${sideA}||${sideB}` : `${sideB}||${sideA}`;
 }
 
-export function remapDismissedBridgeGapsAfterSwap(
-  gaps: Set<string>,
-  sceneIdA: string,
-  sceneIdB: string
+export function isDraftUntouchedBridgeAtIndex(
+  scenes: ProjectScene[],
+  index: number
+): boolean {
+  if (!Array.isArray(scenes) || index <= 0 || index >= scenes.length - 1) {
+    return false;
+  }
+  const target = scenes[index];
+  if (!target || (target.graphData?.nodes?.length ?? 0) > 0) {
+    return false;
+  }
+  return isUntouchedBridgeScene({
+    scene: target,
+    sceneSeeds: toSeedArtistsArray(target.seedArtists),
+    leftSeeds: toSeedArtistsArray(scenes[index - 1]?.seedArtists),
+    rightSeeds: toSeedArtistsArray(scenes[index + 1]?.seedArtists),
+    activeAnchorCount: countActiveDiscoveryAnchors(target.discoveryFilters),
+  });
+}
+
+export function findDraftReorderTargetIndex(
+  scenes: ProjectScene[],
+  fromIndex: number,
+  direction: 'left' | 'right'
+): number {
+  if (!Array.isArray(scenes) || fromIndex < 0 || fromIndex >= scenes.length) {
+    return -1;
+  }
+  if ((scenes[fromIndex]?.graphData?.nodes?.length ?? 0) > 0) {
+    return -1;
+  }
+  if (isDraftUntouchedBridgeAtIndex(scenes, fromIndex)) {
+    return -1;
+  }
+  const delta = direction === 'left' ? -1 : 1;
+  for (let cursor = fromIndex + delta; cursor >= 0 && cursor < scenes.length; cursor += delta) {
+    // Law 44 curated boundary: draft reordering must never cross or swap with curated scenes
+    if ((scenes[cursor]?.graphData?.nodes?.length ?? 0) > 0) {
+      return -1;
+    }
+    if (isDraftUntouchedBridgeAtIndex(scenes, cursor)) {
+      continue;
+    }
+    return cursor;
+  }
+  return -1;
+}
+
+export function pruneStaleDismissedBridgePairs(
+  dismissedPairs: Set<string>,
+  scenes: ProjectScene[],
+  autoManagedBridgeIds?: Set<string>
 ): Set<string> {
-  if (gaps.size === 0) return new Set();
-  const swap = (id: string) => (id === sceneIdA ? sceneIdB : id === sceneIdB ? sceneIdA : id);
+  if (!dismissedPairs || dismissedPairs.size === 0 || !Array.isArray(scenes) || scenes.length < 2) {
+    return new Set();
+  }
+  const activeAdjacentPairs = new Set<string>();
+  for (let i = 0; i < scenes.length - 1; i++) {
+    const left = scenes[i];
+    const right = scenes[i + 1];
+    if (
+      isSceneStructuralOrNamedBridge(left, scenes, autoManagedBridgeIds) ||
+      isSceneStructuralOrNamedBridge(right, scenes, autoManagedBridgeIds)
+    ) {
+      continue;
+    }
+    const pairKey = formatDismissedBridgePairKey(
+      toSeedArtistsArray(left?.seedArtists),
+      toSeedArtistsArray(right?.seedArtists)
+    );
+    if (pairKey) {
+      activeAdjacentPairs.add(pairKey);
+    }
+  }
   const next = new Set<string>();
-  gaps.forEach((key) => {
-    const [left, right] = key.split('|');
-    if (left && right) {
-      next.add(formatDismissedGapKey(swap(left), swap(right)));
+  dismissedPairs.forEach((pairKey) => {
+    if (activeAdjacentPairs.has(pairKey)) {
+      next.add(pairKey);
     }
   });
   return next;
@@ -291,15 +365,10 @@ export function pruneDanglingAutoBridgesAfterRemoval(params: {
     }
   });
 
-  const nextDismissed = new Set<string>();
-  dismissedBridgeGaps.forEach((gapKey) => {
-    const [leftId, rightId] = gapKey.split('|');
-    const nextLeft = leftId ? oldToNew.get(leftId) : undefined;
-    const nextRight = rightId ? oldToNew.get(rightId) : undefined;
-    if (nextLeft && nextRight && nextLeft !== nextRight) {
-      nextDismissed.add(formatDismissedGapKey(nextLeft, nextRight));
-    }
-  });
+  const nextDismissed =
+    renumbered.length <= 1
+      ? new Set<string>()
+      : pruneStaleDismissedBridgePairs(dismissedBridgeGaps, renumbered, nextAutoManaged);
 
   const activeEntryIdx = safeList.findIndex((e) => e.isActive);
   const nextActiveSceneId =
@@ -308,7 +377,7 @@ export function pruneDanglingAutoBridgesAfterRemoval(params: {
   return {
     scenes: renumbered,
     activeSceneId: nextActiveSceneId,
-    autoManagedBridgeIds: nextAutoManaged,
+    autoManagedBridgeIds: renumbered.length <= 1 ? new Set<string>() : nextAutoManaged,
     dismissedBridgeGaps: nextDismissed,
   };
 }
@@ -316,7 +385,8 @@ export function pruneDanglingAutoBridgesAfterRemoval(params: {
 export interface ReconcileDraftBridgeScenesParams {
   scenes: ProjectScene[];
   activeSceneId: string;
-  editedSceneId: string;
+  editedSceneId?: string | null;
+  reconcileAllPairs?: boolean;
   autoManagedBridgeIds: Set<string>;
   dismissedBridgeGaps: Set<string>;
   hasPendingMiddleInsert?: boolean;
@@ -343,7 +413,8 @@ export function reconcileDraftBridgeScenes(
   const {
     scenes,
     activeSceneId,
-    editedSceneId,
+    editedSceneId = null,
+    reconcileAllPairs = false,
     autoManagedBridgeIds,
     dismissedBridgeGaps,
     hasPendingMiddleInsert = false,
@@ -358,9 +429,13 @@ export function reconcileDraftBridgeScenes(
   };
 
   if (!Array.isArray(scenes) || scenes.length === 0) return noop;
-  const editedInitialIdx = scenes.findIndex((s) => (s.sceneId || s.id) === editedSceneId);
-  if (editedInitialIdx === -1) return noop;
-  if ((scenes[editedInitialIdx]?.graphData?.nodes?.length ?? 0) > 0) return noop;
+  if (editedSceneId) {
+    const editedInitialIdx = scenes.findIndex((s) => (s.sceneId || s.id) === editedSceneId);
+    if (editedInitialIdx === -1) return noop;
+    if ((scenes[editedInitialIdx]?.graphData?.nodes?.length ?? 0) > 0) return noop;
+  } else if (!reconcileAllPairs) {
+    return noop;
+  }
 
   interface TrackedScene {
     scene: ProjectScene;
@@ -375,9 +450,9 @@ export function reconcileDraftBridgeScenes(
     return {
       scene,
       beforeId: key,
-      isAutoManaged: autoManagedBridgeIds.has(key),
+      isAutoManaged: autoManagedBridgeIds.has(key) || (reconcileAllPairs && isDraftUntouchedBridgeAtIndex(scenes, idx)),
       isActive: key === activeSceneId,
-      isEdited: key === editedSceneId,
+      isEdited: Boolean(editedSceneId && key === editedSceneId),
     };
   });
 
@@ -434,122 +509,120 @@ export function reconcileDraftBridgeScenes(
   }
   working = nextWorking;
 
-  // Clear obsolete dismissed gaps when either side became empty
-  const activeDismissed = new Set<string>();
-  const seedCountByBeforeId = new Map<string, number>();
-  working.forEach((item) => {
-    if (item.beforeId) {
-      seedCountByBeforeId.set(item.beforeId, toSeedArtistsArray(item.scene.seedArtists).length);
+  const workingAutoIds = new Set<string>();
+  working.forEach((item, idx) => {
+    if (item.isAutoManaged) {
+      workingAutoIds.add(item.scene.sceneId || item.scene.id || item.beforeId || `scene-${idx + 1}`);
     }
   });
-  dismissedBridgeGaps.forEach((gapKey) => {
-    const [leftId, rightId] = gapKey.split('|');
-    if (!leftId || !rightId) return;
-    if ((seedCountByBeforeId.get(leftId) ?? 0) > 0 && (seedCountByBeforeId.get(rightId) ?? 0) > 0) {
-      activeDismissed.add(gapKey);
-    }
-  });
-
-  // B. Auto-insert collapsed Bridge Scene around the edited standalone draft scene
-  const editedIdx = working.findIndex((item) => item.isEdited);
-  const editedItem = editedIdx !== -1 ? working[editedIdx] : null;
   const workingPlainScenes = working.map((w) => w.scene);
+  const activeDismissed =
+    working.length <= 1
+      ? new Set<string>()
+      : pruneStaleDismissedBridgePairs(dismissedBridgeGaps, workingPlainScenes, workingAutoIds);
 
-  if (
-    !hasPendingMiddleInsert &&
-    editedItem &&
-    working.length < MAX_SCENES_PER_PROJECT &&
-    !isSceneStructuralOrNamedBridge(editedItem.scene, workingPlainScenes, autoManagedBridgeIds)
-  ) {
-    const editedSeeds = toSeedArtistsArray(editedItem.scene.seedArtists);
-    if (editedSeeds.length > 0) {
-      // Evaluate left and right neighbors relative to current edited position cleanly
-      const tryInsertBetween = (leftIndex: number, rightIndex: number) => {
-        if (working.length >= MAX_SCENES_PER_PROJECT) return false;
-        const leftItem = working[leftIndex];
-        const rightItem = working[rightIndex];
-        if (!leftItem || !rightItem) return false;
+  // B. Auto-insert collapsed Bridge Scene between disjoint adjacent standalone draft scenes
+  if (!hasPendingMiddleInsert && working.length < MAX_SCENES_PER_PROJECT) {
+    const tryInsertBetween = (leftIndex: number, rightIndex: number) => {
+      if (working.length >= MAX_SCENES_PER_PROJECT) return false;
+      const leftItem = working[leftIndex];
+      const rightItem = working[rightIndex];
+      if (!leftItem || !rightItem) return false;
 
-        const currentPlain = working.map((w) => w.scene);
-        if (
-          leftItem.isAutoManaged ||
-          rightItem.isAutoManaged ||
-          isSceneStructuralOrNamedBridge(leftItem.scene, currentPlain, autoManagedBridgeIds) ||
-          isSceneStructuralOrNamedBridge(rightItem.scene, currentPlain, autoManagedBridgeIds)
-        ) {
-          return false;
+      const currentPlain = working.map((w) => w.scene);
+      const currentAutoIds = new Set<string>();
+      working.forEach((w, idx) => {
+        if (w.isAutoManaged) {
+          currentAutoIds.add(w.scene.sceneId || w.scene.id || w.beforeId || `scene-${idx + 1}`);
         }
-
-        const gapKey =
-          leftItem.beforeId && rightItem.beforeId
-            ? formatDismissedGapKey(leftItem.beforeId, rightItem.beforeId)
-            : '';
-        if (gapKey && activeDismissed.has(gapKey)) {
-          return false;
-        }
-
-        // Law 44 guard: never splice ahead of any curated scene
-        const insertIdx = leftIndex + 1;
-        const hasCuratedAtOrAfterInsert = working
-          .slice(insertIdx)
-          .some((w) => (w.scene.graphData?.nodes?.length ?? 0) > 0);
-        if (hasCuratedAtOrAfterInsert) {
-          return false;
-        }
-
-        const leftSeeds = toSeedArtistsArray(leftItem.scene.seedArtists);
-        const rightSeeds = toSeedArtistsArray(rightItem.scene.seedArtists);
-        if (!areAdjacentSeedListsDisjoint(leftSeeds, rightSeeds)) {
-          return false;
-        }
-
-        const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
-        if (!combined.seedArtists) return false;
-
-        const draftBridge = normalizeProjectScene(
-          {
-            ...createEmptyProjectScene(insertIdx),
-            customName: 'Bridge Scene',
-            title: 'Bridge Scene',
-            name: 'Bridge Scene',
-            seedArtists: combined.seedArtists,
-            seedIds: combined.seedIds,
-            seedArtistIds: combined.seedIds,
-            discoveryFilters: {},
-            status: 'idle',
-          },
-          insertIdx
-        );
-
-        working.splice(insertIdx, 0, {
-          scene: draftBridge,
-          beforeId: null,
-          isAutoManaged: true,
-          isActive: false,
-          isEdited: false,
-        });
-        didMutateStructureOrBridge = true;
-        return true;
-      };
-
-      const curEditedIdxLeft = working.findIndex((w) => w.isEdited);
-      if (curEditedIdxLeft > 0) {
-        tryInsertBetween(curEditedIdxLeft - 1, curEditedIdxLeft);
+      });
+      if (
+        leftItem.isAutoManaged ||
+        rightItem.isAutoManaged ||
+        isSceneStructuralOrNamedBridge(leftItem.scene, currentPlain, currentAutoIds) ||
+        isSceneStructuralOrNamedBridge(rightItem.scene, currentPlain, currentAutoIds)
+      ) {
+        return false;
       }
-      const curEditedIdxRight = working.findIndex((w) => w.isEdited);
-      if (curEditedIdxRight !== -1 && curEditedIdxRight < working.length - 1) {
-        tryInsertBetween(curEditedIdxRight, curEditedIdxRight + 1);
+
+      const leftSeeds = toSeedArtistsArray(leftItem.scene.seedArtists);
+      const rightSeeds = toSeedArtistsArray(rightItem.scene.seedArtists);
+      if (!areAdjacentSeedListsDisjoint(leftSeeds, rightSeeds)) {
+        return false;
+      }
+
+      const pairKey = formatDismissedBridgePairKey(leftSeeds, rightSeeds);
+      if (pairKey && activeDismissed.has(pairKey)) {
+        return false;
+      }
+
+      // Law 44 guard: never splice ahead of any curated scene
+      const insertIdx = leftIndex + 1;
+      const hasCuratedAtOrAfterInsert = working
+        .slice(insertIdx)
+        .some((w) => (w.scene.graphData?.nodes?.length ?? 0) > 0);
+      if (hasCuratedAtOrAfterInsert) {
+        return false;
+      }
+
+      const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
+      if (!combined.seedArtists) return false;
+
+      const draftBridge = normalizeProjectScene(
+        {
+          ...createEmptyProjectScene(insertIdx),
+          customName: 'Bridge Scene',
+          title: 'Bridge Scene',
+          name: 'Bridge Scene',
+          seedArtists: combined.seedArtists,
+          seedIds: combined.seedIds,
+          seedArtistIds: combined.seedIds,
+          discoveryFilters: {},
+          status: 'idle',
+        },
+        insertIdx
+      );
+
+      working.splice(insertIdx, 0, {
+        scene: draftBridge,
+        beforeId: null,
+        isAutoManaged: true,
+        isActive: false,
+        isEdited: false,
+      });
+      didMutateStructureOrBridge = true;
+      return true;
+    };
+
+    if (reconcileAllPairs) {
+      let i = 0;
+      while (i < working.length - 1 && working.length < MAX_SCENES_PER_PROJECT) {
+        const inserted = tryInsertBetween(i, i + 1);
+        i += inserted ? 2 : 1;
+      }
+    } else {
+      const editedIdx = working.findIndex((item) => item.isEdited);
+      const editedItem = editedIdx !== -1 ? working[editedIdx] : null;
+      if (
+        editedItem &&
+        !isSceneStructuralOrNamedBridge(editedItem.scene, workingPlainScenes, workingAutoIds) &&
+        toSeedArtistsArray(editedItem.scene.seedArtists).length > 0
+      ) {
+        const curEditedIdxLeft = working.findIndex((w) => w.isEdited);
+        if (curEditedIdxLeft > 0) {
+          tryInsertBetween(curEditedIdxLeft - 1, curEditedIdxLeft);
+        }
+        const curEditedIdxRight = working.findIndex((w) => w.isEdited);
+        if (curEditedIdxRight !== -1 && curEditedIdxRight < working.length - 1) {
+          tryInsertBetween(curEditedIdxRight, curEditedIdxRight + 1);
+        }
       }
     }
   }
 
   // C. Re-index scene-1..scene-k and apply smart Bridge Scene numbering
-  const oldToNew = new Map<string, string>();
   const reindexed = working.map((entry, idx) => {
     const newId = `scene-${idx + 1}`;
-    if (entry.beforeId) {
-      oldToNew.set(entry.beforeId, newId);
-    }
     return normalizeProjectScene(
       {
         ...entry.scene,
@@ -565,21 +638,18 @@ export function reconcileDraftBridgeScenes(
   const renumbered = renumberDefaultBridgeScenes(reindexed);
 
   const nextAutoManaged = new Set<string>();
-  working.forEach((entry, idx) => {
-    if (entry.isAutoManaged) {
-      nextAutoManaged.add(`scene-${idx + 1}`);
-    }
-  });
+  if (renumbered.length > 1) {
+    working.forEach((entry, idx) => {
+      if (entry.isAutoManaged) {
+        nextAutoManaged.add(`scene-${idx + 1}`);
+      }
+    });
+  }
 
-  const nextDismissed = new Set<string>();
-  activeDismissed.forEach((gapKey) => {
-    const [leftId, rightId] = gapKey.split('|');
-    const nextLeft = leftId ? oldToNew.get(leftId) : undefined;
-    const nextRight = rightId ? oldToNew.get(rightId) : undefined;
-    if (nextLeft && nextRight && nextLeft !== nextRight) {
-      nextDismissed.add(formatDismissedGapKey(nextLeft, nextRight));
-    }
-  });
+  const nextDismissed =
+    renumbered.length <= 1
+      ? new Set<string>()
+      : pruneStaleDismissedBridgePairs(activeDismissed, renumbered, nextAutoManaged);
 
   const activeIdx = working.findIndex((w) => w.isActive);
   const nextActiveSceneId =
@@ -592,6 +662,115 @@ export function reconcileDraftBridgeScenes(
     autoManagedBridgeIds: nextAutoManaged,
     dismissedBridgeGaps: nextDismissed,
     didChange: didMutateStructureOrBridge || didRenumberChange,
+  };
+}
+
+export interface ReorderDraftScenesResult {
+  didReorder: boolean;
+  scenes: ProjectScene[];
+  activeSceneId: string;
+  movedTargetIndex: number;
+  autoManagedBridgeIds: Set<string>;
+  dismissedBridgeGaps: Set<string>;
+}
+
+/**
+ * Reorders standalone draft scenes across intervening untouched Bridge Scenes
+ * (preserving Law 44 curated boundaries), reconciles Bridge Scenes cleanly,
+ * and updates activeSceneId to follow the moved scene to its new canonical slot.
+ */
+export function reorderDraftScenesWithBridgeReconcile(params: {
+  scenes: ProjectScene[];
+  sceneIdToMove: string;
+  direction: 'left' | 'right';
+  autoManagedBridgeIds: Set<string>;
+  dismissedBridgeGaps: Set<string>;
+  hasPendingMiddleInsert?: boolean;
+}): ReorderDraftScenesResult {
+  const {
+    scenes,
+    sceneIdToMove,
+    direction,
+    autoManagedBridgeIds,
+    dismissedBridgeGaps,
+    hasPendingMiddleInsert = false,
+  } = params;
+
+  const noop: ReorderDraftScenesResult = {
+    didReorder: false,
+    scenes,
+    activeSceneId: sceneIdToMove,
+    movedTargetIndex: -1,
+    autoManagedBridgeIds: new Set(autoManagedBridgeIds),
+    dismissedBridgeGaps: new Set(dismissedBridgeGaps),
+  };
+
+  if (hasPendingMiddleInsert || !Array.isArray(scenes) || scenes.length < 2) {
+    return noop;
+  }
+
+  const fromIndex = scenes.findIndex((s, i) => (s.sceneId || s.id || `scene-${i + 1}`) === sceneIdToMove);
+  if (fromIndex === -1) return noop;
+
+  const targetIndex = findDraftReorderTargetIndex(scenes, fromIndex, direction);
+  if (targetIndex === -1) return noop;
+
+  const tracked = scenes.map((scene, idx) => {
+    const key = scene.sceneId || scene.id || `scene-${idx + 1}`;
+    return {
+      scene,
+      isAutoManaged: autoManagedBridgeIds.has(key) || isDraftUntouchedBridgeAtIndex(scenes, idx),
+      isMovedScene: idx === fromIndex,
+    };
+  });
+
+  const temp = tracked[fromIndex];
+  tracked[fromIndex] = tracked[targetIndex];
+  tracked[targetIndex] = temp;
+
+  const swappedAutoManaged = new Set<string>();
+  let movedSlotIdBeforeReconcile = `scene-${targetIndex + 1}`;
+  const reindexedSwapped = tracked.map((entry, idx) => {
+    const newId = `scene-${idx + 1}`;
+    if (entry.isAutoManaged) {
+      swappedAutoManaged.add(newId);
+    }
+    if (entry.isMovedScene) {
+      movedSlotIdBeforeReconcile = newId;
+    }
+    return normalizeProjectScene(
+      {
+        ...entry.scene,
+        id: newId,
+        sceneId: newId,
+        sceneIndex: idx,
+        centerOffset: getSceneCenterOffset(idx),
+      },
+      idx
+    );
+  });
+
+  const reconciled = reconcileDraftBridgeScenes({
+    scenes: reindexedSwapped,
+    activeSceneId: movedSlotIdBeforeReconcile,
+    editedSceneId: null,
+    reconcileAllPairs: true,
+    autoManagedBridgeIds: swappedAutoManaged,
+    dismissedBridgeGaps,
+    hasPendingMiddleInsert,
+  });
+
+  const movedTargetIndex = reconciled.scenes.findIndex(
+    (s, i) => (s.sceneId || s.id || `scene-${i + 1}`) === reconciled.activeSceneId
+  );
+
+  return {
+    didReorder: true,
+    scenes: reconciled.scenes,
+    activeSceneId: reconciled.activeSceneId,
+    movedTargetIndex: movedTargetIndex !== -1 ? movedTargetIndex : targetIndex,
+    autoManagedBridgeIds: reconciled.autoManagedBridgeIds,
+    dismissedBridgeGaps: reconciled.dismissedBridgeGaps,
   };
 }
 

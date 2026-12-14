@@ -17,7 +17,7 @@ import {
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
 import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
-import { countActiveDiscoveryAnchors, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
+import { countActiveDiscoveryAnchors, findDraftReorderTargetIndex, isDraftUntouchedBridgeAtIndex, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
 import Header from './Header';
@@ -1608,6 +1608,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
       scenes.some(s => toSeedArtistsArray(s.seedArtists).length > 0);
     if (projectChanged) {
       hasAutoTeasedScene2Ref.current = Boolean(anyMapped || scenes.length > 1 || hasRoots);
+      return;
+    }
+    if (!anyMapped && scenes.length === 1 && !hasRoots) {
+      hasAutoTeasedScene2Ref.current = false;
       return;
     }
     if (anyMapped || scenes.length > 1) {
@@ -4118,31 +4122,40 @@ const GraphPage: React.FC<GraphPageProps> = ({
               {/* V47.20 / Pre-Curation Parity: 0-Token Scene Reordering (Move Up / Move Down matching vertical card order & Zine chapters) */}
               {(() => {
                 const ctx = activeSceneMenuContext;
+                const idx = ctx.canonicalIdx;
+                const isCurrentUntouchedDraftBridge =
+                  !ctx.isCurrentMapped && isDraftUntouchedBridgeAtIndex(scenes, idx);
+                const reorderableDraftCount = scenes.filter(
+                  (s, scIdx) => (s.graphData?.nodes?.length ?? 0) === 0 && !isDraftUntouchedBridgeAtIndex(scenes, scIdx)
+                ).length;
                 const canReorderCurated = ctx.isCurrentMapped && ctx.curatedScenesCount >= 2;
-                const canReorderDraft = !ctx.isCurrentMapped && ctx.draftScenesCount >= 2 && !pendingMiddleInsert;
+                const canReorderDraft =
+                  !ctx.isCurrentMapped &&
+                  !isCurrentUntouchedDraftBridge &&
+                  reorderableDraftCount >= 2 &&
+                  !pendingMiddleInsert;
                 if (isGuest || !onReorderScene || (!canReorderCurated && !canReorderDraft)) {
                   return null;
                 }
-                const idx = ctx.canonicalIdx;
                 const isReorderLocked = Boolean(isLoading || isHydrating || isPreFlightChecking || projectStatus === 'curating');
-                const leftNeighborEligible = idx > 0 && (
-                  ctx.isCurrentMapped
-                    ? (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0
-                    : (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) === 0
-                );
-                const rightNeighborEligible = idx < scenes.length - 1 && (
-                  ctx.isCurrentMapped
-                    ? (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0
-                    : (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) === 0
-                );
-                const isMoveUpDisabled = isReorderLocked || !leftNeighborEligible;
-                const isMoveDownDisabled = isReorderLocked || !rightNeighborEligible;
+                const leftTargetIdx = ctx.isCurrentMapped
+                  ? (idx > 0 && (scenes[idx - 1]?.graphData?.nodes?.length ?? 0) > 0 ? idx - 1 : -1)
+                  : findDraftReorderTargetIndex(scenes, idx, 'left');
+                const rightTargetIdx = ctx.isCurrentMapped
+                  ? (idx < scenes.length - 1 && (scenes[idx + 1]?.graphData?.nodes?.length ?? 0) > 0 ? idx + 1 : -1)
+                  : findDraftReorderTargetIndex(scenes, idx, 'right');
+                if (!ctx.isCurrentMapped && leftTargetIdx === -1 && rightTargetIdx === -1) {
+                  return null;
+                }
+                const isMoveUpDisabled = isReorderLocked || leftTargetIdx === -1;
+                const isMoveDownDisabled = isReorderLocked || rightTargetIdx === -1;
 
                 const triggerReorder = (direction: 'left' | 'right') => {
+                  const targetIdx = direction === 'left' ? leftTargetIdx : rightTargetIdx;
+                  if (targetIdx === -1) return;
                   setActiveSceneMenuId(null);
                   const didSwap = onReorderScene(ctx.sceneKey, direction);
                   if (didSwap === true) {
-                    const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
                     const swappedKey = scenes[targetIdx]?.sceneId || scenes[targetIdx]?.id || `scene-${targetIdx + 1}`;
                     const remapSwap = (id: string) => (id === ctx.sceneKey ? swappedKey : id === swappedKey ? ctx.sceneKey : id);
                     autoInitializedCrossoverKeysRef.current = new Set(

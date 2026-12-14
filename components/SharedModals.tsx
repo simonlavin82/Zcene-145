@@ -1251,19 +1251,17 @@ export const TokenConfirmationDialog: React.FC<{
           data-testid="token-gate-modal-body"
           className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-4 text-sm text-zinc-400"
         >
-          <p className="leading-relaxed text-zinc-300">
-            {type === 'live_chat_search'
-              ? 'Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.'
-              : effectiveTokenCost >= TOKEN_PRICING.COMPLEX_QUERY || type === 'live_synthesis'
-                ? 'Curate this multi-artist or custom-anchored Zcene and save it permanently to your Zcenes.'
-                : 'Curate this Zcene and unlock it permanently in your Zcenes.'}
-          </p>
+          {type === 'live_chat_search' && (
+            <p className="leading-relaxed text-zinc-300">
+              Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.
+            </p>
+          )}
 
           <div className="bg-zinc-900/60 p-4 border border-zinc-800 rounded-xl space-y-3">
             {type !== 'live_chat_search' && allSelectedSubjects.length > 0 && (
               <div className="space-y-1.5 pb-2.5 border-b border-zinc-800">
                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
-                  {type === 'live_chat_search' ? 'Session Scope' : 'Selected Artists'}
+                  Selected Artists
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {allSelectedSubjects.map(subject => (

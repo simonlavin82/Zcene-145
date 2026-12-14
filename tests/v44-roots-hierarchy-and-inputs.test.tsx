@@ -11,9 +11,10 @@ import {
   graduateCustomizedBridgeSceneTitle,
   reconcileDraftBridgeScenes,
   renumberDefaultBridgeScenes,
+  reorderDraftScenesWithBridgeReconcile,
   pruneDanglingAutoBridgesAfterRemoval,
   pruneEmptyDraftScenes,
-  formatDismissedGapKey,
+  formatDismissedBridgePairKey,
 } from '../utils/sceneUiUtils';
 import { createEmptyProjectScene, shiftSceneClusterCoordinates } from '../shared/multiSceneUtils';
 
@@ -1063,45 +1064,69 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       ]);
       expect(secondPass.activeSceneId).toBe('scene-5');
 
-      // 3. Removing Bridge Scene 1 reverts Bridge Scene 2 back to "Bridge Scene" and remembers the dismissed gap
+      // 3. Removing Bridge Scene 1 reverts Bridge Scene 2 back to "Bridge Scene" and remembers ONLY that unordered artist pair
       const afterDismissedBridge = [
         secondPass.scenes[0],
         { ...secondPass.scenes[2], id: 'scene-2', sceneId: 'scene-2', sceneIndex: 1 },
         { ...secondPass.scenes[3], id: 'scene-3', sceneId: 'scene-3', sceneIndex: 2 },
         { ...secondPass.scenes[4], id: 'scene-4', sceneId: 'scene-4', sceneIndex: 3 },
       ];
-      const dismissedGaps = new Set([formatDismissedGapKey('scene-1', 'scene-2')]);
+      const dismissedPairs = new Set([formatDismissedBridgePairKey(['Madball'], ['Radiohead'])]);
       const thirdPass = reconcileDraftBridgeScenes({
         scenes: renumberDefaultBridgeScenes(afterDismissedBridge),
         activeSceneId: 'scene-2',
         editedSceneId: 'scene-2',
         autoManagedBridgeIds: new Set(['scene-3']),
-        dismissedBridgeGaps: dismissedGaps,
+        dismissedBridgeGaps: dismissedPairs,
       });
-      // Dismissed gap (scene-1|scene-2) must NOT auto-respawn even when editing scene-2 to "The Cure"
-      const editedNeighbor = thirdPass.scenes.map((sc, i) => (i === 1 ? { ...sc, seedArtists: 'The Cure', seedIds: ['the-cure'] } : sc));
-      const noRespawn = reconcileDraftBridgeScenes({
-        scenes: editedNeighbor,
-        activeSceneId: 'scene-2',
-        editedSceneId: 'scene-2',
+      expect(thirdPass.scenes).toHaveLength(4);
+      expect(thirdPass.scenes[2].customName).toBe('Bridge Scene');
+
+      // Editing scene-3 (Fugazi -> Swans) does NOT respawn the dismissed Madball+Radiohead bridge while Madball+Radiohead remain unchanged
+      const editedThirdStop = thirdPass.scenes.map((sc, i) => (i === 3 ? { ...sc, seedArtists: 'Swans', seedIds: ['swans'] } : sc));
+      const stillSuppressedSamePair = reconcileDraftBridgeScenes({
+        scenes: editedThirdStop,
+        activeSceneId: 'scene-4',
+        editedSceneId: 'scene-4',
         autoManagedBridgeIds: thirdPass.autoManagedBridgeIds,
         dismissedBridgeGaps: thirdPass.dismissedBridgeGaps,
       });
-      expect(noRespawn.scenes).toHaveLength(4);
-      expect(noRespawn.scenes[2].customName).toBe('Bridge Scene');
-      // Right-side auto-bridge synced automatically to "The Cure::Fugazi"
-      expect(noRespawn.scenes[2].seedArtists).toBe('The Cure::Fugazi');
+      expect(stillSuppressedSamePair.scenes).toHaveLength(4);
+      expect(stillSuppressedSamePair.scenes[2].seedArtists).toBe('Radiohead::Swans');
+
+      // Swapping Scene 2's artist (Radiohead -> The Cure) treats (Madball, The Cure) as a fresh pair and auto-injects a Bridge Scene
+      const editedNeighbor = stillSuppressedSamePair.scenes.map((sc, i) =>
+        i === 1 ? { ...sc, seedArtists: 'The Cure', seedIds: ['the-cure'] } : sc
+      );
+      const respawnOnSwap = reconcileDraftBridgeScenes({
+        scenes: editedNeighbor,
+        activeSceneId: 'scene-2',
+        editedSceneId: 'scene-2',
+        autoManagedBridgeIds: stillSuppressedSamePair.autoManagedBridgeIds,
+        dismissedBridgeGaps: stillSuppressedSamePair.dismissedBridgeGaps,
+      });
+      expect(respawnOnSwap.scenes).toHaveLength(5);
+      expect(respawnOnSwap.scenes.map(s => s.customName || `Scene ${s.sceneIndex + 1}`)).toEqual([
+        'Scene 1',
+        'Bridge Scene 1',
+        'Scene 3',
+        'Bridge Scene 2',
+        'Scene 5',
+      ]);
+      expect(respawnOnSwap.scenes[1].seedArtists).toBe('Madball::The Cure');
+      expect(respawnOnSwap.scenes[3].seedArtists).toBe('The Cure::Swans');
+      expect(respawnOnSwap.dismissedBridgeGaps.size).toBe(0);
 
       // 4. Clearing a neighbor back to empty prunes its untouched auto-bridge; custom-named & legacy "Crossover" stay untouched
-      const clearedRight = noRespawn.scenes.map((sc, i) => (i === 3 ? { ...sc, seedArtists: '', seedIds: [] } : sc));
+      const clearedRight = respawnOnSwap.scenes.map((sc, i) => (i === 4 ? { ...sc, seedArtists: '', seedIds: [] } : sc));
       const afterEmptyPrune = reconcileDraftBridgeScenes({
         scenes: clearedRight,
-        activeSceneId: 'scene-4',
-        editedSceneId: 'scene-4',
-        autoManagedBridgeIds: noRespawn.autoManagedBridgeIds,
-        dismissedBridgeGaps: noRespawn.dismissedBridgeGaps,
+        activeSceneId: 'scene-5',
+        editedSceneId: 'scene-5',
+        autoManagedBridgeIds: respawnOnSwap.autoManagedBridgeIds,
+        dismissedBridgeGaps: respawnOnSwap.dismissedBridgeGaps,
       });
-      expect(afterEmptyPrune.scenes.map(s => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3']);
+      expect(afterEmptyPrune.scenes.map(s => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3', 'scene-4']);
 
       const customAndLegacy = renumberDefaultBridgeScenes([
         { ...createEmptyProjectScene(0), customName: 'Crossover', title: 'Crossover', name: 'Crossover' },
@@ -2155,6 +2180,200 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         removedSceneId: 'scene-1',
       });
       expect(keptCurated.scenes).toHaveLength(2);
+    });
+
+    it('resets auto-bridge suppression on normal root edits/deletes, handles duplicate roots, and reorders draft scenes across bridges cleanly', () => {
+      // 1. Live repro: removing a Bridge Scene never leaves sticky suppression once user edits Scene 1 or drops to 1 scene
+      const sMadball = { ...createEmptyProjectScene(0), seedArtists: 'Madball', seedIds: ['madball'] };
+      const sFugazi = { ...createEmptyProjectScene(1), seedArtists: 'Fugazi', seedIds: ['fugazi'] };
+      const bridgedInitial = reconcileDraftBridgeScenes({
+        scenes: [sMadball, sFugazi],
+        activeSceneId: 'scene-2',
+        editedSceneId: 'scene-2',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(bridgedInitial.scenes).toHaveLength(3);
+
+      // Suppose Bridge Scene was dismissed while Madball & Fugazi existed, then Scene 2 was removed (dropping to 1 scene)
+      const dismissedOnBridgeDelete = new Set([formatDismissedBridgePairKey(['Madball'], ['Fugazi'])]);
+      const droppedToOne = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: [bridgedInitial.scenes[0]],
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: dismissedOnBridgeDelete,
+      });
+      expect(droppedToOne.dismissedBridgeGaps.size).toBe(0);
+
+      // Even WITHOUT dropping to 1 scene: swapping Madball -> Radiohead in Scene 1 creates a fresh bridge cleanly
+      const swappedScene1 = [
+        { ...createEmptyProjectScene(0), seedArtists: 'Radiohead', seedIds: ['radiohead'] },
+        { ...createEmptyProjectScene(1), seedArtists: 'Fugazi', seedIds: ['fugazi'] },
+      ];
+      const freshAfterRootSwap = reconcileDraftBridgeScenes({
+        scenes: swappedScene1,
+        activeSceneId: 'scene-1',
+        editedSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: dismissedOnBridgeDelete,
+      });
+      expect(freshAfterRootSwap.scenes).toHaveLength(3);
+      expect(freshAfterRootSwap.scenes[1].seedArtists).toBe('Radiohead::Fugazi');
+
+      // 2. Deleting a middle standalone scene (B from [A, Bridge(A,B), B, Bridge(B,C), C]) re-bridges remaining disjoint pair (A, C)
+      const threeRoots = [
+        { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Madball', seedIds: ['madball'] },
+        { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1', seedArtists: 'Madball::Radiohead', seedIds: ['madball', 'radiohead'] },
+        { ...createEmptyProjectScene(2), id: 'scene-3', sceneId: 'scene-3', seedArtists: 'Radiohead', seedIds: ['radiohead'] },
+        { ...createEmptyProjectScene(3), id: 'scene-4', sceneId: 'scene-4', customName: 'Bridge Scene 2', title: 'Bridge Scene 2', name: 'Bridge Scene 2', seedArtists: 'Radiohead::Fugazi', seedIds: ['radiohead', 'fugazi'] },
+        { ...createEmptyProjectScene(4), id: 'scene-5', sceneId: 'scene-5', seedArtists: 'Fugazi', seedIds: ['fugazi'] },
+      ];
+      const { remainingScenes: afterMiddleRootRemoved } = shiftSceneClusterCoordinates({
+        scenes: threeRoots,
+        removedSceneId: 'scene-3',
+        canvasLayout: [],
+      });
+      const prunedMiddle = pruneDanglingAutoBridgesAfterRemoval({
+        scenes: afterMiddleRootRemoved,
+        activeSceneId: 'scene-1',
+        autoManagedBridgeIds: new Set(['scene-2', 'scene-3']),
+        dismissedBridgeGaps: new Set(),
+        preRemovalScenes: threeRoots,
+        removedSceneId: 'scene-3',
+      });
+      const rebridgedAC = reconcileDraftBridgeScenes({
+        scenes: prunedMiddle.scenes,
+        activeSceneId: prunedMiddle.activeSceneId,
+        editedSceneId: null,
+        reconcileAllPairs: true,
+        autoManagedBridgeIds: prunedMiddle.autoManagedBridgeIds,
+        dismissedBridgeGaps: prunedMiddle.dismissedBridgeGaps,
+      });
+      expect(rebridgedAC.scenes.map(s => s.customName || `Scene ${s.sceneIndex + 1}`)).toEqual(['Scene 1', 'Bridge Scene', 'Scene 3']);
+      expect(rebridgedAC.scenes[1].seedArtists).toBe('Madball::Fugazi');
+
+      // 3. Duplicate roots edge case: shared root prunes/suppresses bridge with zero opt-out; diverges cleanly when edited
+      const duplicateShare = reconcileDraftBridgeScenes({
+        scenes: [
+          { ...createEmptyProjectScene(0), seedArtists: 'Radiohead', seedIds: ['radiohead'] },
+          { ...createEmptyProjectScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Radiohead::Fugazi', seedIds: ['radiohead', 'fugazi'] },
+          { ...createEmptyProjectScene(2), seedArtists: 'Radiohead', seedIds: ['radiohead'] },
+        ],
+        activeSceneId: 'scene-3',
+        editedSceneId: 'scene-3',
+        autoManagedBridgeIds: new Set(['scene-2']),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(duplicateShare.scenes).toHaveLength(2);
+      expect(duplicateShare.dismissedBridgeGaps.size).toBe(0);
+
+      const divergedAgain = reconcileDraftBridgeScenes({
+        scenes: duplicateShare.scenes.map((sc, i) => (i === 1 ? { ...sc, seedArtists: 'Madball', seedIds: ['madball'] } : sc)),
+        activeSceneId: 'scene-2',
+        editedSceneId: 'scene-2',
+        autoManagedBridgeIds: duplicateShare.autoManagedBridgeIds,
+        dismissedBridgeGaps: duplicateShare.dismissedBridgeGaps,
+      });
+      expect(divergedAgain.scenes).toHaveLength(3);
+      expect(divergedAgain.scenes[1].seedArtists).toBe('Radiohead::Madball');
+
+      // 4. Smart draft reordering jumps untouched bridges cleanly, follows focus, preserves dismissed pairs, and enforces Law 44
+      const reorderedUp = reorderDraftScenesWithBridgeReconcile({
+        scenes: divergedAgain.scenes,
+        sceneIdToMove: 'scene-3',
+        direction: 'left',
+        autoManagedBridgeIds: divergedAgain.autoManagedBridgeIds,
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(reorderedUp.didReorder).toBe(true);
+      expect(reorderedUp.activeSceneId).toBe('scene-1');
+      expect(reorderedUp.scenes.map(s => s.seedArtists)).toEqual(['Madball', 'Madball::Radiohead', 'Radiohead']);
+      expect(reorderedUp.scenes[1].customName).toBe('Bridge Scene');
+
+      // Dismissed unordered artist pair stays dismissed after swapping [Radiohead, Madball] <-> [Madball, Radiohead]
+      const dismissedSwap = reorderDraftScenesWithBridgeReconcile({
+        scenes: [
+          { ...createEmptyProjectScene(0), seedArtists: 'Madball', seedIds: ['madball'] },
+          { ...createEmptyProjectScene(1), seedArtists: 'Radiohead', seedIds: ['radiohead'] },
+        ],
+        sceneIdToMove: 'scene-2',
+        direction: 'left',
+        autoManagedBridgeIds: new Set(),
+        dismissedBridgeGaps: new Set([formatDismissedBridgePairKey(['Madball'], ['Radiohead'])]),
+      });
+      expect(dismissedSwap.didReorder).toBe(true);
+      expect(dismissedSwap.scenes.map(s => s.seedArtists)).toEqual(['Radiohead', 'Madball']);
+      expect(dismissedSwap.dismissedBridgeGaps.has('madball||radiohead')).toBe(true);
+
+      // Hybrid Law 44 guard: draft reordering must never cross curated scene-1 or mutate it
+      const hybridCuratedBridgeDraft = [
+        {
+          ...createEmptyProjectScene(0),
+          seedArtists: 'Madball',
+          graphData: { nodes: [{ id: 'scene-1::madball', type: 'artist', label: 'Madball' }], links: [] },
+        },
+        { ...createEmptyProjectScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Madball::Radiohead' },
+        { ...createEmptyProjectScene(2), seedArtists: 'Radiohead' },
+      ];
+      const blockedHybrid = reorderDraftScenesWithBridgeReconcile({
+        scenes: hybridCuratedBridgeDraft as any,
+        sceneIdToMove: 'scene-3',
+        direction: 'left',
+        autoManagedBridgeIds: new Set(['scene-2']),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(blockedHybrid.didReorder).toBe(false);
+
+      // 1) Hybrid without initial Curated<->Draft bridge: moving Draft scene-4 left places Fugazi ahead of Radiohead, injects fresh Madball::Fugazi bridge, and never mutates Curated scene-1
+      const hybridSwappable = [
+        hybridCuratedBridgeDraft[0],
+        { ...createEmptyProjectScene(1), seedArtists: 'Radiohead' },
+        { ...createEmptyProjectScene(2), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Radiohead::Fugazi' },
+        { ...createEmptyProjectScene(3), seedArtists: 'Fugazi' },
+      ];
+      const allowedHybrid = reorderDraftScenesWithBridgeReconcile({
+        scenes: hybridSwappable as any,
+        sceneIdToMove: 'scene-4',
+        direction: 'left',
+        autoManagedBridgeIds: new Set(['scene-3']),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(allowedHybrid.didReorder).toBe(true);
+      expect(allowedHybrid.activeSceneId).toBe('scene-3');
+      expect((allowedHybrid.scenes[0].graphData?.nodes?.length ?? 0)).toBe(1);
+      expect(allowedHybrid.scenes.map(s => s.seedArtists)).toEqual([
+        'Madball',
+        'Madball::Fugazi',
+        'Fugazi',
+        'Fugazi::Radiohead',
+        'Radiohead',
+      ]);
+
+      // 2) Full hybrid 5-stop board: moving Fugazi (scene-5) left jumps Bridge 2 to scene-3 and syncs both bridges in-place
+      const hybridFiveStop = [
+        hybridCuratedBridgeDraft[0],
+        { ...createEmptyProjectScene(1), customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1', seedArtists: 'Madball::Radiohead' },
+        { ...createEmptyProjectScene(2), seedArtists: 'Radiohead' },
+        { ...createEmptyProjectScene(3), customName: 'Bridge Scene 2', title: 'Bridge Scene 2', name: 'Bridge Scene 2', seedArtists: 'Radiohead::Fugazi' },
+        { ...createEmptyProjectScene(4), seedArtists: 'Fugazi' },
+      ];
+      const allowedHybridFive = reorderDraftScenesWithBridgeReconcile({
+        scenes: hybridFiveStop as any,
+        sceneIdToMove: 'scene-5',
+        direction: 'left',
+        autoManagedBridgeIds: new Set(['scene-2', 'scene-4']),
+        dismissedBridgeGaps: new Set(),
+      });
+      expect(allowedHybridFive.didReorder).toBe(true);
+      expect(allowedHybridFive.activeSceneId).toBe('scene-3');
+      expect((allowedHybridFive.scenes[0].graphData?.nodes?.length ?? 0)).toBe(1);
+      expect(allowedHybridFive.scenes.map(s => s.seedArtists)).toEqual([
+        'Madball',
+        'Madball::Fugazi',
+        'Fugazi',
+        'Fugazi::Radiohead',
+        'Radiohead',
+      ]);
     });
   });
 });

@@ -1076,4 +1076,78 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     ).toBeInTheDocument();
     unmount();
   });
+
+  it('omits redundant curation intro boilerplate in TokenConfirmationDialog while preserving live_chat_search intro text', () => {
+    // 1. Single-root (5T) curation opens straight into Selected Artists + Token Cost without boilerplate
+    const singleRender = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="global_search"
+        cachedArtists={['Radiohead']}
+        missingArtists={[]}
+        tokenCost={5}
+        tokenBalance={40}
+      />
+    );
+    expect(screen.queryByText(/Curate this Zcene and unlock it permanently in your Zcenes\./i)).toBeNull();
+    expect(screen.queryByText(/Curate this multi-artist or custom-anchored Zcene/i)).toBeNull();
+    expect(screen.getByText('Selected Artists')).toBeInTheDocument();
+    expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('5 Tokens');
+    singleRender.unmount();
+
+    // 2. Multi-root (10T) curation omits boilerplate
+    const multiRootRender = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_synthesis"
+        cachedArtists={['Madball', 'Radiohead']}
+        missingArtists={[]}
+        tokenCost={10}
+        tokenBalance={40}
+      />
+    );
+    expect(screen.queryByText(/Curate this multi-artist or custom-anchored Zcene/i)).toBeNull();
+    expect(screen.queryByText(/Curate this Zcene and unlock it permanently/i)).toBeNull();
+    expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('10 Tokens');
+    multiRootRender.unmount();
+
+    // 3. Multi-scene bridge batch (15T) omits boilerplate while retaining concise bridge hint inside box
+    const bridgeBatchRender = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_synthesis"
+        cachedArtists={['Madball', 'Radiohead']}
+        missingArtists={[]}
+        tokenCost={15}
+        tokenBalance={40}
+        sceneBreakdown={{ totalScenes: 3, rootScenes: 2, bridgeScenes: 1 }}
+      />
+    );
+    expect(screen.queryByText(/Curate this multi-artist or custom-anchored Zcene/i)).toBeNull();
+    expect(screen.getByTestId('token-gate-bridge-pricing-hint')).toBeInTheDocument();
+    expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('15 Tokens');
+    bridgeBatchRender.unmount();
+
+    // 4. Deep Web Q&A retains crisp 3-question pass intro text
+    const chatRender = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_chat_search"
+        cachedArtists={[]}
+        missingArtists={[]}
+        tokenCost={1}
+        tokenBalance={40}
+      />
+    );
+    expect(screen.getByText('Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.')).toBeInTheDocument();
+    chatRender.unmount();
+  });
 });

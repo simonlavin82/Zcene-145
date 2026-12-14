@@ -28,7 +28,7 @@ import {
   SCENE_HORIZONTAL_STRIDE,
 } from '../shared/multiSceneUtils';
 import type { ProjectScene, CrossSceneLink, CanvasNodeRef, NodeDetails } from '../types';
-import { renumberDefaultBridgeScenes } from '../utils/sceneUiUtils';
+import { renumberDefaultBridgeScenes, reorderDraftScenesWithBridgeReconcile } from '../utils/sceneUiUtils';
 
 vi.mock('firebase/functions', () => ({
   httpsCallable: vi.fn(),
@@ -1894,7 +1894,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     reentryRender.unmount();
   });
 
-  it('24. Pre-curation ... menu parity: exposes Expand/Collapse (staying collapsed), Rename, Move Up/Down (respecting Law 44), and Remove while hiding map-only dims', () => {
+  it('24. Pre-curation ... menu parity: exposes Expand/Collapse (staying collapsed), Rename, smart Move Up/Down across bridges (with Law 44), and Remove while hiding map-only dims', () => {
     const draftScenes: ProjectScene[] = [
       { ...makeDraftScene(0), seedArtists: 'Madball' },
       { ...makeDraftScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Madball::Radiohead' },
@@ -1904,27 +1904,22 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     const DraftHarness: React.FC = () => {
       const [scenes, setScenes] = useState<ProjectScene[]>(draftScenes);
       const [activeSceneId, setActiveSceneId] = useState<string>('scene-1');
+      const [autoManagedIds, setAutoManagedIds] = useState<Set<string>>(() => new Set(['scene-2']));
+      const [dismissedPairs, setDismissedPairs] = useState<Set<string>>(() => new Set());
 
       const handleReorder = (sceneId: string, dir: 'left' | 'right'): boolean => {
-        const fromIdx = scenes.findIndex(s => (s.sceneId || s.id) === sceneId);
-        const toIdx = dir === 'left' ? fromIdx - 1 : fromIdx + 1;
-        if (fromIdx === -1 || toIdx < 0 || toIdx >= scenes.length) return false;
-        const swapped = [...scenes];
-        const tmp = swapped[fromIdx];
-        swapped[fromIdx] = swapped[toIdx];
-        swapped[toIdx] = tmp;
-        const next = renumberDefaultBridgeScenes(
-          swapped.map((sc, i) => ({
-            ...sc,
-            id: `scene-${i + 1}`,
-            sceneId: `scene-${i + 1}`,
-            sceneIndex: i,
-          }))
-        );
-        const oldFrom = `scene-${fromIdx + 1}`;
-        const oldTo = `scene-${toIdx + 1}`;
-        setScenes(next);
-        setActiveSceneId(prev => (prev === oldFrom ? oldTo : prev === oldTo ? oldFrom : prev));
+        const res = reorderDraftScenesWithBridgeReconcile({
+          scenes,
+          sceneIdToMove: sceneId,
+          direction: dir,
+          autoManagedBridgeIds: autoManagedIds,
+          dismissedBridgeGaps: dismissedPairs,
+        });
+        if (!res.didReorder) return false;
+        setScenes(res.scenes);
+        setActiveSceneId(res.activeSceneId);
+        setAutoManagedIds(res.autoManagedBridgeIds);
+        setDismissedPairs(res.dismissedBridgeGaps);
         return true;
       };
 
@@ -1964,12 +1959,20 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     fireEvent.click(screen.getByTestId('edit-roots-scene-scene-1'));
     expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-expanded')).toBe('false');
 
-    // 3. Reopening ... on collapsed Scene 1 now reads Expand; Move Down swaps Scene 1 -> Scene 2 cleanly
+    // 3. Reopening ... on collapsed Scene 1 now reads Expand; Move Down jumps Bridge Scene to swap Madball -> Scene 3 and follows focus
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
     expect(screen.getByTestId('edit-roots-scene-scene-1')).toHaveTextContent('Expand');
     fireEvent.click(screen.getByTestId('move-scene-right-scene-1'));
-    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Bridge Scene');
-    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Madball');
+    expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Radiohead');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridge Scene');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Radiohead');
+    expect(screen.getByTestId('scene-pill-scene-3').textContent).toContain('Madball');
+    expect(screen.getByTestId('scene-pill-scene-3').getAttribute('aria-selected')).toBe('true');
+
+    // Untouched draft Bridge Scene (scene-2) hides Move Up / Move Down since it acts as a connector
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
+    expect(screen.queryByTestId('move-scene-left-scene-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('move-scene-right-scene-2')).not.toBeInTheDocument();
 
     // 4. Draft Scene 3 (last) disables Move Down
     fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-3'));
