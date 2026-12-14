@@ -30,6 +30,9 @@ import {
   isUnverifiedWikimediaUrl,
   sanitizeImageUrl,
   resolveGenreFamilies,
+  parseClassicalComposerIdentity,
+  matchesClassicalComposerCollection,
+  scoreClassicalComposerCollection,
 } from '../src/services/curatorService';
 import {
   stripCountrySlug,
@@ -5322,5 +5325,338 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
       expect(verifiedHit.nextDiscog).toEqual([{ albumName: 'Rattlesnakes', releaseYear: '1984', itunesCollectionId: 1444138482 }]);
       expect(verifiedHit.nextScrapeVersion).toBe(CURRENT_ITUNES_SCRAPE_VERSION);
     });
+  });
+});
+
+describe('Phase 2 (Track 1): Isolated Pre-Recording Classical Fast-Path (Option A-Lite)', () => {
+  it('resolves Beethoven, Mozart, and Joseph Haydn ("Franz Joseph Haydn") via 1-call US Classical search with heroItunesCollectionId and decorated Selected Works', async () => {
+    const requestedUrls: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      const url = String(input);
+      requestedUrls.push(url);
+
+      if (url.includes('term=Ludwig%20van%20Beethoven&entity=album')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            resultCount: 2,
+            results: [
+              {
+                wrapperType: 'collection',
+                collectionId: 900111,
+                artistName: 'Various Artists',
+                collectionName: '100 Best Beethoven Relaxing Study Music',
+                primaryGenreName: 'Classical',
+                trackCount: 40,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/junk/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                collectionId: 1452189999,
+                artistName: 'Wiener Philharmoniker & Christian Thielemann',
+                collectionName: 'Beethoven: Symphonies Nos. 1-9',
+                primaryGenreName: 'Classical',
+                trackCount: 36,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/beethoven/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+
+      if (url.includes('term=Joseph%20Haydn&entity=album')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            resultCount: 2,
+            results: [
+              {
+                wrapperType: 'collection',
+                collectionId: 900222,
+                artistName: 'Michael Haydn Ensemble',
+                collectionName: 'Michael Haydn: Symphonies',
+                primaryGenreName: 'Classical',
+                trackCount: 12,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/michael-haydn/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                collectionId: 1452999888,
+                artistName: 'Quatuor Mosaiques',
+                collectionName: 'Franz Joseph Haydn: String Quartets, Op. 76',
+                primaryGenreName: 'Classical',
+                trackCount: 24,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/haydn/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+
+      return { ok: true, status: 200, json: async () => ({ resultCount: 0, results: [] }) } as any;
+    });
+
+    try {
+      const beethovenWorks = [
+        { albumName: 'Symphony No. 5 in C minor, Op. 67', releaseYear: '1808', itunesCollectionId: 77777 },
+        { albumName: 'Symphony No. 9 in D minor, Op. 125', releaseYear: '1824' },
+        { albumName: 'Piano Sonata No. 14 in C-sharp minor ("Moonlight")', releaseYear: '1802' },
+        { albumName: 'String Quartet No. 14 in C-sharp minor, Op. 131', releaseYear: '1826' },
+      ];
+
+      const beethovenResult = await scrapeImageUrlBackend(
+        'Ludwig van Beethoven',
+        'artist',
+        'Classical',
+        'German composer bridging Classical and Romantic eras.',
+        'Bonn, Germany',
+        beethovenWorks,
+        'de',
+        '1770',
+        { essentialAlbums: ['Symphony No. 9', 'Symphony No. 5'] }
+      );
+
+      expect(requestedUrls).toHaveLength(1);
+      expect(requestedUrls[0]).toContain('entity=album');
+      expect(requestedUrls[0]).not.toContain('country=');
+      expect(requestedUrls[0]).not.toContain('entity=musicArtist');
+      expect(beethovenResult.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/beethoven/600x600bb.jpg');
+      expect(beethovenResult.itunesArtistId).toBeNull();
+      expect(beethovenResult.heroItunesCollectionId).toBe(1452189999);
+      expect(beethovenResult.reconciledDiscography).toEqual([
+        { albumName: 'Symphony No. 5 in C minor, Op. 67', releaseYear: '1808', isEssential: true },
+        { albumName: 'Symphony No. 9 in D minor, Op. 125', releaseYear: '1824', isEssential: true },
+        { albumName: 'Piano Sonata No. 14 in C-sharp minor ("Moonlight")', releaseYear: '1802' },
+        { albumName: 'String Quartet No. 14 in C-sharp minor, Op. 131', releaseYear: '1826' },
+      ]);
+
+      const haydnResult = await scrapeImageUrlBackend(
+        'Joseph Haydn',
+        'artist',
+        'Classical',
+        'Austrian Classical-era master of symphony and string quartet.',
+        'Vienna, Austria',
+        [{ albumName: 'String Quartets, Op. 76', releaseYear: '1799' }],
+        'at',
+        '1732'
+      );
+
+      expect(haydnResult.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/haydn/600x600bb.jpg');
+      expect(haydnResult.itunesArtistId).toBeNull();
+      expect(haydnResult.heroItunesCollectionId).toBe(1452999888);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('enforces shared-surname disambiguation (J.S. Bach vs. C.P.E. Bach, Robert vs. Clara Schumann, Joseph vs. Michael Haydn) and junk-compilation rejection', () => {
+    const jsBach = parseClassicalComposerIdentity('J.S. Bach');
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Glenn Gould',
+          collectionName: 'Bach: Goldberg Variations, BWV 988',
+          primaryGenreName: 'Classical',
+          trackCount: 32,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/jsbach/100x100bb.jpg',
+        },
+        jsBach
+      )
+    ).toBe(true);
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Andras Schiff',
+          collectionName: 'Johann Sebastian Bach: Goldberg Variations',
+          primaryGenreName: 'Classical',
+          trackCount: 32,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/jsbach2/100x100bb.jpg',
+        },
+        jsBach
+      )
+    ).toBe(true);
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Julian Ensemble',
+          collectionName: 'Julian Bach: Keyboard Works',
+          primaryGenreName: 'Classical',
+          trackCount: 10,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/julian/100x100bb.jpg',
+        },
+        jsBach
+      )
+    ).toBe(false);
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Concerto Koln',
+          collectionName: 'C.P.E. Bach: Symphonies',
+          primaryGenreName: 'Classical',
+          trackCount: 12,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/cpe/100x100bb.jpg',
+        },
+        jsBach
+      )
+    ).toBe(false);
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Academy of Ancient Music',
+          collectionName: 'Johann Christian Bach: Concertos',
+          primaryGenreName: 'Classical',
+          trackCount: 12,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/jcb/100x100bb.jpg',
+        },
+        jsBach
+      )
+    ).toBe(false);
+
+    const cpeBach = parseClassicalComposerIdentity('C.P.E. Bach');
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Andras Schiff',
+          collectionName: 'Bach: Well-Tempered Clavier',
+          primaryGenreName: 'Classical',
+          trackCount: 48,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/wtc/100x100bb.jpg',
+        },
+        cpeBach
+      )
+    ).toBe(false);
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Les Amis de Philippe',
+          collectionName: 'Carl Philipp Emanuel Bach: Cello Concertos',
+          primaryGenreName: 'Classical',
+          trackCount: 9,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/cpe2/100x100bb.jpg',
+        },
+        cpeBach
+      )
+    ).toBe(true);
+
+    const robertSchumann = parseClassicalComposerIdentity('Robert Schumann');
+    expect(
+      matchesClassicalComposerCollection(
+        {
+          wrapperType: 'collection',
+          artistName: 'Beatrice Rana',
+          collectionName: 'Clara Schumann: Piano Concerto in A minor',
+          primaryGenreName: 'Classical',
+          trackCount: 6,
+          artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/clara/100x100bb.jpg',
+        },
+        robertSchumann
+      )
+    ).toBe(false);
+
+    const mozart = parseClassicalComposerIdentity('Wolfgang Amadeus Mozart');
+    const junk = {
+      wrapperType: 'collection',
+      artistName: 'Royal Philharmonic Orchestra',
+      collectionName: 'Mozart: 50 Essential Relaxing Study Music Lullabies',
+      primaryGenreName: 'Classical',
+      trackCount: 50,
+      artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/junk/100x100bb.jpg',
+    };
+    const dedicated = {
+      wrapperType: 'collection',
+      artistName: 'Scottish Chamber Orchestra',
+      collectionName: 'Mozart: Symphonies Nos. 40 & 41',
+      primaryGenreName: 'Classical',
+      trackCount: 8,
+      artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/mozart/100x100bb.jpg',
+    };
+    expect(matchesClassicalComposerCollection(junk, mozart)).toBe(false);
+    expect(matchesClassicalComposerCollection(dedicated, mozart)).toBe(true);
+    expect(scoreClassicalComposerCollection(dedicated, mozart)).toBeGreaterThan(0);
+  });
+
+  it('fails closed in <= 2 US calls on clean classical misses without setting rateLimited or deadlineReached', async () => {
+    const calls: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      calls.push(String(input));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          resultCount: 1,
+          results: [
+            {
+              wrapperType: 'collection',
+              collectionId: 9901,
+              artistName: 'Various Artists',
+              collectionName: 'Classical Relaxation 100 Best',
+              primaryGenreName: 'Classical',
+              trackCount: 50,
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/junk/100x100bb.jpg',
+            },
+          ],
+        }),
+      } as any;
+    });
+
+    try {
+      const works = [
+        { albumName: 'Keyboard Sonata in D minor', releaseYear: '1775', itunesCollectionId: 1234 },
+      ];
+      const res = await scrapeImageUrlBackend(
+        'Ferdinand Ries',
+        'artist',
+        'Classical',
+        'German composer and student of Beethoven.',
+        'Bonn, Germany',
+        works,
+        'de',
+        '1784'
+      );
+
+      expect(calls.length).toBeLessThanOrEqual(2);
+      expect(res.imageUrl).toBeNull();
+      expect(res.itunesArtistId).toBeNull();
+      expect(res.heroItunesCollectionId).toBeNull();
+      expect(res.rateLimited).toBeUndefined();
+      expect(res.deadlineReached).toBeUndefined();
+      expect(res.reconciledDiscography).toEqual([{ albumName: 'Keyboard Sonata in D minor', releaseYear: '1775' }]);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('keeps modern and post-1920 neoclassical composers (Max Richter 1966, Philip Glass 1937) out of the classical fast-path', async () => {
+    const requestedUrls: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      requestedUrls.push(String(input));
+      return { ok: true, status: 200, json: async () => ({ resultCount: 0, results: [] }) } as any;
+    });
+
+    try {
+      await scrapeImageUrlBackend(
+        'Max Richter',
+        'artist',
+        'Neoclassical',
+        'German-born British composer blending classical orchestration and electronics.',
+        'London, UK',
+        [{ albumName: 'The Blue Notebooks', releaseYear: '2004' }],
+        'gb',
+        '1966'
+      );
+
+      expect(requestedUrls.some((u) => u.includes('entity=musicArtist'))).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

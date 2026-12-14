@@ -4958,6 +4958,7 @@ const App: React.FC = () => {
                 const tourDates = parsed?.tourDates || [];
                 const tourCachedAt = parsed?.tourCachedAt || "";
                 const itunesArtistId = parsed?.itunesArtistId ? Number(parsed.itunesArtistId) : undefined;
+                const heroItunesCollectionId = parsed?.heroItunesCollectionId ? Number(parsed.heroItunesCollectionId) : undefined;
                 const previewUrl = typeof parsed?.previewUrl === 'string' && parsed.previewUrl.trim().length > 0 ? parsed.previewUrl.trim() : undefined;
                 const previewTrackName = typeof parsed?.previewTrackName === 'string' && parsed.previewTrackName.trim().length > 0 ? parsed.previewTrackName.trim() : undefined;
                 const sonicDna = node.type === 'label' ? undefined : sanitizeSonicDna(parsed?.sonicDna);
@@ -4985,6 +4986,7 @@ const App: React.FC = () => {
                     youtubeSearchQuery,
                     synthesisRationale: data.synthesisRationale || parsed?.synthesisRationale || "",
                     itunesArtistId,
+                    heroItunesCollectionId,
                     previewUrl,
                     previewTrackName,
                     sonicDna
@@ -5563,6 +5565,7 @@ const App: React.FC = () => {
                   tourCachedAt: parsedDetails?.tourCachedAt || "",
                   synthesisRationale: parsedDetails?.synthesisRationale || normalizedGraph.synthesisRationale || undefined,
                   itunesArtistId: parsedDetails?.itunesArtistId ? Number(parsedDetails.itunesArtistId) : undefined,
+                  heroItunesCollectionId: parsedDetails?.heroItunesCollectionId ? Number(parsedDetails.heroItunesCollectionId) : undefined,
                   previewUrl: typeof parsedDetails?.previewUrl === 'string' && parsedDetails.previewUrl.trim().length > 0 ? parsedDetails.previewUrl.trim() : undefined,
                   previewTrackName: typeof parsedDetails?.previewTrackName === 'string' && parsedDetails.previewTrackName.trim().length > 0 ? parsedDetails.previewTrackName.trim() : undefined,
                   sonicDna: sanitizeSonicDna(parsedDetails?.sonicDna)
@@ -9630,6 +9633,7 @@ const App: React.FC = () => {
         const tourDates = parsed?.tourDates || [];
         const tourCachedAt = parsed?.tourCachedAt || '';
         const itunesArtistId = parsed?.itunesArtistId ? Number(parsed.itunesArtistId) : undefined;
+        const heroItunesCollectionId = parsed?.heroItunesCollectionId ? Number(parsed.heroItunesCollectionId) : undefined;
         const previewUrl = typeof parsed?.previewUrl === 'string' && parsed.previewUrl.trim().length > 0 ? parsed.previewUrl.trim() : undefined;
         const previewTrackName = typeof parsed?.previewTrackName === 'string' && parsed.previewTrackName.trim().length > 0 ? parsed.previewTrackName.trim() : undefined;
         const sonicDna = isLabel ? undefined : sanitizeSonicDna(parsed?.sonicDna);
@@ -9652,6 +9656,7 @@ const App: React.FC = () => {
           youtubeSearchQuery,
           synthesisRationale: parsed?.synthesisRationale,
           itunesArtistId,
+          heroItunesCollectionId,
           previewUrl,
           previewTrackName,
           sonicDna,
@@ -9712,7 +9717,7 @@ const App: React.FC = () => {
           const gainsImage = !existing.imageUrl && !!v.imageUrl;
           const gainsVideo = !existing.youtubeVideoId && !!v.youtubeVideoId;
           const gainsStyle = !existing.details?.style && !!v.details?.style;
-          const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.previewUrl && !!v.previewUrl);
+          const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.heroItunesCollectionId && !!v.heroItunesCollectionId) || (!existing.previewUrl && !!v.previewUrl);
           const gainsSonicDna = !existing.sonicDna && !!v.sonicDna;
           if (!gainsImage && !gainsVideo && !gainsStyle && !gainsAudio && !gainsSonicDna) {
             return;
@@ -9724,6 +9729,7 @@ const App: React.FC = () => {
             imageUrl: v.imageUrl || existing.imageUrl || '',
             youtubeVideoId: v.youtubeVideoId || existing.youtubeVideoId,
             itunesArtistId: v.itunesArtistId || existing.itunesArtistId,
+            heroItunesCollectionId: v.heroItunesCollectionId || existing.heroItunesCollectionId,
             previewUrl: v.previewUrl || existing.previewUrl,
             previewTrackName: v.previewTrackName || existing.previewTrackName,
             sonicDna: v.sonicDna || existing.sonicDna,
@@ -9753,7 +9759,7 @@ const App: React.FC = () => {
             const gainsImage = !existing.imageUrl && !!v.imageUrl;
             const gainsVideo = !existing.youtubeVideoId && !!v.youtubeVideoId;
             const gainsStyle = !existing.details?.style && !!v.details?.style;
-            const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.previewUrl && !!v.previewUrl);
+            const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.heroItunesCollectionId && !!v.heroItunesCollectionId) || (!existing.previewUrl && !!v.previewUrl);
             const gainsSonicDna = !existing.sonicDna && !!v.sonicDna;
             if (!gainsImage && !gainsVideo && !gainsStyle && !gainsAudio && !gainsSonicDna) {
               return;
@@ -9765,6 +9771,7 @@ const App: React.FC = () => {
               imageUrl: v.imageUrl || existing.imageUrl || '',
               youtubeVideoId: v.youtubeVideoId || existing.youtubeVideoId,
               itunesArtistId: v.itunesArtistId || existing.itunesArtistId,
+              heroItunesCollectionId: v.heroItunesCollectionId || existing.heroItunesCollectionId,
               previewUrl: v.previewUrl || existing.previewUrl,
               previewTrackName: v.previewTrackName || existing.previewTrackName,
               sonicDna: v.sonicDna || existing.sonicDna,
@@ -12395,6 +12402,7 @@ const App: React.FC = () => {
                                     : `${artistName} ${genre} official music video`.trim(),
                                   synthesisRationale: data.synthesisRationale || parsed.synthesisRationale || "",
                                   itunesArtistId: parsed?.itunesArtistId ? Number(parsed.itunesArtistId) : undefined,
+                                  heroItunesCollectionId: parsed?.heroItunesCollectionId ? Number(parsed.heroItunesCollectionId) : undefined,
                                   previewUrl: typeof parsed?.previewUrl === 'string' && parsed.previewUrl.trim().length > 0 ? parsed.previewUrl.trim() : undefined,
                                   previewTrackName: typeof parsed?.previewTrackName === 'string' && parsed.previewTrackName.trim().length > 0 ? parsed.previewTrackName.trim() : undefined,
                                   sonicDna: node.type === 'label' ? undefined : sanitizeSonicDna(parsed?.sonicDna)

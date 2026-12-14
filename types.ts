@@ -100,6 +100,7 @@ export interface NodeDetails {
   synthesisRationale?: string;
   _isSentinel?: boolean;
   itunesArtistId?: number | null;
+  heroItunesCollectionId?: number | null;
   previewUrl?: string | null;
   previewTrackName?: string | null;
   sonicDna?: SonicDna;

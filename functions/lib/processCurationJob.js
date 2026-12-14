@@ -1868,6 +1868,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         if (scrapeResult.itunesArtistId) {
                                             details.itunesArtistId = scrapeResult.itunesArtistId;
                                         }
+                                        if (scrapeResult.heroItunesCollectionId && Number(scrapeResult.heroItunesCollectionId) > 0) {
+                                            details.heroItunesCollectionId = Number(scrapeResult.heroItunesCollectionId);
+                                        }
                                         if (scrapeResult.verifiedArtistName) {
                                             verifiedItunesArtistName = scrapeResult.verifiedArtistName;
                                         }
@@ -1893,6 +1896,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         details.imageUrl = 'not-found';
                                         details.discography = preservedDiscography;
                                         details.itunesArtistId = null;
+                                        details.heroItunesCollectionId = null;
                                         if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
                                             details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                                         }
@@ -1910,6 +1914,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         details.imageUrl = 'not-found';
                                         details.discography = (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums);
                                         details.itunesArtistId = null;
+                                        details.heroItunesCollectionId = null;
                                     }
                                 }
                             }
@@ -2120,10 +2125,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         const detailsEntry = detailsStaged?.pair;
                         const meta = detailsEntry?.[1]?.details || {};
                         // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
-                        const rawFounded = meta.founded ? String(meta.founded) : '';
-                        const yearMatch = rawFounded.match(/\b(19\d\d|20\d\d)\b/);
-                        if (yearMatch) {
-                            const foundedYear = Number(yearMatch[1]);
+                        const foundedYear = (0, genreNormalization_1.parseHistoricalFoundedYear)(meta.founded);
+                        if (foundedYear !== undefined) {
                             if (activeFilters.foundedAfter && foundedYear < Number(activeFilters.foundedAfter)) {
                                 level2Violators.add(node.id);
                                 level2ViolatorNorms.add(nodeNorm);
@@ -2634,10 +2637,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 }
                             }
                             // 2. Founded Year Injection
-                            const rawFounded = meta.founded ? String(meta.founded) : '';
-                            const yearMatch = rawFounded.match(/\b(19\d\d|20\d\d)\b/);
-                            if (yearMatch) {
-                                const foundedYear = yearMatch[1];
+                            const parsedFounded = (0, genreNormalization_1.parseHistoricalFoundedYear)(meta.founded);
+                            if (parsedFounded !== undefined) {
+                                const foundedYear = String(parsedFounded);
                                 const foundedNodeId = foundedYear;
                                 // Instantiate founded node if missing
                                 if (!existingNodeMap.has(foundedNodeId)) {
@@ -2769,10 +2771,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 const detailsEntry = detailsStaged?.pair;
                                 const meta = detailsEntry?.[1]?.details || {};
                                 // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
-                                const rawFounded = meta.founded ? String(meta.founded) : '';
-                                const yearMatch = rawFounded.match(/\b(19\d\d|20\d\d)\b/);
-                                if (yearMatch) {
-                                    const foundedYear = Number(yearMatch[1]);
+                                const foundedYear = (0, genreNormalization_1.parseHistoricalFoundedYear)(meta.founded);
+                                if (foundedYear !== undefined) {
                                     if (activeFilters.foundedAfter && foundedYear < Number(activeFilters.foundedAfter)) {
                                         level2Violators.add(node.id);
                                     }

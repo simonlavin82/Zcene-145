@@ -8,8 +8,10 @@ import {
   sanitizeTextOnlyDiscography,
   ARTIST_NODE_DETAILS_SCHEMA,
   LABEL_NODE_DETAILS_SCHEMA,
+  FETCH_NODE_DETAILS_PROMPT_TEMPLATE,
+  buildHydrationIdentityLockBlock,
 } from '../src/services/curatorService';
-import { isPreRecordingClassicalComposer } from '../../shared/genreNormalization';
+import { isPreRecordingClassicalComposer, parseHistoricalFoundedYear } from '../../shared/genreNormalization';
 import { isFullyQualifiedEntityProfile } from '../src/services/cacheQualification';
 import { normalizeDetailsForWrite } from '../src/processCurationJob';
 import {
@@ -377,6 +379,40 @@ Key stylistic traits include:
           'us'
         )
       ).toBe(true);
+    });
+  });
+
+  describe('Phase 2 (Track 1): Classical Prompt Exception, Identity Lock & Historical Founded Years', () => {
+    it('documents the pre-1920 classical composition exception in schema, prompt, and Beethoven identity lock without loosening modern bands', () => {
+      expect(ARTIST_NODE_DETAILS_SCHEMA.properties.discography.description).toContain('1920');
+      expect(ARTIST_NODE_DETAILS_SCHEMA.properties.discography.description).toContain('4 to 6 landmark musical compositions');
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain('born before 1920');
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain('composition or premiere year (YYYY)');
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain('MUST return an empty array: "discography": []');
+
+      const classicalLock = buildHydrationIdentityLockBlock('Ludwig van Beethoven', 'artist', {
+        originHint: 'Germany',
+        countryIso: 'de',
+        genreHint: 'Classical',
+      });
+      expect(classicalLock).toContain('4 to 6 landmark musical compositions');
+
+      const modernLock = buildHydrationIdentityLockBlock('Beethoven', 'artist', {
+        originHint: 'USA',
+        countryIso: 'us',
+        genreHint: 'Indie Rock',
+      });
+      expect(modernLock).not.toContain('4 to 6 landmark musical compositions');
+    });
+
+    it('parseHistoricalFoundedYear extracts pre-1900 composer birth years and modern years while rejecting invalid strings', () => {
+      expect(parseHistoricalFoundedYear('1770')).toBe(1770);
+      expect(parseHistoricalFoundedYear('Born 1756')).toBe(1756);
+      expect(parseHistoricalFoundedYear(1732)).toBe(1732);
+      expect(parseHistoricalFoundedYear('c. 1899')).toBe(1899);
+      expect(parseHistoricalFoundedYear('1994')).toBe(1994);
+      expect(parseHistoricalFoundedYear('Unknown')).toBeUndefined();
+      expect(parseHistoricalFoundedYear('')).toBeUndefined();
     });
   });
 });

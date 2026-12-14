@@ -240,6 +240,9 @@ export const healOrphanedAsset = onCall({
           if (scrapeResult.itunesArtistId) {
             synthesizedDetails.itunesArtistId = scrapeResult.itunesArtistId;
           }
+          if (scrapeResult.heroItunesCollectionId && Number(scrapeResult.heroItunesCollectionId) > 0) {
+            synthesizedDetails.heroItunesCollectionId = Number(scrapeResult.heroItunesCollectionId);
+          }
           if (scrapeResult.verifiedArtistName) {
             cleanTitle = scrapeResult.verifiedArtistName;
             synthesizedDetails.details.artist = scrapeResult.verifiedArtistName;
@@ -255,6 +258,7 @@ export const healOrphanedAsset = onCall({
                 synthesizedDetails.essentialAlbums
               );
           synthesizedDetails.itunesArtistId = null;
+          synthesizedDetails.heroItunesCollectionId = null;
           if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
             synthesizedDetails.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
           }
@@ -266,6 +270,7 @@ export const healOrphanedAsset = onCall({
           sanitizeTextOnlyDiscography(synthesizedDetails.discography),
           synthesizedDetails.essentialAlbums
         );
+        synthesizedDetails.heroItunesCollectionId = null;
       }
     } else {
       synthesizedDetails.imageUrl = null;

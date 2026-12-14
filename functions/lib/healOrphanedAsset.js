@@ -186,6 +186,9 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                     if (scrapeResult.itunesArtistId) {
                         synthesizedDetails.itunesArtistId = scrapeResult.itunesArtistId;
                     }
+                    if (scrapeResult.heroItunesCollectionId && Number(scrapeResult.heroItunesCollectionId) > 0) {
+                        synthesizedDetails.heroItunesCollectionId = Number(scrapeResult.heroItunesCollectionId);
+                    }
                     if (scrapeResult.verifiedArtistName) {
                         cleanTitle = scrapeResult.verifiedArtistName;
                         synthesizedDetails.details.artist = scrapeResult.verifiedArtistName;
@@ -199,6 +202,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                         ? scrapeResult.reconciledDiscography
                         : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums);
                     synthesizedDetails.itunesArtistId = null;
+                    synthesizedDetails.heroItunesCollectionId = null;
                     if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
                         synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                     }
@@ -208,6 +212,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                 console.warn(`[JIT Healer] Image scraper error for "${searchArtistName}":`, scrapeErr.message);
                 synthesizedDetails.imageUrl = 'not-found';
                 synthesizedDetails.discography = (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums);
+                synthesizedDetails.heroItunesCollectionId = null;
             }
         }
         else {

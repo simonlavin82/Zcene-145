@@ -1707,15 +1707,20 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         </>
     );
 
+    const isPreRecordingClassical = !isLabelNode && isPreRecordingClassicalComposer(
+        details?.details?.genre || (node as any)?.genre,
+        details?.details?.founded
+    );
+
     const handlePreviewResolved = useCallback((res: { previewUrl: string; previewTrackName: string; itunesArtistId?: number }) => {
         if (details) {
             details.previewUrl = res.previewUrl;
             details.previewTrackName = res.previewTrackName;
-            if (res.itunesArtistId) {
+            if (res.itunesArtistId && !isPreRecordingClassical) {
                 details.itunesArtistId = res.itunesArtistId;
             }
         }
-    }, [details]);
+    }, [details, isPreRecordingClassical]);
 
     const bioMarkdownComponents = useMemo(() => {
         if (!searchQuery) return BASE_BIO_MARKDOWN_COMPONENTS;
@@ -2012,6 +2017,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                         stampedDiscog.find(
                                                             (alb) => !/\b(soundtrack|o\.?s\.?t\.?|christmas|x-?mas|holiday|yuletide|noel|greatest hits|best of|anthology|live at|live in|unplugged|remixes|remix)\b/i.test(alb.albumName || '')
                                                         ) || stampedDiscog[0];
+                                                    const resolvedHeroCollectionId =
+                                                        heroAlbum?.itunesCollectionId ||
+                                                        (typeof details?.heroItunesCollectionId === 'number' && details.heroItunesCollectionId > 0
+                                                            ? details.heroItunesCollectionId
+                                                            : undefined);
                                                     return (
                                                         <AudioPreviewPlayer
                                                             key={node.id}
@@ -2020,7 +2030,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             previewUrl={details?.previewUrl}
                                                             previewTrackName={details?.previewTrackName}
                                                             itunesArtistId={details?.itunesArtistId}
-                                                            heroCollectionId={heroAlbum?.itunesCollectionId}
+                                                            heroCollectionId={resolvedHeroCollectionId}
                                                             heroAlbumName={heroAlbum?.albumName}
                                                             onPreviewResolved={handlePreviewResolved}
                                                         />
@@ -2339,12 +2349,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             })()}
 
                             {((details.discography && details.discography.length > 0) || !isLabelNode) && (() => {
-                                const isPreRecordingClassical =
-                                    !isLabelNode &&
-                                    isPreRecordingClassicalComposer(
-                                        details.details?.genre || (node as any)?.genre,
-                                        details.details?.founded
-                                    );
                                 const discographyHeading = isLabelNode
                                     ? 'Key Catalog Releases'
                                     : isPreRecordingClassical
@@ -2379,10 +2383,15 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             typeof details.imageUrl === 'string' &&
                                                             details.imageUrl.startsWith('http') &&
                                                             details.imageUrl !== 'not-found';
-                                                        const hasVerifiedItunesAnchor =
-                                                            (typeof album.itunesCollectionId === 'number' && album.itunesCollectionId > 0) ||
-                                                            (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
-                                                            hasVerifiedArtistImage;
+                                                        const hasDirectCollectionId =
+                                                            typeof album.itunesCollectionId === 'number' && album.itunesCollectionId > 0;
+                                                        const hasVerifiedItunesAnchor = isPreRecordingClassical
+                                                            ? hasDirectCollectionId
+                                                            : (
+                                                                hasDirectCollectionId ||
+                                                                (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
+                                                                hasVerifiedArtistImage
+                                                            );
                                                         const isHiddenOverflowRow = canCollapseDiscography && !isDiscographyExpanded && i >= DISCOGRAPHY_INITIAL_CAP;
                                                         const isEssentialPick = essentialIndices.has(i);
                                                         return (

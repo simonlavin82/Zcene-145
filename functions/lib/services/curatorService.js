@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -2418,7 +2418,7 @@ exports.ARTIST_NODE_DETAILS_SCHEMA = {
         },
         discography: {
             type: genai_1.Type.ARRAY,
-            description: "Array of official, verified studio albums or EPs. If you do not have factual, exact knowledge of the artist's real releases, return an empty array []. NEVER invent, guess, or extrapolate plausible-sounding album titles.",
+            description: "Array of official, verified studio albums or EPs. If you do not have factual, exact knowledge of the artist's real releases, return an empty array []. NEVER invent, guess, or extrapolate plausible-sounding album titles. Exception for pre-recording historical classical composers (born before 1920): list 4 to 6 landmark musical compositions with their composition or premiere year (YYYY) instead of studio albums.",
             items: {
                 type: genai_1.Type.OBJECT,
                 properties: {
@@ -2652,6 +2652,7 @@ exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed informatio
     - If you do not possess verified, exact historical knowledge of the artist's releases, you MUST return an empty array: "discography": [].
     - ABSOLUTELY FORBIDDEN: NEVER invent, fabricate, guess, or extrapolate plausible album titles based on the band's location, lyrics, song titles, or genre clichés (e.g. NEVER invent regional titles like 'To Live and Die in New England' for a Massachusetts hardcore band).
     - An empty array [] is 100% compliant, fully valid, and strictly preferred over any unverified, approximate, or hallucinated titles.
+    - Exception for pre-recording historical classical composers (born before 1920): list 4 to 6 landmark musical compositions with their composition or premiere year (YYYY) instead of studio albums.
 
     ESSENTIAL ALBUMS RULE (ARTISTS ONLY):
     - Select 2 to 3 standout, canonical entry-point releases in ranked priority order strictly from "discography" (never invent or cite releases outside "discography").
@@ -2721,7 +2722,10 @@ const buildHydrationIdentityLockBlock = (searchArtistName, nodeType, hints) => {
     }
     if (originLabel || countryIso) {
         const regionDesc = originLabel || countryIso.toUpperCase();
-        lines.push(`- **MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):** You MUST hydrate ONLY the ${nodeType} "${searchArtistName}" from ${regionDesc}${countryIso ? ` (ISO-3166: ${countryIso.toUpperCase()})` : ''}${genreLabel ? `, associated with ${genreLabel}` : ''}. Returning biography, formation year, members, notable artists, or discography from any US, UK, or foreign homonym with the same name is STRICTLY FORBIDDEN. In \`details.origin\`, state the authentic city/country within ${regionDesc}. Every release in \`discography\` MUST belong exclusively to the ${regionDesc} ${nodeType} (return \`[]\` if uncertain).`);
+        const classicalWorksNote = (0, genreNormalization_1.isClassicalGenreText)(genreLabel)
+            ? " For pre-1920 classical composers, list 4 to 6 landmark musical compositions with composition or premiere years (YYYY) in `discography`."
+            : "";
+        lines.push(`- **MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):** You MUST hydrate ONLY the ${nodeType} "${searchArtistName}" from ${regionDesc}${countryIso ? ` (ISO-3166: ${countryIso.toUpperCase()})` : ''}${genreLabel ? `, associated with ${genreLabel}` : ''}. Returning biography, formation year, members, notable artists, or discography from any US, UK, or foreign homonym with the same name is STRICTLY FORBIDDEN. In \`details.origin\`, state the authentic city/country within ${regionDesc}. Every release in \`discography\` MUST belong exclusively to the ${regionDesc} ${nodeType} (return \`[]\` if uncertain).${classicalWorksNote}`);
     }
     return lines.join('\n    ');
 };
@@ -5411,10 +5415,323 @@ const isQualifyingMatch = (verification) => {
         return true;
     return verification.matchCount >= 2;
 };
+const CLASSICAL_JUNK_COMPILATION_RE = /\b(100\s+(?:best|greatest|essential|classical|most)|50\s+(?:best|greatest|essential|classical)|99\s+(?:most|dark|best)|most\s+relaxing|relaxing\s+classical|study\s+music|sleep\s+music|for\s+babies|baby\s+sleep|classical\s+for\s+(?:studying|reading|sleep|focus|work|babies)|brain\s+power|ambient\s+piano|piano\s+covers?|lullaby|lullabies)\b/i;
+const CLASSICAL_FORM_RE = /\b(symphon(?:y|ies)|concert(?:o|os)|sonat(?:a|as)|quartet(?:s)?|quintet(?:s)?|septet(?:s)?|requiem|mass|opera|preludes?|etudes?|nocturnes?|variations?|suites?|oratorio|cantatas?|overtures?|lieder|complete|works|winterreise|zauberflote|creation|velocity)\b/i;
+const STRICT_DISAMBIGUATION_CLASSICAL_SURNAMES = new Set(['bach', 'strauss', 'schumann', 'scarlatti']);
+const DEFAULT_CANONICAL_GIVEN_BY_SURNAME = {
+    bach: ['johann', 'sebastian'],
+    schumann: ['robert'],
+    scarlatti: ['domenico'],
+};
+const NOBILIARY_PARTICLES = new Set(['van', 'von', 'de', 'di', 'da', 'del', 'della', 'la', 'le', 'du']);
+const GENERATIONAL_SUFFIXES = new Set(['i', 'ii', 'iii', 'iv', 'jr', 'sr', 'elder', 'younger']);
+const CLASSICAL_STRUCTURAL_STOP_WORDS = new Set([
+    'by', 'of', 'the', 'a', 'an', 'for', 'with', 'and', 'in', 'on', 'to', 'from', 'at',
+    'plays', 'play', 'conducts', 'conducted', 'performs', 'performed', 'interprets', 'sings',
+    'complete', 'works', 'music', 'masterpieces', 'essentials', 'essential', 'best', 'greatest',
+    'very', 'discover', 'meet', 'introducing', 'tribute', 'homage', 'edition', 'collection',
+    'vol', 'volume', 'no', 'op', 'feat', 'featuring', 'ensemble', 'orchestra', 'philharmonic',
+    'symphony', 'trio', 'quartet', 'quintet', 'choir', 'chorus', 'solo', 'piano', 'violin',
+    'cello', 'organ', 'guitar', 'harpsichord', 'flute', 'clarinet', 'trumpet', 'concerto',
+    'sonata', 'requiem', 'mass', 'opera', 'live', 'classical', 'baroque', 'romantic',
+]);
+const foldClassicalText = (raw) => String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss')
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
+    .replace(/ø/g, 'o')
+    .toLowerCase();
+const parseClassicalComposerIdentity = (artistName) => {
+    const fullFolded = foldClassicalText(artistName)
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const rawTokens = fullFolded ? fullFolded.split(' ') : [];
+    let generation = null;
+    const tokens = [...rawTokens];
+    if (tokens.length >= 2 && GENERATIONAL_SUFFIXES.has(tokens[tokens.length - 1])) {
+        generation = tokens.pop();
+    }
+    const surname = tokens.length > 0 ? tokens[tokens.length - 1] : '';
+    const preceding = tokens.slice(0, Math.max(0, tokens.length - 1));
+    const givenTokens = preceding.filter((t) => !NOBILIARY_PARTICLES.has(t) && t.length > 0);
+    const compactInitials = givenTokens.map((t) => t[0]).join('');
+    let isStrictDisambiguationMember = false;
+    if (surname && STRICT_DISAMBIGUATION_CLASSICAL_SURNAMES.has(surname)) {
+        const defaultGiven = DEFAULT_CANONICAL_GIVEN_BY_SURNAME[surname];
+        if (!defaultGiven) {
+            isStrictDisambiguationMember = true;
+        }
+        else {
+            const defaultCompact = defaultGiven.map((dg) => dg[0]).join('');
+            const matchesDefault = (givenTokens.length > 0 && defaultGiven.every((dg) => givenTokens.includes(dg))) ||
+                (Boolean(compactInitials) && compactInitials === defaultCompact);
+            if (!matchesDefault) {
+                isStrictDisambiguationMember = true;
+            }
+        }
+    }
+    return {
+        fullFolded,
+        surname,
+        givenTokens,
+        compactInitials,
+        generation,
+        isStrictDisambiguationMember,
+    };
+};
+exports.parseClassicalComposerIdentity = parseClassicalComposerIdentity;
+const evaluateClassicalClauseNameMatch = (text, identity) => {
+    const result = {
+        hasSurname: false,
+        hasConflict: false,
+        hasPositiveGivenOrInitialMatch: false,
+        hasGenerationConflict: false,
+    };
+    if (!text || !identity.surname)
+        return result;
+    const folded = foldClassicalText(text);
+    const clauses = folded.split(/[:;,\-\(\)\[\]\/&|+]/);
+    for (const rawClause of clauses) {
+        // Preserve spaced initials like "c.p.e." as individual single-letter tokens before word matching
+        const spaced = rawClause
+            .replace(/\./g, ' ')
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!spaced)
+            continue;
+        const words = spaced.split(' ');
+        for (let i = 0; i < words.length; i++) {
+            if (words[i] !== identity.surname)
+                continue;
+            result.hasSurname = true;
+            // Check generational suffix immediately following surname (e.g. "Strauss I" vs "Strauss II")
+            const nextTok = words[i + 1];
+            if (nextTok && GENERATIONAL_SUFFIXES.has(nextTok)) {
+                if (identity.generation && nextTok !== identity.generation) {
+                    result.hasGenerationConflict = true;
+                }
+            }
+            // Walk leftward inside this clause up to 4 tokens until hitting a structural stop word
+            const leftNameTokens = [];
+            for (let j = i - 1; j >= 0 && leftNameTokens.length < 4; j--) {
+                const tok = words[j];
+                if (!tok || CLASSICAL_STRUCTURAL_STOP_WORDS.has(tok))
+                    break;
+                if (NOBILIARY_PARTICLES.has(tok))
+                    continue;
+                leftNameTokens.unshift(tok);
+            }
+            if (leftNameTokens.length === 0)
+                continue;
+            const allSingleLetters = leftNameTokens.every((t) => t.length === 1);
+            const compactFoundInitials = allSingleLetters
+                ? leftNameTokens.join('')
+                : leftNameTokens.length === 1 && leftNameTokens[0].length <= 3 && identity.compactInitials.length >= 2
+                    ? leftNameTokens[0]
+                    : '';
+            const identityIsAllInitials = identity.givenTokens.length > 0 && identity.givenTokens.every((t) => t.length === 1);
+            const foundInitialsForCrossCompare = compactFoundInitials || leftNameTokens.map((t) => t[0]).join('');
+            if ((compactFoundInitials || identityIsAllInitials) && identity.compactInitials) {
+                if (foundInitialsForCrossCompare === identity.compactInitials ||
+                    (compactFoundInitials.length === 1 && identity.compactInitials.startsWith(compactFoundInitials)) ||
+                    (identityIsAllInitials && identity.compactInitials.length === 1 && foundInitialsForCrossCompare.startsWith(identity.compactInitials))) {
+                    result.hasPositiveGivenOrInitialMatch = true;
+                }
+                else {
+                    result.hasConflict = true;
+                }
+                continue;
+            }
+            const overlapsGiven = leftNameTokens.some((tok) => identity.givenTokens.includes(tok));
+            if (overlapsGiven) {
+                result.hasPositiveGivenOrInitialMatch = true;
+            }
+            else if (identity.givenTokens.length > 0) {
+                result.hasConflict = true;
+            }
+        }
+    }
+    return result;
+};
+const matchesClassicalComposerCollection = (collection, identity) => {
+    if (!collection || collection.wrapperType !== 'collection')
+        return false;
+    if (!identity.surname)
+        return false;
+    const rawTitle = String(collection.collectionName || '').trim();
+    const rawArtist = String(collection.artistName || '').trim();
+    const artwork100 = typeof collection.artworkUrl100 === 'string' ? collection.artworkUrl100.trim() : '';
+    if (!rawTitle || !artwork100)
+        return false;
+    const primaryGenre = String(collection.primaryGenreName || '').trim();
+    if (!primaryGenre || !(0, exports.evaluateGenreMatch)(primaryGenre, 'Classical', '')) {
+        return false;
+    }
+    if (KARAOKE_TRIBUTE_BLOCK_RE.test(rawTitle) ||
+        KARAOKE_TRIBUTE_BLOCK_RE.test(rawArtist) ||
+        CLASSICAL_JUNK_COMPILATION_RE.test(rawTitle) ||
+        CLASSICAL_JUNK_COMPILATION_RE.test(rawArtist)) {
+        return false;
+    }
+    const foldedTitle = foldClassicalText(rawTitle).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (rawArtist.toLowerCase() === 'various artists') {
+        const startsWithComposer = foldedTitle.startsWith(identity.surname + ' ') ||
+            foldedTitle === identity.surname ||
+            (identity.fullFolded.length > 0 && foldedTitle.startsWith(identity.fullFolded));
+        if (!startsWithComposer) {
+            return false;
+        }
+    }
+    const titleCheck = evaluateClassicalClauseNameMatch(rawTitle, identity);
+    const artistCheck = evaluateClassicalClauseNameMatch(rawArtist, identity);
+    if (!titleCheck.hasSurname && !artistCheck.hasSurname) {
+        return false;
+    }
+    if (titleCheck.hasConflict || artistCheck.hasConflict) {
+        return false;
+    }
+    if (titleCheck.hasGenerationConflict || artistCheck.hasGenerationConflict) {
+        return false;
+    }
+    if (identity.isStrictDisambiguationMember) {
+        const hasPositiveMatch = titleCheck.hasPositiveGivenOrInitialMatch ||
+            artistCheck.hasPositiveGivenOrInitialMatch;
+        if (!hasPositiveMatch) {
+            return false;
+        }
+    }
+    return true;
+};
+exports.matchesClassicalComposerCollection = matchesClassicalComposerCollection;
+const scoreClassicalComposerCollection = (collection, identity) => {
+    const rawTitle = String(collection?.collectionName || '').trim();
+    const rawArtist = String(collection?.artistName || '').trim();
+    const trackCount = Number(collection?.trackCount) || 0;
+    let score = 0;
+    const titleCheck = evaluateClassicalClauseNameMatch(rawTitle, identity);
+    const artistCheck = evaluateClassicalClauseNameMatch(rawArtist, identity);
+    if (titleCheck.hasPositiveGivenOrInitialMatch || artistCheck.hasPositiveGivenOrInitialMatch) {
+        score += 40;
+    }
+    const foldedTitle = foldClassicalText(rawTitle).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (foldedTitle.startsWith(identity.surname + ' ') ||
+        (identity.fullFolded.length > 0 && foldedTitle.startsWith(identity.fullFolded))) {
+        score += 30;
+    }
+    const isVariousArtists = rawArtist.toLowerCase() === 'various artists';
+    if (!isVariousArtists) {
+        score += 20;
+    }
+    if (CLASSICAL_FORM_RE.test(foldClassicalText(rawTitle))) {
+        score += 15;
+    }
+    if (trackCount >= 4) {
+        score += 10;
+    }
+    if (SECONDARY_RELEASE_RE.test(rawTitle) || isVariousArtists) {
+        score -= 40;
+    }
+    if (HOLIDAY_ALBUM_RE.test(rawTitle) || SOUNDTRACK_ALBUM_RE.test(rawTitle)) {
+        score -= 30;
+    }
+    return score;
+};
+exports.scoreClassicalComposerCollection = scoreClassicalComposerCollection;
+const scrapeClassicalComposerArtworkBackend = async (artistName, genre, discography, foundedYear, options) => {
+    const cleanArtistName = (0, isoCountries_1.stripCountrySlug)(artistName).trim();
+    const decoratedTextDiscography = (0, exports.applyEssentialAlbumBadges)((0, exports.sanitizeTextOnlyDiscography)(discography), options?.essentialAlbums, 2);
+    const identity = (0, exports.parseClassicalComposerIdentity)(cleanArtistName);
+    if (!identity.surname) {
+        return {
+            imageUrl: null,
+            reconciledDiscography: decoratedTextDiscography,
+            itunesArtistId: null,
+            heroItunesCollectionId: null,
+        };
+    }
+    const effectivePacer = options?.pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
+    const artistRateState = { rateLimited: false, deadlineReached: false };
+    const shouldStopScraping = () => artistRateState.rateLimited || artistRateState.deadlineReached;
+    const evaluateClassicalResults = (results) => {
+        const passing = (results || []).filter((r) => (0, exports.matchesClassicalComposerCollection)(r, identity));
+        if (passing.length === 0)
+            return null;
+        const scored = passing.map((alb, idx) => ({
+            alb,
+            score: (0, exports.scoreClassicalComposerCollection)(alb, identity),
+            idx,
+        }));
+        scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+        return scored[0].alb;
+    };
+    let winningCollection = null;
+    try {
+        const primaryUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanArtistName)}&entity=album&limit=25`;
+        const primaryRes = await fetchItunesJsonWithRetryDetailed(primaryUrl, 4000, effectivePacer, artistRateState);
+        if (!primaryRes.rateLimited && !primaryRes.deadlineReached && primaryRes.data) {
+            winningCollection = evaluateClassicalResults(primaryRes.data.results || []);
+        }
+    }
+    catch (err) {
+        console.warn(`[scrapeImageUrlBackend] [Classical Fast-Path Error | US] "${cleanArtistName}":`, err?.message || err);
+    }
+    if (!winningCollection && !shouldStopScraping()) {
+        const firstWorkTitle = discography?.[0]?.albumName ? (0, exports.cleanSongQueryAlbumTitle)(discography[0].albumName) : '';
+        const fallbackTerm = firstWorkTitle
+            ? `${identity.surname} ${firstWorkTitle}`.trim()
+            : (identity.givenTokens.length >= 2 ? `${identity.givenTokens[0]} ${identity.surname}`.trim() : '');
+        if (fallbackTerm && fallbackTerm.toLowerCase() !== cleanArtistName.toLowerCase()) {
+            try {
+                const fallbackUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(fallbackTerm)}&entity=album&limit=15`;
+                const fallbackRes = await fetchItunesJsonWithRetryDetailed(fallbackUrl, 4000, effectivePacer, artistRateState);
+                if (!fallbackRes.rateLimited && !fallbackRes.deadlineReached && fallbackRes.data) {
+                    winningCollection = evaluateClassicalResults(fallbackRes.data.results || []);
+                }
+            }
+            catch (err) {
+                console.warn(`[scrapeImageUrlBackend] [Classical Fast-Path Fallback Error | US] "${cleanArtistName}":`, err?.message || err);
+            }
+        }
+    }
+    if (winningCollection && typeof winningCollection.artworkUrl100 === 'string') {
+        const bestImageUrl = winningCollection.artworkUrl100.trim().replace('100x100bb', '600x600bb');
+        const numericCollectionId = Number(winningCollection.collectionId);
+        const heroItunesCollectionId = numericCollectionId > 0 && !isNaN(numericCollectionId) ? numericCollectionId : null;
+        console.log(`[scrapeImageUrlBackend] [Classical Fast-Path Hit | US] "${cleanArtistName}" (genre='${genre}', founded='${foundedYear || ''}') matched "${winningCollection.collectionName}" (collectionId #${heroItunesCollectionId ?? 'none'}).`);
+        return {
+            imageUrl: bestImageUrl,
+            reconciledDiscography: decoratedTextDiscography,
+            itunesArtistId: null,
+            heroItunesCollectionId,
+        };
+    }
+    const reasonTag = artistRateState.rateLimited
+        ? ' (rate-limited)'
+        : artistRateState.deadlineReached
+            ? ' (deadline-budget-reached)'
+            : '';
+    console.warn(`[scrapeImageUrlBackend] [Classical Fast-Path Miss | US] "${cleanArtistName}" (genre='${genre}', founded='${foundedYear || ''}') yielded 0 qualifying collections${reasonTag}.`);
+    return {
+        imageUrl: null,
+        reconciledDiscography: decoratedTextDiscography,
+        itunesArtistId: null,
+        heroItunesCollectionId: null,
+        ...(artistRateState.rateLimited ? { rateLimited: true } : {}),
+        ...(artistRateState.deadlineReached ? { deadlineReached: true } : {}),
+    };
+};
 const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, discography, countryIso, foundedYear, options) => {
     // Strategy: High-Speed Deterministic iTunes API (Artists Only)
     if (type === 'label') {
         return { imageUrl: null, reconciledDiscography: discography || [], itunesArtistId: null };
+    }
+    // Isolated Option A-Lite Fast-Path for pre-recording classical composers (< 1920)
+    if ((0, genreNormalization_1.isPreRecordingClassicalComposer)(genre, foundedYear)) {
+        return scrapeClassicalComposerArtworkBackend(artistName, genre, discography, foundedYear, options);
     }
     const decorateDiscography = (items) => (0, exports.applyEssentialAlbumBadges)(items, options?.essentialAlbums, 2);
     const effectivePacer = options?.pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });

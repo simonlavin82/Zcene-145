@@ -56,6 +56,7 @@ import {
   sanitizeGenreDescription,
   isGenreDocSoftExpired,
   stripEmDashes,
+  parseHistoricalFoundedYear,
 } from "./shared/genreNormalization";
 import {
   shouldAdoptCanonicalSlugCandidate,
@@ -2122,6 +2123,9 @@ export const processCurationJob = onDocumentCreated({
                       if (scrapeResult.itunesArtistId) {
                         details.itunesArtistId = scrapeResult.itunesArtistId;
                       }
+                      if (scrapeResult.heroItunesCollectionId && Number(scrapeResult.heroItunesCollectionId) > 0) {
+                        details.heroItunesCollectionId = Number(scrapeResult.heroItunesCollectionId);
+                      }
                       if (scrapeResult.verifiedArtistName) {
                         verifiedItunesArtistName = scrapeResult.verifiedArtistName;
                       }
@@ -2148,6 +2152,7 @@ export const processCurationJob = onDocumentCreated({
                       details.imageUrl = 'not-found';
                       details.discography = preservedDiscography;
                       details.itunesArtistId = null;
+                      details.heroItunesCollectionId = null;
                       if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
                         details.itunesScrapeVersion = CURRENT_ITUNES_SCRAPE_VERSION;
                       }
@@ -2166,6 +2171,7 @@ export const processCurationJob = onDocumentCreated({
                         details.essentialAlbums
                       );
                       details.itunesArtistId = null;
+                      details.heroItunesCollectionId = null;
                     }
                   }
                 } else if (isLabel) {
@@ -2398,10 +2404,8 @@ export const processCurationJob = onDocumentCreated({
             const meta = detailsEntry?.[1]?.details || {};
 
             // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
-            const rawFounded = meta.founded ? String(meta.founded) : '';
-            const yearMatch = rawFounded.match(/\b(19\d\d|20\d\d)\b/);
-            if (yearMatch) {
-              const foundedYear = Number(yearMatch[1]);
+            const foundedYear = parseHistoricalFoundedYear(meta.founded);
+            if (foundedYear !== undefined) {
               if (activeFilters.foundedAfter && foundedYear < Number(activeFilters.foundedAfter)) {
                 level2Violators.add(node.id);
                 level2ViolatorNorms.add(nodeNorm);
@@ -2965,10 +2969,9 @@ export const processCurationJob = onDocumentCreated({
               }
 
               // 2. Founded Year Injection
-              const rawFounded = meta.founded ? String(meta.founded) : '';
-              const yearMatch = rawFounded.match(/\b(19\d\d|20\d\d)\b/);
-              if (yearMatch) {
-                const foundedYear = yearMatch[1];
+              const parsedFounded = parseHistoricalFoundedYear(meta.founded);
+              if (parsedFounded !== undefined) {
+                const foundedYear = String(parsedFounded);
                 const foundedNodeId = foundedYear;
 
                 // Instantiate founded node if missing
@@ -3115,10 +3118,8 @@ export const processCurationJob = onDocumentCreated({
                 const meta = detailsEntry?.[1]?.details || {};
 
                 // Check hydrated founded year only if explicitly present in hydrated detailsEntry (avoid pruning unhydrated nodes)
-                const rawFounded = meta.founded ? String(meta.founded) : '';
-                const yearMatch = rawFounded.match(/\b(19\d\d|20\d\d)\b/);
-                if (yearMatch) {
-                  const foundedYear = Number(yearMatch[1]);
+                const foundedYear = parseHistoricalFoundedYear(meta.founded);
+                if (foundedYear !== undefined) {
                   if (activeFilters.foundedAfter && foundedYear < Number(activeFilters.foundedAfter)) {
                     level2Violators.add(node.id);
                   }

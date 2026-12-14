@@ -8495,6 +8495,102 @@ describe('DetailsPanel', () => {
                 expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
                 expect(screen.queryByText('Essential')).not.toBeInTheDocument();
             });
+
+            it('resolves classical Hero audio preview via heroItunesCollectionId, blocks orchestra itunesArtistId write-back, and suppresses row play buttons on Selected Works without affecting modern or neoclassical artists', async () => {
+                clearPreviewMemoryCacheForTests();
+                stopGlobalAudio();
+
+                const fetchMock = vi.fn().mockImplementation(async (input: any) => {
+                    const url = String(input);
+                    if (url.includes('lookup?id=1452189999&entity=song')) {
+                        return {
+                            ok: true,
+                            status: 200,
+                            json: async () => ({
+                                results: [{
+                                    wrapperType: 'track',
+                                    kind: 'song',
+                                    artistId: 999888777, // Orchestra/conductor performer ID
+                                    collectionId: 1452189999,
+                                    trackName: 'Symphony No. 5 in C minor: I. Allegro con brio',
+                                    collectionName: 'Beethoven: Symphonies Nos. 1-9',
+                                    previewUrl: 'https://audio-ssl.itunes.apple.com/beethoven-5.m4a',
+                                }],
+                            }),
+                        };
+                    }
+                    return { ok: true, status: 200, json: async () => ({ results: [] }) };
+                });
+                const originalFetch = global.fetch;
+                global.fetch = fetchMock as any;
+
+                try {
+                    const beethovenDetails: any = {
+                        summary: 'German Classical and Romantic composer.',
+                        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/beethoven/600x600bb.jpg',
+                        itunesArtistId: null,
+                        heroItunesCollectionId: 1452189999,
+                        details: { artist: 'Ludwig van Beethoven', genre: 'Classical', origin: 'Germany', founded: '1770' },
+                        discography: [
+                            { albumName: 'Symphony No. 5 in C minor, Op. 67', releaseYear: '1808', isEssential: true },
+                            { albumName: 'Symphony No. 9 in D minor, Op. 125', releaseYear: '1824', isEssential: true },
+                            { albumName: 'Piano Sonata No. 14', releaseYear: '1802' },
+                            { albumName: 'String Quartet No. 14, Op. 131', releaseYear: '1826' },
+                        ],
+                        links: [],
+                    };
+
+                    const { rerender } = render(
+                        <NodeDetailsCard
+                            {...makeCardProps(
+                                { id: 'ludwig-van-beethoven-de', type: 'artist', label: 'Ludwig van Beethoven', group: 1 },
+                                beethovenDetails
+                            )}
+                        />
+                    );
+
+                    await waitFor(() => {
+                        expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+                    expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1452189999&entity=song&limit=5&country=DE');
+
+                    // Hero 30s audio preview button is playable, row play buttons are suppressed, Essential badges remain visible
+                    expect(await screen.findByRole('button', { name: /Play 30s Audio Preview: Symphony No. 5 in C minor/i })).toBeInTheDocument();
+                    expect(screen.getByText('Selected Works')).toBeInTheDocument();
+                    expect(screen.getAllByText('Essential')).toHaveLength(2);
+                    expect(screen.queryByRole('button', { name: /Play 30s preview for /i })).not.toBeInTheDocument();
+                    // Orchestra artistId must never contaminate the composer details object
+                    expect(beethovenDetails.itunesArtistId).toBeNull();
+
+                    // Post-1920 neoclassical artist (Max Richter 1966) keeps Discography header and row play buttons
+                    rerender(
+                        <NodeDetailsCard
+                            {...makeCardProps(
+                                { id: 'max-richter-gb', type: 'artist', label: 'Max Richter', group: 1 },
+                                {
+                                    summary: 'British contemporary composer blending classical and electronic music.',
+                                    imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/richter/600x600bb.jpg',
+                                    itunesArtistId: 55112233,
+                                    details: { artist: 'Max Richter', genre: 'Neoclassical', origin: 'UK', founded: '1966' },
+                                    discography: [
+                                        { albumName: 'Memoryhouse', releaseYear: '2002', itunesCollectionId: 101 },
+                                        { albumName: 'The Blue Notebooks', releaseYear: '2004', itunesCollectionId: 102, isEssential: true },
+                                        { albumName: 'Songs from Before', releaseYear: '2006', itunesCollectionId: 103 },
+                                        { albumName: 'Infra', releaseYear: '2010', itunesCollectionId: 104 },
+                                    ],
+                                    links: [],
+                                }
+                            )}
+                        />
+                    );
+                    expect(screen.getByText('Discography')).toBeInTheDocument();
+                    expect(screen.getAllByRole('button', { name: /Play 30s preview for /i })).toHaveLength(4);
+                } finally {
+                    stopGlobalAudio();
+                    clearPreviewMemoryCacheForTests();
+                    global.fetch = originalFetch;
+                }
+            });
         });
     });
 });
