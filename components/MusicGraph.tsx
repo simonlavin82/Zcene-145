@@ -1149,6 +1149,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const prevSelectedNodeIdRef = useRef<string | null>(selectedNode?.id ?? null);
     const [mobileSheetSnap, setMobileSheetSnap] = useState<'short' | 'tall'>('short');
     const [hasMobileOverflow, setHasMobileOverflow] = useState(false);
+    const [mobileCanScrollMore, setMobileCanScrollMore] = useState(false);
+    const mobileShortMaxPxRef = useRef<number>(250);
     const [failedSnippetImageUrls, setFailedSnippetImageUrls] = useState<Set<string>>(() => new Set());
     const markSnippetImageFailed = useCallback((url: string) => {
         if (!url) return;
@@ -1228,7 +1230,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         setMobileSheetSnap('short');
         if (mobileBannerRef.current) {
             mobileBannerRef.current.style.transition = '';
-            mobileBannerRef.current.style.maxHeight = '';
+            mobileBannerRef.current.style.maxHeight = `${mobileShortMaxPxRef.current}px`;
         }
         if (mobileBannerScrollRef.current) {
             mobileBannerScrollRef.current.scrollTop = 0;
@@ -3473,7 +3475,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             setMobileSheetSnap('short');
                             if (mobileBannerRef.current) {
                                 mobileBannerRef.current.style.transition = '';
-                                mobileBannerRef.current.style.maxHeight = '';
+                                mobileBannerRef.current.style.maxHeight = `${mobileShortMaxPxRef.current}px`;
                             }
                             if (mobileBannerScrollRef.current) {
                                 mobileBannerScrollRef.current.scrollTop = 0;
@@ -3506,7 +3508,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             setMobileSheetSnap('short');
                             if (mobileBannerRef.current) {
                                 mobileBannerRef.current.style.transition = '';
-                                mobileBannerRef.current.style.maxHeight = '';
+                                mobileBannerRef.current.style.maxHeight = `${mobileShortMaxPxRef.current}px`;
                             }
                             if (mobileBannerScrollRef.current) {
                                 mobileBannerScrollRef.current.scrollTop = 0;
@@ -3959,7 +3961,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             setMobileSheetSnap('short');
             if (mobileBannerRef.current) {
                 mobileBannerRef.current.style.transition = '';
-                mobileBannerRef.current.style.maxHeight = '';
+                mobileBannerRef.current.style.maxHeight = `${mobileShortMaxPxRef.current}px`;
             }
             if (mobileBannerScrollRef.current) {
                 mobileBannerScrollRef.current.scrollTop = 0;
@@ -4560,26 +4562,45 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const viewportHeightPx = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 667;
     const canvasHeightPx = dimensions.height > 0 ? dimensions.height : Math.max(300, viewportHeightPx - 56);
     const mobileShortMaxPx = Math.min(250, Math.round(viewportHeightPx * 0.38));
+    mobileShortMaxPxRef.current = mobileShortMaxPx;
     const mobileTallMaxPx = Math.min(Math.round(viewportHeightPx * 0.65), Math.max(mobileShortMaxPx + 80, canvasHeightPx - 110));
     const isMobileMetadataBanner = Boolean(hoveredLink && isMetadataLensNodeType(hoveredLink.nodeType));
     const showMobileTopPagingRail = Boolean(isSmallScreen && hoveredLink && !isMobileMetadataBanner && mobileNavigableDeck.length > 1);
     const shortBodyBudgetPx = Math.max(80, mobileShortMaxPx - (showMobileTopPagingRail ? 36 : 0));
 
-    useLayoutEffect(() => {
-        if (!isSmallScreen || !hoveredLink || !mobileBannerScrollRef.current) {
+    const syncMobileScrollMetrics = useCallback((overrideSnap?: 'short' | 'tall') => {
+        const scrollEl = mobileBannerScrollRef.current;
+        if (!isSmallScreen || !hoveredLink || !scrollEl) {
             setHasMobileOverflow(false);
+            setMobileCanScrollMore(false);
             return;
         }
+        const nextHasOverflow = scrollEl.scrollHeight > shortBodyBudgetPx + 4;
+        setHasMobileOverflow(nextHasOverflow);
+
+        const effectiveSnap = overrideSnap ?? mobileSheetSnap;
+        const targetBannerMaxPx = effectiveSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx;
+        const chromePx = (showMobileTopPagingRail ? 36 : 0) + (nextHasOverflow ? 32 : 0);
+        const fallbackClientHeight = Math.max(80, targetBannerMaxPx - chromePx);
+        const effectiveClientHeight = scrollEl.clientHeight > 0 ? scrollEl.clientHeight : fallbackClientHeight;
+        const remainingClip = scrollEl.scrollHeight - scrollEl.scrollTop - effectiveClientHeight;
+        setMobileCanScrollMore(nextHasOverflow && remainingClip > 4);
+    }, [isSmallScreen, hoveredLink, shortBodyBudgetPx, mobileSheetSnap, mobileTallMaxPx, mobileShortMaxPx, showMobileTopPagingRail]);
+
+    useLayoutEffect(() => {
+        if (mobileBannerRef.current && !mobileHandleDragRef.current?.active) {
+            mobileBannerRef.current.style.maxHeight = `${mobileSheetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
+        }
+    }, [hoveredLink, isSmallScreen, mobileSheetSnap, mobileShortMaxPx, mobileTallMaxPx]);
+
+    useLayoutEffect(() => {
+        syncMobileScrollMetrics();
         const scrollEl = mobileBannerScrollRef.current;
-        const measureOverflow = () => {
-            setHasMobileOverflow(scrollEl.scrollHeight > shortBodyBudgetPx + 4);
-        };
-        measureOverflow();
-        if (typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => measureOverflow());
+        if (!isSmallScreen || !hoveredLink || !scrollEl || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => syncMobileScrollMetrics());
         observer.observe(scrollEl);
         return () => observer.disconnect();
-    }, [isSmallScreen, hoveredLink, showMobileTopPagingRail, shortBodyBudgetPx, failedSnippetImageUrls]);
+    }, [syncMobileScrollMetrics, failedSnippetImageUrls, isSmallScreen, hoveredLink]);
 
     const stepMobileBanner = useCallback((delta: -1 | 1) => {
         if (!isSmallScreenRef.current || mobileNavigableDeck.length <= 1) return;
@@ -4601,7 +4622,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         setMobileSheetSnap('short');
         if (mobileBannerRef.current) {
             mobileBannerRef.current.style.transition = '';
-            mobileBannerRef.current.style.maxHeight = '';
+            mobileBannerRef.current.style.maxHeight = `${mobileShortMaxPxRef.current}px`;
         }
         if (mobileBannerScrollRef.current) {
             mobileBannerScrollRef.current.scrollTop = 0;
@@ -4871,6 +4892,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     mobileBodySwipeRef.current = null;
                     setMobileSheetSnap('short');
                     setHasMobileOverflow(false);
+                    setMobileCanScrollMore(false);
                     pendingMobileTapPanRef.current = null;
                     setPinnedLensSync(null);
                     activeHoveredNodeRef.current = null;
@@ -4938,6 +4960,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         mobileBannerRef.current.style.transition = '';
                         mobileBannerRef.current.style.maxHeight = `${mobileSheetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
                     }
+                    syncMobileScrollMetrics();
                 };
 
                 const endHandleDrag = (clientY: number, source: 'touch' | 'pointer', e?: React.SyntheticEvent) => {
@@ -4964,6 +4987,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             mobileBannerRef.current.style.maxHeight = `${toggledSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
                         }
                         setMobileSheetSnap(toggledSnap);
+                        syncMobileScrollMetrics(toggledSnap);
                         return;
                     }
 
@@ -4977,6 +5001,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             mobileBannerRef.current.style.maxHeight = `${targetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
                         }
                         setMobileSheetSnap(targetSnap);
+                        syncMobileScrollMetrics(targetSnap);
                         return;
                     }
 
@@ -4985,6 +5010,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         mobileBannerRef.current.style.maxHeight = `${targetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
                     }
                     setMobileSheetSnap(targetSnap);
+                    syncMobileScrollMetrics(targetSnap);
                 };
 
                 const isPrevDisabled = mobileDeckIndex <= 0;
@@ -4996,6 +5022,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     <div
                         ref={mobileBannerRef}
                         data-sheet-snap={mobileSheetSnap}
+                        onTransitionEnd={(e) => {
+                            if (e.propertyName === 'max-height') {
+                                syncMobileScrollMetrics();
+                            }
+                        }}
                         style={{
                             position: 'absolute',
                             top: 0,
@@ -5061,6 +5092,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 ref={mobileBannerScrollRef}
                                 data-testid="musicgraph-mobile-banner-body"
                                 style={{ overscrollBehaviorY: 'contain' }}
+                                onScroll={() => syncMobileScrollMetrics()}
                                 onTouchStart={(e) => {
                                     if (!showMobileTopPagingRail) return;
                                     const t = e.touches?.[0];
@@ -5238,7 +5270,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 })()}
                             </div>
 
-                            {hasMobileOverflow && mobileSheetSnap === 'short' && (
+                            {mobileCanScrollMore && (
                                 <div
                                     data-testid="mobile-snippet-overflow-fade"
                                     aria-hidden="true"
@@ -5263,6 +5295,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                         mobileBannerRef.current.style.maxHeight = `${nextSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`;
                                     }
                                     setMobileSheetSnap(nextSnap);
+                                    syncMobileScrollMetrics(nextSnap);
                                 }}
                                 onTouchStart={(e) => {
                                     const t = e.touches?.[0];

@@ -1397,12 +1397,23 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         });
       });
 
-      it('renders overflow-only Short <-> Tall drag handle + bottom fade mask and dismisses on pull-up from Short', async () => {
+      it('renders overflow-only Short <-> Tall drag handle + scroll-aware bottom fade mask, clamps initial open to Short, and dismisses on pull-up from Short', async () => {
         const origScrollHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+        const origClientHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
         Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
           configurable: true,
           get() {
-            return this.getAttribute?.('data-testid') === 'musicgraph-mobile-banner-body' ? 420 : 120;
+            return this.getAttribute?.('data-testid') === 'musicgraph-mobile-banner-body' ? 320 : 120;
+          },
+        });
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+          configurable: true,
+          get() {
+            if (this.getAttribute?.('data-testid') === 'musicgraph-mobile-banner-body') {
+              const banner = this.closest?.('[data-testid="musicgraph-mobile-banner"]');
+              return banner?.getAttribute('data-sheet-snap') === 'tall' ? 360 : 182;
+            }
+            return 120;
           },
         });
 
@@ -1477,14 +1488,25 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           fireEvent.click(madballEl);
 
           const banner = await screen.findByTestId('musicgraph-mobile-banner');
+          const body = within(banner).getByTestId('musicgraph-mobile-banner-body');
           expect(banner).toHaveAttribute('data-sheet-snap', 'short');
+          expect(banner.style.maxHeight).toBe('250px');
           expect(within(banner).getByTestId('mobile-snippet-overflow-fade')).toBeInTheDocument();
           const handle = within(banner).getByTestId('mobile-snippet-dismiss-handle');
           expect(handle).toHaveAttribute('aria-expanded', 'false');
 
-          // Tap handle toggles Short -> Tall (fade mask disappears when expanded)
+          // Scrolling to the bottom hides the fade mask cleanly; scrolling back up restores it
+          body.scrollTop = 138;
+          fireEvent.scroll(body);
+          expect(within(banner).queryByTestId('mobile-snippet-overflow-fade')).toBeNull();
+          body.scrollTop = 0;
+          fireEvent.scroll(body);
+          expect(within(banner).getByTestId('mobile-snippet-overflow-fade')).toBeInTheDocument();
+
+          // First tap on handle genuinely expands Short -> Tall and hides fade when no clip remains
           fireEvent.click(handle);
           expect(banner).toHaveAttribute('data-sheet-snap', 'tall');
+          expect(parseInt(banner.style.maxHeight, 10)).toBeGreaterThan(250);
           expect(handle).toHaveAttribute('aria-expanded', 'true');
           expect(within(banner).queryByTestId('mobile-snippet-overflow-fade')).toBeNull();
 
@@ -1493,6 +1515,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           fireEvent.touchMove(handle, { touches: [{ clientX: 180, clientY: 340 }] });
           fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 180, clientY: 340 }] });
           expect(banner).toHaveAttribute('data-sheet-snap', 'short');
+          expect(banner.style.maxHeight).toBe('250px');
           expect(within(banner).getByTestId('mobile-snippet-overflow-fade')).toBeInTheDocument();
 
           // Drag down from Short (dy >= 40) snaps to Tall
@@ -1500,6 +1523,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           fireEvent.touchMove(handle, { touches: [{ clientX: 180, clientY: 280 }] });
           fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 180, clientY: 280 }] });
           expect(banner).toHaveAttribute('data-sheet-snap', 'tall');
+          expect(parseInt(banner.style.maxHeight, 10)).toBeGreaterThan(250);
 
           // Tap back to Short, then pull up from Short (dy <= -36) dismisses cleanly
           fireEvent.touchStart(handle, { touches: [{ clientX: 180, clientY: 400 }] });
@@ -1517,6 +1541,11 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
             Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeightDesc);
           } else {
             delete (HTMLElement.prototype as any).scrollHeight;
+          }
+          if (origClientHeightDesc) {
+            Object.defineProperty(HTMLElement.prototype, 'clientHeight', origClientHeightDesc);
+          } else {
+            delete (HTMLElement.prototype as any).clientHeight;
           }
         }
       });
