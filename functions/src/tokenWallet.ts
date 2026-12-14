@@ -19,6 +19,7 @@ import {
   compactDetailsCacheToCanonical,
   parseProjectScenes,
   toSeedArtistsArray,
+  isAutoBridgeSceneForPricing,
 } from "./shared/multiSceneUtils";
 import {
   hasActiveDiscoveryFilters,
@@ -79,18 +80,25 @@ export function computeUncompletedScenesRefundCost(params: {
   for (const sc of uncompletedScenes) {
     const scSeeds = toSeedArtistsArray(sc?.seedArtists);
     const scFilters = sanitizeDiscoveryFilters(sc?.discoveryFilters);
+    const scIsAutoBridge = isAutoBridgeSceneForPricing(sc, scenes);
     totalCost += computeBaseProjectTokenCost(
       scSeeds.length || 1,
-      hasActiveDiscoveryFilters(scFilters)
+      hasActiveDiscoveryFilters(scFilters),
+      scIsAutoBridge
     );
   }
 
   if (!targetIncluded) {
+    const targetSc = params.targetSceneId
+      ? scenes.find((s: any) => (s.sceneId || s.id) === params.targetSceneId)
+      : undefined;
     const fallbackCount = (params.fallbackArtists || []).filter(Boolean).length || 1;
     const fallbackFilters = sanitizeDiscoveryFilters(params.fallbackFilters);
+    const fallbackIsAutoBridge = targetSc ? isAutoBridgeSceneForPricing(targetSc, scenes) : false;
     totalCost += computeBaseProjectTokenCost(
       fallbackCount,
-      hasActiveDiscoveryFilters(fallbackFilters)
+      hasActiveDiscoveryFilters(fallbackFilters),
+      fallbackIsAutoBridge
     );
   }
 

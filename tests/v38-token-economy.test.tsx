@@ -13,6 +13,8 @@ import {
 } from '../shared/tokenEconomy';
 import { TokenConfirmationDialog, SimulatedStripeModal, MyTasteDialog } from '../components/SharedModals';
 import { UsageAnalyticsPage, calculateTelemetryForUser } from '../components/UsageAnalyticsPage';
+import HelpPage from '../components/HelpPage';
+import { isAutoBridgeSceneForPricing, createEmptyProjectScene } from '../shared/multiSceneUtils';
 import { BACKEND_REGRESSION_RUNBOOK } from '../docs/backend-regression-runbook';
 import { computeProjectHydrationFingerprint } from '../utils/projectHydrationFingerprint';
 import { sanitizeLabelProfile } from '../services/artistCacheService';
@@ -56,6 +58,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
 
     expect(TOKEN_PRICING).toMatchObject({
       SINGLE_SEED: 5,
+      BRIDGE_SCENE: 5,
       COMPLEX_QUERY: 10,
       PREFLIGHT_FLASH_FEE: 1,
       MAX_CREDITABLE_PREFLIGHT: 1,
@@ -66,6 +69,8 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(computeBaseProjectTokenCost(1, false)).toBe(5);
     expect(computeBaseProjectTokenCost(2, false)).toBe(10);
     expect(computeBaseProjectTokenCost(1, true)).toBe(10);
+    expect(computeBaseProjectTokenCost(2, false, true)).toBe(5);
+    expect(computeBaseProjectTokenCost(2, true, true)).toBe(10);
 
     // Pure cached Direct Hit (0T pre-flight -> 5T settlement)
     expect(computeRemainingSettlementTokens(5, 0)).toEqual({
@@ -371,6 +376,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     expect(await screen.findByTestId('token-economics-key-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('token-economics-key-strip')).toHaveTextContent('Auto-Bridge (5T) = £0.50 / ~$0.65');
     expect(screen.getByText('Token Revenue (Earned)')).toBeInTheDocument();
     expect(screen.getByText('Actual AI API Cost')).toBeInTheDocument();
     expect(screen.getByText('Net Gross Profit & Margin')).toBeInTheDocument();
@@ -925,6 +931,9 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     const multiRow = screen.getByTestId('token-gate-scene-breakdown');
     expect(multiRow).toHaveTextContent('Scenes:');
     expect(multiRow).toHaveTextContent('3 Scenes (2 Root · 1 Bridge)');
+    expect(screen.getByTestId('token-gate-bridge-pricing-hint')).toHaveTextContent(
+      '5T per root or auto-bridge scene · Overarching Zine & cross-scene links included'
+    );
 
     rerender(
       <TokenConfirmationDialog
@@ -940,6 +949,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
       />
     );
     expect(screen.getByTestId('token-gate-scene-breakdown')).toHaveTextContent('1 Scene');
+    expect(screen.queryByTestId('token-gate-bridge-pricing-hint')).toBeNull();
 
     rerender(
       <TokenConfirmationDialog
@@ -1002,6 +1012,68 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     fireEvent.click(doneBtn);
     expect(mockSave).toHaveBeenCalledWith([]);
 
+    unmount();
+  });
+
+  it('prices unfiltered Auto-Bridge scenes at 5T (15T for 2R+1B, 25T for 3R+2B) while keeping custom multi-root, filtered, and spoofed scenes at 10T and renders HelpPage copy', () => {
+    const s1 = { ...createEmptyProjectScene(0, 'Radiohead'), seedIds: ['radiohead-gb'] };
+    const b1 = {
+      ...createEmptyProjectScene(1, 'Radiohead::Madball'),
+      seedIds: ['radiohead-gb', 'madball-us'],
+      customName: 'Bridge Scene 1',
+      title: 'Bridge Scene 1',
+      name: 'Bridge Scene 1',
+    };
+    const s2 = { ...createEmptyProjectScene(2, 'Madball'), seedIds: ['madball-us'] };
+    const b2 = {
+      ...createEmptyProjectScene(3, 'Madball::Mogwai'),
+      seedIds: ['madball-us', 'mogwai-gb'],
+      customName: 'Bridge Scene 2',
+      title: 'Bridge Scene 2',
+      name: 'Bridge Scene 2',
+    };
+    const s3 = { ...createEmptyProjectScene(4, 'Mogwai'), seedIds: ['mogwai-gb'] };
+
+    // 2 Roots + 1 Auto-Bridge = 15T
+    const twoPlusOne = [s1, { ...b1, customName: 'Bridge Scene' }, s2];
+    const total2R1B = twoPlusOne.reduce(
+      (sum, sc) => sum + computeBaseProjectTokenCost(sc.seedIds.length, false, isAutoBridgeSceneForPricing(sc, twoPlusOne)),
+      0
+    );
+    expect(total2R1B).toBe(15);
+
+    // 3 Roots + 2 Auto-Bridges = 25T
+    const threePlusTwo = [s1, b1, s2, b2, s3];
+    const total3R2B = threePlusTwo.reduce(
+      (sum, sc) => sum + computeBaseProjectTokenCost(sc.seedIds.length, false, isAutoBridgeSceneForPricing(sc, threePlusTwo)),
+      0
+    );
+    expect(total3R2B).toBe(25);
+
+    // Filtered bridge scene stays 10T
+    const filteredBridge = { ...b1, discoveryFilters: { includeGenres: ['Post-Rock'] } };
+    expect(isAutoBridgeSceneForPricing(filteredBridge, [s1, filteredBridge, s2])).toBe(false);
+    expect(computeBaseProjectTokenCost(2, true, isAutoBridgeSceneForPricing(filteredBridge, [s1, filteredBridge, s2]))).toBe(10);
+
+    // Spoofed customName: 'Bridge Scene' with extra custom artist not in siblings stays 10T
+    const spoofedBridge = {
+      ...b1,
+      seedArtists: 'Radiohead::Madball::Deftones',
+      seedIds: ['radiohead-gb', 'madball-us', 'deftones-us'],
+    };
+    expect(isAutoBridgeSceneForPricing(spoofedBridge, [s1, spoofedBridge, s2])).toBe(false);
+    expect(computeBaseProjectTokenCost(3, false, isAutoBridgeSceneForPricing(spoofedBridge, [s1, spoofedBridge, s2]))).toBe(10);
+
+    // Custom multi-root scene without Bridge Scene title stays 10T
+    const customMulti = { ...b1, customName: 'Custom Mashup', title: 'Custom Mashup', name: 'Custom Mashup' };
+    expect(isAutoBridgeSceneForPricing(customMulti, [s1, customMulti, s2])).toBe(false);
+    expect(computeBaseProjectTokenCost(2, false, false)).toBe(10);
+
+    // HelpPage Multi-Scene card copy clarity
+    const { unmount } = render(<HelpPage onNavigate={vi.fn()} user={null} />);
+    expect(
+      screen.getByText(/5T per root or auto-bridge scene; 10T for custom multi-root\/filtered scenes; cross-scene links & Overarching Zine included at 0T extra/i)
+    ).toBeInTheDocument();
     unmount();
   });
 });

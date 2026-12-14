@@ -374,6 +374,67 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
       targetSceneId: 'scene-1',
     });
     expect(fullFailCost).toBeUndefined();
+
+    // Uncompleted Auto-Bridge scene refunds 5T while custom/filtered multi-root refunds 10T
+    const bridgeFailCost = computeUncompletedScenesRefundCost({
+      scenes: [
+        {
+          sceneId: 'scene-1',
+          seedArtists: 'Turnstile',
+          seedIds: ['turnstile-us'],
+          discoveryFilters: {},
+          graphData: { nodes: [{ id: 'turnstile-us' }], links: [] },
+        },
+        {
+          sceneId: 'scene-2',
+          customName: 'Bridge Scene',
+          title: 'Bridge Scene',
+          name: 'Bridge Scene',
+          seedArtists: 'Turnstile::Fugazi',
+          seedIds: ['turnstile-us', 'fugazi-us'],
+          discoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          sceneId: 'scene-3',
+          seedArtists: 'Fugazi',
+          seedIds: ['fugazi-us'],
+          discoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+        },
+      ],
+      targetSceneId: 'scene-2',
+    });
+    expect(bridgeFailCost).toBe(10);
+
+    const filteredBridgeFailCost = computeUncompletedScenesRefundCost({
+      scenes: [
+        {
+          sceneId: 'scene-1',
+          seedArtists: 'Turnstile',
+          seedIds: ['turnstile-us'],
+          discoveryFilters: {},
+          graphData: { nodes: [{ id: 'turnstile-us' }], links: [] },
+        },
+        {
+          sceneId: 'scene-2',
+          customName: 'Bridge Scene',
+          seedArtists: 'Turnstile::Fugazi',
+          seedIds: ['turnstile-us', 'fugazi-us'],
+          discoveryFilters: { includeGenres: ['Hardcore'] },
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          sceneId: 'scene-3',
+          seedArtists: 'Fugazi',
+          seedIds: ['fugazi-us'],
+          discoveryFilters: {},
+          graphData: { nodes: [], links: [] },
+        },
+      ],
+      targetSceneId: 'scene-2',
+    });
+    expect(filteredBridgeFailCost).toBe(15);
   });
 
   it('preserves prior scenes project.tokensSpent when refunding Scene 2 on an existing multi-scene project', async () => {

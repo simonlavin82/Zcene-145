@@ -61,6 +61,7 @@ exports.computeLiveSceneDuplicateState = computeLiveSceneDuplicateState;
 exports.buildCompositeSceneDuplicateMap = buildCompositeSceneDuplicateMap;
 exports.computeBridgeSceneArtistCounts = computeBridgeSceneArtistCounts;
 exports.isCrossoverSceneOnBoard = isCrossoverSceneOnBoard;
+exports.isAutoBridgeSceneForPricing = isAutoBridgeSceneForPricing;
 exports.computeDefaultDimmedCrossoverSceneIds = computeDefaultDimmedCrossoverSceneIds;
 const isoCountries_1 = require("./isoCountries");
 exports.SCENE_BASE_CENTER_X = 1000;
@@ -4043,6 +4044,92 @@ function isCrossoverSceneOnBoard(scene, curatedScenes) {
         }
     }
     return matchedSiblingCount >= 2 || isStrictSupersetOfSibling;
+}
+const DEFAULT_BRIDGE_PRICING_LABEL_RE = /^(?:bridge\s+scene|crossover)(?:\s+\d+)?$/i;
+function hasAnyActiveSceneFiltersForPricing(filters) {
+    if (!filters || typeof filters !== 'object')
+        return false;
+    if (typeof filters.foundedAfter === 'number' && Number.isFinite(filters.foundedAfter))
+        return true;
+    if (typeof filters.foundedBefore === 'number' && Number.isFinite(filters.foundedBefore))
+        return true;
+    if (Array.isArray(filters.includeOrigins) && filters.includeOrigins.some((v) => typeof v === 'string' && v.trim().length > 0))
+        return true;
+    if (Array.isArray(filters.excludeOrigins) && filters.excludeOrigins.some((v) => typeof v === 'string' && v.trim().length > 0))
+        return true;
+    if (Array.isArray(filters.includeGenres) && filters.includeGenres.some((v) => typeof v === 'string' && v.trim().length > 0))
+        return true;
+    if (Array.isArray(filters.anchorLabels) && filters.anchorLabels.some((v) => typeof v === 'string' && v.trim().length > 0))
+        return true;
+    return false;
+}
+function resolvePricingSceneSeeds(scene) {
+    const isCurated = Boolean(scene.curatedSeedArtists?.trim()) || (scene.graphData?.nodes?.length ?? 0) > 0;
+    const raw = isCurated
+        ? resolveSceneSeedList(scene)
+        : (() => {
+            const draftSeeds = toSeedArtistsArray(scene.seedArtists);
+            return draftSeeds.length > 0 ? draftSeeds : resolveSceneSeedList(scene);
+        })();
+    const unique = [];
+    for (const seed of raw) {
+        const trimmed = typeof seed === 'string' ? seed.trim() : '';
+        if (!trimmed)
+            continue;
+        if (!isCanonicalSeedMatch(trimmed, unique)) {
+            unique.push(trimmed);
+        }
+    }
+    return unique;
+}
+/**
+ * Authoritative 5T Auto-Bridge Scene pricing classifier shared by frontend and Cloud Functions:
+ * 1. Zero active Discovery Anchors (filtered scenes always stay 10T).
+ * 2. Default bridge/crossover label (custom-authored multi-root scenes stay 10T).
+ * 3. Board has >= 2 scenes and this scene has >= 2 unique roots touching >= 2 distinct siblings
+ *    (and is not a proper subset of a sibling scene).
+ * 4. Every root in this scene belongs to at least one sibling scene (anti-spoof guard).
+ */
+function isAutoBridgeSceneForPricing(scene, allScenes) {
+    if (!scene || !Array.isArray(allScenes) || allScenes.length < 2)
+        return false;
+    if (hasAnyActiveSceneFiltersForPricing(scene.discoveryFilters))
+        return false;
+    const explicitCustom = typeof scene.customName === 'string' ? scene.customName.trim() : '';
+    const fallbackTitle = typeof scene.title === 'string' ? scene.title.trim() : '';
+    const fallbackName = typeof scene.name === 'string' ? scene.name.trim() : '';
+    const labelToCheck = explicitCustom || fallbackTitle || fallbackName;
+    if (!DEFAULT_BRIDGE_PRICING_LABEL_RE.test(labelToCheck))
+        return false;
+    const targetSeeds = resolvePricingSceneSeeds(scene);
+    if (targetSeeds.length < 2)
+        return false;
+    const targetKey = scene.sceneId || scene.id || '';
+    let matchedSiblingCount = 0;
+    const allSiblingSeeds = [];
+    for (const sibling of allScenes) {
+        if (!sibling || sibling === scene)
+            continue;
+        const siblingKey = sibling.sceneId || sibling.id || '';
+        if (targetKey && siblingKey && siblingKey === targetKey)
+            continue;
+        const siblingSeeds = resolvePricingSceneSeeds(sibling);
+        if (siblingSeeds.length === 0)
+            continue;
+        const isProperSubsetOfSibling = siblingSeeds.length > targetSeeds.length &&
+            targetSeeds.every((seed) => isCanonicalSeedMatch(seed, siblingSeeds));
+        if (isProperSubsetOfSibling) {
+            return false;
+        }
+        if (targetSeeds.some((seed) => isCanonicalSeedMatch(seed, siblingSeeds))) {
+            matchedSiblingCount += 1;
+        }
+        for (const sSeed of siblingSeeds) {
+            allSiblingSeeds.push(sSeed);
+        }
+    }
+    return (matchedSiblingCount >= 2 &&
+        targetSeeds.every((seed) => isCanonicalSeedMatch(seed, allSiblingSeeds)));
 }
 /**
  * Returns the canonical scene keys of curated Crossover scenes that should have

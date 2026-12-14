@@ -42,6 +42,7 @@ function isProtectedAdminIdentity(uid, email) {
 }
 exports.TOKEN_PRICING = {
     SINGLE_SEED: 5,
+    BRIDGE_SCENE: 5,
     COMPLEX_QUERY: 10,
     PREFLIGHT_FLASH_FEE: 1,
     MAX_CREDITABLE_PREFLIGHT: 1,
@@ -105,8 +106,12 @@ function usdToGbp(usd) {
     const safeUsd = Number.isFinite(usd) ? usd : 0;
     return Number((safeUsd / exports.GBP_TO_USD_RATE).toFixed(4));
 }
-function computeBaseProjectTokenCost(seedCount, hasActiveFilters) {
-    return (seedCount > 1 || hasActiveFilters) ? exports.TOKEN_PRICING.COMPLEX_QUERY : exports.TOKEN_PRICING.SINGLE_SEED;
+function computeBaseProjectTokenCost(seedCount, hasActiveFilters, isBridgeScene = false) {
+    if (hasActiveFilters)
+        return exports.TOKEN_PRICING.COMPLEX_QUERY;
+    if (isBridgeScene)
+        return exports.TOKEN_PRICING.BRIDGE_SCENE;
+    return seedCount > 1 ? exports.TOKEN_PRICING.COMPLEX_QUERY : exports.TOKEN_PRICING.SINGLE_SEED;
 }
 function computeRemainingSettlementTokens(totalProjectCost, preFlightTokensDeducted) {
     const safePreFlight = Math.max(0, Math.floor(preFlightTokensDeducted || 0));

@@ -1280,18 +1280,28 @@ export const TokenConfirmationDialog: React.FC<{
             )}
 
             {type !== 'live_chat_search' && sceneBreakdown && sceneBreakdown.totalScenes > 0 && (
-              <div
-                data-testid="token-gate-scene-breakdown"
-                className="flex items-center justify-between gap-2 font-mono text-xs pb-2.5 border-b border-zinc-800"
-              >
-                <span className="text-zinc-400 whitespace-nowrap">
-                  {sceneBreakdown.isUpdate ? 'New Scenes:' : 'Scenes:'}
-                </span>
-                <span className="text-zinc-200 text-right">
-                  {sceneBreakdown.bridgeScenes > 0
-                    ? `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'} (${sceneBreakdown.rootScenes} Root · ${sceneBreakdown.bridgeScenes} Bridge)`
-                    : `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'}`}
-                </span>
+              <div className="pb-2.5 border-b border-zinc-800 space-y-1.5">
+                <div
+                  data-testid="token-gate-scene-breakdown"
+                  className="flex items-center justify-between gap-2 font-mono text-xs"
+                >
+                  <span className="text-zinc-400 whitespace-nowrap">
+                    {sceneBreakdown.isUpdate ? 'New Scenes:' : 'Scenes:'}
+                  </span>
+                  <span className="text-zinc-200 text-right">
+                    {sceneBreakdown.bridgeScenes > 0
+                      ? `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'} (${sceneBreakdown.rootScenes} Root · ${sceneBreakdown.bridgeScenes} Bridge)`
+                      : `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'}`}
+                  </span>
+                </div>
+                {sceneBreakdown.bridgeScenes > 0 && (
+                  <p
+                    data-testid="token-gate-bridge-pricing-hint"
+                    className="text-[11px] text-zinc-500 leading-relaxed"
+                  >
+                    5T per root or auto-bridge scene · Overarching Zine &amp; cross-scene links included
+                  </p>
+                )}
               </div>
             )}
 

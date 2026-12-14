@@ -33,6 +33,7 @@ export function isProtectedAdminIdentity(uid?: string | null, email?: string | n
 
 export const TOKEN_PRICING = {
   SINGLE_SEED: 5,
+  BRIDGE_SCENE: 5,
   COMPLEX_QUERY: 10,
   PREFLIGHT_FLASH_FEE: 1,
   MAX_CREDITABLE_PREFLIGHT: 1,
@@ -117,8 +118,14 @@ export function usdToGbp(usd: number): number {
   return Number((safeUsd / GBP_TO_USD_RATE).toFixed(4));
 }
 
-export function computeBaseProjectTokenCost(seedCount: number, hasActiveFilters: boolean): 5 | 10 {
-  return (seedCount > 1 || hasActiveFilters) ? TOKEN_PRICING.COMPLEX_QUERY : TOKEN_PRICING.SINGLE_SEED;
+export function computeBaseProjectTokenCost(
+  seedCount: number,
+  hasActiveFilters: boolean,
+  isBridgeScene: boolean = false
+): 5 | 10 {
+  if (hasActiveFilters) return TOKEN_PRICING.COMPLEX_QUERY;
+  if (isBridgeScene) return TOKEN_PRICING.BRIDGE_SCENE;
+  return seedCount > 1 ? TOKEN_PRICING.COMPLEX_QUERY : TOKEN_PRICING.SINGLE_SEED;
 }
 
 export function computeRemainingSettlementTokens(

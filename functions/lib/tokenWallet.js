@@ -57,12 +57,17 @@ function computeUncompletedScenesRefundCost(params) {
     for (const sc of uncompletedScenes) {
         const scSeeds = (0, multiSceneUtils_1.toSeedArtistsArray)(sc?.seedArtists);
         const scFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(sc?.discoveryFilters);
-        totalCost += (0, tokenEconomy_1.computeBaseProjectTokenCost)(scSeeds.length || 1, (0, cacheQualification_1.hasActiveDiscoveryFilters)(scFilters));
+        const scIsAutoBridge = (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(sc, scenes);
+        totalCost += (0, tokenEconomy_1.computeBaseProjectTokenCost)(scSeeds.length || 1, (0, cacheQualification_1.hasActiveDiscoveryFilters)(scFilters), scIsAutoBridge);
     }
     if (!targetIncluded) {
+        const targetSc = params.targetSceneId
+            ? scenes.find((s) => (s.sceneId || s.id) === params.targetSceneId)
+            : undefined;
         const fallbackCount = (params.fallbackArtists || []).filter(Boolean).length || 1;
         const fallbackFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(params.fallbackFilters);
-        totalCost += (0, tokenEconomy_1.computeBaseProjectTokenCost)(fallbackCount, (0, cacheQualification_1.hasActiveDiscoveryFilters)(fallbackFilters));
+        const fallbackIsAutoBridge = targetSc ? (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(targetSc, scenes) : false;
+        totalCost += (0, tokenEconomy_1.computeBaseProjectTokenCost)(fallbackCount, (0, cacheQualification_1.hasActiveDiscoveryFilters)(fallbackFilters), fallbackIsAutoBridge);
     }
     return totalCost > 0 ? totalCost : undefined;
 }

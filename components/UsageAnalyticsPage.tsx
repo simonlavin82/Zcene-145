@@ -27,6 +27,7 @@ import {
 } from '../shared/tokenEconomy';
 import { Button, ToolbarSearch } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
+import { isAutoBridgeSceneForPricing } from '../shared/multiSceneUtils';
 
 export const DEFAULT_CUSTOMER_EMAIL = 'simon.lavin1@gmail.com';
 
@@ -1092,6 +1093,8 @@ export const TokenEconomicsKeyStrip: React.FC<{ isNormalUserView: boolean }> = (
 
     const singleGbp = tokensToGbp(TOKEN_PRICING.SINGLE_SEED).toFixed(2);
     const singleUsd = tokensToUsd(TOKEN_PRICING.SINGLE_SEED).toFixed(2);
+    const bridgeGbp = tokensToGbp(TOKEN_PRICING.BRIDGE_SCENE).toFixed(2);
+    const bridgeUsd = tokensToUsd(TOKEN_PRICING.BRIDGE_SCENE).toFixed(2);
     const complexGbp = tokensToGbp(TOKEN_PRICING.COMPLEX_QUERY).toFixed(2);
     const complexUsd = tokensToUsd(TOKEN_PRICING.COMPLEX_QUERY).toFixed(2);
     const multiSceneMaxGbp = tokensToGbp(TOKEN_PRICING.COMPLEX_QUERY * 5).toFixed(2);
@@ -1117,6 +1120,10 @@ export const TokenEconomicsKeyStrip: React.FC<{ isNormalUserView: boolean }> = (
             <span className="hidden sm:inline text-zinc-700 select-none">•</span>
             <span className="whitespace-nowrap">
                 Single-Root (<span className="font-mono text-white">5T</span>) = <span className="font-mono text-zinc-300">£{singleGbp} / ~${singleUsd}</span>
+            </span>
+            <span className="hidden sm:inline text-zinc-700 select-none">•</span>
+            <span className="whitespace-nowrap">
+                Auto-Bridge (<span className="font-mono text-white">5T</span>) = <span className="font-mono text-zinc-300">£{bridgeGbp} / ~${bridgeUsd}</span>
             </span>
             <span className="hidden sm:inline text-zinc-700 select-none">•</span>
             <span className="whitespace-nowrap">
@@ -2253,7 +2260,8 @@ export const calculateTelemetryForUser = (
             ? activeParsedScenes.reduce((sum: number, s: any) => {
                 const sSeeds = parseSceneSeeds(s.seedArtists);
                 const sFilters = hasSceneActiveFilters(s.discoveryFilters);
-                return sum + computeBaseProjectTokenCost(Math.max(1, sSeeds.length), sFilters);
+                const sIsAutoBridge = isAutoBridgeSceneForPricing(s, activeParsedScenes);
+                return sum + computeBaseProjectTokenCost(Math.max(1, sSeeds.length), sFilters, sIsAutoBridge);
               }, 0)
             : computeBaseProjectTokenCost(Math.max(1, seeds.length), hasFilters);
         const hasMultiSeedScene = activeParsedScenes.length > 0

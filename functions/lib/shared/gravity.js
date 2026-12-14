@@ -14,6 +14,10 @@ exports.computeLineageProximity = computeLineageProximity;
 exports.collectProjectGravityRoots = collectProjectGravityRoots;
 exports.isArtistProjectRoot = isArtistProjectRoot;
 exports.resolveGravityTargetRoots = resolveGravityTargetRoots;
+exports.normalizeGravityEntityId = normalizeGravityEntityId;
+exports.normalizeGravityRootOverrides = normalizeGravityRootOverrides;
+exports.areGravityRootOverridesEqual = areGravityRootOverridesEqual;
+exports.pruneGravityRootOverrides = pruneGravityRootOverrides;
 exports.SONIC_DNA_AXES = [
     'aggression',
     'atmosphere',
@@ -681,5 +685,107 @@ function resolveGravityTargetRoots(params) {
         return a.displayName.localeCompare(b.displayName);
     });
     return ranked;
+}
+/**
+ * Normalizes a raw artist/root identifier into its canonical Gravity entity key.
+ */
+function normalizeGravityEntityId(raw) {
+    return normalizeEntitySlug(raw);
+}
+/**
+ * Normalizes and sorts a per-artist Gravity root override map (`artistCanonicalId -> rootCanonicalId`).
+ * Drops invalid entries and self-comparisons, returning a deterministic key-sorted map.
+ */
+function normalizeGravityRootOverrides(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        return {};
+    const entries = [];
+    for (const [rawArtistKey, rawRootVal] of Object.entries(raw)) {
+        if (typeof rawArtistKey !== 'string' || typeof rawRootVal !== 'string')
+            continue;
+        const artistKey = normalizeEntitySlug(rawArtistKey);
+        const rootKey = normalizeEntitySlug(rawRootVal);
+        if (!artistKey || !rootKey)
+            continue;
+        if (areCanonicalIdsCompatible(artistKey, rootKey))
+            continue;
+        entries.push([artistKey, rootKey]);
+    }
+    entries.sort((a, b) => a[0].localeCompare(b[0]));
+    const result = {};
+    for (const [k, v] of entries) {
+        result[k] = v;
+    }
+    return result;
+}
+/**
+ * Compares two Gravity root override maps for canonical equality.
+ */
+function areGravityRootOverridesEqual(a, b) {
+    const normA = normalizeGravityRootOverrides(a);
+    const normB = normalizeGravityRootOverrides(b);
+    const keysA = Object.keys(normA);
+    const keysB = Object.keys(normB);
+    if (keysA.length !== keysB.length)
+        return false;
+    for (let i = 0; i < keysA.length; i++) {
+        const key = keysA[i];
+        if (key !== keysB[i] || normA[key] !== normB[key])
+            return false;
+    }
+    return true;
+}
+/**
+ * Prunes stale Gravity root overrides when scenes or roots are removed during Edit/Fork.
+ * Drops overrides targeting removed roots, removed artists, or single-root boards.
+ */
+function pruneGravityRootOverrides(overrides, params) {
+    const normalized = normalizeGravityRootOverrides(overrides);
+    const keys = Object.keys(normalized);
+    if (keys.length === 0)
+        return {};
+    const survivingRoots = collectProjectGravityRoots({
+        nodes: params.nodes,
+        scenes: params.scenes,
+        seedArtists: params.seedArtists,
+    });
+    if (survivingRoots.length <= 1)
+        return {};
+    const survivingArtists = [];
+    const pushArtist = (n) => {
+        if (n && n.type === 'artist') {
+            survivingArtists.push(n);
+        }
+    };
+    for (const n of params.artistNodes ?? params.nodes ?? []) {
+        pushArtist(n);
+    }
+    if (survivingArtists.length === 0 && Array.isArray(params.scenes)) {
+        for (const sc of params.scenes) {
+            for (const n of sc?.graphData?.nodes ?? []) {
+                pushArtist(n);
+            }
+        }
+    }
+    const prunedEntries = [];
+    for (const artistKey of keys) {
+        const rootKey = normalized[artistKey];
+        if (survivingArtists.length > 0 &&
+            findMatchingArtistNodeIds(survivingArtists, artistKey).length === 0) {
+            continue;
+        }
+        const matchedRoot = survivingRoots.find((r) => areCanonicalIdsCompatible(rootKey, r.canonicalId));
+        if (!matchedRoot)
+            continue;
+        if (areCanonicalIdsCompatible(artistKey, matchedRoot.canonicalId))
+            continue;
+        prunedEntries.push([artistKey, matchedRoot.canonicalId]);
+    }
+    prunedEntries.sort((a, b) => a[0].localeCompare(b[0]));
+    const result = {};
+    for (const [k, v] of prunedEntries) {
+        result[k] = v;
+    }
+    return result;
 }
 //# sourceMappingURL=gravity.js.map
