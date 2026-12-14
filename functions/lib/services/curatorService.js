@@ -3334,6 +3334,7 @@ const COMPOUND_GENRE_PHRASES = [
     ['synthpop', ['electronic', 'pop']],
     ['electropop', ['electronic', 'pop']],
     ['dance pop', ['electronic', 'pop']],
+    ['shibuya kei', ['electronic', 'pop', 'alternative', 'rock']],
     ['folk metal', ['folk', 'metal', 'rock']],
     ['folk punk', ['folk', 'punk', 'rock']],
     ['folk rock', ['folk', 'rock']],
@@ -3352,6 +3353,7 @@ const COMPOUND_GENRE_PHRASES = [
     ['soul punk', ['punk', 'rock', 'r b soul']],
     ['dream pop', ['rock', 'alternative', 'pop']],
     ['indie pop', ['rock', 'alternative', 'pop']],
+    ['art pop', ['pop', 'rock', 'alternative']],
     ['singer songwriter', ['singer songwriter']],
     ['drum and bass', ['electronic']],
     ['uk garage', ['electronic']],
@@ -3560,7 +3562,7 @@ const ZCENE_UMBRELLA_CROSSOVER_TOKENS = [
     'hardcore punk', 'post hardcore', 'melodic hardcore', 'youth crew', 'straight edge',
     'new york hardcore', 'nyhc', 'metalcore', 'deathcore', 'mathcore', 'grindcore', 'powerviolence',
     'thrash', 'crust', 'sludge', 'doom', 'stoner', 'shoegaze', 'blackgaze', 'slowcore',
-    'britpop', 'synthpop', 'synth pop', 'electropop', 'krautrock', 'goth', 'gothic',
+    'britpop', 'synthpop', 'synth pop', 'electropop', 'shibuya kei', 'art pop', 'krautrock', 'goth', 'gothic',
     'industrial', 'garage', 'psychedelic', 'ska', 'psychobilly', 'riot grrrl', 'queercore',
     'sasscore', 'orgcore', 'electronic rock', 'electro rock', 'dance punk', 'synth rock'
 ];
@@ -3657,12 +3659,16 @@ const isCatalogCorroboratedNonHostileGenre = (itunesGenreRaw, zceneGenreRaw) => 
     }
     const isAppleUmbrella = CATALOG_CORROBORATED_APPLE_UMBRELLA_TOKENS.some((token) => containsWord(itunesGenre, token));
     const isAppleElectronicUmbrella = CATALOG_CORROBORATED_APPLE_ELECTRONIC_TOKENS.some((token) => containsWord(itunesGenre, token));
-    if (!isAppleUmbrella && !isAppleElectronicUmbrella)
+    const isAppleWorldwideUmbrella = itunesGenre === 'worldwide' || itunesGenre === 'world';
+    if (!isAppleUmbrella && !isAppleElectronicUmbrella && !isAppleWorldwideUmbrella)
         return false;
     if (zceneGenreRaw !== undefined) {
         const zceneGenre = (0, exports.normalizeGenreText)(zceneGenreRaw);
         if (!zceneGenre || zceneGenre === 'unknown')
             return false;
+        if (isAppleWorldwideUmbrella) {
+            return true;
+        }
         const { families: zceneFamilies } = (0, exports.resolveGenreFamilies)(zceneGenre);
         if (isAppleElectronicUmbrella && !isAppleUmbrella) {
             if (zceneFamilies.has('electronic'))
@@ -5974,8 +5980,10 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 break;
         }
         // V47.10 / V47.16 Bidirectional Leading "The " fallback (e.g. "Murder City Devils" <-> "The Murder City Devils")
-        // Fires when primary exact matches are empty OR when primary exact matches failed to resolve a Tier 1 winner (e.g. 0-album stub).
+        // Fires when primary exact matches are empty OR failed without Tier 1 Ambiguity (e.g. 0-album stub or wrong-genre stub).
+        const primaryHasTier1Ambiguity = baseExactMatches.filter((r) => (0, exports.evaluateGenreMatch)(r.primaryGenreName, genre, summary)).length > 1;
         const canTryOptionalTheInTier1 = !shouldStopScraping() &&
+            !primaryHasTier1Ambiguity &&
             Boolean(articleVariantName) &&
             (0, exports.artistNamesMatchWithOptionalThe)(articleVariantName, cleanArtistName, {
                 requireMultiWordForOptionalThe: !requiresCatalogCorroboration,

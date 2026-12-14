@@ -131,6 +131,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
       expect(formatGenreDisplayLabel('drum-and-bass')).toBe('Drum & Bass');
       expect(formatGenreDisplayLabel('idm')).toBe('IDM');
       expect(formatGenreDisplayLabel('uk-garage')).toBe('UK Garage');
+      expect(normalizeGenreId('Shibuyakei')).toBe('shibuya-kei');
+      expect(formatGenreDisplayLabel('Shibuya-kei')).toBe('Shibuya-kei');
     });
 
     it('sanitizes genre descriptions removing em-dashes, citations, and enforcing length bounds', () => {

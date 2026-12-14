@@ -5697,3 +5697,353 @@ describe('Phase 2 (Track 1): Isolated Pre-Recording Classical Fast-Path (Option 
     ]);
   });
 });
+
+describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Leading-The Ambiguity Guard', () => {
+  it('allows Worldwide/World as non-hostile catalog-corroborated umbrella for Midori Takada (#741998752) in Tier 3 while blocking Tier 1 free passes and 1-album homonyms', async () => {
+    expect(evaluateGenreMatch('Worldwide', 'Ambient', '')).toBe(false);
+    expect(isCatalogCorroboratedNonHostileGenre('Worldwide', 'Ambient')).toBe(true);
+    expect(isCatalogCorroboratedNonHostileGenre('World', 'Ambient')).toBe(true);
+    expect(isCatalogCorroboratedNonHostileGenre('Worldwide Karaoke', 'Ambient')).toBe(false);
+    expect(isCatalogCorroboratedNonHostileGenre('Worldwide', 'unknown')).toBe(false);
+
+    let nowMs = 0;
+    const pacer = createItunesPacer({
+      minIntervalMs: 0,
+      cooldownMs: 1000,
+      maxCooldownRetries: 1,
+      sleepFn: async (ms: number) => {
+        nowMs += ms;
+      },
+      nowFn: () => nowMs,
+    });
+
+    const requestedUrls: string[] = [];
+    const midoriSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes('entity=musicArtist')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'artist',
+                artistId: 741998752,
+                artistName: 'Midori Takada',
+                primaryGenreName: 'Worldwide',
+              },
+            ],
+          }),
+        } as any;
+      }
+      if (url.includes('lookup?id=741998752')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'artist',
+                artistId: 741998752,
+                artistName: 'Midori Takada',
+                primaryGenreName: 'Worldwide',
+              },
+              {
+                wrapperType: 'collection',
+                collectionType: 'Album',
+                artistId: 741998752,
+                artistName: 'Midori Takada',
+                collectionId: 901001,
+                collectionName: 'Through the Looking Glass',
+                primaryGenreName: 'Worldwide',
+                releaseDate: '1983-01-01T00:00:00Z',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/midori1/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                collectionType: 'Album',
+                artistId: 741998752,
+                artistName: 'Midori Takada',
+                collectionId: 901002,
+                collectionName: 'Tree of Life',
+                primaryGenreName: 'Electronic',
+                releaseDate: '1999-05-01T00:00:00Z',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/midori2/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ results: [] }),
+      } as any;
+    });
+
+    try {
+      const res = await scrapeImageUrlBackend(
+        'Midori Takada',
+        'artist',
+        'Ambient',
+        'Japanese ambient and minimalist percussion pioneer.',
+        'Tokyo, Japan',
+        [
+          { albumName: 'Through the Looking Glass', releaseYear: '1983' },
+          { albumName: 'Tree of Life', releaseYear: '1999' },
+        ],
+        'jp',
+        '1981',
+        { pacer }
+      );
+      expect(res.itunesArtistId).toBe(741998752);
+      expect(res.imageUrl).toContain('600x600bb.jpg');
+      expect(res.reconciledDiscography).toHaveLength(2);
+      expect(requestedUrls.every((u) => u.includes('country=JP'))).toBe(true);
+    } finally {
+      midoriSpy.mockRestore();
+    }
+
+    // Negative test: a 1-album 'Worldwide' homonym stays blocked in Tier 3 (requires >= 2 matches)
+    const homonymSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      const url = String(input);
+      if (url.includes('entity=musicArtist')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'artist',
+                artistId: 888999,
+                artistName: 'Obscure Homonym Band',
+                primaryGenreName: 'Worldwide',
+              },
+            ],
+          }),
+        } as any;
+      }
+      if (url.includes('lookup?id=888999')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'artist',
+                artistId: 888999,
+                artistName: 'Obscure Homonym Band',
+                primaryGenreName: 'Worldwide',
+              },
+              {
+                wrapperType: 'collection',
+                collectionType: 'Album',
+                artistId: 888999,
+                artistName: 'Obscure Homonym Band',
+                collectionId: 888001,
+                collectionName: 'First Steps',
+                primaryGenreName: 'Worldwide',
+                releaseDate: '2005-01-01T00:00:00Z',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/homonym/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ results: [] }),
+      } as any;
+    });
+
+    try {
+      const homonymRes = await scrapeImageUrlBackend(
+        'Obscure Homonym Band',
+        'artist',
+        'Ambient',
+        'Atmospheric ambient project from Berlin.',
+        'Berlin, Germany',
+        [
+          { albumName: 'First Steps', releaseYear: '2005' },
+          { albumName: 'Second Horizon', releaseYear: '2008' },
+        ],
+        'de',
+        '2003',
+        { pacer }
+      );
+      expect(homonymRes.imageUrl).toBeNull();
+      expect(homonymRes.itunesArtistId).toBeNull();
+    } finally {
+      homonymSpy.mockRestore();
+    }
+  });
+
+  it('supports Shibuya-kei and Art Pop crossovers, preserves pure Electronic/Experimental isolation, and skips Tier 1 Leading-The on Tier 1 Ambiguity (Cornelius)', async () => {
+    for (const appleGenre of ['Alternative', 'Rock', 'J-Pop', 'Electronic']) {
+      expect(evaluateGenreMatch(appleGenre, 'Shibuya-kei / Electronic / Experimental', '')).toBe(true);
+      expect(isCatalogCorroboratedNonHostileGenre(appleGenre, 'Shibuya-kei / Electronic / Experimental')).toBe(true);
+    }
+    for (const appleGenre of ['Rock', 'Alternative', 'Pop']) {
+      expect(evaluateGenreMatch(appleGenre, 'Art Pop', '')).toBe(true);
+      expect(isCatalogCorroboratedNonHostileGenre(appleGenre, 'Art Pop')).toBe(true);
+    }
+
+    // Non-regression: pure Electronic / Experimental stays strictly blocked against Rock / Pop / Alternative
+    for (const appleGenre of ['Rock', 'Pop', 'Alternative']) {
+      expect(evaluateGenreMatch(appleGenre, 'Electronic / Experimental', '')).toBe(false);
+      expect(isCatalogCorroboratedNonHostileGenre(appleGenre, 'Electronic / Experimental')).toBe(false);
+    }
+
+    let nowMs = 0;
+    const pacer = createItunesPacer({
+      minIntervalMs: 0,
+      cooldownMs: 1000,
+      maxCooldownRetries: 1,
+      sleepFn: async (ms: number) => {
+        nowMs += ms;
+      },
+      nowFn: () => nowMs,
+    });
+
+    const requestedUrls: string[] = [];
+    const corneliusSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes('entity=musicArtist') && decodeURIComponent(url).includes('term=Cornelius')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              { wrapperType: 'artist', artistId: 111001, artistName: 'Cornelius', primaryGenreName: 'Electronic' },
+              { wrapperType: 'artist', artistId: 111002, artistName: 'Cornelius', primaryGenreName: 'Electronic' },
+              { wrapperType: 'artist', artistId: 111003, artistName: 'Cornelius', primaryGenreName: 'Dance' },
+            ],
+          }),
+        } as any;
+      }
+      if (url.includes('entity=song')) {
+        const decoded = decodeURIComponent(url);
+        if (decoded.includes('Fantasma')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 280673,
+                  artistName: 'Cornelius',
+                  collectionId: 500101,
+                  collectionName: 'Fantasma',
+                  trackName: 'Mic Check',
+                  primaryGenreName: 'Alternative',
+                  releaseDate: '1997-08-06T00:00:00Z',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/fantasma/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (decoded.includes('Point')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 280673,
+                  artistName: 'Cornelius',
+                  collectionId: 500102,
+                  collectionName: 'Point',
+                  trackName: 'Drop',
+                  primaryGenreName: 'J-Pop',
+                  releaseDate: '2001-10-24T00:00:00Z',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/point/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+      }
+      if (url.includes('lookup?id=280673')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              { wrapperType: 'artist', artistId: 280673, artistName: 'Cornelius', primaryGenreName: 'Alternative' },
+              {
+                wrapperType: 'collection',
+                collectionType: 'Album',
+                artistId: 280673,
+                artistName: 'Cornelius',
+                collectionId: 500101,
+                collectionName: 'Fantasma',
+                primaryGenreName: 'Alternative',
+                releaseDate: '1997-08-06T00:00:00Z',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/fantasma/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                collectionType: 'Album',
+                artistId: 280673,
+                artistName: 'Cornelius',
+                collectionId: 500102,
+                collectionName: 'Point',
+                primaryGenreName: 'J-Pop',
+                releaseDate: '2001-10-24T00:00:00Z',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/point/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ results: [] }),
+      } as any;
+    });
+
+    try {
+      const res = await scrapeImageUrlBackend(
+        'Cornelius',
+        'artist',
+        'Shibuya-kei / Electronic / Experimental',
+        'Keigo Oyamada project blending Shibuya-kei sampling, electronics, and indie pop.',
+        'Tokyo, Japan',
+        [
+          { albumName: 'Fantasma', releaseYear: '1997' },
+          { albumName: 'Point', releaseYear: '2001' },
+        ],
+        'jp',
+        '1989',
+        { pacer }
+      );
+      expect(res.itunesArtistId).toBe(280673);
+      expect(res.imageUrl).toContain('600x600bb.jpg');
+      expect(res.reconciledDiscography).toHaveLength(2);
+      // Primary Tier 1 Ambiguity (3 exact 'Cornelius' matches) must skip Leading-The ("The Cornelius")
+      expect(requestedUrls.some((u) => decodeURIComponent(u).includes('The Cornelius'))).toBe(false);
+    } finally {
+      corneliusSpy.mockRestore();
+    }
+  });
+});
