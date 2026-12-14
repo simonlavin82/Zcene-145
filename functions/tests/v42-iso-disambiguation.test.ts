@@ -20,7 +20,9 @@ import {
 import {
   isFullyQualifiedEntityProfile,
   qualifyCacheEntry,
+  isCatalogVerifiedArtist,
 } from '../../services/cacheQualification';
+import { translateError } from '../../services/errorTranslationLayer';
 import {
   resolveArtistAudioPreview,
   clearPreviewMemoryCacheForTests,
@@ -29,6 +31,8 @@ import {
   resolveSceneContextNodes,
   buildHydrationIdentityLockBlock,
   scrapeImageUrlBackend,
+  verifySeedInItunesCatalogBackend,
+  isGenericPlaceholderRelease,
   normalizeGenreText,
   evaluateGenreMatch,
   isAppleElectronicHardcoreGenre,
@@ -737,18 +741,20 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(store.has('artists/rocking-horse-winner')).toBe(false);
     });
 
-    it('(d) V47.18 Pillars A & B: locks pre-flight seed identity across validateSeedOriginCallable -> executeCurationPipeline -> processCurationJob (0 redundant Flash calls) and guards Escape Hatch (!isAmbiguous && !originHint && !genreHint)', async () => {
+    it('(d) V47.18 / V49.2 Pillars A & B: enforces verifySeedInItunesCatalogBackend across BOTH Initial Pre-Flight and Escape Hatch with rejectedItunesArtistIds while locking seed identity downstream (0 redundant Flash calls)', async () => {
       const fs = await import('fs');
       const path = await import('path');
       const pipelineSrc = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
       const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
 
-      // 1. Pillar A: Escape Hatch Guard in validateSeedOriginCallable checks !isAmbiguous && !isEscapeHatchQuery (originHint, genreHint, mode === "escape_hatch")
+      // 1. Front-door unified $0 iTunes Catalog Proof across BOTH Initial Pre-Flight & Escape Hatch
       expect(pipelineSrc).toContain('const isEscapeHatchQuery = Boolean(');
       expect(pipelineSrc).toContain('(typeof originHint === "string" && originHint.trim()) ||');
       expect(pipelineSrc).toContain('(typeof genreHint === "string" && genreHint.trim()) ||');
       expect(pipelineSrc).toContain('mode === "escape_hatch"');
-      expect(pipelineSrc).toContain('if (!isAmbiguous && !isEscapeHatchQuery && validationResult.id)');
+      expect(pipelineSrc).toContain('verifySeedInItunesCatalogBackend(');
+      expect(pipelineSrc).toContain('rejectedItunesArtistIds: isEscapeHatchQuery ? normalizedRejectedIds : []');
+      expect(pipelineSrc).toContain('isEscapeHatch: isEscapeHatchQuery');
 
       // 2. Pillar B: Both resolveSceneTopologyBackend and processCurationJob lock pre-validated seed identity and bypass redundant Flash calls
       expect(pipelineSrc).toContain('const hasLockedPreFlightIdentity = Boolean(');
@@ -1098,6 +1104,441 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(extractCountrySlug('Bangkok (Thailand)')).toBe('th');
       expect(extractCountrySlug('Toronto, Canada (formerly London, UK)')).toBe('ca');
       expect(doesOriginMatchExpectedIso('Toronto, Canada (formerly London, UK)', 'gb')).toBe(false);
+    });
+  });
+
+  describe('12. Strict Zero-Search $0 Front-Door Bouncer & Zero Tier 1 Pollution (V49.2)', () => {
+    it('1. Escape Hatch Storefront Trap: rejects Afraid To Die (UK) when the only iTunes hit on country=GB is the rejected US artistId', async () => {
+      const fetchMock = vi.spyOn(global, 'fetch' as any).mockImplementation(async (url: string) => {
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 9001001,
+                  artistName: 'Afraid To Die',
+                  primaryGenreName: 'Punk',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({ resultCount: 0, results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await verifySeedInItunesCatalogBackend({
+          artistName: 'Afraid To Die',
+          genre: 'Hardcore Punk',
+          origin: 'London, UK',
+          foundedYear: '2025',
+          knownReleases: [{ title: 'Hell Is a Place in My Mind', year: '2026' }],
+          isEscapeHatch: true,
+          rejectedItunesArtistIds: [9001001],
+        });
+
+        expect(res.verified).toBe(false);
+        expect(res.itunesArtistId).toBeNull();
+        expect(res.reason).toBe('no_catalog_match');
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
+    it('2. Escape Hatch Real Homonym Rescue: Darko (UK) passes on a distinct non-rejected artistId corroborating Bonsai Mammoth', async () => {
+      const fetchMock = vi.spyOn(global, 'fetch' as any).mockImplementation(async (url: string) => {
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 2,
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 1500001,
+                  artistName: 'Darko',
+                  primaryGenreName: 'Metal',
+                },
+                {
+                  wrapperType: 'artist',
+                  artistId: 2500002,
+                  artistName: 'Darko',
+                  primaryGenreName: 'Punk',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=2500002') && url.includes('entity=album')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [
+                {
+                  wrapperType: 'collection',
+                  collectionId: 777001,
+                  artistId: 2500002,
+                  artistName: 'Darko',
+                  collectionName: 'Bonsai Mammoth',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2017-02-03T08:00:00Z',
+                  trackCount: 10,
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({ resultCount: 0, results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await verifySeedInItunesCatalogBackend({
+          artistName: 'Darko',
+          genre: 'Skate Punk',
+          origin: 'Guildford, UK',
+          foundedYear: '2011',
+          knownReleases: [{ title: 'Bonsai Mammoth', year: '2017' }],
+          isEscapeHatch: true,
+          rejectedItunesArtistIds: [1500001],
+        });
+
+        expect(res.verified).toBe(true);
+        expect(res.itunesArtistId).toBe(2500002);
+        expect(res.matchedReleases).toContain('Bonsai Mammoth');
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
+    it('3. Reissue / Remaster Year Tolerance: 1980s album stamped with 2014 iTunes reissue releaseDate passes Step 2 lookup', async () => {
+      const fetchMock = vi.spyOn(global, 'fetch' as any).mockImplementation(async (url: string) => {
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 333003,
+                  artistName: 'Rites of Spring',
+                  primaryGenreName: 'Alternative',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=333003') && url.includes('entity=album')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [
+                {
+                  wrapperType: 'collection',
+                  collectionId: 888001,
+                  artistId: 333003,
+                  artistName: 'Rites of Spring',
+                  collectionName: 'End on End',
+                  primaryGenreName: 'Rock',
+                  releaseDate: '2014-06-01T08:00:00Z',
+                  trackCount: 17,
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, json: async () => ({ resultCount: 0, results: [] }) } as any;
+      });
+
+      try {
+        const res = await verifySeedInItunesCatalogBackend({
+          artistName: 'Rites of Spring',
+          genre: 'Emo / Post-Hardcore',
+          origin: 'Washington, D.C., USA',
+          foundedYear: '1984',
+          knownReleases: [{ title: 'End on End', year: '1985' }],
+          isEscapeHatch: true,
+        });
+
+        expect(res.verified).toBe(true);
+        expect(res.itunesArtistId).toBe(333003);
+        expect(res.matchedReleases).toContain('End on End');
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
+    it('4. Self-Titled-Only Real Band vs Generic Placeholders: Embrace (1987) passes +/-1 year check while generic Demo 2015 / EP / Promo are rejected', async () => {
+      expect(isGenericPlaceholderRelease('Demo 2015')).toBe(true);
+      expect(isGenericPlaceholderRelease('EP')).toBe(true);
+      expect(isGenericPlaceholderRelease('Promo')).toBe(true);
+      expect(isGenericPlaceholderRelease('Live')).toBe(true);
+      expect(isGenericPlaceholderRelease('Embrace')).toBe(false);
+
+      const fetchMock = vi.spyOn(global, 'fetch' as any).mockImplementation(async (url: string) => {
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 444004,
+                  artistName: 'Embrace',
+                  primaryGenreName: 'Alternative',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=444004') && url.includes('entity=album')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [
+                {
+                  wrapperType: 'collection',
+                  collectionId: 999001,
+                  artistId: 444004,
+                  artistName: 'Embrace',
+                  collectionName: 'Embrace',
+                  primaryGenreName: 'Alternative',
+                  releaseDate: '1987-01-01T08:00:00Z',
+                  trackCount: 11,
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, json: async () => ({ resultCount: 0, results: [] }) } as any;
+      });
+
+      try {
+        const res = await verifySeedInItunesCatalogBackend({
+          artistName: 'Embrace',
+          genre: 'Post-Hardcore',
+          origin: 'Washington, D.C., USA',
+          foundedYear: '1985',
+          knownReleases: [{ title: 'Embrace', year: '1987' }],
+          isEscapeHatch: true,
+          rejectedItunesArtistIds: [111001],
+        });
+
+        expect(res.verified).toBe(true);
+        expect(res.itunesArtistId).toBe(444004);
+      } finally {
+        fetchMock.mockRestore();
+      }
+    });
+
+    it('5. Initial Pre-Flight 0-hit fake band (not-found) vs transient HTTP 429 outage (unavailable)', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+      const pipelineSrc = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
+
+      // Fake band -> clean 0-hit response
+      const emptyFetch = vi.spyOn(global, 'fetch' as any).mockResolvedValue({
+        ok: true,
+        json: async () => ({ resultCount: 0, results: [] }),
+      } as any);
+
+      try {
+        const missRes = await verifySeedInItunesCatalogBackend({
+          artistName: 'Xyzzyspoons Phantom Band',
+          genre: 'Post-Punk',
+          origin: 'UK',
+          foundedYear: '2024',
+          knownReleases: [],
+          isEscapeHatch: false,
+        });
+        expect(missRes.verified).toBe(false);
+        expect(missRes.itunesUnavailable).toBeUndefined();
+        expect(missRes.reason).toBe('no_catalog_match');
+      } finally {
+        emptyFetch.mockRestore();
+      }
+
+      // HTTP 429 outage -> distinguishes itunesUnavailable: true
+      const outageFetch = vi.spyOn(global, 'fetch' as any).mockResolvedValue({
+        ok: false,
+        status: 429,
+      } as any);
+
+      try {
+        const outageRes = await verifySeedInItunesCatalogBackend({
+          artistName: 'Fugazi',
+          genre: 'Post-Hardcore',
+          origin: 'USA',
+          foundedYear: '1987',
+          knownReleases: [{ title: 'Repeater', year: '1990' }],
+          isEscapeHatch: false,
+        });
+        expect(outageRes.verified).toBe(false);
+        expect(outageRes.itunesUnavailable).toBe(true);
+        expect(outageRes.reason).toBe('itunes_unavailable');
+      } finally {
+        outageFetch.mockRestore();
+      }
+
+      expect(pipelineSrc).toContain('if (proof.itunesUnavailable)');
+      expect(pipelineSrc).toContain('throw new HttpsError("unavailable"');
+      expect(pipelineSrc).toContain('throw new HttpsError("not-found", buildNotFoundMessage())');
+    });
+
+    it('6. Pre-Recording Classical Exemption (< 1920): Beethoven passes front-door proof and isCatalogVerifiedArtist without itunesArtistId', async () => {
+      const fetchMock = vi.spyOn(global, 'fetch' as any).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          resultCount: 1,
+          results: [
+            {
+              wrapperType: 'collection',
+              collectionId: 555005,
+              artistName: 'Ludwig van Beethoven & Berliner Philharmoniker',
+              collectionName: 'Beethoven: Symphony No. 9 in D Minor',
+              primaryGenreName: 'Classical',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/beethoven/100x100bb.jpg',
+              trackCount: 4,
+            },
+          ],
+        }),
+      } as any);
+
+      try {
+        const proof = await verifySeedInItunesCatalogBackend({
+          artistName: 'Ludwig van Beethoven',
+          genre: 'Classical',
+          origin: 'Bonn, Germany',
+          foundedYear: '1770',
+          knownReleases: [{ title: 'Symphony No. 9', year: '1824' }],
+          isEscapeHatch: true,
+        });
+        expect(proof.verified).toBe(true);
+        expect(proof.itunesArtistId).toBeNull();
+      } finally {
+        fetchMock.mockRestore();
+      }
+
+      expect(
+        isCatalogVerifiedArtist({
+          imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/beethoven/600x600bb.jpg',
+          itunesArtistId: null,
+          details: { genre: 'Classical', founded: '1770', style: 'Symphonic', origin: 'Germany' },
+        })
+      ).toBe(true);
+    });
+
+    it('7. Zero Premature Router Stubs: executeCurationPipeline.ts and processCurationJob.ts Phase 1/2 contain 0 upsertBareRouterStub calls (Step 6 only)', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+      const pipelineSrc = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
+      const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+
+      expect(pipelineSrc).not.toContain('upsertBareRouterStub');
+
+      const step6Marker = workerSrc.indexOf('for (const entityObj of recommendedEntities)');
+      expect(step6Marker).toBeGreaterThan(-1);
+      const beforeStep6 = workerSrc.slice(0, step6Marker);
+      const fromStep6 = workerSrc.slice(step6Marker);
+
+      expect(beforeStep6).not.toContain('upsertBareRouterStub(');
+      expect(fromStep6).toContain('upsertBareRouterStub(');
+    });
+
+    it('8. UNVERIFIED_SEED_ENTITY Abort, Step 5 Post-Verification Guard & Zero-Em-Dash Error Translation', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+      const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+
+      expect(workerSrc).toContain('UNVERIFIED_SEED_ENTITY:');
+      expect(workerSrc).toContain('!isCatalogVerifiedArtist(seedDetails)');
+      expect(workerSrc).toContain('let seedPassesWriteGate = Boolean(');
+      const step5Start = workerSrc.indexOf('Step 5: Root Breakdown Write-Back');
+      const step6Start = workerSrc.indexOf('for (const entityObj of recommendedEntities)');
+      const step5Slice = workerSrc.slice(step5Start, step6Start);
+      expect(step5Slice).not.toContain('transaction.set(rawSeedDocRef');
+
+      const translated = translateError(new Error('UNVERIFIED_SEED_ENTITY: Afraid To Die could not be verified.'));
+      expect(translated.userFriendlyMessage).toContain('refunded');
+      expect(translated.userFriendlyMessage).not.toContain('\u2014');
+    });
+
+    it('9. Tier 1 Write Gate vs Legacy Read Gate: requireVerifiedCatalog blocks not-found / itunesArtistId: null while legacy Read Gate stays backward-compatible and downgrades degraded docs', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+      const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      const healerSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
+
+      const unverifiedNotFoundDoc = {
+        summary: 'Unverified band with enough summary text to satisfy minimum length constraints cleanly.',
+        recommendationReason: 'Essential underground peer from the scene archives.',
+        imageUrl: 'not-found',
+        itunesArtistId: null,
+        itunesScrapeVersion: 4,
+        discography: [],
+        members: ['Alex (Vocals)'],
+        notableArtists: ['The Flex', 'Chubby and the Gang'],
+        sonicDna: { aggression: 8, atmosphere: 3, melody: 4, experimentation: 2, electronic: 1, drive: 9 },
+        details: { artist: 'Phantom Act', genre: 'Hardcore Punk', style: 'D-Beat', origin: 'UK', founded: '2025' },
+      };
+
+      expect(isCatalogVerifiedArtist(unverifiedNotFoundDoc)).toBe(false);
+      // Default Read Gate preserves legacy compatibility
+      expect(isFullyQualifiedEntityProfile(unverifiedNotFoundDoc, false, 'gb')).toBe(true);
+      // Tier 1 Write Gate strictly blocks unverified entities
+      expect(isFullyQualifiedEntityProfile(unverifiedNotFoundDoc, false, 'gb', { requireVerifiedCatalog: true })).toBe(false);
+
+      // Explicit dataIntegrityStatus degraded / unverified / failed -> downgraded to STUB
+      const degradedQual = qualifyCacheEntry(
+        {
+          ...unverifiedNotFoundDoc,
+          dataIntegrityStatus: 'degraded',
+          synthesisRationale: 'A detailed synthesis rationale exceeding fifty characters for testing topology qualification.',
+          graphData: {
+            nodes: [{ id: 'phantom-act-gb', type: 'artist', label: 'Phantom Act' }],
+            links: [{ source: 'phantom-act-gb', target: 'uk' }],
+          },
+        },
+        'phantom-act-gb'
+      );
+      expect(degradedQual.verdict).toBe('STUB');
+      expect(degradedQual.isStructurallyUsable).toBe(false);
+      expect(degradedQual.isFullyQualified).toBe(false);
+
+      expect(workerSrc).toContain('requireVerifiedCatalog: true');
+      expect(healerSrc).toContain('isCatalogVerifiedArtist(synthesizedDetails)');
+      expect(healerSrc).toContain('persistedToTier1: shouldPersistToTier1');
+    });
+
+    it('10. Option P1 Peer Quarantine: clean Tier 4 misses strip peer discography to [] inside private snapshot and block Tier 1 + router stub writes', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+      const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      const healerSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
+
+      // Peer on clean Tier 4 miss strips discography to [] while still returning entity in detailsCacheEntries
+      expect(workerSrc).toContain('Option P1');
+      expect(workerSrc).toContain('!isSeedEntity && !isTransientPacerAbort');
+      expect(workerSrc).toContain('const preservedDiscography = (isSeedEntity || isTransientPacerAbort)');
+      expect(workerSrc).toContain('details.discography = preservedDiscography;');
+      expect(healerSrc).toContain('synthesizedDetails.discography = isTransientPacerAbort');
+      expect(healerSrc).toContain(': [];');
+
+      // Step 6 Tier 1 quarantine blocks !isCatalogVerifiedArtist from /artists/{id} writes and router stubs
+      expect(workerSrc).toContain('if (!isLabel && !recDetails?._isReadOnly && !isCatalogVerifiedArtist(recDetails))');
     });
   });
 });

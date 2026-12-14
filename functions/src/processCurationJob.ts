@@ -35,6 +35,7 @@ import {
   hasActiveTier2Filters,
   hasActiveTier3Filters,
   isFullyQualifiedEntityProfile,
+  isCatalogVerifiedArtist,
   sanitizeDiscoveryFilters
 } from "./services/cacheQualification";
 import {
@@ -725,8 +726,8 @@ function validateArtistDetailsSchema(artistId: string, details: any, expectedIso
     throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.sonicDna is missing or invalid (6 integer axes 1..10 required) for artist: ${artistId}`);
   }
 
-  if (!isFullyQualifiedEntityProfile(details, false, lockIso)) {
-    throw new Error(`[Schema Sanity Check / Rule 40] detailsCache failed V33 isFullyQualifiedEntityProfile check for artist: ${artistId}`);
+  if (!isFullyQualifiedEntityProfile(details, false, lockIso, { requireVerifiedCatalog: true })) {
+    throw new Error(`[Schema Sanity Check / Rule 40] detailsCache failed V33 isFullyQualifiedEntityProfile / catalog verification check for artist: ${artistId}`);
   }
 }
 
@@ -1613,19 +1614,8 @@ export const processCurationJob = onDocumentCreated({
               const lockedCleanName = String(preValidatedName).trim();
               const lockedCleanOrigin = String(preValidatedOrigin).trim();
               const lockedCleanGenre = String(preValidatedGenre).trim();
-              const lockedBareId = stripCountrySlug(canonicalSeedId, resolvedTrailingIso) || strippedSeedForLock;
               console.log(`[Phase 1] Pre-validated seed identity locked in worker for "${canonicalSeedId}" ("${lockedCleanName}", ${lockedCleanOrigin}, ${lockedCleanGenre}). Bypassing redundant Phase 2 Flash call.`);
-              if (lockedBareId && lockedBareId !== canonicalSeedId) {
-                try {
-                  await upsertBareRouterStub(db, lockedBareId, canonicalSeedId, {
-                    name: lockedCleanName,
-                    origin: lockedCleanOrigin,
-                    genre: lockedCleanGenre,
-                  });
-                } catch (stubErr) {
-                  console.warn(`[Phase 1] Non-fatal router stub sync warning for locked seed "${lockedBareId}" -> "${canonicalSeedId}":`, stubErr);
-                }
-              }
+              // Single-authority Rule 17/36: bare router stubs are minted strictly post-verification in Step 6.
               seedNamesMap[canonicalSeedId] = lockedCleanName;
               seedNamesMap[seedNorm] = lockedCleanName;
               resolvedSeedArray.push({
@@ -2136,19 +2126,27 @@ export const processCurationJob = onDocumentCreated({
                         details._isReadOnly = true;
                       }
                     } else {
-                      // TIER 4 FALLBACK (Rule 38 V47.16): Preserve sanitized text-only discography stripped of iTunes IDs
-                      const preservedDiscography = Array.isArray(scrapeResult?.reconciledDiscography)
-                        ? scrapeResult.reconciledDiscography
-                        : applyEssentialAlbumBadges(
-                            sanitizeTextOnlyDiscography(details.discography),
-                            details.essentialAlbums
-                          );
+                      // TIER 4 FALLBACK (Option P1): Preserve existing text-only discography only on transient pacer aborts
+                      // or primary seeds; for clean Tier 4 misses on non-seed peers, strip unverified/contradicted albums to [].
+                      const isTransientPacerAbort = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
+                      const preservedDiscography = (isSeedEntity || isTransientPacerAbort)
+                        ? (Array.isArray(scrapeResult?.reconciledDiscography)
+                            ? scrapeResult.reconciledDiscography
+                            : applyEssentialAlbumBadges(
+                                sanitizeTextOnlyDiscography(details.discography),
+                                details.essentialAlbums
+                              ))
+                        : [];
                       const skipReason = scrapeResult?.rateLimited
                         ? 'rate-limited'
                         : scrapeResult?.deadlineReached
                           ? 'deadline-budget-reached'
                           : null;
-                      console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
+                      if (!isSeedEntity && !isTransientPacerAbort) {
+                        console.warn(`[Image Scraper / Rule 38 Option P1] Unverified peer ${searchArtistName}: setting not-found, clearing unverified discography to [], and quarantining from Tier 1.`);
+                      } else {
+                        console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
+                      }
                       details.imageUrl = 'not-found';
                       details.discography = preservedDiscography;
                       details.itunesArtistId = null;
@@ -2164,12 +2162,14 @@ export const processCurationJob = onDocumentCreated({
                         details._isReadOnly = true;
                       }
                     } else {
-                      console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving sanitized text-only discography.`);
+                      console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and clearing unverified discography for non-seed peers.`);
                       details.imageUrl = 'not-found';
-                      details.discography = applyEssentialAlbumBadges(
-                        sanitizeTextOnlyDiscography(details.discography),
-                        details.essentialAlbums
-                      );
+                      details.discography = isSeedEntity
+                        ? applyEssentialAlbumBadges(
+                            sanitizeTextOnlyDiscography(details.discography),
+                            details.essentialAlbums
+                          )
+                        : [];
                       details.itunesArtistId = null;
                       details.heroItunesCollectionId = null;
                     }
@@ -2310,6 +2310,27 @@ export const processCurationJob = onDocumentCreated({
           console.warn(`[Curation Backend] HYDRATION INCOMPLETE: ${failedHydrationIds.length} node(s) failed and will not be pre-cached: ${failedHydrationIds.join(', ')}`);
         } else {
           console.log(`[Curation Backend] All ${recommendedEntities.length} entities hydrated successfully: zero-miss compliance confirmed.`);
+        }
+
+        // Defense-in-Depth Primary-Seed Fail-Closed Abort (runs BEFORE Step 2B, Step 3 Pro Zine, Step 5, or Step 6):
+        // If any newly hydrated primary seed lacks verified catalog backing (iTunes artistId + verified artwork,
+        // or <1920 classical artwork), abort cleanly so the catch block refunds tokens and writes 0 Tier 1 docs.
+        for (const seed of artistList) {
+          const seedNorm = normalizeArtistId(seed);
+          const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
+          const stagedSeed = stagedEntries.find(
+            (staged) =>
+              !staged.isLabel &&
+              (staged.pair[0] === canonicalSeedId ||
+                staged.pair[0] === seedNorm ||
+                isEntitySeedMatch(seedNorm, staged.pair[0]))
+          );
+          const seedDetails = stagedSeed?.pair?.[1];
+          if (!seedDetails || (!seedDetails._isReadOnly && !isCatalogVerifiedArtist(seedDetails))) {
+            throw new Error(
+              `UNVERIFIED_SEED_ENTITY: Primary seed "${canonicalSeedId}" failed digital catalog verification (imageUrl=${seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${seedDetails?.itunesArtistId ?? 'null'}). Aborting curation and refunding tokens.`
+            );
+          }
         }
 
         // QUALITY BASELINE: Surgical Graph Pruning
@@ -3558,6 +3579,29 @@ export const processCurationJob = onDocumentCreated({
               const seedNorm = normalizeArtistId(seedName);
               const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
               const canonicalSeedIso = extractTrailingCountryIso(canonicalSeedId);
+              const stagedSeed = stagedEntries.find(
+                (staged) =>
+                  !staged.isLabel &&
+                  (staged.pair[0] === canonicalSeedId ||
+                    staged.pair[0] === seedNorm ||
+                    isEntitySeedMatch(seedNorm, staged.pair[0]))
+              );
+              const stagedSeedDetails = stagedSeed?.pair?.[1];
+              let seedPassesWriteGate = Boolean(
+                stagedSeedDetails &&
+                (stagedSeedDetails._isReadOnly || isCatalogVerifiedArtist(stagedSeedDetails))
+              );
+              if (seedPassesWriteGate && stagedSeedDetails && !stagedSeedDetails._isReadOnly) {
+                try {
+                  validateArtistDetailsSchema(canonicalSeedId, normalizeDetailsForWrite(stagedSeedDetails), canonicalSeedIso);
+                } catch {
+                  seedPassesWriteGate = false;
+                }
+              }
+              if (!seedPassesWriteGate) {
+                console.warn(`[Self-Heal] Write Gate BLOCK: Skipping Tier 1 seed write-back for unverified seed ${canonicalSeedId}`);
+                continue;
+              }
               const bareSeedNorm =
                 (canonicalSeedIso
                   ? stripCountrySlug(canonicalSeedId, canonicalSeedIso)
@@ -3568,7 +3612,11 @@ export const processCurationJob = onDocumentCreated({
               try {
                 await db.runTransaction(async (transaction) => {
                   const canonicalSnap = await transaction.get(canonicalDocRef);
-                  const canonicalData = canonicalSnap.exists ? canonicalSnap.data() : null;
+                  if (!canonicalSnap.exists) {
+                    // Do not mint an empty _isStub: true doc in Step 5; Step 6 will create the full verified doc cleanly.
+                    return;
+                  }
+                  const canonicalData = canonicalSnap.data();
 
                   let rawData: any = null;
                   if (canonicalSeedId !== bareSeedNorm) {
@@ -3582,16 +3630,6 @@ export const processCurationJob = onDocumentCreated({
                     'detailsCache.synthesisRationale': FieldValue.delete(),
                     updatedAt: FieldValue.serverTimestamp()
                   };
-
-                  // Fail-safe: If LLM skipped the primary seed in hydration topology, ensure it inherits Tier 1 global asset schema
-                  if (!canonicalSnap.exists) {
-                    canonicalUpdate.createdAt = FieldValue.serverTimestamp();
-                    canonicalUpdate.cacheVersion = 4;
-                    canonicalUpdate.cacheKey = canonicalSeedId;
-                    canonicalUpdate.artistId = bareSeedNorm;
-                    canonicalUpdate.isDeep = true;
-                    canonicalUpdate.detailsCache = { _isStub: true }; // Minimum required to prevent frontend crashes
-                  }
 
                   let finalRationale = rootBreakdownStr;
 
@@ -3766,6 +3804,15 @@ export const processCurationJob = onDocumentCreated({
           // Guardrail: Strip any surviving filter tags hallucinated by the AI
           const strippedId = rawCanonicalId.replace(/-(after|before|genre|inc_genres|exc_origins|inc_origins|label|inc_labels|anchor_labels):[^\s]+/gi, '');
           const cleanCanonicalId = isLabel ? normalizeLabelId(strippedId) : strippedId;
+
+          // Tier 1 Quarantine Gate: Never write unverified Tier 4 artists (!isCatalogVerifiedArtist) to /artists/{id}
+          // or mint bare router stubs; they remain safely isolated in the user's private project detailsCacheEntries.
+          if (!isLabel && !recDetails?._isReadOnly && !isCatalogVerifiedArtist(recDetails)) {
+            console.warn(
+              `[Curation Backend] [Tier 1 Write Gate BLOCK] Skipping Tier 1 /artists write & router stub for unverified artist: ${cleanCanonicalId} (imageUrl=${recDetails?.imageUrl ?? 'none'}, itunesArtistId=${recDetails?.itunesArtistId ?? 'null'})`
+            );
+            continue;
+          }
 
           // V47.18 (Pillar C): Derive artistId and bare router stub key strictly from cleanCanonicalId
           // (stripping its trailing ISO suffix) so cacheKey, artistId, and the bare router stub

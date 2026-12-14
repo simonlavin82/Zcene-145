@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.COMPILATION_COLLECTION_RE = exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.normalizeGenreText = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = void 0;
+exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -733,9 +733,25 @@ exports.SEED_VALIDATION_SCHEMA = {
                 disambiguationSnippet: {
                     type: genai_1.Type.STRING,
                     description: "A concise 1-sentence contextual identifier (e.g. 'American deathcore project featuring Tom Barber and Baby J' or 'Baltimore hardcore punk band formed in 2010')."
+                },
+                foundedYear: {
+                    type: genai_1.Type.STRING,
+                    description: "4-digit year the artist was formed or born (YYYY), or empty string if unknown or invalid."
+                },
+                knownReleases: {
+                    type: genai_1.Type.ARRAY,
+                    description: "1 to 3 genuine, commercially published albums or EPs by this exact artist matching the origin. Do NOT invent generic placeholders like Demo, Demo 2015, EP, or Promo. Return [] if isValid is false or uncertain.",
+                    items: {
+                        type: genai_1.Type.OBJECT,
+                        properties: {
+                            title: { type: genai_1.Type.STRING, description: "Official release title." },
+                            year: { type: genai_1.Type.STRING, description: "4-digit release year (YYYY) or empty string." }
+                        },
+                        required: ["title", "year"]
+                    }
                 }
             },
-            required: ["id", "origin", "genre"]
+            required: ["id", "origin", "genre", "foundedYear", "knownReleases"]
         },
         collisions: {
             type: genai_1.Type.ARRAY,
@@ -758,6 +774,22 @@ exports.SEED_VALIDATION_SCHEMA = {
                     disambiguationSnippet: {
                         type: genai_1.Type.STRING,
                         description: "A concise 1-sentence contextual identifier (e.g. 'English melodic punk rock band from Guildford')."
+                    },
+                    foundedYear: {
+                        type: genai_1.Type.STRING,
+                        description: "4-digit year the colliding artist was formed (YYYY), or empty string."
+                    },
+                    knownReleases: {
+                        type: genai_1.Type.ARRAY,
+                        description: "1 to 3 genuine commercially published releases by this colliding artist.",
+                        items: {
+                            type: genai_1.Type.OBJECT,
+                            properties: {
+                                title: { type: genai_1.Type.STRING },
+                                year: { type: genai_1.Type.STRING }
+                            },
+                            required: ["title", "year"]
+                        }
                     }
                 },
                 required: ["id", "origin", "genre"]
@@ -793,18 +825,18 @@ CRITICAL RULES (non-negotiable):
    - If there is only one predominant, notable, or famous artist (e.g. "Turnstile", "Radiohead", "Nirvana", "Deftones"), you MUST set 'hasCollision' to false and 'collisions' to an empty array []. A false collision ruins user experience.
 3. RE-QUERY BOUNCER & REAL ENTITY CHECK:${hasHints ? `
    - The user has provided specific regional/genre hints ("${hints?.originHint || ''}" / "${hints?.genreHint || ''}").
-   - You MUST strictly verify whether a genuine, culturally significant, commercially released musical artist or band named "${artistId}" actually exists matching this specified regional origin or genre.
-   - If the recognized artist named "${artistId}" is from an entirely different origin (for example, Gunmoll is an American melodic punk band from Gainesville, Florida, NOT from Japan), and NO notable musical artist by this name exists from "${hints?.originHint || ''}", you MUST return 'isValid: false'.
-   - DO NOT hallucinate, bend facts, or people-please by claiming the artist is from "${hints?.originHint || ''}" when they are not, or by inventing a non-existent local act.
-   - If a legitimate artist named "${artistId}" from "${hints?.originHint || ''}" DOES exist (either as the unique artist or as a legitimate homonym collision act), set 'isValid: true' and return their real canonical name, accurate origin, and genre.` : `
-   - If the entity is a real, recognizable musical artist, band, or label, set 'isValid' to true with full origin, genre, and disambiguationSnippet. If completely unrecognizable even after attempting typo correction, set 'isValid' to false. In this case, 'primary.id' should be the original input and 'origin'/'genre' should be empty strings.`}
+   - To return 'isValid: true', you MUST recall genuine, non-generic commercially published releases ('knownReleases') and a real 'foundedYear' for this exact artist matching "${hints?.originHint || ''}".
+   - If you cannot recall real published releases matching "${hints?.originHint || ''}", or if the recognized artist named "${artistId}" is from a different origin (for example, Gunmoll is an American melodic punk band from Gainesville, Florida, NOT from Japan), you MUST return 'isValid: false' and 'knownReleases: []'.
+   - NEVER invent generic placeholders like "Demo", "Demo 2015", "EP", or "Promo" to please the user. DO NOT bend facts or fabricate a local act.
+   - If a legitimate artist named "${artistId}" from "${hints?.originHint || ''}" DOES exist with real published releases, set 'isValid: true' and return their canonical name, accurate origin, genre, foundedYear, and knownReleases.` : `
+   - If the entity is a real, recognizable musical artist or band with commercially published releases (or pre-1920 classical composer), set 'isValid' to true with full origin, genre, disambiguationSnippet, foundedYear, and 1-3 real knownReleases. If unrecognizable or unverifiable, set 'isValid' to false with empty strings and knownReleases: [].`}
 4. ZERO GEOGRAPHIC SUFFIX HALLUCINATION (STRICT): NEVER append geographic tags, country names, or regional acronyms (e.g., ' US', ' USA', ' UK', ' Australia') to 'primary.id' unless it is legally and officially part of the artist's real-world band name (e.g., 'Darko US'). Country of origin belongs exclusively in the 'origin' field.`;
         const response = await ai.models.generateContent({
             model: currentModel,
             contents: prompt,
             config: {
-                systemInstruction: "You are a strict music data validator, canonical band-name normalizer, collision detector, and anti-hallucination bouncer. You do NOT infer intent or people-please. Always return the artist's official published canonical name in primary.id (fixing typos, restoring omitted official leading 'The ' articles such as 'Rocking Horse Winner' -> 'The Rocking Horse Winner' or 'Get Up Kids' -> 'The Get Up Kids', and stripping erroneous 'The ' prefixes from bands like 'Pixies', 'Ramones', 'Talking Heads', or 'Deftones') and set correctedInput: true whenever primary.id differs from the input beyond case. If the user provides an origin hint, verify whether an artist by that name actually exists from that origin; if not, return isValid: false. Only report collisions when there are multiple genuinely prominent, commercially published artists sharing the name. NEVER invent minor artists. Return ONLY valid JSON matching the schema.",
-                thinkingConfig: { thinkingLevel: genai_1.ThinkingLevel.MINIMAL },
+                systemInstruction: "You are a strict music data validator, canonical band-name normalizer, collision detector, and anti-hallucination bouncer. You do NOT infer intent or people-please. Always return the artist's official published canonical name in primary.id (fixing typos, restoring omitted official leading 'The ' articles such as 'Rocking Horse Winner' -> 'The Rocking Horse Winner' or 'Get Up Kids' -> 'The Get Up Kids', and stripping erroneous 'The ' prefixes from bands like 'Pixies', 'Ramones', 'Talking Heads', or 'Deftones') and set correctedInput: true whenever primary.id differs from the input beyond case. If the user provides an origin hint, verify whether an artist by that name actually exists from that origin with genuine published releases; if not, return isValid: false and knownReleases: []. Only report collisions when there are multiple genuinely prominent, commercially published artists sharing the name. NEVER invent minor artists or generic release titles. Return ONLY valid JSON matching the schema.",
+                thinkingConfig: { thinkingLevel: hasHints ? genai_1.ThinkingLevel.LOW : genai_1.ThinkingLevel.MINIMAL },
                 responseMimeType: "application/json",
                 responseSchema: exports.SEED_VALIDATION_SCHEMA
             }
@@ -814,7 +846,27 @@ CRITICAL RULES (non-negotiable):
             throw new Error("Empty validation response");
         const cleanedJsonText = (0, exports.extractCleanJsonString)(jsonText);
         const data = JSON.parse(cleanedJsonText);
-        const primary = data.primary || { id: artistId, origin: "", genre: "", disambiguationSnippet: "" };
+        const normalizeReleasesList = (rawList) => {
+            if (!Array.isArray(rawList))
+                return [];
+            const seen = new Set();
+            const out = [];
+            for (const item of rawList) {
+                const title = typeof item?.title === 'string' ? item.title.trim() : (typeof item === 'string' ? item.trim() : '');
+                const year = item?.year !== undefined && item?.year !== null ? String(item.year).trim() : '';
+                if (!title)
+                    continue;
+                const key = title.toLowerCase();
+                if (seen.has(key))
+                    continue;
+                seen.add(key);
+                out.push({ title, year });
+            }
+            return out;
+        };
+        const primary = data.primary || { id: artistId, origin: "", genre: "", disambiguationSnippet: "", foundedYear: "", knownReleases: [] };
+        const primaryFoundedYear = typeof primary.foundedYear === 'string' ? primary.foundedYear.trim() : String(primary.foundedYear || '').trim();
+        const primaryKnownReleases = normalizeReleasesList(primary.knownReleases);
         const rawCollisions = Array.isArray(data.collisions) ? data.collisions : [];
         // Safeguard: Strip accidental hallucinated geographic suffixes if input didn't contain them
         if (primary.id && typeof primary.id === 'string') {
@@ -827,9 +879,28 @@ CRITICAL RULES (non-negotiable):
                 }
             }
         }
-        const hasCollision = !!(data.isValid && data.hasCollision && rawCollisions.length > 0);
+        let effectiveIsValid = !!data.isValid;
+        // Code-enforced Escape Hatch pre-iTunes gate:
+        // Reject immediately if originHint contradicts returned origin OR (for modern acts) 0 non-generic releases were recalled.
+        if (hasHints && effectiveIsValid) {
+            const hintIso = hints?.originHint ? (0, isoCountries_1.normalizeIsoCode)((0, exports.extractCountrySlug)(hints.originHint)) : null;
+            const resolvedIso = primary.origin ? (0, isoCountries_1.normalizeIsoCode)((0, exports.extractCountrySlug)(primary.origin)) : null;
+            if (hintIso && resolvedIso && !(0, isoCountries_1.areCountryIsosCompatible)(hintIso, resolvedIso)) {
+                console.warn(`[validateSeedOriginBackend] Escape Hatch origin mismatch for "${artistId}": hintIso=${hintIso}, resolved="${primary.origin}" (${resolvedIso}). Forcing isValid=false.`);
+                effectiveIsValid = false;
+            }
+            const isClassical = (0, genreNormalization_1.isPreRecordingClassicalComposer)(primary.genre || hints?.genreHint || '', primaryFoundedYear);
+            if (effectiveIsValid && !isClassical) {
+                const nonGenericReleases = primaryKnownReleases.filter(r => !(0, exports.isGenericPlaceholderRelease)(r.title));
+                if (nonGenericReleases.length === 0) {
+                    console.warn(`[validateSeedOriginBackend] Escape Hatch rejected "${artistId}" (${primary.origin || hints?.originHint}): 0 non-generic published releases recalled.`);
+                    effectiveIsValid = false;
+                }
+            }
+        }
+        const hasCollision = !!(effectiveIsValid && data.hasCollision && rawCollisions.length > 0);
         const candidates = [];
-        if (data.isValid) {
+        if (effectiveIsValid) {
             // Build primary candidate
             let primarySlug = (0, exports.normalizeArtistId)(primary.id);
             // V25 Root-as-Router Contract & Rule 36: All verified entities with non-global origins resolve to their geographically suffixed ID
@@ -844,7 +915,9 @@ CRITICAL RULES (non-negotiable):
                 name: primary.id,
                 origin: primary.origin || "Unknown",
                 genre: primary.genre || "Unknown",
-                disambiguationSnippet: primary.disambiguationSnippet || ""
+                disambiguationSnippet: primary.disambiguationSnippet || "",
+                foundedYear: primaryFoundedYear,
+                knownReleases: primaryKnownReleases,
             });
             // Build collision candidates
             if (hasCollision) {
@@ -864,7 +937,9 @@ CRITICAL RULES (non-negotiable):
                                 name: col.id,
                                 origin: col.origin || "Unknown",
                                 genre: col.genre || "Unknown",
-                                disambiguationSnippet: col.disambiguationSnippet || ""
+                                disambiguationSnippet: col.disambiguationSnippet || "",
+                                foundedYear: typeof col.foundedYear === 'string' ? col.foundedYear.trim() : String(col.foundedYear || '').trim(),
+                                knownReleases: normalizeReleasesList(col.knownReleases),
                             });
                         }
                     }
@@ -882,10 +957,12 @@ CRITICAL RULES (non-negotiable):
         }
         return {
             id: primary.id || artistId,
-            origin: primary.origin || "",
-            genre: primary.genre || "",
-            isValid: !!data.isValid,
-            correctedInput: !!data.correctedInput,
+            origin: effectiveIsValid ? (primary.origin || "") : "",
+            genre: effectiveIsValid ? (primary.genre || "") : "",
+            foundedYear: effectiveIsValid ? primaryFoundedYear : "",
+            knownReleases: effectiveIsValid ? primaryKnownReleases : [],
+            isValid: effectiveIsValid,
+            correctedInput: effectiveIsValid ? !!data.correctedInput : false,
             hasCollision,
             candidates,
             apiUsage
@@ -3375,6 +3452,23 @@ const GENERIC_ALBUM_TITLES = new Set([
     'best of', 'singles', 'compilation', 'untitled', 'self titled', 'rarities',
     'b sides', 'anthology', 'remixes', 'acoustic', 'unplugged', 'split'
 ]);
+const isGenericPlaceholderRelease = (title) => {
+    const raw = String(title || '').trim();
+    if (!raw)
+        return true;
+    const lower = raw.toLowerCase();
+    if (GENERIC_ALBUM_TITLES.has(lower) || lower === 'promo')
+        return true;
+    const cleanedLower = ((0, exports.cleanCollectionTitle)(raw) || raw).toLowerCase().trim();
+    if (GENERIC_ALBUM_TITLES.has(cleanedLower) || cleanedLower === 'promo')
+        return true;
+    if (/^(?:demo|demos|ep|single|live|promo)\s*\d{2,4}$/i.test(lower))
+        return true;
+    if (/^(?:demo|demos|ep|single|live|promo)\s*[-:#]?\s*(?:i{1,3}|[a-z]?|\d+)$/i.test(lower))
+        return true;
+    return false;
+};
+exports.isGenericPlaceholderRelease = isGenericPlaceholderRelease;
 const ALBUM_STOPWORDS = new Set([
     'the', 'a', 'an', 'and', 'or', 'of', 'in', 'on', 'at', 'to', 'for', 'with', 'by', 'from',
     'vol', 'volume', 'part', 'pt', 'ep', 'lp', 'live', 'deluxe', 'edition', 'remaster', 'remastered',
@@ -4184,6 +4278,327 @@ const resolveItunesCanonicalArtistNameBackend = async (artistName, genre, origin
     return null;
 };
 exports.resolveItunesCanonicalArtistNameBackend = resolveItunesCanonicalArtistNameBackend;
+/**
+ * Front-door $0.00 iTunes catalog proof shared by Initial Pre-Flight and Escape Hatch.
+ * Solves both LLM sycophancy and the iTunes regional storefront availability trap by:
+ * 1. Strictly excluding previously rejected iTunes artistIds (rejectedItunesArtistIds).
+ * 2. Requiring release-anchored album/song corroboration on Escape Hatch (reissue-tolerant
+ *    for distinctive titles; tight-year anchored for self-titled-only acts).
+ * 3. Preserving the <1920 pre-recording classical composer fast-path and failing closed on
+ *    iTunes outages (itunesUnavailable: true) or clean 0-hit misses.
+ */
+const verifySeedInItunesCatalogBackend = async (params) => {
+    const { artistName, genre, origin, foundedYear, knownReleases = [], disambiguationSnippet = '', isEscapeHatch = false, rejectedItunesArtistIds = [], timeoutMs = isEscapeHatch ? 3500 : 2500, } = params;
+    const resolvedIso = origin ? (0, isoCountries_1.normalizeIsoCode)((0, isoCountries_1.extractCountrySlug)(origin)) : null;
+    let cleanName = (0, isoCountries_1.stripCountrySlug)(String(artistName || ''), resolvedIso || origin).trim();
+    if (!cleanName) {
+        return { verified: false, itunesArtistId: null, verifiedDisplayName: null, matchedReleases: [], reason: 'empty_name' };
+    }
+    if (cleanName.includes('-') && !cleanName.includes(' ')) {
+        cleanName = (0, exports.titleCaseArtistId)(cleanName);
+    }
+    const normName = exports.normalizeScraperArtistName;
+    const targetNorm = normName(cleanName);
+    if (targetNorm.length < 2) {
+        return { verified: false, itunesArtistId: null, verifiedDisplayName: null, matchedReleases: [], reason: 'short_name' };
+    }
+    const rejectedSet = new Set((Array.isArray(rejectedItunesArtistIds) ? rejectedItunesArtistIds : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isFinite(id) && id > 0));
+    const deadline = Date.now() + Math.max(400, timeoutMs);
+    let hadAnySuccessfulHttp = false;
+    let hadTransportOrRateError = false;
+    const fetchProofJson = async (url) => {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 80) {
+            hadTransportOrRateError = true;
+            return null;
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), remainingMs);
+        try {
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res || !res.ok) {
+                hadTransportOrRateError = true;
+                return null;
+            }
+            hadAnySuccessfulHttp = true;
+            return await res.json();
+        }
+        catch {
+            hadTransportOrRateError = true;
+            return null;
+        }
+        finally {
+            clearTimeout(timer);
+        }
+    };
+    // Pre-recording classical composers (< 1920) bypass studio-LP artist matching
+    if ((0, genreNormalization_1.isPreRecordingClassicalComposer)(genre, foundedYear)) {
+        const identity = (0, exports.parseClassicalComposerIdentity)(cleanName);
+        if (identity.surname) {
+            const classicalUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=album&limit=15`;
+            const data = await fetchProofJson(classicalUrl);
+            const results = Array.isArray(data?.results) ? data.results : [];
+            const matching = results.filter((r) => (0, exports.matchesClassicalComposerCollection)(r, identity));
+            if (matching.length > 0) {
+                return {
+                    verified: true,
+                    itunesArtistId: null,
+                    verifiedDisplayName: null,
+                    matchedReleases: [String(matching[0].collectionName || '').trim()].filter(Boolean),
+                };
+            }
+        }
+        if (!hadAnySuccessfulHttp && hadTransportOrRateError) {
+            return { verified: false, itunesArtistId: null, verifiedDisplayName: null, matchedReleases: [], itunesUnavailable: true, reason: 'itunes_unavailable' };
+        }
+        return { verified: false, itunesArtistId: null, verifiedDisplayName: null, matchedReleases: [], reason: 'no_classical_match' };
+    }
+    const sanitizedReleases = (Array.isArray(knownReleases) ? knownReleases : [])
+        .map((r) => ({
+        title: typeof r?.title === 'string' ? r.title.trim() : '',
+        year: r?.year !== undefined && r?.year !== null ? String(r.year).trim() : '',
+    }))
+        .filter((r) => r.title.length > 0 && !(0, exports.isGenericPlaceholderRelease)(r.title));
+    const distinctiveReleases = sanitizedReleases.filter((r) => !isSelfTitledAlbumMatch(normalizeAlbumTitle(r.title), cleanName));
+    const selfTitledReleases = sanitizedReleases.filter((r) => isSelfTitledAlbumMatch(normalizeAlbumTitle(r.title), cleanName));
+    const isSelfTitledOnly = distinctiveReleases.length === 0 && selfTitledReleases.length > 0;
+    const foundedNum = parseFoundedYear(foundedYear);
+    const storefrontsToTry = resolvedIso && resolvedIso !== 'us' ? [resolvedIso.toUpperCase(), undefined] : [undefined];
+    const hasLeadingThe = /^the\s+/i.test(cleanName);
+    const bareWithoutThe = cleanName.replace(/^the\s+/i, '').trim();
+    const articleVariantName = hasLeadingThe
+        ? (normName(bareWithoutThe).length >= 3 && normName(bareWithoutThe) !== 'the' ? bareWithoutThe : null)
+        : (targetNorm.length >= 3 ? `The ${cleanName}` : null);
+    const canTryOptionalThe = Boolean(articleVariantName) &&
+        (0, exports.artistNamesMatchWithOptionalThe)(articleVariantName, cleanName, {
+            requireMultiWordForOptionalThe: true,
+            normalizeConjunctions: true,
+        });
+    for (const storefront of storefrontsToTry) {
+        if (deadline - Date.now() <= 80)
+            break;
+        const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}&lang=en_us` : '';
+        const primaryUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=musicArtist&limit=15${countryParam}`;
+        const data = await fetchProofJson(primaryUrl);
+        const rawResults = Array.isArray(data?.results) ? data.results : [];
+        const candidateById = new Map();
+        const addQualifyingCandidates = (list) => {
+            for (const r of list) {
+                if (!r || typeof r.artistName !== 'string' || !r.artistName.trim())
+                    continue;
+                if (r.artistName.trim().toLowerCase() === 'various artists')
+                    continue;
+                const candId = Number(r.artistId);
+                if (!Number.isFinite(candId) || candId <= 0)
+                    continue;
+                if (rejectedSet.has(candId))
+                    continue;
+                const nameMatch = normName(r.artistName) === targetNorm ||
+                    (0, exports.artistNamesMatchWithOptionalThe)(r.artistName, cleanName, {
+                        requireMultiWordForOptionalThe: true,
+                        normalizeConjunctions: true,
+                    });
+                if (!nameMatch)
+                    continue;
+                const rGenre = String(r.primaryGenreName || '');
+                const taxonomyPass = (0, exports.evaluateGenreMatch)(rGenre, genre || '', disambiguationSnippet || '') ||
+                    (0, exports.isCatalogCorroboratedNonHostileGenre)(rGenre, genre || undefined);
+                if (!taxonomyPass)
+                    continue;
+                if (!candidateById.has(candId)) {
+                    candidateById.set(candId, r);
+                }
+            }
+        };
+        addQualifyingCandidates(rawResults);
+        if (candidateById.size === 0 && canTryOptionalThe && articleVariantName && deadline - Date.now() > 200) {
+            const variantUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(articleVariantName)}&entity=musicArtist&limit=15${countryParam}`;
+            const variantData = await fetchProofJson(variantUrl);
+            const variantResults = Array.isArray(variantData?.results) ? variantData.results : [];
+            addQualifyingCandidates(variantResults);
+        }
+        const candidates = Array.from(candidateById.values()).sort((a, b) => {
+            const aExact = normName(a.artistName) === targetNorm ? 1 : 0;
+            const bExact = normName(b.artistName) === targetNorm ? 1 : 0;
+            if (aExact !== bExact)
+                return bExact - aExact;
+            const aStrict = (0, exports.evaluateGenreMatch)(String(a.primaryGenreName || ''), genre || '', disambiguationSnippet || '') ? 1 : 0;
+            const bStrict = (0, exports.evaluateGenreMatch)(String(b.primaryGenreName || ''), genre || '', disambiguationSnippet || '') ? 1 : 0;
+            if (aStrict !== bStrict)
+                return bStrict - aStrict;
+            return ((0, exports.evaluateGenreDistanceScore)(String(b.primaryGenreName || ''), genre || '', disambiguationSnippet || '') -
+                (0, exports.evaluateGenreDistanceScore)(String(a.primaryGenreName || ''), genre || '', disambiguationSnippet || ''));
+        });
+        const fetchedAlbumsByCandId = new Map();
+        const topCandidates = candidates.slice(0, 3);
+        for (const cand of topCandidates) {
+            if (deadline - Date.now() <= 80)
+                break;
+            const candId = Number(cand.artistId);
+            const lookupUrl = `https://itunes.apple.com/lookup?id=${candId}&entity=album&limit=25${countryParam}`;
+            const lookupData = await fetchProofJson(lookupUrl);
+            const albums = (Array.isArray(lookupData?.results) ? lookupData.results : []).filter((a) => a && a.wrapperType === 'collection' && String(a.collectionName || '').trim());
+            fetchedAlbumsByCandId.set(candId, albums);
+            if (albums.length === 0)
+                continue;
+            const nonHostileAlbums = albums.filter((alb) => {
+                const albGenre = String(alb.primaryGenreName || '').trim();
+                if (!albGenre)
+                    return true;
+                return ((0, exports.evaluateGenreMatch)(albGenre, genre || '', disambiguationSnippet || '') ||
+                    (0, exports.isCatalogCorroboratedNonHostileGenre)(albGenre, genre || undefined));
+            });
+            if (nonHostileAlbums.length === 0)
+                continue;
+            const matchedReleases = [];
+            // 1. Distinctive releases: reissue-tolerant matching on exact/optional-The artist + taxonomy
+            for (const rel of distinctiveReleases) {
+                const relYear = parseFoundedYear(rel.year);
+                const hit = nonHostileAlbums.find((alb) => {
+                    const albTitle = String(alb.collectionName || '');
+                    const albYear = parseFoundedYear(alb.releaseDate);
+                    if (foundedNum && albYear && albYear < foundedNum - 1)
+                        return false;
+                    return titlesMatchFuzzy(albTitle, rel.title, albYear, relYear);
+                });
+                if (hit) {
+                    matchedReleases.push(String(hit.collectionName || rel.title));
+                }
+            }
+            // 2. Self-titled releases: tight year window (or explicit reissue marker after foundedYear)
+            if (matchedReleases.length === 0 && selfTitledReleases.length > 0) {
+                const candStrictGenre = (0, exports.evaluateGenreMatch)(String(cand.primaryGenreName || ''), genre || '', disambiguationSnippet || '');
+                if (candStrictGenre) {
+                    for (const rel of selfTitledReleases) {
+                        const relYear = parseFoundedYear(rel.year);
+                        const relNorm = normalizeAlbumTitle(rel.title);
+                        const hit = nonHostileAlbums.find((alb) => {
+                            const albTitle = String(alb.collectionName || '');
+                            if (normalizeAlbumTitle(albTitle) !== relNorm)
+                                return false;
+                            const albYear = parseFoundedYear(alb.releaseDate);
+                            if (foundedNum && albYear && albYear < foundedNum - 1)
+                                return false;
+                            const isReissueMarker = /\b(remaster(?:ed)?|deluxe|reissue|anniversary|expanded)\b/i.test(albTitle);
+                            if (relYear && albYear) {
+                                return Math.abs(albYear - relYear) <= 1 || isReissueMarker;
+                            }
+                            if (isSelfTitledOnly && foundedNum && albYear) {
+                                return Math.abs(albYear - foundedNum) <= 3 || isReissueMarker;
+                            }
+                            return !isSelfTitledOnly;
+                        });
+                        if (hit) {
+                            matchedReleases.push(String(hit.collectionName || rel.title));
+                        }
+                    }
+                }
+            }
+            if (matchedReleases.length > 0) {
+                const verifiedDisplayName = (0, exports.resolveVerifiedItunesArtistDisplayName)([cand.artistName, ...albums.map((a) => a?.artistName)], cleanName);
+                return {
+                    verified: true,
+                    itunesArtistId: candId,
+                    verifiedDisplayName,
+                    matchedReleases,
+                };
+            }
+        }
+        // Initial Pre-Flight only: single unambiguous strict-taxonomy candidate with >=1 era-compatible multi-track collection
+        if (!isEscapeHatch) {
+            const strictCandidates = candidates.filter((c) => (0, exports.evaluateGenreMatch)(String(c.primaryGenreName || ''), genre || '', disambiguationSnippet || ''));
+            if (strictCandidates.length === 1) {
+                const onlyCand = strictCandidates[0];
+                const onlyId = Number(onlyCand.artistId);
+                const albums = fetchedAlbumsByCandId.get(onlyId) || [];
+                const qualifyingCols = albums.filter((alb) => {
+                    const albGenre = String(alb.primaryGenreName || '').trim();
+                    const genreOk = !albGenre || (0, exports.evaluateGenreMatch)(albGenre, genre || '', disambiguationSnippet || '') || (0, exports.isCatalogCorroboratedNonHostileGenre)(albGenre, genre || undefined);
+                    if (!genreOk)
+                        return false;
+                    const albYear = parseFoundedYear(alb.releaseDate);
+                    if (foundedNum && albYear && albYear < foundedNum - 1)
+                        return false;
+                    const trackCount = Number(alb.trackCount);
+                    return !Number.isFinite(trackCount) || trackCount >= 4;
+                });
+                if (qualifyingCols.length > 0) {
+                    const verifiedDisplayName = (0, exports.resolveVerifiedItunesArtistDisplayName)([onlyCand.artistName, ...albums.map((a) => a?.artistName)], cleanName);
+                    return {
+                        verified: true,
+                        itunesArtistId: onlyId,
+                        verifiedDisplayName,
+                        matchedReleases: [String(qualifyingCols[0].collectionName || '').trim()].filter(Boolean),
+                    };
+                }
+            }
+        }
+        // Step 3: 1-call entity=song conflation rescue for distinctive releases (only if Steps 1-2 missed)
+        if (distinctiveReleases.length > 0 && deadline - Date.now() > 250) {
+            const targetRel = distinctiveReleases[0];
+            const relYear = parseFoundedYear(targetRel.year);
+            const songQuery = `${cleanName} ${(0, exports.cleanSongQueryAlbumTitle)(targetRel.title)}`.trim();
+            const songUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(songQuery)}&entity=song&limit=15${countryParam}`;
+            const songData = await fetchProofJson(songUrl);
+            const songResults = Array.isArray(songData?.results) ? songData.results : [];
+            const matchingTracks = songResults.filter((r) => {
+                if (!r || r.wrapperType !== 'track' || r.kind !== 'song')
+                    return false;
+                const tArtistId = Number(r.artistId);
+                if (!Number.isFinite(tArtistId) || tArtistId <= 0 || rejectedSet.has(tArtistId))
+                    return false;
+                if (typeof r.artistName !== 'string' || r.artistName.trim().toLowerCase() === 'various artists')
+                    return false;
+                if (!(0, exports.artistNamesMatchWithOptionalThe)(r.artistName, cleanName, { normalizeConjunctions: true }))
+                    return false;
+                const rGenre = String(r.primaryGenreName || '').trim();
+                const genreOk = !rGenre ||
+                    (0, exports.evaluateGenreMatch)(rGenre, genre || '', disambiguationSnippet || '') ||
+                    (0, exports.isCatalogCorroboratedNonHostileGenre)(rGenre, genre || undefined);
+                if (!genreOk)
+                    return false;
+                const trackYear = parseFoundedYear(r.releaseDate);
+                if (foundedNum && trackYear && trackYear < foundedNum - 1)
+                    return false;
+                if (relYear && trackYear && Math.abs(trackYear - relYear) > 2)
+                    return false;
+                return (titlesMatchFuzzy(String(r.collectionName || ''), targetRel.title, trackYear, relYear) ||
+                    titlesMatchFuzzy(String(r.trackName || ''), targetRel.title, trackYear, relYear));
+            });
+            const uniqueIds = new Set(matchingTracks.map((t) => Number(t.artistId)));
+            if (uniqueIds.size === 1) {
+                const onlyId = Array.from(uniqueIds)[0];
+                const verifiedDisplayName = (0, exports.resolveVerifiedItunesArtistDisplayName)(matchingTracks.map((t) => t?.artistName), cleanName);
+                return {
+                    verified: true,
+                    itunesArtistId: onlyId,
+                    verifiedDisplayName,
+                    matchedReleases: [targetRel.title],
+                };
+            }
+        }
+    }
+    if (!hadAnySuccessfulHttp && hadTransportOrRateError) {
+        return {
+            verified: false,
+            itunesArtistId: null,
+            verifiedDisplayName: null,
+            matchedReleases: [],
+            itunesUnavailable: true,
+            reason: 'itunes_unavailable',
+        };
+    }
+    return {
+        verified: false,
+        itunesArtistId: null,
+        verifiedDisplayName: null,
+        matchedReleases: [],
+        reason: 'no_catalog_match',
+    };
+};
+exports.verifySeedInItunesCatalogBackend = verifySeedInItunesCatalogBackend;
 const isSelfTitledAlbumMatch = (normTitle, cleanArtistName) => {
     if (!normTitle || !cleanArtistName)
         return false;

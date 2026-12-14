@@ -176,6 +176,13 @@ exports.ERROR_MAPPING_RULES = [
         finalMessage: "Synthesis constrained. The curation engine could not discover any relational bridges between the requested root artists within the applied filters. Try widening your search parameters.",
         severity: "system",
         targetComponent: "Global Error Overlay"
+    },
+    {
+        scenario: "Unverified Seed Entity",
+        rawPattern: "UNVERIFIED_SEED_ENTITY",
+        finalMessage: "Catalog verification failed. This root artist could not be confirmed in the digital catalog, so curation was stopped and your tokens have been refunded.",
+        severity: "entity",
+        targetComponent: "GLOBAL TOAST"
     }
 ];
 exports.TOAST_MAPPING_RULES = {

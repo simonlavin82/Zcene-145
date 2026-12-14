@@ -4,7 +4,7 @@ import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { 
   generateGraphDataBackend, 
   validateSeedOriginBackend,
-  resolveItunesCanonicalArtistNameBackend,
+  verifySeedInItunesCatalogBackend,
   normalizeArtistId,
   normalizeLabelId,
   extractCountrySlug
@@ -30,7 +30,6 @@ import {
   isEntitySeedMatch,
   stripLeadingTheFromSlug,
 } from "./shared/isoCountries";
-import { upsertBareRouterStub } from "./services/routerStubService";
 import { computeBaseProjectTokenCost } from "./shared/tokenEconomy";
 import { ProjectScene } from "./types";
 import {
@@ -182,14 +181,7 @@ export async function resolveSceneTopologyBackend(
         console.warn(`[resolveSceneTopologyBackend] Seed slug dedup query failed for "${seedNorm}", proceeding with derived ID:`, dedupErr);
       }
 
-      const canonicalBareId = stripIsoCountrySlug(resolvedSeedNorm, expectedSeedIso || hintCountry);
-      if (canonicalBareId && canonicalBareId !== resolvedSeedNorm && (!expectedSeedIso || areCountryIsosCompatible(expectedSeedIso, extractTrailingCountryIso(resolvedSeedNorm)))) {
-          await upsertBareRouterStub(db, canonicalBareId, resolvedSeedNorm, {
-              name: seedNamesMap[resolvedSeedNorm] || seedNamesMap[seedNorm] || seed,
-              origin: hintCountry || undefined,
-              genre: hintGenre || undefined,
-          });
-      }
+      // Single-authority Rule 17/36: bare router stubs are minted strictly post-verification in Step 6.
 
      let hasGraphData = false;
       try {
@@ -369,16 +361,6 @@ export async function resolveSceneTopologyBackend(
           if (validationResult.isValid) {
             const bareNormId = normalizeArtistId(validationResult.id);
             const normId = canonicalizeArtistSlugWithOrigin(bareNormId, validationResult.origin);
-
-            if (normId !== bareNormId) {
-              await upsertBareRouterStub(db, bareNormId, normId, {
-                name: validationResult.id,
-                origin: validationResult.origin || "Unknown",
-                genre: validationResult.genre || "Unknown",
-                disambiguationSnippet: validationResult.candidates?.[0]?.disambiguationSnippet,
-                candidates: validationResult.candidates,
-              });
-            }
 
             const cleanMissName = seedNamesMap[normId] || seedNamesMap[bareNormId] || seedNamesMap[seedNorm] || seedNamesMap[seed.toLowerCase()] || validationResult.id;
 
@@ -648,10 +630,29 @@ export const validateSeedOriginCallable = onCall({
   enforceAppCheck: ENFORCE_APP_CHECK,
 }, async (request) => {
   const caller = requireAuthenticatedCaller(request);
-  const { seed, bundledSeedsLabel, originHint, genreHint, curationSessionId, mode, expectedProjectCost } = request.data || {};
+  const {
+    seed,
+    bundledSeedsLabel,
+    originHint,
+    genreHint,
+    curationSessionId,
+    mode,
+    expectedProjectCost,
+    rejectedItunesArtistIds,
+  } = request.data || {};
   if (!seed) {
     throw new HttpsError("invalid-argument", "Missing seed in payload");
   }
+
+  const normalizedRejectedIds: number[] = Array.isArray(rejectedItunesArtistIds)
+    ? Array.from(
+        new Set(
+          rejectedItunesArtistIds
+            .map((id: any) => Number(id))
+            .filter((id: number) => Number.isFinite(id) && id > 0)
+        )
+      )
+    : [];
 
   // Rule 18 & 43: Atomic 1-Token Non-Refundable Pre-Flight / Escape-Hatch Lookup Fee (Admin bypassed)
   const resolvedMode = originHint || mode === "escape_hatch" ? "escape_hatch" : "initial_preflight";
@@ -667,7 +668,7 @@ export const validateSeedOriginCallable = onCall({
     seedLabel: effectiveLabel,
   });
 
-  const validationResult = await validateSeedOriginBackend(seed, { originHint, genreHint });
+  const validationResult: any = await validateSeedOriginBackend(seed, { originHint, genreHint });
 
   // Persist Flash pre-flight micro-cost telemetry BEFORE any Rule 11 rejection or Box 4 cancellation
   await recordPreFlightApiUsage({
@@ -678,91 +679,165 @@ export const validateSeedOriginCallable = onCall({
     apiUsage: validationResult.apiUsage,
   });
 
-  // V11.6 Fix 2B (Rule 11): Hard-block the pipeline for unrecognizable entities or failed bouncer re-queries.
-  // isValid: false means the model could not confidently map the input to any known artist matching the parameters.
-  // Throwing here prevents a broken stub from being minted and the pipeline from executing.
-  if (!validationResult.isValid) {
-    console.warn(`[validateSeedOriginCallable] Rule 11 BLOCK: Seed "${seed}" returned isValid: false. Rejecting pipeline.`);
-    throw new HttpsError(
-      "not-found",
-      originHint
-        ? `No culturally significant artist named "${seed}" found matching origin "${originHint}"${genreHint ? ` / genre "${genreHint}"` : ""}.`
-        : `"${seed}" could not be identified as a real musical artist or label. Please check the spelling and try again.`
-    );
-  }
-
-  const isAmbiguous = !!(validationResult.hasCollision && validationResult.candidates && validationResult.candidates.length > 1);
   const isEscapeHatchQuery = Boolean(
     (typeof originHint === "string" && originHint.trim()) ||
     (typeof genreHint === "string" && genreHint.trim()) ||
     mode === "escape_hatch"
   );
 
-  // V47.18 (Pillar A): Front-Door iTunes Naming Authority ($0.00, 1500ms fail-open timeout).
-  // Runs strictly on unambiguous initial pre-flight seeds (!isAmbiguous && !isEscapeHatchQuery)
-  // BEFORE correctedInput enforcement and router stub minting so Apple Music's official
-  // capitalization, internal hyphens ("At the Drive-In"), and leading "The " ("The Murder City Devils")
-  // become the single source of truth from the front door.
-  if (!isAmbiguous && !isEscapeHatchQuery && validationResult.id) {
+  const buildNotFoundMessage = () =>
+    isEscapeHatchQuery
+      ? `No verified artist named "${seed}" was found matching "${originHint || ''}"${genreHint ? ` (${genreHint})` : ""} in the digital catalog. Try a different origin or genre.`
+      : `We could not verify "${seed}" in the digital music catalog. Check the spelling or try an artist with an established release history.`;
+
+  // V11.6 Fix 2B (Rule 11): Hard-block the pipeline for unrecognizable entities or failed bouncer re-queries.
+  if (!validationResult.isValid) {
+    console.warn(`[validateSeedOriginCallable] Rule 11 BLOCK: Seed "${seed}" returned isValid: false. Rejecting pipeline.`);
+    throw new HttpsError("not-found", buildNotFoundMessage());
+  }
+
+  let isAmbiguous = !!(validationResult.hasCollision && validationResult.candidates && validationResult.candidates.length > 1);
+
+  const applySnappedCanonicalIdentity = async (snappedDisplayName: string, candIndex: number = 0) => {
+    const targetCandidate = Array.isArray(validationResult.candidates) ? validationResult.candidates[candIndex] : null;
+    const candidateOrigin = targetCandidate?.origin || validationResult.origin || "";
+    const effectiveDisplayName = snappedDisplayName || targetCandidate?.name || validationResult.id;
+    if (candIndex === 0) {
+      if (effectiveDisplayName !== validationResult.id) {
+        console.log(`[validateSeedOriginCallable] [iTunes Proof Authority] Snapped "${validationResult.id}" -> "${effectiveDisplayName}"`);
+      }
+      validationResult.id = effectiveDisplayName;
+    }
+
+    const snappedBareSlug = normalizeArtistId(effectiveDisplayName);
+    let snappedTargetId = canonicalizeArtistSlugWithOrigin(snappedBareSlug, candidateOrigin);
+
     try {
-      const itunesCanonicalName = await resolveItunesCanonicalArtistNameBackend(
-        validationResult.id,
-        validationResult.genre,
-        validationResult.origin,
-        validationResult.candidates?.[0]?.disambiguationSnippet,
-        1500
+      const snappedIso = extractTrailingCountryIso(snappedTargetId);
+      const strippedNoThe = stripLeadingTheFromSlug(snappedBareSlug);
+      const altBareSlug =
+        strippedNoThe !== snappedBareSlug ? strippedNoThe : `the-${snappedBareSlug}`;
+      const altTargetId =
+        snappedIso && altBareSlug !== snappedBareSlug
+          ? `${altBareSlug}-${snappedIso}`
+          : null;
+
+      const primarySnap = await db.collection("artists").doc(snappedTargetId).get();
+      const primaryData = primarySnap.exists ? primarySnap.data() : null;
+      const isPrimaryNonStub = Boolean(
+        primaryData && !primaryData._isStub && !primaryData.redirectTo && !primaryData.isAmbiguous
       );
-      if (itunesCanonicalName) {
-        if (itunesCanonicalName !== validationResult.id) {
-          console.log(`[validateSeedOriginCallable] [Pillar A iTunes Authority] Snapped "${validationResult.id}" → "${itunesCanonicalName}"`);
-        }
-        validationResult.id = itunesCanonicalName;
-        const snappedBareSlug = normalizeArtistId(itunesCanonicalName);
-        let snappedTargetId = canonicalizeArtistSlugWithOrigin(snappedBareSlug, validationResult.origin);
-
-        // Check if an existing non-stub cached artist doc already lives at either snappedTargetId
-        // or its leading-"the-" counterpart so we never duplicate an already-cached Firestore doc.
-        try {
-          const snappedIso = extractTrailingCountryIso(snappedTargetId);
-          const strippedNoThe = stripLeadingTheFromSlug(snappedBareSlug);
-          const altBareSlug =
-            strippedNoThe !== snappedBareSlug ? strippedNoThe : `the-${snappedBareSlug}`;
-          const altTargetId =
-            snappedIso && altBareSlug !== snappedBareSlug
-              ? `${altBareSlug}-${snappedIso}`
-              : null;
-
-          const primarySnap = await db.collection("artists").doc(snappedTargetId).get();
-          const primaryData = primarySnap.exists ? primarySnap.data() : null;
-          const isPrimaryNonStub = Boolean(
-            primaryData && !primaryData._isStub && !primaryData.redirectTo && !primaryData.isAmbiguous
-          );
-          if (!isPrimaryNonStub && altTargetId && altTargetId !== snappedTargetId) {
-            const altSnap = await db.collection("artists").doc(altTargetId).get();
-            const altData = altSnap.exists ? altSnap.data() : null;
-            const isAltNonStub = Boolean(
-              altData && !altData._isStub && !altData.redirectTo && !altData.isAmbiguous
-            );
-            if (isAltNonStub) {
-              console.log(`[validateSeedOriginCallable] [Pillar A Cache Reuse] Adopting existing cached doc "${altTargetId}" for "${itunesCanonicalName}"`);
-              snappedTargetId = altTargetId;
-            }
-          }
-        } catch (cacheCheckErr) {
-          console.warn(`[validateSeedOriginCallable] Non-fatal existing cache doc check warning:`, cacheCheckErr);
-        }
-
-        if (Array.isArray(validationResult.candidates) && validationResult.candidates.length === 1) {
-          validationResult.candidates[0] = {
-            ...validationResult.candidates[0],
-            id: snappedTargetId,
-            name: itunesCanonicalName,
-          };
+      if (!isPrimaryNonStub && altTargetId && altTargetId !== snappedTargetId) {
+        const altSnap = await db.collection("artists").doc(altTargetId).get();
+        const altData = altSnap.exists ? altSnap.data() : null;
+        const isAltNonStub = Boolean(
+          altData && !altData._isStub && !altData.redirectTo && !altData.isAmbiguous
+        );
+        if (isAltNonStub) {
+          console.log(`[validateSeedOriginCallable] [iTunes Cache Reuse] Adopting existing cached doc "${altTargetId}" for "${effectiveDisplayName}"`);
+          snappedTargetId = altTargetId;
         }
       }
-    } catch (itunesErr) {
-      console.warn(`[validateSeedOriginCallable] Non-fatal iTunes front-door naming check failed open for "${validationResult.id}":`, itunesErr);
+    } catch (cacheCheckErr) {
+      console.warn(`[validateSeedOriginCallable] Non-fatal existing cache doc check warning:`, cacheCheckErr);
     }
+
+    if (targetCandidate) {
+      validationResult.candidates[candIndex] = {
+        ...targetCandidate,
+        id: snappedTargetId,
+        name: effectiveDisplayName,
+      };
+    }
+  };
+
+  // Front-Door $0.00 Release-Anchored iTunes Catalog Proof (BOTH Initial Pre-Flight and Escape Hatch).
+  // Fail-closed on 0 catalog matches (not-found) and on iTunes transport outages (unavailable).
+  if (isAmbiguous) {
+    const rawCandidates: any[] = Array.isArray(validationResult.candidates) ? validationResult.candidates : [];
+    const proofs = await Promise.all(
+      rawCandidates.map((cand: any) =>
+        verifySeedInItunesCatalogBackend({
+          artistName: cand?.name || validationResult.id,
+          genre: cand?.genre || validationResult.genre || "",
+          origin: cand?.origin || validationResult.origin || "",
+          foundedYear: cand?.foundedYear || validationResult.foundedYear || "",
+          knownReleases: Array.isArray(cand?.knownReleases) ? cand.knownReleases : (validationResult.knownReleases || []),
+          disambiguationSnippet: cand?.disambiguationSnippet || "",
+          isEscapeHatch: isEscapeHatchQuery,
+          rejectedItunesArtistIds: isEscapeHatchQuery ? normalizedRejectedIds : [],
+          timeoutMs: isEscapeHatchQuery ? 3500 : 2500,
+        })
+      )
+    );
+
+    const anyUnavailable = proofs.some((p) => p.itunesUnavailable);
+    const verifiedCandidates: any[] = [];
+    for (let idx = 0; idx < rawCandidates.length; idx++) {
+      const cand = rawCandidates[idx];
+      const proof = proofs[idx];
+      if (!proof?.verified) continue;
+      const updatedName = proof.verifiedDisplayName || cand.name;
+      const updatedSlug = canonicalizeArtistSlugWithOrigin(normalizeArtistId(updatedName), cand.origin);
+      verifiedCandidates.push({
+        ...cand,
+        id: updatedSlug,
+        name: updatedName,
+        itunesArtistId: proof.itunesArtistId ?? null,
+      });
+    }
+
+    if (verifiedCandidates.length === 0) {
+      if (anyUnavailable) {
+        throw new HttpsError("unavailable", "Catalog verification is temporarily busy. Please try again in a moment.");
+      }
+      console.warn(`[validateSeedOriginCallable] Rule 11 BLOCK: Collision candidates for "${seed}" failed $0 iTunes catalog proof.`);
+      throw new HttpsError("not-found", buildNotFoundMessage());
+    }
+
+    validationResult.candidates = verifiedCandidates;
+    if (verifiedCandidates.length === 1) {
+      const sole = verifiedCandidates[0];
+      validationResult.hasCollision = false;
+      validationResult.id = sole.name;
+      validationResult.origin = sole.origin;
+      validationResult.genre = sole.genre;
+      validationResult.itunesArtistId = sole.itunesArtistId ?? null;
+      isAmbiguous = false;
+      await applySnappedCanonicalIdentity(sole.name, 0);
+    } else {
+      validationResult.itunesArtistId = verifiedCandidates[0]?.itunesArtistId ?? null;
+    }
+  } else if (validationResult.id) {
+    const primaryCand = Array.isArray(validationResult.candidates) ? validationResult.candidates[0] : null;
+    const proof = await verifySeedInItunesCatalogBackend({
+      artistName: validationResult.id,
+      genre: validationResult.genre || "",
+      origin: validationResult.origin || "",
+      foundedYear: validationResult.foundedYear || primaryCand?.foundedYear || "",
+      knownReleases: validationResult.knownReleases || primaryCand?.knownReleases || [],
+      disambiguationSnippet: primaryCand?.disambiguationSnippet || "",
+      isEscapeHatch: isEscapeHatchQuery,
+      rejectedItunesArtistIds: isEscapeHatchQuery ? normalizedRejectedIds : [],
+      timeoutMs: isEscapeHatchQuery ? 3500 : 2500,
+    });
+
+    if (proof.itunesUnavailable) {
+      throw new HttpsError("unavailable", "Catalog verification is temporarily busy. Please try again in a moment.");
+    }
+    if (!proof.verified) {
+      console.warn(`[validateSeedOriginCallable] Rule 11 BLOCK: Seed "${seed}" (${validationResult.origin || originHint || 'unknown'}) failed $0 iTunes catalog proof (${proof.reason || 'no_match'}).`);
+      throw new HttpsError("not-found", buildNotFoundMessage());
+    }
+
+    validationResult.itunesArtistId = proof.itunesArtistId ?? null;
+    if (Array.isArray(validationResult.candidates) && validationResult.candidates.length >= 1) {
+      validationResult.candidates[0] = {
+        ...validationResult.candidates[0],
+        itunesArtistId: proof.itunesArtistId ?? null,
+      };
+    }
+    await applySnappedCanonicalIdentity(proof.verifiedDisplayName || validationResult.id, 0);
   }
 
   // V11.6 Fix 2 / V47.13 / V47.18 / V47.19: Programmatically enforce correctedInput:
@@ -1351,13 +1426,18 @@ export const executeCurationPipeline = onCall({
       if (determinedGenerationType !== "Direct Hit" || updatedScenes.length >= 2) {
         // Persist end-to-end lockedSeeds map (keyed by BOTH canonical suffixed ID and bare ID)
         // so Column 3 hydration & iTunes scraping never suffer disambiguation amnesia.
-        const lockedSeeds: Record<string, { id: string; bareId: string; name: string; origin: string; countryIso: string | null; genre: string }> = {};
+        const lockedSeeds: Record<string, { id: string; bareId: string; name: string; origin: string; countryIso: string | null; genre: string; itunesArtistId?: number | null }> = {};
         const normalizedDisambiguationHints: Record<string, string> = { ...(payload.disambiguationHints || {}) };
         const normalizedDisambiguationGenres: Record<string, string> = { ...(payload.disambiguationGenres || {}) };
+        const seedItunesIdsMap: Record<string, number> = payload.seedItunesIds || {};
 
         for (const s of resolvedSeedArray) {
           const bareId = stripIsoCountrySlug(normalizeArtistId(s.id));
           const countryIso = extractTrailingCountryIso(s.id) || (s.origin ? normalizeIsoCode(extractCountrySlug(s.origin)) : null);
+          const lockedItunesId =
+            Number(seedItunesIdsMap[s.id]) ||
+            (bareId ? Number(seedItunesIdsMap[bareId]) : 0) ||
+            null;
           const lockEntry = {
             id: s.id,
             bareId,
@@ -1365,6 +1445,7 @@ export const executeCurationPipeline = onCall({
             origin: s.origin || "",
             countryIso,
             genre: s.genre || "",
+            ...(lockedItunesId && Number.isFinite(lockedItunesId) ? { itunesArtistId: lockedItunesId } : {}),
           };
           lockedSeeds[s.id] = lockEntry;
           if (bareId) {

@@ -28,12 +28,13 @@
  *   Column 2 (executeCurationPipeline) and Column 3 (worker) MUST NOT be invoked.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sanitizeDiscoveryFilters = exports.hasActiveDiscoveryFilters = exports.hasActiveTier3Filters = exports.hasActiveTier2Filters = exports.sanitizeAnchorLabelInput = exports.V30_ERA_MAX = exports.getDynamicEraMax = exports.SCENE_MATURITY_BUFFER_YEARS = exports.V30_ERA_MIN = exports.redactSensitive = exports.deriveRoutingDecision = exports.isLocallyRenderable = exports.qualifyCacheEntry = exports.isFullyQualifiedEntityProfile = exports.isDisallowedArtistImageHost = exports.parseGraphField = exports.extractSeedProfile = exports.MIN_RATIONALE_LENGTH = exports.MIN_BIO_LENGTH = exports.extractTrailingCountryIso = exports.doesOriginMatchExpectedIso = void 0;
+exports.sanitizeDiscoveryFilters = exports.hasActiveDiscoveryFilters = exports.hasActiveTier3Filters = exports.hasActiveTier2Filters = exports.sanitizeAnchorLabelInput = exports.V30_ERA_MAX = exports.getDynamicEraMax = exports.SCENE_MATURITY_BUFFER_YEARS = exports.V30_ERA_MIN = exports.redactSensitive = exports.deriveRoutingDecision = exports.isLocallyRenderable = exports.qualifyCacheEntry = exports.isFullyQualifiedEntityProfile = exports.isCatalogVerifiedArtist = exports.isVerifiedItunesArtworkUrl = exports.isDisallowedArtistImageHost = exports.parseGraphField = exports.extractSeedProfile = exports.MIN_RATIONALE_LENGTH = exports.MIN_BIO_LENGTH = exports.extractTrailingCountryIso = exports.doesOriginMatchExpectedIso = void 0;
 exports.classifyCurationSpeed = classifyCurationSpeed;
 const isoCountries_1 = require("../shared/isoCountries");
 Object.defineProperty(exports, "doesOriginMatchExpectedIso", { enumerable: true, get: function () { return isoCountries_1.doesOriginMatchExpectedIso; } });
 Object.defineProperty(exports, "extractTrailingCountryIso", { enumerable: true, get: function () { return isoCountries_1.extractTrailingCountryIso; } });
 const gravity_1 = require("../shared/gravity");
+const genreNormalization_1 = require("../shared/genreNormalization");
 exports.MIN_BIO_LENGTH = 50;
 exports.MIN_RATIONALE_LENGTH = 50;
 const simpleNormalize = (value) => (value || '')
@@ -130,6 +131,43 @@ const isDisallowedArtistImageHost = (rawUrl) => {
     }
 };
 exports.isDisallowedArtistImageHost = isDisallowedArtistImageHost;
+const isVerifiedItunesArtworkUrl = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string')
+        return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed)
+        return false;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'https:')
+            return false;
+        const host = parsed.hostname.toLowerCase();
+        return host.endsWith('.mzstatic.com') || host === 'mzstatic.com' || host.endsWith('.phobos.apple.com');
+    }
+    catch {
+        return false;
+    }
+};
+exports.isVerifiedItunesArtworkUrl = isVerifiedItunesArtworkUrl;
+const isCatalogVerifiedArtist = (profile) => {
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile))
+        return false;
+    if (profile._isStub === true || profile.redirectTo)
+        return false;
+    const imageUrl = typeof profile.imageUrl === 'string'
+        ? profile.imageUrl.trim()
+        : (typeof profile.image === 'string' ? profile.image.trim() : '');
+    if (!(0, exports.isVerifiedItunesArtworkUrl)(imageUrl))
+        return false;
+    if (Number(profile.itunesArtistId) > 0)
+        return true;
+    const genreRaw = profile.details?.genre ?? profile.genre;
+    const foundedRaw = profile.details?.founded ?? profile.founded;
+    const genreStr = Array.isArray(genreRaw) ? genreRaw.join(', ') : String(genreRaw || '');
+    const foundedStr = foundedRaw !== undefined && foundedRaw !== null ? String(foundedRaw) : '';
+    return (0, genreNormalization_1.isPreRecordingClassicalComposer)(genreStr, foundedStr);
+};
+exports.isCatalogVerifiedArtist = isCatalogVerifiedArtist;
 const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEntityId, options) => {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile))
         return false;
@@ -188,6 +226,9 @@ const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEn
             return false;
         }
         if (imageUrl.length === 0 && !hasTerminalScrapeMissImage(profile)) {
+            return false;
+        }
+        if (options?.requireVerifiedCatalog && !(0, exports.isCatalogVerifiedArtist)(profile)) {
             return false;
         }
         const notableArtists = profile.details?.notableArtists ?? profile.notableArtists;
@@ -310,7 +351,14 @@ const qualifyCacheEntry = (data, seedId) => {
         missing.push('discography');
     if (hasOriginMismatch)
         missing.push('originMismatch');
-    const isFullyQualified = isStructurallyUsable &&
+    const isDegradedDoc = data?.dataIntegrityStatus === 'degraded' ||
+        data?.dataIntegrityStatus === 'unverified' ||
+        data?.dataIntegrityStatus === 'failed';
+    if (isDegradedDoc) {
+        missing.push('dataIntegrityStatus');
+    }
+    const isFullyQualified = !isDegradedDoc &&
+        isStructurallyUsable &&
         hasBio &&
         hasGenre &&
         hasStyle &&
@@ -322,13 +370,13 @@ const qualifyCacheEntry = (data, seedId) => {
     let verdict;
     if (isFullyQualified)
         verdict = 'TOPOLOGY_HIT';
-    else if (isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch)
+    else if (!isDegradedDoc && isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch)
         verdict = 'USABLE_STALE';
     else
         verdict = 'STUB';
     return {
         verdict,
-        isStructurallyUsable: isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
+        isStructurallyUsable: !isDegradedDoc && isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
         isFullyQualified,
         missing,
     };

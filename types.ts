@@ -266,6 +266,7 @@ export interface DisambiguationCandidateStub {
   genre: string;                 // e.g. "Deathcore"
   disambiguationSnippet?: string;// e.g. "American deathcore project formed in 2020"
   isVerifiedEntity?: boolean;
+  itunesArtistId?: number | null;
 }
 
 export interface OverarchingHistoryEntry {

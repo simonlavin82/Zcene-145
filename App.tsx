@@ -6460,6 +6460,7 @@ const App: React.FC = () => {
           isKnownCacheHit: boolean;
           isTopologyHit: boolean;
           candidateId: string | undefined;
+          itunesArtistId: number | null;
           isCorrected: boolean;
           correctedQuery: string | undefined;
           originalQuery: string | undefined;
@@ -6486,6 +6487,7 @@ const App: React.FC = () => {
             let isKnownCacheHit = false;
             let isTopologyHit = false;
             let candidateId: string | undefined = undefined;
+            let itunesArtistId: number | null = null;
             let isCorrected = false;
             let correctedQuery: string | undefined = undefined;
             let originalQuery: string | undefined = undefined;
@@ -6544,6 +6546,10 @@ const App: React.FC = () => {
                 }
                 predictedOrigin = unwrappedDetails?.details?.origin || unwrappedDetails?.origin || unwrappedDetails?.location || unwrappedDetails?.country || data?.details?.origin || "";
                 genre = unwrappedDetails?.details?.genre || unwrappedDetails?.genre || unwrappedDetails?.genres || data?.details?.genre || "";
+                const cachedItunesId = Number(unwrappedDetails?.itunesArtistId);
+                if (Number.isFinite(cachedItunesId) && cachedItunesId > 0) {
+                  itunesArtistId = cachedItunesId;
+                }
                 const rawCachedArtist =
                   unwrappedDetails?.details?.artist ||
                   unwrappedDetails?.artist ||
@@ -6592,6 +6598,7 @@ const App: React.FC = () => {
               isKnownCacheHit,
               isTopologyHit,
               candidateId,
+              itunesArtistId,
               isCorrected,
               correctedQuery,
               originalQuery,
@@ -6625,6 +6632,7 @@ const App: React.FC = () => {
             isKnownCacheHit: resolved.isKnownCacheHit,
             isTopologyHit: resolved.isTopologyHit,
             candidateId: resolved.candidateId,
+            itunesArtistId: resolved.itunesArtistId,
             isCorrected: resolved.isCorrected,
             correctedQuery: resolved.correctedQuery,
             originalQuery: resolved.originalQuery,
@@ -6867,6 +6875,11 @@ const App: React.FC = () => {
                     }
                   }
 
+                  const resolvedItunesArtistId =
+                    Number(data.itunesArtistId) ||
+                    Number(data.candidates?.[0]?.itunesArtistId) ||
+                    null;
+
                   const resolvedIdentity: Omit<Partial<PreFlightSeed>, 'sceneId' | 'sceneLabel'> = {
                     query: nextSeedQuery,
                     isVerifyingOrigin: false,
@@ -6876,6 +6889,8 @@ const App: React.FC = () => {
                     candidates,
                     selectedCandidateId,
                     candidateId,
+                    itunesArtistId: resolvedItunesArtistId,
+                    verificationError: null,
                     isCorrected,
                     correctedQuery,
                     originalQuery,
@@ -6889,6 +6904,7 @@ const App: React.FC = () => {
                     isVerifyingOrigin: false,
                     predictedOrigin: '',
                     genre: '',
+                    verificationError: "Couldn't verify this artist in the digital catalog. Check the spelling, or select \"Not this artist?\" to specify their origin.",
                   });
                 }
               } catch (e: any) {
@@ -6902,10 +6918,20 @@ const App: React.FC = () => {
                   resetAbortedPreFlightState();
                   return;
                 }
+                const errCode = String(e?.code || '').toLowerCase();
+                const isUnavailable = errCode.includes('unavailable');
+                const rawMsg = typeof e?.message === 'string' ? e.message.replace(/^FirebaseError:\s*/i, '').trim() : '';
+                const hasSpecificCopy = rawMsg.length > 18 && !/^not[\s_-]?found$/i.test(rawMsg);
+                const cleanErrorMsg = isUnavailable
+                  ? 'Catalog verification is temporarily busy. Please try again in a moment.'
+                  : (hasSpecificCopy
+                      ? rawMsg.replace(/\u2014/g, ', ')
+                      : "Couldn't verify this artist in the digital catalog. Check the spelling, or select \"Not this artist?\" to specify their origin.");
                 applyResolvedIdentityToSlots(s.id, {
                   isVerifyingOrigin: false,
                   predictedOrigin: '',
                   genre: '',
+                  verificationError: cleanErrorMsg,
                 });
               }
             }

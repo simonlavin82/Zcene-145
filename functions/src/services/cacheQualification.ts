@@ -29,6 +29,7 @@
 
 import { doesOriginMatchExpectedIso, extractTrailingCountryIso } from '../shared/isoCountries';
 import { sanitizeSonicDna } from '../shared/gravity';
+import { isPreRecordingClassicalComposer } from '../shared/genreNormalization';
 export { doesOriginMatchExpectedIso, extractTrailingCountryIso };
 
 export type CacheVerdict = 'TOPOLOGY_HIT' | 'USABLE_STALE' | 'STUB' | 'MISS';
@@ -137,8 +138,38 @@ export const isDisallowedArtistImageHost = (rawUrl?: string | null): boolean => 
   }
 };
 
+export const isVerifiedItunesArtworkUrl = (rawUrl?: string | null): boolean => {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host.endsWith('.mzstatic.com') || host === 'mzstatic.com' || host.endsWith('.phobos.apple.com');
+  } catch {
+    return false;
+  }
+};
+
+export const isCatalogVerifiedArtist = (profile: any): boolean => {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
+  if (profile._isStub === true || profile.redirectTo) return false;
+  const imageUrl = typeof profile.imageUrl === 'string'
+    ? profile.imageUrl.trim()
+    : (typeof profile.image === 'string' ? profile.image.trim() : '');
+  if (!isVerifiedItunesArtworkUrl(imageUrl)) return false;
+  if (Number(profile.itunesArtistId) > 0) return true;
+  const genreRaw = profile.details?.genre ?? profile.genre;
+  const foundedRaw = profile.details?.founded ?? profile.founded;
+  const genreStr = Array.isArray(genreRaw) ? genreRaw.join(', ') : String(genreRaw || '');
+  const foundedStr = foundedRaw !== undefined && foundedRaw !== null ? String(foundedRaw) : '';
+  return isPreRecordingClassicalComposer(genreStr, foundedStr);
+};
+
 export interface CacheQualificationOptions {
   requireMembersAndPeers?: boolean;
+  requireVerifiedCatalog?: boolean;
 }
 
 export const isFullyQualifiedEntityProfile = (
@@ -207,6 +238,9 @@ export const isFullyQualifiedEntityProfile = (
       return false;
     }
     if (imageUrl.length === 0 && !hasTerminalScrapeMissImage(profile)) {
+      return false;
+    }
+    if (options?.requireVerifiedCatalog && !isCatalogVerifiedArtist(profile)) {
       return false;
     }
 
@@ -330,7 +364,16 @@ export const qualifyCacheEntry = (data: any, seedId?: string): CacheQualificatio
   if (hasInvalidDiscography) missing.push('discography');
   if (hasOriginMismatch) missing.push('originMismatch');
 
+  const isDegradedDoc =
+    data?.dataIntegrityStatus === 'degraded' ||
+    data?.dataIntegrityStatus === 'unverified' ||
+    data?.dataIntegrityStatus === 'failed';
+  if (isDegradedDoc) {
+    missing.push('dataIntegrityStatus');
+  }
+
   const isFullyQualified =
+    !isDegradedDoc &&
     isStructurallyUsable &&
     hasBio &&
     hasGenre &&
@@ -343,12 +386,12 @@ export const qualifyCacheEntry = (data: any, seedId?: string): CacheQualificatio
 
   let verdict: CacheVerdict;
   if (isFullyQualified) verdict = 'TOPOLOGY_HIT';
-  else if (isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch) verdict = 'USABLE_STALE';
+  else if (!isDegradedDoc && isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch) verdict = 'USABLE_STALE';
   else verdict = 'STUB';
 
   return {
     verdict,
-    isStructurallyUsable: isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
+    isStructurallyUsable: !isDegradedDoc && isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
     isFullyQualified,
     missing,
   };

@@ -2562,6 +2562,9 @@ export interface PreFlightSeed {
   /** V43.1: true only when the cached doc carries a locally renderable spiderweb (TOPOLOGY_HIT / USABLE_STALE). */
   isTopologyHit?: boolean;
   candidateId?: string;
+  itunesArtistId?: number | null;
+  rejectedItunesArtistIds?: number[];
+  verificationError?: string | null;
   isCorrected?: boolean;
   correctedQuery?: string;
   originalQuery?: string;
@@ -2623,6 +2626,7 @@ export interface ArtistVerificationCardProps {
   showCacheHit?: boolean;
   isVerifyingOrigin?: boolean;
   originalQuery?: string;
+  verificationError?: string | null;
   isEditing?: boolean;
   onNotThisArtist?: () => void;
   editorSlot?: React.ReactNode;
@@ -2636,6 +2640,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
   showCacheHit = false,
   isVerifyingOrigin = false,
   originalQuery,
+  verificationError,
   isEditing = false,
   onNotThisArtist,
   editorSlot,
@@ -2712,8 +2717,8 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
       {!hasOrigin && !isEditing && !isVerifyingOrigin && (
         <div className="bg-amber-950/30 border border-amber-900/50 rounded-lg p-2.5 mt-1 flex items-start gap-2">
           <span className="material-symbols-outlined text-amber-500 !text-[16px] mt-0.5">warning</span>
-          <p className="text-xs text-amber-200/90 leading-relaxed">
-            Couldn't pinpoint this artist. Select "Not this artist?" to add their origin.
+          <p data-testid="validation-card-error" className="text-xs text-amber-200/90 leading-relaxed">
+            {verificationError || "Couldn't verify this artist in the digital catalog. Check the spelling, or select \"Not this artist?\" to add their origin."}
           </p>
         </div>
       )}
@@ -2820,15 +2825,41 @@ export function ConsolidatedValidationModal({
     setVerificationError(null);
     setNeedsTopUpForEscape(false);
 
+    const targetDedupeKey = getDedupeKey(seed);
+    const nextRejectedIds = Array.from(
+      new Set<number>([
+        ...(Array.isArray(seed.rejectedItunesArtistIds) ? seed.rejectedItunesArtistIds : []),
+        ...(typeof seed.itunesArtistId === 'number' && seed.itunesArtistId > 0 ? [seed.itunesArtistId] : []),
+        ...((Array.isArray(seed.candidates) ? seed.candidates : [])
+          .map((c) => Number(c?.itunesArtistId))
+          .filter((id) => Number.isFinite(id) && id > 0)),
+      ])
+    );
+
+    if (nextRejectedIds.length > 0) {
+      setLocalSeeds((prev) =>
+        prev.map((s) =>
+          getDedupeKey(s) === targetDedupeKey
+            ? { ...s, rejectedItunesArtistIds: nextRejectedIds }
+            : s
+        )
+      );
+    }
+
     try {
       const validateCallable = httpsCallable(functions, 'validateSeedOriginCallable');
       const seedQuery = seed.correctedQuery || seed.query;
-      const targetDedupeKey = getDedupeKey(seed);
-      
+
       const response = await validateCallable({
         seed: seedQuery,
         originHint: customOrigin.trim(),
         genreHint: customGenre.trim() || undefined,
+        ...(nextRejectedIds.length > 0
+          ? {
+              rejectedItunesArtistIds: nextRejectedIds,
+              ...(seed.predictedOrigin ? { rejectedOrigin: seed.predictedOrigin } : {}),
+            }
+          : {}),
         ...(curationSessionId ? { curationSessionId, mode: 'escape_hatch' } : {}),
       });
 
@@ -2845,6 +2876,10 @@ export function ConsolidatedValidationModal({
               data.id && data.id.trim() && data.id.trim() !== seedQuery
                 ? data.id.trim()
                 : s.query;
+            const resolvedItunesId =
+              Number(data.itunesArtistId) ||
+              Number(data.candidates?.[0]?.itunesArtistId) ||
+              null;
             return {
               ...s,
               query: !hasNameChange && canonicalCaseName ? canonicalCaseName : s.query,
@@ -2856,6 +2891,9 @@ export function ConsolidatedValidationModal({
               candidates: hasCollision ? [...data.candidates] : undefined,
               selectedCandidateId: hasCollision ? data.candidates[0].id : undefined,
               candidateId: data.candidates && data.candidates.length === 1 ? data.candidates[0].id : undefined,
+              itunesArtistId: resolvedItunesId,
+              rejectedItunesArtistIds: nextRejectedIds,
+              verificationError: null,
               isCorrected: true,
               correctedQuery: hasNameChange ? data.id.trim() : s.correctedQuery,
               originalQuery: hasNameChange ? (s.originalQuery || s.query) : s.originalQuery,
@@ -2876,8 +2914,16 @@ export function ConsolidatedValidationModal({
       if (err?.message?.includes('INSUFFICIENT_TOKENS') || err?.code === 'functions/failed-precondition') {
         setNeedsTopUpForEscape(true);
         setVerificationError("1 Token needed for another lookup.");
+      } else if (err?.code === 'functions/unavailable' || err?.code === 'unavailable') {
+        setVerificationError("Catalog verification is temporarily busy. Please try again in a moment.");
       } else {
-        setVerificationError("No matching artist found. Try a broader region or genre.");
+        const rawMsg = typeof err?.message === 'string' ? err.message.replace(/^FirebaseError:\s*/i, '').trim() : '';
+        const isCatalogCopy = rawMsg.includes('digital catalog') || rawMsg.includes('digital music catalog');
+        setVerificationError(
+          isCatalogCopy
+            ? rawMsg.replace(/\u2014/g, ', ')
+            : "No matching artist found. Try a broader region or genre."
+        );
       }
     } finally {
       setIsVerifying(false);
@@ -2998,7 +3044,7 @@ export function ConsolidatedValidationModal({
   const effectiveSpeed: ExpectedCurationSpeed = hasUncachedReplacement ? 'deep' : baseSpeed;
 
   const hasInvalidSeeds = localSeeds.some(seed => {
-    if (seed.isVerifyingOrigin) {
+    if (seed.isVerifyingOrigin || seed.verificationError) {
       return true;
     }
     if (seed.isAmbiguous) {
@@ -3147,6 +3193,7 @@ export function ConsolidatedValidationModal({
                     showCacheHit={Boolean(isAdmin && !isAdminPreview && seed.isKnownCacheHit)}
                     isVerifyingOrigin={Boolean(seed.isVerifyingOrigin)}
                     originalQuery={seed.isCorrected && seed.originalQuery ? seed.originalQuery : undefined}
+                    verificationError={seed.verificationError}
                     isEditing={isEditing}
                     onNotThisArtist={() => handleStartEdit(seed)}
                     editorSlot={renderEscapeHatchEditor(seed, false)}

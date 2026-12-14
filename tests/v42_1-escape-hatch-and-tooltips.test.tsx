@@ -855,5 +855,113 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       expect(dialogsSection).toContain('<EscapeHatchCombobox');
       expect(dialogsSection).not.toContain('\u2014');
     });
+
+    it('11. accumulates rejectedItunesArtistIds across multi-retry Escape Hatch and keeps Confirm & Generate locked on Initial Pre-Flight verificationError (0 em-dashes)', async () => {
+      // (a) Multi-retry Escape Hatch accumulates rejectedItunesArtistIds [111] -> [111, 222]
+      const mockCallable = vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: {
+            isValid: true,
+            id: 'Darko',
+            origin: 'United Kingdom',
+            genre: 'Skate Punk',
+            itunesArtistId: 222,
+            hasCollision: false,
+            candidates: [
+              { id: 'darko-gb', name: 'Darko', origin: 'United Kingdom', genre: 'Skate Punk', itunesArtistId: 222 },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            isValid: true,
+            id: 'Darko',
+            origin: 'Japan',
+            genre: 'Hardcore',
+            itunesArtistId: 333,
+            hasCollision: false,
+            candidates: [
+              { id: 'darko-jp', name: 'Darko', origin: 'Japan', genre: 'Hardcore', itunesArtistId: 333 },
+            ],
+          },
+        });
+      (httpsCallable as any).mockReturnValue(mockCallable);
+
+      const { unmount } = render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={[
+            {
+              id: 'darko',
+              query: 'Darko',
+              predictedOrigin: 'USA',
+              genre: 'Metal',
+              itunesArtistId: 111,
+              isKnownCacheHit: false,
+            },
+          ]}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      // Retry 1: rejects 111 -> gets back 222
+      fireEvent.click(screen.getByText('Not this artist?'));
+      fireEvent.change(screen.getByLabelText('Origin / Country (required)'), { target: { value: 'UK' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => {
+        expect(mockCallable).toHaveBeenNthCalledWith(1, expect.objectContaining({
+          seed: 'Darko',
+          originHint: 'UK',
+          rejectedItunesArtistIds: [111],
+          rejectedOrigin: 'USA',
+        }));
+      });
+
+      // Retry 2: rejects both 111 and 222
+      await screen.findByText('Not this artist?');
+      fireEvent.click(screen.getByText('Not this artist?'));
+      fireEvent.change(screen.getByLabelText('Origin / Country (required)'), { target: { value: 'Japan' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => {
+        expect(mockCallable).toHaveBeenNthCalledWith(2, expect.objectContaining({
+          seed: 'Darko',
+          originHint: 'Japan',
+          rejectedItunesArtistIds: [111, 222],
+          rejectedOrigin: 'United Kingdom',
+        }));
+      });
+
+      unmount();
+
+      // (b) Initial Pre-Flight verificationError (not-found / unavailable) renders cleanly in validation-card-error & keeps Confirm & Generate disabled
+      const initialErrMsg =
+        'We could not verify "Afraid To Die" in the digital music catalog. Check the spelling or try an artist with an established release history.';
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={[
+            {
+              id: 'afraid-to-die',
+              query: 'Afraid To Die',
+              predictedOrigin: '',
+              genre: '',
+              verificationError: initialErrMsg,
+              isKnownCacheHit: false,
+            },
+          ]}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      const errBanner = screen.getByTestId('validation-card-error');
+      expect(errBanner.textContent).toBe(initialErrMsg);
+      expect(errBanner.textContent).not.toContain('\u2014');
+      expect(screen.getByRole('button', { name: 'Confirm & Generate' })).toBeDisabled();
+    });
   });
 });

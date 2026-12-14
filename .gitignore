@@ -30,6 +30,7 @@ dist-ssr
 
 # Local service account credentials
 firebase-service-account.json
+scripts/backups/
 
 # Playwright
 /test-results/

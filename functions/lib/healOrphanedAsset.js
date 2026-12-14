@@ -196,14 +196,17 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                     synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                 }
                 else {
-                    // Tier 4 Reject & Text-Only Discography Preservation (Rule 38 V47.16 / V49 Hard Parity)
+                    // Tier 4 Reject & Option P1 Quarantine (Rule 38): Strip unverified discography to [] on clean misses
+                    const isTransientPacerAbort = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
                     synthesizedDetails.imageUrl = 'not-found';
-                    synthesizedDetails.discography = Array.isArray(scrapeResult?.reconciledDiscography)
-                        ? scrapeResult.reconciledDiscography
-                        : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums);
+                    synthesizedDetails.discography = isTransientPacerAbort
+                        ? (Array.isArray(scrapeResult?.reconciledDiscography)
+                            ? scrapeResult.reconciledDiscography
+                            : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums))
+                        : [];
                     synthesizedDetails.itunesArtistId = null;
                     synthesizedDetails.heroItunesCollectionId = null;
-                    if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
+                    if (!isTransientPacerAbort) {
                         synthesizedDetails.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
                     }
                 }
@@ -211,7 +214,8 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
             catch (scrapeErr) {
                 console.warn(`[JIT Healer] Image scraper error for "${searchArtistName}":`, scrapeErr.message);
                 synthesizedDetails.imageUrl = 'not-found';
-                synthesizedDetails.discography = (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums);
+                synthesizedDetails.discography = [];
+                synthesizedDetails.itunesArtistId = null;
                 synthesizedDetails.heroItunesCollectionId = null;
             }
         }
@@ -223,32 +227,39 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
         if (!(0, cacheQualification_1.isFullyQualifiedEntityProfile)(synthesizedDetails, isLabel, resolvedCountryIso)) {
             throw new https_1.HttpsError("internal", `[Rule 40 Write Gate] Synthesized profile for "${cleanTitle}" (${canonicalId}) failed isFullyQualifiedEntityProfile / Origin-Suffix Parity validation.`);
         }
-        // 5. Persist single canonical document strictly adhering to Tier 1 schema parity
-        const canonicalPayload = {
-            cacheKey: canonicalId,
-            cacheVersion: 4,
-            seedArtists: cleanTitle,
-            name: cleanTitle,
-            detailsCache: synthesizedDetails, // Native Firestore Map with scraped imageUrl
-            graphData: null,
-            filters: null,
-            synthesisRationale: null,
-            isDeep: true,
-            isPrimarySeed: false,
-            hasUniqueSpiderweb: false,
-            createdAt: firestore_1.FieldValue.serverTimestamp(),
-            updatedAt: firestore_1.FieldValue.serverTimestamp(),
-            _healedBy: "JIT_Asset_Healer_V22"
-        };
-        // Apply entity-specific root IDs:
-        if (isLabel) {
-            canonicalPayload.labelId = canonicalId; // strictly labelId on labels
+        // 4b. Tier 1 Catalog Verification Write Gate: never write unverified Tier 4 artists to global /artists/{id}
+        const shouldPersistToTier1 = isLabel || (0, cacheQualification_1.isCatalogVerifiedArtist)(synthesizedDetails);
+        if (!shouldPersistToTier1) {
+            console.warn(`[JIT Healer] [Tier 1 Write Gate BLOCK] Skipping Tier 1 /artists write for unverified Tier 4 artist: ${canonicalId}`);
         }
         else {
-            canonicalPayload.artistId = (0, isoCountries_1.stripCountrySlug)(canonicalId); // strictly artistId on artists
+            // 5. Persist single canonical document strictly adhering to Tier 1 schema parity
+            const canonicalPayload = {
+                cacheKey: canonicalId,
+                cacheVersion: 4,
+                seedArtists: cleanTitle,
+                name: cleanTitle,
+                detailsCache: synthesizedDetails, // Native Firestore Map with scraped imageUrl
+                graphData: null,
+                filters: null,
+                synthesisRationale: null,
+                isDeep: true,
+                isPrimarySeed: false,
+                hasUniqueSpiderweb: false,
+                createdAt: firestore_1.FieldValue.serverTimestamp(),
+                updatedAt: firestore_1.FieldValue.serverTimestamp(),
+                _healedBy: "JIT_Asset_Healer_V22"
+            };
+            // Apply entity-specific root IDs:
+            if (isLabel) {
+                canonicalPayload.labelId = canonicalId; // strictly labelId on labels
+            }
+            else {
+                canonicalPayload.artistId = (0, isoCountries_1.stripCountrySlug)(canonicalId); // strictly artistId on artists
+            }
+            await docRef.set(canonicalPayload, { merge: true });
+            console.log(`[JIT Healer] Successfully healed and persisted complete Tier 1 asset with schema parity: ${collectionName}/${canonicalId} (image: ${synthesizedDetails.imageUrl})`);
         }
-        await docRef.set(canonicalPayload, { merge: true });
-        console.log(`[JIT Healer] Successfully healed and persisted complete Tier 1 asset with schema parity: ${collectionName}/${canonicalId} (image: ${synthesizedDetails.imageUrl})`);
         // 4. Record Telemetry Receipt in Admin Ledger (Phase 3)
         const effectiveTotal = totalTokens || (promptTokens + candidatesTokens);
         const INPUT_RATE_PER_MILLION = 0.10;
@@ -287,6 +298,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
             success: true,
             canonicalId,
             alreadyExisted: false,
+            persistedToTier1: shouldPersistToTier1,
             data: synthesizedDetails
         };
     }
