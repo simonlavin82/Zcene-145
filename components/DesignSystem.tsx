@@ -91,7 +91,7 @@ import { ArrowLeft, Pin } from 'lucide-react';
 import { GravityDots } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { INPUT_LIMITS } from '../shared/inputLimits';
-import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio } from './SharedModals';
+import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio, EscapeHatchCombobox } from './SharedModals';
 import { DashboardProjectCard } from './DashboardProjectCard';
 import { extractInitials, generateDeterministicGradient, nodeTypeColorMap } from '../utils/formatters';
 
@@ -757,6 +757,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoTopUpQty, setDemoTopUpQty] = useState<number>(100);
     const [demoTopUpWaiver, setDemoTopUpWaiver] = useState<boolean>(false);
     const [demoRenameInput, setDemoRenameInput] = useState<string>('Baltimore Hardcore Roots');
+    const [demoValidationMode, setDemoValidationMode] = useState<'verified' | 'escape' | 'collision'>('escape');
+    const [demoEscapeOrigin, setDemoEscapeOrigin] = useState<string>('');
+    const [demoEscapeGenre, setDemoEscapeGenre] = useState<string>('');
     const containerRef = useRef<HTMLDivElement>(null);
 
     const demoDocsGroups: DocsNavGroup[] = useMemo(
@@ -3326,14 +3329,141 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         Are you sure you want to permanently delete <span className="font-semibold text-white">Nations Afire + Anberlin</span>? This removes the connection map and the Zine for good and cannot be undone.
                                                     </p>
                                                 </ModalBody>
+                                                    <ModalFooter>
+                                                        <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                        <Button type="button" variant="destructive" size="md">Delete Forever</Button>
+                                                    </ModalFooter>
+                                                </ModalContainer>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Variant 5 (Full-Width): Confirm Your Artists + Searchable Escape Hatch */}
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4" data-testid="design-system-validation-modal-preview">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Confirm Your Artists (size=&quot;lg&quot;)</span>
+                                                <span className="text-xs text-zinc-400">Unified recessed verification card, flattened hairline Escape Hatch, searchable Origin &amp; Genre comboboxes, and streamlined estimate strip.</span>
+                                            </div>
+                                            <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
+                                                {(['verified', 'escape', 'collision'] as const).map((mode) => (
+                                                    <button
+                                                        key={mode}
+                                                        type="button"
+                                                        onClick={() => setDemoValidationMode(mode)}
+                                                        className={`px-2.5 py-1 rounded-md text-[10px] font-mono uppercase transition-colors cursor-pointer ${
+                                                            demoValidationMode === mode
+                                                                ? 'bg-zinc-800 text-white'
+                                                                : 'text-zinc-500 hover:text-zinc-300'
+                                                        }`}
+                                                    >
+                                                        {mode === 'escape' ? 'Escape Hatch' : mode === 'collision' ? 'Collision' : 'Verified'}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <ModalContainer inline size="lg">
+                                                <ModalHeader>
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">checklist</span>
+                                                        <h3 className={MODAL_TITLE_CLASS}>Confirm Your Artists</h3>
+                                                    </div>
+                                                    <ModalCloseButton />
+                                                </ModalHeader>
+                                                <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
+                                                    <p className="text-sm font-light text-zinc-400 leading-relaxed">
+                                                        Please verify the regional origins and exact acts for your selected artists.
+                                                    </p>
+                                                    {demoValidationMode === 'collision' ? (
+                                                        <div className="flex flex-col gap-3 p-3.5 sm:p-4 bg-amber-950/20 border border-amber-500/40 rounded-xl">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="text-white font-medium text-base truncate">Spaced</span>
+                                                                <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
+                                                                    COLLISION DETECTED
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-xs text-zinc-300 font-light">
+                                                                Multiple prominent acts share this name. Select your intended artist:
+                                                            </p>
+                                                            <div className="flex flex-col gap-2">
+                                                                {DEMO_DISAMBIGUATION_CANDIDATES.map((candidate) => (
+                                                                    <DisambiguationRadio
+                                                                        key={candidate.id}
+                                                                        candidate={candidate}
+                                                                        isSelected={demoSelectedCandidateId === candidate.id}
+                                                                        onSelect={() => setDemoSelectedCandidateId(candidate.id)}
+                                                                    />
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <ArtistVerificationCard
+                                                            name="Afraid To Die"
+                                                            origin="United Kingdom"
+                                                            genre="Hardcore Punk"
+                                                            sceneLabels={['Scene 1', 'Bridge Scene']}
+                                                            isEditing={demoValidationMode === 'escape'}
+                                                            onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                            editorSlot={
+                                                                <div className="mt-3 pt-3 border-t border-zinc-800/80 flex flex-col gap-3.5">
+                                                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                                                        Specify the intended regional origin or country for <strong className="text-zinc-200">Afraid To Die</strong>:
+                                                                    </p>
+                                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                                        <EscapeHatchCombobox
+                                                                            id="ds-escape-origin"
+                                                                            label="Origin / Country (required)"
+                                                                            value={demoEscapeOrigin}
+                                                                            onChange={setDemoEscapeOrigin}
+                                                                            placeholder="e.g. United Kingdom"
+                                                                            mode="origin"
+                                                                            testIdPrefix="ds-escape-origin"
+                                                                        />
+                                                                        <EscapeHatchCombobox
+                                                                            id="ds-escape-genre"
+                                                                            label="Genre (optional)"
+                                                                            value={demoEscapeGenre}
+                                                                            onChange={setDemoEscapeGenre}
+                                                                            placeholder="e.g. Post-Punk"
+                                                                            mode="genre"
+                                                                            testIdPrefix="ds-escape-genre"
+                                                                        />
+                                                                    </div>
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <span className="text-[11px] text-zinc-500 font-mono">1-Token Flash lookup</span>
+                                                                        <div className="flex justify-end gap-2">
+                                                                            <Button type="button" variant="ghost" size="sm" onClick={() => setDemoValidationMode('verified')} className="!px-3">Back</Button>
+                                                                            <Button type="button" variant="primary" size="sm" disabled={!demoEscapeOrigin.trim()} onClick={() => setDemoValidationMode('verified')}>Apply</Button>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            }
+                                                        />
+                                                    )}
+                                                </ModalBody>
+                                                <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400">
+                                                    <span className="material-symbols-outlined text-primary !text-[16px] shrink-0">hourglass_top</span>
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span>Estimated time:</span>
+                                                        <span className="text-zinc-200 font-medium">~3–5 minutes</span>
+                                                    </div>
+                                                </div>
                                                 <ModalFooter>
                                                     <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
-                                                    <Button type="button" variant="destructive" size="md">Delete Forever</Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="primary"
+                                                        size="md"
+                                                        disabled={demoValidationMode === 'escape'}
+                                                        className={demoValidationMode === 'escape' ? 'opacity-50 cursor-not-allowed' : ''}
+                                                    >
+                                                        Confirm &amp; Generate
+                                                    </Button>
                                                 </ModalFooter>
                                             </ModalContainer>
                                         </div>
                                     </div>
-                                </div>
                             </div>
 
                             <div className="pt-8 border-t border-zinc-800">
@@ -3398,18 +3528,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             isEditing={demoVerifyEscapeOpen}
                                             onNotThisArtist={() => setDemoVerifyEscapeOpen(true)}
                                             editorSlot={
-                                                <div className="mt-2.5 p-2.5 bg-zinc-950/80 border border-zinc-800 rounded-lg flex flex-col gap-2">
-                                                    <p className="text-[11px] text-zinc-400 font-light">
-                                                        Inline escape-hatch editor opens here for custom Origin / Genre re-query.
+                                                <div className="mt-3 pt-3 border-t border-zinc-800/80 flex flex-col gap-2.5">
+                                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                                        Inline escape-hatch editor opens here for custom Origin / Genre re-query without nested card borders.
                                                     </p>
                                                     <div className="flex justify-end">
-                                                        <button
+                                                        <Button
                                                             type="button"
+                                                            variant="ghost"
+                                                            size="sm"
                                                             onClick={() => setDemoVerifyEscapeOpen(false)}
-                                                            className="px-2.5 py-1 text-[11px] text-zinc-300 hover:text-white bg-zinc-800 rounded cursor-pointer"
+                                                            className="!px-3"
                                                         >
-                                                            Close Preview
-                                                        </button>
+                                                            Back
+                                                        </Button>
                                                     </div>
                                                 </div>
                                             }

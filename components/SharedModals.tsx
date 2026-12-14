@@ -10,9 +10,12 @@ import {
   ModalReceiptRow,
   ModalErrorBanner,
   MODAL_TITLE_CLASS,
+  MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
 import { Input, Button, Checkbox } from './ui/Primitives';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { COUNTRY_ISO_MAP, ISO_TO_COUNTRY_NAME } from '../shared/isoCountries';
 import { 
   StackItem, Node, UserTaste, DisambiguationCandidateStub, 
   ERA_MIN_BOUND, ERA_MAX_BOUND, 
@@ -1589,6 +1592,381 @@ export const COMMON_COUNTRIES = [
   'Zambia', 'Zimbabwe'
 ];
 
+export const ALL_ORIGIN_COUNTRIES: readonly string[] = (() => {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const country of CANONICAL_COUNTRIES_22) {
+    const key = country.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      ordered.push(country);
+    }
+  }
+  const rest = COMMON_COUNTRIES
+    .filter(c => !seen.has(c.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b));
+  return [...ordered, ...rest];
+})();
+
+export interface OriginSuggestionOption {
+  value: string;
+  aliasHint?: string;
+}
+
+export function filterOriginCountriesWithAliases(query: string): OriginSuggestionOption[] {
+  const trimmed = query.trim();
+  const q = trimmed.toLowerCase();
+  if (!q) {
+    return ALL_ORIGIN_COUNTRIES.slice(0, 30).map((value) => ({ value }));
+  }
+
+  const results: OriginSuggestionOption[] = [];
+  const seen = new Set<string>();
+  const addResult = (value: string, aliasHint?: string) => {
+    const key = value.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({ value, aliasHint });
+  };
+
+  const normalizedAliasKey = q.replace(/\./g, '');
+  const directIso = COUNTRY_ISO_MAP[q] || COUNTRY_ISO_MAP[normalizedAliasKey];
+  if (directIso) {
+    const isoName = ISO_TO_COUNTRY_NAME[directIso];
+    if (isoName) {
+      const canonicalFromList =
+        ALL_ORIGIN_COUNTRIES.find((c) => c.toLowerCase() === isoName.toLowerCase()) ||
+        (directIso === 'cz' ? 'Czech Republic' : isoName);
+      const hint = canonicalFromList.toLowerCase() !== q ? trimmed.toUpperCase() : undefined;
+      addResult(canonicalFromList, hint);
+    }
+  }
+
+  for (const country of ALL_ORIGIN_COUNTRIES) {
+    if (country.toLowerCase().includes(q)) {
+      addResult(country);
+    }
+  }
+
+  return results.slice(0, 25);
+}
+
+export interface EscapeHatchComboboxProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  mode: 'origin' | 'genre';
+  testIdPrefix?: string;
+}
+
+export const EscapeHatchCombobox: React.FC<EscapeHatchComboboxProps> = ({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  disabled = false,
+  autoFocus = false,
+  mode,
+  testIdPrefix,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties | null>(null);
+  const inputWrapRef = useRef<HTMLDivElement>(null);
+  const menuPortalRef = useRef<HTMLDivElement>(null);
+
+  const trimmed = value.trim();
+  const lowerQuery = trimmed.toLowerCase();
+  const listboxId = `${id}-listbox`;
+  const effectivePrefix = testIdPrefix || mode;
+
+  const originMatches = useMemo(
+    () => (mode === 'origin' ? filterOriginCountriesWithAliases(value) : []),
+    [mode, value]
+  );
+
+  const genreCategoryMatches = useMemo(() => {
+    if (mode !== 'genre') return [] as Array<{ category: string; matches: string[] }>;
+    return Object.entries(CANONICAL_GENRE_TAXONOMY)
+      .map(([category, genres]) => ({
+        category,
+        matches: genres.filter(
+          (g) =>
+            !lowerQuery ||
+            g.toLowerCase().includes(lowerQuery) ||
+            category.toLowerCase().includes(lowerQuery)
+        ),
+      }))
+      .filter((group) => group.matches.length > 0);
+  }, [mode, lowerQuery]);
+
+  const hasExactMatch = useMemo(() => {
+    if (!trimmed) return true;
+    if (mode === 'origin') {
+      return originMatches.some((opt) => opt.value.toLowerCase() === lowerQuery);
+    }
+    return CANONICAL_GENRES_FLAT.some((g) => g.toLowerCase() === lowerQuery);
+  }, [mode, trimmed, lowerQuery, originMatches]);
+
+  const flatOptions = useMemo(() => {
+    const opts: Array<{ value: string; isCustom?: boolean }> = [];
+    if (mode === 'origin') {
+      originMatches.forEach((opt) => opts.push({ value: opt.value }));
+    } else {
+      genreCategoryMatches.forEach((group) => {
+        group.matches.forEach((g) => opts.push({ value: g }));
+      });
+    }
+    if (trimmed && !hasExactMatch) {
+      opts.push({ value: trimmed, isCustom: true });
+    }
+    return opts;
+  }, [mode, originMatches, genreCategoryMatches, trimmed, hasExactMatch]);
+
+  useEffect(() => {
+    setHighlightedIndex(0);
+  }, [value, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const updatePosition = () => {
+      const el = inputWrapRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+      if (rect.height > 0 && (rect.bottom < 32 || rect.top > viewportH - 32)) {
+        setIsOpen(false);
+        return;
+      }
+      const spaceBelow = viewportH - rect.bottom;
+      const shouldFlipUp = rect.height > 0 && spaceBelow < 220 && rect.top > 220;
+      setMenuStyle({
+        position: 'fixed',
+        left: `${Math.max(8, rect.left)}px`,
+        width: `${Math.max(rect.width, 200)}px`,
+        ...(shouldFlipUp
+          ? { bottom: `${Math.max(8, viewportH - rect.top + 4)}px` }
+          : { top: `${rect.bottom + 4}px` }),
+        zIndex: 1300,
+      });
+    };
+
+    const handleOutsideMouseDown = (e: MouseEvent) => {
+      const target = e.target as globalThis.Node | null;
+      if (
+        target &&
+        !inputWrapRef.current?.contains(target) &&
+        !menuPortalRef.current?.contains(target)
+      ) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleScroll = (e: Event) => {
+      const target = e.target as globalThis.Node | null;
+      if (target && menuPortalRef.current?.contains(target)) return;
+      updatePosition();
+    };
+
+    updatePosition();
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideMouseDown);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [isOpen]);
+
+  const handleSelectOption = (nextVal: string) => {
+    onChange(nextVal);
+    setIsOpen(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      if (isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsOpen(false);
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        return;
+      }
+      if (flatOptions.length > 0) {
+        setHighlightedIndex((prev) => (prev + 1) % flatOptions.length);
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        return;
+      }
+      if (flatOptions.length > 0) {
+        setHighlightedIndex((prev) => (prev - 1 + flatOptions.length) % flatOptions.length);
+      }
+      return;
+    }
+    if (e.key === 'Enter' && isOpen && flatOptions.length > 0) {
+      const selected = flatOptions[highlightedIndex];
+      if (selected) {
+        e.preventDefault();
+        handleSelectOption(selected.value);
+      }
+      return;
+    }
+    if (e.key === 'Tab') {
+      setIsOpen(false);
+    }
+  };
+
+  let runningOptionIndex = 0;
+
+  return (
+    <div className="flex flex-col gap-1.5 min-w-0">
+      <label
+        htmlFor={id}
+        className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest"
+      >
+        {label}
+      </label>
+      <div ref={inputWrapRef} className="relative">
+        <input
+          id={id}
+          type="text"
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-autocomplete="list"
+          aria-controls={isOpen ? listboxId : undefined}
+          autoComplete="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
+          maxLength={INPUT_LIMITS.FILTER_TERM}
+          autoFocus={autoFocus}
+          disabled={disabled}
+          value={value}
+          onFocus={() => setIsOpen(true)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setIsOpen(true);
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          className="w-full h-10 rounded-xl bg-zinc-950 border border-zinc-700 px-3.5 text-sm text-white placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary/40 focus:outline-none transition-colors disabled:opacity-50"
+        />
+      </div>
+
+      {isOpen &&
+        !disabled &&
+        menuStyle &&
+        flatOptions.length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuPortalRef}
+            id={listboxId}
+            role="listbox"
+            data-testid={`${effectivePrefix}-combobox-menu`}
+            style={menuStyle}
+            className="z-[1300] max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-700 rounded-xl shadow-2xl shadow-black/80 py-1.5 space-y-0.5"
+          >
+            {mode === 'origin' &&
+              originMatches.map((opt) => {
+                const idx = runningOptionIndex++;
+                const isHighlighted = idx === highlightedIndex;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isHighlighted}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelectOption(opt.value)}
+                    className={`w-full text-left px-3.5 py-2.5 text-sm font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                      isHighlighted
+                        ? 'bg-zinc-800 text-white'
+                        : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                    }`}
+                  >
+                    <span className="truncate">{opt.value}</span>
+                    {opt.aliasHint && (
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-1.5 py-0.5 rounded shrink-0">
+                        {opt.aliasHint}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+            {mode === 'genre' &&
+              genreCategoryMatches.map((group) => (
+                <div key={group.category} className="py-1">
+                  <div className="px-3.5 py-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    {group.category}
+                  </div>
+                  {group.matches.map((genre) => {
+                    const idx = runningOptionIndex++;
+                    const isHighlighted = idx === highlightedIndex;
+                    return (
+                      <button
+                        key={genre}
+                        type="button"
+                        role="option"
+                        aria-selected={isHighlighted}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => handleSelectOption(genre)}
+                        className={`w-full text-left px-3.5 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
+                          isHighlighted
+                            ? 'bg-zinc-800 text-white'
+                            : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                        }`}
+                      >
+                        {genre}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+
+            {trimmed && !hasExactMatch && (() => {
+              const idx = runningOptionIndex++;
+              const isHighlighted = idx === highlightedIndex;
+              return (
+                <button
+                  key={`custom-${trimmed}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isHighlighted}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSelectOption(trimmed)}
+                  className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary transition-colors border-t border-zinc-800/80 cursor-pointer ${
+                    isHighlighted ? 'bg-zinc-800' : 'hover:bg-zinc-800'
+                  }`}
+                >
+                  <span className="break-words">Use &ldquo;{trimmed}&rdquo;</span>
+                </button>
+              );
+            })()}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
+
 export interface CountryFilterDropdownProps {
   value: string;
   onChange: (value: string) => void;
@@ -2264,14 +2642,21 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
 }) => {
   const hasOrigin = Boolean(origin && origin.trim() !== '');
   return (
-    <div className="flex flex-col gap-2 p-3 bg-zinc-900/50 border border-zinc-700/50 rounded-xl">
+    <div data-testid="artist-verification-card" className={`flex flex-col gap-2 ${MODAL_RECEIPT_CARD_CLASS}`}>
       <div className="flex flex-col">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-white font-medium text-base truncate min-w-0" title={name}>
-            {name}
-          </span>
-          {showCacheHit && (
-            <span className="text-[9px] uppercase tracking-wider text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full font-semibold shrink-0">CACHE HIT</span>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-white font-medium text-base truncate min-w-0" title={name}>
+              {name}
+            </span>
+            {showCacheHit && (
+              <span className="text-[9px] uppercase tracking-wider text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full font-semibold shrink-0">CACHE HIT</span>
+            )}
+          </div>
+          {isEditing && (
+            <span className="text-[10px] font-mono uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-2 py-0.5 rounded-full shrink-0">
+              Editing
+            </span>
           )}
         </div>
         {sceneLabels && sceneLabels.length > 0 && (
@@ -2290,7 +2675,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
 
         {isVerifyingOrigin ? (
           <div className="flex items-center gap-1.5 mt-1.5 text-xs text-zinc-400 font-light">
-            <span className="material-symbols-outlined !text-[13px] animate-spin text-amber-500">progress_activity</span>
+            <span className="material-symbols-outlined !text-[13px] animate-spin text-primary">progress_activity</span>
             <span>Searching artist origin & genre...</span>
           </div>
         ) : !isEditing ? (
@@ -2307,11 +2692,11 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
 
             {/* "Not this artist?" Escape Hatch */}
             {onNotThisArtist && (
-              <div className="mt-2 pt-1 border-t border-zinc-800/60 flex items-center justify-between">
+              <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={onNotThisArtist}
-                  className="text-[11px] text-zinc-400 hover:text-amber-400 transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                  className="text-[11px] text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
                 >
                   <span className="material-symbols-outlined !text-[13px]">help_outline</span>
                   Not this artist?
@@ -2512,55 +2897,48 @@ export function ConsolidatedValidationModal({
     return seed.query;
   };
 
-  const renderEscapeHatchEditor = (seed: PreFlightSeed) => {
+  const renderEscapeHatchEditor = (seed: PreFlightSeed, isAmbiguousCard = false) => {
     const safeKey = getDedupeKey(seed).replace(/[^a-zA-Z0-9_-]/g, '-');
     const originInputId = `escape-hatch-origin-${safeKey}`;
     const genreInputId = `escape-hatch-genre-${safeKey}`;
     const displaySeedName = resolveSeedHeaderDisplayName(seed);
     return (
-      <div className="mt-2.5 p-2.5 bg-zinc-950/80 border border-zinc-800 rounded-lg flex flex-col gap-2.5">
-        <p className="text-[11px] text-zinc-400 font-light">
-          Specify the intended regional origin or country for <strong>{displaySeedName}</strong>:
+      <div
+        data-testid="escape-hatch-editor"
+        className={`mt-3 pt-3 border-t ${isAmbiguousCard ? 'border-amber-500/25' : 'border-zinc-800/80'} flex flex-col gap-3.5`}
+      >
+        <p className="text-xs text-zinc-400 leading-relaxed">
+          Specify the intended regional origin or country for <strong className="text-zinc-200">{displaySeedName}</strong>:
         </p>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="flex-1 flex flex-col gap-1">
-            <label htmlFor={originInputId} className="text-[10px] text-zinc-400 font-medium tracking-wide">
-              Origin / Country (required)
-            </label>
-            <input
-              id={originInputId}
-              type="text"
-              maxLength={INPUT_LIMITS.FILTER_TERM}
-              autoFocus
-              disabled={isVerifying}
-              value={customOrigin}
-              onChange={e => setCustomOrigin(e.target.value)}
-              placeholder="e.g. United Kingdom"
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 disabled:opacity-50"
-            />
-          </div>
-          <div className="w-full sm:w-36 flex flex-col gap-1">
-            <label htmlFor={genreInputId} className="text-[10px] text-zinc-400 font-medium tracking-wide">
-              Genre (optional)
-            </label>
-            <input
-              id={genreInputId}
-              type="text"
-              maxLength={INPUT_LIMITS.FILTER_TERM}
-              disabled={isVerifying}
-              value={customGenre}
-              onChange={e => setCustomGenre(e.target.value)}
-              placeholder="e.g. Post-Punk"
-              className="w-full sm:w-36 bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 disabled:opacity-50"
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <EscapeHatchCombobox
+            id={originInputId}
+            label="Origin / Country (required)"
+            value={customOrigin}
+            onChange={setCustomOrigin}
+            placeholder="e.g. United Kingdom"
+            disabled={isVerifying}
+            autoFocus
+            mode="origin"
+            testIdPrefix="escape-hatch-origin"
+          />
+          <EscapeHatchCombobox
+            id={genreInputId}
+            label="Genre (optional)"
+            value={customGenre}
+            onChange={setCustomGenre}
+            placeholder="e.g. Post-Punk"
+            disabled={isVerifying}
+            mode="genre"
+            testIdPrefix="escape-hatch-genre"
+          />
         </div>
 
         {verificationError && (
           <div
             ref={bouncerErrorRef}
             data-testid="bouncer-error"
-            className="flex items-center justify-between gap-2 text-rose-400 text-xs bg-rose-950/40 border border-rose-800/50 rounded-lg p-2"
+            className="flex items-center justify-between gap-2 text-red-400 text-xs font-medium bg-red-950/30 border border-red-800/50 rounded-xl p-2.5"
           >
             <div className="flex items-center gap-1.5">
               <span className="material-symbols-outlined !text-[15px] flex-shrink-0">error</span>
@@ -2579,7 +2957,7 @@ export function ConsolidatedValidationModal({
         )}
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] text-zinc-500 font-mono">
+          <span className="text-[11px] text-zinc-500 font-mono">
             {!isAdmin && curationSessionId ? '1-Token Flash lookup' : ''}
           </span>
           <div className="flex justify-end gap-2">
@@ -2591,7 +2969,7 @@ export function ConsolidatedValidationModal({
               onClick={handleCancelEdit}
               className="!px-3"
             >
-              Cancel
+              Back
             </Button>
             <Button
               type="button"
@@ -2681,13 +3059,13 @@ export function ConsolidatedValidationModal({
             </div>
             <ModalCloseButton disabled={isSubmitting} onClick={onCancel} />
           </ModalHeader>
-          <ModalBody className="p-5 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto">
+          <ModalBody className="p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto text-sm text-zinc-400">
             <p className="text-sm font-light text-zinc-400 leading-relaxed flex-shrink-0">
               {hasVerifyingSeeds
                 ? "Verifying your selected artists... You will confirm in a moment."
                 : "Please verify the regional origins and exact acts for your selected artists."}
             </p>
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3.5">
               {deduplicatedGroups.map(({ dedupeKey, seed, sceneLabels }) => {
                 const isAmbiguous = !!(seed.isAmbiguous && seed.candidates && seed.candidates.length > 1);
                 const isEditing = editingKey === dedupeKey;
@@ -2695,7 +3073,7 @@ export function ConsolidatedValidationModal({
 
                 if (isAmbiguous) {
                   return (
-                    <div key={dedupeKey} className="flex flex-col gap-3 p-3.5 bg-amber-950/20 border border-amber-500/40 rounded-xl">
+                    <div key={dedupeKey} className="flex flex-col gap-3 p-3.5 sm:p-4 bg-amber-950/20 border border-amber-500/40 rounded-xl">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-col min-w-0">
                           <span className="text-white font-medium text-base truncate">
@@ -2707,9 +3085,16 @@ export function ConsolidatedValidationModal({
                             </span>
                           )}
                         </div>
-                        <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
-                          COLLISION DETECTED
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isEditing && (
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-2 py-0.5 rounded-full whitespace-nowrap">
+                              Editing
+                            </span>
+                          )}
+                          <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
+                            COLLISION DETECTED
+                          </span>
+                        </div>
                       </div>
                       {displaySceneLabels && displaySceneLabels.length > 0 && (
                         <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 -mt-1">
@@ -2742,7 +3127,7 @@ export function ConsolidatedValidationModal({
                             <button
                               type="button"
                               onClick={() => handleStartEdit(seed)}
-                              className="text-[11px] text-zinc-400 hover:text-amber-400 transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2"
+                              className="text-[11px] text-zinc-400 hover:text-amber-400 transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
                             >
                               <span className="material-symbols-outlined !text-[13px]">help_outline</span>
                               Not listed? Specify another origin
@@ -2750,7 +3135,7 @@ export function ConsolidatedValidationModal({
                           </div>
                         </>
                       ) : (
-                        renderEscapeHatchEditor(seed)
+                        renderEscapeHatchEditor(seed, true)
                       )}
                     </div>
                   );
@@ -2768,35 +3153,33 @@ export function ConsolidatedValidationModal({
                     originalQuery={seed.isCorrected && seed.originalQuery ? seed.originalQuery : undefined}
                     isEditing={isEditing}
                     onNotThisArtist={() => handleStartEdit(seed)}
-                    editorSlot={renderEscapeHatchEditor(seed)}
+                    editorSlot={renderEscapeHatchEditor(seed, false)}
                   />
                 );
               })}
             </div>
           </ModalBody>
           {!hasVerifyingSeeds && (
-            <div className="px-5 py-2.5 bg-zinc-900/60 border-t border-zinc-800/80 flex-shrink-0">
-              <div 
-                data-testid="curation-time-estimate" 
-                className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs text-zinc-400"
-              >
-                <span className="material-symbols-outlined text-primary !text-[16px] flex-shrink-0">
-                  {effectiveSpeed === 'instant' ? 'bolt' : effectiveSpeed === 'partial' ? 'schedule' : 'hourglass_top'}
+            <div
+              data-testid="curation-time-estimate"
+              className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400 flex-shrink-0"
+            >
+              <span className="material-symbols-outlined text-primary !text-[16px] flex-shrink-0">
+                {effectiveSpeed === 'instant' ? 'bolt' : effectiveSpeed === 'partial' ? 'schedule' : 'hourglass_top'}
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span>Estimated time:</span>
+                <span className="text-zinc-200 font-medium">
+                  {uncachedScenesCount && uncachedScenesCount >= 2
+                    ? `~${uncachedScenesCount * 3}–${uncachedScenesCount * 5} minutes (${uncachedScenesCount} scenes queued, safe to leave tab)`
+                    : (
+                      <>
+                        {effectiveSpeed === 'instant' && 'Ready in a few seconds'}
+                        {effectiveSpeed === 'partial' && '~1–2 minutes'}
+                        {effectiveSpeed === 'deep' && '~3–5 minutes'}
+                      </>
+                    )}
                 </span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span>Estimated time:</span>
-                  <span className="text-zinc-200 font-medium">
-                    {uncachedScenesCount && uncachedScenesCount >= 2
-                      ? `~${uncachedScenesCount * 3}–${uncachedScenesCount * 5} minutes (${uncachedScenesCount} scenes queued, safe to leave tab)`
-                      : (
-                        <>
-                          {effectiveSpeed === 'instant' && 'Ready in a few seconds'}
-                          {effectiveSpeed === 'partial' && '~1–2 minutes'}
-                          {effectiveSpeed === 'deep' && '~3–5 minutes'}
-                        </>
-                      )}
-                  </span>
-                </div>
               </div>
             </div>
           )}

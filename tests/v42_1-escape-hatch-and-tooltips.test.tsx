@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -15,7 +15,8 @@ vi.mock('../services/firebaseConfig', () => ({
 }));
 
 import { httpsCallable } from 'firebase/functions';
-import { ConsolidatedValidationModal } from '../components/SharedModals';
+import { ConsolidatedValidationModal, filterOriginCountriesWithAliases } from '../components/SharedModals';
+import { MODAL_RECEIPT_CARD_CLASS } from '../components/ui/Dialog';
 import MusicGraph, {
   computeDesktopTooltipPosition,
   resolveDesktopTooltipBounds,
@@ -89,7 +90,14 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       // Both inputs MUST initialize blank ("") — never pre-populated with USA or Post-Grunge
       expect(originInput).toHaveValue('');
       expect(genreInput).toHaveValue('');
-      expect(genreInput.className).toContain('w-36');
+      expect(originInput.className).toContain('h-10');
+      expect(originInput.className).toContain('rounded-xl');
+      expect(originInput.className).toContain('focus:border-primary');
+      expect(originInput.className).not.toContain('focus:border-amber-500');
+      expect(genreInput.className).toContain('h-10');
+      expect(genreInput.className).toContain('rounded-xl');
+      expect(genreInput.className).toContain('focus:border-primary');
+      expect(genreInput.className).not.toContain('focus:border-amber-500');
 
       // User types ONLY "Thailand" and clicks Apply
       fireEvent.change(originInput, { target: { value: 'Thailand' } });
@@ -662,6 +670,190 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       expect(mgSrc).toContain('if (isSmallScreenRef.current || !desktopTooltipRef.current || hoveredLinkRef.current?.isPinned) return;');
       expect(mgSrc).toContain('if (isSmallScreenRef.current || hoveredLinkRef.current?.isPinned) return;');
       expect(mgSrc).toContain('if (!isSmallScreenRef.current && !hoveredLinkRef.current?.isPinned && liveTooltipNode && svgRef.current)');
+    });
+  });
+
+  describe('7. Unified ConsolidatedValidationModal & Searchable Escape Hatch Comboboxes', () => {
+    it('hoists origin aliases (UK -> United Kingdom, US/USA -> United States), portals menu at z-[1300] outside overflow-hidden, supports ArrowDown/Enter, and uses Back without duplicate Cancel', () => {
+      expect(filterOriginCountriesWithAliases('UK')[0]).toEqual({ value: 'United Kingdom', aliasHint: 'UK' });
+      expect(filterOriginCountriesWithAliases('USA')[0]).toEqual({ value: 'United States', aliasHint: 'USA' });
+      expect(filterOriginCountriesWithAliases('US')[0]).toEqual({ value: 'United States', aliasHint: 'US' });
+
+      const mockCallable = vi.fn();
+      (httpsCallable as any).mockReturnValue(mockCallable);
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={[
+            {
+              id: 'afraid-to-die',
+              query: 'Afraid To Die',
+              predictedOrigin: 'United Kingdom',
+              genre: 'Hardcore Punk',
+              isKnownCacheHit: false,
+            },
+          ]}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Not this artist?'));
+
+      // Single modal Cancel in footer + Back in inline Escape Hatch (zero duplicate Cancel buttons)
+      expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+      expect(screen.getByText('Editing')).toBeInTheDocument();
+
+      const originInput = screen.getByLabelText('Origin / Country (required)');
+      fireEvent.focus(originInput);
+      fireEvent.change(originInput, { target: { value: 'UK' } });
+
+      const originMenu = screen.getByTestId('escape-hatch-origin-combobox-menu');
+      expect(originMenu.className).toContain('z-[1300]');
+      expect(screen.getByTestId('validation-modal').contains(originMenu)).toBe(false);
+      expect(within(originMenu).getAllByRole('option')[0]).toHaveTextContent('United Kingdom');
+
+      // ArrowDown moves to index 1 (or stays bounded) and Enter selects without submitting validateSeedOriginCallable
+      fireEvent.keyDown(originInput, { key: 'Enter' });
+      expect(originInput).toHaveValue('United Kingdom');
+      expect(mockCallable).not.toHaveBeenCalled();
+
+      // Re-open with USA and test ArrowDown + Enter
+      fireEvent.change(originInput, { target: { value: 'USA' } });
+      const usaMenu = screen.getByTestId('escape-hatch-origin-combobox-menu');
+      expect(within(usaMenu).getAllByRole('option')[0]).toHaveTextContent('United States');
+      fireEvent.keyDown(originInput, { key: 'ArrowDown' });
+      fireEvent.keyDown(originInput, { key: 'ArrowUp' });
+      fireEvent.keyDown(originInput, { key: 'Enter' });
+      expect(originInput).toHaveValue('United States');
+      expect(mockCallable).not.toHaveBeenCalled();
+
+      // Clicking Back returns card to verified view without closing modal
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByTestId('validation-origin-text')).toHaveTextContent('United Kingdom • Hardcore Punk');
+    });
+
+    it('supports grouped Genre taxonomy selection and free-text fallback (London, UK / UKHC) submitted to validateSeedOriginCallable', async () => {
+      const mockCallable = vi.fn().mockResolvedValue({
+        data: {
+          isValid: true,
+          id: 'Afraid To Die',
+          origin: 'London, United Kingdom',
+          genre: 'UKHC',
+          hasCollision: false,
+          candidates: [
+            {
+              id: 'afraid-to-die-gb',
+              name: 'Afraid To Die',
+              origin: 'London, United Kingdom',
+              genre: 'UKHC',
+            },
+          ],
+        },
+      });
+      (httpsCallable as any).mockReturnValue(mockCallable);
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={[
+            {
+              id: 'afraid-to-die',
+              query: 'Afraid To Die',
+              predictedOrigin: 'USA',
+              genre: 'Metal',
+              isKnownCacheHit: false,
+            },
+          ]}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Not this artist?'));
+
+      const genreInput = screen.getByLabelText('Genre (optional)');
+      fireEvent.focus(genreInput);
+      fireEvent.change(genreInput, { target: { value: 'Post' } });
+
+      const genreMenu = screen.getByTestId('escape-hatch-genre-combobox-menu');
+      expect(within(genreMenu).getByText('Punk')).toBeInTheDocument();
+      fireEvent.click(within(genreMenu).getByRole('option', { name: 'Post-Punk' }));
+      expect(genreInput).toHaveValue('Post-Punk');
+
+      // Free-text fallback for city + micro-genre
+      const originInput = screen.getByLabelText('Origin / Country (required)');
+      fireEvent.focus(originInput);
+      fireEvent.change(originInput, { target: { value: 'London, UK' } });
+      const freeOriginMenu = screen.getByTestId('escape-hatch-origin-combobox-menu');
+      expect(within(freeOriginMenu).getByRole('option', { name: /Use .*London, UK/ })).toBeInTheDocument();
+
+      fireEvent.focus(genreInput);
+      fireEvent.change(genreInput, { target: { value: 'UKHC' } });
+      const freeGenreMenu = screen.getByTestId('escape-hatch-genre-combobox-menu');
+      expect(within(freeGenreMenu).getByRole('option', { name: /Use .*UKHC/ })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => {
+        expect(mockCallable).toHaveBeenCalledWith({
+          seed: 'Afraid To Die',
+          originHint: 'London, UK',
+          genreHint: 'UKHC',
+        });
+      });
+    });
+
+    it('unifies ArtistVerificationCard surface, flattens Escape Hatch & time strip, uses red-400 bouncer errors, and syncs DesignSystem.tsx', async () => {
+      const mockCallable = vi.fn().mockRejectedValue(new Error('Not found'));
+      (httpsCallable as any).mockReturnValue(mockCallable);
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={[
+            {
+              id: 'afraid-to-die',
+              query: 'Afraid To Die',
+              predictedOrigin: 'United Kingdom',
+              genre: 'Hardcore Punk',
+              isKnownCacheHit: false,
+            },
+          ]}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      const card = screen.getByTestId('artist-verification-card');
+      expect(card.className).toContain(MODAL_RECEIPT_CARD_CLASS);
+
+      const estimateStrip = screen.getByTestId('curation-time-estimate');
+      expect(estimateStrip.className).toContain('bg-zinc-950/60');
+      expect(estimateStrip.className).toContain('border-t');
+      expect(estimateStrip.className).not.toContain('rounded-xl');
+
+      fireEvent.click(screen.getByText('Not this artist?'));
+      const editor = screen.getByTestId('escape-hatch-editor');
+      expect(editor.className).toContain('border-t');
+      expect(editor.className).not.toContain('rounded-lg');
+
+      fireEvent.change(screen.getByLabelText('Origin / Country (required)'), { target: { value: 'Nowhere' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      const bouncerError = await screen.findByTestId('bouncer-error');
+      expect(bouncerError.className).toContain('text-red-400');
+      expect(bouncerError.className).not.toContain('text-rose-400');
+
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+      const dialogsStart = dsSrc.indexOf('<section id="dialogs">');
+      const dialogsEnd = dsSrc.indexOf('<section id="docs-navigation"');
+      const dialogsSection = dsSrc.slice(dialogsStart, dialogsEnd);
+      expect(dialogsSection).toContain('design-system-validation-modal-preview');
+      expect(dialogsSection).toContain('<EscapeHatchCombobox');
+      expect(dialogsSection).not.toContain('\u2014');
     });
   });
 });
