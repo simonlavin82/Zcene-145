@@ -43,6 +43,10 @@ export const LibraryIcon: React.FC<{ className?: string }> = ({ className }) => 
   <span className={`material-symbols-outlined select-none ${className}`} style={{ fontSize: 'inherit' }}>queue_music</span>
 );
 
+export const TokenIcon: React.FC<{ className?: string }> = ({ className = '!text-[18px] text-primary shrink-0' }) => (
+  <span className={`material-symbols-outlined select-none ${className}`.trim()}>bolt</span>
+);
+
 export const VisibilityIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />

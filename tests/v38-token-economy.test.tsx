@@ -12,6 +12,8 @@ import {
   computeRemainingSettlementTokens,
 } from '../shared/tokenEconomy';
 import { TokenConfirmationDialog, SimulatedStripeModal, MyTasteDialog } from '../components/SharedModals';
+import { ShareModal } from '../components/ShareModal';
+import { MODAL_RECEIPT_CARD_CLASS } from '../components/ui/Dialog';
 import { UsageAnalyticsPage, calculateTelemetryForUser } from '../components/UsageAnalyticsPage';
 import HelpPage from '../components/HelpPage';
 import { isAutoBridgeSceneForPricing, createEmptyProjectScene } from '../shared/multiSceneUtils';
@@ -1149,5 +1151,83 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
     expect(screen.getByText('Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.')).toBeInTheDocument();
     chatRender.unmount();
+  });
+
+  it('unifies TokenConfirmationDialog and SimulatedStripeModal shell width, recessed ModalReceiptCard, brand-yellow preset glow, error banners, TokenIcon, and DesignSystem #dialogs variants', () => {
+    const tokenRender = render(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_synthesis"
+        cachedArtists={['Nations Afire', 'Anberlin']}
+        missingArtists={[]}
+        tokenCost={15}
+        tokenBalance={40}
+        error="Insufficient funds check"
+        sceneBreakdown={{ totalScenes: 3, rootScenes: 2, bridgeScenes: 1 }}
+      />
+    );
+
+    const tokenShell = screen.getByTestId('token-gate-modal');
+    const tokenBody = screen.getByTestId('token-gate-modal-body');
+    const tokenReceipt = screen.getByTestId('token-gate-receipt-summary');
+    const tokenError = screen.getByTestId('token-gate-error-banner');
+    expect(tokenShell.className).toContain('sm:max-w-[480px]');
+    expect(tokenBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
+    expect(tokenReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
+    expect(tokenError.className).toContain('text-red-400');
+    expect(tokenShell.textContent).not.toContain('\u2014');
+    expect(tokenShell.querySelector('.material-symbols-outlined')?.textContent).toBe('bolt');
+    tokenRender.unmount();
+
+    const stripeRender = render(
+      <SimulatedStripeModal
+        isOpen={true}
+        initialTierId="gbp_10"
+        currentBalance={40}
+        onClose={vi.fn()}
+      />
+    );
+
+    const stripeShell = screen.getByTestId('simulated-stripe-modal');
+    const stripeBody = screen.getByTestId('simulated-stripe-modal-body');
+    const stripeReceipt = screen.getByTestId('topup-receipt-summary');
+    const selectedPreset = screen.getByTestId('topup-preset-100');
+    expect(stripeShell.className).toContain('sm:max-w-[480px]');
+    expect(stripeBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
+    expect(stripeReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
+    expect(selectedPreset.className).toContain('rgba(246,228,104,0.15)');
+    expect(selectedPreset.className).not.toContain('rgba(255,95,31,0.15)');
+    expect(stripeShell.textContent).not.toContain('\u2014');
+    expect(stripeShell.querySelector('.material-symbols-outlined')?.textContent).toBe('bolt');
+    stripeRender.unmount();
+
+    const shareRender = render(
+      <ShareModal
+        isOpen={true}
+        onClose={vi.fn()}
+        shareUrl="https://zcene.online/z/test-123"
+      />
+    );
+    const shareCloseBtn = screen.getByRole('button', { name: 'Close dialog' });
+    expect(shareCloseBtn.className).toContain('w-8');
+    expect(shareCloseBtn.className).toContain('h-8');
+    expect(shareCloseBtn.className).toContain('rounded-xl');
+    shareRender.unmount();
+
+    const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+    const dialogsStart = dsSrc.indexOf('<section id="dialogs">');
+    const dialogsEnd = dsSrc.indexOf('<section id="docs-navigation"');
+    expect(dialogsStart).toBeGreaterThan(-1);
+    expect(dialogsEnd).toBeGreaterThan(dialogsStart);
+    const dialogsSection = dsSrc.slice(dialogsStart, dialogsEnd);
+    expect(dialogsSection).toContain('design-system-modal-variants');
+    expect(dialogsSection).toContain('<ModalReceiptCard>');
+    expect(dialogsSection).toContain('<ModalCloseButton');
+    expect(dialogsSection).toContain('<TokenIcon');
+    expect(dialogsSection).toContain('bg-zinc-950/80');
+    expect(dialogsSection).toContain('sm:max-w-[480px]');
+    expect(dialogsSection).not.toContain('\u2014');
   });
 });

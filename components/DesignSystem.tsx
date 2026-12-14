@@ -8,13 +8,24 @@ import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { View, Project } from '../types';
 import { computeLiveSceneDuplicateState } from '../shared/multiSceneUtils';
 import * as d3 from 'd3';
-import { ZceneLogo, InstagramIcon, ZceneAbbreviatedLogo, FaviconLogo, LegendSymbol, SortControls, Spinner, HelpIcon, MicIcon, StackIcon, LibraryIcon, VisibilityIcon, VisibilityOffIcon, LoadingSpinner, DETAIL_THINKING_STEPS, GRAPH_THINKING_STEPS, BandcampIcon } from './Icons';
+import { ZceneLogo, InstagramIcon, ZceneAbbreviatedLogo, FaviconLogo, LegendSymbol, SortControls, Spinner, HelpIcon, MicIcon, StackIcon, LibraryIcon, VisibilityIcon, VisibilityOffIcon, LoadingSpinner, DETAIL_THINKING_STEPS, GRAPH_THINKING_STEPS, BandcampIcon, TokenIcon } from './Icons';
 import ViewToggle from './ViewToggle';
 import Header from './Header';
 import { AdminViewToggle } from './ui/AdminViewToggle';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
 import { InfoTooltip } from './ui/InfoTooltip';
-import { ModalHeader, ModalBody, ModalFooter, ModalFooterLink } from './ui/Dialog';
+import {
+  ModalContainer,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalFooterLink,
+  ModalCloseButton,
+  ModalReceiptCard,
+  ModalReceiptRow,
+  MODAL_TITLE_CLASS,
+} from './ui/Dialog';
+import { TOP_UP_PRESET_QUANTITIES, formatGbpFromTokens, MIN_TOP_UP_TOKENS } from '../shared/tokenEconomy';
 import { PROJECT_TABLE_COLUMNS, ProjectMetricPill, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame } from './ui/DataTable';
 import {
@@ -742,6 +753,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoVerifyEscapeOpen, setDemoVerifyEscapeOpen] = useState<boolean>(false);
     const [demoDocsActiveId, setDemoDocsActiveId] = useState<string>('docs-navigation');
     const [demoDocsSheetOpen, setDemoDocsSheetOpen] = useState<boolean>(false);
+    const [demoTokenGateMode, setDemoTokenGateMode] = useState<'standard' | 'admin' | 'low'>('standard');
+    const [demoTopUpQty, setDemoTopUpQty] = useState<number>(100);
+    const [demoTopUpWaiver, setDemoTopUpWaiver] = useState<boolean>(false);
+    const [demoRenameInput, setDemoRenameInput] = useState<string>('Baltimore Hardcore Roots');
     const containerRef = useRef<HTMLDivElement>(null);
 
     const demoDocsGroups: DocsNavGroup[] = useMemo(
@@ -1165,7 +1180,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div>
                                 <h3 className="text-xl font-medium text-zinc-200 mb-6">Token Economy, Verification &amp; Auth</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                                    <IconDisplay icon={<span className="material-symbols-outlined">bolt</span>} name="Tokens / Direct Hit" pxSize="18px" description="Marks wallet balance, Top-Up actions, token gates, and instant cache hits." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<TokenIcon className="text-zinc-300" />} name="Tokens / Direct Hit" pxSize="18px" description="Centralized <TokenIcon /> marking wallet balance, Top-Up actions, token gates, and instant cache hits." implementation="&lt;TokenIcon /&gt;" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">account_balance_wallet</span>} name="Low-Balance Gate" pxSize="18px" description="Displayed in TokenConfirmationDialog when wallet balance is insufficient." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">checklist</span>} name="Confirm Your Artists" pxSize="18px" description="Header icon for ConsolidatedValidationModal pre-flight verification." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">monitoring</span>} name="Discovery Ledger" pxSize="18px" description="Navigates to Token Activity, Stack Archive, and Admin Control Room." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -2922,7 +2937,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Dialogs</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Dialogs utilize a viewport-aware responsive architecture. On mobile viewports, modals render as an ergonomic, bottom-anchored slide-up sheet with rounded top corners (rounded-t-2xl). On desktop viewports, they render as centered, smoothly rounded dialogs (rounded-2xl) that float comfortably above the atmospheric backdrop.
+                                Dialogs utilize a viewport-aware responsive architecture built on shared primitives in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">components/ui/Dialog.tsx</code>. On mobile viewports, modals render as a bottom-anchored slide-up sheet (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-t-2xl</code>). On desktop viewports, they render as centered dialogs (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-2xl</code>) above the atmospheric backdrop.
                             </p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
@@ -2931,25 +2946,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div>
                                             <h4 className="text-sm font-medium text-zinc-400 mb-3">Desktop (Centered)</h4>
                                             <div className="bg-zinc-900/50 p-4 rounded-lg border border-zinc-800 flex items-center justify-center min-h-[200px]">
-                                                <div className="bg-background-dark border border-zinc-600 rounded-2xl overflow-hidden relative w-full max-w-[300px]">
+                                                <ModalContainer inline className="max-w-[320px]">
                                                     <ModalHeader>
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="material-symbols-outlined text-primary !text-[18px]">info</span>
-                                                            <h3 className="font-medium text-white text-base">Modal Title</h3>
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">info</span>
+                                                            <h3 className={MODAL_TITLE_CLASS}>Modal Title</h3>
                                                         </div>
-                                                        <span className="material-symbols-outlined text-zinc-500 !text-[18px]">close</span>
+                                                        <ModalCloseButton />
                                                     </ModalHeader>
                                                     <ModalBody>
-                                                        Desktop content description area. Components inside match the zinc-900/60 utility style.
+                                                        Desktop content description area. Recessed receipt boxes inside match the <code className="text-xs text-zinc-300">bg-zinc-950/80</code> void style.
                                                     </ModalBody>
                                                     <ModalFooter>
-                                                        <button type="button" className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors">Cancel</button>
-                                                        <button type="button" className="px-4 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm flex items-center gap-2 hover:opacity-90 transition-opacity">
+                                                        <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                        <Button type="button" variant="primary" size="md">
                                                             <span className="material-symbols-outlined !text-[16px]">check</span>
-                                                            Action
-                                                        </button>
+                                                            <span>Action</span>
+                                                        </Button>
                                                     </ModalFooter>
-                                                </div>
+                                                </ModalContainer>
                                             </div>
                                         </div>
 
@@ -2959,21 +2974,21 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <div className="absolute inset-0 bg-black/60" />
                                                 <div className="bg-background-dark border border-zinc-600 border-b-0 rounded-t-2xl overflow-hidden relative w-full">
                                                     <ModalHeader>
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="material-symbols-outlined text-primary !text-[18px]">info</span>
-                                                            <h3 className="font-medium text-white text-base">Modal Title</h3>
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">info</span>
+                                                            <h3 className={MODAL_TITLE_CLASS}>Modal Title</h3>
                                                         </div>
-                                                        <span className="material-symbols-outlined text-zinc-500 !text-[18px]">close</span>
+                                                        <ModalCloseButton />
                                                     </ModalHeader>
                                                     <ModalBody>
-                                                        Mobile bottom-anchored content. Uses <code>rounded-t-2xl</code> and safe-area footer padding.
+                                                        Mobile bottom-anchored content. Uses <code className="text-xs text-zinc-300">rounded-t-2xl</code> and safe-area footer padding.
                                                     </ModalBody>
                                                     <ModalFooter className="pb-6 sm:pb-6 sm:rounded-b-none">
-                                                        <button type="button" className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors">Cancel</button>
-                                                        <button type="button" className="px-4 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm flex items-center gap-2 hover:opacity-90 transition-opacity">
+                                                        <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                        <Button type="button" variant="primary" size="md">
                                                             <span className="material-symbols-outlined !text-[16px]">check</span>
-                                                            Action
-                                                        </button>
+                                                            <span>Action</span>
+                                                        </Button>
                                                     </ModalFooter>
                                                 </div>
                                             </div>
@@ -2983,23 +2998,23 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <h4 className="text-sm font-medium text-zinc-400">Footer Variants (Desktop &amp; 375px Mobile)</h4>
                                             <div className="space-y-3 max-w-[360px] mx-auto">
                                                 <div className="space-y-1.5">
-                                                    <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Standard — &lt;ModalFooter&gt;</span>
+                                                    <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Standard: &lt;ModalFooter&gt;</span>
                                                     <div className="rounded-xl overflow-hidden border border-zinc-700/80">
                                                         <ModalFooter className="border-t-0 sm:rounded-b-none">
-                                                            <button type="button" className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap">Cancel</button>
-                                                            <button type="button" className="px-5 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm hover:opacity-90 transition-opacity whitespace-nowrap">Confirm</button>
+                                                            <Button type="button" variant="ghost" size="md" className="!px-4 whitespace-nowrap">Cancel</Button>
+                                                            <Button type="button" variant="primary" size="md" className="whitespace-nowrap">Confirm</Button>
                                                         </ModalFooter>
                                                     </div>
                                                 </div>
                                                 <div className="space-y-1.5">
-                                                    <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Split Utility — &lt;ModalFooter leftAction=&#123;&lt;ModalFooterLink&gt;&#125;&gt;</span>
+                                                    <span className="block text-[10px] font-mono uppercase tracking-wider text-zinc-500">Split Utility: &lt;ModalFooter leftAction=&#123;&lt;ModalFooterLink&gt;&#125;&gt;</span>
                                                     <div className="rounded-xl overflow-hidden border border-zinc-700/80">
                                                         <ModalFooter
                                                             className="border-t-0 sm:rounded-b-none"
                                                             leftAction={<ModalFooterLink>Token Pricing</ModalFooterLink>}
                                                         >
-                                                            <button type="button" className="px-3 py-1.5 text-zinc-400 text-sm rounded-xl hover:bg-zinc-800 transition-colors whitespace-nowrap">Cancel</button>
-                                                            <button type="button" className="px-5 py-1.5 bg-white text-brand-black rounded-xl font-medium text-sm hover:opacity-90 transition-opacity whitespace-nowrap">Confirm</button>
+                                                            <Button type="button" variant="ghost" size="md" className="!px-4 whitespace-nowrap">Cancel</Button>
+                                                            <Button type="button" variant="primary" size="md" className="whitespace-nowrap">Confirm</Button>
                                                         </ModalFooter>
                                                     </div>
                                                 </div>
@@ -3011,24 +3026,311 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Technical Specs</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Backdrop</h4>
-                                            <p className="text-sm text-zinc-400">Wraps content in <code>&lt;ModalBackdrop&gt;</code>. Handles safe-area padding and <code>animate-slide-up-sheet</code> on mobile.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Backdrop &amp; Shell Width Tiers</h4>
+                                            <p className="text-sm text-zinc-400">Wraps content in <code className="text-xs text-zinc-300">&lt;ModalBackdrop&gt;</code> and <code className="text-xs text-zinc-300">&lt;ModalContainer size=&quot;...&quot;&gt;</code> with <code className="text-xs text-zinc-300">bg-background-dark</code>, <code className="text-xs text-zinc-300">border-zinc-600</code>, <code className="text-xs text-zinc-300">rounded-t-2xl sm:rounded-2xl</code>, and strict <code className="text-xs text-zinc-300">overflow-hidden</code> clipping. Width tiers standardize on <code className="text-xs text-zinc-300">md</code> (<code className="text-xs text-zinc-300">max-w-md</code>, 448px), <code className="text-xs text-zinc-300">receipt</code> (<code className="text-xs text-zinc-300">sm:max-w-[480px]</code>, shared by <code className="text-xs text-zinc-300">TokenConfirmationDialog</code> and <code className="text-xs text-zinc-300">SimulatedStripeModal</code>), <code className="text-xs text-zinc-300">lg</code> (<code className="text-xs text-zinc-300">max-w-lg</code>, 512px for <code className="text-xs text-zinc-300">ConsolidatedValidationModal</code>), and <code className="text-xs text-zinc-300">wide</code> (<code className="text-xs text-zinc-300">max-w-3xl</code> for <code className="text-xs text-zinc-300">LibraryDialog</code>).</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Container</h4>
-                                            <p className="text-sm text-zinc-400">Wraps content in <code>&lt;ModalContainer&gt;</code>. Responsive classes standardize on <strong>rounded-t-2xl</strong> (mobile) and <strong>rounded-2xl</strong> (desktop) with strict overflow-hidden clipping.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header, Title &amp; Close Button</h4>
+                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalHeader&gt;</code> uses <code className="text-xs text-zinc-300">bg-zinc-900 border-b border-zinc-700</code>, standardized <code className="text-xs text-zinc-300">MODAL_TITLE_CLASS</code> (<code className="text-xs text-zinc-300">text-base sm:text-lg font-medium text-white truncate</code>), <code className="text-xs text-zinc-300">&lt;TokenIcon /&gt;</code> from <code className="text-xs text-zinc-300">Icons.tsx</code>, and <code className="text-xs text-zinc-300">&lt;ModalCloseButton /&gt;</code> (<code className="text-xs text-zinc-300">w-8 h-8 rounded-xl</code>).</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header/Footer</h4>
-                                            <p className="text-sm text-zinc-400">Uses <strong>bg-zinc-900</strong> to provide visual anchoring against the main body. Features consistent 1px borders for separation. Split footers (e.g., <code className="text-xs text-zinc-300">MyStackDialog</code> <strong>Stack Archive</strong> + <strong>Cancel</strong> / <strong>Done</strong>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code> <strong>Token Activity</strong> + <strong>Cancel</strong> / <strong>Confirm</strong> on <code className="text-xs text-zinc-300">sm:max-w-[480px]</code> with symmetrical <code className="text-xs text-zinc-300">£5 / £10 / £15</code> presets, full-width custom quantity input, compact 3-row receipt summary (<code className="text-xs text-zinc-300">Top-Up</code>, <code className="text-xs text-zinc-300">Total</code>, <code className="text-xs text-zinc-300">Wallet Balance</code>), and unboxed <code className="text-xs text-zinc-300">&lt;Checkbox /&gt;</code> legal waiver, and <code className="text-xs text-zinc-300">TokenConfirmationDialog</code> <strong>Token Pricing</strong> + <strong>Cancel</strong> / <strong>Confirm</strong> with customer-parity <strong>ADMIN · 0T</strong> header pill, compact <strong>Scenes</strong> receipt breakdown (<code className="text-xs text-zinc-300">3 Scenes (2 Root · 1 Bridge)</code> / <code className="text-xs text-zinc-300">1 Scene</code>, omitted for Deep Web), and inline <strong>Wallet Balance</strong> row) standardize on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">px-3</code> Cancel so 375px viewports retain clean horizontal breathing room without stacking.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Recessed Receipt Card (<code className="text-xs text-zinc-300">&lt;ModalReceiptCard&gt;</code>)</h4>
+                                            <p className="text-sm text-zinc-400">Both transactional token modals share <code className="text-xs text-zinc-300">&lt;ModalReceiptCard&gt;</code> (<code className="text-xs text-zinc-300">bg-zinc-950/80 border border-zinc-800 rounded-xl p-3.5 sm:p-4 space-y-2.5</code>) and <code className="text-xs text-zinc-300">&lt;ModalReceiptRow divided /&gt;</code> (<code className="text-xs text-zinc-300">pt-2.5 border-t border-zinc-800/80</code>), keeping read-only token receipts cleanly recessed inside the <code className="text-xs text-zinc-300">#111113</code> dialog body. Pinned errors render outside <code className="text-xs text-zinc-300">&lt;ModalBody&gt;</code> via <code className="text-xs text-zinc-300">&lt;ModalErrorBanner /&gt;</code> (<code className="text-xs text-red-400">text-red-400 bg-red-950/30 border-red-800/50</code>).</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Animation</h4>
-                                            <p className="text-sm text-zinc-400">Applies <strong>animate-fade-in-down</strong> with a duration of <strong>200ms</strong> for a responsive, high-end feel.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Footer &amp; Split Utility</h4>
+                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalFooter&gt;</code> uses <code className="text-xs text-zinc-300">bg-zinc-900 border-t border-zinc-700</code>. Split footers (<code className="text-xs text-zinc-300">MyStackDialog</code>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code>, <code className="text-xs text-zinc-300">TokenConfirmationDialog</code>) align on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">!px-4</code> Cancel so 375px viewports retain horizontal breathing room without stacking.</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Destructive Alerts</h4>
-                                            <p className="text-sm text-zinc-400">For destructive or irreversible user actions (e.g., Clear Library, Remove Node), the header icon changes to warning and is colored <code className="text-red-400">text-red-400</code>, and the confirm action button uses <code className="text-white bg-red-500 font-medium">bg-red-500</code>.</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Animation &amp; Destructive Alerts</h4>
+                                            <p className="text-sm text-zinc-400">Modals enter via <code className="text-xs text-zinc-300">animate-slide-up-sheet sm:animate-fade-in-down</code> (<code className="text-xs text-zinc-300">200ms</code>). Destructive dialogs (Move to Trash, Delete Forever, Clear Library, Delete Account, Exit Preview) pair a <code className="text-red-400">text-red-400</code> header icon with <code className="text-xs text-zinc-300">&lt;Button variant=&quot;destructive&quot;&gt;</code>.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="pt-8 border-t border-zinc-800 space-y-6" data-testid="design-system-modal-variants">
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-xl font-medium text-zinc-200">Live Modal Variants</h3>
+                                        <p className="text-sm text-zinc-400 mt-1 max-w-3xl">
+                                            Inline specimens built directly from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;ModalContainer inline&gt;</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;ModalReceiptCard&gt;</code>, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;TokenIcon /&gt;</code> so receipt surfaces, borders, widths, and dividers stay locked across production dialogs.
+                                        </p>
+                                    </div>
+                                    <span className="text-[10px] font-mono text-primary bg-primary/10 px-2.5 py-1 border border-primary/20 rounded-full w-fit shrink-0">
+                                        Shared Dialog Primitives
+                                    </span>
+                                </div>
+
+                                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                                    {/* Variant 1: Standard Dialog */}
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Standard Dialog (size=&quot;md&quot;)</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">max-w-md (448px)</span>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <ModalContainer inline size="md">
+                                                <ModalHeader>
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">edit</span>
+                                                        <h3 className={MODAL_TITLE_CLASS}>Rename Zcene</h3>
+                                                    </div>
+                                                    <ModalCloseButton />
+                                                </ModalHeader>
+                                                <ModalBody className="space-y-1.5">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Name</span>
+                                                        <span className="text-[10px] font-mono text-zinc-500">{demoRenameInput.length}/80</span>
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        value={demoRenameInput}
+                                                        onChange={(e) => setDemoRenameInput(e.target.value)}
+                                                        aria-label="Preview Zcene Name"
+                                                        className="w-full h-10 appearance-none rounded-xl border border-zinc-700 bg-zinc-950 py-2 px-4 text-sm text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none"
+                                                    />
+                                                </ModalBody>
+                                                <ModalFooter>
+                                                    <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                    <Button type="button" variant="primary" size="md" disabled={!demoRenameInput.trim()}>Save</Button>
+                                                </ModalFooter>
+                                            </ModalContainer>
+                                        </div>
+                                    </div>
+
+                                    {/* Variant 2: Token Confirmation Receipt */}
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Token Confirmation Receipt (size=&quot;receipt&quot;)</span>
+                                            <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
+                                                {(['standard', 'admin', 'low'] as const).map((mode) => (
+                                                    <button
+                                                        key={mode}
+                                                        type="button"
+                                                        onClick={() => setDemoTokenGateMode(mode)}
+                                                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono uppercase transition-colors cursor-pointer ${
+                                                            demoTokenGateMode === mode
+                                                                ? 'bg-zinc-800 text-white'
+                                                                : 'text-zinc-500 hover:text-zinc-300'
+                                                        }`}
+                                                    >
+                                                        {mode === 'low' ? 'Low Balance' : mode}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <ModalContainer inline size="receipt">
+                                                <ModalHeader>
+                                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                        {demoTokenGateMode === 'low' ? (
+                                                            <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">account_balance_wallet</span>
+                                                        ) : (
+                                                            <TokenIcon />
+                                                        )}
+                                                        <h3 className={MODAL_TITLE_CLASS}>
+                                                            {demoTokenGateMode === 'low' ? 'Top Up Required to Continue' : 'Confirm Token Cost'}
+                                                        </h3>
+                                                        {demoTokenGateMode === 'admin' && (
+                                                            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
+                                                                Admin · 0T
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <ModalCloseButton />
+                                                </ModalHeader>
+                                                <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
+                                                    <div className="space-y-1.5">
+                                                        <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
+                                                            Selected Artists
+                                                        </span>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {['Nations Afire', 'Anberlin'].map((artist) => (
+                                                                <span
+                                                                    key={artist}
+                                                                    className="text-xs font-mono bg-zinc-800/90 text-zinc-200 px-2.5 py-0.5 border border-zinc-700/70 rounded-full"
+                                                                >
+                                                                    {artist}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+
+                                                    <ModalReceiptCard>
+                                                        <div className="space-y-1.5">
+                                                            <div className="flex items-center justify-between gap-2 font-mono text-xs">
+                                                                <span className="text-zinc-400 whitespace-nowrap">Scenes:</span>
+                                                                <span className="text-zinc-200 text-right">3 Scenes (2 Root · 1 Bridge)</span>
+                                                            </div>
+                                                            <p className="text-[11px] text-zinc-500 leading-relaxed">
+                                                                5T per root or auto-bridge scene · Overarching Zine &amp; cross-scene links included
+                                                            </p>
+                                                        </div>
+                                                        <ModalReceiptRow
+                                                            divided
+                                                            label="Token Cost:"
+                                                            value="15 Tokens"
+                                                            valueClassName="text-primary font-bold text-sm"
+                                                        />
+                                                        <ModalReceiptRow
+                                                            divided
+                                                            label="Wallet Balance:"
+                                                            labelClassName="text-zinc-500 whitespace-nowrap"
+                                                            valueClassName="text-zinc-200 text-right"
+                                                            value={
+                                                                demoTokenGateMode === 'admin' ? (
+                                                                    <strong className="text-emerald-400 text-right">Admin Bypass · 0T Charged</strong>
+                                                                ) : demoTokenGateMode === 'low' ? (
+                                                                    <>
+                                                                        10T <span className="text-zinc-500">·</span>{' '}
+                                                                        <strong className="text-amber-400 font-semibold">Need +5T more</strong>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        40T <span className="text-zinc-500">&rarr;</span>{' '}
+                                                                        <strong className="text-primary">25 Tokens</strong>
+                                                                    </>
+                                                                )
+                                                            }
+                                                        />
+                                                    </ModalReceiptCard>
+
+                                                    <p className="text-[11px] text-zinc-500 leading-relaxed">
+                                                        Includes a 1-Token artist lookup if uncached; the remaining balance is only charged when you confirm generation.
+                                                    </p>
+                                                </ModalBody>
+                                                <ModalFooter leftAction={<ModalFooterLink>Token Pricing</ModalFooterLink>}>
+                                                    <Button type="button" variant="ghost" size="md" className="!px-4 whitespace-nowrap">Cancel</Button>
+                                                    <Button type="button" variant="primary" size="md" className="whitespace-nowrap">
+                                                        {demoTokenGateMode === 'low' ? 'Top Up Tokens' : 'Confirm'}
+                                                    </Button>
+                                                </ModalFooter>
+                                            </ModalContainer>
+                                        </div>
+                                    </div>
+
+                                    {/* Variant 3: Token Top-Up */}
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Token Top-Up (size=&quot;receipt&quot;)</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">sm:max-w-[480px]</span>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <ModalContainer inline size="receipt">
+                                                <ModalHeader>
+                                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                        <TokenIcon />
+                                                        <h3 className={MODAL_TITLE_CLASS}>Top Up Zcene Tokens</h3>
+                                                        <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
+                                                            Stripe Sim
+                                                        </span>
+                                                    </div>
+                                                    <ModalCloseButton />
+                                                </ModalHeader>
+                                                <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
+                                                    <div className="grid grid-cols-3 gap-2.5">
+                                                        {TOP_UP_PRESET_QUANTITIES.map((presetQty) => {
+                                                            const isSelected = demoTopUpQty === presetQty;
+                                                            return (
+                                                                <button
+                                                                    key={presetQty}
+                                                                    type="button"
+                                                                    onClick={() => setDemoTopUpQty(presetQty)}
+                                                                    className={`relative flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                                                                        isSelected
+                                                                            ? 'bg-primary/15 border-primary text-white shadow-[0_0_20px_rgba(246,228,104,0.15)]'
+                                                                            : 'bg-zinc-900/70 border-zinc-800 text-zinc-300 hover:border-zinc-600'
+                                                                    }`}
+                                                                >
+                                                                    <span className="text-lg font-semibold text-white">{formatGbpFromTokens(presetQty)}</span>
+                                                                    <span className="text-xs font-mono text-primary font-semibold mt-0.5">{presetQty} Tokens</span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <div className="space-y-1.5">
+                                                        <div className="flex items-center justify-between text-xs text-zinc-400">
+                                                            <span>Custom token quantity</span>
+                                                            <span className="font-mono text-[11px] text-zinc-500">Min {MIN_TOP_UP_TOKENS}T · £0.10 / Token</span>
+                                                        </div>
+                                                        <input
+                                                            type="number"
+                                                            min={MIN_TOP_UP_TOKENS}
+                                                            value={demoTopUpQty}
+                                                            onChange={(e) => setDemoTopUpQty(Math.max(0, Number(e.target.value) || 0))}
+                                                            aria-label="Preview Custom Token Quantity"
+                                                            className="w-full h-[38px] appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white focus:outline-none focus:border-primary"
+                                                        />
+                                                    </div>
+                                                    <ModalReceiptCard>
+                                                        <ModalReceiptRow
+                                                            label="Top-Up:"
+                                                            value={`${demoTopUpQty} Tokens`}
+                                                            valueClassName="text-zinc-200 font-medium"
+                                                        />
+                                                        <ModalReceiptRow
+                                                            label="Total:"
+                                                            value={formatGbpFromTokens(demoTopUpQty)}
+                                                            valueClassName="text-primary font-bold text-sm"
+                                                        />
+                                                        <ModalReceiptRow
+                                                            divided
+                                                            label="Wallet Balance:"
+                                                            labelClassName="text-zinc-500 whitespace-nowrap"
+                                                            valueClassName="text-zinc-200 text-right"
+                                                            value={
+                                                                <>
+                                                                    40T <span className="text-zinc-500">&rarr;</span>{' '}
+                                                                    <strong className="text-primary">{40 + demoTopUpQty} Tokens</strong>
+                                                                </>
+                                                            }
+                                                        />
+                                                    </ModalReceiptCard>
+                                                    <Checkbox
+                                                        checked={demoTopUpWaiver}
+                                                        onChange={(e) => setDemoTopUpWaiver(e.target.checked)}
+                                                        className="gap-2.5 py-0.5 select-none"
+                                                        label={
+                                                            <span className="block text-[11px] text-zinc-400 leading-relaxed">
+                                                                I request immediate digital delivery of these Zcene tokens and accept the <span className="text-primary font-medium">Terms of Service</span>.
+                                                            </span>
+                                                        }
+                                                    />
+                                                </ModalBody>
+                                                <ModalFooter leftAction={<ModalFooterLink>Token Activity</ModalFooterLink>}>
+                                                    <Button type="button" variant="ghost" size="md" className="!px-4 whitespace-nowrap">Cancel</Button>
+                                                    <Button type="button" variant="primary" size="md" disabled={!demoTopUpWaiver || demoTopUpQty < MIN_TOP_UP_TOKENS} className="whitespace-nowrap">Confirm</Button>
+                                                </ModalFooter>
+                                            </ModalContainer>
+                                        </div>
+                                    </div>
+
+                                    {/* Variant 4: Destructive Confirmation */}
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Destructive Confirmation (size=&quot;md&quot;)</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">text-red-400 + destructive CTA</span>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <ModalContainer inline size="md">
+                                                <ModalHeader>
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">delete_forever</span>
+                                                        <h3 className={MODAL_TITLE_CLASS}>Delete Zcene Forever?</h3>
+                                                    </div>
+                                                    <ModalCloseButton />
+                                                </ModalHeader>
+                                                <ModalBody className="space-y-4">
+                                                    <p className="leading-relaxed text-zinc-300 break-words">
+                                                        Are you sure you want to permanently delete <span className="font-semibold text-white">Nations Afire + Anberlin</span>? This removes the connection map and the Zine for good and cannot be undone.
+                                                    </p>
+                                                </ModalBody>
+                                                <ModalFooter>
+                                                    <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                    <Button type="button" variant="destructive" size="md">Delete Forever</Button>
+                                                </ModalFooter>
+                                            </ModalContainer>
                                         </div>
                                     </div>
                                 </div>
@@ -3037,7 +3339,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="pt-8 border-t border-zinc-800">
                                 <h3 className="text-xl font-medium text-zinc-200 mb-4">Tabbed Profile Manager</h3>
                                 <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed mb-8">
-                                    The Taste Profile modal utilizes a horizontal tab bar allowing up to 5 distinct musical contexts to be saved and quickly toggled.
+                                    The Markers modal (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">MyTasteDialog</code>) utilizes a horizontal tab bar allowing up to 5 distinct musical contexts to be saved and quickly toggled.
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                     <div className="space-y-4">
@@ -3045,13 +3347,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="bg-zinc-900/50 border border-zinc-800 px-3 py-2 flex flex-wrap items-center gap-1.5 w-full">
                                                 <button className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-zinc-800 text-white border border-zinc-600">
                                                     <div className="flex items-center gap-1.5">
-                                                        <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                                                        <div className="w-2 h-2 rounded-full bg-[#2dd4bf]" />
                                                         Hardcore
                                                     </div>
                                                 </button>
                                                 <button className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 border border-transparent">
                                                     <div className="flex items-center gap-1.5">
-                                                        <div className="w-2 h-2 rounded-full bg-amber-500 opacity-30" />
+                                                        <div className="w-2 h-2 rounded-full bg-[#f97316] opacity-30" />
                                                         Soft Rock
                                                     </div>
                                                 </button>
@@ -3064,9 +3366,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-4">
                                         <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Specifications</h4>
                                         <ul className="text-sm text-zinc-400 list-disc list-outside pl-4 space-y-3">
-                                            <li><strong>Tab Layout:</strong> Uses <code className="text-zinc-400">flex-wrap</code> to cleanly wrap up to 5 profile tabs on narrow viewports without clipping.</li>
+                                            <li><strong>Tab Layout:</strong> Uses <code className="text-zinc-400">flex-wrap</code> to cleanly wrap up to 5 marker tabs on narrow viewports without clipping.</li>
                                             <li><strong>Active State:</strong> The selected tab uses a solid <code className="text-zinc-400">bg-zinc-800</code> fill and a subtle <code className="text-zinc-400">border-zinc-600</code>.</li>
-                                            <li><strong>Color Swatches:</strong> Each profile is mapped to a semantic brand color (Purple, Emerald, Amber, Rose, Cyan) indicated by a small <code className="text-zinc-400">w-2 h-2</code> dot next to the name. Inactive profiles fade this dot to <code className="text-zinc-400">opacity-30</code>.</li>
+                                            <li><strong>Color Swatches:</strong> Each marker maps to <code className="text-zinc-400">MODAL_PROFILE_COLORS</code> (Purple, Teal, Sky, Indigo, Pink, Orange) indicated by a small <code className="text-zinc-400">w-2 h-2</code> dot next to the name. Inactive markers fade this dot to <code className="text-zinc-400">opacity-30</code>.</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -3273,7 +3575,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="p-0.5 space-y-0.5">
                                                 <div className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary rounded-lg flex items-center justify-between gap-2 whitespace-nowrap">
                                                     <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
-                                                        <span className="material-symbols-outlined !text-[18px] text-primary shrink-0">bolt</span>
+                                                        <TokenIcon className="!text-[18px] text-primary shrink-0" />
                                                         Top Up Tokens
                                                     </span>
                                                     <span className="font-mono text-[10px] bg-primary/15 border border-primary/30 px-1.5 py-0.5 rounded text-primary whitespace-nowrap shrink-0">

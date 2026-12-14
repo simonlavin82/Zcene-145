@@ -9,7 +9,7 @@ import { normalizeArtistId, cleanArtistDisplayName, isNodeInSeedList, getProject
 
 import { formatSystemTimestamp, zceneCategoricalPalette, zceneFallbackColor, getContrastTextColor } from '../utils/formatters';
 import { SeedArtistImages } from './SeedArtistImages';
-import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
+import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { DashboardProjectCard } from './DashboardProjectCard';
 import { CreateProjectCard } from './CreateProjectCard';
 import { PROFILE_COLORS } from './SharedModals';
@@ -1089,16 +1089,11 @@ const Dashboard: React.FC<DashboardProps> = ({
         <ModalBackdrop className="z-[110]" onClick={() => setProjectToRename(null)}>
           <ModalContainer className="text-left">
             <ModalHeader>
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary !text-[18px]">edit</span>
-                <h3 className="text-base font-medium text-white">Rename Zcene</h3>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">edit</span>
+                <h3 className={MODAL_TITLE_CLASS}>Rename Zcene</h3>
               </div>
-              <button 
-                onClick={() => setProjectToRename(null)} 
-                className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"
-              >
-                <span className="material-symbols-outlined !text-[18px]">close</span>
-              </button>
+              <ModalCloseButton onClick={() => setProjectToRename(null)} />
             </ModalHeader>
 
             <ModalBody className="space-y-1.5">
@@ -1167,18 +1162,13 @@ const Dashboard: React.FC<DashboardProps> = ({
         <ModalBackdrop className="z-[110]" onClick={() => setProjectToDelete(null)}>
           <ModalContainer className="text-left">
             <ModalHeader>
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-amber-500 !text-[18px]">delete</span>
-                <h3 className="text-base font-medium text-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">delete</span>
+                <h3 className={MODAL_TITLE_CLASS}>
                   Move to 30-Day Trash
                 </h3>
               </div>
-              <button 
-                onClick={() => setProjectToDelete(null)} 
-                className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"
-              >
-                <span className="material-symbols-outlined !text-[18px]">close</span>
-              </button>
+              <ModalCloseButton onClick={() => setProjectToDelete(null)} />
             </ModalHeader>
 
             <ModalBody className="space-y-4">

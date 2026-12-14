@@ -29,7 +29,7 @@ import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
 import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
 import { COMMON_COUNTRIES } from './SharedModals';
-import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
+import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
 import {
   getReadyChimeEnabled,
@@ -1035,13 +1035,11 @@ const UpdateInterceptModal: React.FC<{
         <ModalBackdrop className="z-[110]" onClick={onClose}>
             <ModalContainer className="sm:max-w-md">
                 <ModalHeader>
-                    <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-primary !text-[18px]">account_tree</span>
-                        <h3 className="font-medium text-white text-base">{title || "Update Zcene"}</h3>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">account_tree</span>
+                        <h3 className={MODAL_TITLE_CLASS}>{title || "Update Zcene"}</h3>
                     </div>
-                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
-                        <span className="material-symbols-outlined !text-[18px]">close</span>
-                    </button>
+                    <ModalCloseButton onClick={onClose} />
                 </ModalHeader>
                 <ModalBody>
                     <p className="text-zinc-300 text-sm mb-4">
@@ -1084,13 +1082,11 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
         <ModalBackdrop className="z-[110]" onClick={onClose}>
             <ModalContainer className="sm:max-w-md">
                 <ModalHeader>
-                    <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-yellow-400 !text-[18px]">warning</span>
-                        <h3 className="font-medium text-white text-base">Artist Limit Reached</h3>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <span className="material-symbols-outlined text-yellow-400 !text-[18px] shrink-0">warning</span>
+                        <h3 className={MODAL_TITLE_CLASS}>Artist Limit Reached</h3>
                     </div>
-                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
-                        <span className="material-symbols-outlined !text-[18px]">close</span>
-                    </button>
+                    <ModalCloseButton onClick={onClose} />
                 </ModalHeader>
                 <ModalBody>
                     To ensure the best performance and graph quality, you can only add up to 5 root artists.
@@ -1191,15 +1187,13 @@ const LibraryDialog: React.FC<{
 
   if (!isOpen) return null;  return (
     <ModalBackdrop className="z-[110]" onClick={onClose}>
-        <ModalContainer className="max-w-3xl h-[90vh] max-h-[700px]">
+        <ModalContainer size="wide" className="h-[90vh] max-h-[700px]">
             <ModalHeader>
-                <div className="flex items-center gap-2">
-                    <LibraryIcon className="text-primary !text-[18px]" />
-                    <h3 className="text-lg font-medium text-white">Your Music Library ({libraryArtists.length})</h3>
+                <div className="flex items-center gap-2 min-w-0">
+                    <LibraryIcon className="text-primary !text-[18px] shrink-0" />
+                    <h3 className={MODAL_TITLE_CLASS}>Your Music Library ({libraryArtists.length})</h3>
                 </div>
-                <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none aspect-square">
-                    <span className="material-symbols-outlined !text-[18px]">close</span>
-                </button>
+                <ModalCloseButton onClick={onClose} />
             </ModalHeader>
 
             <div className="relative z-10 p-4 flex-shrink-0 border-b border-zinc-700 space-y-3">
@@ -2737,16 +2731,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
     <ModalBackdrop className="z-[120]" onClick={() => setShowConfirmDelete(false)}>
       <ModalContainer className="text-left">
         <ModalHeader>
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-red-400 !text-[18px]">delete</span>
-            <h3 className="text-base font-medium text-white">Clear Library</h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">delete</span>
+            <h3 className={MODAL_TITLE_CLASS}>Clear Library</h3>
           </div>
-          <button 
-            onClick={() => setShowConfirmDelete(false)} 
-            className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"
-          >
-            <span className="material-symbols-outlined !text-[18px]">close</span>
-          </button>
+          <ModalCloseButton onClick={() => setShowConfirmDelete(false)} />
         </ModalHeader>
 
         <div className="p-5 space-y-4 text-sm text-zinc-400">
@@ -4478,17 +4467,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
           <ModalBackdrop className="z-[110]" onClick={() => setSceneToRename(null)}>
             <ModalContainer className="text-left sm:max-w-md">
               <ModalHeader>
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary !text-[18px]">edit</span>
-                  <h3 className="text-base font-medium text-white">Rename Scene</h3>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">edit</span>
+                  <h3 className={MODAL_TITLE_CLASS}>Rename Scene</h3>
                 </div>
-                <button 
-                  onClick={() => setSceneToRename(null)} 
-                  className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none cursor-pointer"
-                  aria-label="Close"
-                >
-                  <span className="material-symbols-outlined !text-[18px]">close</span>
-                </button>
+                <ModalCloseButton onClick={() => setSceneToRename(null)} ariaLabel="Close" />
               </ModalHeader>
 
               <ModalBody className="space-y-1.5">

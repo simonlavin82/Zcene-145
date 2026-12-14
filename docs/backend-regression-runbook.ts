@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 33 test suites (913 unit/integration tests; backend subset: 11 suites, 239 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 33 test suites (914 unit/integration tests; backend subset: 11 suites, 239 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (33 test files, 913 offline deterministic tests)
+# Run entire full-stack regression test suite (33 test files, 914 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 239 offline tests)

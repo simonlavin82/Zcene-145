@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
+import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { Button } from './ui/Primitives';
 
 interface ShareModalProps {
@@ -28,16 +28,11 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUr
         <ModalBackdrop onClick={onClose} className="z-[100]">
           <ModalContainer>
             <ModalHeader>
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary !text-[18px]">share</span>
-                <h3 className="font-medium text-white text-base">Share Zcene</h3>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">share</span>
+                <h3 className={MODAL_TITLE_CLASS}>Share Zcene</h3>
               </div>
-              <button 
-                onClick={onClose}
-                className="text-zinc-500 hover:text-white transition-colors p-1"
-              >
-                <span className="material-symbols-outlined !text-[18px]">close</span>
-              </button>
+              <ModalCloseButton onClick={onClose} />
             </ModalHeader>
 
             <ModalBody className="space-y-4">

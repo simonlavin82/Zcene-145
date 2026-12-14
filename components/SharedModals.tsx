@@ -1,4 +1,16 @@
-import { ModalFooter, ModalFooterLink, ModalContainer, ModalBackdrop, ModalHeader, ModalBody } from './ui/Dialog';
+import {
+  ModalFooter,
+  ModalFooterLink,
+  ModalContainer,
+  ModalBackdrop,
+  ModalHeader,
+  ModalBody,
+  ModalCloseButton,
+  ModalReceiptCard,
+  ModalReceiptRow,
+  ModalErrorBanner,
+  MODAL_TITLE_CLASS,
+} from './ui/Dialog';
 import { Input, Button, Checkbox } from './ui/Primitives';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
@@ -7,7 +19,7 @@ import {
   CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT,
   CANONICAL_STYLE_TAXONOMY, CANONICAL_STYLES_FLAT 
 } from '../types';
-import { StackIcon, VisibilityIcon, VisibilityOffIcon } from './Icons';
+import { StackIcon, VisibilityIcon, VisibilityOffIcon, TokenIcon } from './Icons';
 import Markdown from 'react-markdown';
 import { isNodeInSeedList, cleanArtistDisplayName, cleanLabelDisplayName, normalizeLabelId } from '../services/artistCacheService';
 import { sanitizeAnchorLabelInput, ExpectedCurationSpeed } from '../services/cacheQualification';
@@ -55,18 +67,16 @@ export const MyStackDialog: React.FC<{
     <ModalBackdrop onClick={onClose} className="z-[2000]">
         <ModalContainer>
             <ModalHeader>
-                <div className="flex items-center gap-2">
-                    <StackIcon className="text-primary !text-[18px]" />
-                    <h3 className="text-lg font-medium text-white">My Stack ({stack.length})</h3>
+                <div className="flex items-center gap-2 min-w-0">
+                    <StackIcon className="text-primary !text-[18px] shrink-0" />
+                    <h3 className={MODAL_TITLE_CLASS}>My Stack ({stack.length})</h3>
                 </div>
-                <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none aspect-square">
-                    <span className="material-symbols-outlined !text-[18px]">close</span>
-                </button>
+                <ModalCloseButton onClick={onClose} />
             </ModalHeader>
             <ModalBody className="p-4 space-y-3">
                 {stack.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center text-center p-8 space-y-4">
-                        <div className="w-16 h-16 rounded-none bg-zinc-800/50 flex items-center justify-center text-zinc-600">
+                        <div className="w-16 h-16 rounded-2xl bg-zinc-800/50 flex items-center justify-center text-zinc-600">
                              <StackIcon className="!text-4xl" />
                         </div>
                         <div className="space-y-1">
@@ -346,13 +356,11 @@ export const MyTasteDialog: React.FC<{
     <ModalBackdrop className="z-[2000]" onClick={onClose}>
       <ModalContainer>
         <ModalHeader>
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined !text-[18px] text-primary">stylus_highlighter</span>
-            <h3 className="text-lg font-medium text-white">Markers</h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined !text-[18px] text-primary shrink-0">stylus_highlighter</span>
+            <h3 className={MODAL_TITLE_CLASS}>Markers</h3>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none">
-            <span className="material-symbols-outlined !text-[18px]">close</span>
-          </button>
+          <ModalCloseButton onClick={onClose} />
         </ModalHeader>
 
         <div className="bg-zinc-900/50 border-b border-zinc-800 px-3 py-2 flex flex-wrap items-center overflow-x-auto scrollbar-hide gap-1.5">
@@ -899,28 +907,21 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
 
   return (
     <ModalBackdrop className="z-[2200]" onClick={isProcessing ? undefined : onClose}>
-      <ModalContainer data-testid="simulated-stripe-modal" className="sm:max-w-[480px]">
+      <ModalContainer data-testid="simulated-stripe-modal" size="receipt">
         <ModalHeader className="shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-primary !text-[18px]">bolt</span>
-            <h3 className="text-lg font-medium text-white">Top Up Zcene Tokens</h3>
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <TokenIcon />
+            <h3 className={MODAL_TITLE_CLASS}>Top Up Zcene Tokens</h3>
+            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
               Stripe Sim
             </span>
           </div>
-          <button
-            type="button"
-            disabled={isProcessing}
-            onClick={onClose}
-            className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none disabled:opacity-40"
-          >
-            <span className="material-symbols-outlined !text-[18px]">close</span>
-          </button>
+          <ModalCloseButton disabled={isProcessing} onClick={onClose} />
         </ModalHeader>
 
         <ModalBody
           data-testid="simulated-stripe-modal-body"
-          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-3.5 text-sm text-zinc-300"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4 text-sm text-zinc-400"
         >
           {/* Flexible Preset Buttons (50T / 100T / 150T) */}
           <div className="grid grid-cols-3 gap-2.5">
@@ -938,7 +939,7 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
                   }}
                   className={`relative flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-primary/15 border-primary text-white shadow-[0_0_20px_rgba(255,95,31,0.15)]'
+                      ? 'bg-primary/15 border-primary text-white shadow-[0_0_20px_rgba(246,228,104,0.15)]'
                       : 'bg-zinc-900/70 border-zinc-800 text-zinc-300 hover:border-zinc-600'
                   }`}
                 >
@@ -982,32 +983,34 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
           </div>
 
           {/* Compact Receipt Summary */}
-          <div
-            data-testid="topup-receipt-summary"
-            className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3.5 space-y-2.5"
-          >
-            <div className="flex items-center justify-between gap-2 font-mono text-xs">
-              <span className="text-zinc-400">Top-Up:</span>
-              <span className="text-zinc-200 font-medium" data-testid="topup-summary-tokens">
-                {isValidQuantity ? `${parsedQuantity} Tokens` : '--'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 font-mono text-xs">
-              <span className="text-zinc-400">Total:</span>
-              <span className="text-primary font-bold text-sm" data-testid="topup-computed-price">
-                {isValidQuantity ? priceDisplay : '--'}
-              </span>
-            </div>
-            <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2 font-mono text-xs">
-              <span className="text-zinc-500 whitespace-nowrap">Wallet Balance:</span>
-              <span className="text-zinc-200 text-right">
-                {currentBalance}T <span className="text-zinc-500">→</span>{' '}
-                <strong className="text-primary">
-                  {currentBalance + displayQuantity} {currentBalance + displayQuantity === 1 ? 'Token' : 'Tokens'}
-                </strong>
-              </span>
-            </div>
-          </div>
+          <ModalReceiptCard data-testid="topup-receipt-summary">
+            <ModalReceiptRow
+              label="Top-Up:"
+              value={isValidQuantity ? `${parsedQuantity} Tokens` : '--'}
+              valueClassName="text-zinc-200 font-medium"
+              data-testid="topup-summary-tokens"
+            />
+            <ModalReceiptRow
+              label="Total:"
+              value={isValidQuantity ? priceDisplay : '--'}
+              valueClassName="text-primary font-bold text-sm"
+              data-testid="topup-computed-price"
+            />
+            <ModalReceiptRow
+              divided
+              label="Wallet Balance:"
+              labelClassName="text-zinc-500 whitespace-nowrap"
+              valueClassName="text-zinc-200 text-right"
+              value={
+                <>
+                  {currentBalance}T <span className="text-zinc-500">→</span>{' '}
+                  <strong className="text-primary">
+                    {currentBalance + displayQuantity} {currentBalance + displayQuantity === 1 ? 'Token' : 'Tokens'}
+                  </strong>
+                </>
+              }
+            />
+          </ModalReceiptCard>
 
           {/* Required UK/EU Digital Goods Immediate Delivery Waiver */}
           <Checkbox
@@ -1035,14 +1038,9 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
         </ModalBody>
 
         {errorMsg && (
-          <div className="shrink-0 px-4 sm:px-5 py-2.5 border-t border-zinc-800/80 bg-background-dark">
-            <div
-              data-testid="stripe-error-banner"
-              className="text-xs text-rose-400 bg-rose-950/30 border border-rose-800/50 rounded-lg p-2.5"
-            >
-              {errorMsg}
-            </div>
-          </div>
+          <ModalErrorBanner data-testid="stripe-error-banner">
+            {errorMsg}
+          </ModalErrorBanner>
         )}
 
         <ModalFooter
@@ -1219,13 +1217,17 @@ export const TokenConfirmationDialog: React.FC<{
 
   return (
     <ModalBackdrop className="z-[1200]" onClick={() => !isBusy && onClose()}>
-      <ModalContainer data-testid="token-gate-modal">
+      <ModalContainer data-testid="token-gate-modal" size="receipt">
         <ModalHeader className="shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">
-              {!isAdmin && !hasSufficientBalance ? 'account_balance_wallet' : 'bolt'}
-            </span>
-            <h3 className="text-base sm:text-lg font-medium text-white truncate" data-testid="token-gate-title">
+            {!isAdmin && !hasSufficientBalance ? (
+              <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">
+                account_balance_wallet
+              </span>
+            ) : (
+              <TokenIcon />
+            )}
+            <h3 className={MODAL_TITLE_CLASS} data-testid="token-gate-title">
               {modalTitle}
             </h3>
             {isAdmin && (
@@ -1237,19 +1239,12 @@ export const TokenConfirmationDialog: React.FC<{
               </span>
             )}
           </div>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={onClose}
-            className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <span className="material-symbols-outlined !text-[18px]">close</span>
-          </button>
+          <ModalCloseButton disabled={isBusy} onClick={onClose} />
         </ModalHeader>
 
         <ModalBody
           data-testid="token-gate-modal-body"
-          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-4 text-sm text-zinc-400"
+          className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4 text-sm text-zinc-400"
         >
           {type === 'live_chat_search' ? (
             <p className="leading-relaxed text-zinc-300">
@@ -1276,9 +1271,9 @@ export const TokenConfirmationDialog: React.FC<{
             )
           )}
 
-          <div className="bg-zinc-950/60 border border-zinc-800 rounded-xl p-4 space-y-3">
+          <ModalReceiptCard data-testid="token-gate-receipt-summary">
             {type !== 'live_chat_search' && sceneBreakdown && sceneBreakdown.totalScenes > 0 && (
-              <div className="pb-2.5 border-b border-zinc-800 space-y-1.5">
+              <div className="space-y-1.5">
                 <div
                   data-testid="token-gate-scene-breakdown"
                   className="flex items-center justify-between gap-2 font-mono text-xs"
@@ -1303,32 +1298,38 @@ export const TokenConfirmationDialog: React.FC<{
               </div>
             )}
 
-            <div className="flex items-center justify-between font-mono text-xs">
-              <span className="text-zinc-400">Token Cost:</span>
-              <span className="text-primary font-bold text-sm" data-testid="token-gate-cost">
-                {effectiveTokenCost} Tokens
-              </span>
-            </div>
+            <ModalReceiptRow
+              divided={Boolean(type !== 'live_chat_search' && sceneBreakdown && sceneBreakdown.totalScenes > 0)}
+              label="Token Cost:"
+              value={`${effectiveTokenCost} Tokens`}
+              valueClassName="text-primary font-bold text-sm"
+              data-testid="token-gate-cost"
+            />
 
-            <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2 font-mono text-xs">
-              <span className="text-zinc-500 whitespace-nowrap">Wallet Balance:</span>
-              {isAdmin ? (
-                <strong className="text-emerald-400 text-right">Admin Bypass · 0T Charged</strong>
-              ) : hasSufficientBalance ? (
-                <span className="text-zinc-200 text-right">
-                  {tokenBalance}T <span className="text-zinc-500">→</span>{' '}
-                  <strong className="text-primary">
-                    {remainingBalance} {remainingBalance === 1 ? 'Token' : 'Tokens'}
-                  </strong>
-                </span>
-              ) : (
-                <span className="text-zinc-200 text-right">
-                  {tokenBalance}T <span className="text-zinc-500">·</span>{' '}
-                  <strong className="text-amber-400 font-semibold">Need +{deficit}T more</strong>
-                </span>
-              )}
-            </div>
-          </div>
+            <ModalReceiptRow
+              divided
+              label="Wallet Balance:"
+              labelClassName="text-zinc-500 whitespace-nowrap"
+              valueClassName="text-zinc-200 text-right"
+              value={
+                isAdmin ? (
+                  <strong className="text-emerald-400 text-right">Admin Bypass · 0T Charged</strong>
+                ) : hasSufficientBalance ? (
+                  <>
+                    {tokenBalance}T <span className="text-zinc-500">→</span>{' '}
+                    <strong className="text-primary">
+                      {remainingBalance} {remainingBalance === 1 ? 'Token' : 'Tokens'}
+                    </strong>
+                  </>
+                ) : (
+                  <>
+                    {tokenBalance}T <span className="text-zinc-500">·</span>{' '}
+                    <strong className="text-amber-400 font-semibold">Need +{deficit}T more</strong>
+                  </>
+                )
+              }
+            />
+          </ModalReceiptCard>
 
           {type !== 'live_chat_search' && (
             <p className="text-[11px] text-zinc-500 leading-relaxed">
@@ -1360,14 +1361,9 @@ export const TokenConfirmationDialog: React.FC<{
         </ModalBody>
 
         {error && (
-          <div className="shrink-0 px-5 py-2.5 border-t border-zinc-800/80 bg-background-dark">
-            <p
-              data-testid="token-gate-error-banner"
-              className="text-red-400 text-xs font-medium bg-red-950/30 border border-red-800/50 rounded-lg p-2.5"
-            >
-              {error}
-            </p>
-          </div>
+          <ModalErrorBanner data-testid="token-gate-error-banner">
+            {error}
+          </ModalErrorBanner>
         )}
 
         <ModalFooter
@@ -1513,17 +1509,11 @@ export const GenerativeRationaleModal: React.FC<{
     <ModalBackdrop className="z-[1200]" onClick={onClose}>
       <ModalContainer>
         <ModalHeader>
-          <div className="flex items-center gap-2">
-            <Waypoints size={18} className="text-primary" />
-            <h3 className="text-base font-medium text-white">Roots Breakdown</h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <Waypoints size={18} className="text-primary shrink-0" />
+            <h3 className={MODAL_TITLE_CLASS}>Roots Breakdown</h3>
           </div>
-          <button 
-            onClick={onClose}
-            className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"
-            title="Close modal"
-          >
-            <span className="material-symbols-outlined !text-[18px]">close</span>
-          </button>
+          <ModalCloseButton onClick={onClose} title="Close modal" />
         </ModalHeader>
 
         <div className="flex-grow overflow-y-auto p-5 space-y-4">
@@ -1718,15 +1708,13 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
             onClick={e => e.stopPropagation()}
           >
             <ModalHeader>
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary !text-[18px]">{isLiveAISuggestions ? 'public' : 'psychology'}</span>
-                <h3 className="text-lg font-medium text-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">{isLiveAISuggestions ? 'public' : 'psychology'}</span>
+                <h3 className={MODAL_TITLE_CLASS}>
                   {isLiveAISuggestions ? 'Validate Origin' : 'Disambiguation'}
                 </h3>
               </div>
-              <button type="button" onClick={() => onSelect('cancel')} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none">
-                <span className="material-symbols-outlined !text-[18px]">close</span>
-              </button>
+              <ModalCloseButton onClick={() => onSelect('cancel')} />
             </ModalHeader>
 
           <ModalBody className="overflow-visible flex flex-col gap-4">
@@ -1803,15 +1791,13 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
             className="flex flex-col w-full" onClick={e => e.stopPropagation()}
           >
             <ModalHeader>
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary !text-[18px]">{isLiveAISuggestions ? 'public' : 'travel_explore'}</span>
-                <h3 className="text-lg font-medium text-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">{isLiveAISuggestions ? 'public' : 'travel_explore'}</span>
+                <h3 className={MODAL_TITLE_CLASS}>
                   {isLiveAISuggestions ? 'Validate Origin' : 'Look What I Found'}
                 </h3>
               </div>
-              <button type="button" onClick={() => onSelect('cancel')} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none">
-                <span className="material-symbols-outlined !text-[18px]">close</span>
-              </button>
+              <ModalCloseButton onClick={() => onSelect('cancel')} />
             </ModalHeader>
 
           <ModalBody className="p-5 flex flex-col gap-4 overflow-visible">
@@ -1910,15 +1896,13 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
           className="flex flex-col w-full" onClick={e => e.stopPropagation()}
         >
           <ModalHeader>
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary !text-[18px]">{isLiveAISuggestions ? 'public' : 'psychology'}</span>
-              <h3 className="text-lg font-medium text-white">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">{isLiveAISuggestions ? 'public' : 'psychology'}</span>
+              <h3 className={MODAL_TITLE_CLASS}>
                 {isLiveAISuggestions ? 'Validate Origin' : 'Disambiguation'}
               </h3>
             </div>
-            <button type="button" onClick={() => onSelect('cancel')} className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none">
-              <span className="material-symbols-outlined !text-[18px]">close</span>
-            </button>
+            <ModalCloseButton onClick={() => onSelect('cancel')} />
           </ModalHeader>
 
           <ModalBody className="p-5 flex flex-col gap-4 overflow-visible">
@@ -2042,16 +2026,14 @@ export const FilterGuidanceModal: React.FC<{
     <ModalBackdrop className="z-[1200]" onClick={onClose}>
       <ModalContainer>
         <ModalHeader className="bg-red-950 border-red-900/50">
-          <div className="flex items-center gap-2 text-red-400">
-            <span className="material-symbols-outlined !text-[18px]">error</span>
-            <h3 className="text-lg font-medium">Synthesis Constrained</h3>
+          <div className="flex items-center gap-2 min-w-0 text-red-400">
+            <span className="material-symbols-outlined !text-[18px] shrink-0">error</span>
+            <h3 className={`${MODAL_TITLE_CLASS} !text-red-400`}>Synthesis Constrained</h3>
           </div>
-          <button 
-            onClick={onClose} 
-            className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-red-400 hover:text-red-300 hover:bg-red-900/50 transition-colors leading-none"
-          >
-            <span className="material-symbols-outlined !text-[18px]">close</span>
-          </button>
+          <ModalCloseButton
+            onClick={onClose}
+            className="text-red-400 hover:text-red-300 hover:bg-red-900/50"
+          />
         </ModalHeader>
 
         <div className="flex-grow overflow-y-auto p-5 space-y-5 max-h-[70vh]">
@@ -2069,7 +2051,7 @@ export const FilterGuidanceModal: React.FC<{
             </p>
           </div>
 
-          <div className="bg-zinc-900/40 p-4 border border-zinc-800/80 rounded-none space-y-4">
+          <div className="bg-zinc-900/40 p-4 border border-zinc-800/80 rounded-xl space-y-4">
             <div className="space-y-1.5">
               <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                 Target Root Artists
@@ -2690,21 +2672,14 @@ export function ConsolidatedValidationModal({
 
   return (
     <ModalBackdrop onClick={() => !isSubmitting && onCancel()} className="z-[1100]">
-      <ModalContainer data-testid="validation-modal" className="relative z-[1150] max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <ModalContainer data-testid="validation-modal" size="lg" className="relative z-[1150] max-h-[85vh] flex flex-col overflow-hidden">
         <form onSubmit={handleSubmit} className="flex flex-col w-full flex-1 min-h-0 overflow-hidden" onClick={e => e.stopPropagation()}>
           <ModalHeader className="flex-shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-primary !text-[18px]">checklist</span>
-              <h3 className="text-lg font-medium text-white">Confirm Your Artists</h3>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">checklist</span>
+              <h3 className={MODAL_TITLE_CLASS}>Confirm Your Artists</h3>
             </div>
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={onCancel}
-              className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <span className="material-symbols-outlined !text-[18px]">close</span>
-            </button>
+            <ModalCloseButton disabled={isSubmitting} onClick={onCancel} />
           </ModalHeader>
           <ModalBody className="p-5 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto">
             <p className="text-sm font-light text-zinc-400 leading-relaxed flex-shrink-0">

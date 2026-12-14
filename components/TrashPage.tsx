@@ -8,7 +8,7 @@ import { getProjectDisplayTitle } from '../services/artistCacheService';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
-import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
+import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { Button, ToolbarSearch } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
@@ -504,18 +504,13 @@ export const TrashPage: React.FC<TrashPageProps> = ({
         <ModalBackdrop className="z-[110]" onClick={() => setProjectToPurge(null)}>
           <ModalContainer className="text-left">
             <ModalHeader>
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-red-400 !text-[18px]">delete_forever</span>
-                <h3 className="text-base font-medium text-white">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">delete_forever</span>
+                <h3 className={MODAL_TITLE_CLASS}>
                   Delete Zcene Forever?
                 </h3>
               </div>
-              <button
-                onClick={() => setProjectToPurge(null)}
-                className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"
-              >
-                <span className="material-symbols-outlined !text-[18px]">close</span>
-              </button>
+              <ModalCloseButton onClick={() => setProjectToPurge(null)} />
             </ModalHeader>
 
             <ModalBody className="space-y-4">

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import { Pin } from 'lucide-react';
 import { View } from '../types';
-import { InstagramIcon, MicIcon, StackIcon } from './Icons';
+import { InstagramIcon, MicIcon, StackIcon, TokenIcon } from './Icons';
 import Header from './Header';
 import { Button, ContextualIndicator } from './ui/Primitives';
 import { GravityDots } from './GravityReadout';
@@ -1135,7 +1135,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                         {/* Top-Up Bundles & Instant Delivery */}
                         <div className="p-6 bg-zinc-900/30 border border-zinc-800 rounded-xl space-y-4 mb-8">
                             <h4 className="text-base font-medium text-white flex items-center gap-2">
-                                <span className="material-symbols-outlined text-primary !text-[20px]">bolt</span>
+                                <TokenIcon className="text-primary !text-[20px]" />
                                 Prepaid Token Packs &amp; Instant Digital Delivery
                             </h4>
                             <p className="text-sm text-zinc-400 leading-relaxed">

@@ -62,7 +62,7 @@ import Dashboard from './components/Dashboard';
 import SplashScreen from './components/SplashScreen';
 import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
-import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody } from './components/ui/Dialog';
+import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody, ModalCloseButton, MODAL_TITLE_CLASS } from './components/ui/Dialog';
 import { Button, Checkbox } from './components/ui/Primitives';
 
 import { ShareModal } from './components/ShareModal';
@@ -13744,19 +13744,15 @@ const App: React.FC = () => {
               )}
 
               <ModalHeader className="shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-red-400 !text-[18px]">warning</span>
-                  <h3 className="text-base font-medium text-white">Delete Account?</h3>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">warning</span>
+                  <h3 className={MODAL_TITLE_CLASS}>Delete Account?</h3>
                 </div>
-                <button
-                  type="button"
+                <ModalCloseButton
                   disabled={isDeletingAccount}
                   onClick={closeDeleteAccountModal}
-                  aria-label="Close delete account dialog"
-                  className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined !text-[18px]">close</span>
-                </button>
+                  ariaLabel="Close delete account dialog"
+                />
               </ModalHeader>
 
               <ModalBody className="flex-1 min-h-0 space-y-3.5 overflow-y-auto">
@@ -13928,16 +13924,11 @@ const App: React.FC = () => {
           <ModalBackdrop onClick={() => setIsExitBlockerModalOpen(false)}>
             <ModalContainer className="text-left">
               <ModalHeader>
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-red-500 !text-[18px]">warning</span>
-                  <h3 className="text-base font-medium text-white">Exit Preview?</h3>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">warning</span>
+                  <h3 className={MODAL_TITLE_CLASS}>Exit Preview?</h3>
                 </div>
-                <button 
-                  onClick={() => setIsExitBlockerModalOpen(false)} 
-                  className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"
-                >
-                  <span className="material-symbols-outlined !text-[18px]">close</span>
-                </button>
+                <ModalCloseButton onClick={() => setIsExitBlockerModalOpen(false)} />
               </ModalHeader>
 
               <ModalBody className="space-y-4">

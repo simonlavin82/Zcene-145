@@ -8,7 +8,7 @@ import { collection, getDocs, doc, getDoc, setDoc, serverTimestamp, query, order
 import { motion } from 'motion/react';
 import { InfoTooltip } from './ui/InfoTooltip';
 import { AdminViewToggle } from './ui/AdminViewToggle';
-import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter } from './ui/Dialog';
+import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 import { cleanArtistDisplayName } from '../services/artistCacheService';
 import {
@@ -4559,19 +4559,15 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                     <ModalBackdrop className="z-[110]" onClick={() => !isDeleting && setStackItemToDelete(null)}>
                         <ModalContainer className="text-left" data-testid="stack-archive-delete-modal">
                             <ModalHeader>
-                                <div className="flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-red-500 !text-[18px]">delete_forever</span>
-                                    <h3 className="text-base font-medium text-white">Permanently Delete Discovery?</h3>
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">delete_forever</span>
+                                    <h3 className={MODAL_TITLE_CLASS}>Permanently Delete Discovery?</h3>
                                 </div>
-                                <button
-                                    type="button"
+                                <ModalCloseButton
                                     disabled={isDeleting}
                                     onClick={() => setStackItemToDelete(null)}
-                                    aria-label="Close delete confirmation"
-                                    className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none disabled:opacity-50"
-                                >
-                                    <span className="material-symbols-outlined !text-[18px]">close</span>
-                                </button>
+                                    ariaLabel="Close delete confirmation"
+                                />
                             </ModalHeader>
 
                             <ModalBody className="space-y-3">

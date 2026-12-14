@@ -1,5 +1,5 @@
 import React from 'react';
-import { FaviconLogo, StackIcon, Spinner } from './Icons';
+import { FaviconLogo, StackIcon, Spinner, TokenIcon } from './Icons';
 import { LayoutSizes, ContextualIndicator, BackButton } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -286,7 +286,7 @@ const Header: React.FC<HeaderProps> = ({
                 title="Top Up Tokens"
                 aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >
-                <span className="material-symbols-outlined text-primary !text-[15px]">bolt</span>
+                <TokenIcon className="text-primary !text-[15px]" />
                 <span className="text-xs font-mono font-semibold text-white whitespace-nowrap">{tokenBalance}</span>
               </button>
             )}
@@ -481,7 +481,7 @@ const Header: React.FC<HeaderProps> = ({
                                   className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary hover:bg-zinc-800 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group"
                                 >
                                   <span className="flex items-center gap-2.5 min-w-0 whitespace-nowrap">
-                                    <span className="material-symbols-outlined !text-[18px] text-primary shrink-0">bolt</span>
+                                    <TokenIcon className="!text-[18px] text-primary shrink-0" />
                                     Top Up Tokens
                                   </span>
                                   <span
