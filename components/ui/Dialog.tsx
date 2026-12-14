@@ -25,14 +25,7 @@ export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () =
   return backdrop;
 };
 
-export type ModalSize = 'md' | 'receipt' | 'lg' | 'wide';
-
-export const MODAL_SIZE_CLASSES: Record<ModalSize, string> = {
-  md: 'max-w-md',
-  receipt: 'max-w-md sm:max-w-[480px]',
-  lg: 'max-w-lg',
-  wide: 'max-w-3xl',
-};
+export const MODAL_MAX_WIDTH_CLASS = 'max-w-lg';
 
 export const MODAL_TITLE_CLASS = 'text-base sm:text-lg font-medium text-white truncate';
 
@@ -41,18 +34,17 @@ export const MODAL_RECEIPT_DIVIDER_CLASS = 'border-t border-zinc-800/80';
 
 export const ModalContainer: React.FC<{
   children: React.ReactNode;
-  size?: ModalSize;
   inline?: boolean;
   className?: string;
   [key: string]: any;
-}> = ({ children, size = 'md', inline = false, className = '', ...rest }) => {
+}> = ({ children, inline = false, className = '', ...rest }) => {
   const hasCustomMaxW = /\b(?:sm:|md:|lg:)?max-w-/.test(className);
-  const sizeClass = hasCustomMaxW ? '' : MODAL_SIZE_CLASSES[size];
+  const widthClass = hasCustomMaxW ? '' : MODAL_MAX_WIDTH_CLASS;
 
   if (inline) {
     return (
       <div
-        className={`bg-background-dark border border-zinc-600 rounded-2xl w-full ${sizeClass} shadow-2xl flex flex-col overflow-hidden ${className}`.trim()}
+        className={`bg-background-dark border border-zinc-600 rounded-2xl w-full ${widthClass} shadow-2xl flex flex-col overflow-hidden ${className}`.trim()}
         {...rest}
       >
         {children}
@@ -62,7 +54,7 @@ export const ModalContainer: React.FC<{
 
   return (
     <div
-      className={`bg-background-dark border-t border-x-0 sm:border border-zinc-600 rounded-t-2xl sm:rounded-2xl w-full ${sizeClass} max-h-[85vh] sm:max-h-[90vh] shadow-2xl flex flex-col overflow-hidden animate-slide-up-sheet sm:animate-fade-in-down ${className}`.trim()}
+      className={`bg-background-dark border-t border-x-0 sm:border border-zinc-600 rounded-t-2xl sm:rounded-2xl w-full ${widthClass} max-h-[85vh] sm:max-h-[90vh] shadow-2xl flex flex-col overflow-hidden animate-slide-up-sheet sm:animate-fade-in-down ${className}`.trim()}
       style={{ animationDuration: '200ms' }}
       onClick={e => e.stopPropagation()}
       {...rest}

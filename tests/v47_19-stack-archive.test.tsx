@@ -1178,7 +1178,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     );
 
     const modalContainer = screen.getByTestId('simulated-stripe-modal');
-    expect(modalContainer.className).toContain('sm:max-w-[480px]');
+    expect(modalContainer.className).toContain('max-w-lg');
 
     const activityLink = screen.getByTestId('stripe-token-activity-link');
     expect(activityLink).toHaveTextContent('Token Activity');
@@ -1438,7 +1438,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('Single-Line + Right-Badge Guardrail');
     expect(dsSrc).toContain('Compact Wallet Summary Strip');
     expect(dsSrc).toContain('Responsive Ledger Mobile Card Anatomy');
-    expect(dsSrc).toContain('sm:max-w-[480px]');
+    expect(dsSrc).toContain('max-w-lg');
   });
 
   it('18. SimulatedStripeModal uses concise Confirm CTA and single-row 375px split footer mirroring MyStackDialog', () => {

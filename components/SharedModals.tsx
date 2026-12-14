@@ -910,7 +910,7 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
 
   return (
     <ModalBackdrop className="z-[2200]" onClick={isProcessing ? undefined : onClose}>
-      <ModalContainer data-testid="simulated-stripe-modal" size="receipt">
+      <ModalContainer data-testid="simulated-stripe-modal">
         <ModalHeader className="shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <TokenIcon />
@@ -1220,7 +1220,7 @@ export const TokenConfirmationDialog: React.FC<{
 
   return (
     <ModalBackdrop className="z-[1200]" onClick={() => !isBusy && onClose()}>
-      <ModalContainer data-testid="token-gate-modal" size="receipt">
+      <ModalContainer data-testid="token-gate-modal">
         <ModalHeader className="shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             {!isAdmin && !hasSufficientBalance ? (
@@ -2098,8 +2098,8 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
           <ModalBody className="overflow-visible flex flex-col gap-4">
             <p className="text-sm font-light text-zinc-400 leading-relaxed">
               {isLiveAISuggestions 
-                ? <>We ran a quick live check and did not find a distinct regional entity for <span className="text-primary font-semibold">"{query}"</span>.</>
-                : <>No cached records found for <span className="text-primary font-semibold">"{query}"</span>. This artist may be new to the platform, or multiple regional acts share this name.</>}
+                ? <>We couldn't pinpoint an exact region for <span className="text-primary font-semibold">"{query}"</span>.</>
+                : <>No cached records found for <span className="text-primary font-semibold">"{query}"</span>. This artist may be new to the platform, or multiple acts share this name.</>}
             </p>
 
             {isLiveAISuggestions && (
@@ -2140,7 +2140,7 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
               >
                 {isLiveAISuggestions 
                   ? 'Confirm Origin'
-                  : (overrideInput.trim() ? 'Confirm' : 'Search Live AI')}
+                  : (overrideInput.trim() ? 'Confirm' : 'Search Anyway')}
               </Button>
             )}
           </ModalFooter>
@@ -2181,7 +2181,7 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
           <ModalBody className="p-5 flex flex-col gap-4 overflow-visible">
             <p className="text-sm font-light text-zinc-400 leading-relaxed">
               {isLiveAISuggestions
-                ? <>We ran a quick live check and found a distinct regional entity for <span className="text-primary font-semibold">"{query}"</span>. Is this the act you mean?</>
+                ? <>We found a match for <span className="text-primary font-semibold">"{query}"</span>. Is this the artist you mean?</>
                 : <>We found this in our index for <span className="text-primary font-semibold">"{query}"</span>. Is this the artist you're looking for?</>}
             </p>
 
@@ -2286,7 +2286,7 @@ export function DisambiguationModal({ isOpen, query, candidates, onSelect, isLiv
           <ModalBody className="p-5 flex flex-col gap-4 overflow-visible">
             <p className="text-sm font-light text-zinc-400 leading-relaxed">
               {isLiveAISuggestions
-                ? <>We found multiple artists matching <span className="text-primary font-semibold">"{query}"</span>. Please select the correct regional act to begin mapping your scene.</>
+                ? <>We found multiple artists matching <span className="text-primary font-semibold">"{query}"</span>. Pick the right artist to map your scene.</>
                 : <>We found multiple distinct artists matching <span className="text-primary font-semibold">"{query}"</span>. Which one did you mean?</>}
             </p>
 
@@ -2406,7 +2406,7 @@ export const FilterGuidanceModal: React.FC<{
         <ModalHeader className="bg-red-950 border-red-900/50">
           <div className="flex items-center gap-2 min-w-0 text-red-400">
             <span className="material-symbols-outlined !text-[18px] shrink-0">error</span>
-            <h3 className={`${MODAL_TITLE_CLASS} !text-red-400`}>Synthesis Constrained</h3>
+            <h3 className={`${MODAL_TITLE_CLASS} !text-red-400`}>No Connections Found</h3>
           </div>
           <ModalCloseButton
             onClick={onClose}
@@ -2417,7 +2417,7 @@ export const FilterGuidanceModal: React.FC<{
         <div className="flex-grow overflow-y-auto p-5 space-y-5 max-h-[70vh]">
           <div className="text-sm text-zinc-300 leading-relaxed space-y-3">
             <p>
-              The curation engine could not discover any relational bridges between the requested root artists within the applied filters.
+              No musical paths matched your current Anchors.
             </p>
             {errorMessage && (
               <p className="text-xs text-zinc-500 font-mono p-3 bg-zinc-900/80 rounded-xl border border-zinc-800">
@@ -2425,7 +2425,7 @@ export const FilterGuidanceModal: React.FC<{
               </p>
             )}
             <p>
-              Try widening your search parameters (e.g., expanding the Era range or removing strict constraints) to allow more paths.
+              Try widening the era range or loosening a filter to open up more connections.
             </p>
           </div>
 
@@ -2543,7 +2543,7 @@ export const FilterGuidanceModal: React.FC<{
             className="whitespace-nowrap"
           >
             <span className="material-symbols-outlined !text-[16px]">refresh</span>
-            <span>Re-run with adjusted filters</span>
+            <span>Try Again</span>
           </Button>
         </ModalFooter>
       </ModalContainer>
@@ -2676,7 +2676,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
         {isVerifyingOrigin ? (
           <div className="flex items-center gap-1.5 mt-1.5 text-xs text-zinc-400 font-light">
             <span className="material-symbols-outlined !text-[13px] animate-spin text-primary">progress_activity</span>
-            <span>Searching artist origin & genre...</span>
+            <span>Looking up origin & genre...</span>
           </div>
         ) : !isEditing ? (
           <>
@@ -2713,7 +2713,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
         <div className="bg-amber-950/30 border border-amber-900/50 rounded-lg p-2.5 mt-1 flex items-start gap-2">
           <span className="material-symbols-outlined text-amber-500 !text-[16px] mt-0.5">warning</span>
           <p className="text-xs text-amber-200/90 leading-relaxed">
-            We couldn't confidently locate this artist. Use "Not this artist?" to specify their region.
+            Couldn't pinpoint this artist. Select "Not this artist?" to add their origin.
           </p>
         </div>
       )}
@@ -2869,15 +2869,15 @@ export function ConsolidatedValidationModal({
         setVerificationError(null);
         setNeedsTopUpForEscape(false);
       } else {
-        setVerificationError("No significant artist found matching these criteria");
+        setVerificationError("No matching artist found. Try a broader region or genre.");
       }
     } catch (err: any) {
       console.warn("[ConsolidatedValidationModal] Re-query bouncer rejected:", err);
       if (err?.message?.includes('INSUFFICIENT_TOKENS') || err?.code === 'functions/failed-precondition') {
         setNeedsTopUpForEscape(true);
-        setVerificationError("1 Token required to re-query artist origin.");
+        setVerificationError("1 Token needed for another lookup.");
       } else {
-        setVerificationError("No significant artist found matching these criteria");
+        setVerificationError("No matching artist found. Try a broader region or genre.");
       }
     } finally {
       setIsVerifying(false);
@@ -2901,15 +2901,11 @@ export function ConsolidatedValidationModal({
     const safeKey = getDedupeKey(seed).replace(/[^a-zA-Z0-9_-]/g, '-');
     const originInputId = `escape-hatch-origin-${safeKey}`;
     const genreInputId = `escape-hatch-genre-${safeKey}`;
-    const displaySeedName = resolveSeedHeaderDisplayName(seed);
     return (
       <div
         data-testid="escape-hatch-editor"
         className={`mt-3 pt-3 border-t ${isAmbiguousCard ? 'border-amber-500/25' : 'border-zinc-800/80'} flex flex-col gap-3.5`}
       >
-        <p className="text-xs text-zinc-400 leading-relaxed">
-          Specify the intended regional origin or country for <strong className="text-zinc-200">{displaySeedName}</strong>:
-        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <EscapeHatchCombobox
             id={originInputId}
@@ -2958,7 +2954,7 @@ export function ConsolidatedValidationModal({
 
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] text-zinc-500 font-mono">
-            {!isAdmin && curationSessionId ? '1-Token Flash lookup' : ''}
+            {!isAdmin && curationSessionId ? '1-Token lookup' : ''}
           </span>
           <div className="flex justify-end gap-2">
             <Button
@@ -3050,7 +3046,7 @@ export function ConsolidatedValidationModal({
 
   return (
     <ModalBackdrop onClick={() => !isSubmitting && onCancel()} className="z-[1100]">
-      <ModalContainer data-testid="validation-modal" size="lg" className="relative z-[1150] max-h-[85vh] flex flex-col overflow-hidden">
+      <ModalContainer data-testid="validation-modal" className="relative z-[1150] max-h-[85vh] flex flex-col overflow-hidden">
         <form onSubmit={handleSubmit} className="flex flex-col w-full flex-1 min-h-0 overflow-hidden" onClick={e => e.stopPropagation()}>
           <ModalHeader className="flex-shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -3060,11 +3056,11 @@ export function ConsolidatedValidationModal({
             <ModalCloseButton disabled={isSubmitting} onClick={onCancel} />
           </ModalHeader>
           <ModalBody className="p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto text-sm text-zinc-400">
-            <p className="text-sm font-light text-zinc-400 leading-relaxed flex-shrink-0">
-              {hasVerifyingSeeds
-                ? "Verifying your selected artists... You will confirm in a moment."
-                : "Please verify the regional origins and exact acts for your selected artists."}
-            </p>
+            {hasVerifyingSeeds && (
+              <p className="text-sm font-light text-zinc-400 leading-relaxed flex-shrink-0">
+                Checking artist origins...
+              </p>
+            )}
             <div className="flex flex-col gap-3.5">
               {deduplicatedGroups.map(({ dedupeKey, seed, sceneLabels }) => {
                 const isAmbiguous = !!(seed.isAmbiguous && seed.candidates && seed.candidates.length > 1);
@@ -3111,7 +3107,7 @@ export function ConsolidatedValidationModal({
                       {!isEditing ? (
                         <>
                           <p className="text-xs text-zinc-300 font-light">
-                            Multiple prominent acts share this name. Select your intended artist:
+                            More than one artist uses this name. Pick the right one:
                           </p>
                           <div className="flex flex-col gap-2 mt-1">
                             {seed.candidates!.map(candidate => (

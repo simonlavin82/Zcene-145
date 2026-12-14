@@ -11,7 +11,14 @@ import {
   computeBaseProjectTokenCost,
   computeRemainingSettlementTokens,
 } from '../shared/tokenEconomy';
-import { TokenConfirmationDialog, SimulatedStripeModal, MyTasteDialog } from '../components/SharedModals';
+import {
+  TokenConfirmationDialog,
+  SimulatedStripeModal,
+  MyTasteDialog,
+  ConsolidatedValidationModal,
+  MyStackDialog,
+  FilterGuidanceModal,
+} from '../components/SharedModals';
 import { ShareModal } from '../components/ShareModal';
 import { MODAL_RECEIPT_CARD_CLASS } from '../components/ui/Dialog';
 import { UsageAnalyticsPage, calculateTelemetryForUser } from '../components/UsageAnalyticsPage';
@@ -1173,7 +1180,8 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     const tokenBody = screen.getByTestId('token-gate-modal-body');
     const tokenReceipt = screen.getByTestId('token-gate-receipt-summary');
     const tokenError = screen.getByTestId('token-gate-error-banner');
-    expect(tokenShell.className).toContain('sm:max-w-[480px]');
+    expect(tokenShell.className).toContain('max-w-lg');
+    expect(tokenShell.className).not.toContain('sm:max-w-[480px]');
     expect(tokenBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
     expect(tokenReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
     expect(tokenError.className).toContain('text-red-400');
@@ -1194,7 +1202,8 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     const stripeBody = screen.getByTestId('simulated-stripe-modal-body');
     const stripeReceipt = screen.getByTestId('topup-receipt-summary');
     const selectedPreset = screen.getByTestId('topup-preset-100');
-    expect(stripeShell.className).toContain('sm:max-w-[480px]');
+    expect(stripeShell.className).toContain('max-w-lg');
+    expect(stripeShell.className).not.toContain('sm:max-w-[480px]');
     expect(stripeBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
     expect(stripeReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
     expect(selectedPreset.className).toContain('rgba(246,228,104,0.15)');
@@ -1227,7 +1236,84 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(dialogsSection).toContain('<ModalCloseButton');
     expect(dialogsSection).toContain('<TokenIcon');
     expect(dialogsSection).toContain('bg-zinc-950/80');
-    expect(dialogsSection).toContain('sm:max-w-[480px]');
+    expect(dialogsSection).toContain('max-w-lg');
+    expect(dialogsSection).not.toContain('sm:max-w-[480px]');
+    expect(dialogsSection).not.toContain('Please verify');
+    expect(dialogsSection).not.toContain('1-Token Flash lookup');
     expect(dialogsSection).not.toContain('\u2014');
+  });
+
+  it('enforces universal max-w-lg modal width and Zcene Tone of Voice across production modals', () => {
+    const validationRender = render(
+      <ConsolidatedValidationModal
+        isOpen={true}
+        seeds={[
+          {
+            id: 'afraid-to-die',
+            query: 'Afraid To Die',
+            predictedOrigin: 'United Kingdom',
+            genre: 'Hardcore Punk',
+            isKnownCacheHit: false,
+          },
+        ]}
+        curationSessionId="sess-1"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    const validationShell = screen.getByTestId('validation-modal');
+    expect(validationShell.className).toContain('max-w-lg');
+    expect(validationShell.textContent).not.toContain('Please verify');
+
+    fireEvent.click(screen.getByText('Not this artist?'));
+    expect(validationShell.textContent).toContain('1-Token lookup');
+    expect(validationShell.textContent).not.toContain('Flash');
+    expect(validationShell.textContent).not.toContain('Specify the intended regional origin or country');
+    validationRender.unmount();
+
+    const stackRender = render(
+      <MyStackDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        stack={[]}
+        onRemove={vi.fn()}
+        onView={vi.fn()}
+        onAddArtist={vi.fn()}
+        seedArtists={[]}
+      />
+    );
+    const stackShell = screen.getByText('My Stack (0)').closest('div[class*="rounded-t-2xl"]')!;
+    expect(stackShell.className).toContain('max-w-lg');
+    stackRender.unmount();
+
+    const guidanceRender = render(
+      <FilterGuidanceModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onReRun={vi.fn()}
+        seedArtists={['Radiohead']}
+      />
+    );
+    expect(screen.getByRole('heading', { name: 'No Connections Found' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Try Again/i })).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Synthesis Constrained');
+    expect(document.body.textContent).not.toContain('relational bridges');
+    guidanceRender.unmount();
+
+    const shareRender = render(
+      <ShareModal
+        isOpen={true}
+        onClose={vi.fn()}
+        shareUrl="https://zcene.online/z/test-123"
+      />
+    );
+    const shareShell = screen.getByText('Share Zcene').closest('div[class*="rounded-t-2xl"]')!;
+    expect(shareShell.className).toContain('max-w-lg');
+    expect(shareShell.textContent).toContain('Anyone with this link can explore this Zcene and clone it for free.');
+    shareRender.unmount();
+
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('Minimal anonymized billing totals (no personal data) are kept for statutory accounting, per our Terms of Service.');
+    expect(appSrc).not.toContain('Minimal anonymised aggregate billing totals');
   });
 });

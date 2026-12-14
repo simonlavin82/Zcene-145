@@ -3029,8 +3029,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Technical Specs</h3>
                                     <div className="space-y-4">
                                         <div className="space-y-1">
-                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Backdrop &amp; Shell Width Tiers</h4>
-                                            <p className="text-sm text-zinc-400">Wraps content in <code className="text-xs text-zinc-300">&lt;ModalBackdrop&gt;</code> and <code className="text-xs text-zinc-300">&lt;ModalContainer size=&quot;...&quot;&gt;</code> with <code className="text-xs text-zinc-300">bg-background-dark</code>, <code className="text-xs text-zinc-300">border-zinc-600</code>, <code className="text-xs text-zinc-300">rounded-t-2xl sm:rounded-2xl</code>, and strict <code className="text-xs text-zinc-300">overflow-hidden</code> clipping. Width tiers standardize on <code className="text-xs text-zinc-300">md</code> (<code className="text-xs text-zinc-300">max-w-md</code>, 448px), <code className="text-xs text-zinc-300">receipt</code> (<code className="text-xs text-zinc-300">sm:max-w-[480px]</code>, shared by <code className="text-xs text-zinc-300">TokenConfirmationDialog</code> and <code className="text-xs text-zinc-300">SimulatedStripeModal</code>), <code className="text-xs text-zinc-300">lg</code> (<code className="text-xs text-zinc-300">max-w-lg</code>, 512px for <code className="text-xs text-zinc-300">ConsolidatedValidationModal</code>), and <code className="text-xs text-zinc-300">wide</code> (<code className="text-xs text-zinc-300">max-w-3xl</code> for <code className="text-xs text-zinc-300">LibraryDialog</code>).</p>
+                                            <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Backdrop &amp; Canonical Shell Width</h4>
+                                            <p className="text-sm text-zinc-400">Wraps content in <code className="text-xs text-zinc-300">&lt;ModalBackdrop&gt;</code> and <code className="text-xs text-zinc-300">&lt;ModalContainer&gt;</code> with <code className="text-xs text-zinc-300">bg-background-dark</code>, <code className="text-xs text-zinc-300">border-zinc-600</code>, <code className="text-xs text-zinc-300">rounded-t-2xl sm:rounded-2xl</code>, and strict <code className="text-xs text-zinc-300">overflow-hidden</code> clipping. Every production modal shares one canonical desktop width (<code className="text-xs text-zinc-300">max-w-lg</code>, 512px via <code className="text-xs text-zinc-300">MODAL_MAX_WIDTH_CLASS</code>) and expands full-width as a bottom sheet on mobile.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Header, Title &amp; Close Button</h4>
@@ -3069,11 +3069,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Variant 1: Standard Dialog */}
                                     <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Standard Dialog (size=&quot;md&quot;)</span>
-                                            <span className="text-[10px] font-mono text-zinc-500">max-w-md (448px)</span>
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Standard Dialog</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">max-w-lg (512px)</span>
                                         </div>
                                         <div className="flex justify-center">
-                                            <ModalContainer inline size="md">
+                                            <ModalContainer inline>
                                                 <ModalHeader>
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">edit</span>
@@ -3105,7 +3105,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Variant 2: Token Confirmation Receipt */}
                                     <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Token Confirmation Receipt (size=&quot;receipt&quot;)</span>
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Token Confirmation Receipt</span>
                                             <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
                                                 {(['standard', 'admin', 'low'] as const).map((mode) => (
                                                     <button
@@ -3124,7 +3124,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </div>
                                         </div>
                                         <div className="flex justify-center">
-                                            <ModalContainer inline size="receipt">
+                                            <ModalContainer inline>
                                                 <ModalHeader>
                                                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                                         {demoTokenGateMode === 'low' ? (
@@ -3216,11 +3216,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Variant 3: Token Top-Up */}
                                     <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Token Top-Up (size=&quot;receipt&quot;)</span>
-                                            <span className="text-[10px] font-mono text-zinc-500">sm:max-w-[480px]</span>
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Token Top-Up</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">max-w-lg (512px)</span>
                                         </div>
                                         <div className="flex justify-center">
-                                            <ModalContainer inline size="receipt">
+                                            <ModalContainer inline>
                                                 <ModalHeader>
                                                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                                         <TokenIcon />
@@ -3312,11 +3312,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Variant 4: Destructive Confirmation */}
                                     <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Destructive Confirmation (size=&quot;md&quot;)</span>
-                                            <span className="text-[10px] font-mono text-zinc-500">text-red-400 + destructive CTA</span>
+                                            <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Destructive Confirmation</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">max-w-lg · text-red-400 + destructive CTA</span>
                                         </div>
                                         <div className="flex justify-center">
-                                            <ModalContainer inline size="md">
+                                            <ModalContainer inline>
                                                 <ModalHeader>
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">delete_forever</span>
@@ -3329,20 +3329,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         Are you sure you want to permanently delete <span className="font-semibold text-white">Nations Afire + Anberlin</span>? This removes the connection map and the Zine for good and cannot be undone.
                                                     </p>
                                                 </ModalBody>
-                                                    <ModalFooter>
-                                                        <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
-                                                        <Button type="button" variant="destructive" size="md">Delete Forever</Button>
-                                                    </ModalFooter>
-                                                </ModalContainer>
-                                            </div>
+                                                <ModalFooter>
+                                                    <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                    <Button type="button" variant="destructive" size="md">Delete Forever</Button>
+                                                </ModalFooter>
+                                            </ModalContainer>
                                         </div>
                                     </div>
+                                </div>
 
                                     {/* Variant 5 (Full-Width): Confirm Your Artists + Searchable Escape Hatch */}
                                     <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4" data-testid="design-system-validation-modal-preview">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
-                                                <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Confirm Your Artists (size=&quot;lg&quot;)</span>
+                                                <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Confirm Your Artists (max-w-lg)</span>
                                                 <span className="text-xs text-zinc-400">Unified recessed verification card, flattened hairline Escape Hatch, searchable Origin &amp; Genre comboboxes, and streamlined estimate strip.</span>
                                             </div>
                                             <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
@@ -3363,7 +3363,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </div>
                                         </div>
                                         <div className="flex justify-center">
-                                            <ModalContainer inline size="lg">
+                                            <ModalContainer inline>
                                                 <ModalHeader>
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">checklist</span>
@@ -3372,9 +3372,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     <ModalCloseButton />
                                                 </ModalHeader>
                                                 <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
-                                                    <p className="text-sm font-light text-zinc-400 leading-relaxed">
-                                                        Please verify the regional origins and exact acts for your selected artists.
-                                                    </p>
                                                     {demoValidationMode === 'collision' ? (
                                                         <div className="flex flex-col gap-3 p-3.5 sm:p-4 bg-amber-950/20 border border-amber-500/40 rounded-xl">
                                                             <div className="flex items-center justify-between gap-2">
@@ -3384,7 +3381,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 </span>
                                                             </div>
                                                             <p className="text-xs text-zinc-300 font-light">
-                                                                Multiple prominent acts share this name. Select your intended artist:
+                                                                More than one artist uses this name. Pick the right one:
                                                             </p>
                                                             <div className="flex flex-col gap-2">
                                                                 {DEMO_DISAMBIGUATION_CANDIDATES.map((candidate) => (
@@ -3407,9 +3404,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             onNotThisArtist={() => setDemoValidationMode('escape')}
                                                             editorSlot={
                                                                 <div className="mt-3 pt-3 border-t border-zinc-800/80 flex flex-col gap-3.5">
-                                                                    <p className="text-xs text-zinc-400 leading-relaxed">
-                                                                        Specify the intended regional origin or country for <strong className="text-zinc-200">Afraid To Die</strong>:
-                                                                    </p>
                                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                                         <EscapeHatchCombobox
                                                                             id="ds-escape-origin"
@@ -3431,7 +3425,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                         />
                                                                     </div>
                                                                     <div className="flex items-center justify-between gap-2">
-                                                                        <span className="text-[11px] text-zinc-500 font-mono">1-Token Flash lookup</span>
+                                                                        <span className="text-[11px] text-zinc-500 font-mono">1-Token lookup</span>
                                                                         <div className="flex justify-end gap-2">
                                                                             <Button type="button" variant="ghost" size="sm" onClick={() => setDemoValidationMode('verified')} className="!px-3">Back</Button>
                                                                             <Button type="button" variant="primary" size="sm" disabled={!demoEscapeOrigin.trim()} onClick={() => setDemoValidationMode('verified')}>Apply</Button>
@@ -3559,7 +3553,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </span>
                                             </div>
                                             <p className="text-xs text-zinc-300 font-light">
-                                                Multiple prominent acts share this name. Select your intended artist:
+                                                More than one artist uses this name. Pick the right one:
                                             </p>
                                             <div className="flex flex-col gap-2">
                                                 {DEMO_DISAMBIGUATION_CANDIDATES.map((candidate) => (

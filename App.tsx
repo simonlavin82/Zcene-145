@@ -13773,7 +13773,7 @@ const App: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-zinc-500 leading-relaxed">
-                  Minimal anonymised aggregate billing totals (with zero personal data) are retained for statutory accounting, consistent with our Terms of Service.
+                  Minimal anonymized billing totals (no personal data) are kept for statutory accounting, per our Terms of Service.
                 </p>
 
                 <div className="p-3 bg-zinc-900/50 border border-zinc-700/50 rounded-xl hover:bg-zinc-800/50 transition-colors">
@@ -13933,7 +13933,7 @@ const App: React.FC = () => {
 
               <ModalBody className="space-y-4">
                 <p className="leading-relaxed">
-                  Your preview session will be lost unless saved. Sign in or save this Zcene to your account to preserve your changes.
+                  Unsaved changes will be lost. Sign in to save this Zcene before leaving.
                 </p>
               </ModalBody>
 

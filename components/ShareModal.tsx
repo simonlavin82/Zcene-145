@@ -37,7 +37,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ isOpen, onClose, shareUr
 
             <ModalBody className="space-y-4">
               <p className="leading-relaxed">
-                Anyone with the link can view this music discovery journey.
+                Anyone with this link can explore this Zcene and clone it for free.
               </p>
 
               <div className="relative flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-xl p-3 overflow-hidden group">

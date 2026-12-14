@@ -404,7 +404,7 @@ export const DocsSectionSheet: React.FC<DocsSectionSheetProps> = ({
   return (
     <ModalBackdrop className="z-[200]" onClick={onClose}>
       <ModalContainer
-        className="max-w-lg max-h-[75dvh] sm:max-h-[80dvh]"
+        className="max-h-[75dvh] sm:max-h-[80dvh]"
         role="dialog"
         aria-modal="true"
         aria-label={title}

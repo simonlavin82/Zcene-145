@@ -122,7 +122,7 @@ describe('V15 Core Regression Suite (Integration)', () => {
 
     // Wait for inline error to appear
     await waitFor(() => {
-      expect(screen.getByTestId('bouncer-error')).toHaveTextContent('No significant artist found matching these criteria');
+      expect(screen.getByTestId('bouncer-error')).toHaveTextContent('No matching artist found. Try a broader region or genre.');
     });
 
     // Confirm & Generate must remain strictly locked

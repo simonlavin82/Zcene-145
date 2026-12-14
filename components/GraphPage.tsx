@@ -1033,7 +1033,7 @@ const UpdateInterceptModal: React.FC<{
     if (!isOpen) return null;
     return (
         <ModalBackdrop className="z-[110]" onClick={onClose}>
-            <ModalContainer className="sm:max-w-md">
+            <ModalContainer>
                 <ModalHeader>
                     <div className="flex items-center gap-2 min-w-0">
                         <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">account_tree</span>
@@ -1080,7 +1080,7 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
     if (!isOpen) return null;
     return (
         <ModalBackdrop className="z-[110]" onClick={onClose}>
-            <ModalContainer className="sm:max-w-md">
+            <ModalContainer>
                 <ModalHeader>
                     <div className="flex items-center gap-2 min-w-0">
                         <span className="material-symbols-outlined text-yellow-400 !text-[18px] shrink-0">warning</span>
@@ -1089,7 +1089,7 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
                     <ModalCloseButton onClick={onClose} />
                 </ModalHeader>
                 <ModalBody>
-                    To ensure the best performance and graph quality, you can only add up to 5 root artists.
+                    You can add up to 5 root artists per scene.
                 </ModalBody>
                 <ModalFooter>
                     <Button type="button" variant="primary" size="md" onClick={onClose}>
@@ -1187,7 +1187,7 @@ const LibraryDialog: React.FC<{
 
   if (!isOpen) return null;  return (
     <ModalBackdrop className="z-[110]" onClick={onClose}>
-        <ModalContainer size="wide" className="h-[90vh] max-h-[700px]">
+        <ModalContainer className="h-[90vh] max-h-[700px]">
             <ModalHeader>
                 <div className="flex items-center gap-2 min-w-0">
                     <LibraryIcon className="text-primary !text-[18px] shrink-0" />
@@ -2740,7 +2740,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
         <div className="p-5 space-y-4 text-sm text-zinc-400">
           <p className="leading-relaxed">
-            Are you sure? This action cannot be undone and will remove all imported artists.
+            Remove all imported artists from your library? This cannot be undone.
           </p>
         </div>
 
@@ -4465,7 +4465,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
         {sceneToRename && (
           <ModalBackdrop className="z-[110]" onClick={() => setSceneToRename(null)}>
-            <ModalContainer className="text-left sm:max-w-md">
+            <ModalContainer className="text-left">
               <ModalHeader>
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">edit</span>
