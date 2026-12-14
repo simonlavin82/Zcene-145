@@ -1251,15 +1251,13 @@ export const TokenConfirmationDialog: React.FC<{
           data-testid="token-gate-modal-body"
           className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-4 text-sm text-zinc-400"
         >
-          {type === 'live_chat_search' && (
+          {type === 'live_chat_search' ? (
             <p className="leading-relaxed text-zinc-300">
               Unlock 3 Deep Web questions. Use them on any artist, label, or Zcene, with no expiration.
             </p>
-          )}
-
-          <div className="bg-zinc-900/60 p-4 border border-zinc-800 rounded-xl space-y-3">
-            {type !== 'live_chat_search' && allSelectedSubjects.length > 0 && (
-              <div className="space-y-1.5 pb-2.5 border-b border-zinc-800">
+          ) : (
+            allSelectedSubjects.length > 0 && (
+              <div className="space-y-1.5">
                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                   Selected Artists
                 </span>
@@ -1275,8 +1273,10 @@ export const TokenConfirmationDialog: React.FC<{
                   ))}
                 </div>
               </div>
-            )}
+            )
+          )}
 
+          <div className="bg-zinc-950/60 border border-zinc-800 rounded-xl p-4 space-y-3">
             {type !== 'live_chat_search' && sceneBreakdown && sceneBreakdown.totalScenes > 0 && (
               <div className="pb-2.5 border-b border-zinc-800 space-y-1.5">
                 <div
@@ -1328,13 +1328,13 @@ export const TokenConfirmationDialog: React.FC<{
                 </span>
               )}
             </div>
-
-            {type !== 'live_chat_search' && (
-              <p className="text-[11px] text-zinc-500 leading-relaxed pt-1 border-t border-zinc-800/70">
-                Includes a 1-Token artist lookup if uncached; the remaining balance is only charged when you confirm generation.
-              </p>
-            )}
           </div>
+
+          {type !== 'live_chat_search' && (
+            <p className="text-[11px] text-zinc-500 leading-relaxed">
+              Includes a 1-Token artist lookup if uncached; the remaining balance is only charged when you confirm generation.
+            </p>
+          )}
 
           {!isAdmin && !hasSufficientBalance && (
             <div className="bg-amber-950/20 border border-amber-500/30 rounded-xl p-3.5 space-y-2.5" data-testid="low-balance-topup-box">
