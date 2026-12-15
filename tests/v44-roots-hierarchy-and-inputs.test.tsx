@@ -1,12 +1,18 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
+import { where, documentId } from 'firebase/firestore';
 import GraphPage from '../components/GraphPage';
 import { InputSizes } from '../components/DesignSystem';
 import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel } from '../services/artistCacheService';
+import {
+  buildArtistSearchTokens,
+  pickPrimarySearchToken,
+  matchesAllArtistQueryWords,
+} from '../shared/artistSearchTokens';
 import {
   graduateCustomizedBridgeSceneTitle,
   reconcileDraftBridgeScenes,
@@ -1806,7 +1812,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(dsSrc).not.toContain('neutral focus ring');
       const routeSectionSlice = dsSrc.slice(
         dsSrc.indexOf('Route / Stops Scene Cards &amp; Action Menu'),
-        dsSrc.indexOf('Sectioned Toolbar Popover')
+        dsSrc.indexOf('Header Utility Button Parity')
       );
       expect(routeSectionSlice).not.toContain('\u2014');
     });
@@ -2374,6 +2380,447 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         'Fugazi::Radiohead',
         'Radiohead',
       ]);
+    });
+  });
+
+  describe('V49.3 Global Archive Surname SearchTokens & Surgical 0 -> 1 Auto-Collapse', () => {
+    it('1. buildArtistSearchTokens, pickPrimarySearchToken, and matchesAllArtistQueryWords handle surnames, punctuation, acronyms, diacritics, and skip "th" stopword bloat', () => {
+      const beethovenTokens = buildArtistSearchTokens(['Ludwig van Beethoven', 'ludwig-van-beethoven']);
+      expect(beethovenTokens).toContain('be');
+      expect(beethovenTokens).toContain('beet');
+      expect(beethovenTokens).toContain('beethoven');
+      expect(beethovenTokens).toContain('ludwig');
+
+      const sakamotoTokens = buildArtistSearchTokens(['Ryuichi Sakamoto', 'ryuichi-sakamoto']);
+      expect(sakamotoTokens).toContain('sa');
+      expect(sakamotoTokens).toContain('saka');
+      expect(sakamotoTokens).toContain('sakamoto');
+      expect(sakamotoTokens).toContain('ryuichi');
+
+      expect(buildArtistSearchTokens(['Wolfgang Amadeus Mozart'])).toContain('mozart');
+      expect(buildArtistSearchTokens(['John Zorn'])).toContain('zorn');
+      expect(buildArtistSearchTokens(['David Sylvian'])).toContain('sylvian');
+      expect(buildArtistSearchTokens(['Nobukazu Takemura'])).toContain('takemura');
+
+      const sigurTokens = buildArtistSearchTokens(['Sigur Rós']);
+      expect(sigurTokens).toContain('sigur');
+      expect(sigurTokens).toContain('ros');
+
+      const remTokens = buildArtistSearchTokens(['R.E.M.', 'r-e-m']);
+      expect(remTokens).toContain('re');
+      expect(remTokens).toContain('rem');
+
+      const bachTokens = buildArtistSearchTokens(['J. S. Bach', 'j-s-bach']);
+      expect(bachTokens).toContain('js');
+      expect(bachTokens).toContain('bach');
+
+      const h2oTokens = buildArtistSearchTokens(['H2O', 'h2o']);
+      expect(h2oTokens).toContain('h2');
+      expect(h2oTokens).toContain('h2o');
+
+      // Stopword "the" emits only "the" (never "th"), whereas real "th" words emit "th"
+      const mcdTokens = buildArtistSearchTokens(['The Murder City Devils']);
+      expect(mcdTokens).toContain('the');
+      expect(mcdTokens).not.toContain('th');
+      expect(mcdTokens).toContain('murder');
+      expect(mcdTokens).toContain('devils');
+
+      expect(buildArtistSearchTokens(['Thrice'])).toContain('th');
+      expect(buildArtistSearchTokens(['Thursday'])).toContain('th');
+
+      // Primary token selection & multi-word checks
+      expect(pickPrimarySearchToken('beethoven')).toEqual({ primaryToken: 'beethoven', queryWords: ['beethoven'] });
+      expect(pickPrimarySearchToken('R.E.M.')).toEqual({ primaryToken: 'rem', queryWords: ['rem'] });
+      expect(pickPrimarySearchToken('J. S. Bach')).toEqual({ primaryToken: 'bach', queryWords: ['j', 's', 'bach'] });
+      expect(pickPrimarySearchToken('the murder')).toEqual({ primaryToken: 'murder', queryWords: ['the', 'murder'] });
+      expect(pickPrimarySearchToken('the m')).toEqual({ primaryToken: null, queryWords: ['the', 'm'] });
+      expect(pickPrimarySearchToken('ludwig beet')).toEqual({ primaryToken: 'ludwig', queryWords: ['ludwig', 'beet'] });
+
+      expect(matchesAllArtistQueryWords('Ludwig van Beethoven', ['ludwig', 'beet'])).toBe(true);
+      expect(matchesAllArtistQueryWords('Ludwig van Beethoven', ['ludwig', 'mozart'])).toBe(false);
+      expect(matchesAllArtistQueryWords('J. S. Bach', ['j', 's', 'bach'])).toBe(true);
+      expect(matchesAllArtistQueryWords('J. S. Bach', ['js', 'bach'])).toBe(true);
+      expect(matchesAllArtistQueryWords('R.E.M.', ['rem'])).toBe(true);
+      expect(matchesAllArtistQueryWords('The Murder City Devils', ['murder', 'city'])).toBe(true);
+    });
+
+    it('2. searchGlobalArtistSuggestions matches surnames and partial surnames via searchTokens array-contains, ranks matches, and falls back to documentId() when < limitCount', async () => {
+      const makeDoc = (id: string, name: string, genre: string, origin: string) => ({
+        id,
+        data: () => ({
+          cacheKey: id,
+          artistId: id.replace(/-[a-z]{2}$/, ''),
+          seedArtists: name,
+          detailsCache: JSON.stringify({ details: { artist: name, genre, origin } }),
+        }),
+      });
+
+      // Surname query "beethoven" -> array-contains 'beethoven'
+      mockGetDocs.mockResolvedValueOnce({
+        docs: [makeDoc('ludwig-van-beethoven-de', 'Ludwig van Beethoven', 'Classical', 'Germany')],
+        size: 1,
+        empty: false,
+      });
+      const beethovenRes = await searchGlobalArtistSuggestions('beethoven');
+      expect(where).toHaveBeenCalledWith('searchTokens', 'array-contains', 'beethoven');
+      expect(beethovenRes.map((r) => r.name)).toEqual(['Ludwig van Beethoven']);
+
+      // Partial surname "saka" -> array-contains 'saka'
+      clearPrefixSuggestionCache();
+      mockGetDocs.mockResolvedValueOnce({
+        docs: [makeDoc('ryuichi-sakamoto-jp', 'Ryuichi Sakamoto', 'Ambient / Electronic', 'Japan')],
+        size: 1,
+        empty: false,
+      });
+      const sakaRes = await searchGlobalArtistSuggestions('saka');
+      expect(where).toHaveBeenCalledWith('searchTokens', 'array-contains', 'saka');
+      expect(sakaRes[0]).toMatchObject({ id: 'ryuichi-sakamoto-jp', name: 'Ryuichi Sakamoto' });
+
+      // Multi-word partial "ludwig beet" filters out non-matching Ludwig artists
+      clearPrefixSuggestionCache();
+      mockGetDocs.mockResolvedValueOnce({
+        docs: [
+          makeDoc('ludwig-van-beethoven-de', 'Ludwig van Beethoven', 'Classical', 'Germany'),
+          makeDoc('ludwig-goransson-se', 'Ludwig Goransson', 'Score', 'Sweden'),
+        ],
+        size: 2,
+        empty: false,
+      });
+      const multiWordRes = await searchGlobalArtistSuggestions('ludwig beet');
+      expect(multiWordRes.map((r) => r.name)).toEqual(['Ludwig van Beethoven']);
+
+      // Omitted "The " multi-word "murder city"
+      clearPrefixSuggestionCache();
+      mockGetDocs.mockResolvedValueOnce({
+        docs: [makeDoc('the-murder-city-devils-us', 'The Murder City Devils', 'Punk Rock', 'United States')],
+        size: 1,
+        empty: false,
+      });
+      const mcdRes = await searchGlobalArtistSuggestions('murder city');
+      expect(mcdRes.map((r) => r.name)).toEqual(['The Murder City Devils']);
+
+      // Legacy fallback: array-contains returns empty, documentId() range fallback returns unindexed doc
+      clearPrefixSuggestionCache();
+      mockGetDocs
+        .mockResolvedValueOnce({ docs: [], size: 0, empty: true })
+        .mockResolvedValueOnce({
+          docs: [makeDoc('beethoven-unindexed-de', 'Beethoven Unindexed', 'Classical', 'Germany')],
+          size: 1,
+          empty: false,
+        });
+      const fallbackRes = await searchGlobalArtistSuggestions('beet');
+      expect(documentId).toHaveBeenCalled();
+      expect(fallbackRes.map((r) => r.name)).toEqual(['Beethoven Unindexed']);
+    });
+
+    it('3. multi-scene drafting auto-collapses Scene 2/3 on 0 -> 1 commit even when auto-Bridge shifts scene-2 -> scene-3', () => {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: query.includes('min-width: 768px'),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+
+      const MultiSceneDraftHarness: React.FC = () => {
+        const [scenesState, setScenesState] = React.useState<any[]>([
+          { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1' },
+        ]);
+        const [activeSceneIdState, setActiveSceneIdState] = React.useState('scene-1');
+        const [seedArtistsState, setSeedArtistsState] = React.useState('');
+        const autoBridgeRef = React.useRef<Set<string>>(new Set());
+        const dismissedRef = React.useRef<Set<string>>(new Set());
+        const scenesRef = React.useRef(scenesState);
+        const activeRef = React.useRef(activeSceneIdState);
+        scenesRef.current = scenesState;
+        activeRef.current = activeSceneIdState;
+
+        const handleUpdateSeedArtists = (newSeeds: string) => {
+          setSeedArtistsState(newSeeds);
+          const idx = scenesRef.current.findIndex((s) => (s.sceneId || s.id) === activeRef.current);
+          if (idx === -1) return;
+          const updated = scenesRef.current.map((s, i) => (i === idx ? { ...s, seedArtists: newSeeds } : s));
+          const reconciled = reconcileDraftBridgeScenes({
+            scenes: updated,
+            activeSceneId: activeRef.current,
+            editedSceneId: activeRef.current,
+            autoManagedBridgeIds: autoBridgeRef.current,
+            dismissedBridgeGaps: dismissedRef.current,
+          });
+          autoBridgeRef.current = reconciled.autoManagedBridgeIds;
+          dismissedRef.current = reconciled.dismissedBridgeGaps;
+          scenesRef.current = reconciled.scenes;
+          setScenesState(reconciled.scenes);
+          if (reconciled.activeSceneId !== activeRef.current) {
+            activeRef.current = reconciled.activeSceneId;
+            setActiveSceneIdState(reconciled.activeSceneId);
+          }
+        };
+
+        const handleAddScene = () => {
+          const nextIdx = scenesRef.current.length;
+          const nextScene = {
+            ...createEmptyProjectScene(nextIdx),
+            id: `scene-${nextIdx + 1}`,
+            sceneId: `scene-${nextIdx + 1}`,
+          };
+          const nextScenes = [...scenesRef.current, nextScene];
+          scenesRef.current = nextScenes;
+          setScenesState(nextScenes);
+          activeRef.current = nextScene.sceneId;
+          setActiveSceneIdState(nextScene.sceneId);
+          setSeedArtistsState('');
+        };
+
+        const handleSelectScene = (targetId: string) => {
+          const target = scenesRef.current.find((s) => (s.sceneId || s.id) === targetId);
+          if (!target) return;
+          activeRef.current = targetId;
+          setActiveSceneIdState(targetId);
+          setSeedArtistsState(target.seedArtists || '');
+        };
+
+        return (
+          <GraphPage
+            {...baseProps}
+            projectId="draft-triptych-1"
+            seedArtists={seedArtistsState}
+            scenes={scenesState}
+            activeSceneId={activeSceneIdState}
+            onUpdateSeedArtists={handleUpdateSeedArtists}
+            onAddScene={handleAddScene}
+            onSelectScene={handleSelectScene}
+          />
+        );
+      };
+
+      render(<MultiSceneDraftHarness />);
+
+      // 1. Add Ryuichi Sakamoto to Scene 1 -> auto-teases optional Scene 2
+      const scene1Input = screen.getByTestId('seed-input');
+      fireEvent.change(scene1Input, { target: { value: 'Ryuichi Sakamoto' } });
+      fireEvent.submit(scene1Input.closest('form')!);
+
+      expect(screen.getByTestId('scene-pill-scene-1').getAttribute('data-expanded')).toBe('false');
+      expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-expanded')).toBe('true');
+
+      // 2. Add Madball to Scene 2 -> auto-inserts Bridge Scene at scene-2 and shifts Madball to scene-3
+      const scene2Input = screen.getByTestId('seed-input');
+      fireEvent.change(scene2Input, { target: { value: 'Madball' } });
+      fireEvent.submit(scene2Input.closest('form')!);
+
+      const scene3Card = screen.getByTestId('scene-pill-scene-3');
+      expect(scene3Card.getAttribute('data-expanded')).toBe('false');
+      expect(scene3Card.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridge Scene');
+      expect(screen.getByTestId('scene-roots-subtitle-scene-3')).toHaveTextContent('Madball');
+      expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
+    });
+
+    it('4. keyboard Enter commit on Scene 2..5 collapses and blurs, while clicking + Add Scene expands and desktop-focuses Scene 4', () => {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: query.includes('min-width: 768px'),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+
+      const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+        cb(0);
+        return 0;
+      });
+
+      try {
+        const KeyboardHarness: React.FC = () => {
+          const [scenesState, setScenesState] = React.useState<any[]>([
+            { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto' },
+            { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', seedArtists: '' },
+          ]);
+          const [activeSceneIdState, setActiveSceneIdState] = React.useState('scene-2');
+          const [seedArtistsState, setSeedArtistsState] = React.useState('');
+          const autoBridgeRef = React.useRef<Set<string>>(new Set());
+          const dismissedRef = React.useRef<Set<string>>(new Set());
+          const scenesRef = React.useRef(scenesState);
+          const activeRef = React.useRef(activeSceneIdState);
+          scenesRef.current = scenesState;
+          activeRef.current = activeSceneIdState;
+
+          const handleUpdateSeedArtists = (newSeeds: string) => {
+            setSeedArtistsState(newSeeds);
+            const idx = scenesRef.current.findIndex((s) => (s.sceneId || s.id) === activeRef.current);
+            if (idx === -1) return;
+            const updated = scenesRef.current.map((s, i) => (i === idx ? { ...s, seedArtists: newSeeds } : s));
+            const reconciled = reconcileDraftBridgeScenes({
+              scenes: updated,
+              activeSceneId: activeRef.current,
+              editedSceneId: activeRef.current,
+              autoManagedBridgeIds: autoBridgeRef.current,
+              dismissedBridgeGaps: dismissedRef.current,
+            });
+            autoBridgeRef.current = reconciled.autoManagedBridgeIds;
+            dismissedRef.current = reconciled.dismissedBridgeGaps;
+            scenesRef.current = reconciled.scenes;
+            setScenesState(reconciled.scenes);
+            if (reconciled.activeSceneId !== activeRef.current) {
+              activeRef.current = reconciled.activeSceneId;
+              setActiveSceneIdState(reconciled.activeSceneId);
+            }
+          };
+
+          const handleAddScene = () => {
+            const nextIdx = scenesRef.current.length;
+            const nextScene = {
+              ...createEmptyProjectScene(nextIdx),
+              id: `scene-${nextIdx + 1}`,
+              sceneId: `scene-${nextIdx + 1}`,
+            };
+            const nextScenes = [...scenesRef.current, nextScene];
+            scenesRef.current = nextScenes;
+            setScenesState(nextScenes);
+            activeRef.current = nextScene.sceneId;
+            setActiveSceneIdState(nextScene.sceneId);
+            setSeedArtistsState('');
+          };
+
+          return (
+            <GraphPage
+              {...baseProps}
+              projectId="keyboard-triptych-1"
+              seedArtists={seedArtistsState}
+              scenes={scenesState}
+              activeSceneId={activeSceneIdState}
+              onUpdateSeedArtists={handleUpdateSeedArtists}
+              onAddScene={handleAddScene}
+            />
+          );
+        };
+
+        render(<KeyboardHarness />);
+
+        const s2Input = screen.getByTestId('seed-input');
+        act(() => {
+          s2Input.focus();
+        });
+        expect(document.activeElement).toBe(s2Input);
+
+        fireEvent.change(s2Input, { target: { value: 'Madball' } });
+        fireEvent.submit(s2Input.closest('form')!);
+
+        expect(screen.getByTestId('scene-pill-scene-3').getAttribute('data-expanded')).toBe('false');
+        expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
+        expect(document.activeElement).not.toBe(s2Input);
+
+        // Clicking + Add Scene opens Scene 4 and desktop-focuses its empty "Add root artist" input
+        fireEvent.click(screen.getByTestId('add-scene-button'));
+        const scene4Card = screen.getByTestId('scene-pill-scene-4');
+        expect(scene4Card.getAttribute('data-expanded')).toBe('true');
+        const scene4Input = screen.getByTestId('seed-input');
+        expect(scene4Input).toHaveAttribute('placeholder', 'Add artist (optional)');
+        expect(document.activeElement).toBe(scene4Input);
+      } finally {
+        rafSpy.mockRestore();
+      }
+    });
+
+    it('5. re-opening collapsed populated scene keeps seed-input on top with "Add root artist", keeps 1 -> 2 additions open, and keeps 1 -> 0 removal open', () => {
+      const ReopenHarness: React.FC = () => {
+        const [scenesState, setScenesState] = React.useState<any[]>([
+          { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto' },
+          { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Ryuichi Sakamoto::Madball' },
+          { ...createEmptyProjectScene(2), id: 'scene-3', sceneId: 'scene-3', seedArtists: '' },
+        ]);
+        const [activeSceneIdState, setActiveSceneIdState] = React.useState('scene-3');
+        const [seedArtistsState, setSeedArtistsState] = React.useState('');
+        const scenesRef = React.useRef(scenesState);
+        const activeRef = React.useRef(activeSceneIdState);
+        scenesRef.current = scenesState;
+        activeRef.current = activeSceneIdState;
+
+        const handleUpdateSeedArtists = (newSeeds: string) => {
+          setSeedArtistsState(newSeeds);
+          const nextScenes = scenesRef.current.map((s) =>
+            (s.sceneId || s.id) === activeRef.current ? { ...s, seedArtists: newSeeds } : s
+          );
+          scenesRef.current = nextScenes;
+          setScenesState(nextScenes);
+        };
+
+        return (
+          <GraphPage
+            {...baseProps}
+            projectId="reopen-complex-1"
+            seedArtists={seedArtistsState}
+            scenes={scenesState}
+            activeSceneId={activeSceneIdState}
+            onUpdateSeedArtists={handleUpdateSeedArtists}
+          />
+        );
+      };
+
+      render(<ReopenHarness />);
+
+      // Commit 1st root -> Scene 3 collapses
+      const initialInput = screen.getByTestId('seed-input');
+      fireEvent.change(initialInput, { target: { value: 'Madball' } });
+      fireEvent.submit(initialInput.closest('form')!);
+      const scene3Card = screen.getByTestId('scene-pill-scene-3');
+      expect(scene3Card.getAttribute('data-expanded')).toBe('false');
+
+      // Re-open Scene 3 intentionally -> existing layout kept intact (seed-input above seed-artist-row, "Add root artist" placeholder)
+      fireEvent.click(scene3Card);
+      expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+
+      const reopenedInput = screen.getByTestId('seed-input');
+      expect(reopenedInput).toHaveAttribute('placeholder', 'Add root artist');
+      const existingRow = screen.getByTestId('seed-artist-row');
+      expect(existingRow).toHaveTextContent('Madball');
+      expect(
+        Boolean(reopenedInput.compareDocumentPosition(existingRow) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ).toBe(true);
+
+      // 1 -> 2 intentional multi-root addition keeps the card expanded
+      fireEvent.change(reopenedInput, { target: { value: 'Sick of It All' } });
+      fireEvent.submit(reopenedInput.closest('form')!);
+      expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+      expect(screen.getAllByTestId('seed-artist-row')).toHaveLength(2);
+
+      // Removing down to 1 -> 0 keeps the card open so user can type a replacement root
+      fireEvent.click(screen.getByLabelText('Remove Madball'));
+      fireEvent.click(screen.getByLabelText('Remove Sick of It All'));
+      expect(scene3Card.getAttribute('data-expanded')).toBe('true');
+      expect(screen.queryAllByTestId('seed-artist-row')).toHaveLength(0);
+      expect(screen.getByTestId('seed-input')).toBeInTheDocument();
+    });
+
+    it('6. DesignSystem.tsx documents searchTokens Global Archive search and 0 -> 1 auto-collapse with zero em-dashes', () => {
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+      const routeSectionSlice = dsSrc.slice(
+        dsSrc.indexOf('Route / Stops Scene Cards &amp; Action Menu'),
+        dsSrc.indexOf('Header Utility Button Parity')
+      );
+      const autocompleteSectionSlice = dsSrc.slice(
+        dsSrc.indexOf('Blended Autocomplete Dropdown (ROOTS Panel)'),
+        dsSrc.indexOf('Dropdowns & Selects')
+      );
+
+      expect(routeSectionSlice).toContain('0 -&gt; 1');
+      expect(routeSectionSlice).not.toContain('\u2014');
+      expect(autocompleteSectionSlice).toContain('searchTokens');
+      expect(autocompleteSectionSlice).toContain('array-contains');
+      expect(autocompleteSectionSlice).not.toContain('\u2014');
     });
   });
 });

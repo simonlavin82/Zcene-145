@@ -754,7 +754,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('33 test suites (938 unit/integration tests');
+      expect(runbookContent).toContain('33 test suites (947 unit/integration tests');
+      expect(runbookContent).not.toContain('938 unit/integration tests');
       expect(runbookContent).not.toContain('931 unit/integration tests');
       expect(runbookContent).not.toContain('930 unit/integration tests');
       expect(runbookContent).not.toContain('929 unit/integration tests');
@@ -800,7 +801,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('11 suites, 253 tests');
+      expect(runbookContent).toContain('11 suites, 256 tests');
+      expect(runbookContent).not.toContain('11 suites, 253 tests');
       expect(runbookContent).not.toContain('11 suites, 250 tests');
       expect(runbookContent).not.toContain('11 suites, 249 tests');
       expect(runbookContent).not.toContain('11 suites, 239 tests');
@@ -879,6 +881,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         expect(docSurface).toContain('rejectedItunesArtistIds');
         expect(docSurface).toContain('UNVERIFIED_SEED_ENTITY');
         expect(docSurface).toContain('pruneUnverifiedPeerArtistsFromGraph');
+        expect(docSurface).toContain('buildArtistSearchTokens');
         expect(docSurface).not.toContain('Kindred');
         expect(docSurface).not.toContain('Curation in Progress');
       }

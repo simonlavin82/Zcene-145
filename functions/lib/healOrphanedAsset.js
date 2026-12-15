@@ -7,6 +7,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const curatorService_1 = require("./services/curatorService");
 const isoCountries_1 = require("./shared/isoCountries");
 const cacheQualification_1 = require("./services/cacheQualification");
+const artistSearchTokens_1 = require("./shared/artistSearchTokens");
 const tokenWallet_1 = require("./tokenWallet");
 if ((0, app_1.getApps)().length === 0) {
     (0, app_1.initializeApp)();
@@ -255,7 +256,9 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                 canonicalPayload.labelId = canonicalId; // strictly labelId on labels
             }
             else {
-                canonicalPayload.artistId = (0, isoCountries_1.stripCountrySlug)(canonicalId); // strictly artistId on artists
+                const bareArtistSlug = (0, isoCountries_1.stripCountrySlug)(canonicalId);
+                canonicalPayload.artistId = bareArtistSlug; // strictly artistId on artists
+                canonicalPayload.searchTokens = (0, artistSearchTokens_1.buildArtistSearchTokens)([cleanTitle, bareArtistSlug]);
             }
             await docRef.set(canonicalPayload, { merge: true });
             console.log(`[JIT Healer] Successfully healed and persisted complete Tier 1 asset with schema parity: ${collectionName}/${canonicalId} (image: ${synthesizedDetails.imageUrl})`);

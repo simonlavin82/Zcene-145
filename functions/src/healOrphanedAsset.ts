@@ -24,6 +24,7 @@ import {
   ISO_TO_COUNTRY_NAME
 } from "./shared/isoCountries";
 import { isFullyQualifiedEntityProfile, isCatalogVerifiedArtist } from "./services/cacheQualification";
+import { buildArtistSearchTokens } from "./shared/artistSearchTokens";
 import { requireAuthenticatedCaller, ENFORCE_APP_CHECK } from "./tokenWallet";
 
 if (getApps().length === 0) {
@@ -310,7 +311,9 @@ export const healOrphanedAsset = onCall({
       if (isLabel) {
         canonicalPayload.labelId = canonicalId; // strictly labelId on labels
       } else {
-        canonicalPayload.artistId = stripCountrySlug(canonicalId); // strictly artistId on artists
+        const bareArtistSlug = stripCountrySlug(canonicalId);
+        canonicalPayload.artistId = bareArtistSlug; // strictly artistId on artists
+        canonicalPayload.searchTokens = buildArtistSearchTokens([cleanTitle, bareArtistSlug]);
       }
 
       await docRef.set(canonicalPayload, { merge: true });

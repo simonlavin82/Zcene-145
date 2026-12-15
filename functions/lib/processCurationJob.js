@@ -21,6 +21,7 @@ const isoCountries_1 = require("./shared/isoCountries");
 const genreNormalization_1 = require("./shared/genreNormalization");
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
 const routerStubService_1 = require("./services/routerStubService");
+const artistSearchTokens_1 = require("./shared/artistSearchTokens");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
 const gravity_1 = require("./shared/gravity");
 const tokenWallet_1 = require("./tokenWallet");
@@ -3703,9 +3704,39 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         idFieldKey,
                     })) {
                         console.log(`[Curation Backend] Skipping proactive cache update for perfect hit (${collName}): ${cleanCanonicalId}`);
-                        if (recSnap.exists && !recSnap.data()?.createdAt && recSnap.createTime) {
-                            await recDocRef.update({ createdAt: recSnap.createTime });
-                            console.log(`[Curation Backend] Backfilled missing createdAt for read-only doc: ${cleanCanonicalId}`);
+                        if (recSnap.exists) {
+                            const existingData = recSnap.data() || {};
+                            const selfHealPatch = {};
+                            if (!existingData.createdAt && recSnap.createTime) {
+                                selfHealPatch.createdAt = recSnap.createTime;
+                            }
+                            if (!isLabel &&
+                                !existingData._isStub &&
+                                !existingData.redirectTo &&
+                                !existingData.isAmbiguous &&
+                                (!Array.isArray(existingData.searchTokens) || existingData.searchTokens.length === 0)) {
+                                let parsedExistingDetails = existingData.detailsCache;
+                                if (typeof parsedExistingDetails === 'string') {
+                                    try {
+                                        parsedExistingDetails = JSON.parse(parsedExistingDetails);
+                                    }
+                                    catch {
+                                        parsedExistingDetails = null;
+                                    }
+                                }
+                                const tokens = (0, artistSearchTokens_1.buildArtistSearchTokens)([
+                                    parsedExistingDetails?.details?.artist,
+                                    existingData.seedArtists,
+                                    canonicalBareIdForWrite,
+                                ]);
+                                if (tokens.length > 0) {
+                                    selfHealPatch.searchTokens = tokens;
+                                }
+                            }
+                            if (Object.keys(selfHealPatch).length > 0) {
+                                await recDocRef.update(selfHealPatch);
+                                console.log(`[Curation Backend] Self-healed metadata (${Object.keys(selfHealPatch).join(', ')}) for read-only doc: ${cleanCanonicalId}`);
+                            }
                         }
                         continue;
                     }
@@ -3748,10 +3779,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         const hasValidRationale = !!(finalGraph.synthesisRationale && typeof finalGraph.synthesisRationale === 'string' && finalGraph.synthesisRationale.trim().length >= 50);
                         const shouldWriteUniqueSpiderweb = matchingSeedNorm && !isLabel && !isComplexGeneration && hasValidRationale;
                         const shouldWriteGraphData = safeExtractedGraph && !isComplexGeneration && hasValidRationale;
+                        const seedDisplayName = (recDetails?.details?.artist && !isLabel) ? recDetails.details.artist : recArtist;
                         await recDocRef.set({
                             cacheKey: cleanCanonicalId,
                             [idFieldKey]: canonicalBareIdForWrite,
-                            seedArtists: (recDetails?.details?.artist && !isLabel) ? recDetails.details.artist : recArtist,
+                            seedArtists: seedDisplayName,
+                            ...(!isLabel ? { searchTokens: (0, artistSearchTokens_1.buildArtistSearchTokens)([seedDisplayName, canonicalBareIdForWrite]) } : {}),
                             graphData: shouldWriteGraphData ? JSON.stringify(safeExtractedGraph) : null,
                             detailsCache: finalRecDetails, // Save as structured object!
                             filters: (matchingSeedNorm && !isLabel && !isComplexGeneration) ? inputPayload.filters || null : null,
@@ -3783,6 +3816,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             cacheKey: cleanCanonicalId,
                             isDeep: true,
                             ...(!isLabel && finalRecDetails?.details?.artist ? { seedArtists: finalRecDetails.details.artist } : {}),
+                            ...(!isLabel ? { searchTokens: (0, artistSearchTokens_1.buildArtistSearchTokens)([finalRecDetails?.details?.artist || recArtist, canonicalBareIdForWrite]) } : {}),
                         };
                         if (matchingSeedNorm) {
                             let safeExtractedGraph = null;

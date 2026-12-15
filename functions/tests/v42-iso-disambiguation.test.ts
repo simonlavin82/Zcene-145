@@ -1993,4 +1993,56 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       }
     });
   });
+
+  describe('V49.3 Global Archive searchTokens Backend Contract & Parity', () => {
+    it('1. keeps shared/artistSearchTokens.ts and functions/src/shared/artistSearchTokens.ts in 1:1 parity with punctuation, diacritic, and "th" stopword rules', async () => {
+      const rootSrc = fs.readFileSync(path.resolve(__dirname, '../../shared/artistSearchTokens.ts'), 'utf8');
+      const fnSrc = fs.readFileSync(path.resolve(__dirname, '../src/shared/artistSearchTokens.ts'), 'utf8');
+      expect(fnSrc).toBe(rootSrc);
+
+      const { buildArtistSearchTokens, pickPrimarySearchToken, matchesAllArtistQueryWords } = await import('../src/shared/artistSearchTokens');
+
+      const beethoven = buildArtistSearchTokens(['Ludwig van Beethoven', 'ludwig-van-beethoven']);
+      expect(beethoven).toContain('be');
+      expect(beethoven).toContain('beethoven');
+      const sakamoto = buildArtistSearchTokens(['Ryuichi Sakamoto', 'ryuichi-sakamoto']);
+      expect(sakamoto).toContain('sa');
+      expect(sakamoto).toContain('sakamoto');
+
+      expect(buildArtistSearchTokens(['R.E.M.'])).toContain('rem');
+      expect(buildArtistSearchTokens(['J. S. Bach'])).toEqual(expect.arrayContaining(['js', 'bach']));
+      expect(buildArtistSearchTokens(['H2O'])).toEqual(expect.arrayContaining(['h2', 'h2o']));
+      expect(buildArtistSearchTokens(['Sigur Rós'])).toEqual(expect.arrayContaining(['sigur', 'ros']));
+
+      const theBand = buildArtistSearchTokens(['The Murder City Devils']);
+      expect(theBand).toContain('the');
+      expect(theBand).not.toContain('th');
+      expect(buildArtistSearchTokens(['Thrice'])).toContain('th');
+
+      expect(pickPrimarySearchToken('beethoven').primaryToken).toBe('beethoven');
+      expect(matchesAllArtistQueryWords('J. S. Bach', ['js', 'bach'])).toBe(true);
+    });
+
+    it('2. stamps searchTokens on canonical non-stub /artists create/update and perfect-hit self-heal in processCurationJob.ts while excluding labels and router stubs', () => {
+      const jobSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      const routerSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/routerStubService.ts'), 'utf8');
+
+      expect(jobSrc).toContain('buildArtistSearchTokens');
+      expect(jobSrc).toContain('...(!isLabel ? { searchTokens: buildArtistSearchTokens([seedDisplayName, canonicalBareIdForWrite]) } : {})');
+      expect(jobSrc).toContain('...(!isLabel ? { searchTokens: buildArtistSearchTokens([finalRecDetails?.details?.artist || recArtist, canonicalBareIdForWrite]) } : {})');
+      expect(jobSrc).toContain('!Array.isArray(existingData.searchTokens) || existingData.searchTokens.length === 0');
+      expect(routerSrc).not.toContain('searchTokens');
+    });
+
+    it('3. stamps searchTokens on verified Tier 1 artist heals in healOrphanedAsset.ts and omits it on label heals', () => {
+      const healSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
+      expect(healSrc).toContain('buildArtistSearchTokens');
+      const branchSlice = healSrc.slice(
+        healSrc.indexOf('if (isLabel) {'),
+        healSrc.indexOf('await docRef.set(canonicalPayload, { merge: true });')
+      );
+      expect(branchSlice).toContain('canonicalPayload.labelId = canonicalId');
+      expect(branchSlice).toContain('canonicalPayload.searchTokens = buildArtistSearchTokens([cleanTitle, bareArtistSlug])');
+    });
+  });
 });

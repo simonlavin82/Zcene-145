@@ -1586,6 +1586,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   );
   const prevAutoTeaseProjectIdRef = useRef<string | undefined>(projectId);
   const libraryOpenInitialSeedCountRef = useRef<number>(0);
+  const suppressNextAutoExpandRef = useRef<boolean>(false);
 
   useEffect(() => {
     const projectChanged = projectId !== prevAutoTeaseProjectIdRef.current;
@@ -1626,6 +1627,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
     artistInputRef.current?.blur();
     return true;
   }, [isGuest, onAddScene, data.nodes.length, scenes]);
+
+  const handlePostRootCommit = useCallback((prevCount: number, nextCount: number): boolean => {
+    const didAutoTease = maybeAutoTeaseScene2(prevCount, nextCount);
+    if (!didAutoTease && prevCount === 0 && nextCount >= 1) {
+      suppressNextAutoExpandRef.current = true;
+      setExpandedSceneId(null);
+      artistInputRef.current?.blur();
+    }
+    return didAutoTease;
+  }, [maybeAutoTeaseScene2]);
 
   const openLibraryDialog = useCallback(() => {
     libraryOpenInitialSeedCountRef.current = selectedSeedArtists.filter(a => a.enabled).length;
@@ -2407,7 +2418,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       const next = [...selectedSeedArtists, ...artistsToAdd.map(name => ({ name, enabled: true }))];
       setSelectedSeedArtists(next);
       notifySeedArtistsChange(next);
-      const didAutoTease = maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
+      const didAutoTease = handlePostRootCommit(prevEnabledCount, next.filter(a => a.enabled).length);
       setSearchTerm('');
       setIsSeedDropdownOpen(false);
       setHighlightedSeedIndex(-1);
@@ -2541,7 +2552,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
-    maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
+    handlePostRootCommit(prevEnabledCount, next.filter(a => a.enabled).length);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
@@ -2568,7 +2579,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
-    maybeAutoTeaseScene2(prevEnabledCount, next.filter(a => a.enabled).length);
+    handlePostRootCommit(prevEnabledCount, next.filter(a => a.enabled).length);
     setSearchTerm('');
     setIsSeedDropdownOpen(false);
     setHighlightedSeedIndex(-1);
@@ -2902,14 +2913,26 @@ const GraphPage: React.FC<GraphPageProps> = ({
       : false;
 
     if (justCurated) {
+      suppressNextAutoExpandRef.current = false;
       setExpandedSceneId(null);
       return;
     }
 
     if (didProjectChange) {
+      suppressNextAutoExpandRef.current = false;
       const targetObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
       const isTargetMapped = (targetObj?.graphData?.nodes?.length ?? 0) > 0;
       setExpandedSceneId(isTargetMapped || hasAnyMappedScene || isActiveUntouchedBridge ? null : activeKey);
+      return;
+    }
+
+    if (suppressNextAutoExpandRef.current) {
+      const currentActiveObj = scenes.find(s => (s.sceneId || s.id) === activeKey) || scenes[0];
+      const hasCommittedSeedOnActive = toSeedArtistsArray(currentActiveObj?.seedArtists).length > 0;
+      if (didActiveKeyChange || hasCommittedSeedOnActive) {
+        suppressNextAutoExpandRef.current = false;
+      }
+      setExpandedSceneId(null);
       return;
     }
 
@@ -3254,6 +3277,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 : 'Add a root artist';
 
             const handleSceneCardToggle = () => {
+              suppressNextAutoExpandRef.current = false;
               if (!isCurrent) {
                 onSelectScene?.(sceneKey);
                 if (isCurrentMapped) {
@@ -3688,6 +3712,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
               fullWidth
               data-testid="add-scene-button"
               onClick={() => {
+                suppressNextAutoExpandRef.current = false;
                 pendingExplicitAddSceneFocusRef.current = canDesktopAutoFocus();
                 onAddScene();
               }}
@@ -3959,6 +3984,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     type="button"
                     data-testid={`edit-roots-scene-${activeSceneMenuContext.sceneKey}`}
                     onClick={() => {
+                      suppressNextAutoExpandRef.current = false;
                       const targetKey = activeSceneMenuContext.sceneKey;
                       setActiveSceneMenuId(null);
                       if (targetKey !== activeSceneKeyResolved) {
@@ -4370,7 +4396,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />
 
         <input type="file" accept=".csv,.txt,.xml" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
-        <LibraryDialog isOpen={isLibraryDialogOpen} onClose={() => { setIsLibraryDialogOpen(false); maybeAutoTeaseScene2(libraryOpenInitialSeedCountRef.current, selectedSeedArtists.filter(a => a.enabled).length); }} libraryArtists={libraryArtists} selectedArtists={selectedSeedArtists} onArtistToggle={handleLibraryArtistToggle} uniqueGenres={uniqueGenres} artistGenreMap={artistGenreMap} fileInputRef={fileInputRef} onTriggerClear={() => setShowConfirmDelete(true)} />
+        <LibraryDialog isOpen={isLibraryDialogOpen} onClose={() => { setIsLibraryDialogOpen(false); handlePostRootCommit(libraryOpenInitialSeedCountRef.current, selectedSeedArtists.filter(a => a.enabled).length); }} libraryArtists={libraryArtists} selectedArtists={selectedSeedArtists} onArtistToggle={handleLibraryArtistToggle} uniqueGenres={uniqueGenres} artistGenreMap={artistGenreMap} fileInputRef={fileInputRef} onTriggerClear={() => setShowConfirmDelete(true)} />
         <LimitReachedDialog isOpen={showLimitDialog} onClose={() => setShowLimitDialog(false)} />
         <UpdateInterceptModal 
             isOpen={isUpdateModalOpen}
