@@ -13,8 +13,14 @@ import {
 } from '../src/services/curatorService';
 import { isPreRecordingClassicalComposer, parseHistoricalFoundedYear } from '../../shared/genreNormalization';
 import { hasMemberNameCityCollision, sanitizeEntityOrigin } from '../../shared/isoCountries';
+import {
+  verifyOriginCityMatchesCountry,
+  isOriginCityVerifiedForCountry,
+  isPlaceVerifiedInCountry,
+  findCountriesForPlace,
+} from '../src/services/originGeoVerifier';
 import { isFullyQualifiedEntityProfile } from '../src/services/cacheQualification';
-import { normalizeDetailsForWrite } from '../src/processCurationJob';
+import { normalizeDetailsForWrite, validateArtistDetailsSchema } from '../src/processCurationJob';
 import {
   sanitizeBioText as frontendSanitizeBioText,
   sanitizeNotableArtists as frontendSanitizeNotableArtists,
@@ -487,6 +493,104 @@ Key stylistic traits include:
       expect(sanitizeEntityOrigin('Paris, France / New York, USA', ['Fred Avril (Keys)'], 'Celluloid', null)).toBe('Paris, France / New York, USA');
       expect(hasMemberNameCityCollision('Gautier, France', ['Gautier Serre (Guitars)'], 'Igorrr')).toBe(true);
       expect(hasMemberNameCityCollision('France', ['Gautier Serre (Guitars)'], 'Igorrr')).toBe(false);
+    });
+  });
+
+  describe('Pillar 1: Offline GeoNames Origin Verifier & Country-Only Hint Lock', () => {
+    it('strips wrong-country and invented cities (Gauting, France -> France; Faketownville, France -> France) while detecting actual countries', () => {
+      expect(isPlaceVerifiedInCountry('Gauting', 'de')).toBe(true);
+      expect(isPlaceVerifiedInCountry('Gauting', 'fr')).toBe(false);
+      expect(findCountriesForPlace('Gauting')).toEqual(['de']);
+
+      const gautingCheck = verifyOriginCityMatchesCountry(
+        'Gauting, France',
+        ['Gautier Serre (Programming)'],
+        'Igorrr',
+        'fr'
+      );
+      expect(gautingCheck.wasStripped).toBe(true);
+      expect(gautingCheck.sanitizedOrigin).toBe('France');
+      expect(gautingCheck.reason).toBe('wrong_country_city');
+      expect(gautingCheck.detectedCountries).toEqual(['de']);
+
+      const gautierCheck = verifyOriginCityMatchesCountry(
+        'Gautier, France',
+        ['Gautier Serre (Programming)'],
+        'Igorrr',
+        'fr'
+      );
+      expect(gautierCheck.wasStripped).toBe(true);
+      expect(gautierCheck.sanitizedOrigin).toBe('France');
+      expect(gautierCheck.reason).toBe('member_or_artist_name_collision');
+
+      const fakeCityCheck = verifyOriginCityMatchesCountry(
+        'Faketownville, France',
+        ['Jean Dupont'],
+        'Test Band',
+        'fr'
+      );
+      expect(fakeCityCheck.wasStripped).toBe(true);
+      expect(fakeCityCheck.sanitizedOrigin).toBe('France');
+      expect(fakeCityCheck.reason).toBe('unverified_nonexistent_city');
+    });
+
+    it('preserves 100% of legitimate cities, US boroughs, and music-scene regions without false positives', () => {
+      const validOrigins: Array<[string, string | null]> = [
+        ['Villeurbanne, France', 'fr'],
+        ['Paris, France / New York, USA', 'fr'],
+        ['Bay Area, USA', 'us'],
+        ['Long Island, USA', 'us'],
+        ['Hudson Valley, USA', 'us'],
+        ['New Jersey, USA', 'us'],
+        ['Brooklyn, New York, USA', 'us'],
+        ['Washington, D.C., USA', 'us'],
+        ['Winnipeg, Canada', 'ca'],
+        ['Rotterdam, Netherlands', 'nl'],
+        ['Stockholm, Sweden', 'se'],
+        ['Basel, Switzerland', 'ch'],
+        ['Oslo, Norway', 'no'],
+        ['France', 'fr'],
+      ];
+      for (const [origin, iso] of validOrigins) {
+        expect(isOriginCityVerifiedForCountry(origin, iso)).toBe(true);
+        const res = verifyOriginCityMatchesCountry(origin, [], 'Test', iso);
+        expect(res.wasStripped).toBe(false);
+        expect(res.sanitizedOrigin).toBe(origin);
+      }
+    });
+
+    it('reinforces country-only Origin Hints in buildHydrationIdentityLockBlock and blocks wrong-country origins at Step 6 Write Gate', () => {
+      const lock = buildHydrationIdentityLockBlock('Igorrr', 'artist', {
+        originHint: 'France',
+        countryIso: 'fr',
+        genreHint: 'Breakcore',
+      });
+      expect(lock).toContain('Notice the Origin Hint ("France") is country-only');
+      expect(lock).toContain('never guess a city');
+
+      const badDetails: any = {
+        summary: 'Igorrr is an experimental French electronic and extreme metal project founded by Gautier Serre in 2005.',
+        recommendationReason: 'Core French breakcore and avant-garde metal hybrid.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/11/22/33/600x600bb.jpg',
+        itunesArtistId: 256448715,
+        itunesScrapeVersion: 4,
+        discography: [{ albumName: 'Savage Sinusoid', releaseYear: '2017' }],
+        members: ['Gautier Serre (Programming)'],
+        notableArtists: ['Ruby My Dear', 'Venetian Snares'],
+        sonicDna: { aggression: 8, atmosphere: 7, melody: 5, experimentation: 10, electronic: 9, drive: 8 },
+        details: {
+          artist: 'Igorrr',
+          origin: 'Gauting, France',
+          genre: 'Breakcore',
+          style: 'Experimental',
+          founded: '2005',
+        },
+      };
+
+      expect(() => validateArtistDetailsSchema('igorrr-fr', badDetails, 'fr')).toThrow(/OriginGeoVerifier/);
+
+      badDetails.details.origin = 'France';
+      expect(() => validateArtistDetailsSchema('igorrr-fr', badDetails, 'fr')).not.toThrow();
     });
   });
 });

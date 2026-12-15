@@ -13,6 +13,7 @@ const genreNormalization_1 = require("../shared/genreNormalization");
 const multiSceneUtils_1 = require("../shared/multiSceneUtils");
 const gravity_1 = require("../shared/gravity");
 const cacheQualification_1 = require("./cacheQualification");
+const originGeoVerifier_1 = require("./originGeoVerifier");
 exports.GEMINI_FLASH_MODEL = process.env.GEMINI_FLASH_MODEL || "gemini-3.6-flash";
 // --- UTILITIES PORTED FROM artistCacheService.ts ---
 exports.CANONICAL_ALIASES = {
@@ -2807,10 +2808,14 @@ const buildHydrationIdentityLockBlock = (searchArtistName, nodeType, hints) => {
     }
     if (originLabel || countryIso) {
         const regionDesc = originLabel || countryIso.toUpperCase();
+        const isCountryOnlyOriginHint = Boolean(originLabel) && !originLabel.includes(',');
+        const countryOnlyRule = isCountryOnlyOriginHint
+            ? ` Notice the Origin Hint ("${regionDesc}") is country-only: for a solo project or artist without a universally verified hometown city, keep \`details.origin\` as "${regionDesc}" alone rather than guessing or morphing a city name, and NEVER place a city from another country into "${regionDesc}".`
+            : "";
         const classicalWorksNote = (0, genreNormalization_1.isClassicalGenreText)(genreLabel)
             ? " For pre-1920 classical composers, list 4 to 6 landmark musical compositions with composition or premiere years (YYYY) in `discography`."
             : "";
-        lines.push(`- **MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):** You MUST hydrate ONLY the ${nodeType} "${searchArtistName}" from ${regionDesc}${countryIso ? ` (ISO-3166: ${countryIso.toUpperCase()})` : ''}${genreLabel ? `, associated with ${genreLabel}` : ''}. Returning biography, formation year, members, notable artists, or discography from any US, UK, or foreign homonym with the same name is STRICTLY FORBIDDEN. In \`details.origin\`, state the authentic 'City, Country' within ${regionDesc} when a hometown city is well established, or '${regionDesc}' alone when no specific hometown city is established (never guess a city or substitute a founder's or member's name), without parenthetical '(now ...)' or '(formerly ...)' glosses. Every release in \`discography\` MUST belong exclusively to the ${regionDesc} ${nodeType} (return \`[]\` if uncertain).${classicalWorksNote}`);
+        lines.push(`- **MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):** You MUST hydrate ONLY the ${nodeType} "${searchArtistName}" from ${regionDesc}${countryIso ? ` (ISO-3166: ${countryIso.toUpperCase()})` : ''}${genreLabel ? `, associated with ${genreLabel}` : ''}. Returning biography, formation year, members, notable artists, or discography from any US, UK, or foreign homonym with the same name is STRICTLY FORBIDDEN. In \`details.origin\`, state the authentic 'City, Country' within ${regionDesc} when a hometown city is well established, or '${regionDesc}' alone when no specific hometown city is established (never guess a city or substitute a founder's or member's name), without parenthetical '(now ...)' or '(formerly ...)' glosses.${countryOnlyRule} Every release in \`discography\` MUST belong exclusively to the ${regionDesc} ${nodeType} (return \`[]\` if uncertain).${classicalWorksNote}`);
     }
     return lines.join('\n    ');
 };
@@ -3135,10 +3140,15 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
                     return "";
                 return sanitizeString(val);
             };
+            const rawOriginField = sanitizeMetaField(d.origin);
+            const originCheck = (0, originGeoVerifier_1.verifyOriginCityMatchesCountry)(rawOriginField, rawMembers, sanitizeString(d.artist) || searchArtistName, resolvedCountryIso);
+            if (originCheck.wasStripped) {
+                console.warn(`[OriginGeoVerifier] Stripped unverified origin city for "${sanitizeString(d.artist) || searchArtistName}": "${rawOriginField}" -> "${originCheck.sanitizedOrigin}" (reason: ${originCheck.reason || 'unverified'}${originCheck.detectedCountries.length > 0 ? `, city_found_in=${originCheck.detectedCountries.join(',')}` : ''})`);
+            }
             const cleanedDetails = {
                 ...d,
                 genre: sanitizeMetaField(d.genre),
-                origin: (0, isoCountries_1.sanitizeEntityOrigin)(sanitizeMetaField(d.origin), rawMembers, sanitizeString(d.artist) || searchArtistName, resolvedCountryIso),
+                origin: originCheck.sanitizedOrigin,
                 founded: sanitizeString(d.founded),
                 notableArtists: (0, exports.sanitizeNotableArtists)(d.notableArtists, rawMembers, searchArtistName)
             };
@@ -4029,6 +4039,11 @@ const fetchItunesJsonWithRetryDetailed = async (url, timeoutMs = 4000, pacer, ar
                 artistRateState.deadlineReached = true;
             return { data: null, rateLimited: false, deadlineReached: true };
         }
+        if (artistRateState?.perArtistCapReached || artistRateState?.shouldTripPerArtistCap?.()) {
+            if (artistRateState)
+                artistRateState.perArtistCapReached = true;
+            return { data: null, rateLimited: false, perArtistCapReached: true };
+        }
         const maxAttempts = Math.max(1, effectivePacer.maxCooldownRetries + 1);
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
             if (artistRateState?.rateLimited) {
@@ -4038,6 +4053,11 @@ const fetchItunesJsonWithRetryDetailed = async (url, timeoutMs = 4000, pacer, ar
                 if (artistRateState)
                     artistRateState.deadlineReached = true;
                 return { data: null, rateLimited: false, deadlineReached: true };
+            }
+            if (artistRateState?.perArtistCapReached || artistRateState?.shouldTripPerArtistCap?.()) {
+                if (artistRateState)
+                    artistRateState.perArtistCapReached = true;
+                return { data: null, rateLimited: false, perArtistCapReached: true };
             }
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -4087,6 +4107,11 @@ const fetchItunesJsonWithRetryDetailed = async (url, timeoutMs = 4000, pacer, ar
             if (artistRateState)
                 artistRateState.deadlineReached = true;
             return { data: null, rateLimited: false, deadlineReached: true };
+        }
+        if (artistRateState?.perArtistCapReached || artistRateState?.shouldTripPerArtistCap?.()) {
+            if (artistRateState)
+                artistRateState.perArtistCapReached = true;
+            return { data: null, rateLimited: false, perArtistCapReached: true };
         }
         return undefined;
     });
@@ -4876,6 +4901,11 @@ const fetchArtistCollections = async (artistId, countryIso, context, options) =>
         if (options?.artistRateState?.deadlineReached) {
             return { artwork: null, albums: [], deadlineReached: true };
         }
+        if (options?.artistRateState?.perArtistCapReached || options?.artistRateState?.shouldTripPerArtistCap?.()) {
+            if (options?.artistRateState)
+                options.artistRateState.perArtistCapReached = true;
+            return { artwork: null, albums: [], perArtistCapReached: true };
+        }
         try {
             const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}&lang=en_us` : '';
             const lookupUrl = `https://itunes.apple.com/lookup?id=${artistId}&entity=album&limit=200${countryParam}`;
@@ -4885,6 +4915,9 @@ const fetchArtistCollections = async (artistId, countryIso, context, options) =>
             }
             if (fetchRes.deadlineReached) {
                 return { artwork: null, albums: [], deadlineReached: true };
+            }
+            if (fetchRes.perArtistCapReached) {
+                return { artwork: null, albums: [], perArtistCapReached: true };
             }
             if (fetchRes.data) {
                 const albums = (fetchRes.data.results || []).filter((r) => r.wrapperType === 'collection' && String(r.artistId) === String(artistId));
@@ -5673,6 +5706,8 @@ const finalizeVerifiedDiscographyWithSecondaryStorefront = async (params) => {
     };
     if (artistRateState?.rateLimited ||
         artistRateState?.deadlineReached ||
+        artistRateState?.perArtistCapReached ||
+        artistRateState?.shouldTripPerArtistCap?.() ||
         primaryResult.reconciled.length < 1 ||
         primaryResult.unmatchedLlmCount <= 0 ||
         !Array.isArray(llmDiscography) ||
@@ -5754,6 +5789,11 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
     if (options?.artistRateState?.deadlineReached) {
         return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [], deadlineReached: true };
     }
+    if (options?.artistRateState?.perArtistCapReached || options?.artistRateState?.shouldTripPerArtistCap?.()) {
+        if (options?.artistRateState)
+            options.artistRateState.perArtistCapReached = true;
+        return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [], perArtistCapReached: true };
+    }
     if (validZceneAlbums.length === 0) {
         return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [] };
     }
@@ -5766,6 +5806,9 @@ const verifyCandidateDiscography = async (candidate, cleanArtistName, discograph
         }
         if (fetchRes.deadlineReached) {
             return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [], deadlineReached: true };
+        }
+        if (fetchRes.perArtistCapReached) {
+            return { candidate, matchCount: 0, matchedTitles: [], bestArtwork: null, albums: [], perArtistCapReached: true };
         }
         const data = fetchRes.data;
         if (data) {
@@ -6070,6 +6113,50 @@ const scoreClassicalComposerCollection = (collection, identity) => {
     return score;
 };
 exports.scoreClassicalComposerCollection = scoreClassicalComposerCollection;
+const createArtistScopedRateControl = (options) => {
+    const basePacer = options?.pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
+    const artistStartMs = Date.now();
+    const maxArtistCalls = options?.maxCallsPerArtist;
+    const maxArtistElapsedMs = options?.perArtistMaxElapsedMs;
+    let artistDispatchCount = 0;
+    const artistRateState = {
+        rateLimited: false,
+        deadlineReached: false,
+        perArtistCapReached: false,
+        shouldTripPerArtistCap: () => {
+            if (artistRateState.perArtistCapReached)
+                return true;
+            if (typeof maxArtistCalls === 'number' && maxArtistCalls > 0 && artistDispatchCount >= maxArtistCalls) {
+                artistRateState.perArtistCapReached = true;
+                return true;
+            }
+            if (typeof maxArtistElapsedMs === 'number' && maxArtistElapsedMs > 0 && Date.now() - artistStartMs >= maxArtistElapsedMs) {
+                artistRateState.perArtistCapReached = true;
+                return true;
+            }
+            return false;
+        },
+    };
+    const effectivePacer = typeof maxArtistCalls === 'number' || typeof maxArtistElapsedMs === 'number'
+        ? {
+            schedule: basePacer.schedule,
+            triggerCooldown: basePacer.triggerCooldown,
+            waitIfCoolingDown: basePacer.waitIfCoolingDown,
+            markDispatch: () => {
+                artistDispatchCount += 1;
+                basePacer.markDispatch();
+            },
+            isPastDeadline: basePacer.isPastDeadline,
+            cooldownMs: basePacer.cooldownMs,
+            maxCooldownRetries: basePacer.maxCooldownRetries,
+        }
+        : basePacer;
+    const shouldStopScraping = () => Boolean(artistRateState.rateLimited ||
+        artistRateState.deadlineReached ||
+        artistRateState.perArtistCapReached ||
+        artistRateState.shouldTripPerArtistCap?.());
+    return { effectivePacer, artistRateState, shouldStopScraping };
+};
 const scrapeClassicalComposerArtworkBackend = async (artistName, genre, discography, foundedYear, options) => {
     const cleanArtistName = (0, isoCountries_1.stripCountrySlug)(artistName).trim();
     const decoratedTextDiscography = (0, exports.applyEssentialAlbumBadges)((0, exports.sanitizeTextOnlyDiscography)(discography), options?.essentialAlbums, 2);
@@ -6082,9 +6169,7 @@ const scrapeClassicalComposerArtworkBackend = async (artistName, genre, discogra
             heroItunesCollectionId: null,
         };
     }
-    const effectivePacer = options?.pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
-    const artistRateState = { rateLimited: false, deadlineReached: false };
-    const shouldStopScraping = () => artistRateState.rateLimited || artistRateState.deadlineReached;
+    const { effectivePacer, artistRateState, shouldStopScraping } = createArtistScopedRateControl(options);
     const evaluateClassicalResults = (results) => {
         const passing = (results || []).filter((r) => (0, exports.matchesClassicalComposerCollection)(r, identity));
         if (passing.length === 0)
@@ -6163,9 +6248,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         return scrapeClassicalComposerArtworkBackend(artistName, genre, discography, foundedYear, options);
     }
     const decorateDiscography = (items) => (0, exports.applyEssentialAlbumBadges)(items, options?.essentialAlbums, 2);
-    const effectivePacer = options?.pacer || (0, exports.createItunesPacer)({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
-    const artistRateState = { rateLimited: false, deadlineReached: false };
-    const shouldStopScraping = () => artistRateState.rateLimited || artistRateState.deadlineReached;
+    const { effectivePacer, artistRateState, shouldStopScraping } = createArtistScopedRateControl(options);
     // Rule 35 & Rule 38 Regional Storefront Routing:
     // Non-US artists query their regional ISO-3166-1 alpha-2 storefront (&country=ISO, e.g. TH, GB, JP)
     // FIRST before falling back to the default US storefront.
@@ -6209,11 +6292,13 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         };
     };
     const storefrontsToTry = resolvedIso && resolvedIso !== 'us' ? [resolvedIso.toUpperCase(), undefined] : [undefined];
+    const regionalRejectedArtistIds = new Set();
     for (const storefront of storefrontsToTry) {
         if (shouldStopScraping())
             break;
         const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}&lang=en_us` : '';
         const storefrontLabel = storefront || 'US(default)';
+        const rejectedStorefrontArtistIds = new Set();
         // --- Tier 1: Base Query & Strict Taxonomy Match ---
         let baseExactMatches = [];
         let primaryOptionalTheMatches = [];
@@ -6228,7 +6313,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         try {
             const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanArtistName)}&entity=musicArtist&limit=20${countryParam}`;
             const fetchRes = await fetchItunesJsonWithRetryDetailed(itunesUrl, 4000, effectivePacer, artistRateState);
-            if (fetchRes.rateLimited || fetchRes.deadlineReached || shouldStopScraping())
+            if (fetchRes.rateLimited || fetchRes.deadlineReached || fetchRes.perArtistCapReached || shouldStopScraping())
                 break;
             const data = fetchRes.data;
             if (data) {
@@ -6262,7 +6347,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 try {
                     const collapsedUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(collapsedName)}&entity=musicArtist&limit=20${countryParam}`;
                     const collapsedRes = await fetchItunesJsonWithRetryDetailed(collapsedUrl, 4000, effectivePacer, artistRateState);
-                    if (collapsedRes.rateLimited || collapsedRes.deadlineReached || shouldStopScraping())
+                    if (collapsedRes.rateLimited || collapsedRes.deadlineReached || collapsedRes.perArtistCapReached || shouldStopScraping())
                         break;
                     const collapsedData = collapsedRes.data;
                     if (collapsedData) {
@@ -6277,6 +6362,15 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 }
             }
         }
+        if (!storefront && regionalRejectedArtistIds.size > 0 && baseExactMatches.length > 0) {
+            const novelUsBaseMatches = baseExactMatches.filter((r) => !regionalRejectedArtistIds.has(Number(r?.artistId)));
+            if (novelUsBaseMatches.length === 0) {
+                const skippedIds = baseExactMatches.map((r) => `#${r?.artistId}`).join(', ');
+                console.log(`[scrapeImageUrlBackend] [US Short-Circuit] "${cleanArtistName}": all US Tier 1 match(es) (${skippedIds}) were already rejected on regional storefront; skipping duplicate waterfall.`);
+                break;
+            }
+            baseExactMatches = novelUsBaseMatches;
+        }
         const evaluateTier1CandidateGroup = async (candidates, candidateArtistName) => {
             if (candidates.length === 0 || shouldStopScraping())
                 return null;
@@ -6285,8 +6379,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 const winner = strictMatches[0];
                 const isAppleElectronicId1050 = (0, exports.isAppleElectronicHardcoreGenre)(winner.primaryGenreName);
                 const isUnambiguousElectronic = isTargetElectronic && (candidates.length === 1 || isAppleElectronicId1050);
-                const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
-                if (rateLimited || deadlineReached)
+                const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping())
                     return null;
                 if (artwork) {
                     const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, candidateArtistName, sanityContext, {
@@ -6319,6 +6413,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                         return { imageUrl: bestImageUrl, reconciledDiscography: decorateDiscography(finalDiscography), itunesArtistId: Number(winner.artistId) || null, verifiedArtistName };
                     }
                     else {
+                        if (Number(winner.artistId) > 0) {
+                            rejectedStorefrontArtistIds.add(Number(winner.artistId));
+                        }
                         for (const w of primaryResult.dropWarnings)
                             console.warn(w);
                         if (!hasVerifiedCatalog) {
@@ -6328,6 +6425,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                             console.warn(`[scrapeImageUrlBackend] [Tier 1 Uncorroborated Era Reject | ${storefrontLabel}] "${cleanArtistName}" candidate #${winner.artistId} ('${winner.primaryGenreName}') failed debut-era ceiling against foundedYear='${foundedYear || ''}'. Escalating to Tier 2/3.`);
                         }
                     }
+                }
+                else if (Number(winner.artistId) > 0) {
+                    rejectedStorefrontArtistIds.add(Number(winner.artistId));
                 }
             }
             else if (strictMatches.length > 1) {
@@ -6344,8 +6444,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     const winner = top.candidate;
                     const isAppleElectronicId1050 = (0, exports.isAppleElectronicHardcoreGenre)(winner.primaryGenreName);
                     const isUnambiguousElectronic = isTargetElectronic && isAppleElectronicId1050;
-                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
-                    if (rateLimited || deadlineReached)
+                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping())
                         return null;
                     if (artwork) {
                         const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, candidateArtistName, sanityContext, {
@@ -6377,6 +6477,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                             return { imageUrl: bestImageUrl, reconciledDiscography: decorateDiscography(finalDiscography), itunesArtistId: Number(winner.artistId) || null, verifiedArtistName };
                         }
                         else {
+                            if (Number(winner.artistId) > 0) {
+                                rejectedStorefrontArtistIds.add(Number(winner.artistId));
+                            }
                             for (const w of primaryResult.dropWarnings)
                                 console.warn(w);
                             if (!hasVerifiedCatalog) {
@@ -6386,6 +6489,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                                 console.warn(`[scrapeImageUrlBackend] [Tier 1 Uncorroborated Era Reject | ${storefrontLabel}] "${cleanArtistName}" candidate #${winner.artistId} ('${winner.primaryGenreName}') failed debut-era ceiling against foundedYear='${foundedYear || ''}'. Escalating to Tier 3.`);
                             }
                         }
+                    }
+                    else if (Number(winner.artistId) > 0) {
+                        rejectedStorefrontArtistIds.add(Number(winner.artistId));
                     }
                 }
                 console.warn(`[scrapeImageUrlBackend] [Tier 1 Ambiguity | ${storefrontLabel}] "${cleanArtistName}" has ${strictMatches.length} candidates matching taxonomy [${strictMatches.map(m => `'${m.primaryGenreName}'#${m.artistId}`).join(', ')}]. Escalating to Tier 3.`);
@@ -6421,7 +6527,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 try {
                     const theUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(articleVariantName)}&entity=musicArtist&limit=20${countryParam}`;
                     const theRes = await fetchItunesJsonWithRetryDetailed(theUrl, 4000, effectivePacer, artistRateState);
-                    if (theRes.rateLimited || theRes.deadlineReached || shouldStopScraping())
+                    if (theRes.rateLimited || theRes.deadlineReached || theRes.perArtistCapReached || shouldStopScraping())
                         break;
                     const theData = theRes.data;
                     if (theData) {
@@ -6433,12 +6539,17 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 }
             }
             if (articleVariantMatches.length > 0 && !shouldStopScraping()) {
-                console.log(`[scrapeImageUrlBackend] [Tier 1 Leading-The Fallback | ${storefrontLabel}] "${cleanArtistName}" recovered ${articleVariantMatches.length} match(es) via "${articleVariantName}".`);
-                const articleTier1Hit = await evaluateTier1CandidateGroup(articleVariantMatches, articleVariantName);
-                if (articleTier1Hit)
-                    return articleTier1Hit;
-                if (shouldStopScraping())
-                    break;
+                if (!storefront && regionalRejectedArtistIds.size > 0) {
+                    articleVariantMatches = articleVariantMatches.filter((r) => !regionalRejectedArtistIds.has(Number(r?.artistId)));
+                }
+                if (articleVariantMatches.length > 0) {
+                    console.log(`[scrapeImageUrlBackend] [Tier 1 Leading-The Fallback | ${storefrontLabel}] "${cleanArtistName}" recovered ${articleVariantMatches.length} match(es) via "${articleVariantName}".`);
+                    const articleTier1Hit = await evaluateTier1CandidateGroup(articleVariantMatches, articleVariantName);
+                    if (articleTier1Hit)
+                        return articleTier1Hit;
+                    if (shouldStopScraping())
+                        break;
+                }
             }
         }
         // --- Tier 2: Geographic Fallback (e.g., "Darko US", "Klear TH") ---
@@ -6452,12 +6563,15 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             try {
                 const geoUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(fallbackName)}&entity=musicArtist&limit=20${countryParam}`;
                 const geoRes = await fetchItunesJsonWithRetryDetailed(geoUrl, 4000, effectivePacer, artistRateState);
-                if (geoRes.rateLimited || geoRes.deadlineReached || shouldStopScraping())
+                if (geoRes.rateLimited || geoRes.deadlineReached || geoRes.perArtistCapReached || shouldStopScraping())
                     break;
                 const data = geoRes.data;
                 if (data) {
                     const targetGeoNorm = normName(fallbackName);
                     geoExactMatches = (data.results || []).filter((r) => normName(r.artistName) === targetGeoNorm);
+                    if (!storefront && regionalRejectedArtistIds.size > 0) {
+                        geoExactMatches = geoExactMatches.filter((r) => !regionalRejectedArtistIds.has(Number(r?.artistId)));
+                    }
                 }
             }
             catch (err) {
@@ -6469,8 +6583,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                     const winner = geoStrictMatches[0];
                     const isAppleElectronicId1050 = (0, exports.isAppleElectronicHardcoreGenre)(winner.primaryGenreName);
                     const isUnambiguousElectronic = isTargetElectronic && (geoExactMatches.length === 1 || isAppleElectronicId1050);
-                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
-                    if (rateLimited || deadlineReached)
+                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await (0, exports.fetchArtistCollections)(winner.artistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping())
                         break;
                     if (artwork) {
                         const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false, allowUnmatchedBackfill: isUnambiguousElectronic });
@@ -6497,6 +6611,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                             return { imageUrl: bestImageUrl, reconciledDiscography: decorateDiscography(finalDiscography), itunesArtistId: Number(winner.artistId) || null, verifiedArtistName };
                         }
                         else {
+                            if (Number(winner.artistId) > 0) {
+                                rejectedStorefrontArtistIds.add(Number(winner.artistId));
+                            }
                             for (const w of primaryResult.dropWarnings)
                                 console.warn(w);
                             if (!hasVerifiedCatalog) {
@@ -6506,6 +6623,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                                 console.warn(`[scrapeImageUrlBackend] [Tier 2 Uncorroborated Era Reject | ${storefrontLabel}] "${cleanArtistName}" candidate #${winner.artistId} ('${winner.primaryGenreName}') failed debut-era ceiling against foundedYear='${foundedYear || ''}'.`);
                             }
                         }
+                    }
+                    else if (Number(winner.artistId) > 0) {
+                        rejectedStorefrontArtistIds.add(Number(winner.artistId));
                     }
                 }
             }
@@ -6535,13 +6655,24 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 hostileProfileArtistIds.add(candId);
             }
         }
-        if (allCandidates.length > 0 && qualifyingDiscography.length > 0 && !shouldStopScraping()) {
-            allCandidates.sort((a, b) => {
+        const tier3aCandidates = allCandidates.filter((c) => {
+            const cid = Number(c?.artistId);
+            if (rejectedStorefrontArtistIds.has(cid))
+                return false;
+            if (!storefront && regionalRejectedArtistIds.has(cid))
+                return false;
+            return true;
+        });
+        if (tier3aCandidates.length < allCandidates.length) {
+            console.log(`[scrapeImageUrlBackend] [Tier 3A Dedupe | ${storefrontLabel}] "${cleanArtistName}": Skipped ${allCandidates.length - tier3aCandidates.length} candidate(s) already rejected in Tier 1/2/regional sweep.`);
+        }
+        if (tier3aCandidates.length > 0 && qualifyingDiscography.length > 0 && !shouldStopScraping()) {
+            tier3aCandidates.sort((a, b) => {
                 const aMatch = (0, exports.evaluateGenreMatch)(a.primaryGenreName, genre, summary) ? 1 : 0;
                 const bMatch = (0, exports.evaluateGenreMatch)(b.primaryGenreName, genre, summary) ? 1 : 0;
                 return bMatch - aMatch;
             });
-            const cappedCandidates = allCandidates.slice(0, 5);
+            const cappedCandidates = tier3aCandidates.slice(0, 5);
             console.log(`[scrapeImageUrlBackend] [Tier 3 Escalation | ${storefrontLabel}] "${cleanArtistName}": Evaluating ${cappedCandidates.length} candidate(s) against ${discography.length} known album(s).`);
             const verificationResults = await Promise.allSettled(cappedCandidates.map(cand => verifyCandidateDiscography(cand, cleanArtistName, discography, storefront, sanityContext, {
                 pacer: effectivePacer,
@@ -6560,8 +6691,15 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                         artistRateState.deadlineReached = true;
                         break;
                     }
+                    if (res.value.perArtistCapReached) {
+                        artistRateState.perArtistCapReached = true;
+                        break;
+                    }
                     if (isQualifyingMatch(res.value)) {
                         verifiedWinners.push(res.value);
+                    }
+                    else if (res.value.matchCount === 0 && Number(res.value.candidate?.artistId) > 0) {
+                        rejectedStorefrontArtistIds.add(Number(res.value.candidate.artistId));
                     }
                 }
             }
@@ -6627,7 +6765,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                         pacer: effectivePacer,
                         artistRateState,
                     });
-                    if (fetched.rateLimited || fetched.deadlineReached)
+                    if (fetched.rateLimited || fetched.deadlineReached || fetched.perArtistCapReached || shouldStopScraping())
                         break;
                     if (!artwork)
                         artwork = fetched.artwork;
@@ -6665,10 +6803,10 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 }
             }
         }
-        // --- Tier 3B: Album-Anchored entity=song Fallback (V47.8 / V47.10 — Rule 38 Layer 2) ---
+        // --- Tier 3B: Album-Anchored entity=song Fallback (V47.8 / V47.10 - Rule 38 Layer 2) ---
         // Fires ONLY when Tiers 1, 2, and 3A failed to resolve a verified winner AND >=1 non-generic album title exists.
         // Uses entity=song (reliably indexed where multi-term entity=album misses), capped at 3 queries, strictly fail-closed.
-        if (qualifyingDiscography.length > 0) {
+        if (qualifyingDiscography.length > 0 && !shouldStopScraping()) {
             // V47.12: Compute format-stripped title metadata and strictly guard against any entry whose
             // stripped title collapses to self-titled (targetNorm, e.g. "Mouthpiece EP" -> "Mouthpiece")
             // or GENERIC_ALBUM_TITLES (e.g. "Demo 1991" -> "Demo").
@@ -6738,8 +6876,10 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 try {
                     const songUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&entity=song&limit=15${countryParam}`;
                     const songRes = await fetchItunesJsonWithRetryDetailed(songUrl, 4000, effectivePacer, artistRateState);
-                    if (songRes.rateLimited || songRes.deadlineReached || shouldStopScraping()) {
-                        const skipReason = songRes.rateLimited || artistRateState.rateLimited ? 'rateLimited' : 'deadlineReached';
+                    if (songRes.rateLimited || songRes.deadlineReached || songRes.perArtistCapReached || shouldStopScraping()) {
+                        const skipReason = songRes.rateLimited || artistRateState.rateLimited
+                            ? 'rateLimited'
+                            : (songRes.deadlineReached || artistRateState.deadlineReached ? 'deadlineReached' : 'perArtistCapReached');
                         tier3bDiagnostics.push(`"${alb.raw}"(q="${cleanQueryAlb}"):${skipReason}`);
                         break;
                     }
@@ -6894,39 +7034,45 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
             }
             if (!shouldStopScraping() && !hasPerQueryAmbiguity && verifiedArtistIds.size === 1) {
                 const [verifiedArtistId] = Array.from(verifiedArtistIds);
-                const isHostileConflatedProfile = hostileProfileArtistIds.has(verifiedArtistId);
-                const minRequiredReconciled = isHostileConflatedProfile ? 2 : 1;
-                const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached } = await (0, exports.fetchArtistCollections)(verifiedArtistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
-                if (rateLimited || deadlineReached)
-                    break;
-                if (artwork && albums.length > 0) {
-                    const allowTier3bElectronicBackfill = isTargetElectronic && !isHostileConflatedProfile && !hasPerQueryAmbiguity;
-                    const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false, allowUnmatchedBackfill: allowTier3bElectronicBackfill });
-                    const reconciled = primaryResult.reconciled;
-                    if (reconciled.length >= minRequiredReconciled) {
-                        const bestImageUrl = (0, exports.selectBestArtistArtwork)(albums, reconciled, sanityContext) || artwork;
-                        const finalDiscography = await finalizeVerifiedDiscographyWithSecondaryStorefront({
-                            artistId: verifiedArtistId,
-                            resolvedPrimaryStorefront: resolvedStorefront ?? storefront,
-                            primaryAlbums: albums,
-                            primaryResult,
-                            llmDiscography: discography || [],
-                            artistNameForReconcile: cleanArtistName,
-                            cleanArtistName,
-                            sanityContext,
-                            pacer: effectivePacer,
-                            artistRateState,
-                            allowUnmatchedBackfill: allowTier3bElectronicBackfill,
-                        });
-                        const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([...albums.map((a) => a?.artistName), matchedTrackArtistNameById.get(verifiedArtistId)], cleanArtistName);
-                        console.log(`[scrapeImageUrlBackend] [Tier 3B Album-Anchored Hit | ${storefrontLabel}] "${cleanArtistName}" recovered verified iTunes artistId #${verifiedArtistId} with ${finalDiscography.length} reconciled release(s).`);
-                        return { imageUrl: bestImageUrl, reconciledDiscography: decorateDiscography(finalDiscography), itunesArtistId: verifiedArtistId, verifiedArtistName };
-                    }
-                    else {
-                        for (const w of primaryResult.dropWarnings)
-                            console.warn(w);
-                        if (isHostileConflatedProfile) {
-                            console.warn(`[scrapeImageUrlBackend] [Tier 3B Hostile Conflation Block | ${storefrontLabel}] "${cleanArtistName}" candidate #${verifiedArtistId} was flagged with a hostile artist-level genre in Tier 1/3A and only corroborated ${reconciled.length} release(s) (<2 required). Rejecting.`);
+                if (rejectedStorefrontArtistIds.has(verifiedArtistId) ||
+                    (!storefront && regionalRejectedArtistIds.has(verifiedArtistId))) {
+                    console.log(`[scrapeImageUrlBackend] [Tier 3B Dedupe | ${storefrontLabel}] "${cleanArtistName}" candidate #${verifiedArtistId} was already rejected; skipping duplicate album lookup.`);
+                }
+                else {
+                    const isHostileConflatedProfile = hostileProfileArtistIds.has(verifiedArtistId);
+                    const minRequiredReconciled = isHostileConflatedProfile ? 2 : 1;
+                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await (0, exports.fetchArtistCollections)(verifiedArtistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping())
+                        break;
+                    if (artwork && albums.length > 0) {
+                        const allowTier3bElectronicBackfill = isTargetElectronic && !isHostileConflatedProfile && !hasPerQueryAmbiguity;
+                        const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false, allowUnmatchedBackfill: allowTier3bElectronicBackfill });
+                        const reconciled = primaryResult.reconciled;
+                        if (reconciled.length >= minRequiredReconciled) {
+                            const bestImageUrl = (0, exports.selectBestArtistArtwork)(albums, reconciled, sanityContext) || artwork;
+                            const finalDiscography = await finalizeVerifiedDiscographyWithSecondaryStorefront({
+                                artistId: verifiedArtistId,
+                                resolvedPrimaryStorefront: resolvedStorefront ?? storefront,
+                                primaryAlbums: albums,
+                                primaryResult,
+                                llmDiscography: discography || [],
+                                artistNameForReconcile: cleanArtistName,
+                                cleanArtistName,
+                                sanityContext,
+                                pacer: effectivePacer,
+                                artistRateState,
+                                allowUnmatchedBackfill: allowTier3bElectronicBackfill,
+                            });
+                            const verifiedArtistName = (0, exports.resolveVerifiedItunesArtistDisplayName)([...albums.map((a) => a?.artistName), matchedTrackArtistNameById.get(verifiedArtistId)], cleanArtistName);
+                            console.log(`[scrapeImageUrlBackend] [Tier 3B Album-Anchored Hit | ${storefrontLabel}] "${cleanArtistName}" recovered verified iTunes artistId #${verifiedArtistId} with ${finalDiscography.length} reconciled release(s).`);
+                            return { imageUrl: bestImageUrl, reconciledDiscography: decorateDiscography(finalDiscography), itunesArtistId: verifiedArtistId, verifiedArtistName };
+                        }
+                        else {
+                            for (const w of primaryResult.dropWarnings)
+                                console.warn(w);
+                            if (isHostileConflatedProfile) {
+                                console.warn(`[scrapeImageUrlBackend] [Tier 3B Hostile Conflation Block | ${storefrontLabel}] "${cleanArtistName}" candidate #${verifiedArtistId} was flagged with a hostile artist-level genre in Tier 1/3A and only corroborated ${reconciled.length} release(s) (<2 required). Rejecting.`);
+                            }
                         }
                     }
                 }
@@ -6941,8 +7087,8 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
                 const reissueWinners = Array.from(reissueArtistAlbums.entries()).filter(([_, set]) => set.size >= 2);
                 if (reissueWinners.length === 1) {
                     const [reissueArtistId] = reissueWinners[0];
-                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached } = await (0, exports.fetchArtistCollections)(reissueArtistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
-                    if (rateLimited || deadlineReached)
+                    const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await (0, exports.fetchArtistCollections)(reissueArtistId, storefront, sanityContext, { pacer: effectivePacer, artistRateState });
+                    if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping())
                         break;
                     if (artwork && albums.length > 0) {
                         const primaryResult = reconcileDiscographyWithITunesDetailed(discography || [], albums, cleanArtistName, sanityContext, { emitDropLogs: false });
@@ -7052,6 +7198,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         if (shouldStopScraping())
             break;
         if (storefront) {
+            for (const rid of rejectedStorefrontArtistIds) {
+                regionalRejectedArtistIds.add(rid);
+            }
             console.log(`[scrapeImageUrlBackend] Regional storefront '${storefront}' yielded 0 verified winners for "${cleanArtistName}". Falling back to default US storefront...`);
         }
     }
@@ -7061,7 +7210,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         ? ' (rate-limited)'
         : artistRateState.deadlineReached
             ? ' (deadline-budget-reached)'
-            : '';
+            : artistRateState.perArtistCapReached
+                ? ' (per-artist-cap-reached)'
+                : '';
     console.warn(`[scrapeImageUrlBackend] [Tier 4 Reject] "${cleanArtistName}" failed all verification tiers${tier4ReasonTag}. Rejecting unverified image asset and preserving ${preservedTextDiscography.length} text-only discography item(s).`);
     return {
         imageUrl: null,
@@ -7069,6 +7220,9 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         itunesArtistId: null,
         ...(artistRateState.rateLimited ? { rateLimited: true } : {}),
         ...(artistRateState.deadlineReached ? { deadlineReached: true } : {}),
+        ...(artistRateState.perArtistCapReached && !artistRateState.deadlineReached && !artistRateState.rateLimited
+            ? { perArtistCapReached: true }
+            : {}),
     };
 };
 exports.scrapeImageUrlBackend = scrapeImageUrlBackend;

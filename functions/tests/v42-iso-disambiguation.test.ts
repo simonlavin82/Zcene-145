@@ -1593,12 +1593,13 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       const pipelineSrc = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
       const healerSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
 
-      // Option P2 source invariants
+      // Option P2 source invariants + Fail-Closed Gate
       expect(workerSrc).toContain('pruneUnverifiedPeerArtistsFromGraph(');
-      expect(workerSrc).toContain('transientScrapeFailureIds');
+      expect(workerSrc).toContain('evaluatePostHydrationFailClosedGate(');
+      expect(workerSrc).toContain('maxCallsPerArtist: isSeedEntity ? 12 : 7');
       expect(workerSrc).toContain('isTransientScrapeFailure');
-      expect(workerSrc).toContain('!isSeedEntity && !isTransientPacerAbort');
-      expect(workerSrc).toContain('const preservedDiscography = (isSeedEntity || isTransientPacerAbort)');
+      expect(workerSrc).toContain('!isSeedEntity && !isJobWideTimeoutOrRateLimit');
+      expect(workerSrc).toContain('const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)');
       expect(workerSrc).toContain('details.discography = preservedDiscography;');
       expect(healerSrc).toContain('synthesizedDetails.discography = isTransientPacerAbort');
       expect(healerSrc).toContain(': [];');
@@ -1611,7 +1612,9 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(pipelineSrc).toContain("Still couldn't verify");
     });
 
-    it('11. Option P2 Runtime Pruner: excises unverified peers + dangling links + orphaned metadata/labels while preserving <1920 classical, transient failures, verified legacy docs & >= 2 artist floor', () => {
+    it('11. Option P2 Runtime Pruner & Fail-Closed Gate: excises all unverified peers (including timed-out) + dangling links + orphaned metadata/labels, and aborts cleanly with CATALOG_VERIFICATION_TIMEOUT or INSUFFICIENT_VERIFIED_SCENE_PEERS', async () => {
+      const { evaluatePostHydrationFailClosedGate } = await import('../src/processCurationJob');
+      const { translateError } = await import('../../services/errorTranslationLayer');
       const appleArt = 'https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/11/22/33/600x600bb.jpg';
       const makeVerifiedArtist = (name: string, origin: string, itunesId: number | null, genre = 'Post-Hardcore', founded = '1990') => ({
         summary: `${name} is an established artist documented in the scene catalog.`,
@@ -1726,36 +1729,57 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       });
 
       expect(res.floorCapped).toBe(false);
-      expect(res.prunedPeerIds).toEqual(['phantom-peer-gb', 'cached-unverified-gb']);
+      expect(res.prunedPeerIds).toEqual(['transient-act-us', 'phantom-peer-gb', 'cached-unverified-gb']);
       expect(res.prunedOrphanIds).toEqual(['phantom-tapes', 'orphan-genre', 'uk', '2025']);
+      expect(res.survivingVerifiedArtistCount).toBe(3);
+      expect(res.unverifiedRemainingArtistIds).toEqual([]);
 
       const remainingNodeIds = finalGraph.nodes.map((n: any) => n.id);
       expect(remainingNodeIds).toEqual([
         'fugazi-us',
         'beethoven-de',
-        'transient-act-us',
         'legacy-verified-us',
         'dischord',
         'usa',
       ]);
-      expect(finalGraph.links).toHaveLength(5);
+      expect(finalGraph.links).toHaveLength(4);
       expect(detailsCacheEntries.map(([k]) => k)).toEqual([
         'fugazi-us',
         'beethoven-de',
-        'transient-act-us',
         'legacy-verified-us',
         'dischord',
       ]);
-      expect(stagedEntries.map((s) => s.pair[0])).toEqual(['fugazi-us', 'transient-act-us', 'dischord']);
+      expect(stagedEntries.map((s) => s.pair[0])).toEqual(['fugazi-us', 'dischord']);
       expect(recommendedEntities.map((e) => e.id)).toEqual([
         'fugazi-us',
         'beethoven-de',
-        'transient-act-us',
         'legacy-verified-us',
         'dischord',
       ]);
 
-      // Case F: Degenerate-graph floor guard preserves >= 2 artist nodes (seed + at least 1 fallback peer)
+      // Fail-closed gate aborts cleanly with CATALOG_VERIFICATION_TIMEOUT when a peer hit job-wide deadline/rate-limit
+      const timeoutDecision = evaluatePostHydrationFailClosedGate({
+        finalGraph,
+        stagedEntries: [{ isLabel: false, pair: transientEntry, isTransientScrapeFailure: true }],
+        detailsCacheEntries,
+        pruneResult: res,
+        minVerifiedArtists: 2,
+      });
+      expect(timeoutDecision.shouldAbort).toBe(true);
+      expect(timeoutDecision.errorCode).toBe('CATALOG_VERIFICATION_TIMEOUT');
+      expect(timeoutDecision.timedOutUnverifiedIds).toContain('transient-act-us');
+
+      // Fail-closed gate passes when unverified peer was pruned via per-artist cap (non-transient) and verified count >= minimum
+      const okDecision = evaluatePostHydrationFailClosedGate({
+        finalGraph,
+        stagedEntries: [{ isLabel: false, pair: hydratedPhantomEntry, isTransientScrapeFailure: false }],
+        detailsCacheEntries,
+        pruneResult: res,
+        minVerifiedArtists: 2,
+      });
+      expect(okDecision.shouldAbort).toBe(false);
+
+      // Case F: Degenerate-graph floor guard preserves >= 2 artist nodes (seed + at least 1 unverified peer) -> triggers INSUFFICIENT_VERIFIED_SCENE_PEERS
       const floorGraph: any = {
         nodes: [
           { id: 'fugazi-us', type: 'artist', label: 'Fugazi' },
@@ -1782,7 +1806,28 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       });
       expect(floorRes.floorCapped).toBe(true);
       expect(floorRes.prunedPeerIds).toHaveLength(1);
+      expect(floorRes.survivingVerifiedArtistCount).toBe(1);
+      expect(floorRes.unverifiedRemainingArtistIds).toEqual(['unverified-2-gb']);
       expect(floorGraph.nodes.filter((n: any) => n.type === 'artist')).toHaveLength(2);
+
+      const insufficientDecision = evaluatePostHydrationFailClosedGate({
+        finalGraph: floorGraph,
+        stagedEntries: [],
+        detailsCacheEntries: floorCache,
+        pruneResult: floorRes,
+        minVerifiedArtists: 2,
+      });
+      expect(insufficientDecision.shouldAbort).toBe(true);
+      expect(insufficientDecision.errorCode).toBe('INSUFFICIENT_VERIFIED_SCENE_PEERS');
+
+      // Error translation layer renders zero-em-dash user-facing messages + refund messaging
+      const translatedTimeout = translateError(new Error('CATALOG_VERIFICATION_TIMEOUT: Job budget expired.'));
+      expect(translatedTimeout.userFriendlyMessage).toContain('tokens have been refunded');
+      expect(translatedTimeout.userFriendlyMessage).not.toContain('\u2014');
+
+      const translatedInsufficient = translateError(new Error('INSUFFICIENT_VERIFIED_SCENE_PEERS: Only 1 verified artist.'));
+      expect(translatedInsufficient.userFriendlyMessage).toContain('tokens have been refunded');
+      expect(translatedInsufficient.userFriendlyMessage).not.toContain('\u2014');
     });
   });
 

@@ -6046,4 +6046,127 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
       corneliusSpy.mockRestore();
     }
   });
+
+  it('Pillar 2A: deduplicates Tier 1 -> Tier 3A rejected artistId and short-circuits duplicate US fallback when regional already rejected the same ID', async () => {
+    const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+    const lookupAlbumUrls: string[] = [];
+    const requestedUrls: string[] = [];
+
+    const dedupeSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      const url = typeof input === 'string' ? input : String(input?.url || '');
+      requestedUrls.push(url);
+      const parsed = new URL(url);
+      const term = parsed.searchParams.get('term') || '';
+      const entity = parsed.searchParams.get('entity') || '';
+      if (entity === 'musicArtist' && term === 'Oxxo Xoox') {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              { wrapperType: 'artist', artistId: 951828680, artistName: 'Oxxo Xoox', primaryGenreName: 'Metal' },
+            ],
+          }),
+        } as any;
+      }
+      if (url.includes('lookup?id=951828680')) {
+        lookupAlbumUrls.push(url);
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              { wrapperType: 'artist', artistId: 951828680, artistName: 'Oxxo Xoox', primaryGenreName: 'Metal' },
+              {
+                wrapperType: 'collection',
+                collectionType: 'Album',
+                artistId: 951828680,
+                artistName: 'Oxxo Xoox',
+                collectionId: 999001,
+                collectionName: 'Other Unrelated Album',
+                primaryGenreName: 'Metal',
+                releaseDate: '2015-01-01T00:00:00Z',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/other/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ results: [] }),
+      } as any;
+    });
+
+    try {
+      const res = await scrapeImageUrlBackend(
+        'Oxxo Xoox',
+        'artist',
+        'Avant-Garde Metal',
+        'French experimental metal duo.',
+        'France',
+        [{ albumName: 'Nemenidah', releaseYear: '2015' }],
+        'fr',
+        '2011',
+        { pacer }
+      );
+      expect(res.imageUrl).toBeNull();
+      // #951828680 was looked up once on FR Tier 1 (+1 US fallback inside fetchArtistCollections if FR had 0? No, FR had 1 album),
+      // skipped in FR Tier 3A, and short-circuited on US Tier 1 (never running US Tier 2 or Tier 3B!).
+      expect(lookupAlbumUrls).toHaveLength(1);
+      expect(requestedUrls.some((u) => !u.includes('country=FR') && u.includes('entity=song'))).toBe(false);
+    } finally {
+      dedupeSpy.mockRestore();
+    }
+  });
+
+  it('Pillar 2A: enforces per-artist maxCallsPerArtist cap (7) cleanly returning perArtistCapReached without tripping job-wide deadlineReached or rateLimited', async () => {
+    const pacer = createItunesPacer({
+      minIntervalMs: 0,
+      cooldownMs: 10,
+      maxCooldownRetries: 0,
+      deadlineMs: Date.now() + 60_000,
+    });
+    let fetchCount = 0;
+
+    const capSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      fetchCount += 1;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ results: [] }),
+      } as any;
+    });
+
+    try {
+      const res = await scrapeImageUrlBackend(
+        'Obscure Peer Band',
+        'artist',
+        'Breakcore',
+        'Obscure underground breakcore outfit.',
+        'France',
+        [
+          { albumName: 'First Obscure Record', releaseYear: '2007' },
+          { albumName: 'Second Obscure Record', releaseYear: '2009' },
+          { albumName: 'Third Obscure Record', releaseYear: '2011' },
+          { albumName: 'Fourth Obscure Record', releaseYear: '2013' },
+        ],
+        'fr',
+        '2005',
+        { pacer, maxCallsPerArtist: 7, perArtistMaxElapsedMs: 40_000 }
+      );
+      expect(res.imageUrl).toBeNull();
+      expect(fetchCount).toBeLessThanOrEqual(7);
+      expect(res.perArtistCapReached).toBe(true);
+      expect(res.deadlineReached).toBeUndefined();
+      expect(res.rateLimited).toBeUndefined();
+    } finally {
+      capSpy.mockRestore();
+    }
+  });
 });

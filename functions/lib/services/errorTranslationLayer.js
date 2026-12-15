@@ -183,6 +183,20 @@ exports.ERROR_MAPPING_RULES = [
         finalMessage: "Catalog verification failed. This root artist could not be confirmed in the digital catalog, so curation was stopped and your tokens have been refunded.",
         severity: "entity",
         targetComponent: "GLOBAL TOAST"
+    },
+    {
+        scenario: "Catalog Verification Timeout",
+        rawPattern: "CATALOG_VERIFICATION_TIMEOUT",
+        finalMessage: "Catalog verification timed out before all scene artists could be verified. Curation was stopped so no incomplete scene was saved, and your tokens have been refunded.",
+        severity: "transient",
+        targetComponent: "GLOBAL TOAST"
+    },
+    {
+        scenario: "Insufficient Verified Scene Peers",
+        rawPattern: "INSUFFICIENT_VERIFIED_SCENE_PEERS",
+        finalMessage: "Not enough verified artists in this scene could be confirmed in the digital catalog. Curation was stopped so no incomplete scene was saved, and your tokens have been refunded.",
+        severity: "entity",
+        targetComponent: "GLOBAL TOAST"
     }
 ];
 exports.TOAST_MAPPING_RULES = {

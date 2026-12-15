@@ -7,9 +7,11 @@ exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
 exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
 exports.canonicalizeAndPruneSceneGraph = canonicalizeAndPruneSceneGraph;
 exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
+exports.validateArtistDetailsSchema = validateArtistDetailsSchema;
 exports.sanitizeUndefinedProperties = sanitizeUndefinedProperties;
 exports.normalizeDetailsForWrite = normalizeDetailsForWrite;
 exports.pruneUnverifiedPeerArtistsFromGraph = pruneUnverifiedPeerArtistsFromGraph;
+exports.evaluatePostHydrationFailClosedGate = evaluatePostHydrationFailClosedGate;
 exports.shouldSkipStep6ProactiveCacheUpdate = shouldSkipStep6ProactiveCacheUpdate;
 const firestore_1 = require("firebase-functions/v2/firestore");
 const app_1 = require("firebase-admin/app");
@@ -22,6 +24,7 @@ const genreNormalization_1 = require("./shared/genreNormalization");
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
 const routerStubService_1 = require("./services/routerStubService");
 const artistSearchTokens_1 = require("./shared/artistSearchTokens");
+const originGeoVerifier_1 = require("./services/originGeoVerifier");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
 const gravity_1 = require("./shared/gravity");
 const tokenWallet_1 = require("./tokenWallet");
@@ -563,6 +566,9 @@ function validateArtistDetailsSchema(artistId, details, expectedIso) {
     if (lockIso && !(0, isoCountries_1.doesOriginMatchExpectedIso)(details.details.origin, lockIso)) {
         throw new Error('[Schema Sanity Check / Origin-Suffix Parity] detailsCache.details.origin ("' + details.details.origin + '") contradicts expected ISO ("' + lockIso + '") for artist: ' + artistId);
     }
+    if (!(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(details.details.origin, lockIso)) {
+        throw new Error('[Schema Sanity Check / OriginGeoVerifier] detailsCache.details.origin ("' + details.details.origin + '") contains an unverified or wrong-country city for artist: ' + artistId);
+    }
     // Verify sonicDna (Rule 40 & Rule 50: hard 6-axis integer 1..10 artist requirement)
     if (!(0, gravity_1.sanitizeSonicDna)(details.sonicDna)) {
         throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.sonicDna is missing or invalid (6 integer axes 1..10 required) for artist: ${artistId}`);
@@ -637,15 +643,21 @@ function normalizeDetailsForWrite(details) {
 }
 /**
  * Option P2 (100% Front-Door-to-Zine Symmetry):
- * Evaluates every non-seed artist node directly against detailsCacheEntries + transientScrapeFailureIds
- * right inside Surgical Graph Pruning (before Step 2B, Step 3 Zine prose, Step 5, and Step 6).
- * Prunes unverified clean Tier 4 peers, strips dangling links, removes resulting orphaned
- * label/genre/country/founded nodes, and preserves a safe >= 2 artist floor.
+ * Evaluates every non-seed artist node directly against detailsCacheEntries right inside
+ * Surgical Graph Pruning (before Step 2B, Step 3 Zine prose, Step 5, and Step 6).
+ * Prunes unverified Tier 4 peers (including timed-out peers), strips dangling links,
+ * removes resulting orphaned label/genre/country/founded nodes, and preserves a safe >= 2 artist floor.
  */
 function pruneUnverifiedPeerArtistsFromGraph(params) {
     const { finalGraph, detailsCacheEntries, stagedEntries, recommendedEntities, seedNorms, resolvedSeedNormMap, } = params;
     if (!finalGraph || !Array.isArray(finalGraph.nodes)) {
-        return { prunedPeerIds: [], prunedOrphanIds: [], floorCapped: false };
+        return {
+            prunedPeerIds: [],
+            prunedOrphanIds: [],
+            floorCapped: false,
+            survivingVerifiedArtistCount: 0,
+            unverifiedRemainingArtistIds: [],
+        };
     }
     const getLinkEndpointId = (ep) => (typeof ep === 'string' ? ep : String(ep?.id ?? '')).trim();
     const protectedSeedIds = new Set(seedNorms);
@@ -660,23 +672,12 @@ function pruneUnverifiedPeerArtistsFromGraph(params) {
             return true;
         return seedNorms.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, normId));
     };
-    const transientScrapeFailureIds = new Set();
     const labelCachePairs = new Set();
     for (const staged of stagedEntries) {
         if (!staged?.pair)
             continue;
         if (staged.isLabel) {
             labelCachePairs.add(staged.pair);
-            continue;
-        }
-        if (staged.isTransientScrapeFailure) {
-            const k = String(staged.pair[0] || '');
-            if (k) {
-                transientScrapeFailureIds.add(k);
-                const kNorm = (0, curatorService_1.normalizeArtistId)(k);
-                if (kNorm)
-                    transientScrapeFailureIds.add(kNorm);
-            }
         }
     }
     const findArtistCacheEntry = (nodeId) => {
@@ -701,17 +702,8 @@ function pruneUnverifiedPeerArtistsFromGraph(params) {
         const nodeId = String(node?.id || '').trim();
         if (!nodeId || isProtectedSeed(nodeId))
             continue;
-        const nodeNorm = (0, curatorService_1.normalizeArtistId)(nodeId);
         const matchedEntry = findArtistCacheEntry(nodeId);
-        const matchedKey = matchedEntry ? String(matchedEntry[0] || '') : '';
-        const matchedNorm = matchedKey ? (0, curatorService_1.normalizeArtistId)(matchedKey) : '';
         const details = matchedEntry?.[1];
-        const isTransientFailure = transientScrapeFailureIds.has(nodeId) ||
-            transientScrapeFailureIds.has(nodeNorm) ||
-            (matchedKey !== '' && transientScrapeFailureIds.has(matchedKey)) ||
-            (matchedNorm !== '' && transientScrapeFailureIds.has(matchedNorm));
-        if (isTransientFailure)
-            continue;
         if (details && (0, cacheQualification_1.isCatalogVerifiedArtist)(details))
             continue;
         if (details && details._isReadOnly && (0, curatorService_1.isVerifiedItunesArtworkUrl)(details.imageUrl))
@@ -721,8 +713,33 @@ function pruneUnverifiedPeerArtistsFromGraph(params) {
     const maxPrunable = Math.max(0, allArtistNodes.length - 2);
     const floorCapped = prunablePeerOrder.length > maxPrunable;
     const prunedPeerIdsArr = prunablePeerOrder.slice(0, maxPrunable);
+    const countSurvivingVerification = () => {
+        const survivingArtists = (finalGraph.nodes || []).filter((n) => ((n?.type || 'artist').toLowerCase() === 'artist'));
+        let survivingVerifiedArtistCount = 0;
+        const unverifiedRemainingArtistIds = [];
+        for (const node of survivingArtists) {
+            const nodeId = String(node?.id || '').trim();
+            const matchedEntry = nodeId ? findArtistCacheEntry(nodeId) : undefined;
+            const details = matchedEntry?.[1];
+            const isVerified = Boolean(details &&
+                ((0, cacheQualification_1.isCatalogVerifiedArtist)(details) || (details._isReadOnly && (0, curatorService_1.isVerifiedItunesArtworkUrl)(details.imageUrl))));
+            if (isVerified) {
+                survivingVerifiedArtistCount++;
+            }
+            else if (nodeId) {
+                unverifiedRemainingArtistIds.push(nodeId);
+            }
+        }
+        return { survivingVerifiedArtistCount, unverifiedRemainingArtistIds };
+    };
     if (prunedPeerIdsArr.length === 0) {
-        return { prunedPeerIds: [], prunedOrphanIds: [], floorCapped };
+        const counts = countSurvivingVerification();
+        return {
+            prunedPeerIds: [],
+            prunedOrphanIds: [],
+            floorCapped,
+            ...counts,
+        };
     }
     const prunedPeerSet = new Set(prunedPeerIdsArr);
     const prunedPeerNormSet = new Set(prunedPeerIdsArr.map((id) => (0, curatorService_1.normalizeArtistId)(id)).filter(Boolean));
@@ -832,10 +849,105 @@ function pruneUnverifiedPeerArtistsFromGraph(params) {
             recommendedEntities.splice(i, 1);
         }
     }
+    const counts = countSurvivingVerification();
     return {
         prunedPeerIds: prunedPeerIdsArr,
         prunedOrphanIds: prunedOrphanIdsArr,
         floorCapped,
+        ...counts,
+    };
+}
+/**
+ * Strict fail-closed gate executed immediately after Option P2 peer pruning and before Step 2B/Step 3/Step 6:
+ * Ensures timed-out unverified scenes or scenes missing enough verified artists never save partial projects,
+ * never write to global Tier 1, and trigger 100% auto-refund (or uncompleted-scene refund on multi-scene hops).
+ */
+function evaluatePostHydrationFailClosedGate(params) {
+    const { finalGraph, stagedEntries, detailsCacheEntries, pruneResult, minVerifiedArtists } = params;
+    const transientFailureKeys = new Set();
+    const labelPairs = new Set();
+    for (const staged of stagedEntries) {
+        if (!staged?.pair)
+            continue;
+        if (staged.isLabel) {
+            labelPairs.add(staged.pair);
+            continue;
+        }
+        if (staged.isTransientScrapeFailure) {
+            const k = String(staged.pair[0] || '').trim();
+            if (k) {
+                transientFailureKeys.add(k);
+                const kNorm = (0, curatorService_1.normalizeArtistId)(k);
+                if (kNorm)
+                    transientFailureKeys.add(kNorm);
+            }
+        }
+    }
+    const findArtistDetails = (artistKey) => {
+        const keyNorm = (0, curatorService_1.normalizeArtistId)(artistKey);
+        for (const pair of detailsCacheEntries) {
+            if (!pair || labelPairs.has(pair))
+                continue;
+            const k = String(pair[0] || '');
+            if (!k)
+                continue;
+            if (k === artistKey || (0, curatorService_1.normalizeArtistId)(k) === keyNorm || (0, isoCountries_1.isEntitySeedMatch)(keyNorm, k)) {
+                return pair[1];
+            }
+        }
+        return undefined;
+    };
+    const timedOutUnverifiedIds = [];
+    for (const staged of stagedEntries) {
+        if (!staged || staged.isLabel || !staged.isTransientScrapeFailure)
+            continue;
+        const key = String(staged.pair?.[0] || '').trim();
+        if (!key)
+            continue;
+        const d = staged.pair?.[1] || findArtistDetails(key);
+        const isVerified = Boolean(d && ((0, cacheQualification_1.isCatalogVerifiedArtist)(d) || (d._isReadOnly && (0, curatorService_1.isVerifiedItunesArtworkUrl)(d.imageUrl))));
+        if (!isVerified && !timedOutUnverifiedIds.includes(key)) {
+            timedOutUnverifiedIds.push(key);
+        }
+    }
+    if (finalGraph && Array.isArray(finalGraph.nodes)) {
+        for (const node of finalGraph.nodes) {
+            if ((node?.type || 'artist').toLowerCase() !== 'artist')
+                continue;
+            const nodeId = String(node?.id || '').trim();
+            if (!nodeId)
+                continue;
+            const nodeNorm = (0, curatorService_1.normalizeArtistId)(nodeId);
+            if (!transientFailureKeys.has(nodeId) && !transientFailureKeys.has(nodeNorm))
+                continue;
+            const d = findArtistDetails(nodeId);
+            const isVerified = Boolean(d && ((0, cacheQualification_1.isCatalogVerifiedArtist)(d) || (d._isReadOnly && (0, curatorService_1.isVerifiedItunesArtworkUrl)(d.imageUrl))));
+            if (!isVerified && !timedOutUnverifiedIds.includes(nodeId)) {
+                timedOutUnverifiedIds.push(nodeId);
+            }
+        }
+    }
+    if (timedOutUnverifiedIds.length > 0) {
+        return {
+            shouldAbort: true,
+            errorCode: 'CATALOG_VERIFICATION_TIMEOUT',
+            reason: `Job-wide iTunes verification budget expired before ${timedOutUnverifiedIds.length} artist(s) [${timedOutUnverifiedIds.join(', ')}] could be verified.`,
+            timedOutUnverifiedIds,
+        };
+    }
+    if (pruneResult.floorCapped ||
+        pruneResult.unverifiedRemainingArtistIds.length > 0 ||
+        pruneResult.survivingVerifiedArtistCount < minVerifiedArtists) {
+        return {
+            shouldAbort: true,
+            errorCode: 'INSUFFICIENT_VERIFIED_SCENE_PEERS',
+            reason: `Only ${pruneResult.survivingVerifiedArtistCount} verified artist(s) remain (minimum ${minVerifiedArtists}; unverified remaining: [${pruneResult.unverifiedRemainingArtistIds.join(', ')}]; floorCapped=${pruneResult.floorCapped}).`,
+            timedOutUnverifiedIds: [],
+        };
+    }
+    return {
+        shouldAbort: false,
+        timedOutUnverifiedIds: [],
     };
 }
 /**
@@ -1962,6 +2074,19 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                                     cachedDetails = Array.isArray(cachedDetails[0]) ? cachedDetails[0][1] : cachedDetails[0];
                                                 }
                                             }
+                                            if (cachedDetails?.details?.origin && !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(cachedDetails.details.origin, expectedNodeIso)) {
+                                                const healResult = (0, originGeoVerifier_1.verifyOriginCityMatchesCountry)(cachedDetails.details.origin, cachedDetails.members, cachedDetails.details.artist || rawName, expectedNodeIso);
+                                                if (healResult.wasStripped && healResult.sanitizedOrigin) {
+                                                    console.warn(`[Read Gate / OriginGeoVerifier] Self-healing cached origin on ${artistNormId}: "${cachedDetails.details.origin}" -> "${healResult.sanitizedOrigin}"`);
+                                                    cachedDetails = {
+                                                        ...cachedDetails,
+                                                        details: {
+                                                            ...cachedDetails.details,
+                                                            origin: healResult.sanitizedOrigin,
+                                                        },
+                                                    };
+                                                }
+                                            }
                                             // Architecture V33 (Rule 8 & Rule 40) Universal Cache Validation:
                                             // A cached document is only a valid hit if it satisfies isFullyQualifiedEntityProfile
                                             // (summary > 50 chars, genre, origin, founded, non-empty discography >= 1 album for artists,
@@ -2092,7 +2217,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     const lockedOriginForScrape = (expectedNodeIso && !(0, isoCountries_1.doesOriginMatchExpectedIso)(details.details.origin, expectedNodeIso))
                                         ? (resolvedOriginHint || isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] || details.details.origin)
                                         : (details.details.origin || resolvedOriginHint || "");
-                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, { pacer: jobItunesPacer, essentialAlbums: details.essentialAlbums });
+                                    const scrapeResult = await (0, curatorService_1.scrapeImageUrlBackend)(attemptName, 'artist', details.details.genre || resolvedGenreHint || "", details.summary || "", lockedOriginForScrape, details.discography || [], expectedNodeIso, details.details.founded, {
+                                        pacer: jobItunesPacer,
+                                        essentialAlbums: details.essentialAlbums,
+                                        maxCallsPerArtist: isSeedEntity ? 12 : 7,
+                                        perArtistMaxElapsedMs: isSeedEntity ? 65_000 : 40_000,
+                                    });
                                     if (scrapeResult && scrapeResult.imageUrl) {
                                         details.imageUrl = scrapeResult.imageUrl;
                                         if (Array.isArray(scrapeResult.reconciledDiscography)) {
@@ -2116,13 +2246,14 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         }
                                     }
                                     else {
-                                        // TIER 4 FALLBACK (Option P2): Preserve existing text-only discography only on transient pacer aborts
-                                        // or primary seeds; clean Tier 4 non-seed peers will be pruned from finalGraph pre-Step-3.
-                                        const isTransientPacerAbort = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
-                                        if (isTransientPacerAbort) {
+                                        // TIER 4 FALLBACK (Option P2): Preserve existing text-only discography only on job-wide pacer aborts
+                                        // or primary seeds; clean Tier 4 and per-artist-capped peers will be pruned pre-Step-3.
+                                        const isJobWideTimeoutOrRateLimit = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
+                                        const isPerArtistCapReached = Boolean(scrapeResult?.perArtistCapReached && !isJobWideTimeoutOrRateLimit);
+                                        if (isJobWideTimeoutOrRateLimit) {
                                             isTransientScrapeFailure = true;
                                         }
-                                        const preservedDiscography = (isSeedEntity || isTransientPacerAbort)
+                                        const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)
                                             ? (Array.isArray(scrapeResult?.reconciledDiscography)
                                                 ? scrapeResult.reconciledDiscography
                                                 : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums))
@@ -2131,9 +2262,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                             ? 'rate-limited'
                                             : scrapeResult?.deadlineReached
                                                 ? 'deadline-budget-reached'
-                                                : null;
-                                        if (!isSeedEntity && !isTransientPacerAbort) {
-                                            console.warn(`[Image Scraper / Rule 38 Option P2] Unverified peer ${searchArtistName}: setting not-found, clearing unverified discography to [], and queuing pre-Step-3 peer pruning.`);
+                                                : isPerArtistCapReached
+                                                    ? 'per-artist-cap-reached'
+                                                    : null;
+                                        if (!isSeedEntity && !isJobWideTimeoutOrRateLimit) {
+                                            console.warn(`[Image Scraper / Rule 38 Option P2] Unverified peer ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}: setting not-found, clearing unverified discography to [], and queuing pre-Step-3 peer pruning.`);
                                         }
                                         else {
                                             console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
@@ -2143,7 +2276,9 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         details.itunesArtistId = null;
                                         details.heroItunesCollectionId = null;
                                         if (!scrapeResult?.rateLimited && !scrapeResult?.deadlineReached) {
-                                            details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                                            if (!isPerArtistCapReached) {
+                                                details.itunesScrapeVersion = curatorService_1.CURRENT_ITUNES_SCRAPE_VERSION;
+                                            }
                                         }
                                     }
                                 }
@@ -2359,6 +2494,17 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 });
                 if (p2Result.prunedPeerIds.length > 0) {
                     console.log(`[Quality Baseline] [Option P2] Pruned ${p2Result.prunedPeerIds.length} unverified peer artist(s) [${p2Result.prunedPeerIds.join(', ')}] and ${p2Result.prunedOrphanIds.length} orphaned node(s) before Step 3${p2Result.floorCapped ? ' (floor-capped >= 2 artists)' : ''}.`);
+                }
+                const failClosedDecision = evaluatePostHydrationFailClosedGate({
+                    finalGraph,
+                    stagedEntries,
+                    detailsCacheEntries,
+                    pruneResult: p2Result,
+                    minVerifiedArtists: Math.max(2, artistList.length),
+                });
+                if (failClosedDecision.shouldAbort && failClosedDecision.errorCode) {
+                    console.error(`[Fail-Closed Gate] Aborting scene cleanly (${failClosedDecision.errorCode}): ${failClosedDecision.reason}`);
+                    throw new Error(`${failClosedDecision.errorCode}: ${failClosedDecision.reason}`);
                 }
                 // [Stage 2 LLM Pass] Mint a full, deep-cut-aware Roots Breakdown
                 // [Stage 2 LLM Pass] Mint a full, deep-cut-aware Roots Breakdown unconditionally.
@@ -3731,6 +3877,25 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 ]);
                                 if (tokens.length > 0) {
                                     selfHealPatch.searchTokens = tokens;
+                                }
+                            }
+                            if (existingData &&
+                                recDetails?.details?.origin &&
+                                (0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(recDetails.details.origin, entityExpectedIso)) {
+                                let parsedExistingOriginDetails = existingData.detailsCache;
+                                if (typeof parsedExistingOriginDetails === 'string') {
+                                    try {
+                                        parsedExistingOriginDetails = JSON.parse(parsedExistingOriginDetails);
+                                    }
+                                    catch {
+                                        parsedExistingOriginDetails = null;
+                                    }
+                                }
+                                const existingOriginVal = parsedExistingOriginDetails?.details?.origin;
+                                if (typeof existingOriginVal === 'string' &&
+                                    existingOriginVal !== recDetails.details.origin &&
+                                    !(0, originGeoVerifier_1.isOriginCityVerifiedForCountry)(existingOriginVal, entityExpectedIso)) {
+                                    selfHealPatch['detailsCache.details.origin'] = recDetails.details.origin;
                                 }
                             }
                             if (Object.keys(selfHealPatch).length > 0) {
