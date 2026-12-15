@@ -91,7 +91,8 @@ import { ArrowLeft, Pin } from 'lucide-react';
 import { GravityDots } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { INPUT_LIMITS } from '../shared/inputLimits';
-import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio, EscapeHatchCombobox } from './SharedModals';
+import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio, EscapeHatchCombobox, CurationFailureModal } from './SharedModals';
+import { translateError } from '../services/errorTranslationLayer';
 import { DashboardProjectCard } from './DashboardProjectCard';
 import { extractInitials, generateDeterministicGradient, nodeTypeColorMap } from '../utils/formatters';
 
@@ -757,7 +758,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoTopUpQty, setDemoTopUpQty] = useState<number>(100);
     const [demoTopUpWaiver, setDemoTopUpWaiver] = useState<boolean>(false);
     const [demoRenameInput, setDemoRenameInput] = useState<string>('Baltimore Hardcore Roots');
-    const [demoValidationMode, setDemoValidationMode] = useState<'verified' | 'escape' | 'collision'>('escape');
+    const [demoValidationMode, setDemoValidationMode] = useState<'verified' | 'escape' | 'collision' | 'unverified'>('escape');
+    const [demoFailureMode, setDemoFailureMode] = useState<'full' | 'partial' | 'coverage'>('full');
     const [demoEscapeOrigin, setDemoEscapeOrigin] = useState<string>('');
     const [demoEscapeGenre, setDemoEscapeGenre] = useState<string>('');
     const containerRef = useRef<HTMLDivElement>(null);
@@ -3346,7 +3348,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <span className="text-xs text-zinc-400">Unified recessed verification card, flattened hairline Escape Hatch, searchable Origin &amp; Genre comboboxes, and streamlined estimate strip.</span>
                                             </div>
                                             <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
-                                                {(['verified', 'escape', 'collision'] as const).map((mode) => (
+                                                {(['verified', 'escape', 'collision', 'unverified'] as const).map((mode) => (
                                                     <button
                                                         key={mode}
                                                         type="button"
@@ -3357,7 +3359,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 : 'text-zinc-500 hover:text-zinc-300'
                                                         }`}
                                                     >
-                                                        {mode === 'escape' ? 'Escape Hatch' : mode === 'collision' ? 'Collision' : 'Verified'}
+                                                        {mode === 'escape' ? 'Escape Hatch' : mode === 'collision' ? 'Collision' : mode === 'unverified' ? 'Unverified' : 'Verified'}
                                                     </button>
                                                 ))}
                                             </div>
@@ -3394,6 +3396,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 ))}
                                                             </div>
                                                         </div>
+                                                    ) : demoValidationMode === 'unverified' ? (
+                                                        <ArtistVerificationCard
+                                                            name="Unknown Demo Band"
+                                                            origin=""
+                                                            sceneLabels={['Scene 1']}
+                                                            onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                        />
                                                     ) : (
                                                         <ArtistVerificationCard
                                                             name="Afraid To Die"
@@ -3449,13 +3458,55 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         type="button"
                                                         variant="primary"
                                                         size="md"
-                                                        disabled={demoValidationMode === 'escape'}
-                                                        className={demoValidationMode === 'escape' ? 'opacity-50 cursor-not-allowed' : ''}
+                                                        disabled={demoValidationMode === 'escape' || demoValidationMode === 'unverified'}
+                                                        className={demoValidationMode === 'escape' || demoValidationMode === 'unverified' ? 'opacity-50 cursor-not-allowed' : ''}
                                                     >
                                                         Confirm &amp; Generate
                                                     </Button>
                                                 </ModalFooter>
                                             </ModalContainer>
+                                        </div>
+                                    </div>
+
+                                    {/* Variant 6 (Full-Width): Curation Failure & Refund */}
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4" data-testid="design-system-failure-modal-preview">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Curation Failure &amp; Refund (max-w-lg)</span>
+                                                <span className="text-xs text-zinc-400">Persistent failure dialog with plain-language status copy, single-source emerald refund receipt card, and explicit dismissal.</span>
+                                            </div>
+                                            <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
+                                                {(['full', 'partial', 'coverage'] as const).map((mode) => (
+                                                    <button
+                                                        key={mode}
+                                                        type="button"
+                                                        onClick={() => setDemoFailureMode(mode)}
+                                                        className={`px-2.5 py-1 rounded-md text-[10px] font-mono uppercase transition-colors cursor-pointer ${
+                                                            demoFailureMode === mode
+                                                                ? 'bg-zinc-800 text-white'
+                                                                : 'text-zinc-500 hover:text-zinc-300'
+                                                        }`}
+                                                    >
+                                                        {mode === 'partial' ? 'Partial Failure' : mode === 'coverage' ? 'Coverage Limit' : 'Full Failure'}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <CurationFailureModal
+                                                isOpen
+                                                inline
+                                                isPartial={demoFailureMode === 'partial'}
+                                                message={
+                                                    demoFailureMode === 'partial'
+                                                        ? translateError('timed out').userFriendlyMessage
+                                                        : demoFailureMode === 'coverage'
+                                                            ? translateError('UNVERIFIED_SEED_ENTITY').userFriendlyMessage
+                                                            : translateError('CATALOG_VERIFICATION_TIMEOUT').userFriendlyMessage
+                                                }
+                                                onDismiss={() => {}}
+                                                onBackToDashboard={() => {}}
+                                            />
                                         </div>
                                     </div>
                             </div>

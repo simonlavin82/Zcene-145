@@ -487,6 +487,34 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(screen.queryByTestId('curation-failure-dashboard-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
     unmount();
+
+    const inlineRender = render(
+      <CurationFailureModal
+        isOpen={true}
+        inline={true}
+        isPartial={false}
+        message={timeoutMsg}
+        onDismiss={onDismiss}
+        onBackToDashboard={onBackToDashboard}
+      />
+    );
+    expect(screen.getByTestId('curation-failure-modal')).toBeInTheDocument();
+    expect(document.querySelector('[class*="fixed inset-0"]')).toBeNull();
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Tokens refunded');
+    inlineRender.unmount();
+
+    const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+    const dialogsStart = dsSrc.indexOf('<section id="dialogs">');
+    const dialogsEnd = dsSrc.indexOf('<section id="docs-navigation"');
+    const dialogsSection = dsSrc.slice(dialogsStart, dialogsEnd);
+    expect(dialogsSection).toContain('design-system-failure-modal-preview');
+    expect(dialogsSection).toContain('<CurationFailureModal');
+    expect(dialogsSection).toContain('inline');
+    expect(dialogsSection).toContain("'full'");
+    expect(dialogsSection).toContain("'partial'");
+    expect(dialogsSection).toContain("'coverage'");
+    expect(dialogsSection).toContain("'unverified'");
+    expect(dialogsSection).not.toContain('\u2014');
   });
 
   it('11. never auto-dismisses CurationFailureModal over 60 seconds without explicit user dismissal', () => {

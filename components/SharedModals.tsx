@@ -3309,6 +3309,7 @@ export function ConsolidatedValidationModal({
 
 export interface CurationFailureModalProps {
   isOpen: boolean;
+  inline?: boolean;
   isPartial?: boolean;
   message?: string | null;
   onDismiss: () => void;
@@ -3317,6 +3318,7 @@ export interface CurationFailureModalProps {
 
 export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
   isOpen,
+  inline = false,
   isPartial = false,
   message,
   onDismiss,
@@ -3340,67 +3342,75 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
     ? 'Your completed scenes were saved cleanly, and tokens for the remaining scenes have been returned to your balance.'
     : 'Your tokens have been returned to your balance and no incomplete scene was saved.';
 
-  return (
-    <ModalBackdrop className="z-[1200]" onClick={onDismiss}>
-      <ModalContainer data-testid="curation-failure-modal">
-        <ModalHeader className="shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">
-              error
+  const modalContent = (
+    <ModalContainer inline={inline} data-testid="curation-failure-modal">
+      <ModalHeader className="shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="material-symbols-outlined text-red-400 !text-[18px] shrink-0">
+            error
+          </span>
+          <h3 className={MODAL_TITLE_CLASS} data-testid="curation-failure-title">
+            {titleText}
+          </h3>
+        </div>
+        <ModalCloseButton onClick={onDismiss} />
+      </ModalHeader>
+
+      <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-300">
+        <p data-testid="curation-failure-message" className="leading-relaxed text-zinc-200">
+          {trimmedMessage}
+        </p>
+
+        <ModalReceiptCard data-testid="curation-failure-refund-card">
+          <div className="flex items-start gap-2.5">
+            <span className="material-symbols-outlined text-emerald-400 !text-[18px] shrink-0 mt-0.5">
+              check_circle
             </span>
-            <h3 className={MODAL_TITLE_CLASS} data-testid="curation-failure-title">
-              {titleText}
-            </h3>
-          </div>
-          <ModalCloseButton onClick={onDismiss} />
-        </ModalHeader>
-
-        <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-300">
-          <p data-testid="curation-failure-message" className="leading-relaxed text-zinc-200">
-            {trimmedMessage}
-          </p>
-
-          <ModalReceiptCard data-testid="curation-failure-refund-card">
-            <div className="flex items-start gap-2.5">
-              <span className="material-symbols-outlined text-emerald-400 !text-[18px] shrink-0 mt-0.5">
-                check_circle
-              </span>
-              <div className="space-y-1 min-w-0">
-                <div className="text-xs font-medium text-emerald-300">
-                  {refundHeading}
-                </div>
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  {refundDetail}
-                </p>
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-medium text-emerald-300">
+                {refundHeading}
               </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                {refundDetail}
+              </p>
             </div>
-          </ModalReceiptCard>
-        </ModalBody>
+          </div>
+        </ModalReceiptCard>
+      </ModalBody>
 
-        <ModalFooter className="shrink-0">
-          {onBackToDashboard && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              data-testid="curation-failure-dashboard-btn"
-              onClick={onBackToDashboard}
-              className="!px-4"
-            >
-              Back to Dashboard
-            </Button>
-          )}
+      <ModalFooter className="shrink-0">
+        {onBackToDashboard && (
           <Button
             type="button"
-            variant="primary"
+            variant="ghost"
             size="md"
-            data-testid="curation-failure-dismiss-btn"
-            onClick={onDismiss}
+            data-testid="curation-failure-dashboard-btn"
+            onClick={onBackToDashboard}
+            className="!px-4"
           >
-            Got It
+            Back to Dashboard
           </Button>
-        </ModalFooter>
-      </ModalContainer>
+        )}
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          data-testid="curation-failure-dismiss-btn"
+          onClick={onDismiss}
+        >
+          Got It
+        </Button>
+      </ModalFooter>
+    </ModalContainer>
+  );
+
+  if (inline) {
+    return modalContent;
+  }
+
+  return (
+    <ModalBackdrop className="z-[1200]" onClick={onDismiss}>
+      {modalContent}
     </ModalBackdrop>
   );
 };
