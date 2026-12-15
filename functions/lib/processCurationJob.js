@@ -9,6 +9,7 @@ exports.canonicalizeAndPruneSceneGraph = canonicalizeAndPruneSceneGraph;
 exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
 exports.sanitizeUndefinedProperties = sanitizeUndefinedProperties;
 exports.normalizeDetailsForWrite = normalizeDetailsForWrite;
+exports.pruneUnverifiedPeerArtistsFromGraph = pruneUnverifiedPeerArtistsFromGraph;
 const firestore_1 = require("firebase-functions/v2/firestore");
 const app_1 = require("firebase-admin/app");
 const firestore_2 = require("firebase-admin/firestore");
@@ -630,6 +631,209 @@ function normalizeDetailsForWrite(details) {
     return {
         ...rest,
         imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
+    };
+}
+/**
+ * Option P2 (100% Front-Door-to-Zine Symmetry):
+ * Evaluates every non-seed artist node directly against detailsCacheEntries + transientScrapeFailureIds
+ * right inside Surgical Graph Pruning (before Step 2B, Step 3 Zine prose, Step 5, and Step 6).
+ * Prunes unverified clean Tier 4 peers, strips dangling links, removes resulting orphaned
+ * label/genre/country/founded nodes, and preserves a safe >= 2 artist floor.
+ */
+function pruneUnverifiedPeerArtistsFromGraph(params) {
+    const { finalGraph, detailsCacheEntries, stagedEntries, recommendedEntities, seedNorms, resolvedSeedNormMap, } = params;
+    if (!finalGraph || !Array.isArray(finalGraph.nodes)) {
+        return { prunedPeerIds: [], prunedOrphanIds: [], floorCapped: false };
+    }
+    const getLinkEndpointId = (ep) => (typeof ep === 'string' ? ep : String(ep?.id ?? '')).trim();
+    const protectedSeedIds = new Set(seedNorms);
+    for (const sNorm of seedNorms) {
+        const resolved = resolvedSeedNormMap.get(sNorm);
+        if (resolved)
+            protectedSeedIds.add(resolved);
+    }
+    const isProtectedSeed = (nodeId) => {
+        const normId = (0, curatorService_1.normalizeArtistId)(nodeId);
+        if (protectedSeedIds.has(nodeId) || protectedSeedIds.has(normId))
+            return true;
+        return seedNorms.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, normId));
+    };
+    const transientScrapeFailureIds = new Set();
+    const labelCachePairs = new Set();
+    for (const staged of stagedEntries) {
+        if (!staged?.pair)
+            continue;
+        if (staged.isLabel) {
+            labelCachePairs.add(staged.pair);
+            continue;
+        }
+        if (staged.isTransientScrapeFailure) {
+            const k = String(staged.pair[0] || '');
+            if (k) {
+                transientScrapeFailureIds.add(k);
+                const kNorm = (0, curatorService_1.normalizeArtistId)(k);
+                if (kNorm)
+                    transientScrapeFailureIds.add(kNorm);
+            }
+        }
+    }
+    const findArtistCacheEntry = (nodeId) => {
+        const nodeNorm = (0, curatorService_1.normalizeArtistId)(nodeId);
+        for (const pair of detailsCacheEntries) {
+            if (!pair || labelCachePairs.has(pair))
+                continue;
+            const entryKey = String(pair[0] || '');
+            if (!entryKey)
+                continue;
+            if (entryKey === nodeId ||
+                (0, curatorService_1.normalizeArtistId)(entryKey) === nodeNorm ||
+                (0, isoCountries_1.isEntitySeedMatch)(nodeNorm, entryKey)) {
+                return pair;
+            }
+        }
+        return undefined;
+    };
+    const allArtistNodes = finalGraph.nodes.filter((n) => ((n?.type || 'artist').toLowerCase() === 'artist'));
+    const prunablePeerOrder = [];
+    for (const node of allArtistNodes) {
+        const nodeId = String(node?.id || '').trim();
+        if (!nodeId || isProtectedSeed(nodeId))
+            continue;
+        const nodeNorm = (0, curatorService_1.normalizeArtistId)(nodeId);
+        const matchedEntry = findArtistCacheEntry(nodeId);
+        const matchedKey = matchedEntry ? String(matchedEntry[0] || '') : '';
+        const matchedNorm = matchedKey ? (0, curatorService_1.normalizeArtistId)(matchedKey) : '';
+        const details = matchedEntry?.[1];
+        const isTransientFailure = transientScrapeFailureIds.has(nodeId) ||
+            transientScrapeFailureIds.has(nodeNorm) ||
+            (matchedKey !== '' && transientScrapeFailureIds.has(matchedKey)) ||
+            (matchedNorm !== '' && transientScrapeFailureIds.has(matchedNorm));
+        if (isTransientFailure)
+            continue;
+        if (details && (0, cacheQualification_1.isCatalogVerifiedArtist)(details))
+            continue;
+        if (details && details._isReadOnly && (0, curatorService_1.isVerifiedItunesArtworkUrl)(details.imageUrl))
+            continue;
+        prunablePeerOrder.push(nodeId);
+    }
+    const maxPrunable = Math.max(0, allArtistNodes.length - 2);
+    const floorCapped = prunablePeerOrder.length > maxPrunable;
+    const prunedPeerIdsArr = prunablePeerOrder.slice(0, maxPrunable);
+    if (prunedPeerIdsArr.length === 0) {
+        return { prunedPeerIds: [], prunedOrphanIds: [], floorCapped };
+    }
+    const prunedPeerSet = new Set(prunedPeerIdsArr);
+    const prunedPeerNormSet = new Set(prunedPeerIdsArr.map((id) => (0, curatorService_1.normalizeArtistId)(id)).filter(Boolean));
+    finalGraph.nodes = finalGraph.nodes.filter((n) => !prunedPeerSet.has(String(n?.id || '').trim()));
+    if (Array.isArray(finalGraph.links)) {
+        finalGraph.links = finalGraph.links.filter((link) => {
+            const srcId = getLinkEndpointId(link?.source);
+            const tgtId = getLinkEndpointId(link?.target);
+            return srcId !== '' && tgtId !== '' && !prunedPeerSet.has(srcId) && !prunedPeerSet.has(tgtId);
+        });
+    }
+    // Immediate pre-Step-3 orphan non-artist cleanup (labels, genres, countries, founded years)
+    const survivingArtistIds = new Set(finalGraph.nodes
+        .filter((n) => ((n?.type || 'artist').toLowerCase() === 'artist'))
+        .map((n) => String(n?.id || '').trim())
+        .filter(Boolean));
+    const nonArtistsLinkedToSurvivingArtist = new Set();
+    if (Array.isArray(finalGraph.links)) {
+        for (const link of finalGraph.links) {
+            const srcId = getLinkEndpointId(link?.source);
+            const tgtId = getLinkEndpointId(link?.target);
+            if (!srcId || !tgtId)
+                continue;
+            if (survivingArtistIds.has(srcId))
+                nonArtistsLinkedToSurvivingArtist.add(tgtId);
+            if (survivingArtistIds.has(tgtId))
+                nonArtistsLinkedToSurvivingArtist.add(srcId);
+        }
+    }
+    const prunedOrphanIdsArr = [];
+    const prunedOrphanLabelIds = new Set();
+    const prunedOrphanLabelNorms = new Set();
+    finalGraph.nodes = finalGraph.nodes.filter((n) => {
+        const typeLower = (n?.type || 'artist').toLowerCase();
+        if (typeLower === 'artist')
+            return true;
+        const nodeId = String(n?.id || '').trim();
+        if (!nodeId || nonArtistsLinkedToSurvivingArtist.has(nodeId))
+            return true;
+        prunedOrphanIdsArr.push(nodeId);
+        if (typeLower === 'label') {
+            prunedOrphanLabelIds.add(nodeId);
+            const lblNorm = (0, curatorService_1.normalizeLabelId)(nodeId) || (0, curatorService_1.normalizeLabelId)(n?.label || '');
+            if (lblNorm)
+                prunedOrphanLabelNorms.add(lblNorm);
+        }
+        return false;
+    });
+    if (prunedOrphanIdsArr.length > 0 && Array.isArray(finalGraph.links)) {
+        const orphanSet = new Set(prunedOrphanIdsArr);
+        finalGraph.links = finalGraph.links.filter((link) => {
+            const srcId = getLinkEndpointId(link?.source);
+            const tgtId = getLinkEndpointId(link?.target);
+            return srcId !== '' && tgtId !== '' && !orphanSet.has(srcId) && !orphanSet.has(tgtId);
+        });
+    }
+    const matchesPrunedArtist = (rawKey) => {
+        if (!rawKey)
+            return false;
+        if (prunedPeerSet.has(rawKey))
+            return true;
+        const normKey = (0, curatorService_1.normalizeArtistId)(rawKey);
+        if (prunedPeerNormSet.has(normKey))
+            return true;
+        return Array.from(prunedPeerNormSet).some((pNorm) => (0, isoCountries_1.isEntitySeedMatch)(pNorm, normKey));
+    };
+    const matchesPrunedOrphanLabel = (rawKey) => {
+        if (!rawKey)
+            return false;
+        if (prunedOrphanLabelIds.has(rawKey))
+            return true;
+        const normLbl = (0, curatorService_1.normalizeLabelId)(rawKey);
+        return normLbl !== '' && prunedOrphanLabelNorms.has(normLbl);
+    };
+    const removedPairs = new Set();
+    for (let i = detailsCacheEntries.length - 1; i >= 0; i--) {
+        const pair = detailsCacheEntries[i];
+        const entryKey = String(pair?.[0] || '').trim();
+        const isLbl = labelCachePairs.has(pair);
+        const shouldDrop = isLbl
+            ? matchesPrunedOrphanLabel(entryKey)
+            : matchesPrunedArtist(entryKey);
+        if (shouldDrop) {
+            removedPairs.add(pair);
+            detailsCacheEntries.splice(i, 1);
+        }
+    }
+    for (let i = stagedEntries.length - 1; i >= 0; i--) {
+        const staged = stagedEntries[i];
+        const entryKey = String(staged?.pair?.[0] || '').trim();
+        const shouldDrop = removedPairs.has(staged.pair) ||
+            (staged.isLabel ? matchesPrunedOrphanLabel(entryKey) : matchesPrunedArtist(entryKey));
+        if (shouldDrop) {
+            stagedEntries.splice(i, 1);
+        }
+    }
+    for (let i = recommendedEntities.length - 1; i >= 0; i--) {
+        const ent = recommendedEntities[i];
+        if (!ent)
+            continue;
+        const entId = String(ent.id || '').trim();
+        const origId = String(ent.originalNodeId || '').trim();
+        const shouldDrop = ent.type === 'label'
+            ? (matchesPrunedOrphanLabel(entId) || matchesPrunedOrphanLabel(origId))
+            : (matchesPrunedArtist(entId) || matchesPrunedArtist(origId));
+        if (shouldDrop) {
+            recommendedEntities.splice(i, 1);
+        }
+    }
+    return {
+        prunedPeerIds: prunedPeerIdsArr,
+        prunedOrphanIds: prunedOrphanIdsArr,
+        floorCapped,
     };
 }
 /**
@@ -1832,6 +2036,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 searchArtistName = details.details.artist;
                             }
                         }
+                        let isTransientScrapeFailure = false;
                         if (details) {
                             if (!details.details) {
                                 details.details = { genre: "", origin: "", founded: "", notableArtists: [] };
@@ -1871,9 +2076,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         }
                                     }
                                     else {
-                                        // TIER 4 FALLBACK (Option P1): Preserve existing text-only discography only on transient pacer aborts
-                                        // or primary seeds; for clean Tier 4 misses on non-seed peers, strip unverified/contradicted albums to [].
+                                        // TIER 4 FALLBACK (Option P2): Preserve existing text-only discography only on transient pacer aborts
+                                        // or primary seeds; clean Tier 4 non-seed peers will be pruned from finalGraph pre-Step-3.
                                         const isTransientPacerAbort = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
+                                        if (isTransientPacerAbort) {
+                                            isTransientScrapeFailure = true;
+                                        }
                                         const preservedDiscography = (isSeedEntity || isTransientPacerAbort)
                                             ? (Array.isArray(scrapeResult?.reconciledDiscography)
                                                 ? scrapeResult.reconciledDiscography
@@ -1885,7 +2093,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                                 ? 'deadline-budget-reached'
                                                 : null;
                                         if (!isSeedEntity && !isTransientPacerAbort) {
-                                            console.warn(`[Image Scraper / Rule 38 Option P1] Unverified peer ${searchArtistName}: setting not-found, clearing unverified discography to [], and quarantining from Tier 1.`);
+                                            console.warn(`[Image Scraper / Rule 38 Option P2] Unverified peer ${searchArtistName}: setting not-found, clearing unverified discography to [], and queuing pre-Step-3 peer pruning.`);
                                         }
                                         else {
                                             console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
@@ -1907,7 +2115,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         }
                                     }
                                     else {
-                                        console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and clearing unverified discography for non-seed peers.`);
+                                        isTransientScrapeFailure = true;
+                                        console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving peer under transient error guard.`);
                                         details.imageUrl = 'not-found';
                                         details.discography = isSeedEntity
                                             ? (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums)
@@ -1964,7 +2173,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         if (!details)
                             return null;
                         // Sync strictly to the topology node ID, ignoring any internal deduplication mutation.
-                        return { isLabel, pair: [entityObj.id, details] };
+                        return {
+                            isLabel,
+                            pair: [entityObj.id, details],
+                            ...(isTransientScrapeFailure ? { isTransientScrapeFailure: true } : {}),
+                        };
                     }));
                     const nonNullChunkResults = chunkResults.filter((r) => Boolean(r));
                     console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
@@ -2094,6 +2307,18 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         });
                         console.log(`[Quality Baseline] Pruned ${prunedIds.size} hollow node(s) and their connections from the graph.`);
                     }
+                }
+                // Option P2: Prune unverified clean Tier 4 non-seed peer artists & resulting orphan metadata/labels pre-Step-3
+                const p2Result = pruneUnverifiedPeerArtistsFromGraph({
+                    finalGraph,
+                    detailsCacheEntries,
+                    stagedEntries,
+                    recommendedEntities,
+                    seedNorms: artistList.map((a) => (0, curatorService_1.normalizeArtistId)(a)),
+                    resolvedSeedNormMap,
+                });
+                if (p2Result.prunedPeerIds.length > 0) {
+                    console.log(`[Quality Baseline] [Option P2] Pruned ${p2Result.prunedPeerIds.length} unverified peer artist(s) [${p2Result.prunedPeerIds.join(', ')}] and ${p2Result.prunedOrphanIds.length} orphaned node(s) before Step 3${p2Result.floorCapped ? ' (floor-capped >= 2 artists)' : ''}.`);
                 }
                 // [Stage 2 LLM Pass] Mint a full, deep-cut-aware Roots Breakdown
                 // [Stage 2 LLM Pass] Mint a full, deep-cut-aware Roots Breakdown unconditionally.

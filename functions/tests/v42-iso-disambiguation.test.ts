@@ -1,4 +1,45 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('firebase-functions/v2/firestore', () => ({
+  onDocumentCreated: vi.fn((_opts: any, handler: any) => handler),
+}));
+
+vi.mock('firebase-functions/v2/https', () => ({
+  onCall: vi.fn((_opts: any, handler: any) => handler),
+  HttpsError: class MockHttpsError extends Error {
+    code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
+}));
+
+vi.mock('firebase-admin/app', () => ({
+  getApps: () => [{ name: 'mock' }],
+  initializeApp: vi.fn(),
+}));
+
+vi.mock('firebase-admin/auth', () => ({
+  getAuth: () => ({}),
+}));
+
+vi.mock('firebase-admin/firestore', () => ({
+  getFirestore: () => ({
+    settings: vi.fn(),
+    collection: vi.fn(),
+  }),
+  FieldValue: {
+    serverTimestamp: () => ({ __sentinel: 'serverTimestamp' }),
+    increment: (amount: number) => ({ __sentinel: 'increment', amount }),
+    delete: () => ({ __sentinel: 'delete' }),
+  },
+  Timestamp: {
+    fromMillis: (ms: number) => ({ toMillis: () => ms }),
+  },
+}));
+
+import { pruneUnverifiedPeerArtistsFromGraph } from '../src/processCurationJob';
 import {
   ISO_TO_COUNTRY_NAME,
   extractCountrySlug,
@@ -1523,22 +1564,203 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(healerSrc).toContain('persistedToTier1: shouldPersistToTier1');
     });
 
-    it('10. Option P1 Peer Quarantine: clean Tier 4 misses strip peer discography to [] inside private snapshot and block Tier 1 + router stub writes', async () => {
+    it('10. Option P2 Pre-Step-3 Peer Pruning & Box 4 Copy: prunes unverified Tier 4 peers pre-Step-3, tracks transient failures, keeps Step 6 Tier 1 quarantine, and enforces tightened Box 4 copy', async () => {
       const fs = await import('fs');
       const path = await import('path');
       const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      const pipelineSrc = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
       const healerSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
 
-      // Peer on clean Tier 4 miss strips discography to [] while still returning entity in detailsCacheEntries
-      expect(workerSrc).toContain('Option P1');
+      // Option P2 source invariants
+      expect(workerSrc).toContain('pruneUnverifiedPeerArtistsFromGraph(');
+      expect(workerSrc).toContain('transientScrapeFailureIds');
+      expect(workerSrc).toContain('isTransientScrapeFailure');
       expect(workerSrc).toContain('!isSeedEntity && !isTransientPacerAbort');
       expect(workerSrc).toContain('const preservedDiscography = (isSeedEntity || isTransientPacerAbort)');
       expect(workerSrc).toContain('details.discography = preservedDiscography;');
       expect(healerSrc).toContain('synthesizedDetails.discography = isTransientPacerAbort');
       expect(healerSrc).toContain(': [];');
 
-      // Step 6 Tier 1 quarantine blocks !isCatalogVerifiedArtist from /artists/{id} writes and router stubs
+      // Step 6 Tier 1 quarantine remains intact as defense-in-depth
       expect(workerSrc).toContain('if (!isLabel && !recDetails?._isReadOnly && !isCatalogVerifiedArtist(recDetails))');
+
+      // Box 4 tightened zero-em-dash copy in validateSeedOriginCallable
+      expect(pipelineSrc).toContain('Zcene only maps artists with an established catalog.');
+      expect(pipelineSrc).toContain("Still couldn't verify");
+    });
+
+    it('11. Option P2 Runtime Pruner: excises unverified peers + dangling links + orphaned metadata/labels while preserving <1920 classical, transient failures, verified legacy docs & >= 2 artist floor', () => {
+      const appleArt = 'https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/11/22/33/600x600bb.jpg';
+      const makeVerifiedArtist = (name: string, origin: string, itunesId: number | null, genre = 'Post-Hardcore', founded = '1990') => ({
+        summary: `${name} is an established artist documented in the scene catalog.`,
+        recommendationReason: 'Key foundational artist in the local scene lineage.',
+        imageUrl: appleArt,
+        itunesArtistId: itunesId,
+        itunesScrapeVersion: 4,
+        discography: [{ albumName: 'Record One', releaseYear: founded }],
+        members: ['Member One (Vocals)'],
+        notableArtists: ['Peer Act A', 'Peer Act B'],
+        sonicDna: { aggression: 7, atmosphere: 6, melody: 5, experimentation: 5, electronic: 2, drive: 8 },
+        details: { artist: name, origin, genre, style: 'Raw', founded },
+      });
+      const makeUnverifiedArtist = (name: string, origin: string) => ({
+        summary: `${name} could not be confirmed in the digital music catalog.`,
+        recommendationReason: 'Unverified peer candidate.',
+        imageUrl: 'not-found',
+        itunesArtistId: null,
+        itunesScrapeVersion: 4,
+        discography: [],
+        members: [],
+        notableArtists: ['Seed Artist'],
+        sonicDna: { aggression: 7, atmosphere: 5, melody: 5, experimentation: 4, electronic: 1, drive: 7 },
+        details: { artist: name, origin, genre: 'Hardcore Punk', style: 'Raw', founded: '2025' },
+      });
+
+      const resolvedSeedNormMap = new Map<string, string>([['fugazi', 'fugazi-us']]);
+
+      // Case A-E: Mixed verified, <1920 classical, transient failure, legacy _isReadOnly CDN doc, cached & cold Tier 4 misses, string + {id} links, shared vs orphaned metadata/labels
+      const sharedLabelEntry: [string, any] = ['dischord', { summary: 'Washington DC independent punk imprint founded in 1980.', imageUrl: null, recommendationReason: 'Iconic regional DIY label.', details: { genre: 'Hardcore Punk', origin: 'USA', founded: '1980' }, discography: [] }];
+      const orphanLabelEntry: [string, any] = ['phantom-tapes', { summary: 'Small fictional cassette label tied only to unverified band.', imageUrl: null, recommendationReason: 'Only signed the pruned peer.', details: { genre: 'Hardcore Punk', origin: 'UK', founded: '2025' }, discography: [] }];
+
+      const transientEntry: [string, any] = ['transient-act-us', makeUnverifiedArtist('Transient Act', 'USA')];
+      const hydratedPhantomEntry: [string, any] = ['phantom-peer-gb', makeUnverifiedArtist('Phantom Peer', 'UK')];
+      const cachedUnverifiedEntry: [string, any] = ['cached-unverified-gb', makeUnverifiedArtist('Cached Unverified', 'UK')];
+      const classicalPeerEntry: [string, any] = ['beethoven-de', makeVerifiedArtist('Ludwig van Beethoven', 'Germany', null, 'Classical', '1770')];
+      const legacyVerifiedEntry: [string, any] = [
+        'legacy-verified-us',
+        { ...makeVerifiedArtist('Legacy Verified', 'USA', null, 'Punk', '1993'), _isReadOnly: true },
+      ];
+
+      const detailsCacheEntries: [string, any][] = [
+        ['fugazi-us', makeVerifiedArtist('Fugazi', 'USA', 501)],
+        classicalPeerEntry,
+        transientEntry,
+        legacyVerifiedEntry,
+        hydratedPhantomEntry,
+        cachedUnverifiedEntry,
+        sharedLabelEntry,
+        orphanLabelEntry,
+      ];
+
+      // Note: cached-unverified-gb & shared/classical/legacy came from Step 0 / cache and are absent from stagedEntries,
+      // proving Option P2 inspects detailsCacheEntries + transientScrapeFailureIds directly for cached & cold peers alike.
+      const stagedEntries: Array<{ isLabel: boolean; pair: [string, any]; isTransientScrapeFailure?: boolean }> = [
+        { isLabel: false, pair: detailsCacheEntries[0] },
+        { isLabel: false, pair: transientEntry, isTransientScrapeFailure: true },
+        { isLabel: false, pair: hydratedPhantomEntry },
+        { isLabel: true, pair: sharedLabelEntry },
+        { isLabel: true, pair: orphanLabelEntry },
+      ];
+
+      const recommendedEntities = [
+        { id: 'fugazi-us', originalNodeId: 'fugazi-us', name: 'Fugazi', type: 'artist' },
+        { id: 'beethoven-de', originalNodeId: 'beethoven-de', name: 'Ludwig van Beethoven', type: 'artist' },
+        { id: 'transient-act-us', originalNodeId: 'transient-act-us', name: 'Transient Act', type: 'artist' },
+        { id: 'legacy-verified-us', originalNodeId: 'legacy-verified-us', name: 'Legacy Verified', type: 'artist' },
+        { id: 'phantom-peer-gb', originalNodeId: 'phantom-peer-gb', name: 'Phantom Peer', type: 'artist' },
+        { id: 'cached-unverified-gb', originalNodeId: 'cached-unverified-gb', name: 'Cached Unverified', type: 'artist' },
+        { id: 'dischord', originalNodeId: 'dischord', name: 'Dischord', type: 'label' },
+        { id: 'phantom-tapes', originalNodeId: 'phantom-tapes', name: 'Phantom Tapes', type: 'label' },
+      ];
+
+      const finalGraph: any = {
+        nodes: [
+          { id: 'fugazi-us', type: 'artist', label: 'Fugazi' },
+          { id: 'beethoven-de', type: 'artist', label: 'Ludwig van Beethoven' },
+          { id: 'transient-act-us', type: 'artist', label: 'Transient Act' },
+          { id: 'legacy-verified-us', type: 'artist', label: 'Legacy Verified' },
+          { id: 'phantom-peer-gb', type: 'artist', label: 'Phantom Peer' },
+          { id: 'cached-unverified-gb', type: 'artist', label: 'Cached Unverified' },
+          { id: 'dischord', type: 'label', label: 'Dischord' },
+          { id: 'phantom-tapes', type: 'label', label: 'Phantom Tapes' },
+          { id: 'orphan-genre', type: 'genre', label: 'Orphan Microgenre' },
+          { id: 'uk', type: 'country', label: 'United Kingdom' },
+          { id: '2025', type: 'founded', label: '2025' },
+          { id: 'usa', type: 'country', label: 'United States' },
+        ],
+        links: [
+          { source: 'fugazi-us', target: 'dischord' },
+          { source: { id: 'fugazi-us' }, target: { id: 'usa' } },
+          { source: 'fugazi-us', target: 'beethoven-de' },
+          { source: 'fugazi-us', target: 'transient-act-us' },
+          { source: 'fugazi-us', target: 'legacy-verified-us' },
+          // Both string and object link endpoints touching pruned peers
+          { source: 'fugazi-us', target: 'phantom-peer-gb' },
+          { source: { id: 'phantom-peer-gb' }, target: { id: 'phantom-tapes' } },
+          { source: 'phantom-peer-gb', target: 'orphan-genre' },
+          { source: 'phantom-peer-gb', target: 'uk' },
+          { source: 'cached-unverified-gb', target: '2025' },
+          { source: 'cached-unverified-gb', target: 'dischord' },
+        ],
+      };
+
+      const res = pruneUnverifiedPeerArtistsFromGraph({
+        finalGraph,
+        detailsCacheEntries,
+        stagedEntries,
+        recommendedEntities,
+        seedNorms: ['fugazi'],
+        resolvedSeedNormMap,
+      });
+
+      expect(res.floorCapped).toBe(false);
+      expect(res.prunedPeerIds).toEqual(['phantom-peer-gb', 'cached-unverified-gb']);
+      expect(res.prunedOrphanIds).toEqual(['phantom-tapes', 'orphan-genre', 'uk', '2025']);
+
+      const remainingNodeIds = finalGraph.nodes.map((n: any) => n.id);
+      expect(remainingNodeIds).toEqual([
+        'fugazi-us',
+        'beethoven-de',
+        'transient-act-us',
+        'legacy-verified-us',
+        'dischord',
+        'usa',
+      ]);
+      expect(finalGraph.links).toHaveLength(5);
+      expect(detailsCacheEntries.map(([k]) => k)).toEqual([
+        'fugazi-us',
+        'beethoven-de',
+        'transient-act-us',
+        'legacy-verified-us',
+        'dischord',
+      ]);
+      expect(stagedEntries.map((s) => s.pair[0])).toEqual(['fugazi-us', 'transient-act-us', 'dischord']);
+      expect(recommendedEntities.map((e) => e.id)).toEqual([
+        'fugazi-us',
+        'beethoven-de',
+        'transient-act-us',
+        'legacy-verified-us',
+        'dischord',
+      ]);
+
+      // Case F: Degenerate-graph floor guard preserves >= 2 artist nodes (seed + at least 1 fallback peer)
+      const floorGraph: any = {
+        nodes: [
+          { id: 'fugazi-us', type: 'artist', label: 'Fugazi' },
+          { id: 'unverified-1-gb', type: 'artist', label: 'Unverified 1' },
+          { id: 'unverified-2-gb', type: 'artist', label: 'Unverified 2' },
+        ],
+        links: [
+          { source: 'fugazi-us', target: 'unverified-1-gb' },
+          { source: 'fugazi-us', target: 'unverified-2-gb' },
+        ],
+      };
+      const floorCache: [string, any][] = [
+        ['fugazi-us', makeVerifiedArtist('Fugazi', 'USA', 501)],
+        ['unverified-1-gb', makeUnverifiedArtist('Unverified 1', 'UK')],
+        ['unverified-2-gb', makeUnverifiedArtist('Unverified 2', 'UK')],
+      ];
+      const floorRes = pruneUnverifiedPeerArtistsFromGraph({
+        finalGraph: floorGraph,
+        detailsCacheEntries: floorCache,
+        stagedEntries: [],
+        recommendedEntities: [],
+        seedNorms: ['fugazi'],
+        resolvedSeedNormMap,
+      });
+      expect(floorRes.floorCapped).toBe(true);
+      expect(floorRes.prunedPeerIds).toHaveLength(1);
+      expect(floorGraph.nodes.filter((n: any) => n.type === 'artist')).toHaveLength(2);
     });
   });
 });

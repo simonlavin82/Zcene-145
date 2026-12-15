@@ -2718,7 +2718,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
         <div className="bg-amber-950/30 border border-amber-900/50 rounded-lg p-2.5 mt-1 flex items-start gap-2">
           <span className="material-symbols-outlined text-amber-500 !text-[16px] mt-0.5">warning</span>
           <p data-testid="validation-card-error" className="text-xs text-amber-200/90 leading-relaxed">
-            {verificationError || "Couldn't verify this artist in the digital catalog. Check the spelling, or select \"Not this artist?\" to add their origin."}
+            {verificationError || "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act."}
           </p>
         </div>
       )}
@@ -2918,7 +2918,11 @@ export function ConsolidatedValidationModal({
         setVerificationError("Catalog verification is temporarily busy. Please try again in a moment.");
       } else {
         const rawMsg = typeof err?.message === 'string' ? err.message.replace(/^FirebaseError:\s*/i, '').trim() : '';
-        const isCatalogCopy = rawMsg.includes('digital catalog') || rawMsg.includes('digital music catalog');
+        const isCatalogCopy =
+          rawMsg.includes("Still couldn't verify") ||
+          rawMsg.includes("Couldn't verify") ||
+          rawMsg.includes('digital catalog') ||
+          rawMsg.includes('digital music catalog');
         setVerificationError(
           isCatalogCopy
             ? rawMsg.replace(/\u2014/g, ', ')
@@ -2980,10 +2984,10 @@ export function ConsolidatedValidationModal({
           <div
             ref={bouncerErrorRef}
             data-testid="bouncer-error"
-            className="flex items-center justify-between gap-2 text-red-400 text-xs font-medium bg-red-950/30 border border-red-800/50 rounded-xl p-2.5"
+            className="flex items-center justify-between gap-2 text-amber-200/90 text-xs font-medium bg-amber-950/30 border border-amber-900/50 rounded-xl p-2.5"
           >
             <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined !text-[15px] flex-shrink-0">error</span>
+              <span className="material-symbols-outlined text-amber-500 !text-[16px] flex-shrink-0">warning</span>
               <span>{verificationError}</span>
             </div>
             {needsTopUpForEscape && (

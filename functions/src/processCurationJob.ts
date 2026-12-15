@@ -792,6 +792,252 @@ export function normalizeDetailsForWrite(details: any): any {
   };
 }
 
+export interface PruneUnverifiedPeerArtistsParams {
+  finalGraph: { nodes?: any[]; links?: any[] } | null | undefined;
+  detailsCacheEntries: [string, any][];
+  stagedEntries: Array<{ isLabel: boolean; pair: [string, any]; isTransientScrapeFailure?: boolean }>;
+  recommendedEntities: any[];
+  seedNorms: string[];
+  resolvedSeedNormMap: Map<string, string>;
+}
+
+export interface PruneUnverifiedPeerArtistsResult {
+  prunedPeerIds: string[];
+  prunedOrphanIds: string[];
+  floorCapped: boolean;
+}
+
+/**
+ * Option P2 (100% Front-Door-to-Zine Symmetry):
+ * Evaluates every non-seed artist node directly against detailsCacheEntries + transientScrapeFailureIds
+ * right inside Surgical Graph Pruning (before Step 2B, Step 3 Zine prose, Step 5, and Step 6).
+ * Prunes unverified clean Tier 4 peers, strips dangling links, removes resulting orphaned
+ * label/genre/country/founded nodes, and preserves a safe >= 2 artist floor.
+ */
+export function pruneUnverifiedPeerArtistsFromGraph(
+  params: PruneUnverifiedPeerArtistsParams
+): PruneUnverifiedPeerArtistsResult {
+  const {
+    finalGraph,
+    detailsCacheEntries,
+    stagedEntries,
+    recommendedEntities,
+    seedNorms,
+    resolvedSeedNormMap,
+  } = params;
+
+  if (!finalGraph || !Array.isArray(finalGraph.nodes)) {
+    return { prunedPeerIds: [], prunedOrphanIds: [], floorCapped: false };
+  }
+
+  const getLinkEndpointId = (ep: any): string =>
+    (typeof ep === 'string' ? ep : String(ep?.id ?? '')).trim();
+
+  const protectedSeedIds = new Set<string>(seedNorms);
+  for (const sNorm of seedNorms) {
+    const resolved = resolvedSeedNormMap.get(sNorm);
+    if (resolved) protectedSeedIds.add(resolved);
+  }
+  const isProtectedSeed = (nodeId: string): boolean => {
+    const normId = normalizeArtistId(nodeId);
+    if (protectedSeedIds.has(nodeId) || protectedSeedIds.has(normId)) return true;
+    return seedNorms.some((s) => isEntitySeedMatch(s, normId));
+  };
+
+  const transientScrapeFailureIds = new Set<string>();
+  const labelCachePairs = new Set<[string, any]>();
+  for (const staged of stagedEntries) {
+    if (!staged?.pair) continue;
+    if (staged.isLabel) {
+      labelCachePairs.add(staged.pair);
+      continue;
+    }
+    if (staged.isTransientScrapeFailure) {
+      const k = String(staged.pair[0] || '');
+      if (k) {
+        transientScrapeFailureIds.add(k);
+        const kNorm = normalizeArtistId(k);
+        if (kNorm) transientScrapeFailureIds.add(kNorm);
+      }
+    }
+  }
+
+  const findArtistCacheEntry = (nodeId: string): [string, any] | undefined => {
+    const nodeNorm = normalizeArtistId(nodeId);
+    for (const pair of detailsCacheEntries) {
+      if (!pair || labelCachePairs.has(pair)) continue;
+      const entryKey = String(pair[0] || '');
+      if (!entryKey) continue;
+      if (
+        entryKey === nodeId ||
+        normalizeArtistId(entryKey) === nodeNorm ||
+        isEntitySeedMatch(nodeNorm, entryKey)
+      ) {
+        return pair;
+      }
+    }
+    return undefined;
+  };
+
+  const allArtistNodes = finalGraph.nodes.filter(
+    (n: any) => ((n?.type || 'artist').toLowerCase() === 'artist')
+  );
+  const prunablePeerOrder: string[] = [];
+
+  for (const node of allArtistNodes) {
+    const nodeId = String(node?.id || '').trim();
+    if (!nodeId || isProtectedSeed(nodeId)) continue;
+    const nodeNorm = normalizeArtistId(nodeId);
+    const matchedEntry = findArtistCacheEntry(nodeId);
+    const matchedKey = matchedEntry ? String(matchedEntry[0] || '') : '';
+    const matchedNorm = matchedKey ? normalizeArtistId(matchedKey) : '';
+    const details = matchedEntry?.[1];
+
+    const isTransientFailure =
+      transientScrapeFailureIds.has(nodeId) ||
+      transientScrapeFailureIds.has(nodeNorm) ||
+      (matchedKey !== '' && transientScrapeFailureIds.has(matchedKey)) ||
+      (matchedNorm !== '' && transientScrapeFailureIds.has(matchedNorm));
+    if (isTransientFailure) continue;
+
+    if (details && isCatalogVerifiedArtist(details)) continue;
+    if (details && details._isReadOnly && isVerifiedItunesArtworkUrl(details.imageUrl)) continue;
+
+    prunablePeerOrder.push(nodeId);
+  }
+
+  const maxPrunable = Math.max(0, allArtistNodes.length - 2);
+  const floorCapped = prunablePeerOrder.length > maxPrunable;
+  const prunedPeerIdsArr = prunablePeerOrder.slice(0, maxPrunable);
+
+  if (prunedPeerIdsArr.length === 0) {
+    return { prunedPeerIds: [], prunedOrphanIds: [], floorCapped };
+  }
+
+  const prunedPeerSet = new Set<string>(prunedPeerIdsArr);
+  const prunedPeerNormSet = new Set<string>(
+    prunedPeerIdsArr.map((id) => normalizeArtistId(id)).filter(Boolean)
+  );
+
+  finalGraph.nodes = finalGraph.nodes.filter(
+    (n: any) => !prunedPeerSet.has(String(n?.id || '').trim())
+  );
+
+  if (Array.isArray(finalGraph.links)) {
+    finalGraph.links = finalGraph.links.filter((link: any) => {
+      const srcId = getLinkEndpointId(link?.source);
+      const tgtId = getLinkEndpointId(link?.target);
+      return srcId !== '' && tgtId !== '' && !prunedPeerSet.has(srcId) && !prunedPeerSet.has(tgtId);
+    });
+  }
+
+  // Immediate pre-Step-3 orphan non-artist cleanup (labels, genres, countries, founded years)
+  const survivingArtistIds = new Set<string>(
+    finalGraph.nodes
+      .filter((n: any) => ((n?.type || 'artist').toLowerCase() === 'artist'))
+      .map((n: any) => String(n?.id || '').trim())
+      .filter(Boolean)
+  );
+
+  const nonArtistsLinkedToSurvivingArtist = new Set<string>();
+  if (Array.isArray(finalGraph.links)) {
+    for (const link of finalGraph.links) {
+      const srcId = getLinkEndpointId(link?.source);
+      const tgtId = getLinkEndpointId(link?.target);
+      if (!srcId || !tgtId) continue;
+      if (survivingArtistIds.has(srcId)) nonArtistsLinkedToSurvivingArtist.add(tgtId);
+      if (survivingArtistIds.has(tgtId)) nonArtistsLinkedToSurvivingArtist.add(srcId);
+    }
+  }
+
+  const prunedOrphanIdsArr: string[] = [];
+  const prunedOrphanLabelIds = new Set<string>();
+  const prunedOrphanLabelNorms = new Set<string>();
+
+  finalGraph.nodes = finalGraph.nodes.filter((n: any) => {
+    const typeLower = (n?.type || 'artist').toLowerCase();
+    if (typeLower === 'artist') return true;
+    const nodeId = String(n?.id || '').trim();
+    if (!nodeId || nonArtistsLinkedToSurvivingArtist.has(nodeId)) return true;
+    prunedOrphanIdsArr.push(nodeId);
+    if (typeLower === 'label') {
+      prunedOrphanLabelIds.add(nodeId);
+      const lblNorm = normalizeLabelId(nodeId) || normalizeLabelId(n?.label || '');
+      if (lblNorm) prunedOrphanLabelNorms.add(lblNorm);
+    }
+    return false;
+  });
+
+  if (prunedOrphanIdsArr.length > 0 && Array.isArray(finalGraph.links)) {
+    const orphanSet = new Set<string>(prunedOrphanIdsArr);
+    finalGraph.links = finalGraph.links.filter((link: any) => {
+      const srcId = getLinkEndpointId(link?.source);
+      const tgtId = getLinkEndpointId(link?.target);
+      return srcId !== '' && tgtId !== '' && !orphanSet.has(srcId) && !orphanSet.has(tgtId);
+    });
+  }
+
+  const matchesPrunedArtist = (rawKey: string): boolean => {
+    if (!rawKey) return false;
+    if (prunedPeerSet.has(rawKey)) return true;
+    const normKey = normalizeArtistId(rawKey);
+    if (prunedPeerNormSet.has(normKey)) return true;
+    return Array.from(prunedPeerNormSet).some((pNorm) => isEntitySeedMatch(pNorm, normKey));
+  };
+
+  const matchesPrunedOrphanLabel = (rawKey: string): boolean => {
+    if (!rawKey) return false;
+    if (prunedOrphanLabelIds.has(rawKey)) return true;
+    const normLbl = normalizeLabelId(rawKey);
+    return normLbl !== '' && prunedOrphanLabelNorms.has(normLbl);
+  };
+
+  const removedPairs = new Set<[string, any]>();
+  for (let i = detailsCacheEntries.length - 1; i >= 0; i--) {
+    const pair = detailsCacheEntries[i];
+    const entryKey = String(pair?.[0] || '').trim();
+    const isLbl = labelCachePairs.has(pair);
+    const shouldDrop = isLbl
+      ? matchesPrunedOrphanLabel(entryKey)
+      : matchesPrunedArtist(entryKey);
+    if (shouldDrop) {
+      removedPairs.add(pair);
+      detailsCacheEntries.splice(i, 1);
+    }
+  }
+
+  for (let i = stagedEntries.length - 1; i >= 0; i--) {
+    const staged = stagedEntries[i];
+    const entryKey = String(staged?.pair?.[0] || '').trim();
+    const shouldDrop =
+      removedPairs.has(staged.pair) ||
+      (staged.isLabel ? matchesPrunedOrphanLabel(entryKey) : matchesPrunedArtist(entryKey));
+    if (shouldDrop) {
+      stagedEntries.splice(i, 1);
+    }
+  }
+
+  for (let i = recommendedEntities.length - 1; i >= 0; i--) {
+    const ent = recommendedEntities[i];
+    if (!ent) continue;
+    const entId = String(ent.id || '').trim();
+    const origId = String(ent.originalNodeId || '').trim();
+    const shouldDrop =
+      ent.type === 'label'
+        ? (matchesPrunedOrphanLabel(entId) || matchesPrunedOrphanLabel(origId))
+        : (matchesPrunedArtist(entId) || matchesPrunedArtist(origId));
+    if (shouldDrop) {
+      recommendedEntities.splice(i, 1);
+    }
+  }
+
+  return {
+    prunedPeerIds: prunedPeerIdsArr,
+    prunedOrphanIds: prunedOrphanIdsArr,
+    floorCapped,
+  };
+}
+
 /**
  * Strips artist-centric fields from a label profile before caching in Firestore.
  */
@@ -1796,7 +2042,7 @@ export const processCurationJob = onDocumentCreated({
         console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e: any) => `${e.name} (${e.type})`));
 
         const detailsCacheEntries: [string, any][] = [];
-        const stagedEntries: Array<{ isLabel: boolean; pair: [string, any] }> = [];
+        const stagedEntries: Array<{ isLabel: boolean; pair: [string, any]; isTransientScrapeFailure?: boolean }> = [];
 
         // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
         // (1 text + 1 image req per node = ~6 requests per batch)
@@ -2076,6 +2322,7 @@ export const processCurationJob = onDocumentCreated({
                 }
               }
 
+              let isTransientScrapeFailure = false;
               if (details) {
                 if (!details.details) {
                   details.details = { genre: "", origin: "", founded: "", notableArtists: [] };
@@ -2126,9 +2373,12 @@ export const processCurationJob = onDocumentCreated({
                         details._isReadOnly = true;
                       }
                     } else {
-                      // TIER 4 FALLBACK (Option P1): Preserve existing text-only discography only on transient pacer aborts
-                      // or primary seeds; for clean Tier 4 misses on non-seed peers, strip unverified/contradicted albums to [].
+                      // TIER 4 FALLBACK (Option P2): Preserve existing text-only discography only on transient pacer aborts
+                      // or primary seeds; clean Tier 4 non-seed peers will be pruned from finalGraph pre-Step-3.
                       const isTransientPacerAbort = Boolean(scrapeResult?.rateLimited || scrapeResult?.deadlineReached);
+                      if (isTransientPacerAbort) {
+                        isTransientScrapeFailure = true;
+                      }
                       const preservedDiscography = (isSeedEntity || isTransientPacerAbort)
                         ? (Array.isArray(scrapeResult?.reconciledDiscography)
                             ? scrapeResult.reconciledDiscography
@@ -2143,7 +2393,7 @@ export const processCurationJob = onDocumentCreated({
                           ? 'deadline-budget-reached'
                           : null;
                       if (!isSeedEntity && !isTransientPacerAbort) {
-                        console.warn(`[Image Scraper / Rule 38 Option P1] Unverified peer ${searchArtistName}: setting not-found, clearing unverified discography to [], and quarantining from Tier 1.`);
+                        console.warn(`[Image Scraper / Rule 38 Option P2] Unverified peer ${searchArtistName}: setting not-found, clearing unverified discography to [], and queuing pre-Step-3 peer pruning.`);
                       } else {
                         console.warn(`[Image Scraper / Rule 38] No verified image for ${searchArtistName}${skipReason ? ` (${skipReason})` : ''}. Setting not-found and preserving ${preservedDiscography.length} text-only discography item(s).`);
                       }
@@ -2162,7 +2412,8 @@ export const processCurationJob = onDocumentCreated({
                         details._isReadOnly = true;
                       }
                     } else {
-                      console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and clearing unverified discography for non-seed peers.`);
+                      isTransientScrapeFailure = true;
+                      console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving peer under transient error guard.`);
                       details.imageUrl = 'not-found';
                       details.discography = isSeedEntity
                         ? applyEssentialAlbumBadges(
@@ -2228,11 +2479,17 @@ export const processCurationJob = onDocumentCreated({
               }
               if (!details) return null;
               // Sync strictly to the topology node ID, ignoring any internal deduplication mutation.
-              return { isLabel, pair: [entityObj.id, details] as [string, any] };
+              return {
+                isLabel,
+                pair: [entityObj.id, details] as [string, any],
+                ...(isTransientScrapeFailure ? { isTransientScrapeFailure: true } : {}),
+              };
             })
           );
 
-          const nonNullChunkResults = chunkResults.filter((r): r is { isLabel: boolean; pair: [string, any] } => Boolean(r));
+          const nonNullChunkResults = chunkResults.filter(
+            (r): r is { isLabel: boolean; pair: [string, any]; isTransientScrapeFailure?: boolean } => Boolean(r)
+          );
           console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
 
           for (const res of nonNullChunkResults) {
@@ -2374,6 +2631,21 @@ export const processCurationJob = onDocumentCreated({
             });
             console.log(`[Quality Baseline] Pruned ${prunedIds.size} hollow node(s) and their connections from the graph.`);
           }
+        }
+
+        // Option P2: Prune unverified clean Tier 4 non-seed peer artists & resulting orphan metadata/labels pre-Step-3
+        const p2Result = pruneUnverifiedPeerArtistsFromGraph({
+          finalGraph,
+          detailsCacheEntries,
+          stagedEntries,
+          recommendedEntities,
+          seedNorms: artistList.map((a: string) => normalizeArtistId(a)),
+          resolvedSeedNormMap,
+        });
+        if (p2Result.prunedPeerIds.length > 0) {
+          console.log(
+            `[Quality Baseline] [Option P2] Pruned ${p2Result.prunedPeerIds.length} unverified peer artist(s) [${p2Result.prunedPeerIds.join(', ')}] and ${p2Result.prunedOrphanIds.length} orphaned node(s) before Step 3${p2Result.floorCapped ? ' (floor-capped >= 2 artists)' : ''}.`
+          );
         }
 
         // [Stage 2 LLM Pass] Mint a full, deep-cut-aware Roots Breakdown

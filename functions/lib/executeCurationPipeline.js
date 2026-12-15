@@ -550,9 +550,14 @@ exports.validateSeedOriginCallable = (0, https_1.onCall)({
     const isEscapeHatchQuery = Boolean((typeof originHint === "string" && originHint.trim()) ||
         (typeof genreHint === "string" && genreHint.trim()) ||
         mode === "escape_hatch");
-    const buildNotFoundMessage = () => isEscapeHatchQuery
-        ? `No verified artist named "${seed}" was found matching "${originHint || ''}"${genreHint ? ` (${genreHint})` : ""} in the digital catalog. Try a different origin or genre.`
-        : `We could not verify "${seed}" in the digital music catalog. Check the spelling or try an artist with an established release history.`;
+    const buildNotFoundMessage = () => {
+        const cleanOriginHint = typeof originHint === "string" ? originHint.trim() : "";
+        const cleanGenreHint = typeof genreHint === "string" ? genreHint.trim() : "";
+        const hintDetail = [cleanOriginHint, cleanGenreHint].filter(Boolean).join(", ");
+        return isEscapeHatchQuery
+            ? `Still couldn't verify "${seed}"${hintDetail ? ` (${hintDetail})` : ""}. Check the spelling or try another artist.`
+            : `Couldn't verify "${seed}". Zcene only maps artists with an established catalog. Check the spelling or try another act.`;
+    };
     // V11.6 Fix 2B (Rule 11): Hard-block the pipeline for unrecognizable entities or failed bouncer re-queries.
     if (!validationResult.isValid) {
         console.warn(`[validateSeedOriginCallable] Rule 11 BLOCK: Seed "${seed}" returned isValid: false. Rejecting pipeline.`);

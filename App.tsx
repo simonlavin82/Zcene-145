@@ -6904,7 +6904,7 @@ const App: React.FC = () => {
                     isVerifyingOrigin: false,
                     predictedOrigin: '',
                     genre: '',
-                    verificationError: "Couldn't verify this artist in the digital catalog. Check the spelling, or select \"Not this artist?\" to specify their origin.",
+                    verificationError: "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act.",
                   });
                 }
               } catch (e: any) {
@@ -6926,7 +6926,7 @@ const App: React.FC = () => {
                   ? 'Catalog verification is temporarily busy. Please try again in a moment.'
                   : (hasSpecificCopy
                       ? rawMsg.replace(/\u2014/g, ', ')
-                      : "Couldn't verify this artist in the digital catalog. Check the spelling, or select \"Not this artist?\" to specify their origin.");
+                      : "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act.");
                 applyResolvedIdentityToSlots(s.id, {
                   isVerifyingOrigin: false,
                   predictedOrigin: '',

@@ -844,7 +844,10 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
       const bouncerError = await screen.findByTestId('bouncer-error');
-      expect(bouncerError.className).toContain('text-red-400');
+      expect(bouncerError.className).toContain('text-amber-200/90');
+      expect(bouncerError.className).toContain('bg-amber-950/30');
+      expect(bouncerError.className).toContain('border-amber-900/50');
+      expect(bouncerError.className).not.toContain('text-red-400');
       expect(bouncerError.className).not.toContain('text-rose-400');
 
       const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
@@ -856,8 +859,10 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       expect(dialogsSection).not.toContain('\u2014');
     });
 
-    it('11. accumulates rejectedItunesArtistIds across multi-retry Escape Hatch and keeps Confirm & Generate locked on Initial Pre-Flight verificationError (0 em-dashes)', async () => {
+    it('11. accumulates rejectedItunesArtistIds across multi-retry Escape Hatch, renders unified amber Box 4 tightened copy with 0 em-dashes, and keeps Confirm & Generate locked', async () => {
       // (a) Multi-retry Escape Hatch accumulates rejectedItunesArtistIds [111] -> [111, 222]
+      const escapeNotFoundMsg =
+        'Still couldn\'t verify "Darko" (Japan, Hardcore). Check the spelling or try another artist.';
       const mockCallable = vi
         .fn()
         .mockResolvedValueOnce({
@@ -885,7 +890,8 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
               { id: 'darko-jp', name: 'Darko', origin: 'Japan', genre: 'Hardcore', itunesArtistId: 333 },
             ],
           },
-        });
+        })
+        .mockRejectedValueOnce(new Error(escapeNotFoundMsg));
       (httpsCallable as any).mockReturnValue(mockCallable);
 
       const { unmount } = render(
@@ -935,11 +941,26 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
         }));
       });
 
+      // Retry 3: Escape Hatch rejection renders tightened verbatim copy inside unified amber banner (0 em-dashes)
+      await screen.findByText('Not this artist?');
+      fireEvent.click(screen.getByText('Not this artist?'));
+      fireEvent.change(screen.getByLabelText('Origin / Country (required)'), { target: { value: 'Japan' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      const escapeBanner = await screen.findByTestId('bouncer-error');
+      expect(escapeBanner.textContent).toContain(escapeNotFoundMsg);
+      expect(escapeBanner.textContent).not.toContain('\u2014');
+      expect(escapeBanner.className).toContain('text-amber-200/90');
+      expect(escapeBanner.className).toContain('bg-amber-950/30');
+      expect(escapeBanner.className).toContain('border-amber-900/50');
+      expect(escapeBanner.className).not.toContain('text-red-400');
+      expect(screen.getByRole('button', { name: 'Confirm & Generate' })).toBeDisabled();
+
       unmount();
 
-      // (b) Initial Pre-Flight verificationError (not-found / unavailable) renders cleanly in validation-card-error & keeps Confirm & Generate disabled
+      // (b) Initial Pre-Flight tightened copy renders verbatim in amber validation-card-error & keeps Confirm & Generate disabled
       const initialErrMsg =
-        'We could not verify "Afraid To Die" in the digital music catalog. Check the spelling or try an artist with an established release history.';
+        'Couldn\'t verify "Afraid To Die". Zcene only maps artists with an established catalog. Check the spelling or try another act.';
       render(
         <ConsolidatedValidationModal
           isOpen={true}
