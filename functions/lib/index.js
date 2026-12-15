@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.unlockDeepWebSessionCallable = exports.authorizeDirectHitCallable = exports.simulateStripeTopUpCallable = exports.adminGrantTokens = exports.deleteUserAccount = exports.reapStaleCurationJobs = exports.healOrphanedAsset = exports.verifyBetaPassword = exports.validateSeedOriginCallable = exports.executeCurationPipeline = exports.processCurationJob = void 0;
+exports.notifyAdminOnCurationFailure = exports.unlockDeepWebSessionCallable = exports.authorizeDirectHitCallable = exports.simulateStripeTopUpCallable = exports.adminGrantTokens = exports.deleteUserAccount = exports.reapStaleCurationJobs = exports.healOrphanedAsset = exports.verifyBetaPassword = exports.validateSeedOriginCallable = exports.executeCurationPipeline = exports.processCurationJob = void 0;
 const processCurationJob_1 = require("./processCurationJob");
 Object.defineProperty(exports, "processCurationJob", { enumerable: true, get: function () { return processCurationJob_1.processCurationJob; } });
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
@@ -19,4 +19,6 @@ Object.defineProperty(exports, "adminGrantTokens", { enumerable: true, get: func
 Object.defineProperty(exports, "simulateStripeTopUpCallable", { enumerable: true, get: function () { return tokenWallet_1.simulateStripeTopUpCallable; } });
 Object.defineProperty(exports, "authorizeDirectHitCallable", { enumerable: true, get: function () { return tokenWallet_1.authorizeDirectHitCallable; } });
 Object.defineProperty(exports, "unlockDeepWebSessionCallable", { enumerable: true, get: function () { return tokenWallet_1.unlockDeepWebSessionCallable; } });
+const notifyAdminOnCurationFailure_1 = require("./notifyAdminOnCurationFailure");
+Object.defineProperty(exports, "notifyAdminOnCurationFailure", { enumerable: true, get: function () { return notifyAdminOnCurationFailure_1.notifyAdminOnCurationFailure; } });
 //# sourceMappingURL=index.js.map

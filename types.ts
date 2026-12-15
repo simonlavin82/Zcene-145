@@ -323,6 +323,8 @@ export interface Project {
   deletedAt?: any;
   activeNodesCount?: number;
   activeJobId?: string | null;
+  errorMessage?: string | null;
+  partialError?: string | null;
   coverImage?: string;
   seedImageUrl?: string;
   seedImageUrls?: (string | null)[];

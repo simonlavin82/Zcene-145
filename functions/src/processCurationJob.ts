@@ -105,7 +105,19 @@ import {
   mergeApiUsageMaps,
   computeApiUsageCostUsd,
   recordCurationFailureAudit,
+  clearSeedFailureCooldown,
 } from "./tokenWallet";
+
+const classifyCurationErrorCode = (err: any): string => {
+  const msg = String(err?.message || err || "");
+  if (msg.includes("CATALOG_VERIFICATION_TIMEOUT")) return "CATALOG_VERIFICATION_TIMEOUT";
+  if (msg.includes("INSUFFICIENT_VERIFIED_SCENE_PEERS")) return "INSUFFICIENT_VERIFIED_SCENE_PEERS";
+  if (msg.includes("UNVERIFIED_SEED_ENTITY")) return "UNVERIFIED_SEED_ENTITY";
+  if (msg.includes("CURATION_SEED_COOLDOWN")) return "CURATION_SEED_COOLDOWN";
+  if (msg.includes("CURATION_DAILY_FAILURE_LIMIT")) return "CURATION_DAILY_FAILURE_LIMIT";
+  if (msg.toLowerCase().includes("timed out") || msg.toLowerCase().includes("deadline")) return "WORKER_TIMEOUT";
+  return "WORKER_ERROR";
+};
 
 // Initialize Firebase Admin SDK if not already done
 if (getApps().length === 0) {
@@ -5096,6 +5108,10 @@ export const processCurationJob = onDocumentCreated({
       expireAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000)
     });
     if (!nextChainedJobId && jobData?.userId) {
+      await clearSeedFailureCooldown({
+        uid: jobData.userId,
+        seedArtists: artistList,
+      });
       await releaseCurationLock(jobData.userId, inputPayload?.curationSessionId);
     }
     console.log(`[Curation Backend] Successfully completed job ${jobId} (set TTL expireAt +24h)`);
@@ -5144,12 +5160,14 @@ export const processCurationJob = onDocumentCreated({
         uid: jobData.userId,
         projectId: jobData.inputPayload?.projectId || null,
         projectName: jobData.inputPayload?.projectName || artistList.join(", ") || null,
+        seedArtists: artistList.join(", ") || null,
         jobId,
         curationSessionId: jobData.inputPayload?.curationSessionId || null,
         sceneId: targetSceneId,
         tokensRefunded: refundOutcome.refundedTokens,
         isFullRefund: refundOutcome.isFullRefund,
         reason: `Column 3 Worker Failure for scene ${targetSceneId}`,
+        errorCode: classifyCurationErrorCode(error),
         errorMessage: translatedError.userFriendlyMessage,
         sunkApiUsage: totalSunkApiUsage,
       });

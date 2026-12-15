@@ -29,6 +29,13 @@ import {
 export const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
 export const STALE_LOCK_TTL_MS = 10 * 60 * 1000; // 10 minutes (> 540s Cloud Function hard ceiling)
 
+export const SAME_SEED_FAILURE_WINDOW_MS = 2 * 60 * 60 * 1000; // 2 hours
+export const SAME_SEED_FAILURE_THRESHOLD = 2;
+export const SAME_SEED_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
+export const DAILY_FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const DAILY_FAILURE_THRESHOLD = 4;
+export const DAILY_FAILURE_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 hours
+
 export interface CurationLockData {
   uid: string;
   projectId?: string | null;
@@ -769,6 +776,226 @@ export function computeApiUsageCostUsd(
   };
 }
 
+export function buildSeedCooldownKey(
+  artists: string | string[] | null | undefined
+): string {
+  if (!artists) return "";
+  const rawList = Array.isArray(artists)
+    ? artists
+    : String(artists)
+        .split(/::|,/)
+        .map((s) => s.trim());
+  const normalizedSet = new Set<string>();
+  for (const item of rawList) {
+    if (!item) continue;
+    const norm = String(item)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    if (norm) normalizedSet.add(norm);
+  }
+  if (normalizedSet.size === 0) return "";
+  return Array.from(normalizedSet).sort().join("+").slice(0, 120);
+}
+
+export interface CurationSeedFailureEntry {
+  count: number;
+  lastFailedAtMs: number;
+  cooldownUntilMs: number;
+}
+
+export interface CurationCooldownDocData {
+  uid?: string;
+  recentFailureTimestampsMs?: number[];
+  dailyCooldownUntilMs?: number | null;
+  seedFailures?: Record<string, CurationSeedFailureEntry>;
+}
+
+export function evaluateCurationRetryGuardState(
+  docData: CurationCooldownDocData | null | undefined,
+  seedKey: string,
+  nowMs: number = Date.now()
+): { allowed: boolean; code?: "CURATION_DAILY_FAILURE_LIMIT" | "CURATION_SEED_COOLDOWN"; retryAtMs?: number } {
+  if (!docData) return { allowed: true };
+
+  const dailyCooldownUntil = Number(docData.dailyCooldownUntilMs) || 0;
+  if (dailyCooldownUntil > nowMs) {
+    return {
+      allowed: false,
+      code: "CURATION_DAILY_FAILURE_LIMIT",
+      retryAtMs: dailyCooldownUntil,
+    };
+  }
+
+  const recentIn24h = Array.isArray(docData.recentFailureTimestampsMs)
+    ? docData.recentFailureTimestampsMs.filter(
+        (ts) => typeof ts === "number" && Number.isFinite(ts) && ts > nowMs - DAILY_FAILURE_WINDOW_MS
+      )
+    : [];
+  if (recentIn24h.length >= DAILY_FAILURE_THRESHOLD) {
+    const oldestInWindow = Math.min(...recentIn24h);
+    return {
+      allowed: false,
+      code: "CURATION_DAILY_FAILURE_LIMIT",
+      retryAtMs: oldestInWindow + DAILY_FAILURE_WINDOW_MS,
+    };
+  }
+
+  if (seedKey && docData.seedFailures && typeof docData.seedFailures === "object") {
+    const seedEntry = docData.seedFailures[seedKey];
+    const seedCooldownUntil = Number(seedEntry?.cooldownUntilMs) || 0;
+    if (seedCooldownUntil > nowMs) {
+      return {
+        allowed: false,
+        code: "CURATION_SEED_COOLDOWN",
+        retryAtMs: seedCooldownUntil,
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * 1-read pre-debit retry guard checked in executeCurationPipeline before token settlement or Gemini calls.
+ * Exempts caller.isAdmin so Admin can always test/reproduce failing seeds.
+ */
+export async function assertCurationRetryGuard(params: {
+  caller: CallerIdentity;
+  seedArtists: string | string[] | null | undefined;
+  nowMs?: number;
+}): Promise<void> {
+  const { caller, seedArtists } = params;
+  if (caller.isAdmin || !caller.uid) return;
+
+  const nowMs = typeof params.nowMs === "number" ? params.nowMs : Date.now();
+  const seedKey = buildSeedCooldownKey(seedArtists);
+  const cooldownRef = db.collection("curationCooldowns").doc(caller.uid);
+  const snap = await cooldownRef.get();
+  if (!snap.exists) return;
+
+  const evaluation = evaluateCurationRetryGuardState(snap.data() as CurationCooldownDocData, seedKey, nowMs);
+  if (!evaluation.allowed && evaluation.code) {
+    if (evaluation.code === "CURATION_DAILY_FAILURE_LIMIT") {
+      throw new HttpsError(
+        "resource-exhausted",
+        "CURATION_DAILY_FAILURE_LIMIT: Several curations have run into issues today. New curations are paused briefly while our team investigates. Please check back in a couple of hours."
+      );
+    }
+    throw new HttpsError(
+      "resource-exhausted",
+      "CURATION_SEED_COOLDOWN: This artist ran into a snag recently and is on a short cooldown while we look into it. Try a different root artist, or check back in 30 minutes."
+    );
+  }
+}
+
+/**
+ * Records a refunded curation failure against curationCooldowns/{uid} (non-fatal).
+ * Trips a 30-minute same-seed cooldown after 2 failures within 2h, and a 2-hour user pause after 4 failures in 24h.
+ */
+export async function recordCurationFailureCooldown(params: {
+  uid: string;
+  seedArtists?: string | string[] | null;
+  occurredAtMs?: number;
+}): Promise<void> {
+  const { uid } = params;
+  if (!uid || uid === "deleted_account") return;
+
+  const nowMs = typeof params.occurredAtMs === "number" ? params.occurredAtMs : Date.now();
+  const seedKey = buildSeedCooldownKey(params.seedArtists);
+  const cooldownRef = db.collection("curationCooldowns").doc(uid);
+
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(cooldownRef);
+      const existing = snap.exists ? ((snap.data() || {}) as CurationCooldownDocData) : {};
+
+      const prunedRecent = (Array.isArray(existing.recentFailureTimestampsMs) ? existing.recentFailureTimestampsMs : [])
+        .filter((ts) => typeof ts === "number" && Number.isFinite(ts) && ts > nowMs - DAILY_FAILURE_WINDOW_MS);
+      prunedRecent.push(nowMs);
+
+      const nextDailyCooldownUntilMs =
+        prunedRecent.length >= DAILY_FAILURE_THRESHOLD
+          ? Math.max(Number(existing.dailyCooldownUntilMs) || 0, nowMs + DAILY_FAILURE_COOLDOWN_MS)
+          : (Number(existing.dailyCooldownUntilMs) || 0) > nowMs
+            ? Number(existing.dailyCooldownUntilMs)
+            : null;
+
+      const nextSeedFailures: Record<string, CurationSeedFailureEntry> = {};
+      if (existing.seedFailures && typeof existing.seedFailures === "object") {
+        for (const [k, entry] of Object.entries(existing.seedFailures)) {
+          if (!entry) continue;
+          const lastAt = Number(entry.lastFailedAtMs) || 0;
+          const coolUntil = Number(entry.cooldownUntilMs) || 0;
+          if (lastAt > nowMs - DAILY_FAILURE_WINDOW_MS || coolUntil > nowMs) {
+            nextSeedFailures[k] = {
+              count: Number(entry.count) || 0,
+              lastFailedAtMs: lastAt,
+              cooldownUntilMs: coolUntil,
+            };
+          }
+        }
+      }
+
+      if (seedKey) {
+        const prev = nextSeedFailures[seedKey];
+        const prevWithinWindow = prev && prev.lastFailedAtMs > nowMs - SAME_SEED_FAILURE_WINDOW_MS;
+        const nextCount = prevWithinWindow ? prev.count + 1 : 1;
+        const nextCooldownUntilMs =
+          nextCount >= SAME_SEED_FAILURE_THRESHOLD
+            ? nowMs + SAME_SEED_COOLDOWN_MS
+            : prev && prev.cooldownUntilMs > nowMs
+              ? prev.cooldownUntilMs
+              : 0;
+
+        nextSeedFailures[seedKey] = {
+          count: nextCount,
+          lastFailedAtMs: nowMs,
+          cooldownUntilMs: nextCooldownUntilMs,
+        };
+      }
+
+      tx.set(
+        cooldownRef,
+        {
+          uid,
+          recentFailureTimestampsMs: prunedRecent,
+          dailyCooldownUntilMs: nextDailyCooldownUntilMs,
+          seedFailures: nextSeedFailures,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: false }
+      );
+    });
+  } catch (err: any) {
+    console.warn(`[CurationCooldown] Non-fatal failed recording failure cooldown for uid=${uid}:`, err?.message || err);
+  }
+}
+
+/**
+ * Resets a seed combo's failure entry on clean curation completion (non-fatal).
+ */
+export async function clearSeedFailureCooldown(params: {
+  uid: string;
+  seedArtists?: string | string[] | null;
+}): Promise<void> {
+  const { uid } = params;
+  const seedKey = buildSeedCooldownKey(params.seedArtists);
+  if (!uid || !seedKey) return;
+
+  try {
+    const cooldownRef = db.collection("curationCooldowns").doc(uid);
+    await cooldownRef.update({
+      [`seedFailures.${seedKey}`]: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal (doc or seed key may not exist)
+  }
+}
+
 /**
  * Writes an idempotent permanent failure + sunk API cost receipt to adminLedger/system/curationFailures/{docId}.
  * Keyed deterministically by curationSessionId (or jobId) so retries or duplicate reaper sweeps never double-count sunk USD.
@@ -779,12 +1006,14 @@ export async function recordCurationFailureAudit(params: {
   userEmail?: string | null;
   projectId?: string | null;
   projectName?: string | null;
+  seedArtists?: string | null;
   jobId?: string | null;
   curationSessionId?: string | null;
   sceneId?: string | null;
   tokensRefunded: number;
   isFullRefund: boolean;
   reason: string;
+  errorCode?: string | null;
   errorMessage?: string | null;
   sunkApiUsage?: Record<string, any> | null;
 }): Promise<string | null> {
@@ -850,12 +1079,14 @@ export async function recordCurationFailureAudit(params: {
           userEmail: resolvedEmail || existing?.userEmail || null,
           projectId: projectId || existing?.projectId || null,
           projectName: params.projectName || existing?.projectName || null,
+          seedArtists: params.seedArtists || existing?.seedArtists || null,
           jobId: jobId || existing?.jobId || null,
           curationSessionId: curationSessionId || existing?.curationSessionId || null,
           sceneId: sceneId || existing?.sceneId || null,
           tokensRefunded: nextRefunded,
           isFullRefund: Boolean(existing?.isFullRefund || isFullRefund),
           reason: existing?.reason || reason,
+          errorCode: params.errorCode || existing?.errorCode || null,
           errorMessage: errorMessage || existing?.errorMessage || null,
           sunkApiUsage: useIncomingUsage ? cleanSunkUsage : (existing?.sunkApiUsage || {}),
           sunkTotalTokens: useIncomingUsage ? sunkTotalTokens : existingTotalTokens,
@@ -866,6 +1097,10 @@ export async function recordCurationFailureAudit(params: {
         },
         { merge: true }
       );
+    });
+    await recordCurationFailureCooldown({
+      uid,
+      seedArtists: params.seedArtists || params.projectName || null,
     });
     return safeDocId;
   } catch (err: any) {
@@ -888,13 +1123,14 @@ export async function recoverStaleCurationLock(
 
   let jobMarkedFailed = false;
   let refunded = false;
-  const timeoutMessage = "Curation timed out and spent tokens were automatically refunded.";
+  const timeoutMessage = "This Zcene took longer than expected to finish and was stopped automatically. Our team has been alerted so we can look into it.";
 
   try {
     let jobAlreadyCompleted = false;
     let recoveredSunkApiUsage: Record<string, any> = {};
     let recoveredSceneId: string | null = null;
     let recoveredProjectName: string | null = null;
+    let recoveredSeedArtists: string | null = null;
 
     if (jobId) {
       const jobRef = db.collection("curationJobs").doc(jobId);
@@ -906,7 +1142,11 @@ export async function recoverStaleCurationLock(
           jData.partialApiUsage
         );
         recoveredSceneId = jData.inputPayload?.targetSceneId || jData.inputPayload?.activeSceneId || null;
-        recoveredProjectName = jData.inputPayload?.projectName || jData.inputPayload?.artists || null;
+        recoveredSeedArtists =
+          typeof jData.inputPayload?.artists === "string" && jData.inputPayload.artists.trim()
+            ? jData.inputPayload.artists.trim()
+            : null;
+        recoveredProjectName = jData.inputPayload?.projectName || recoveredSeedArtists || null;
 
         if (jData.status === "completed") {
           jobAlreadyCompleted = true;
@@ -987,12 +1227,14 @@ export async function recoverStaleCurationLock(
         uid,
         projectId: projectId || null,
         projectName: recoveredProjectName,
+        seedArtists: recoveredSeedArtists || recoveredProjectName,
         jobId: jobId || null,
         curationSessionId: curationSessionId || null,
         sceneId: recoveredSceneId,
         tokensRefunded: refundOutcome.refundedTokens,
         isFullRefund: refundOutcome.isFullRefund,
         reason: "Stale Curation Timeout Auto-Refund",
+        errorCode: "STALE_LOCK_TIMEOUT",
         errorMessage: timeoutMessage,
         sunkApiUsage: recoveredSunkApiUsage,
       });

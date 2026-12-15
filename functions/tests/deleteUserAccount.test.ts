@@ -189,6 +189,7 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
       "projects/legacy_1": { authorId: uid, name: "Legacy Project" },
       "sharedZcenes/share_1": { authorId: uid, seedArtists: "Fugazi" },
       [`curationLocks/${uid}`]: { uid, status: "active", expiresAt: NOW_MS - 10_000 }, // expired lock is deleted
+      [`curationCooldowns/${uid}`]: { uid, recentFailureTimestampsMs: [NOW_MS - 1000] },
       "curationSessions/sess_1": { uid, projectId: "proj_1" },
       "curationJobs/job_1": { userId: uid, projectId: "proj_1" },
       "deepWebSessions/dws_1": { uid, remainingMessages: 2 },
@@ -196,6 +197,7 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
         uid,
         userEmail: "listener@example.com",
         projectName: "Broken Emo Map",
+        seedArtists: "Fugazi",
         sunkCostUsd: 0.0412,
         tokensRefunded: 10,
       },
@@ -239,6 +241,7 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
     expect(store.has("projects/legacy_1")).toBe(false);
     expect(store.has("sharedZcenes/share_1")).toBe(false);
     expect(store.has(`curationLocks/${uid}`)).toBe(false);
+    expect(store.has(`curationCooldowns/${uid}`)).toBe(false);
     expect(store.has("curationSessions/sess_1")).toBe(false);
     expect(store.has("curationJobs/job_1")).toBe(false);
     expect(store.has("deepWebSessions/dws_1")).toBe(false);
@@ -252,6 +255,7 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
     expect(scrubbedFailure.uid).toBe("deleted_account");
     expect(scrubbedFailure.userEmail).toBeNull();
     expect(scrubbedFailure.projectName).toBe("deleted_account");
+    expect(scrubbedFailure.seedArtists).toBe("deleted_account");
     expect(scrubbedFailure.sunkCostUsd).toBe(0.0412);
     expect(scrubbedFailure.tokensRefunded).toBe(10);
 

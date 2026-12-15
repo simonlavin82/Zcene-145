@@ -126,7 +126,7 @@ export const ERROR_MAPPING_RULES: ErrorMappingRule[] = [
   {
     scenario: "AI Response Timeout",
     rawPattern: "timed out",
-    finalMessage: "Curation latency. The AI engine has timed out. Please try again or simplify your query.",
+    finalMessage: "This Zcene took longer than expected to finish and had to stop. Our team has been alerted so we can look into it.",
     severity: "system",
     targetComponent: "Global Error Overlay"
   },
@@ -189,22 +189,36 @@ export const ERROR_MAPPING_RULES: ErrorMappingRule[] = [
   {
     scenario: "Unverified Seed Entity",
     rawPattern: "UNVERIFIED_SEED_ENTITY",
-    finalMessage: "Catalog verification failed. This root artist could not be confirmed in the digital catalog, so curation was stopped and your tokens have been refunded.",
+    finalMessage: "We couldn't confirm enough verified catalog history for this artist to build a reliable Zcene. Try starting with a different root artist.",
     severity: "entity",
     targetComponent: "GLOBAL TOAST"
   },
   {
     scenario: "Catalog Verification Timeout",
     rawPattern: "CATALOG_VERIFICATION_TIMEOUT",
-    finalMessage: "Catalog verification timed out before all scene artists could be verified. Curation was stopped so no incomplete scene was saved, and your tokens have been refunded.",
+    finalMessage: "We hit a snag building this Zcene and had to stop before it finished. Our team has been alerted so we can look into it.",
     severity: "transient",
     targetComponent: "GLOBAL TOAST"
   },
   {
     scenario: "Insufficient Verified Scene Peers",
     rawPattern: "INSUFFICIENT_VERIFIED_SCENE_PEERS",
-    finalMessage: "Not enough verified artists in this scene could be confirmed in the digital catalog. Curation was stopped so no incomplete scene was saved, and your tokens have been refunded.",
+    finalMessage: "We couldn't confirm enough verified artists around this scene to build a reliable Zcene. Try a different root artist or broaden your filters.",
     severity: "entity",
+    targetComponent: "GLOBAL TOAST"
+  },
+  {
+    scenario: "Curation Seed Cooldown",
+    rawPattern: "CURATION_SEED_COOLDOWN",
+    finalMessage: "This artist ran into a snag recently and is on a short cooldown while we look into it. Try a different root artist, or check back in 30 minutes.",
+    severity: "transient",
+    targetComponent: "GLOBAL TOAST"
+  },
+  {
+    scenario: "Curation Daily Failure Limit",
+    rawPattern: "CURATION_DAILY_FAILURE_LIMIT",
+    finalMessage: "Several curations have run into issues today. New curations are paused briefly while our team investigates. Please check back in a couple of hours.",
+    severity: "transient",
     targetComponent: "GLOBAL TOAST"
   }
 ];
@@ -263,7 +277,7 @@ export const translateError = (error: any): ZceneError => {
   return new ZceneError(
     rawMessage,
     'system',
-    "System anomaly. An untracked exception has occurred. Curation paused.",
+    "Something unexpected interrupted this Zcene before it could finish. Our team has been alerted so we can look into it.",
     error
   );
 };

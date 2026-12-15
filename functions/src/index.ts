@@ -10,6 +10,7 @@ import {
   authorizeDirectHitCallable,
   unlockDeepWebSessionCallable,
 } from "./tokenWallet";
+import { notifyAdminOnCurationFailure } from "./notifyAdminOnCurationFailure";
 
 export { 
   processCurationJob, 
@@ -23,4 +24,5 @@ export {
   simulateStripeTopUpCallable,
   authorizeDirectHitCallable,
   unlockDeepWebSessionCallable,
+  notifyAdminOnCurationFailure,
 };

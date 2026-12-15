@@ -75,12 +75,14 @@ export interface CurationFailureRecord {
     userEmail: string | null;
     projectId: string | null;
     projectName: string | null;
+    seedArtists?: string | null;
     jobId: string | null;
     curationSessionId: string | null;
     sceneId: string | null;
     tokensRefunded: number;
     isFullRefund: boolean;
     reason: string;
+    errorCode?: string | null;
     errorMessage: string | null;
     sunkTotalTokens: number;
     sunkCostUsd: number;
@@ -3029,12 +3031,14 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             userEmail: fData.userEmail || null,
                             projectId: fData.projectId || null,
                             projectName: fData.projectName || null,
+                            seedArtists: fData.seedArtists || null,
                             jobId: fData.jobId || null,
                             curationSessionId: fData.curationSessionId || null,
                             sceneId: fData.sceneId || null,
                             tokensRefunded: Number(fData.tokensRefunded) || 0,
                             isFullRefund: Boolean(fData.isFullRefund),
                             reason: fData.reason || 'Curation Error Auto-Refund',
+                            errorCode: fData.errorCode || null,
                             errorMessage: fData.errorMessage || null,
                             sunkTotalTokens: Number(fData.sunkTotalTokens) || 0,
                             sunkCostUsd: Number(fData.sunkCostUsd) || 0,
@@ -3211,6 +3215,16 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
         () => filteredArchivedStack.slice(0, archiveVisibleCount),
         [filteredArchivedStack, archiveVisibleCount]
     );
+
+    const failuresLast24hStats = useMemo(() => {
+        const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+        const recent = curationFailures.filter((f) => f.timestamp >= cutoffMs);
+        return {
+            count: recent.length,
+            tokensRefunded: recent.reduce((acc, f) => acc + f.tokensRefunded, 0),
+            sunkCostUsd: recent.reduce((acc, f) => acc + f.sunkCostUsd, 0),
+        };
+    }, [curationFailures]);
 
     useEffect(() => {
         setActivityVisibleCount(ACTIVITY_PAGE_SIZE);
@@ -4084,7 +4098,42 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                         </div>
                     ) : (
                         <>
-                            {/* Master Ledger List (Admin Mode — Author P&L) */}
+                            {failuresLast24hStats.count > 0 && (
+                                <div
+                                    data-testid="admin-failures-24h-banner"
+                                    className={`border border-rose-500/35 bg-rose-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${RADIUS_TOKENS.frame}`}
+                                >
+                                    <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                                        <span className="material-symbols-outlined text-rose-400 !text-[18px] shrink-0 mt-0.5 sm:mt-0">
+                                            notifications_active
+                                        </span>
+                                        <div className="text-xs text-rose-100 leading-relaxed min-w-0">
+                                            <span className="font-semibold">
+                                                {failuresLast24hStats.count} curation {failuresLast24hStats.count === 1 ? 'failure' : 'failures'} in the last 24h
+                                            </span>
+                                            <span className="text-rose-200/80 ml-2 font-mono">
+                                                +{failuresLast24hStats.tokensRefunded}T refunded · ${failuresLast24hStats.sunkCostUsd.toFixed(4)} sunk API cost
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        data-testid="admin-inspect-failures-btn"
+                                        onClick={() => {
+                                            if (typeof document !== 'undefined') {
+                                                document.getElementById('admin-curation-failures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                            }
+                                        }}
+                                        className="shrink-0 whitespace-nowrap"
+                                    >
+                                        Inspect Failures
+                                    </Button>
+                                </div>
+                            )}
+
+                            {/* Master Ledger List (Admin Mode - Author P&L) */}
                             <div className="space-y-4 pt-2" data-testid="admin-author-pnl-section">
                                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-zinc-800 pb-4">
                                     <div className="min-w-0">
@@ -4342,7 +4391,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             </div>
 
                             {/* Failed & Auto-Refunded Curations (Sunk Cost Audit) Section */}
-                            <div className="space-y-4 pt-6 border-t border-zinc-800/80" data-testid="admin-curation-failures-section">
+                            <div id="admin-curation-failures" className="space-y-4 pt-6 border-t border-zinc-800/80" data-testid="admin-curation-failures-section">
                                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-zinc-800 pb-4">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
@@ -4414,7 +4463,14 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div className="min-w-0 flex-1">
                                                             <span className={`${DATA_TABLE_TOKENS.primaryTitle} block truncate`}>{fail.userEmail || fail.uid}</span>
-                                                            <span className={`block ${DATA_TABLE_TOKENS.subtitle} truncate`}>{fail.projectName || fail.projectId || '—'}</span>
+                                                            <span className={`block ${DATA_TABLE_TOKENS.subtitle} truncate`}>
+                                                                {fail.seedArtists || fail.projectName || fail.projectId || '-'}
+                                                            </span>
+                                                            {fail.projectId && (
+                                                                <span className="block text-[10px] font-mono text-zinc-500 truncate">
+                                                                    {fail.projectId}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         <div className="text-right font-mono tabular-nums shrink-0">
                                                             <span className="block text-xs text-emerald-300 font-semibold whitespace-nowrap">
@@ -4427,9 +4483,16 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                     </div>
 
                                                     <div className="space-y-1">
-                                                        <span className={`inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${sourceBadgeClass}`}>
-                                                            {sourceLabel}
-                                                        </span>
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className={`inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${sourceBadgeClass}`}>
+                                                                {sourceLabel}
+                                                            </span>
+                                                            {fail.errorCode && (
+                                                                <span className="inline-flex text-[10px] font-mono px-2 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300 whitespace-nowrap">
+                                                                    {fail.errorCode}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <p className="text-xs text-zinc-300 break-words">{fail.reason}</p>
                                                         {fail.errorMessage && (
                                                             <p className="text-[11px] text-zinc-500 break-words">{fail.errorMessage}</p>
@@ -4482,14 +4545,26 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                 <span className={`${DATA_TABLE_TOKENS.primaryTitle} block truncate max-w-[220px]`} title={fail.userEmail || fail.uid}>
                                                                     {fail.userEmail || fail.uid}
                                                                 </span>
-                                                                <span className={`block ${DATA_TABLE_TOKENS.subtitle} truncate max-w-[220px]`} title={fail.projectId || undefined}>
-                                                                    {fail.projectName || fail.projectId || '—'}
+                                                                <span className={`block ${DATA_TABLE_TOKENS.subtitle} truncate max-w-[220px]`} title={fail.seedArtists || fail.projectName || fail.projectId || undefined}>
+                                                                    {fail.seedArtists || fail.projectName || fail.projectId || '-'}
                                                                 </span>
+                                                                {fail.projectId && (
+                                                                    <span className="block text-[10px] font-mono text-zinc-500 truncate max-w-[220px]" title={fail.projectId}>
+                                                                        {fail.projectId}
+                                                                    </span>
+                                                                )}
                                                             </td>
                                                             <td className="p-3.5 text-xs whitespace-nowrap">
-                                                                <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${sourceBadgeClass}`}>
-                                                                    {sourceLabel}
-                                                                </span>
+                                                                <div className="flex flex-col items-start gap-1">
+                                                                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${sourceBadgeClass}`}>
+                                                                        {sourceLabel}
+                                                                    </span>
+                                                                    {fail.errorCode && (
+                                                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300">
+                                                                            {fail.errorCode}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </td>
                                                             <td className="p-3.5 text-xs text-zinc-400 max-w-[260px]">
                                                                 <span className="block truncate text-zinc-300" title={fail.reason}>

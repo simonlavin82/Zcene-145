@@ -54,8 +54,15 @@ import {
   releaseCurationLock,
   computeApiUsageCostUsd,
   recordCurationFailureAudit,
+  assertCurationRetryGuard,
   ENFORCE_APP_CHECK,
 } from "./tokenWallet";
+
+const extractPipelineErrorCode = (err: any, fallback = "COLUMN2_ERROR"): string => {
+  const msg = String(err?.message || err || "");
+  const codeMatch = msg.match(/\b(CATALOG_VERIFICATION_TIMEOUT|INSUFFICIENT_VERIFIED_SCENE_PEERS|UNVERIFIED_SEED_ENTITY|CURATION_SEED_COOLDOWN|CURATION_DAILY_FAILURE_LIMIT|ACTIVE_CURATION_IN_PROGRESS)\b/);
+  return codeMatch ? codeMatch[1] : fallback;
+};
 
 if (getApps().length === 0) {
   initializeApp();
@@ -1272,6 +1279,12 @@ export const executeCurationPipeline = onCall({
     seedNamesMap,
   });
 
+  // Pillar 2: Pre-debit retry guard against repeated refunded failures (0 AI burn, 0T charged)
+  await assertCurationRetryGuard({
+    caller,
+    seedArtists: effectiveArtistList,
+  });
+
   const settlement = await settleCurationProjectTokens({
     caller,
     curationSessionId: payload.curationSessionId,
@@ -1554,11 +1567,13 @@ export const executeCurationPipeline = onCall({
       userEmail: caller.email,
       projectId: payload.projectId || null,
       projectName: batchDisplaySeeds || null,
+      seedArtists: batchDisplaySeeds || null,
       curationSessionId: settlement.curationSessionId,
       sceneId: targetSceneId,
       tokensRefunded: refundOutcome.refundedTokens,
       isFullRefund: refundOutcome.isFullRefund,
       reason: "Column 2 Topology Pipeline Error",
+      errorCode: extractPipelineErrorCode(pipelineErr, "COLUMN2_ERROR"),
       errorMessage: pipelineErr?.message || String(pipelineErr),
       sunkApiUsage: collectedTokens,
     });

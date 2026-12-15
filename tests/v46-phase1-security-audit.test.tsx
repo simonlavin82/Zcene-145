@@ -104,6 +104,12 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       );
       expect(locksBlock).toContain('allow get: if isOwner(userId) || isAdmin();');
       expect(locksBlock).toContain('allow list, write: if false;');
+
+      const cooldownsBlock = rulesSrc.slice(
+        rulesSrc.indexOf('match /curationCooldowns/{userId}'),
+        rulesSrc.indexOf('match /adminLedger/system')
+      );
+      expect(cooldownsBlock).toContain('allow read, write: if false;');
     });
   });
 

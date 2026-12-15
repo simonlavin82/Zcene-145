@@ -127,8 +127,10 @@ export async function executeDeleteUserAccount(
 
   // 3. Gather user document + subcollections before deletion
   const userRef = db.collection("users").doc(uid);
+  const cooldownRef = db.collection("curationCooldowns").doc(uid);
   const [
     userSnap,
+    cooldownSnap,
     projectsSnap,
     stackSnap,
     userSessionSnap,
@@ -142,6 +144,7 @@ export async function executeDeleteUserAccount(
     curationFailuresSnap,
   ] = await Promise.all([
     userRef.get(),
+    cooldownRef.get(),
     userRef.collection("projects").get(),
     userRef.collection("stack").get(),
     userRef.collection("userSession").get(),
@@ -235,6 +238,7 @@ export async function executeDeleteUserAccount(
           uid: "deleted_account",
           userEmail: null,
           projectName: "deleted_account",
+          seedArtists: "deleted_account",
         });
       }
       await batch.commit();
@@ -257,6 +261,9 @@ export async function executeDeleteUserAccount(
   ];
   if (lockSnap.exists) {
     refsToDelete.push(lockRef);
+  }
+  if (cooldownSnap.exists) {
+    refsToDelete.push(cooldownRef);
   }
   if (userSnap.exists) {
     refsToDelete.push(userRef);

@@ -20,6 +20,17 @@ const { store, mockFirestoreDb, resetMockCounter } = vi.hoisted(() => {
     const base = merge && existing ? cloneVal(existing) : {};
     for (const [k, rawVal] of Object.entries(incoming)) {
       if (rawVal === undefined) continue;
+      if (rawVal && rawVal.__sentinel === 'delete') {
+        if (k.includes('.')) {
+          const [rootKey, ...restPath] = k.split('.');
+          if (base[rootKey] && typeof base[rootKey] === 'object' && restPath.length === 1) {
+            delete base[rootKey][restPath[0]];
+          }
+        } else {
+          delete base[k];
+        }
+        continue;
+      }
       if (rawVal && rawVal.__sentinel === 'increment') {
         base[k] = (Number(base[k]) || 0) + rawVal.amount;
       } else if (rawVal && rawVal.__sentinel === 'serverTimestamp') {
@@ -145,6 +156,7 @@ vi.mock('firebase-admin/firestore', () => ({
   FieldValue: {
     serverTimestamp: () => ({ __sentinel: 'serverTimestamp' }),
     increment: (amount: number) => ({ __sentinel: 'increment', amount }),
+    delete: () => ({ __sentinel: 'delete' }),
   },
   Timestamp: {
     fromMillis: (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000) }),
@@ -169,7 +181,16 @@ import {
   mergeApiUsageMaps,
   computeApiUsageCostUsd,
   recordCurationFailureAudit,
+  buildSeedCooldownKey,
+  evaluateCurationRetryGuardState,
+  assertCurationRetryGuard,
+  recordCurationFailureCooldown,
+  clearSeedFailureCooldown,
 } from '../src/tokenWallet';
+import {
+  buildAdminFailureAlertEmail,
+  sendAdminCurationFailureAlert,
+} from '../src/notifyAdminOnCurationFailure';
 import { ADMIN_EMAIL, ADMIN_UID } from '../src/shared/tokenEconomy';
 
 describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Valve & Auto-Refunds', () => {
@@ -597,5 +618,110 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     const updated2 = store.get('curationLocks/user-heartbeat');
     const exp2 = typeof updated2?.expiresAt?.toMillis === 'function' ? updated2.expiresAt.toMillis() : updated2?.expiresAt;
     expect(exp2).toBe(tightCapMs);
+  });
+
+  it('Pillar 2: enforces 2-failure same-seed cooldown (30m), 4-failure 24h daily cap (2h), Admin exemption, and clean success reset', async () => {
+    expect(buildSeedCooldownKey('Igorrr::Ruby My Dear')).toBe('igorrr+ruby-my-dear');
+    expect(buildSeedCooldownKey(['  Ruby My Dear ', 'Igorrr'])).toBe('igorrr+ruby-my-dear');
+
+    const baseMs = 1_800_000_000_000;
+    const caller = { uid: 'user-guard', email: 'guard@test.com', isAdmin: false };
+
+    // 1st failure on Igorrr -> still allowed
+    await recordCurationFailureCooldown({ uid: 'user-guard', seedArtists: 'Igorrr', occurredAtMs: baseMs });
+    await expect(assertCurationRetryGuard({ caller, seedArtists: 'Igorrr', nowMs: baseMs + 1000 })).resolves.toBeUndefined();
+
+    // 2nd failure on Igorrr within 2h -> triggers 30m CURATION_SEED_COOLDOWN for Igorrr only
+    await recordCurationFailureCooldown({ uid: 'user-guard', seedArtists: 'Igorrr', occurredAtMs: baseMs + 60_000 });
+    await expect(
+      assertCurationRetryGuard({ caller, seedArtists: 'Igorrr', nowMs: baseMs + 120_000 })
+    ).rejects.toMatchObject({
+      code: 'resource-exhausted',
+      message: expect.stringContaining('CURATION_SEED_COOLDOWN'),
+    });
+
+    // Different seed artist remains unblocked
+    await expect(
+      assertCurationRetryGuard({ caller, seedArtists: 'Fugazi', nowMs: baseMs + 120_000 })
+    ).resolves.toBeUndefined();
+
+    // Clean completion on Fugazi / Igorrr clears seed cooldown
+    await clearSeedFailureCooldown({ uid: 'user-guard', seedArtists: 'Igorrr' });
+    await expect(
+      assertCurationRetryGuard({ caller, seedArtists: 'Igorrr', nowMs: baseMs + 125_000 })
+    ).resolves.toBeUndefined();
+
+    // 4th total failure within 24h -> triggers 2h CURATION_DAILY_FAILURE_LIMIT across all artists
+    await recordCurationFailureCooldown({ uid: 'user-guard', seedArtists: 'Band A', occurredAtMs: baseMs + 200_000 });
+    await recordCurationFailureCooldown({ uid: 'user-guard', seedArtists: 'Band B', occurredAtMs: baseMs + 300_000 });
+    await expect(
+      assertCurationRetryGuard({ caller, seedArtists: 'Brand New Artist', nowMs: baseMs + 310_000 })
+    ).rejects.toMatchObject({
+      code: 'resource-exhausted',
+      message: expect.stringContaining('CURATION_DAILY_FAILURE_LIMIT'),
+    });
+
+    // Pure evaluator helper expires cooldown once window elapses
+    const expiredEval = evaluateCurationRetryGuardState(
+      store.get('curationCooldowns/user-guard'),
+      'igorrr',
+      baseMs + 25 * 60 * 60 * 1000
+    );
+    expect(expiredEval.allowed).toBe(true);
+
+    // Admin is exempt from blocking even on cooldown
+    const adminCaller = { uid: 'user-guard', email: ADMIN_EMAIL, isAdmin: true };
+    await expect(
+      assertCurationRetryGuard({ caller: adminCaller, seedArtists: 'Igorrr', nowMs: baseMs + 310_000 })
+    ).resolves.toBeUndefined();
+  });
+
+  it('Pillar 3: builds zero-em-dash admin email alert and fails open when Resend key missing or API fails', async () => {
+    const payload = {
+      eventId: 'sess-fail-1',
+      source: 'column3_worker_error',
+      uid: 'user-123',
+      userEmail: 'fan@example.com',
+      projectId: 'proj-igorrr',
+      projectName: 'Igorrr Scene',
+      seedArtists: 'Igorrr',
+      jobId: 'job-xyz',
+      sceneId: 'scene-1',
+      tokensRefunded: 10,
+      isFullRefund: true,
+      reason: 'Column 3 Worker Failure for scene scene-1',
+      errorCode: 'CATALOG_VERIFICATION_TIMEOUT',
+      errorMessage: 'We hit a snag building this Zcene and had to stop before it finished. Our team has been alerted so we can look into it.',
+      sunkTotalTokens: 42000,
+      sunkCostUsd: 0.145,
+      occurredAtMs: 1_800_000_000_000,
+    };
+
+    const email = buildAdminFailureAlertEmail(payload);
+    expect(email.subject).toContain('[Zcene Alert] CATALOG_VERIFICATION_TIMEOUT: Igorrr (+10T refunded, $0.1450 sunk)');
+    expect(email.text).toContain('fan@example.com');
+    expect(email.text).toContain('proj-igorrr');
+    expect(email.html).toContain('CATALOG_VERIFICATION_TIMEOUT');
+    expect(email.subject + email.text + email.html).not.toContain('\u2014');
+
+    const mockFetchOk = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const okRes = await sendAdminCurationFailureAlert(payload, {
+      apiKey: 're_test_key',
+      toEmail: 'admin@zcene.online',
+      fetchFn: mockFetchOk as any,
+    });
+    expect(okRes).toEqual({ sent: true, status: 200 });
+    expect(mockFetchOk).toHaveBeenCalledTimes(1);
+
+    const missingKeyRes = await sendAdminCurationFailureAlert(payload, { apiKey: '', toEmail: 'admin@zcene.online' });
+    expect(missingKeyRes).toEqual({ sent: false, reason: 'missing_api_key' });
+
+    const mockFetchErr = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+    const httpErrRes = await sendAdminCurationFailureAlert(payload, {
+      apiKey: 're_test_key',
+      toEmail: 'admin@zcene.online',
+      fetchFn: mockFetchErr as any,
+    });
+    expect(httpErrRes).toEqual({ sent: false, reason: 'http_error', status: 500 });
   });
 });

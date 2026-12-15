@@ -18,6 +18,11 @@ Object.defineProperty(exports, "shouldAdoptCanonicalSlugCandidate", { enumerable
 const tokenEconomy_1 = require("./shared/tokenEconomy");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
 const tokenWallet_1 = require("./tokenWallet");
+const extractPipelineErrorCode = (err, fallback = "COLUMN2_ERROR") => {
+    const msg = String(err?.message || err || "");
+    const codeMatch = msg.match(/\b(CATALOG_VERIFICATION_TIMEOUT|INSUFFICIENT_VERIFIED_SCENE_PEERS|UNVERIFIED_SEED_ENTITY|CURATION_SEED_COOLDOWN|CURATION_DAILY_FAILURE_LIMIT|ACTIVE_CURATION_IN_PROGRESS)\b/);
+    return codeMatch ? codeMatch[1] : fallback;
+};
 if ((0, app_1.getApps)().length === 0) {
     (0, app_1.initializeApp)();
 }
@@ -974,6 +979,11 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
         effectiveHasActiveFilters,
         seedNamesMap,
     });
+    // Pillar 2: Pre-debit retry guard against repeated refunded failures (0 AI burn, 0T charged)
+    await (0, tokenWallet_1.assertCurationRetryGuard)({
+        caller,
+        seedArtists: effectiveArtistList,
+    });
     const settlement = await (0, tokenWallet_1.settleCurationProjectTokens)({
         caller,
         curationSessionId: payload.curationSessionId,
@@ -1242,11 +1252,13 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
             userEmail: caller.email,
             projectId: payload.projectId || null,
             projectName: batchDisplaySeeds || null,
+            seedArtists: batchDisplaySeeds || null,
             curationSessionId: settlement.curationSessionId,
             sceneId: targetSceneId,
             tokensRefunded: refundOutcome.refundedTokens,
             isFullRefund: refundOutcome.isFullRefund,
             reason: "Column 2 Topology Pipeline Error",
+            errorCode: extractPipelineErrorCode(pipelineErr, "COLUMN2_ERROR"),
             errorMessage: pipelineErr?.message || String(pipelineErr),
             sunkApiUsage: collectedTokens,
         });

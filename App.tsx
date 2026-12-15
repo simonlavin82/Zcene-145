@@ -62,7 +62,7 @@ import GraphPage from './components/GraphPage';
 import HomePage from './components/HomePage';
 import Dashboard from './components/Dashboard';
 import SplashScreen from './components/SplashScreen';
-import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed } from './components/SharedModals';
+import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody, ModalCloseButton, MODAL_TITLE_CLASS } from './components/ui/Dialog';
 import { Button, Checkbox } from './components/ui/Primitives';
@@ -311,6 +311,86 @@ interface ParsedResult {
   baseGraph: GraphData;
   artists: ParsedArtist[];
 }
+
+export interface ProjectFailureModalState {
+  projectId: string;
+  isPartial: boolean;
+  message: string;
+  signature: string;
+  messageKey: string;
+}
+
+const DEFAULT_CURATION_FAILURE_MESSAGE =
+  'Something unexpected interrupted this Zcene before it could finish. Our team has been alerted so we can look into it.';
+
+const toFailureTimestampToken = (updatedAt: any): string => {
+  if (!updatedAt) return '';
+  if (typeof updatedAt?.toMillis === 'function') {
+    return String(updatedAt.toMillis());
+  }
+  if (typeof updatedAt?.seconds === 'number') {
+    return `${updatedAt.seconds}_${updatedAt.nanoseconds || 0}`;
+  }
+  if (typeof updatedAt === 'number' || typeof updatedAt === 'string') {
+    return String(updatedAt);
+  }
+  return '';
+};
+
+export const resolveProjectFailureModalState = (params: {
+  projectId?: string | null;
+  status?: string | null;
+  errorMessage?: string | null;
+  partialError?: string | null;
+  updatedAt?: any;
+  dismissedSignatures?: ReadonlySet<string> | null;
+}): ProjectFailureModalState | null => {
+  const { projectId, status, errorMessage, partialError, updatedAt, dismissedSignatures } = params;
+  if (!projectId) return null;
+
+  const isFailedStatus = status === 'failed';
+  const trimmedPartial = typeof partialError === 'string' ? partialError.trim() : '';
+  const isPartialFailure = !isFailedStatus && status === 'completed' && trimmedPartial.length > 0;
+
+  if (!isFailedStatus && !isPartialFailure) {
+    return null;
+  }
+
+  const rawMessage = isPartialFailure
+    ? trimmedPartial
+    : (typeof errorMessage === 'string' && errorMessage.trim()
+        ? errorMessage.trim()
+        : DEFAULT_CURATION_FAILURE_MESSAGE);
+
+  if (rawMessage.includes('discover any relational bridges')) {
+    return null;
+  }
+
+  const kindToken = isPartialFailure ? 'partial' : 'failed';
+  const messageKey = `${projectId}::${kindToken}|${rawMessage}`;
+  const timeToken = toFailureTimestampToken(updatedAt);
+  const signature = `${messageKey}|${timeToken}`;
+
+  if (dismissedSignatures?.has(signature) || dismissedSignatures?.has(messageKey)) {
+    return null;
+  }
+
+  return {
+    projectId,
+    isPartial: isPartialFailure,
+    message: rawMessage,
+    signature,
+    messageKey,
+  };
+};
+
+const clearDismissedFailureSignatures = (signatures: Set<string>, prefix: string): void => {
+  for (const entry of Array.from<string>(signatures)) {
+    if (entry.startsWith(prefix)) {
+      signatures.delete(entry);
+    }
+  }
+};
 
 interface ErrorOverlayProps {
   message: string | null;
@@ -1529,6 +1609,8 @@ const App: React.FC = () => {
   isLoadingRef.current = isLoading;
   const lastRehydratedStatusKeyRef = useRef<string>('');
   const [error, setError] = useState<string | null>(null);
+  const [projectFailureModal, setProjectFailureModal] = useState<ProjectFailureModalState | null>(null);
+  const dismissedFailureSignaturesRef = useRef<Set<string>>(new Set());
   const [toast, setToast] = useState<{ message: string; id: number; action?: ToastAction; durationMs?: number } | null>(null);
   const [hasUnreadReadyAlert, setHasUnreadReadyAlert] = useState<boolean>(false);
   const lastNotifiedCompletionRef = useRef<Map<string, number>>(new Map());
@@ -4697,6 +4779,7 @@ const App: React.FC = () => {
     }
     setError(null);
     setDetailsError(null);
+    setProjectFailureModal(null);
     setLoadingNodeIds(new Set());
     setLastViewedStackCount(0);
     setRefreshKey(prev => prev + 1);
@@ -7602,7 +7685,10 @@ const App: React.FC = () => {
       }
     }
 
-    setIsLoading(true); setError(null); setSeedArtists(displayArtists);
+    setIsLoading(true); setError(null); setProjectFailureModal(null); setSeedArtists(displayArtists);
+    if (currentProjectId) {
+      clearDismissedFailureSignatures(dismissedFailureSignaturesRef.current, `${currentProjectId}::`);
+    }
     isFetchingDetailsRef.current = false;
     fetchingNodeIdsRef.current.clear();
     setLoadingNodeIds(new Set());
@@ -8746,6 +8832,7 @@ const App: React.FC = () => {
       // structural payload. The UI state will remain locked (isLoading = true) until the background 
       // worker fully hydrates the graph and the onSnapshot listener detects status === 'completed'.
       if (useCloudCuration && user?.uid && (activeProjId || currentProjectId || currentProjectIdRef.current) && !isGuest && activeJobId) {
+        const targetProjId = activeProjId || currentProjectId || currentProjectIdRef.current;
         console.log(`[Render Lock] Structural payload received (200 OK) with activeJobId ${activeJobId}. Bypassing legacy state merge. Awaiting background hydration.`);
         activeJobIdRef.current = activeJobId;
         setActiveJobId(activeJobId);
@@ -8753,6 +8840,15 @@ const App: React.FC = () => {
         isHydratingSessionRef.current = false;
         projectStatusRef.current = 'curating';
         setProjectStatus('curating');
+        setProjectFailureModal(null);
+        if (targetProjId) {
+          clearDismissedFailureSignatures(dismissedFailureSignaturesRef.current, `${targetProjId}::`);
+          updateDoc(doc(db, 'users', user.uid, 'projects', targetProjId), {
+            errorMessage: null,
+            partialError: null,
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        }
         if (Array.isArray(rawNewData?.scenes) && rawNewData.scenes.length > 0) {
           const parsed = parseProjectScenes(rawNewData.scenes);
           scenesRef.current = parsed;
@@ -9454,6 +9550,8 @@ const App: React.FC = () => {
           overarchingZineImages: normalizeZineImages(data.overarchingZineImages),
           crossSceneLinks: typeof data.crossSceneLinks === 'string' ? (() => { try { return JSON.parse(data.crossSceneLinks); } catch { return undefined; } })() : data.crossSceneLinks,
           activeJobId: data.activeJobId,
+          errorMessage: data.errorMessage ?? null,
+          partialError: data.partialError ?? null,
           authorId: data.authorId,
           generationType: data.generationType,
           apiUsage: data.apiUsage,
@@ -9923,6 +10021,7 @@ const App: React.FC = () => {
         overarchingRationaleRef.current = '';
         setProjectStatus(null);
         projectStatusRef.current = null;
+        setProjectFailureModal(null);
         setActiveJobId(null);
         activeJobIdRef.current = null;
         setActiveNodeIds([]);
@@ -10074,6 +10173,26 @@ const App: React.FC = () => {
       if (incomingStatus === 'curating') {
         setIsLoading(true);
         setExpectedCurationSpeed((prev) => prev || 'deep');
+        clearDismissedFailureSignatures(dismissedFailureSignaturesRef.current, `${currentProjectId}::`);
+        setProjectFailureModal((prev) => (prev?.projectId === currentProjectId ? null : prev));
+      } else {
+        const nextFailureModal = resolveProjectFailureModalState({
+          projectId: currentProjectId,
+          status: incomingStatus,
+          errorMessage: data.errorMessage,
+          partialError: data.partialError,
+          updatedAt: data.updatedAt,
+          dismissedSignatures: dismissedFailureSignaturesRef.current,
+        });
+        if (nextFailureModal) {
+          if (incomingStatus === 'failed') {
+            isLoadingRef.current = false;
+            setIsLoading(false);
+          }
+          setProjectFailureModal(nextFailureModal);
+        } else if (incomingStatus === 'completed' && !data.partialError) {
+          setProjectFailureModal((prev) => (prev?.projectId === currentProjectId ? null : prev));
+        }
       }
 
       // Always restore non-graph metadata (available in both new and legacy formats)
@@ -11135,22 +11254,26 @@ const App: React.FC = () => {
           }
         }
       } else if (job.status === 'failed') {
+        isLoadingRef.current = false;
         setIsLoading(false);
         if (job.errorMessage && job.errorMessage.includes("discover any relational bridges")) {
-          // Suppress global error toast; handled by FilterGuidanceModal in handleGenerateGraph
+          // Suppress global failure modal; handled by FilterGuidanceModal in handleGenerateGraph
         } else {
-          setError(job.errorMessage || "Backend curation failed.");
-          
-          let stackSnippet = "";
-          if (job.errorDetails && job.errorDetails.stack) {
-            stackSnippet = "\\n\\nTrace: " + job.errorDetails.stack.substring(0, 300);
+          if (job.errorDetails?.stack) {
             console.error("[Curation Reconnect] Backend Stack Trace:", job.errorDetails.stack);
-          } else if (job.errorDetails && job.errorDetails.rawMessage) {
-            stackSnippet = "\\n\\nDetails: " + job.errorDetails.rawMessage;
+          } else if (job.errorDetails?.rawMessage) {
             console.error("[Curation Reconnect] Backend Raw Error:", job.errorDetails.rawMessage);
           }
-          
-          showToast(`Curation failed: ${job.errorMessage || "System anomaly"}${stackSnippet}`);
+          const nextFailureModal = resolveProjectFailureModalState({
+            projectId: currentProjectId,
+            status: 'failed',
+            errorMessage: job.errorMessage || "Backend curation failed. Your tokens have been refunded.",
+            updatedAt: job.completedAt || job.updatedAt,
+            dismissedSignatures: dismissedFailureSignaturesRef.current,
+          });
+          if (nextFailureModal) {
+            setProjectFailureModal(nextFailureModal);
+          }
         }
       }
     }, (err) => {
@@ -12888,11 +13011,29 @@ const App: React.FC = () => {
   }, [previousWorkspace, currentProjectId, user, navigate]);
 
   const handleSelectProject = useCallback((id: string) => {
+    clearDismissedFailureSignatures(dismissedFailureSignaturesRef.current, `${id}::failed|`);
     setIsPassiveSelection(true);
     setPeekedNode(null);
     setSelectedNode(null);
     navigate(`/p/${id}`);
   }, [navigate]);
+
+  const handleDismissProjectFailureModal = useCallback((navigateToDashboard = false) => {
+    if (projectFailureModal) {
+      dismissedFailureSignaturesRef.current.add(projectFailureModal.signature);
+      dismissedFailureSignaturesRef.current.add(projectFailureModal.messageKey);
+      if (projectFailureModal.isPartial && user && !isGuest) {
+        updateDoc(doc(db, 'users', user.uid, 'projects', projectFailureModal.projectId), {
+          partialError: null,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+    setProjectFailureModal(null);
+    if (navigateToDashboard) {
+      navigate('/dashboard');
+    }
+  }, [projectFailureModal, user, isGuest, navigate]);
 
   const handleDashboardLogoClick = useCallback(() => {
     if (Date.now() < dashboardLogoGuardUntilRef.current) return;
@@ -13892,6 +14033,18 @@ const App: React.FC = () => {
         onOpenTopUp={(tierId) => setSimulatedStripeModal({ isOpen: true, initialTierId: tierId || 'gbp_5' })}
         onConfirm={(updatedSeeds) => consolidatedValidationDialog?.onConfirm(updatedSeeds)}
         onCancel={() => consolidatedValidationDialog?.onCancel()}
+      />
+
+      <CurationFailureModal
+        isOpen={
+          currentView === View.Graph &&
+          Boolean(projectFailureModal) &&
+          projectFailureModal?.projectId === currentProjectId
+        }
+        isPartial={Boolean(projectFailureModal?.isPartial)}
+        message={projectFailureModal?.message}
+        onDismiss={() => handleDismissProjectFailureModal(false)}
+        onBackToDashboard={user ? () => handleDismissProjectFailureModal(true) : undefined}
       />
 
       <SimulatedStripeModal

@@ -22,10 +22,10 @@ import {
   shouldTriggerReadyNotification,
   __resetCurationNotifierForTests,
 } from '../utils/curationNotifier';
-import { BRAND_DOCUMENT_TITLE, resolveDocumentTitle, Toast } from '../App';
+import { BRAND_DOCUMENT_TITLE, resolveDocumentTitle, Toast, resolveProjectFailureModalState } from '../App';
 import { View } from '../types';
 import Header from '../components/Header';
-import { TokenConfirmationDialog, ConsolidatedValidationModal, PreFlightSeed } from '../components/SharedModals';
+import { TokenConfirmationDialog, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal } from '../components/SharedModals';
 
 describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Sync', () => {
   beforeEach(() => {
@@ -435,5 +435,157 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     // Zero em-dashes in newly added HelpPage section
     const readySectionIdx = helpSrc.indexOf('Background Ready Signals');
     expect(helpSrc.slice(readySectionIdx, readySectionIdx + 600)).not.toContain('—');
+  });
+
+  it('10. renders CurationFailureModal for full and partial failures with refund notice, actions, and 0 em-dashes', () => {
+    const onDismiss = vi.fn();
+    const onBackToDashboard = vi.fn();
+    const timeoutMsg =
+      'We hit a snag building this Zcene and had to stop before it finished. Our team has been alerted so we can look into it.';
+
+    const { rerender, unmount } = render(
+      <CurationFailureModal
+        isOpen={true}
+        isPartial={false}
+        message={timeoutMsg}
+        onDismiss={onDismiss}
+        onBackToDashboard={onBackToDashboard}
+      />
+    );
+
+    expect(screen.getByTestId('curation-failure-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('Curation Could Not Complete');
+    expect(screen.getByTestId('curation-failure-message')).toHaveTextContent(timeoutMsg);
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Tokens refunded');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
+      'Your tokens have been returned to your balance and no incomplete scene was saved.'
+    );
+    expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
+
+    fireEvent.click(screen.getByTestId('curation-failure-dashboard-btn'));
+    expect(onBackToDashboard).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('curation-failure-dismiss-btn'));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    const partialMsg =
+      "We couldn't confirm enough verified catalog history for this artist to build a reliable Zcene. Try starting with a different root artist.";
+    rerender(
+      <CurationFailureModal
+        isOpen={true}
+        isPartial={true}
+        message={partialMsg}
+        onDismiss={onDismiss}
+      />
+    );
+
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('Some Scenes Could Not Complete');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('Uncompleted scenes refunded');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
+      'Your completed scenes were saved cleanly, and tokens for the remaining scenes have been returned to your balance.'
+    );
+    expect(screen.queryByTestId('curation-failure-dashboard-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
+    unmount();
+  });
+
+  it('11. never auto-dismisses CurationFailureModal over 60 seconds without explicit user dismissal', () => {
+    vi.useFakeTimers();
+    try {
+      const onDismiss = vi.fn();
+      render(
+        <CurationFailureModal
+          isOpen={true}
+          isPartial={false}
+          message="Not enough verified artists in this scene could be confirmed in the digital catalog."
+          onDismiss={onDismiss}
+          onBackToDashboard={vi.fn()}
+        />
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+
+      expect(onDismiss).not.toHaveBeenCalled();
+      expect(screen.getByTestId('curation-failure-modal')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('12. resolves persistent failure modal state across failed/partial snapshots, dismissed retry immunity, and re-triggered failures', () => {
+    const dismissed = new Set<string>();
+    const fullState = resolveProjectFailureModalState({
+      projectId: 'proj-igorrr',
+      status: 'failed',
+      errorMessage: 'Catalog verification timed out.',
+      updatedAt: 1700000001000,
+      dismissedSignatures: dismissed,
+    });
+    expect(fullState).not.toBeNull();
+    expect(fullState?.isPartial).toBe(false);
+    expect(fullState?.message).toBe('Catalog verification timed out.');
+
+    dismissed.add(fullState!.signature);
+    dismissed.add(fullState!.messageKey);
+    expect(
+      resolveProjectFailureModalState({
+        projectId: 'proj-igorrr',
+        status: 'failed',
+        errorMessage: 'Catalog verification timed out.',
+        updatedAt: 1700000001000,
+        dismissedSignatures: dismissed,
+      })
+    ).toBeNull();
+
+    // Clearing project signatures on a retry or Dashboard re-open surfaces new failure cleanly
+    dismissed.clear();
+    const partialState = resolveProjectFailureModalState({
+      projectId: 'proj-multi',
+      status: 'completed',
+      partialError: 'Scene 2 timed out. Uncompleted scenes refunded.',
+      updatedAt: 1700000002000,
+      dismissedSignatures: dismissed,
+    });
+    expect(partialState?.isPartial).toBe(true);
+    expect(partialState?.message).toContain('Scene 2 timed out');
+
+    expect(
+      resolveProjectFailureModalState({
+        projectId: 'proj-filter',
+        status: 'failed',
+        errorMessage: 'The engine could not discover any relational bridges within filters.',
+        updatedAt: 1700000003000,
+        dismissedSignatures: dismissed,
+      })
+    ).toBeNull();
+  });
+
+  it('13. wires ProjectLoader and Curation Reconnect to CurationFailureModal without toast-only stack dumps', () => {
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('resolveProjectFailureModalState({');
+    expect(appSrc).toContain('errorMessage: data.errorMessage');
+    expect(appSrc).toContain('partialError: data.partialError');
+    expect(appSrc).toContain('partialError: null');
+    expect(appSrc).toContain('errorMessage: null');
+    expect(appSrc).toContain('<CurationFailureModal');
+    expect(appSrc).not.toContain('showToast(`Curation failed:');
+  });
+
+  it('14. enforces zero-em-dash error copy rules and surfaces 24h failure banner + errorCode in Admin Discovery Ledger', () => {
+    const errSrc = fs.readFileSync(path.resolve(__dirname, '../services/errorTranslationLayer.ts'), 'utf-8');
+    const adminSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf-8');
+
+    expect(errSrc).toContain('CURATION_SEED_COOLDOWN');
+    expect(errSrc).toContain('CURATION_DAILY_FAILURE_LIMIT');
+    expect(errSrc).not.toContain('System anomaly.');
+    expect(errSrc).toContain('Our team has been alerted so we can look into it.');
+
+    expect(adminSrc).toContain('data-testid="admin-failures-24h-banner"');
+    expect(adminSrc).toContain('data-testid="admin-inspect-failures-btn"');
+    expect(adminSrc).toContain('id="admin-curation-failures"');
+    expect(adminSrc).toContain('fail.errorCode');
+    expect(adminSrc).toContain('fail.seedArtists');
   });
 });
