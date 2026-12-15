@@ -413,11 +413,10 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(startMock).toHaveBeenCalledTimes(2);
   });
 
-  it('9. keeps GraphPage loader chime pill restricted to non-instant curations and syncs Phase 0/1 docs without em-dashes', () => {
+  it('9. omits loader chime pill from GraphPage and syncs Ready Chime docs without em-dashes', () => {
     const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf-8');
-    expect(graphPageSrc).toContain("expectedCurationSpeed !== 'instant'");
-    expect(graphPageSrc).toContain('loader-ready-chime-toggle');
-    expect(graphPageSrc).toContain('Chime when ready');
+    expect(graphPageSrc).not.toContain('loader-ready-chime-toggle');
+    expect(graphPageSrc).not.toContain('Chime when ready');
 
     const truthSrc = fs.readFileSync(path.resolve(__dirname, '../architecture_truth.md'), 'utf-8');
     const engineSrc = fs.readFileSync(path.resolve(__dirname, '../components/EnginePage.tsx'), 'utf-8');
@@ -427,10 +426,12 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
       expect(docSrc).not.toContain('5 x 5 grid');
       expect(docSrc).toContain('TokenConfirmationSceneBreakdown');
       expect(docSrc).toContain('utils/curationNotifier.ts');
-      expect(docSrc).toContain('Chime when ready');
+      expect(docSrc).toContain('Ready Chime');
+      expect(docSrc).not.toContain('Chime when ready');
     }
     expect(helpSrc).toContain('Background Ready Signals');
     expect(helpSrc).toContain('Ready Chime');
+    expect(helpSrc).not.toContain('Chime when ready');
     // Zero em-dashes in newly added HelpPage section
     const readySectionIdx = helpSrc.indexOf('Background Ready Signals');
     expect(helpSrc.slice(readySectionIdx, readySectionIdx + 600)).not.toContain('—');

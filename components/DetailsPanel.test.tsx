@@ -2479,6 +2479,29 @@ describe('DetailsPanel', () => {
                 expect(document.querySelector('[data-node-id="madball-us"]')).toBeInTheDocument();
             });
 
+            it('does not render Create Your Zcene or How it works during a zero-result Zine search and renders in-flow Clear Search recovery', () => {
+                render(<DetailsPanel {...buildFilterProps()} />);
+
+                const searchInput = screen.getByTestId('zine-search-input');
+                fireEvent.change(searchInput, { target: { value: 'far' } });
+
+                expect(screen.getByText('No results matching "far"')).toBeInTheDocument();
+                const clearBtn = screen.getByTestId('zine-empty-clear-search-btn');
+                expect(clearBtn).toBeInTheDocument();
+                expect(clearBtn).toHaveTextContent('Clear Search');
+                expect(screen.queryByText('Create Your Zcene')).not.toBeInTheDocument();
+                expect(screen.queryByText('How it works')).not.toBeInTheDocument();
+
+                // Wrapper in magazine mode uses in-flow col-span-full rather than overlapping absolute inset-0
+                const emptyStateWrapper = clearBtn.closest('.col-span-full');
+                expect(emptyStateWrapper).not.toBeNull();
+                expect(emptyStateWrapper!.className).not.toContain('absolute');
+
+                fireEvent.click(clearBtn);
+                expect(screen.queryByText('No results matching "far"')).not.toBeInTheDocument();
+                expect(document.querySelector('[data-node-id="pulp-gb"]')).toBeInTheDocument();
+            });
+
             it('preserves active Scene/Overlap/Cross-Scenes filters in Edit Mode, prints WYSIWYG PDF titles, and resets cleanly on Zine close or scene removal (V47.20)', () => {
                 const origTitle = document.title;
                 let printedTitle = '';

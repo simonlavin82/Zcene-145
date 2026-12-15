@@ -4756,15 +4756,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             steps={GRAPH_THINKING_STEPS}
                                             subtext="Mapping your Zcene connections... This usually takes 3–5 minutes to find the best musical paths."
                                         />
-                                        <button
-                                            type="button"
-                                            className="inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium bg-zinc-800 border-zinc-600 text-zinc-100"
-                                        >
-                                            <span className="material-symbols-outlined !text-[15px] leading-none">notifications_active</span>
-                                            <span>Chime when ready</span>
-                                        </button>
                                     </div>
-                                    <p className="text-sm text-zinc-500 leading-relaxed">Wired directly to live <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">GRAPH_THINKING_STEPS</code> during primary connections graph curation. Non-instant runs (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">expectedCurationSpeed !== &apos;instant&apos;</code>) mount a single quiet monochrome <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Chime when ready</code> toggle pill synced with Header <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Ready Chime</code> (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">zcene_ready_chime_enabled</code>).</p>
+                                    <p className="text-sm text-zinc-500 leading-relaxed">Wired directly to live <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">GRAPH_THINKING_STEPS</code> during primary connections graph curation. Completion chime playback is controlled via Header <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">Ready Chime</code> (<code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">zcene_ready_chime_enabled</code>, defaulted ON).</p>
                                 </div>
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">In-Panel Detail Loader</h3>

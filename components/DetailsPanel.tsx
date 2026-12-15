@@ -6788,8 +6788,14 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         />
                                     </div>
                                 </div>
-                            ) : filteredAndSortedNodes.length === 0 || systemError ? (
-                                <div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none">
+                            ) : filteredAndSortedNodes.length === 0 || systemError ? (() => {
+                                const hasActiveZineFilter = Boolean(magazineSearchQuery.trim() || isZineScopeFiltered || isZineTypeFiltered);
+                                const hasPopulatedProject = activeNodes.length > 0 || Boolean(graphData?.nodes && graphData.nodes.length > 0);
+                                const shouldShowEmptyOnboarding = !isMagazineViewOpen && !hasActiveZineFilter && !hasPopulatedProject;
+                                return (
+                                <div className={renderMode === 'magazine'
+                                    ? 'col-span-full flex items-center justify-center text-center py-12 px-8 pointer-events-none'
+                                    : 'absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none'}>
                                     {!magazineSearchQuery.trim() && !isZineScopeFiltered && !isZineTypeFiltered && (isReconciliationPending || (Boolean(graphData?.nodes && graphData.nodes.length > 0) && seedArtists && seedArtists.length > 0)) && !systemError ? (
                                         <div className="flex flex-col items-center justify-center gap-6">
                                             <LoadingSpinner
@@ -6799,7 +6805,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         </div>
                                     ) : (
                                         <div className="flex flex-col items-center gap-4">
-                                            <ZceneEmptyState onNavigate={onNavigate} />
+                                            {shouldShowEmptyOnboarding && <ZceneEmptyState onNavigate={onNavigate} />}
                                             {(magazineSearchQuery || isZineScopeFiltered || isZineTypeFiltered) && (
                                                 <div className="flex flex-col items-center gap-3 pointer-events-auto max-w-full">
                                                     <p className="text-zinc-500 text-sm max-w-full break-words">
@@ -6875,7 +6881,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         </div>
                                     )}
                                 </div>
-                            ) : (
+                                );
+                            })() : (
                                 (() => {
                                     const pinnedArray = Array.from(pinnedNodes);
                                     const clampedViewedIndex = filteredAndSortedNodes.length === 0 ? 0 : Math.min(viewedIndex, filteredAndSortedNodes.length - 1);
