@@ -258,6 +258,11 @@ const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEn
                 return false;
             }
         }
+        const originStr = Array.isArray(originRaw) ? originRaw.join(', ') : String(originRaw || '').trim();
+        const artistDisplayName = String(profile.details?.artist || profile.artist || '').trim();
+        if ((0, isoCountries_1.hasMemberNameCityCollision)(originStr, profile.members, artistDisplayName)) {
+            return false;
+        }
         // OPT-IN READ GATE (COLUMN 3 HYDRATION GATE ONLY):
         // Requires non-empty members and notableArtists so stale cached docs self-heal on curation.
         // The Write Gate and JIT Healer omit this flag to respect [Rule 8] for honest underground bands.

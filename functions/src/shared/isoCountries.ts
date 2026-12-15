@@ -978,6 +978,135 @@ export const doesOriginMatchExpectedIso = (
 };
 
 /**
+ * Verified real city names that also commonly appear as personal given names, surnames,
+ * or band names (e.g. "Boston, USA", "Austin, USA", "Sydney, Australia", "Jackson, USA").
+ */
+export const VERIFIED_REAL_CITY_NAME_COLLISIONS: ReadonlySet<string> = new Set([
+  'austin', 'boston', 'chicago', 'sydney', 'jackson', 'charlotte', 'orlando',
+  'madison', 'lincoln', 'cleveland', 'houston', 'dallas', 'florence', 'victoria',
+  'regina', 'hamilton', 'salem', 'raleigh', 'richmond', 'nashville', 'memphis',
+  'camden', 'preston', 'chester', 'bradford', 'derby', 'york', 'reading', 'kent',
+  'devon', 'nelson', 'darwin', 'perth', 'adelaide', 'paris', 'lyon', 'milan',
+  'rome', 'verona', 'geneva', 'nancy', 'troy', 'lawrence', 'beverly', 'savannah',
+  'augusta', 'alexandria', 'norman', 'eugene', 'aurora', 'helena', 'gilbert',
+  'chandler', 'henderson', 'tyler', 'marshall', 'garland', 'irving', 'logan',
+  'pierce', 'warren', 'gary', 'wayne', 'clinton', 'franklin', 'monroe', 'odessa',
+  'trenton', 'milton', 'phoenix', 'beirut', 'montreal', 'london', 'berlin',
+  'tokyo', 'vienna', 'seattle', 'portland', 'denver', 'miami', 'atlanta',
+  'baltimore', 'detroit', 'brooklyn', 'queens', 'harlem', 'new york',
+  'new york city', 'washington', 'manchester', 'liverpool', 'leeds', 'bristol',
+  'glasgow', 'dublin', 'belfast', 'toronto', 'vancouver', 'melbourne',
+  'brisbane', 'auckland', 'stockholm', 'oslo', 'helsinki', 'copenhagen',
+  'amsterdam', 'brussels', 'madrid', 'barcelona', 'lisbon', 'prague', 'warsaw',
+  'budapest', 'athens', 'kyoto', 'osaka', 'yokohama', 'seoul', 'bangkok',
+]);
+
+const MEMBER_NAME_STOP_TOKENS = new Set([
+  'van', 'von', 'del', 'der', 'den', 'los', 'las', 'san', 'des', 'les', 'the', 'and', 'for',
+]);
+
+const stripQuotesAndParens = (raw: string): string =>
+  raw
+    .replace(/\s*\(.*?\)/g, ' ')
+    .replace(/["'“”‘’`]/g, ' ')
+    .trim();
+
+const hasMemberNameCityCollisionInSegment = (
+  segment: string,
+  members?: unknown[] | null,
+  artistName?: string | null
+): boolean => {
+  const parts = segment.split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2) return false;
+
+  const cityNorm = toAsciiSpaced(parts[0]);
+  if (!cityNorm || cityNorm.length < 3) return false;
+  if (VERIFIED_REAL_CITY_NAME_COLLISIONS.has(cityNorm)) return false;
+
+  const memberList = Array.isArray(members) ? members : [];
+  for (const m of memberList) {
+    const rawMember = typeof m === 'string'
+      ? m
+      : (m && typeof (m as any).name === 'string' ? (m as any).name : '');
+    const cleanedMember = stripQuotesAndParens(rawMember);
+    if (!cleanedMember) continue;
+
+    const memberNorm = toAsciiSpaced(cleanedMember);
+    if (!memberNorm) continue;
+    if (memberNorm === cityNorm) return true;
+
+    const tokens = memberNorm.split(/\s+/).filter(Boolean);
+    for (const token of tokens) {
+      if (token.length >= 3 && !MEMBER_NAME_STOP_TOKENS.has(token) && token === cityNorm) {
+        return true;
+      }
+    }
+  }
+
+  if (artistName && typeof artistName === 'string') {
+    const artistNorm = toAsciiSpaced(artistName.replace(/["'“”‘’`]/g, ' ').trim());
+    if (artistNorm && artistNorm.length >= 3 && cityNorm === artistNorm) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+/**
+ * Detects whether the city prefix of an origin string collides with a founder/member name
+ * token or the artist's own name (e.g. "Gautier, France" for founder Gautier Serre),
+ * excluding verified real cities in VERIFIED_REAL_CITY_NAME_COLLISIONS.
+ */
+export const hasMemberNameCityCollision = (
+  origin?: string | null,
+  members?: unknown[] | null,
+  artistName?: string | null
+): boolean => {
+  if (!origin || typeof origin !== 'string') return false;
+  const slashSegments = origin.split('/').map((s) => s.trim()).filter(Boolean);
+  return slashSegments.some((seg) => hasMemberNameCityCollisionInSegment(seg, members, artistName));
+};
+
+/**
+ * Sanitizes hydrated entity origin strings: strips any polluted member/artist-name city
+ * prefix down to the canonical country (e.g. "Gautier, France" -> "France") while
+ * preserving valid "City, Country", country-only origins, and verified real city collisions.
+ */
+export const sanitizeEntityOrigin = (
+  rawOrigin?: string | null,
+  members?: unknown[] | null,
+  artistName?: string | null,
+  expectedIso?: string | null
+): string => {
+  if (!rawOrigin || typeof rawOrigin !== 'string') return '';
+  const trimmed = rawOrigin.trim();
+  if (!trimmed) return '';
+
+  const normExpected = normalizeIsoCode(expectedIso);
+  const slashSegments = trimmed.split('/').map((s) => s.trim()).filter(Boolean);
+  const sanitizedSegments = slashSegments.map((seg) => {
+    if (!hasMemberNameCityCollisionInSegment(seg, members, artistName)) {
+      return seg;
+    }
+    const parts = seg.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length < 2) return seg;
+
+    const remainder = parts.slice(1).join(', ').trim();
+    const remIso = normalizeIsoCode(extractCountrySlug(remainder));
+    if (remIso && ISO_TO_COUNTRY_NAME[remIso]) {
+      return remainder.length === 2 ? ISO_TO_COUNTRY_NAME[remIso] : remainder;
+    }
+    if (normExpected && ISO_TO_COUNTRY_NAME[normExpected]) {
+      return ISO_TO_COUNTRY_NAME[normExpected];
+    }
+    return remainder || seg;
+  });
+
+  return sanitizedSegments.join(' / ');
+};
+
+/**
  * Cross-Homonym Slug Deduplication Guard ([Rule 2] & [Rule 9]):
  * Returns false when two entity IDs / ISO codes explicitly lock to DIFFERENT countries
  * (e.g., preventing `paradox-th` from adopting `paradox-de`, or `klear` [Thailand] from adopting `klear-us`).

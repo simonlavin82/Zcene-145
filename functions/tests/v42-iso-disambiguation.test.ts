@@ -2045,4 +2045,50 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(branchSlice).toContain('canonicalPayload.searchTokens = buildArtistSearchTokens([cleanTitle, bareArtistSlug])');
     });
   });
+
+  describe('Hydration Origin Guard & Country-Only Origin Parity', () => {
+    it('accepts country-only "France" across Origin-Suffix Parity, slug canonicalization, and isFullyQualifiedEntityProfile while rejecting member-name-as-city pollution', async () => {
+      const isoMod = await import('../src/shared/isoCountries');
+      const cqMod = await import('../src/services/cacheQualification');
+
+      expect(isoMod.extractCountrySlug('France')).toBe('fr');
+      expect(isoMod.doesOriginMatchExpectedIso('France', 'igorrr-fr')).toBe(true);
+      expect(isoMod.canonicalizeArtistSlugWithOrigin('igorrr', 'France')).toBe('igorrr-fr');
+
+      const baseIgorrrProfile = {
+        summary: 'Igorrr is the experimental musical project created by French musician Gautier Serre in 2005, blending extreme metal, breakcore, and baroque.',
+        recommendationReason: 'Bridges 18th-century classical instrumentation, breakcore, and extreme metal.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/cf/33/d6/cf33d646-e23f-339f-09ef-1c1278e781fb/cover.jpg/600x600bb.jpg',
+        itunesArtistId: 314463968,
+        itunesScrapeVersion: 4,
+        discography: [{ albumName: 'Savage Sinusoid', releaseYear: '2017', itunesCollectionId: 1220616082 }],
+        members: ['Gautier Serre (Guitars, Programming, Instrumentation, Vocals)'],
+        sonicDna: { aggression: 9, atmosphere: 7, melody: 6, experimentation: 10, electronic: 8, drive: 9 },
+        details: {
+          artist: 'Igorrr',
+          genre: 'Avant-Garde Metal',
+          style: 'Experimental',
+          origin: 'France',
+          founded: '2005',
+          notableArtists: ['Pryapisme', 'Whourkr'],
+        },
+      };
+
+      expect(
+        cqMod.isFullyQualifiedEntityProfile(baseIgorrrProfile, false, 'igorrr-fr', { requireVerifiedCatalog: true })
+      ).toBe(true);
+
+      const pollutedIgorrrProfile = {
+        ...baseIgorrrProfile,
+        details: {
+          ...baseIgorrrProfile.details,
+          origin: 'Gautier, France',
+        },
+      };
+
+      expect(
+        cqMod.isFullyQualifiedEntityProfile(pollutedIgorrrProfile, false, 'igorrr-fr', { requireVerifiedCatalog: false })
+      ).toBe(false);
+    });
+  });
 });

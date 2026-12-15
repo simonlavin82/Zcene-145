@@ -6,6 +6,7 @@ import { normalizeArtistId, extractArtistSubGraph, readArtistCacheMany, normaliz
 import { computeSoundSimilarity } from '../shared/gravity';
 import { stripSceneNamespace } from '../shared/multiSceneUtils';
 import { stripEmDashes } from '../shared/genreNormalization';
+import { sanitizeEntityOrigin, extractTrailingCountryIso } from '../shared/isoCountries';
 import {
   QaChatContextInput,
   QaChatMessage,
@@ -574,7 +575,7 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
       "members": ["Name (Role)", ...],
       "details": {
         "genre": "The primary music genre(s) as a plain string (e.g. 'Hardcore Punk', 'Post-Hardcore', 'Metalcore'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the genre from the bio summary text and the connected scene context provided.",
-        "origin": "City, Country format (e.g. 'Baltimore, USA'). NEVER return the literal string 'Unknown', 'N/A', or leave this empty — if grounding is inconclusive, infer the origin from the bio summary text or the band's known regional scene.",
+        "origin": "Use 'City, Country' format (e.g. 'Baltimore, USA') when a well-established hometown city is known, or 'Country' alone (e.g. 'France') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
         "founded": "YYYY",
         "notableArtists": ["Artist Name", ...]
       },
@@ -2057,7 +2058,12 @@ export const fetchNodeDetails = async (node: Node, graphData: GraphData, seedArt
             return {
                 ...d,
                 genre: sanitizeMetaField(d.genre),
-                origin: sanitizeMetaField(d.origin),
+                origin: sanitizeEntityOrigin(
+                    sanitizeMetaField(d.origin),
+                    rawMembers,
+                    d.artist || searchArtistName,
+                    extractTrailingCountryIso(node.id)
+                ),
                 founded: sanitizeString(d.founded),
                 notableArtists: sanitizeNotableArtists(d.notableArtists, rawMembers, searchArtistName)
             };

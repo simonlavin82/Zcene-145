@@ -27,7 +27,7 @@
  *   Column 2 (executeCurationPipeline) and Column 3 (worker) MUST NOT be invoked.
  */
 
-import { doesOriginMatchExpectedIso, extractTrailingCountryIso } from '../shared/isoCountries';
+import { doesOriginMatchExpectedIso, extractTrailingCountryIso, hasMemberNameCityCollision } from '../shared/isoCountries';
 import { sanitizeSonicDna } from '../shared/gravity';
 import { isPreRecordingClassicalComposer } from '../shared/genreNormalization';
 export { doesOriginMatchExpectedIso, extractTrailingCountryIso };
@@ -270,6 +270,12 @@ export const isFullyQualifiedEntityProfile = (
       if (isPolluted) {
         return false;
       }
+    }
+
+    const originStr = Array.isArray(originRaw) ? originRaw.join(', ') : String(originRaw || '').trim();
+    const artistDisplayName = String(profile.details?.artist || profile.artist || '').trim();
+    if (hasMemberNameCityCollision(originStr, profile.members, artistDisplayName)) {
+      return false;
     }
 
     // OPT-IN READ GATE (COLUMN 3 HYDRATION GATE ONLY):

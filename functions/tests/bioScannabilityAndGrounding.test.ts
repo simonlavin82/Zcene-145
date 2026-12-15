@@ -12,6 +12,7 @@ import {
   buildHydrationIdentityLockBlock,
 } from '../src/services/curatorService';
 import { isPreRecordingClassicalComposer, parseHistoricalFoundedYear } from '../../shared/genreNormalization';
+import { hasMemberNameCityCollision, sanitizeEntityOrigin } from '../../shared/isoCountries';
 import { isFullyQualifiedEntityProfile } from '../src/services/cacheQualification';
 import { normalizeDetailsForWrite } from '../src/processCurationJob';
 import {
@@ -424,6 +425,68 @@ Key stylistic traits include:
       expect(parseHistoricalFoundedYear('1994')).toBe(1994);
       expect(parseHistoricalFoundedYear('Unknown')).toBeUndefined();
       expect(parseHistoricalFoundedYear('')).toBeUndefined();
+    });
+  });
+
+  describe('Hydration Origin Guard & Member-Name-as-City Sanitizer', () => {
+    it('allows country-only origins and forbids guessing cities or substituting founder/member names in schemas, prompts, and identity lock', () => {
+      expect(ARTIST_NODE_DETAILS_SCHEMA.properties.details.properties.origin.description).toContain("'Country' alone");
+      expect(ARTIST_NODE_DETAILS_SCHEMA.properties.details.properties.origin.description).toContain('NEVER guess a city');
+      expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.properties.origin.description).toContain("'Country' alone");
+      expect(LABEL_NODE_DETAILS_SCHEMA.properties.details.properties.origin.description).toContain('NEVER guess a city');
+
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain("'Country' alone (e.g. 'France')");
+      expect(FETCH_NODE_DETAILS_PROMPT_TEMPLATE).toContain("NEVER guess a city or substitute a founder's or member's name");
+
+      const igorrrLock = buildHydrationIdentityLockBlock('Igorrr', 'artist', {
+        originHint: 'France',
+        countryIso: 'fr',
+        genreHint: 'Avant-Garde Metal',
+      });
+      expect(igorrrLock).toContain("or 'France' alone when no specific hometown city is established");
+      expect(igorrrLock).toContain("never guess a city or substitute a founder's or member's name");
+    });
+
+    it('sanitizeEntityOrigin strips founder/member and artist-name city collisions down to canonical country while preserving verified real cities', () => {
+      expect(
+        sanitizeEntityOrigin(
+          'Gautier, France',
+          ['Gautier Serre (Guitars, Programming, Instrumentation, Vocals)', 'JB Le Bail (Harsh Vocals)'],
+          'Igorrr',
+          'fr'
+        )
+      ).toBe('France');
+
+      expect(
+        sanitizeEntityOrigin(
+          'Serre, France',
+          ['"Gautier" Serre (Vocals, Programming)'],
+          'Igorrr',
+          'fr'
+        )
+      ).toBe('France');
+
+      expect(
+        sanitizeEntityOrigin(
+          'Igorrr, France',
+          ['Gautier Serre (Programming)'],
+          'Igorrr',
+          'fr'
+        )
+      ).toBe('France');
+
+      // Preserve verified real city collisions
+      expect(sanitizeEntityOrigin('Boston, USA', ['Tom Scholz (Guitar)'], 'Boston', 'us')).toBe('Boston, USA');
+      expect(sanitizeEntityOrigin('Austin, USA', ['Austin Carlile (Vocals)'], 'Of Mice & Men', 'us')).toBe('Austin, USA');
+      expect(sanitizeEntityOrigin('Sydney, Australia', ['Sydney Sierota (Vocals)'], 'Echosmith', 'au')).toBe('Sydney, Australia');
+      expect(sanitizeEntityOrigin('Jackson, USA', ['Michael Jackson (Vocals)'], 'Test Band', 'us')).toBe('Jackson, USA');
+      expect(sanitizeEntityOrigin('Florence, Italy', ['Florence Welch (Vocals)'], 'Test Ensemble', 'it')).toBe('Florence, Italy');
+
+      // Preserve country-only and multi-origin strings
+      expect(sanitizeEntityOrigin('France', ['Gautier Serre (Programming)'], 'Igorrr', 'fr')).toBe('France');
+      expect(sanitizeEntityOrigin('Paris, France / New York, USA', ['Fred Avril (Keys)'], 'Celluloid', null)).toBe('Paris, France / New York, USA');
+      expect(hasMemberNameCityCollision('Gautier, France', ['Gautier Serre (Guitars)'], 'Igorrr')).toBe(true);
+      expect(hasMemberNameCityCollision('France', ['Gautier Serre (Guitars)'], 'Igorrr')).toBe(false);
     });
   });
 });
