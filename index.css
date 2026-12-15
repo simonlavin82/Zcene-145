@@ -356,6 +356,13 @@
       page-break-after: avoid;
     }
 
+    .zine-print-root .zine-print-section-header {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
     .zine-print-root p,
     .zine-print-root li,
     .zine-print-root blockquote {

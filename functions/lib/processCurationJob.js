@@ -10,6 +10,7 @@ exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
 exports.sanitizeUndefinedProperties = sanitizeUndefinedProperties;
 exports.normalizeDetailsForWrite = normalizeDetailsForWrite;
 exports.pruneUnverifiedPeerArtistsFromGraph = pruneUnverifiedPeerArtistsFromGraph;
+exports.shouldSkipStep6ProactiveCacheUpdate = shouldSkipStep6ProactiveCacheUpdate;
 const firestore_1 = require("firebase-functions/v2/firestore");
 const app_1 = require("firebase-admin/app");
 const firestore_2 = require("firebase-admin/firestore");
@@ -882,6 +883,44 @@ async function updateProjectStatus(userId, projectId, updates) {
     catch (err) {
         console.error(`[Curation Backend] Failed to update project ${projectId} status:`, err.message);
     }
+}
+/**
+ * Determines whether Step 6 should skip proactive Firestore writes and bare router
+ * stub upserts for a read-only cache hit.
+ * - Non-seed peers/labels always skip when `_isReadOnly` is set.
+ * - Single-root unfiltered runs (`!isComplexGeneration`) never skip here so Step 6
+ *   can preserve atomic seed write-back and `cache_upgrade` repairs.
+ * - Complex/Bridge roots (`matchingSeedNorm && isComplexGeneration`) skip cleanly
+ *   when the existing Tier 1 doc is already a healthy deep v4 doc with canonical parity.
+ */
+function shouldSkipStep6ProactiveCacheUpdate(params) {
+    const { recDetails, matchingSeedNorm, isComplexGeneration, recSnapExists, existingDocData, cleanCanonicalId, canonicalBareIdForWrite, idFieldKey, } = params;
+    if (!recDetails || !recDetails._isReadOnly) {
+        return false;
+    }
+    if (!matchingSeedNorm) {
+        return true;
+    }
+    if (!isComplexGeneration) {
+        return false;
+    }
+    if (!recSnapExists || !existingDocData) {
+        return false;
+    }
+    if (existingDocData._isStub || existingDocData.redirectTo || existingDocData.isAmbiguous) {
+        return false;
+    }
+    const integrityStatus = existingDocData.dataIntegrityStatus;
+    if (integrityStatus === "degraded" || integrityStatus === "unverified" || integrityStatus === "failed") {
+        return false;
+    }
+    const hasStructuredDetails = Boolean(existingDocData.detailsCache) &&
+        typeof existingDocData.detailsCache === "object" &&
+        !Array.isArray(existingDocData.detailsCache);
+    const isDeepV4 = existingDocData.isDeep === true && Number(existingDocData.cacheVersion || 0) >= 4;
+    const hasCanonicalParity = existingDocData.cacheKey === cleanCanonicalId &&
+        existingDocData[idFieldKey] === canonicalBareIdForWrite;
+    return hasStructuredDetails && isDeepV4 && hasCanonicalParity;
 }
 exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
     document: "curationJobs/{jobId}",
@@ -2538,10 +2577,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                 target: typeof l.target === 'string' ? l.target : l.target.id,
                             }));
                             const nodePayload = finalGraph.nodes.map((n) => ({ id: n.id, type: n.type, label: n.label }));
+                            const artistNodeIdSet = new Set(finalGraph.nodes.filter((n) => n.type === 'artist').map((n) => n.id));
                             const reconciledEdges = await (0, curatorService_1.reconcileNarrativeEdges)(process.env.GEMINI_API_KEY, rootBreakdownStr, nodePayload, existingLinkIds, usageCollector);
-                            if (reconciledEdges.length > 0) {
-                                console.log(`[Curation Backend] Step 4: Injecting ${reconciledEdges.length} narrative-cited missing edge(s):`, reconciledEdges.map(e => `${e.source} → ${e.target}`));
-                                reconciledEdges.forEach(edge => {
+                            const safeReconciledEdges = reconciledEdges.filter((edge) => artistNodeIdSet.has(edge.source) && artistNodeIdSet.has(edge.target));
+                            if (safeReconciledEdges.length > 0) {
+                                console.log(`[Curation Backend] Step 4: Injecting ${safeReconciledEdges.length} narrative-cited missing edge(s):`, safeReconciledEdges.map(e => `${e.source} → ${e.target}`));
+                                safeReconciledEdges.forEach(edge => {
                                     finalGraph.links.push({
                                         source: edge.source,
                                         target: edge.target,
@@ -3651,7 +3692,16 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     const recDocRef = db.collection(collName).doc(cleanCanonicalId);
                     const recSnap = await recDocRef.get();
                     // Bug 2: The Overwrite Violation - skip proactive cache update for perfect hits
-                    if (recDetails && recDetails._isReadOnly && !matchingSeedNorm) {
+                    if (shouldSkipStep6ProactiveCacheUpdate({
+                        recDetails,
+                        matchingSeedNorm,
+                        isComplexGeneration,
+                        recSnapExists: recSnap.exists,
+                        existingDocData: recSnap.exists ? recSnap.data() : null,
+                        cleanCanonicalId,
+                        canonicalBareIdForWrite,
+                        idFieldKey,
+                    })) {
                         console.log(`[Curation Backend] Skipping proactive cache update for perfect hit (${collName}): ${cleanCanonicalId}`);
                         if (recSnap.exists && !recSnap.data()?.createdAt && recSnap.createTime) {
                             await recDocRef.update({ createdAt: recSnap.createTime });

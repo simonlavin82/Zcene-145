@@ -31,6 +31,8 @@ import {
 } from './shared/gravity';
 import {
   applyUnifiedSceneRename,
+  computeUncachedScenesCount,
+  extractDisambiguationCandidateMetadata,
   findEntityNodeById,
   formatDismissedBridgePairKey,
   graduateCustomizedBridgeSceneTitle,
@@ -1939,43 +1941,12 @@ const App: React.FC = () => {
           continue; // Skip redirect pointer documents
         }
         
-        let originVal = "";
-        let genreVal = "";
-        let labelVal = docId;
-        
-        // ── Topology Cache Guard ─────────────────────────────────────────────────
-        // Only treat this Firestore document as a valid disambiguation candidate if it
-        // contains a fully-mapped graph (Topology Cache Hit). A document with only a
-        // detailsCache biography but no graphData is an Artist Cache Stub — it must
-        // NOT trigger the 'Look What I Found' modal; instead the pipeline will run
-        // fresh synthesis automatically. This is the fix for the Cache Hit Mirage.
-        let hasTopology = false;
-        if (data.graphData) {
-          try {
-            const parsed = JSON.parse(data.graphData);
-            const nodes = parsed.nodes || [];
-            if (nodes.length > 0) {
-              hasTopology = true;
-              const primaryNode = nodes.find((n: any) => n.type === 'artist' && n.id.toLowerCase() === docId.toLowerCase()) || nodes[0];
-              if (primaryNode) {
-                labelVal = primaryNode.label || primaryNode.id;
-              }
-              const countries = nodes.filter((n: any) => n.type === 'country').map((n: any) => n.label || n.id);
-              originVal = countries.join(', ');
-              const genres = nodes.filter((n: any) => n.type === 'genre').map((n: any) => n.label || n.id);
-              genreVal = genres.join(', ');
-            }
-          } catch (e) {}
-        }
-        // Fall back to detailsCache for label/origin/genre enrichment (works for both graphs and stubs)
-        if (data.detailsCache) {
-          const parsed = parseDetailsCacheSafely(data.detailsCache);
-          if (parsed) {
-            labelVal = parsed?.details?.artist || parsed?.name || labelVal;
-            originVal = originVal || parsed?.details?.origin || parsed?.origin || "";
-            genreVal = genreVal || parsed?.details?.genre || parsed?.genre || "";
-          }
-        }
+        const {
+          label: labelVal,
+          origin: originVal,
+          genre: genreVal,
+          hasTopology,
+        } = extractDisambiguationCandidateMetadata(data, docId, parseDetailsCacheSafely);
 
         const isStub = !hasTopology;
         if (isStub) {
@@ -6668,20 +6639,7 @@ const App: React.FC = () => {
       };
 
       // Count scenes in batch that need live AI generation (not instant topology hits)
-      let uncachedScenesCount = 0;
-      uncuratedOrDirtyScenes.forEach(sc => {
-        const scSeeds = toSeedArtistsArray(sc.seedArtists);
-        const scHasFilters = hasActiveDiscoveryFilters(sc.discoveryFilters);
-        if (scSeeds.length > 1 || scHasFilters) {
-          uncachedScenesCount++;
-        } else if (scSeeds.length === 1) {
-          const sId = normalizeArtistId(scSeeds[0]);
-          const cand = cacheCandidatesPerSeed.find(c => c.sceneId === (sc.sceneId || sc.id) && (c.id === sId || c.candidateId === sId));
-          if (!cand || !cand.isTopologyHit) {
-            uncachedScenesCount++;
-          }
-        }
-      });
+      let uncachedScenesCount = computeUncachedScenesCount(uncuratedOrDirtyScenes, cacheCandidatesPerSeed);
 
       let tokenType = 'generation';
       if (requiresLiveSynthesis) tokenType = 'live_synthesis';
@@ -6773,7 +6731,10 @@ const App: React.FC = () => {
           }
 
           let nextExpectedSpeed: ExpectedCurationSpeed | undefined;
+          let nextUncachedScenesCount: number | undefined;
           if (recomputeSpeed) {
+            nextUncachedScenesCount = computeUncachedScenesCount(uncuratedOrDirtyScenes, cacheCandidatesPerSeed);
+            uncachedScenesCount = nextUncachedScenesCount;
             const nextAllTopologyCached =
               cacheCandidatesPerSeed.length > 0 && cacheCandidatesPerSeed.every(item => item.isTopologyHit);
             const nextRoutingDecision = deriveRoutingDecision(
@@ -6781,8 +6742,8 @@ const App: React.FC = () => {
               isLiveSynthesis
             );
             nextExpectedSpeed =
-              isBatchMultiScene && nextAllTopologyCached
-                ? 'partial'
+              isBatchMultiScene
+                ? (nextUncachedScenesCount === 0 ? 'partial' : 'deep')
                 : classifyCurationSpeed({
                     seedCount: artistList.length,
                     hasActiveFilters,
@@ -6798,6 +6759,7 @@ const App: React.FC = () => {
             return {
               ...prev,
               ...(nextExpectedSpeed ? { expectedSpeed: nextExpectedSpeed } : {}),
+              ...(typeof nextUncachedScenesCount === 'number' ? { uncachedScenesCount: nextUncachedScenesCount } : {}),
               seeds: prev.seeds.map(item => (item.id === targetId ? mergeSlot(item) : item))
             };
           });
@@ -6940,16 +6902,15 @@ const App: React.FC = () => {
 
         const allSeedsTopologyCached = cacheCandidatesPerSeed.length > 0 && cacheCandidatesPerSeed.every(s => s.isTopologyHit);
 
-        let calculatedExpectedSpeed = classifyCurationSpeed({
-          seedCount: artistList.length,
-          hasActiveFilters,
-          routingDecision,
-          allSeedsTopologyCached,
-          isMultiSceneOverarching,
-        });
-        if (isBatchMultiScene && uncachedScenesCount === 0) {
-          calculatedExpectedSpeed = 'partial';
-        }
+        let calculatedExpectedSpeed = isBatchMultiScene
+          ? (uncachedScenesCount === 0 ? 'partial' : 'deep')
+          : classifyCurationSpeed({
+              seedCount: artistList.length,
+              hasActiveFilters,
+              routingDecision,
+              allSeedsTopologyCached,
+              isMultiSceneOverarching,
+            });
         setExpectedCurationSpeed(calculatedExpectedSpeed);
 
         const confirmed = await new Promise<boolean>((resolve) => {

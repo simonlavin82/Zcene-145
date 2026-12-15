@@ -6459,6 +6459,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     data-testid="overarching-zine-section"
                                     data-zine-anchor="section:overarching"
                                 >
+                                    <div className="zine-print-section-header">
                                     <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
                                         <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
                                             OVERARCHING ZINE • {scenes.length} SCENES
@@ -6494,6 +6495,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         isEditingZine={isEditingZine}
                                         onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
                                     />
+                                    </div>
                                     <ZineIntroNote
                                         sectionKey="overarching"
                                         intro={overarchingZineIntro}
@@ -6576,6 +6578,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 data-zine-anchor={`section:${sceneKey}`}
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
+                                                <div className="zine-print-section-header">
                                                 <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
                                                     <span
                                                         title={formatZineSceneBadgeLabel(scene, idx)}
@@ -6625,6 +6628,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     isEditingZine={isEditingZine}
                                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(sceneKey, nextTitle) : undefined}
                                                 />
+                                                </div>
                                                 <ZineIntroNote
                                                     sectionKey={sceneKey}
                                                     intro={scene.zineIntro}
@@ -6681,6 +6685,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 data-zine-anchor={`section:${singleSceneKey}`}
                                 className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0"
                             >
+                                <div className="zine-print-section-header">
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
                                     <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
                                         ROOT ARTISTS: {seedCount}
@@ -6706,6 +6711,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     isEditingZine={isEditingZine}
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
                                 />
+                                </div>
+                                <div className="zine-print-section-header">
                                 {hasSingleSceneName && (
                                     <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
                                         <span
@@ -6734,6 +6741,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     isEditingZine={isEditingZine}
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle(singleSceneKey, nextTitle) : undefined}
                                 />
+                                </div>
                                 <ZineIntroNote
                                     sectionKey={singleSceneKey}
                                     intro={singleScene?.zineIntro}

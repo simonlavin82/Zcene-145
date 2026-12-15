@@ -1,4 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+
+const { mockGenerateContent } = vi.hoisted(() => ({
+  mockGenerateContent: vi.fn(),
+}));
+
+vi.mock('@google/genai', async (importOriginal) => {
+  const actual: any = await importOriginal();
+  return {
+    ...actual,
+    GoogleGenAI: class MockGoogleGenAI {
+      models = {
+        generateContent: mockGenerateContent,
+      };
+    },
+  };
+});
 
 vi.mock('firebase-functions/v2/firestore', () => ({
   onDocumentCreated: vi.fn((_opts: any, handler: any) => handler),
@@ -39,7 +57,10 @@ vi.mock('firebase-admin/firestore', () => ({
   },
 }));
 
-import { pruneUnverifiedPeerArtistsFromGraph } from '../src/processCurationJob';
+import {
+  pruneUnverifiedPeerArtistsFromGraph,
+  shouldSkipStep6ProactiveCacheUpdate,
+} from '../src/processCurationJob';
 import {
   ISO_TO_COUNTRY_NAME,
   extractCountrySlug,
@@ -78,6 +99,7 @@ import {
   evaluateGenreMatch,
   isAppleElectronicHardcoreGenre,
   isCatalogCorroboratedNonHostileGenre,
+  reconcileNarrativeEdges,
 } from '../src/services/curatorService';
 
 describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Disambiguation Lock', () => {
@@ -1761,6 +1783,214 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(floorRes.floorCapped).toBe(true);
       expect(floorRes.prunedPeerIds).toHaveLength(1);
       expect(floorGraph.nodes.filter((n: any) => n.type === 'artist')).toHaveLength(2);
+    });
+  });
+
+  describe('15. Step 4 Artist-Only Narrative Edge Reconciliation & Step 6 Complex/Bridge Root Skip', () => {
+    it('excludes label nodes from reconcileNarrativeEdges prompt and strips any model-returned artist -> label edge while preserving artist <-> artist edges', async () => {
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify([
+          {
+            source: 'madball-us',
+            target: 'ludwig-van-beethoven-de',
+            forwardContext: 'bridged rhythmic intensity across centuries with',
+            inverseContext: 'provided dramatic structural scale echoed by',
+            weight: 0.55,
+          },
+          {
+            source: 'anthrax-us',
+            target: 'revelation',
+            forwardContext: 'expanded hardcore boundaries documented by',
+            inverseContext: 'documented crossover urgency exemplified by',
+            weight: 0.65,
+          },
+        ]),
+        usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 45, totalTokenCount: 165 },
+      });
+
+      const usageCalls: Array<{ model: string; usage: any }> = [];
+      const reconciled = await reconcileNarrativeEdges(
+        'test-api-key',
+        'Anthrax weaponized New York hardcore and took the urgency documented by labels like Revelation into classical scale alongside Madball and Ludwig van Beethoven.',
+        [
+          { id: 'madball-us', type: 'artist', label: 'Madball' },
+          { id: 'ludwig-van-beethoven-de', type: 'artist', label: 'Ludwig van Beethoven' },
+          { id: 'anthrax-us', type: 'artist', label: 'Anthrax' },
+          { id: 'revelation', type: 'label', label: 'Revelation' },
+          { id: 'megaforce', type: 'label', label: 'Megaforce' },
+          { id: 'hardcore-punk', type: 'genre', label: 'Hardcore Punk' },
+        ],
+        [
+          { source: 'madball-us', target: 'revelation' },
+          { source: 'anthrax-us', target: 'megaforce' },
+          { source: 'anthrax-us', target: 'madball-us' },
+        ],
+        {
+          push: (model: string, usage: any) => usageCalls.push({ model, usage }),
+        }
+      );
+
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+      const callPrompt = String(mockGenerateContent.mock.calls[0]?.[0]?.contents || '');
+      expect(callPrompt).toContain('VALID ARTIST NODE IDs (artist nodes only)');
+      expect(callPrompt).toContain('"madball-us"');
+      expect(callPrompt).toContain('"anthrax-us"');
+      expect(callPrompt).not.toContain('"revelation"');
+      expect(callPrompt).not.toContain('"megaforce"');
+      expect(callPrompt).not.toContain('"hardcore-punk"');
+      expect(callPrompt).toContain('anthrax-us → madball-us');
+      expect(callPrompt).not.toContain('madball-us → revelation');
+
+      // Only the artist <-> artist edge survives; the fabricated artist -> label edge is stripped
+      expect(reconciled).toHaveLength(1);
+      expect(reconciled[0].source).toBe('madball-us');
+      expect(reconciled[0].target).toBe('ludwig-van-beethoven-de');
+      expect(usageCalls).toHaveLength(1);
+
+      // Defense-in-depth at processCurationJob Step 4 call site
+      const jobSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      expect(jobSrc).toContain('const artistNodeIdSet = new Set(');
+      expect(jobSrc).toContain('reconciledEdges.filter(');
+      expect(jobSrc).toContain('artistNodeIdSet.has(edge.source) && artistNodeIdSet.has(edge.target)');
+    });
+
+    it('skips Step 6 Firestore updates and bare router stub upserts for verified _isReadOnly Bridge/complex roots and non-seed peers', () => {
+      const healthyArtistDoc = {
+        cacheKey: 'madball-us',
+        artistId: 'madball',
+        cacheVersion: 4,
+        isDeep: true,
+        isPrimarySeed: true,
+        hasUniqueSpiderweb: true,
+        dataIntegrityStatus: 'verified',
+        detailsCache: {
+          summary: 'New York hardcore institution.',
+          details: { artist: 'Madball', origin: 'New York City, USA', genre: 'Hardcore Punk' },
+        },
+      };
+
+      expect(
+        shouldSkipStep6ProactiveCacheUpdate({
+          recDetails: { _isReadOnly: true, details: { artist: 'Madball' } },
+          matchingSeedNorm: 'madball',
+          isComplexGeneration: true,
+          recSnapExists: true,
+          existingDocData: healthyArtistDoc,
+          cleanCanonicalId: 'madball-us',
+          canonicalBareIdForWrite: 'madball',
+          idFieldKey: 'artistId',
+        })
+      ).toBe(true);
+
+      expect(
+        shouldSkipStep6ProactiveCacheUpdate({
+          recDetails: { _isReadOnly: true, details: { artist: 'Ludwig van Beethoven' } },
+          matchingSeedNorm: 'ludwig-van-beethoven',
+          isComplexGeneration: true,
+          recSnapExists: true,
+          existingDocData: {
+            ...healthyArtistDoc,
+            cacheKey: 'ludwig-van-beethoven-de',
+            artistId: 'ludwig-van-beethoven',
+          },
+          cleanCanonicalId: 'ludwig-van-beethoven-de',
+          canonicalBareIdForWrite: 'ludwig-van-beethoven',
+          idFieldKey: 'artistId',
+        })
+      ).toBe(true);
+
+      // Non-seed peers and labels continue skipping cleanly
+      expect(
+        shouldSkipStep6ProactiveCacheUpdate({
+          recDetails: { _isReadOnly: true },
+          matchingSeedNorm: undefined,
+          isComplexGeneration: true,
+          recSnapExists: true,
+          existingDocData: healthyArtistDoc,
+          cleanCanonicalId: 'agnostic-front-us',
+          canonicalBareIdForWrite: 'agnostic-front',
+          idFieldKey: 'artistId',
+        })
+      ).toBe(true);
+    });
+
+    it('preserves Step 6 writes for single-root runs, non-read-only self-heals, and incomplete or legacy complex roots', () => {
+      const healthyArtistDoc = {
+        cacheKey: 'madball-us',
+        artistId: 'madball',
+        cacheVersion: 4,
+        isDeep: true,
+        dataIntegrityStatus: 'verified',
+        detailsCache: { summary: 'Verified profile' },
+      };
+
+      // Single-root unfiltered run must preserve Step 6 write-back / cache_upgrade
+      expect(
+        shouldSkipStep6ProactiveCacheUpdate({
+          recDetails: { _isReadOnly: true },
+          matchingSeedNorm: 'madball',
+          isComplexGeneration: false,
+          recSnapExists: true,
+          existingDocData: healthyArtistDoc,
+          cleanCanonicalId: 'madball-us',
+          canonicalBareIdForWrite: 'madball',
+          idFieldKey: 'artistId',
+        })
+      ).toBe(false);
+
+      // Non-read-only root (e.g. Step 2 cleared _isReadOnly for Rule 38 upgrade or missing sonicDna)
+      expect(
+        shouldSkipStep6ProactiveCacheUpdate({
+          recDetails: { details: { artist: 'Madball' } },
+          matchingSeedNorm: 'madball',
+          isComplexGeneration: true,
+          recSnapExists: true,
+          existingDocData: healthyArtistDoc,
+          cleanCanonicalId: 'madball-us',
+          canonicalBareIdForWrite: 'madball',
+          idFieldKey: 'artistId',
+        })
+      ).toBe(false);
+
+      // Missing Tier 1 doc (e.g. hydrated only from project cross-scene cache)
+      expect(
+        shouldSkipStep6ProactiveCacheUpdate({
+          recDetails: { _isReadOnly: true },
+          matchingSeedNorm: 'madball',
+          isComplexGeneration: true,
+          recSnapExists: false,
+          existingDocData: null,
+          cleanCanonicalId: 'madball-us',
+          canonicalBareIdForWrite: 'madball',
+          idFieldKey: 'artistId',
+        })
+      ).toBe(false);
+
+      // Legacy < v4, degraded, stub, stringified detailsCache, or cacheKey mismatch must heal
+      const healCases = [
+        { ...healthyArtistDoc, cacheVersion: 3 },
+        { ...healthyArtistDoc, isDeep: false },
+        { ...healthyArtistDoc, _isStub: true },
+        { ...healthyArtistDoc, redirectTo: 'madball-other-us' },
+        { ...healthyArtistDoc, isAmbiguous: true },
+        { ...healthyArtistDoc, dataIntegrityStatus: 'degraded' },
+        { ...healthyArtistDoc, detailsCache: JSON.stringify({ summary: 'Legacy stringified' }) },
+        { ...healthyArtistDoc, artistId: 'madball-wrong' },
+      ];
+      for (const brokenDoc of healCases) {
+        expect(
+          shouldSkipStep6ProactiveCacheUpdate({
+            recDetails: { _isReadOnly: true },
+            matchingSeedNorm: 'madball',
+            isComplexGeneration: true,
+            recSnapExists: true,
+            existingDocData: brokenDoc,
+            cleanCanonicalId: 'madball-us',
+            canonicalBareIdForWrite: 'madball',
+            idFieldKey: 'artistId',
+          })
+        ).toBe(false);
+      }
     });
   });
 });

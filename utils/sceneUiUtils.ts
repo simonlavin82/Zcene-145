@@ -1,4 +1,5 @@
 import { DiscoveryFilters, ERA_MAX_BOUND, ERA_MIN_BOUND, GraphData, Node, ProjectScene } from '../types';
+import { hasActiveDiscoveryFilters } from '../services/cacheQualification';
 import {
   MAX_SCENES_PER_PROJECT,
   ProjectCardMetrics,
@@ -1464,4 +1465,136 @@ export function pruneEmptyDraftScenes(scenes: ProjectScene[]): {
     didPrune: true,
     sceneIdMap,
   };
+}
+
+/**
+ * Extracts disambiguation/cache-hit card metadata (`label`, `origin`, `genre`,
+ * `hasTopology`) for an `/artists` document, strictly prioritizing the artist's
+ * own `detailsCache` origin and genre over scene-wide `graphData` metadata nodes.
+ */
+export function extractDisambiguationCandidateMetadata(
+  data: any,
+  docId: string,
+  parseDetails: (raw: any) => any
+): {
+  label: string;
+  origin: string;
+  genre: string;
+  hasTopology: boolean;
+} {
+  let hasTopology = false;
+  let graphLabelFallback = '';
+  let graphOriginFallback = '';
+  let graphGenreFallback = '';
+
+  if (data?.graphData) {
+    try {
+      const parsed = typeof data.graphData === 'string' ? JSON.parse(data.graphData) : data.graphData;
+      const nodes = Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+      if (nodes.length > 0) {
+        hasTopology = true;
+        const primaryNode =
+          nodes.find((n: any) => n?.type === 'artist' && String(n.id || '').toLowerCase() === docId.toLowerCase()) ||
+          nodes[0];
+        if (primaryNode) {
+          graphLabelFallback = String(primaryNode.label || primaryNode.id || '');
+        }
+        const countries = nodes
+          .filter((n: any) => n?.type === 'country')
+          .map((n: any) => n.label || n.id)
+          .filter(Boolean);
+        graphOriginFallback = countries.join(', ');
+        const genres = nodes
+          .filter((n: any) => n?.type === 'genre')
+          .map((n: any) => n.label || n.id)
+          .filter(Boolean);
+        graphGenreFallback = genres.join(', ');
+      }
+    } catch {
+      // Ignore malformed graphData
+    }
+  }
+
+  let ownLabel = '';
+  let ownOrigin = '';
+  let ownGenre = '';
+
+  if (data?.detailsCache) {
+    const parsedDetails = parseDetails(data.detailsCache);
+    if (parsedDetails && typeof parsedDetails === 'object') {
+      ownLabel = String(parsedDetails?.details?.artist || parsedDetails?.artist || parsedDetails?.name || '').trim();
+      ownOrigin = String(
+        parsedDetails?.details?.origin ||
+          parsedDetails?.origin ||
+          parsedDetails?.location ||
+          parsedDetails?.country ||
+          data?.details?.origin ||
+          ''
+      ).trim();
+      ownGenre = String(
+        parsedDetails?.details?.genre ||
+          parsedDetails?.genre ||
+          parsedDetails?.genres ||
+          data?.details?.genre ||
+          ''
+      ).trim();
+    }
+  } else {
+    ownOrigin = String(data?.details?.origin || '').trim();
+    ownGenre = String(data?.details?.genre || '').trim();
+  }
+
+  return {
+    label: ownLabel || graphLabelFallback || docId,
+    origin: ownOrigin || graphOriginFallback || '',
+    genre: ownGenre || graphGenreFallback || '',
+    hasTopology,
+  };
+}
+
+export interface UncachedSceneSeedSlot {
+  sceneId?: string;
+  id: string;
+  candidateId?: string;
+  originalQuery?: string;
+  correctedQuery?: string;
+  isTopologyHit?: boolean;
+}
+
+/**
+ * Counts how many queued scenes require live AI curation (multi-root/Bridge scenes,
+ * filtered scenes, or single-root scenes whose matching pre-flight slot is not a
+ * verified `isTopologyHit`).
+ */
+export function computeUncachedScenesCount(
+  targetScenes: ProjectScene[],
+  seedSlots: UncachedSceneSeedSlot[]
+): number {
+  if (!Array.isArray(targetScenes) || targetScenes.length === 0) return 0;
+
+  let count = 0;
+  for (const sc of targetScenes) {
+    const scSeeds = toSeedArtistsArray(sc?.seedArtists);
+    const scHasFilters = hasActiveDiscoveryFilters(sc?.discoveryFilters);
+    if (scSeeds.length > 1 || scHasFilters) {
+      count++;
+    } else if (scSeeds.length === 1) {
+      const sId = normalizeArtistId(scSeeds[0]);
+      const scId = sc.sceneId || sc.id;
+      const cand = seedSlots.find((c) => {
+        const sceneMatches = c.sceneId === scId || (!c.sceneId && targetScenes.length === 1);
+        if (!sceneMatches) return false;
+        return (
+          c.id === sId ||
+          c.candidateId === sId ||
+          (c.originalQuery ? normalizeArtistId(c.originalQuery) === sId : false) ||
+          (c.correctedQuery ? normalizeArtistId(c.correctedQuery) === sId : false)
+        );
+      });
+      if (!cand || !cand.isTopologyHit) {
+        count++;
+      }
+    }
+  }
+  return count;
 }

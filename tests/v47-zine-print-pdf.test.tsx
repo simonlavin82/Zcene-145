@@ -331,4 +331,92 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     expect(cardTitle?.className).toContain('print:text-3xl');
     expect(cardTitle?.className).toContain('print:font-bold');
   });
+
+  it('keeps eyebrow pill rows glued to their headings via .zine-print-section-header across Multi-Scene and Single-Scene Zine views', () => {
+    const cssSrc = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
+    expect(cssSrc).toMatch(/\.zine-print-root\s+\.zine-print-section-header\s*\{[\s\S]*break-inside:\s*avoid;[\s\S]*break-after:\s*avoid;/);
+
+    const multiScenes: ProjectScene[] = [
+      {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'Hardcore',
+        seedArtists: 'Madball',
+        seedIds: ['madball'],
+        discoveryFilters: {},
+        graphData: sampleGraph,
+        synthesisRationale: 'NYHC scene breakdown.',
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'ready',
+        updatedAt: Date.now(),
+      },
+      {
+        sceneId: 'scene-2',
+        sceneIndex: 1,
+        title: 'Bridge Scene 2',
+        seedArtists: 'Madball::Beethoven',
+        seedIds: ['madball', 'beethoven'],
+        discoveryFilters: {},
+        graphData: {
+          nodes: [{ id: 'beethoven', label: 'Ludwig van Beethoven', type: 'artist', group: 0 }],
+          links: [],
+        },
+        synthesisRationale: 'Crossover bridge breakdown.',
+        centerOffset: { x: 2050, y: 1000 },
+        status: 'ready',
+        updatedAt: Date.now(),
+      },
+    ];
+
+    const { unmount } = renderZineDetailsPanel({
+      scenes: multiScenes,
+      overarchingRationale: 'Overarching bridge essay across scenes.',
+      overarchingZineTitle: 'Hardcore & Classical',
+    });
+
+    const overarchingSection = screen.getByTestId('overarching-zine-section');
+    const overarchingHeaderWrapper = overarchingSection.querySelector('.zine-print-section-header');
+    expect(overarchingHeaderWrapper).not.toBeNull();
+    expect(overarchingHeaderWrapper?.textContent).toContain('OVERARCHING ZINE');
+    expect(overarchingHeaderWrapper?.querySelector('[data-testid="zine-heading-overarching"]')).not.toBeNull();
+
+    const scene2Section = screen.getByTestId('zine-scene-section-scene-2');
+    const scene2HeaderWrapper = scene2Section.querySelector('.zine-print-section-header');
+    expect(scene2HeaderWrapper).not.toBeNull();
+    expect(scene2HeaderWrapper?.textContent).toContain('ROOTS: Madball');
+    expect(scene2HeaderWrapper?.querySelector('[data-testid="zine-heading-scene-2"]')).not.toBeNull();
+
+    unmount();
+
+    // Single-Scene Zine primary header & subhead wrapper parity
+    renderZineDetailsPanel({
+      projectName: 'Fugazi',
+      scenes: [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          title: 'DC Post-Hardcore',
+          curatedSceneName: 'Dischord Blueprint',
+          seedArtists: 'Fugazi',
+          seedIds: ['fugazi'],
+          discoveryFilters: {},
+          graphData: sampleGraph,
+          synthesisRationale: sampleGraph.synthesisRationale,
+          centerOffset: { x: 1000, y: 1000 },
+          status: 'ready',
+          updatedAt: Date.now(),
+        },
+      ],
+    });
+
+    const singleHeading = screen.getByTestId('zine-heading-overarching');
+    const singlePrimaryWrapper = singleHeading.closest('.zine-print-section-header');
+    expect(singlePrimaryWrapper).not.toBeNull();
+    expect(singlePrimaryWrapper?.textContent).toContain('ROOT ARTISTS:');
+
+    const singleSubhead = screen.getByTestId('zine-heading-scene-1');
+    const singleSubheadWrapper = singleSubhead.closest('.zine-print-section-header');
+    expect(singleSubheadWrapper).not.toBeNull();
+    expect(singleSubheadWrapper?.textContent).toContain('ROOTS: Fugazi');
+  });
 });

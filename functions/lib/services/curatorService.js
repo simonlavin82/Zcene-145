@@ -1636,56 +1636,59 @@ const reconcileNarrativeEdges = async (apiKey, narrative, nodes, existingLinks, 
             labelById.set(n.id, n.label || (0, isoCountries_1.stripCountrySlug)(n.id));
         }
     }
-    // Only expose artist/label nodes — metadata petals are not valid edge endpoints
+    // Strictly expose artist nodes only: record-label roster membership and metadata petals
+    // are factual topology and must never be inferred from comparative Zine prose.
     const artistNodes = nodes
-        .filter(n => n.type === 'artist' || n.type === 'label')
+        .filter(n => n.type === 'artist')
         .map(n => n.id);
     if (artistNodes.length < 2)
         return [];
-    const prompt = `You are auditing a music graph for missing edges.
+    const artistNodeSet = new Set(artistNodes);
+    const existingArtistLinks = existingLinks.filter(l => artistNodeSet.has(l.source) && artistNodeSet.has(l.target));
+    const prompt = `You are auditing a music graph for missing artist-to-artist edges.
 
-Below is the Root Breakdown narrative generated for this graph, followed by the complete list of valid node IDs and the edges that already exist.
+Below is the Root Breakdown narrative generated for this graph, followed by the complete list of valid artist node IDs and the artist-to-artist edges that already exist.
 
-Your task: identify connections between artists/labels that are EXPLICITLY stated or directly implied in the narrative text but are MISSING from the existing edges list. Only return edges where BOTH the source and target appear verbatim in the Valid Node IDs list. Do not invent connections that are not in the text.
+Your task: identify connections strictly between artists that are EXPLICITLY stated in the narrative text but are MISSING from the existing edges list. Only return edges where BOTH the source and target appear verbatim in the Valid Artist Node IDs list. NEVER emit artist-to-label or label-to-label edges, NEVER connect an artist to a record label, and NEVER infer a connection from mere comparative mentions (such as "labels like X" or "similar to Y" without a direct musical or scene link). Do not invent connections that are not in the text.
 
 --- NARRATIVE ---
 ${narrative}
 
---- VALID NODE IDs (artist/label only) ---
+--- VALID ARTIST NODE IDs (artist nodes only) ---
 ${JSON.stringify(artistNodes)}
 
 --- EXISTING EDGES (already in graph, do NOT repeat these) ---
-${JSON.stringify(existingLinks.map(l => `${l.source} → ${l.target}`))}
+${JSON.stringify(existingArtistLinks.map(l => `${l.source} → ${l.target}`))}
 
-Return a JSON array of missing edges. For each missing edge provide:
-- source: the exact node ID from the valid list
-- target: the exact node ID from the valid list
-- forwardContext: a concise 3 to 8 word US English directional verb/prepositional predicate phrase from source to target grounded in the narrative, OMITTING both artist/label names so the UI bullet "• {Capitalized forwardContext} {TargetName}" reads naturally (e.g. "kept explosive live rock energy alive alongside", "issued defining 90s hardcore records for", "anchored the early underground roster of"). NEVER output generic "is connected to", "releases music on", "released albums by", or em-dashes, and NEVER include the source or target artist/label names in the phrase.
-- inverseContext: a concise 3 to 8 word US English directional verb/prepositional predicate phrase from target to source reversing or mirroring the relationship, OMITTING both artist/label names so "• {Capitalized inverseContext} {SourceName}" reads naturally. NEVER use em-dashes.
+Return a JSON array of missing artist-to-artist edges. For each missing edge provide:
+- source: the exact artist node ID from the valid list
+- target: the exact artist node ID from the valid list
+- forwardContext: a concise 3 to 8 word US English directional verb/prepositional predicate phrase from source to target grounded in the narrative, OMITTING both artist names so the UI bullet "• {Capitalized forwardContext} {TargetName}" reads naturally (e.g. "kept explosive live rock energy alive alongside", "reshaped hardcore dynamics directly inspired by"). NEVER output generic "is connected to", "releases music on", "released albums by", or em-dashes, and NEVER include the source or target artist names in the phrase.
+- inverseContext: a concise 3 to 8 word US English directional verb/prepositional predicate phrase from target to source reversing or mirroring the relationship, OMITTING both artist names so "• {Capitalized inverseContext} {SourceName}" reads naturally. NEVER use em-dashes.
 - weight: a float 0.1-1.0 representing connection strength (1.0 = defining influence, 0.1 = loose mention)
 
-If no missing edges are found, return an empty array [].`;
+If no missing artist-to-artist edges are found, return an empty array [].`;
     const responseSchema = {
         type: genai_1.Type.ARRAY,
-        description: "Missing narrative edges not yet present in the graph.",
+        description: "Missing narrative artist-to-artist edges not yet present in the graph.",
         items: {
             type: genai_1.Type.OBJECT,
             properties: {
                 source: {
                     type: genai_1.Type.STRING,
-                    description: "Exact source node ID from the valid node list."
+                    description: "Exact source artist node ID from the valid artist node list."
                 },
                 target: {
                     type: genai_1.Type.STRING,
-                    description: "Exact target node ID from the valid node list."
+                    description: "Exact target artist node ID from the valid artist node list."
                 },
                 forwardContext: {
                     type: genai_1.Type.STRING,
-                    description: "3-8 word directional predicate phrase from source to target omitting both artist/label names (e.g. 'kept explosive live energy alive alongside'). Never 'is connected to'."
+                    description: "3-8 word directional predicate phrase from source to target omitting both artist names (e.g. 'kept explosive live energy alive alongside'). Never 'is connected to'."
                 },
                 inverseContext: {
                     type: genai_1.Type.STRING,
-                    description: "3-8 word directional predicate phrase from target to source omitting both artist/label names (e.g. 'kept explosive live energy alive alongside'). Never 'is connected to'."
+                    description: "3-8 word directional predicate phrase from target to source omitting both artist names (e.g. 'kept explosive live energy alive alongside'). Never 'is connected to'."
                 },
                 weight: {
                     type: genai_1.Type.NUMBER,
@@ -1716,9 +1719,8 @@ If no missing edges are found, return an empty array [].`;
         if (!text)
             return [];
         const parsed = JSON.parse(text);
-        // Final safety pass: enforce that both endpoints exist in our node list,
+        // Final safety pass: enforce that both endpoints exist in our artist-only node list,
         // that the edge is not already present, and sanitize directional contexts.
-        const artistNodeSet = new Set(artistNodes);
         const validEdges = [];
         for (const edge of parsed) {
             if (!edge || !artistNodeSet.has(edge.source) || !artistNodeSet.has(edge.target))

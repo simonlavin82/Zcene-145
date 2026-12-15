@@ -3045,7 +3045,38 @@ export function ConsolidatedValidationModal({
     expectedSpeed ||
     (localSeeds.length >= 2 ? 'deep' : localSeeds.every(s => s.isTopologyHit) ? 'instant' : 'deep');
   const hasUncachedReplacement = localSeeds.some(s => s.isCorrected && !s.isTopologyHit);
-  const effectiveSpeed: ExpectedCurationSpeed = hasUncachedReplacement ? 'deep' : baseSpeed;
+
+  // Track single-root scenes flipped from cached Topology Hit to uncached via Escape Hatch
+  let escapeHatchUncachedDelta = 0;
+  if (typeof uncachedScenesCount === 'number') {
+    const propByScene = new Map<string, PreFlightSeed[]>();
+    for (const s of seeds) {
+      if (!s.sceneId) continue;
+      const list = propByScene.get(s.sceneId) || [];
+      list.push(s);
+      propByScene.set(s.sceneId, list);
+    }
+    const localByScene = new Map<string, PreFlightSeed[]>();
+    for (const s of localSeeds) {
+      if (!s.sceneId) continue;
+      const list = localByScene.get(s.sceneId) || [];
+      list.push(s);
+      localByScene.set(s.sceneId, list);
+    }
+    for (const [sceneId, propList] of propByScene.entries()) {
+      const localList = localByScene.get(sceneId) || [];
+      if (propList.length === 1 && localList.length === 1 && propList[0].isTopologyHit && !localList[0].isTopologyHit) {
+        escapeHatchUncachedDelta++;
+      }
+    }
+  }
+  const effectiveUncachedScenesCount =
+    typeof uncachedScenesCount === 'number' ? uncachedScenesCount + escapeHatchUncachedDelta : undefined;
+
+  const effectiveSpeed: ExpectedCurationSpeed =
+    hasUncachedReplacement || (typeof effectiveUncachedScenesCount === 'number' && effectiveUncachedScenesCount >= 1)
+      ? 'deep'
+      : baseSpeed;
 
   const hasInvalidSeeds = localSeeds.some(seed => {
     if (seed.isVerifyingOrigin || seed.verificationError) {
@@ -3212,13 +3243,19 @@ export function ConsolidatedValidationModal({
               className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400 flex-shrink-0"
             >
               <span className="material-symbols-outlined text-primary !text-[16px] flex-shrink-0">
-                {effectiveSpeed === 'instant' ? 'bolt' : effectiveSpeed === 'partial' ? 'schedule' : 'hourglass_top'}
+                {effectiveUncachedScenesCount && effectiveUncachedScenesCount >= 1
+                  ? 'hourglass_top'
+                  : effectiveSpeed === 'instant'
+                    ? 'bolt'
+                    : effectiveSpeed === 'partial'
+                      ? 'schedule'
+                      : 'hourglass_top'}
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span>Estimated time:</span>
                 <span className="text-zinc-200 font-medium">
-                  {uncachedScenesCount && uncachedScenesCount >= 2
-                    ? `~${uncachedScenesCount * 3}–${uncachedScenesCount * 5} minutes (${uncachedScenesCount} scenes queued, safe to leave tab)`
+                  {effectiveUncachedScenesCount && effectiveUncachedScenesCount >= 2
+                    ? `~${effectiveUncachedScenesCount * 3}–${effectiveUncachedScenesCount * 5} minutes (${effectiveUncachedScenesCount} scenes queued, safe to leave tab)`
                     : (
                       <>
                         {effectiveSpeed === 'instant' && 'Ready in a few seconds'}

@@ -16,7 +16,12 @@ import {
 } from '../components/DetailsPanel';
 import { classifyCurationSpeed } from '../services/cacheQualification';
 import { computeProjectCardMetrics, computeSceneSetSignature, parseOverarchingHistory, pruneOverarchingHistory, shiftSceneClusterCoordinates, detectLegacyStrideShiftX, canonicalizeCrossSceneLinks, canonicalizeProjectScenes, buildCompositeCanvasGraph, normalizeProjectScene, getSceneDisplayName } from '../shared/multiSceneUtils';
-import { computeDisplayProjectCardMetrics, resolveActiveNodesFromGraph } from '../utils/sceneUiUtils';
+import {
+  computeDisplayProjectCardMetrics,
+  resolveActiveNodesFromGraph,
+  extractDisambiguationCandidateMetadata,
+  computeUncachedScenesCount,
+} from '../utils/sceneUiUtils';
 import { OVERARCHING_ZINE_SCHEMA, sanitizeOverarchingRationale } from '../functions/src/services/curatorService';
 import { calculateTelemetryForUser, buildUnifiedActivityRows } from '../components/UsageAnalyticsPage';
 import { httpsCallable } from 'firebase/functions';
@@ -2948,6 +2953,201 @@ describe('Architecture V45.1: Curation Time Estimate, Admin CACHE HIT Guard, and
       expect(sharedMetrics.deepCutsCount).toBe(3);
       expect(displayMetrics.labelCount).toBe(1);
       expect(displayMetrics.deepCutsCount).toBe(3);
+    });
+
+    it('extractDisambiguationCandidateMetadata prioritizes artist detailsCache origin and genre over scene-wide graphData nodes', () => {
+      const parseDetails = (raw: any) => (typeof raw === 'string' ? JSON.parse(raw) : raw);
+      const beethovenDoc = {
+        graphData: JSON.stringify({
+          nodes: [
+            { id: 'ludwig-van-beethoven-de', type: 'artist', label: 'Ludwig van Beethoven' },
+            { id: 'germany', type: 'country', label: 'Germany' },
+            { id: 'austria', type: 'country', label: 'Austria' },
+            { id: 'italy', type: 'country', label: 'Italy' },
+            { id: 'slovakia', type: 'country', label: 'Slovakia' },
+            { id: 'classical', type: 'genre', label: 'Classical' },
+            { id: 'romantic', type: 'genre', label: 'Romantic' },
+          ],
+          links: [{ source: 'ludwig-van-beethoven-de', target: 'germany' }],
+        }),
+        detailsCache: {
+          details: {
+            artist: 'Ludwig van Beethoven',
+            origin: 'Bonn, Germany',
+            genre: 'Classical',
+          },
+        },
+      };
+
+      const extracted = extractDisambiguationCandidateMetadata(beethovenDoc, 'ludwig-van-beethoven-de', parseDetails);
+      expect(extracted.hasTopology).toBe(true);
+      expect(extracted.label).toBe('Ludwig van Beethoven');
+      expect(extracted.origin).toBe('Bonn, Germany');
+      expect(extracted.genre).toBe('Classical');
+
+      // Falls back to scene graph countries/genres only when detailsCache is absent
+      const graphOnlyDoc = { graphData: beethovenDoc.graphData };
+      const fallbackExtracted = extractDisambiguationCandidateMetadata(graphOnlyDoc, 'ludwig-van-beethoven-de', parseDetails);
+      expect(fallbackExtracted.hasTopology).toBe(true);
+      expect(fallbackExtracted.origin).toBe('Germany, Austria, Italy, Slovakia');
+      expect(fallbackExtracted.genre).toBe('Classical, Romantic');
+    });
+
+    it('computeUncachedScenesCount drops from 3 to 2 on a 5-scene Bridge batch when auto-corrected root resolves to CACHE HIT', () => {
+      const fiveScenes: any[] = [
+        { sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto', discoveryFilters: {} },
+        { sceneId: 'scene-2', seedArtists: 'Ryuichi Sakamoto::Madball', discoveryFilters: {} },
+        { sceneId: 'scene-3', seedArtists: 'Madball', discoveryFilters: {} },
+        { sceneId: 'scene-4', seedArtists: 'Madball::beethoven', discoveryFilters: {} },
+        { sceneId: 'scene-5', seedArtists: 'beethoven', discoveryFilters: {} },
+      ];
+
+      // Before Phase 1.5 Flash canonicalization, scene-5 "beethoven" is not yet a topology hit -> 3 queued
+      const beforeSlots = [
+        { sceneId: 'scene-1', id: 'ryuichi-sakamoto', candidateId: 'ryuichi-sakamoto-jp', isTopologyHit: true },
+        { sceneId: 'scene-2', id: 'ryuichi-sakamoto', candidateId: 'ryuichi-sakamoto-jp', isTopologyHit: true },
+        { sceneId: 'scene-2', id: 'madball', candidateId: 'madball-us', isTopologyHit: true },
+        { sceneId: 'scene-3', id: 'madball', candidateId: 'madball-us', isTopologyHit: true },
+        { sceneId: 'scene-4', id: 'madball', candidateId: 'madball-us', isTopologyHit: true },
+        { sceneId: 'scene-4', id: 'beethoven', isTopologyHit: false },
+        { sceneId: 'scene-5', id: 'beethoven', isTopologyHit: false },
+      ];
+      expect(computeUncachedScenesCount(fiveScenes, beforeSlots)).toBe(3);
+
+      // After Phase 1.5 resolves "beethoven" -> "Ludwig van Beethoven" (isTopologyHit: true), only the 2 Bridge Scenes queue
+      const afterSlots = [
+        ...beforeSlots.slice(0, 5),
+        {
+          sceneId: 'scene-4',
+          id: 'beethoven',
+          candidateId: 'ludwig-van-beethoven-de',
+          correctedQuery: 'Ludwig van Beethoven',
+          originalQuery: 'beethoven',
+          isTopologyHit: true,
+        },
+        {
+          sceneId: 'scene-5',
+          id: 'beethoven',
+          candidateId: 'ludwig-van-beethoven-de',
+          correctedQuery: 'Ludwig van Beethoven',
+          originalQuery: 'beethoven',
+          isTopologyHit: true,
+        },
+      ];
+      expect(computeUncachedScenesCount(fiveScenes, afterSlots)).toBe(2);
+
+      // All-cached single-root multi-scene batch returns 0
+      const cachedSingleRootScenes: any[] = [
+        { sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto', discoveryFilters: {} },
+        { sceneId: 'scene-3', seedArtists: 'Madball', discoveryFilters: {} },
+      ];
+      expect(computeUncachedScenesCount(cachedSingleRootScenes, afterSlots)).toBe(0);
+    });
+
+    it('ConsolidatedValidationModal updates queued ETA live from 3 to 2 scenes and increments on Escape Hatch replacement', async () => {
+      const initialSeeds: PreFlightSeed[] = [
+        {
+          id: 'ryuichi-sakamoto',
+          query: 'Ryuichi Sakamoto',
+          sceneId: 'scene-1',
+          sceneLabel: 'Scene 1',
+          predictedOrigin: 'Tokyo, Japan',
+          genre: 'Ambient / Electronic',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+        },
+        {
+          id: 'madball',
+          query: 'Madball',
+          sceneId: 'scene-3',
+          sceneLabel: 'Scene 3',
+          predictedOrigin: 'New York City, USA',
+          genre: 'Hardcore Punk',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+        },
+        {
+          id: 'beethoven',
+          query: 'beethoven',
+          sceneId: 'scene-5',
+          sceneLabel: 'Scene 5',
+          predictedOrigin: '',
+          genre: '',
+          isKnownCacheHit: false,
+          isTopologyHit: false,
+          isVerifyingOrigin: true,
+        },
+      ];
+
+      const { rerender } = render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={initialSeeds}
+          expectedSpeed="deep"
+          uncachedScenesCount={3}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(screen.queryByTestId('curation-time-estimate')).not.toBeInTheDocument();
+
+      // Phase 1.5 completes and promotes beethoven -> Ludwig van Beethoven (CACHE HIT), dropping queued scenes from 3 to 2
+      const resolvedSeeds: PreFlightSeed[] = [
+        initialSeeds[0],
+        initialSeeds[1],
+        {
+          id: 'beethoven',
+          query: 'beethoven',
+          sceneId: 'scene-5',
+          sceneLabel: 'Scene 5',
+          predictedOrigin: 'Bonn, Germany',
+          genre: 'Classical',
+          isKnownCacheHit: true,
+          isTopologyHit: true,
+          isCorrected: true,
+          correctedQuery: 'Ludwig van Beethoven',
+          originalQuery: 'beethoven',
+          isVerifyingOrigin: false,
+        },
+      ];
+      rerender(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={resolvedSeeds}
+          expectedSpeed="deep"
+          uncachedScenesCount={2}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      const pill = screen.getByTestId('curation-time-estimate');
+      expect(pill).toHaveTextContent('~6–10 minutes (2 scenes queued, safe to leave tab)');
+      expect(pill.textContent).not.toContain('\u2014');
+      expect(screen.getByText('Bonn, Germany • Classical')).toBeInTheDocument();
+
+      // Escape Hatch replaces cached single-root Scene 1 with an uncached origin -> queued count bumps from 2 to 3
+      (httpsCallable as any).mockReturnValue(
+        vi.fn().mockResolvedValue({
+          data: {
+            isValid: true,
+            id: 'Ryuichi Sakamoto',
+            origin: 'Osaka, Japan',
+            genre: 'Electronic',
+            candidates: [{ id: 'ryuichi-sakamoto-jp', name: 'Ryuichi Sakamoto', origin: 'Osaka, Japan', genre: 'Electronic' }],
+          },
+        })
+      );
+      const escapeButtons = screen.getAllByRole('button', { name: /Not this artist\?/i });
+      fireEvent.click(escapeButtons[0]);
+      fireEvent.change(screen.getByPlaceholderText('e.g. United Kingdom'), { target: { value: 'Osaka, Japan' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('curation-time-estimate')).toHaveTextContent(
+          '~9–15 minutes (3 scenes queued, safe to leave tab)'
+        );
+      });
     });
   });
 });

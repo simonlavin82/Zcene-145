@@ -1,15 +1,15 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 33 test suites (931 unit/integration tests; backend subset: 11 suites, 250 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 33 test suites (938 unit/integration tests; backend subset: 11 suites, 253 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (33 test files, 931 offline deterministic tests)
+# Run entire full-stack regression test suite (33 test files, 938 offline deterministic tests)
 npm test
 
-# Run Cloud Functions backend regression suite (11 test files, 250 offline tests)
+# Run Cloud Functions backend regression suite (11 test files, 253 offline tests)
 cd functions && npm test
 
 # Run backend pipeline tests
@@ -187,6 +187,7 @@ npx vitest --ui
     *   *Assertion (Per-Artist Persistent Gravity Root, Clean PDF Print & 5T Auto-Bridge Pricing):* Validates persistent per-artist \`gravityRootOverrides\` with bidirectional Zine and Deep Cuts sync, default-root key deletion via \`mergeFields\` autosave, \`/sharedZcenes\` + 0T clone inclusion, and stale-root pruning on Edit/Fork; clean Zine PDF print suppression of hero/album preview overlays and scrolled sticky-header pill resets inside \`@layer base { @media print }\`; and \`isAutoBridgeSceneForPricing\` + \`TOKEN_PRICING.BRIDGE_SCENE\` pricing unfiltered auto-injected Bridge Scenes at 5T across \`App.tsx\`, \`executeCurationPipeline.ts\`, \`computeUncompletedScenesRefundCost\`, and \`UsageAnalyticsPage.tsx\` while keeping custom multi-root, filtered, and spoofed scenes at 10T.
 15. **Strict Zero-Search \`$0\` Front-Door Bouncer & Zero Tier 1 Pollution (\`v49.2\`, Rules 1, 7, 8, 11, 17, 36, 37, 38 & 40):**
     *   *Assertion (Release-Anchored Front-Door Proof, Storefront Trap Immunity, Option P2 Pre-Step-3 Peer Pruning & Primary-Seed Abort):* Validates \`verifySeedInItunesCatalogBackend\` enforcing \`$0.00\` iTunes catalog proof across BOTH Initial Pre-Flight and Escape Hatch (preserving Rule 11 Zero Search Grounding + the explicit single-tier Architectural Decision lock, exempting \`<1920\` pre-recording classical composers, rejecting generic placeholders via \`isGenericPlaceholderRelease\`, tolerating later iTunes reissue dates on distinctive album titles with an era floor, enforcing tight \`±1\` year or reissue markers for self-titled-only acts, accumulating \`rejectedItunesArtistIds\` across Escape Hatch retries to block the iTunes regional storefront availability trap, and cleanly separating \`unavailable\` outages from \`not-found\` rejections); zero premature \`upsertBareRouterStub\` calls before Step 6; post-hydration primary-seed fail-closed abort \`UNVERIFIED_SEED_ENTITY\` (automatic token refund, zero-em-dash \`translateError\` copy, Step 5 \`seedPassesWriteGate\` guard); **Option P2** (\`pruneUnverifiedPeerArtistsFromGraph\` evaluating every non-seed artist directly from \`detailsCacheEntries\` + \`transientScrapeFailureIds\`, excising clean Tier 4 unverified peers, dangling edges, and orphaned label/genre/country/founded nodes pre-Step-3 while preserving \`<1920\` classical composers, transient pacer/timeout failures, legacy \`_isReadOnly\` Apple CDN cached docs, and a \`>= 2\` artist floor guard for 100% Front-Door-to-Zine symmetry); Tier 1 Write Gate (\`isCatalogVerifiedArtist\` + \`requireVerifiedCatalog: true\` in \`processCurationJob.ts\` and \`healOrphanedAsset.ts\` returning \`persistedToTier1: false\`, while default \`requireVerifiedCatalog: false\` preserves legacy Read Gate compatibility and \`qualifyCacheEntry\` downgrades \`dataIntegrityStatus: 'degraded' | 'unverified' | 'failed'\` docs to \`STUB\`); and client multi-retry \`rejectedItunesArtistIds\` accumulation plus unified amber Box 4 notices (\`Couldn't verify\` / \`Still couldn't verify\`, zero em-dashes) with locked \`"Confirm & Generate"\`.
+    *   *Assertion (Step 4 Artist-Only Narrative Edges, Step 6 Complex/Bridge Root Skip, Box 4 Origin/ETA & Print Header Glue):* Validates \`reconcileNarrativeEdges\` and Step 4 \`artistNodeIdSet\` restricting narrative edge injection strictly to \`artist <-> artist\` edges (never \`artist -> label\`), \`shouldSkipStep6ProactiveCacheUpdate\` skipping redundant Firestore updates and \`upsertBareRouterStub\` calls on verified \`_isReadOnly\` \`cacheVersion: 4\` complex/Bridge roots while preserving single-root write-back and incomplete/stale self-heal, \`extractDisambiguationCandidateMetadata\` prioritizing \`detailsCache\` origin/genre over scene-wide \`graphData\` nodes plus live \`computeUncachedScenesCount\` and Escape Hatch ETA recomputation in \`ConsolidatedValidationModal\`, and \`.zine-print-section-header\` keeping Zine eyebrow pill bars glued to their headings in PDF print.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 
