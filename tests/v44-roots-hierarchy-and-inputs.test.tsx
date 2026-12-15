@@ -1235,7 +1235,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       );
       expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-untouched-bridge')).toBe('true');
 
-      // Selecting the untouched Bridge Scene keeps knocked-back charcoal fill + dashed border with yellow active accents (staying collapsed)
+      // Selecting the untouched Bridge Scene while collapsed on an unmapped draft board settles into calm charcoal dashed styling (yellow only when expanded or mapped)
       rerender(
         <GraphPage
           {...baseProps}
@@ -1247,14 +1247,55 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       const activeBridgeCard = screen.getByTestId('scene-pill-scene-2');
       expect(activeBridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
       expect(activeBridgeCard.getAttribute('data-expanded')).toBe('false');
+      expect(activeBridgeCard.getAttribute('aria-selected')).toBe('true');
       expect(activeBridgeCard.className).toContain('bg-zinc-800/60');
       expect(activeBridgeCard.className).toContain('border-dashed');
-      expect(activeBridgeCard.className).toContain('border-primary');
+      expect(activeBridgeCard.className).toContain('border-zinc-600/80');
+      expect(activeBridgeCard.className).not.toContain('border-primary');
       expect(activeBridgeCard.className).not.toContain('bg-zinc-950');
       const activeStopBadge = screen.getByTestId('scene-stop-badge-scene-2');
       expect(activeStopBadge.className).toContain('border-dashed');
-      expect(activeStopBadge.className).toContain('border-primary/60');
-      expect(activeStopBadge.className).toContain('text-primary');
+      expect(activeStopBadge.className).toContain('border-zinc-600/80');
+      expect(activeStopBadge.className).not.toContain('text-primary');
+
+      // Expanding the untouched Bridge Scene in draft mode restores yellow active accents
+      fireEvent.click(activeBridgeCard);
+      expect(activeBridgeCard.getAttribute('data-expanded')).toBe('true');
+      expect(activeBridgeCard.className).toContain('border-primary');
+      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('border-primary/60');
+      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('text-primary');
+
+      // On a mapped Zcene, selecting the collapsed untouched Bridge Scene retains yellow active accents
+      rerender(
+        <GraphPage
+          {...baseProps}
+          seedArtists="Miles Davis::Willie Nelson"
+          scenes={[
+            {
+              ...baseScenes[0],
+              seedArtists: 'miles-davis-us',
+              graphData: { nodes: [{ id: 'scene-1::miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1 }], links: [] },
+            },
+            {
+              ...baseScenes[1],
+              customName: 'Bridge Scene 1',
+              seedArtists: 'miles-davis-us::willie-nelson-us',
+              graphData: { nodes: [{ id: 'scene-2::miles-davis-us', label: 'Miles Davis', type: 'artist', group: 1 }], links: [] },
+            },
+            {
+              ...baseScenes[2],
+              seedArtists: 'willie-nelson-us',
+              graphData: { nodes: [{ id: 'scene-3::willie-nelson-us', label: 'Willie Nelson', type: 'artist', group: 1 }], links: [] },
+            },
+          ]}
+          activeSceneId="scene-2"
+        />
+      );
+      const mappedBridgeCard = screen.getByTestId('scene-pill-scene-2');
+      expect(mappedBridgeCard.getAttribute('data-expanded')).toBe('false');
+      expect(mappedBridgeCard.className).toContain('border-primary');
+      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('border-primary/60');
+      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('text-primary');
 
       // 2. Graduation rules (custom rename, discovery anchors, altered roots) -> solid bg-zinc-950 border-zinc-800
       rerender(
@@ -1426,20 +1467,23 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       // Click manual + Add Bridge Scene card in dismissed gap
       fireEvent.click(screen.getByTestId('add-crossover-after-scene-1'));
 
-      // Newly inserted Bridge Scene becomes active (scene-2) in collapsed state with charcoal dashed + yellow accent
+      // Newly inserted Bridge Scene becomes active (scene-2) in collapsed calm charcoal dashed state on unmapped draft board
       const bridgeCard = screen.getByTestId('scene-pill-scene-2');
       expect(bridgeCard.textContent).toContain('Bridge Scene');
       expect(bridgeCard.getAttribute('data-untouched-bridge')).toBe('true');
       expect(bridgeCard.getAttribute('data-expanded')).toBe('false');
       expect(bridgeCard.getAttribute('aria-expanded')).toBe('false');
+      expect(bridgeCard.getAttribute('aria-selected')).toBe('true');
       expect(bridgeCard.className).toContain('bg-zinc-800/60');
       expect(bridgeCard.className).toContain('border-dashed');
-      expect(bridgeCard.className).toContain('border-primary');
+      expect(bridgeCard.className).toContain('border-zinc-600/80');
+      expect(bridgeCard.className).not.toContain('border-primary');
       expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
 
-      // Clicking the active Bridge Scene card in draft builder mode still expands it cleanly
+      // Clicking the active Bridge Scene card in draft builder mode expands it with yellow active accent
       fireEvent.click(bridgeCard);
       expect(bridgeCard.getAttribute('data-expanded')).toBe('true');
+      expect(bridgeCard.className).toContain('border-primary');
       expect(screen.getByTestId('seed-input')).toBeInTheDocument();
     });
 
@@ -2821,6 +2865,98 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(autocompleteSectionSlice).toContain('searchTokens');
       expect(autocompleteSectionSlice).toContain('array-contains');
       expect(autocompleteSectionSlice).not.toContain('\u2014');
+    });
+
+    it('7. calm collapsed unmapped draft cards omit yellow highlight until expanded, while mapped boards retain yellow highlight when collapsed', () => {
+      const CalmDraftHarness: React.FC = () => {
+        const [scenesState, setScenesState] = React.useState<any[]>([
+          { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto' },
+          { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1', seedArtists: 'Ryuichi Sakamoto::Madball' },
+          { ...createEmptyProjectScene(2), id: 'scene-3', sceneId: 'scene-3', seedArtists: '' },
+        ]);
+        const [activeSceneIdState, setActiveSceneIdState] = React.useState('scene-3');
+        const [seedArtistsState, setSeedArtistsState] = React.useState('');
+        const scenesRef = React.useRef(scenesState);
+        const activeRef = React.useRef(activeSceneIdState);
+        scenesRef.current = scenesState;
+        activeRef.current = activeSceneIdState;
+
+        const handleUpdateSeedArtists = (newSeeds: string) => {
+          setSeedArtistsState(newSeeds);
+          const nextScenes = scenesRef.current.map((s) =>
+            (s.sceneId || s.id) === activeRef.current ? { ...s, seedArtists: newSeeds } : s
+          );
+          scenesRef.current = nextScenes;
+          setScenesState(nextScenes);
+        };
+
+        return (
+          <GraphPage
+            {...baseProps}
+            projectId="calm-draft-proj"
+            seedArtists={seedArtistsState}
+            scenes={scenesState}
+            activeSceneId={activeSceneIdState}
+            onUpdateSeedArtists={handleUpdateSeedArtists}
+          />
+        );
+      };
+
+      const { unmount } = render(<CalmDraftHarness />);
+
+      // Auto-collapse Scene 3 on 0 -> 1 commit on unmapped board -> calm dark border/badge/title despite aria-selected="true"
+      const s3Input = screen.getByTestId('seed-input');
+      fireEvent.change(s3Input, { target: { value: 'Madball' } });
+      fireEvent.submit(s3Input.closest('form')!);
+
+      const s3Card = screen.getByTestId('scene-pill-scene-3');
+      const s3Badge = screen.getByTestId('scene-stop-badge-scene-3');
+      const s3Title = screen.getByTitle('Scene 3');
+      expect(s3Card.getAttribute('aria-selected')).toBe('true');
+      expect(s3Card.getAttribute('data-expanded')).toBe('false');
+      expect(s3Card.className).toContain('bg-zinc-950');
+      expect(s3Card.className).toContain('border-zinc-800');
+      expect(s3Card.className).not.toContain('border-primary');
+      expect(s3Badge.className).toContain('border-zinc-800');
+      expect(s3Badge.className).not.toContain('text-primary');
+      expect(s3Title.className).toContain('text-zinc-200');
+      expect(s3Title.className).not.toContain('text-primary');
+
+      // Clicking to expand Scene 3 restores yellow active highlight
+      fireEvent.click(s3Card);
+      expect(s3Card.getAttribute('data-expanded')).toBe('true');
+      expect(s3Card.className).toContain('border-primary');
+      expect(s3Badge.className).toContain('text-primary');
+      expect(s3Title.className).toContain('text-primary');
+      unmount();
+
+      // Mapped Zcene: collapsed active Scene 5 retains yellow border, badge, and title
+      const mappedScenes = [
+        { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto', graphData: { nodes: [{ id: 'scene-1::ryuichi-sakamoto-jp', label: 'Ryuichi Sakamoto', type: 'artist', group: 1 }], links: [] } },
+        { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1', seedArtists: 'Ryuichi Sakamoto::Madball', graphData: { nodes: [{ id: 'scene-2::madball-us', label: 'Madball', type: 'artist', group: 1 }], links: [] } },
+        { ...createEmptyProjectScene(2), id: 'scene-3', sceneId: 'scene-3', seedArtists: 'Madball', graphData: { nodes: [{ id: 'scene-3::madball-us', label: 'Madball', type: 'artist', group: 1 }], links: [] } },
+        { ...createEmptyProjectScene(3), id: 'scene-4', sceneId: 'scene-4', customName: 'Bridge Scene 2', title: 'Bridge Scene 2', name: 'Bridge Scene 2', seedArtists: 'Madball::Ludwig van Beethoven', graphData: { nodes: [{ id: 'scene-4::madball-us', label: 'Madball', type: 'artist', group: 1 }], links: [] } },
+        { ...createEmptyProjectScene(4), id: 'scene-5', sceneId: 'scene-5', seedArtists: 'Ludwig van Beethoven', graphData: { nodes: [{ id: 'scene-5::ludwig-van-beethoven-de', label: 'Ludwig van Beethoven', type: 'artist', group: 1 }], links: [] } },
+      ];
+      render(
+        <GraphPage
+          {...baseProps}
+          projectId="mapped-triptych-proj"
+          data={{ nodes: [{ id: 'scene-1::ryuichi-sakamoto-jp', label: 'Ryuichi Sakamoto', type: 'artist', group: 1 }], links: [] }}
+          seedArtists="Ludwig van Beethoven"
+          scenes={mappedScenes as any}
+          activeSceneId="scene-5"
+        />
+      );
+      const s5Card = screen.getByTestId('scene-pill-scene-5');
+      const s5Badge = screen.getByTestId('scene-stop-badge-scene-5');
+      const s5Title = screen.getByTitle('Scene 5');
+      expect(s5Card.getAttribute('aria-selected')).toBe('true');
+      expect(s5Card.getAttribute('data-expanded')).toBe('false');
+      expect(s5Card.className).toContain('border-primary');
+      expect(s5Badge.className).toContain('border-primary/40');
+      expect(s5Badge.className).toContain('text-primary');
+      expect(s5Title.className).toContain('text-primary');
     });
   });
 });

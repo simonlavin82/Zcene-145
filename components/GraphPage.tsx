@@ -3218,6 +3218,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const sceneSeeds = getSceneSeedNames(scene, sceneKey);
             const seedCount = sceneSeeds.length;
             const isCardExpanded = !isGuest && isCurrent && expandedSceneId === sceneKey;
+            const showActiveCardHighlight = isCurrent && (hasAnyMappedScene || isCardExpanded);
             const isOverflowOpen = overflowVisibleSceneId === sceneKey;
             const isMenuOpen = activeSceneMenuId === sceneKey;
             const prevEntry = visualIdx > 0 ? orderedSceneEntries[visualIdx - 1] : null;
@@ -3324,10 +3325,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   }}
                   className={`relative min-w-0 rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
                     isSceneDimmed
-                      ? isCurrent
+                      ? showActiveCardHighlight
                         ? 'bg-zinc-950/70 border-dashed border-primary/50 shadow-sm'
                         : 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
-                      : isCurrent
+                      : showActiveCardHighlight
                         ? isUntouchedBridge
                           ? 'bg-zinc-800/60 border-dashed border-primary shadow-sm'
                           : isUncommittedEmptyScene
@@ -3347,7 +3348,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         <span
                           data-testid={`scene-stop-badge-${sceneKey}`}
                           className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
-                            isCurrent
+                            showActiveCardHighlight
                               ? isUntouchedBridge
                                 ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
                                 : isUncommittedEmptyScene
@@ -3364,10 +3365,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           title={displayName}
                           className={`text-xs font-medium truncate ${
                             isSceneDimmed
-                              ? isCurrent
+                              ? showActiveCardHighlight
                                 ? 'text-primary/70 opacity-70'
                                 : 'text-zinc-500 opacity-70'
-                              : isCurrent
+                              : showActiveCardHighlight
                                 ? isUncommittedEmptyScene
                                   ? 'text-zinc-300'
                                   : 'text-primary'
