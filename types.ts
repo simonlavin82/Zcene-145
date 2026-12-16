@@ -101,6 +101,7 @@ export interface NodeDetails {
   _isSentinel?: boolean;
   itunesArtistId?: number | null;
   heroItunesCollectionId?: number | null;
+  itunesScrapeVersion?: number;
   previewUrl?: string | null;
   previewTrackName?: string | null;
   sonicDna?: SonicDna;

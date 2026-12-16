@@ -1,6 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { 
   GEMINI_FLASH_MODEL, 
   normalizeArtistId, 
@@ -12,20 +12,105 @@ import {
   sanitizeTextOnlyDiscography,
   applyEssentialAlbumBadges,
   fetchNodeDetailsBackend,
+  sanitizeNotableArtists,
+  sanitizeAlbumName,
   UsageCollector
 } from "./services/curatorService";
 import { Node, GraphData } from "./types";
 import {
   stripCountrySlug,
   extractTrailingCountryIso,
+  extractCountrySlug,
   normalizeIsoCode,
   doesOriginMatchExpectedIso,
   canonicalizeEntitySlugWithCountry,
+  canonicalizeArtistSlugWithOrigin,
   ISO_TO_COUNTRY_NAME
 } from "./shared/isoCountries";
 import { isFullyQualifiedEntityProfile, isCatalogVerifiedArtist } from "./services/cacheQualification";
+import { isOriginCityVerifiedForCountry } from "./services/originGeoVerifier";
+import { upsertBareRouterStub } from "./services/routerStubService";
 import { buildArtistSearchTokens } from "./shared/artistSearchTokens";
 import { requireAuthenticatedCaller, ENFORCE_APP_CHECK } from "./tokenWallet";
+
+function isFirestoreSentinel(obj: any): boolean {
+  if (!obj || typeof obj !== 'object') return false;
+  if (obj instanceof FieldValue || obj instanceof Timestamp) return true;
+  const cName = obj.constructor ? obj.constructor.name : '';
+  if (cName.includes('FieldValue') || cName.includes('Timestamp') || cName.includes('Transform')) return true;
+  if (typeof obj.isEqual === 'function' && (obj.methodName || obj._methodName || obj.nanoseconds !== undefined)) return true;
+  return false;
+}
+
+export function sanitizeUndefinedProperties(obj: any): any {
+  if (obj === null || obj === undefined) return null;
+  if (isFirestoreSentinel(obj)) {
+    return obj;
+  }
+  if (Array.isArray(obj)) {
+    return obj.map(item => sanitizeUndefinedProperties(item));
+  }
+  if (typeof obj === 'object') {
+    const clean: any = {};
+    for (const key of Object.keys(obj)) {
+      const val = obj[key];
+      if (val !== undefined) {
+        clean[key] = sanitizeUndefinedProperties(val);
+      }
+    }
+    return clean;
+  }
+  return obj;
+}
+
+export function normalizeDetailsForWrite(details: any): any {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return details;
+  const { _isReadOnly, ...rest } = details;
+  delete (rest as any).essentialAlbums;
+  return {
+    ...rest,
+    imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
+  };
+}
+
+export function sanitizeLabelProfile(details: any): any {
+  if (!details) return null;
+  const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+  if (!parsed || typeof parsed !== 'object') return null;
+  const stripEmDashes = (text: string): string =>
+    typeof text === 'string' ? text.replace(/\u2014/g, ', ').replace(/\s+,/g, ',') : '';
+  const cleanDetails = {
+    genre: parsed.details?.genre || null,
+    origin: parsed.details?.origin || null,
+    founded: parsed.details?.founded || null,
+    notableArtists: sanitizeNotableArtists(parsed.details?.notableArtists),
+  };
+  return {
+    summary: stripEmDashes(parsed.summary || parsed.bio || parsed.description || ""),
+    imageUrl: null,
+    details: cleanDetails,
+    discography: Array.isArray(parsed.discography)
+      ? parsed.discography.map((album: any) => ({
+          albumName: sanitizeAlbumName(album?.albumName, cleanDetails.notableArtists),
+          releaseYear: typeof album?.releaseYear === 'string' ? album.releaseYear.trim() : String(album?.releaseYear || '')
+        }))
+      : [],
+    links: Array.isArray(parsed.links) ? parsed.links : [],
+    recommendationReason: stripEmDashes(parsed.recommendationReason || ""),
+  };
+}
+
+function parseCachedDetailsField(rawField: any): any {
+  if (!rawField) return null;
+  if (typeof rawField === 'string') {
+    try {
+      return JSON.parse(rawField);
+    } catch {
+      return rawField;
+    }
+  }
+  return rawField;
+}
 
 if (getApps().length === 0) {
   initializeApp();
@@ -84,37 +169,58 @@ export const healOrphanedAsset = onCall({
 
   const collectionName = isLabel ? 'labels' : 'artists';
   let docRef = db.collection(collectionName).doc(canonicalId);
-  const resolvedCountryIso = !isLabel
+  let resolvedCountryIso = !isLabel
     ? (normalizeIsoCode(countrySlug) || extractTrailingCountryIso(canonicalId))
     : null;
 
   try {
-    // 1. [Rule 8, 37 & 40] Cache Qualification Gate: Reject and overwrite stubs, prose-fallback payloads, or foreign homonyms
-    const existingSnap = await docRef.get();
+    // 1. [Rule 8, 17, 37 & 40] Cache Qualification & Router-Stub Safety Gate:
+    // Follow single-pointer router redirects (never overwriting stubs), reject ambiguous stubs,
+    // and bypass synthesis on complete Tier 1 cache hits.
+    let existingSnap = await docRef.get();
     if (existingSnap.exists) {
-      const existingData = existingSnap.data();
-      if (existingData?._isStub && existingData?.isAmbiguous) {
+      let currentData = existingSnap.data();
+      if (currentData?._isStub && currentData?.isAmbiguous) {
         console.warn(`[JIT Healer] ${collectionName}/${canonicalId} is an ambiguous routing stub. Refusing to synthesize.`);
         throw new HttpsError('failed-precondition', `Cannot synthesize ambiguous routing stub: ${canonicalId}`);
       }
-      const isStub = existingData?._isStub === true || !!existingData?.redirectTo;
-      let cachedDetails: any = null;
-      if (existingData?.detailsCache) {
-        try {
-          cachedDetails = typeof existingData.detailsCache === 'string'
-            ? JSON.parse(existingData.detailsCache)
-            : existingData.detailsCache;
-        } catch (e) {
-          cachedDetails = existingData.detailsCache;
+
+      if (
+        !isLabel &&
+        currentData?._isStub &&
+        typeof currentData?.redirectTo === 'string' &&
+        currentData.redirectTo.trim() &&
+        currentData.redirectTo.trim() !== canonicalId
+      ) {
+        const redirectTarget = currentData.redirectTo.trim();
+        console.log(`[JIT Healer] Following bare router stub ${collectionName}/${canonicalId} -> ${collectionName}/${redirectTarget}`);
+        canonicalId = redirectTarget;
+        docRef = db.collection(collectionName).doc(canonicalId);
+        resolvedCountryIso = extractTrailingCountryIso(canonicalId) || resolvedCountryIso;
+        existingSnap = await docRef.get();
+        currentData = existingSnap.exists ? existingSnap.data() : undefined;
+
+        if (currentData?._isStub && currentData?.isAmbiguous) {
+          console.warn(`[JIT Healer] Redirected target ${collectionName}/${canonicalId} is an ambiguous routing stub. Refusing to synthesize.`);
+          throw new HttpsError('failed-precondition', `Cannot synthesize ambiguous routing stub: ${canonicalId}`);
         }
       }
 
-      if (!isStub && isFullyQualifiedEntityProfile(cachedDetails, isLabel, resolvedCountryIso)) {
-        console.log(`[JIT Healer] Complete Tier 1 cache hit for ${collectionName}/${canonicalId}. Bypassing.`);
-        return { success: true, canonicalId, alreadyExisted: true, data: cachedDetails };
-      }
+      if (existingSnap.exists && currentData) {
+        const isStub = currentData._isStub === true || !!currentData.redirectTo;
+        const cachedDetails = parseCachedDetailsField(currentData.detailsCache);
 
-      console.log(`[JIT Healer] Existing doc ${collectionName}/${canonicalId} failed V33/V42 qualification gate (isStub: ${isStub}). Overwriting with full synthesis...`);
+        if (
+          !isStub &&
+          isFullyQualifiedEntityProfile(cachedDetails, isLabel, resolvedCountryIso) &&
+          (isLabel || isOriginCityVerifiedForCountry(cachedDetails?.details?.origin, resolvedCountryIso))
+        ) {
+          console.log(`[JIT Healer] Complete Tier 1 cache hit for ${collectionName}/${canonicalId}. Bypassing.`);
+          return { success: true, canonicalId, alreadyExisted: true, data: cachedDetails };
+        }
+
+        console.log(`[JIT Healer] Existing doc ${collectionName}/${canonicalId} failed V33/V42 qualification gate (isStub: ${isStub}). Overwriting with full synthesis...`);
+      }
     }
 
     // 2. Global Auto-Kill Circuit Breaker: Count platform-wide receipts logged in rolling 24 hours
@@ -161,11 +267,13 @@ export const healOrphanedAsset = onCall({
 
     let promptTokens = 0;
     let candidatesTokens = 0;
+    let thoughtsTokens = 0;
     let totalTokens = 0;
     const usageCollector: UsageCollector = {
       push: (_model, usage) => {
         promptTokens += usage.promptTokenCount || 0;
         candidatesTokens += usage.candidatesTokenCount || 0;
+        thoughtsTokens += (usage as any).thoughtsTokenCount || 0;
         totalTokens += usage.totalTokenCount || 0;
       }
     };
@@ -203,6 +311,36 @@ export const healOrphanedAsset = onCall({
       }
     } else {
       synthesizedDetails.details.style = (synthesizedDetails.details.style || '').trim();
+
+      // Bare-Slug Canonicalization Guard: derive -iso from synthesized origin before scraping/persisting
+      if (!resolvedCountryIso) {
+        const isoFromOrigin = extractCountrySlug(synthesizedDetails.details?.origin);
+        if (isoFromOrigin && isoFromOrigin !== 'global') {
+          const bareSlug = stripCountrySlug(canonicalId);
+          const promotedCanonical = canonicalizeArtistSlugWithOrigin(bareSlug, synthesizedDetails.details?.origin);
+          if (promotedCanonical && promotedCanonical !== canonicalId) {
+            canonicalId = promotedCanonical;
+            resolvedCountryIso = extractTrailingCountryIso(canonicalId) || isoFromOrigin;
+            docRef = db.collection(collectionName).doc(canonicalId);
+            existingSnap = await docRef.get();
+            if (existingSnap.exists) {
+              const targetData = existingSnap.data();
+              const targetIsStub = targetData?._isStub === true || !!targetData?.redirectTo;
+              const targetDetails = parseCachedDetailsField(targetData?.detailsCache);
+              if (
+                !targetIsStub &&
+                isFullyQualifiedEntityProfile(targetDetails, false, resolvedCountryIso) &&
+                isOriginCityVerifiedForCountry(targetDetails?.details?.origin, resolvedCountryIso)
+              ) {
+                console.log(`[JIT Healer] Post-canonicalization Tier 1 cache hit for ${collectionName}/${canonicalId}. Bypassing scrape.`);
+                return { success: true, canonicalId, alreadyExisted: true, data: targetDetails };
+              }
+            }
+          } else {
+            resolvedCountryIso = extractTrailingCountryIso(canonicalId) || isoFromOrigin;
+          }
+        }
+      }
     }
 
     // 3. [Rule 8, 35, 37 & 38] Rich Media Scraping Integration & Regional iTunes Storefront Routing
@@ -279,56 +417,104 @@ export const healOrphanedAsset = onCall({
     }
     delete synthesizedDetails.essentialAlbums;
 
-    // 4. [Rule 40] Write Gate Guard: verify profile is fully qualified AND satisfies Origin-Suffix Parity before persisting
-    if (!isFullyQualifiedEntityProfile(synthesizedDetails, isLabel, resolvedCountryIso)) {
-      throw new HttpsError("internal", `[Rule 40 Write Gate] Synthesized profile for "${cleanTitle}" (${canonicalId}) failed isFullyQualifiedEntityProfile / Origin-Suffix Parity validation.`);
+    // 4. [Rule 40] Write Gate Guard: verify profile is fully qualified AND satisfies Origin-Suffix Parity & OriginGeoVerifier before persisting
+    if (
+      !isFullyQualifiedEntityProfile(synthesizedDetails, isLabel, resolvedCountryIso) ||
+      (!isLabel && !isOriginCityVerifiedForCountry(synthesizedDetails?.details?.origin, resolvedCountryIso))
+    ) {
+      throw new HttpsError("internal", `[Rule 40 Write Gate] Synthesized profile for "${cleanTitle}" (${canonicalId}) failed isFullyQualifiedEntityProfile / Origin-Suffix Parity / OriginGeoVerifier validation.`);
     }
 
-    // 4b. Tier 1 Catalog Verification Write Gate: never write unverified Tier 4 artists to global /artists/{id}
-    const shouldPersistToTier1 = isLabel || isCatalogVerifiedArtist(synthesizedDetails);
+    const finalDetails = isLabel
+      ? sanitizeLabelProfile(synthesizedDetails)
+      : sanitizeUndefinedProperties(normalizeDetailsForWrite(synthesizedDetails));
+
+    // 4b. Tier 1 Catalog Verification & Canonical ISO Write Gate: never write unverified Tier 4 or bare non-ISO artists to global /artists/{id}
+    const hasCanonicalArtistIso =
+      isLabel ||
+      Boolean(
+        extractTrailingCountryIso(canonicalId) &&
+        /-[a-z]{2}$/i.test(canonicalId) &&
+        !canonicalId.endsWith('-uk')
+      );
+    const shouldPersistToTier1 = isLabel || (hasCanonicalArtistIso && isCatalogVerifiedArtist(synthesizedDetails));
     if (!shouldPersistToTier1) {
-      console.warn(`[JIT Healer] [Tier 1 Write Gate BLOCK] Skipping Tier 1 /artists write for unverified Tier 4 artist: ${canonicalId}`);
+      console.warn(
+        `[JIT Healer] [Tier 1 Write Gate BLOCK] Skipping Tier 1 /artists write for ${canonicalId} (hasCanonicalIso=${hasCanonicalArtistIso}, catalogVerified=${isCatalogVerifiedArtist(synthesizedDetails)})`
+      );
     } else {
       // 5. Persist single canonical document strictly adhering to Tier 1 schema parity
+      const prevDocData = existingSnap.exists ? (existingSnap.data() || {}) : {};
       const canonicalPayload: Record<string, any> = {
         cacheKey: canonicalId,
         cacheVersion: 4,
         seedArtists: cleanTitle,
-        name: cleanTitle,
-        detailsCache: synthesizedDetails, // Native Firestore Map with scraped imageUrl
+        detailsCache: finalDetails,
         graphData: null,
         filters: null,
         synthesisRationale: null,
         isDeep: true,
         isPrimarySeed: false,
         hasUniqueSpiderweb: false,
-        createdAt: FieldValue.serverTimestamp(),
+        createdAt: prevDocData.createdAt ? prevDocData.createdAt : FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
         _healedBy: "JIT_Asset_Healer_V22"
       };
+
+      if ('_isStub' in prevDocData) canonicalPayload._isStub = FieldValue.delete();
+      if ('redirectTo' in prevDocData) canonicalPayload.redirectTo = FieldValue.delete();
+      if ('isAmbiguous' in prevDocData) canonicalPayload.isAmbiguous = FieldValue.delete();
+      if ('dataIntegrityStatus' in prevDocData) canonicalPayload.dataIntegrityStatus = FieldValue.delete();
 
       // Apply entity-specific root IDs:
       if (isLabel) {
         canonicalPayload.labelId = canonicalId; // strictly labelId on labels
       } else {
-        const bareArtistSlug = stripCountrySlug(canonicalId);
+        const bareArtistSlug = resolvedCountryIso
+          ? stripCountrySlug(canonicalId, resolvedCountryIso)
+          : stripCountrySlug(canonicalId);
         canonicalPayload.artistId = bareArtistSlug; // strictly artistId on artists
         canonicalPayload.searchTokens = buildArtistSearchTokens([cleanTitle, bareArtistSlug]);
       }
 
       await docRef.set(canonicalPayload, { merge: true });
-      console.log(`[JIT Healer] Successfully healed and persisted complete Tier 1 asset with schema parity: ${collectionName}/${canonicalId} (image: ${synthesizedDetails.imageUrl})`);
+      console.log(`[JIT Healer] Successfully healed and persisted complete Tier 1 asset with schema parity: ${collectionName}/${canonicalId} (image: ${finalDetails.imageUrl})`);
+
+      // Maintain post-verification Root-as-Router / Evolved Ambiguous Stub on artists/{bareArtistSlug}
+      if (!isLabel) {
+        const bareArtistSlug = resolvedCountryIso
+          ? stripCountrySlug(canonicalId, resolvedCountryIso)
+          : stripCountrySlug(canonicalId);
+        if (
+          bareArtistSlug &&
+          canonicalId !== bareArtistSlug &&
+          extractTrailingCountryIso(canonicalId) &&
+          /-[a-z]{2}$/i.test(canonicalId) &&
+          !canonicalId.endsWith("-uk")
+        ) {
+          try {
+            await upsertBareRouterStub(db, bareArtistSlug, canonicalId, {
+              name: cleanTitle,
+              origin: finalDetails?.details?.origin,
+              genre: finalDetails?.details?.genre,
+              summary: finalDetails?.summary,
+            });
+          } catch (stubSyncErr) {
+            console.warn(`[JIT Healer] Non-fatal bare router stub sync warning for "${bareArtistSlug}" -> "${canonicalId}":`, stubSyncErr);
+          }
+        }
+      }
     }
 
-    // 4. Record Telemetry Receipt in Admin Ledger (Phase 3)
-    const effectiveTotal = totalTokens || (promptTokens + candidatesTokens);
+    // 4. Record Telemetry Receipt in Admin Ledger (Phase 3 / Rule 34)
+    const effectiveTotal = totalTokens || (promptTokens + candidatesTokens + thoughtsTokens);
 
-    const INPUT_RATE_PER_MILLION = 0.10;
-    const OUTPUT_RATE_PER_MILLION = 0.40;
+    const INPUT_RATE_PER_MILLION = 1.50;
+    const OUTPUT_RATE_PER_MILLION = 7.50;
     const costUsd = Number(
       (
         (promptTokens * (INPUT_RATE_PER_MILLION / 1_000_000)) + 
-        (candidatesTokens * (OUTPUT_RATE_PER_MILLION / 1_000_000))
+        ((candidatesTokens + thoughtsTokens) * (OUTPUT_RATE_PER_MILLION / 1_000_000))
       ).toFixed(6)
     );
 
@@ -346,6 +532,7 @@ export const healOrphanedAsset = onCall({
         model: GEMINI_FLASH_MODEL,
         promptTokens,
         candidatesTokens,
+        thoughtsTokens,
         totalTokens: effectiveTotal,
         costUsd,
         healedAtMs: Date.now()
@@ -357,7 +544,7 @@ export const healOrphanedAsset = onCall({
         .collection('jitHeals')
         .add(receiptPayload);
 
-      console.log(`[JIT Healer Telemetry] Recorded receipt for ${canonicalId} (${totalTokens} tokens, $${costUsd})`);
+      console.log(`[JIT Healer Telemetry] Recorded receipt for ${canonicalId} (${effectiveTotal} tokens, $${costUsd})`);
     } catch (telemetryErr: any) {
       console.warn(`[JIT Healer Telemetry] Failed to record receipt for ${canonicalId}:`, telemetryErr.message);
     }
@@ -367,7 +554,7 @@ export const healOrphanedAsset = onCall({
       canonicalId,
       alreadyExisted: false,
       persistedToTier1: shouldPersistToTier1,
-      data: synthesizedDetails
+      data: finalDetails
     };
 
   } catch (error: any) {

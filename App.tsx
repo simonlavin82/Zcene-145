@@ -1183,6 +1183,70 @@ export const validateNodeDetailsContent = (detailsCacheField: any): boolean => {
   }
 };
 
+/**
+ * Normalizes a JIT-healed `healOrphanedAsset` response into a client `NodeDetails`
+ * record with V40 audio and V49 Sonic DNA / style parity (keeping labels free of
+ * artist-centric fields such as style, sonicDna, and artwork).
+ */
+export const normalizeHealedAssetPayload = (
+  payload: any,
+  entityType: 'artist' | 'label' | undefined,
+  entityId: string
+): NodeDetails => {
+  const isLabel = entityType === 'label';
+  const bio = payload?.summary || payload?.bio || "";
+  const genre = payload?.details?.genre || "";
+  const style = isLabel ? "" : (payload?.details?.style || (payload as any)?.style || "");
+  const origin = payload?.details?.origin || "";
+  const founded = payload?.details?.founded || "";
+  const artistName = payload?.details?.artist || payload?.name || entityId;
+  const imageUrl = isLabel ? null : (payload?.imageUrl || null);
+  const sonicDna = isLabel ? undefined : sanitizeSonicDna(payload?.sonicDna);
+  const itunesArtistId = !isLabel && Number(payload?.itunesArtistId) > 0
+    ? Number(payload.itunesArtistId)
+    : undefined;
+  const heroItunesCollectionId = !isLabel && Number(payload?.heroItunesCollectionId) > 0
+    ? Number(payload.heroItunesCollectionId)
+    : undefined;
+  const itunesScrapeVersion = typeof payload?.itunesScrapeVersion === 'number'
+    ? payload.itunesScrapeVersion
+    : undefined;
+  const previewUrl = !isLabel && typeof payload?.previewUrl === 'string' && payload.previewUrl.trim().length > 0
+    ? payload.previewUrl.trim()
+    : undefined;
+  const previewTrackName = !isLabel && typeof payload?.previewTrackName === 'string' && payload.previewTrackName.trim().length > 0
+    ? payload.previewTrackName.trim()
+    : undefined;
+
+  return {
+    summary: bio,
+    imageUrl,
+    details: {
+      artist: artistName,
+      genre,
+      ...(isLabel ? {} : { style }),
+      origin,
+      founded,
+      notableArtists: payload?.details?.notableArtists || []
+    },
+    members: payload?.members || [],
+    links: payload?.links || [],
+    discography: payload?.discography || [],
+    tourInfo: payload?.tourInfo || "",
+    recommendationReason: payload?.recommendationReason || "",
+    groundingLinks: payload?.groundingLinks || [],
+    youtubeVideoId: payload?.youtubeVideoId,
+    youtubeSearchQuery: payload?.youtubeSearchQuery,
+    synthesisRationale: payload?.synthesisRationale || "",
+    itunesArtistId,
+    heroItunesCollectionId,
+    itunesScrapeVersion,
+    previewUrl,
+    previewTrackName,
+    sonicDna,
+  };
+};
+
 export const expandDetailsCacheMap = (entries: any): Map<string, NodeDetails> => {
   const map = new Map<string, NodeDetails>();
   if (!entries) return map;
@@ -4026,40 +4090,19 @@ const App: React.FC = () => {
         entityType: 'artist' | 'label';
         payload: any;
       }>;
-      const { entityId, canonicalId, payload } = customEvent.detail || {};
+      const { entityId, canonicalId, entityType, payload } = customEvent.detail || {};
       if (!payload) return;
 
-      console.log(`[JIT Rehydration] Healed asset received: ${entityId} → ${canonicalId}`);
+      const isLabel = entityType === 'label';
+      console.log(`[JIT Rehydration] Healed asset received: ${entityId} -> ${canonicalId}`);
 
-      const bio = payload.summary || payload.bio || "";
-      const genre = payload.details?.genre || "";
-      const style = payload.details?.style || (payload as any).style || "";
-      const origin = payload.details?.origin || "";
-      const founded = payload.details?.founded || "";
-      const artistName = payload.details?.artist || payload.name || entityId;
-      const imageUrl = payload.imageUrl || "";
-
-      const normalizedPayload: NodeDetails = {
-        summary: bio,
-        imageUrl,
-        details: {
-          artist: artistName,
-          genre,
-          style,
-          origin,
-          founded,
-          notableArtists: payload.details?.notableArtists || []
-        },
-        members: payload.members || [],
-        links: payload.links || [],
-        discography: payload.discography || [],
-        tourInfo: payload.tourInfo || "",
-        recommendationReason: payload.recommendationReason || "",
-        groundingLinks: payload.groundingLinks || [],
-        youtubeVideoId: payload.youtubeVideoId,
-        youtubeSearchQuery: payload.youtubeSearchQuery,
-        synthesisRationale: payload.synthesisRationale || ""
-      };
+      const normalizedPayload = normalizeHealedAssetPayload(payload, entityType, entityId);
+      const bio = normalizedPayload.summary || "";
+      const genre = normalizedPayload.details?.genre || "";
+      const origin = normalizedPayload.details?.origin || "";
+      const founded = normalizedPayload.details?.founded || "";
+      const artistName = normalizedPayload.details?.artist || entityId;
+      const imageUrl = normalizedPayload.imageUrl || "";
 
       // 1. Synchronously update ref cache across all ID variants
       const keysToRegister = [
@@ -4099,7 +4142,7 @@ const App: React.FC = () => {
             origin: origin || prev.origin,
             founded: founded || prev.founded,
             name: artistName || prev.name,
-            imageUrl: imageUrl || prev.imageUrl,
+            imageUrl: isLabel ? null : (imageUrl || prev.imageUrl),
             isLibrary: true
           };
         }

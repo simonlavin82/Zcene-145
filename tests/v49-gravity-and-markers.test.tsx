@@ -32,6 +32,7 @@ import {
   FETCH_NODE_DETAILS_PROMPT_TEMPLATE,
 } from '../functions/src/services/curatorService';
 import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
+import { normalizeHealedAssetPayload } from '../App';
 import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
@@ -932,6 +933,75 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
       const curatorSrc = readRepoFile('functions/src/services/curatorService.ts');
       expect(curatorSrc).toContain('delete hydratedDetails.sonicDna');
       expect(curatorSrc).toContain('sanitizeSonicDna(details.sonicDna)');
+    });
+
+    it('preserves sonicDna, itunesArtistId, heroItunesCollectionId, itunesScrapeVersion, and preview audio in handleAssetHealed for artists while locking labels to null artwork without sonicDna/style', () => {
+      const appSrc = readRepoFile('App.tsx');
+      expect(appSrc).toContain('normalizeHealedAssetPayload(payload, entityType, entityId)');
+
+      const artistNormalized = normalizeHealedAssetPayload(
+        {
+          summary: 'Alkaline Trio is an American punk rock band formed in McHenry, Illinois in 1996.',
+          imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/11/22/33/600x600bb.jpg',
+          itunesArtistId: 282647,
+          heroItunesCollectionId: 1485062101,
+          itunesScrapeVersion: 4,
+          previewUrl: 'https://audio-ssl.itunes.apple.com/preview.m4a',
+          previewTrackName: 'Private Eye',
+          sonicDna: { aggression: 7, atmosphere: 4, melody: 8, experimentation: 4, electronic: 1, drive: 8 },
+          details: {
+            artist: 'Alkaline Trio',
+            genre: 'Punk Rock',
+            style: 'Melodic',
+            origin: 'Chicago, USA',
+            founded: '1996',
+            notableArtists: ['Bayside', 'Hot Water Music'],
+          },
+          members: ['Matt Skiba (Vocals, Guitar)'],
+          discography: [{ albumName: 'From Here to Infirmary', releaseYear: '2001' }],
+        },
+        'artist',
+        'alkaline-trio-us'
+      );
+
+      expect(artistNormalized.sonicDna).toEqual({
+        aggression: 7,
+        atmosphere: 4,
+        melody: 8,
+        experimentation: 4,
+        electronic: 1,
+        drive: 8,
+      });
+      expect(artistNormalized.itunesArtistId).toBe(282647);
+      expect(artistNormalized.heroItunesCollectionId).toBe(1485062101);
+      expect((artistNormalized as any).itunesScrapeVersion).toBe(4);
+      expect(artistNormalized.previewUrl).toBe('https://audio-ssl.itunes.apple.com/preview.m4a');
+      expect(artistNormalized.previewTrackName).toBe('Private Eye');
+      expect(artistNormalized.details.style).toBe('Melodic');
+
+      const labelNormalized = normalizeHealedAssetPayload(
+        {
+          summary: 'Vagrant Records is an independent American record label founded in 1996.',
+          imageUrl: 'https://example.com/should-be-nulled.jpg',
+          itunesArtistId: 999,
+          sonicDna: { aggression: 7, atmosphere: 4, melody: 8, experimentation: 4, electronic: 1, drive: 8 },
+          details: {
+            artist: 'Vagrant',
+            genre: 'Emo',
+            style: 'Midwest',
+            origin: 'Los Angeles, USA',
+            founded: '1996',
+            notableArtists: ['Alkaline Trio', 'The Get Up Kids'],
+          },
+        },
+        'label',
+        'vagrant'
+      );
+
+      expect(labelNormalized.imageUrl).toBeNull();
+      expect(labelNormalized.sonicDna).toBeUndefined();
+      expect('style' in labelNormalized.details).toBe(false);
+      expect(labelNormalized.itunesArtistId).toBeUndefined();
     });
   });
 });

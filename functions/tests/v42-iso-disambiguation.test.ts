@@ -2138,4 +2138,74 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       ).toBe(false);
     });
   });
+
+  describe('JIT Asset Healer Global Parity & Write-Gate Hardening (healOrphanedAsset)', () => {
+    it('follows single-pointer redirects, blocks bare non-ISO Tier 1 artist writes, enforces OriginGeoVerifier + write normalizers, syncs upsertBareRouterStub post-verification, and bills Rule 34 rates', async () => {
+      const healMod = await import('../src/healOrphanedAsset');
+      const healSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
+
+      // 1. Router-stub redirect following (up to 1 hop, never clobbering bare stubs)
+      expect(healSrc).toContain('currentData.redirectTo.trim() !== canonicalId');
+      expect(healSrc).toContain('Redirected target');
+
+      // 2. OriginGeoVerifier + bare non-ISO write refusal + stale stub field cleanup
+      expect(healSrc).toContain('isOriginCityVerifiedForCountry(cachedDetails?.details?.origin, resolvedCountryIso)');
+      expect(healSrc).toContain('isOriginCityVerifiedForCountry(synthesizedDetails?.details?.origin, resolvedCountryIso)');
+      expect(healSrc).toContain('canonicalizeArtistSlugWithOrigin(bareSlug, synthesizedDetails.details?.origin)');
+      expect(healSrc).toContain('hasCanonicalArtistIso && isCatalogVerifiedArtist(synthesizedDetails)');
+      expect(healSrc).toContain("if ('_isStub' in prevDocData) canonicalPayload._isStub = FieldValue.delete()");
+      expect(healSrc).toContain("if ('redirectTo' in prevDocData) canonicalPayload.redirectTo = FieldValue.delete()");
+      expect(healSrc).toContain('createdAt: prevDocData.createdAt ? prevDocData.createdAt : FieldValue.serverTimestamp()');
+
+      // 3. upsertBareRouterStub called strictly inside the verified Tier 1 write branch (else of !shouldPersistToTier1)
+      const tier1BranchStart = healSrc.indexOf('if (!shouldPersistToTier1)');
+      const upsertIdx = healSrc.indexOf('await upsertBareRouterStub(');
+      const telemetryIdx = healSrc.indexOf('// 4. Record Telemetry Receipt in Admin Ledger');
+      expect(tier1BranchStart).toBeGreaterThan(-1);
+      expect(upsertIdx).toBeGreaterThan(tier1BranchStart);
+      expect(upsertIdx).toBeLessThan(telemetryIdx);
+
+      // 4. Rule 34 list-price rates ($1.50 / $7.50) + thoughtsTokenCount
+      expect(healSrc).toContain('thoughtsTokenCount || 0');
+      expect(healSrc).toContain('const INPUT_RATE_PER_MILLION = 1.50;');
+      expect(healSrc).toContain('const OUTPUT_RATE_PER_MILLION = 7.50;');
+      expect(healSrc).toContain('(candidatesTokens + thoughtsTokens) * (OUTPUT_RATE_PER_MILLION / 1_000_000)');
+
+      // 5. Write-boundary normalizers strip internal artist flags & sanitize labels cleanly
+      const cleanedArtist = healMod.normalizeDetailsForWrite({
+        _isReadOnly: true,
+        essentialAlbums: ['From Here to Infirmary'],
+        summary: 'Alkaline Trio is an American punk rock band formed in 1996.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/art/600x600bb.jpg',
+      });
+      expect('_isReadOnly' in cleanedArtist).toBe(false);
+      expect('essentialAlbums' in cleanedArtist).toBe(false);
+      expect(cleanedArtist.imageUrl).toBe('https://is1-ssl.mzstatic.com/art/600x600bb.jpg');
+
+      const cleanedLabel = healMod.sanitizeLabelProfile({
+        summary: 'Vagrant Records\u2014founded in 1996 in Los Angeles.',
+        imageUrl: 'https://example.com/bad.jpg',
+        members: ['Rich Egan'],
+        youtubeVideoId: 'abc12345678',
+        sonicDna: { aggression: 5, atmosphere: 5, melody: 5, experimentation: 5, electronic: 5, drive: 5 },
+        details: {
+          artist: 'Vagrant',
+          style: 'Emo',
+          genre: 'Indie Rock',
+          origin: 'Los Angeles, USA',
+          founded: '1996',
+          notableArtists: ['Alkaline Trio', 'Rich Egan'],
+        },
+        discography: [{ albumName: 'LP1', releaseYear: '2001' }],
+        recommendationReason: 'Seminal emo label\u2014key Catalyst.',
+      });
+      expect(cleanedLabel.imageUrl).toBeNull();
+      expect('artist' in cleanedLabel.details).toBe(false);
+      expect('style' in cleanedLabel.details).toBe(false);
+      expect('members' in cleanedLabel).toBe(false);
+      expect('sonicDna' in cleanedLabel).toBe(false);
+      expect(cleanedLabel.summary).not.toContain('\u2014');
+      expect(cleanedLabel.recommendationReason).not.toContain('\u2014');
+    });
+  });
 });
