@@ -2565,7 +2565,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-11 md:h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <span className="material-symbols-outlined !text-[18px]">
@@ -2588,7 +2588,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 h-11 md:h-[38px] rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-11 md:h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 {isBandcamp ? (
@@ -6253,7 +6253,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 data-testid="zine-save-pdf-btn-mobile"
                                 disabled={!canPrintZine}
                                 onClick={handleSaveAsPdf}
-                                className="w-10 !px-0 justify-center shrink-0"
+                                className="w-9 !px-0 justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
                                 title="Save Zine as PDF"
                                 aria-label="Save as PDF"
                             >

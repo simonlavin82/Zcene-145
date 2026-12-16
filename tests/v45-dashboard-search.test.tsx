@@ -283,7 +283,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(screen.getByText('Spaced Project')).toBeInTheDocument();
   });
 
-  it('8. Desktop renders always-open inline Void search input (h-[38px], bg-zinc-950) and clears on Escape', () => {
+  it('8. Desktop renders always-open inline Void search input (h-9, bg-zinc-950) and clears on Escape', () => {
     const project = createMockProject({ id: 'proj-inline', name: 'Mouthpiece', seedArtists: 'Mouthpiece' });
     renderDashboard([project], false);
 
@@ -291,7 +291,7 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     const searchInput = screen.getByPlaceholderText('Find in zcenes...');
     expect(searchInput).toBeInTheDocument();
     expect(searchInput.className).toContain('bg-zinc-950');
-    expect(searchInput.className).toContain('h-[38px]');
+    expect(searchInput.className).toContain('h-9');
     expect(searchInput.className).toContain('pr-3');
     // Desktop inline container inherits ToolbarSearch optimum 256px cap (max-w-64) with flex shrink guardrails
     expect(searchInput.parentElement?.className).toContain('max-w-64');
@@ -362,8 +362,8 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     // Collapsed by default: single trigger, zero search inputs mounted
     const trigger = screen.getByTestId('dashboard-search-trigger');
     expect(trigger).toBeInTheDocument();
-    expect(trigger.className).toContain('w-[38px]');
-    expect(trigger.className).toContain('h-[38px]');
+    expect(trigger.className).toContain('w-9');
+    expect(trigger.className).toContain('h-9');
     expect(screen.queryByPlaceholderText('Find in zcenes...')).not.toBeInTheDocument();
 
     // Tap opens takeover synchronously and focuses input inside user gesture

@@ -392,7 +392,7 @@ const ExampleMusicGraph: React.FC = () => {
                         
                         {/* Search Icon Top Right (placed at top-[88px] on desktop when top ribbon is present, top-6 on mobile) */}
                         <div className={`absolute right-6 z-40 flex justify-end transition-all duration-300 pointer-events-auto ${!isCompactMode ? 'top-[88px]' : 'top-6'}`}>
-                            <div className="w-[38px] h-[38px] bg-zinc-900/80 border border-zinc-700 text-zinc-400 flex flex-shrink-0 items-center justify-center backdrop-blur-md shadow-xl rounded-xl cursor-default">
+                            <div className="w-9 h-9 bg-zinc-900/80 border border-zinc-700 text-zinc-400 flex flex-shrink-0 items-center justify-center backdrop-blur-md shadow-xl rounded-xl cursor-default">
                                 <span className="material-symbols-outlined !text-[20px]">search</span>
                             </div>
                         </div>

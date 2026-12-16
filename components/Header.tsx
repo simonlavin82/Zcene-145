@@ -282,7 +282,7 @@ const Header: React.FC<HeaderProps> = ({
                 type="button"
                 data-testid="header-token-pill"
                 onClick={triggerTopUpModal}
-                className="relative h-9 md:h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']"
+                className="relative h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 transition-colors leading-none shadow-lg border border-primary/40 hover:border-primary px-2 md:px-2.5 gap-1 md:gap-1.5 cursor-pointer before:absolute before:inset-[-4px] before:content-['']"
                 title="Top Up Tokens"
                 aria-label={`Token balance: ${tokenBalance} tokens. Click to top up.`}
               >
@@ -295,7 +295,7 @@ const Header: React.FC<HeaderProps> = ({
               <>
                 <button 
                     onClick={onOpenStack}
-                    className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
+                    className={`h-9 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2.5 pr-3.5 gap-2`} 
                     title="My Stack"
                 >
                     <StackIcon className="!text-[18px]" />
@@ -313,7 +313,7 @@ const Header: React.FC<HeaderProps> = ({
 
                 <button 
                     onClick={() => setIsTasteDialogOpen(true)}
-                    className={`h-8 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2 pr-3 gap-2`} 
+                    className={`h-9 hidden md:flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative pl-2.5 pr-3.5 gap-2`} 
                     title="Markers"
                 >
                     <span className="material-symbols-outlined !text-[18px]">stylus_highlighter</span>
@@ -326,7 +326,7 @@ const Header: React.FC<HeaderProps> = ({
               <button 
                   onClick={onShare} 
                   disabled={isSharing}
-                  className={`h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative disabled:opacity-50 disabled:cursor-not-allowed pl-2 pr-3 gap-2`} 
+                  className={`h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative disabled:opacity-50 disabled:cursor-not-allowed pl-2.5 pr-3.5 gap-2`} 
                   title="Share Zcene"
               >
                   <span className="material-symbols-outlined !text-[18px]">{isCopied ? 'check' : 'share'}</span>
@@ -422,15 +422,15 @@ const Header: React.FC<HeaderProps> = ({
                             <img 
                                 src={user.photoURL} 
                                 alt={user.displayName || 'User'} 
-                                className="w-9 h-9 md:w-8 md:h-8 rounded-full border border-primary/50 hover:scale-110 transition-transform"
+                                className="w-9 h-9 rounded-full border border-primary/50 hover:scale-110 transition-transform"
                             />
                         ) : (
-                            <div className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
+                            <div className="w-9 h-9 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
                                 {user.displayName?.charAt(0) || user.email?.charAt(0) || 'U'}
                             </div>
                         )
                     ) : (
-                        <div className="w-9 h-9 md:w-8 md:h-8 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
+                        <div className="w-9 h-9 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
                             <span className="material-symbols-outlined !text-[18px]">account_circle</span>
                         </div>
                     )}

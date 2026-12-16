@@ -1612,8 +1612,8 @@ describe('DetailsPanel', () => {
             const editToggleBtn = screen.getByTestId('zine-edit-toggle-btn');
             const closeBtn = screen.getByTitle('Close Zine View');
             expect(editToggleBtn).toHaveTextContent('Edit');
-            expect(editToggleBtn).toHaveClass('h-10', 'pl-3', 'pr-4', 'gap-1.5');
-            expect(closeBtn).toHaveClass('h-10', 'pl-4', 'pr-3', 'gap-1.5');
+            expect(editToggleBtn).toHaveClass('h-9', 'pl-3', 'pr-4', 'gap-1.5');
+            expect(closeBtn).toHaveClass('h-9', 'pl-4', 'pr-3', 'gap-1.5');
             expect(screen.queryByTestId('zine-editorial-grid-overarching')).not.toBeInTheDocument();
             expect(screen.queryByText('+ Add Image URL')).not.toBeInTheDocument();
             expect(container.querySelector('.columns-1.md\\:columns-2.lg\\:columns-3')).toBeInTheDocument();
@@ -2836,13 +2836,13 @@ describe('DetailsPanel', () => {
 
                     const editBtn = screen.getByTestId('zine-edit-toggle-btn');
                     expect(screen.queryByTestId('zine-edit-suggestion-badge')).not.toBeInTheDocument();
-                    expect(editBtn).toHaveClass('h-10', 'pl-3', 'pr-4', 'gap-1.5', 'min-w-[88px]');
+                    expect(editBtn).toHaveClass('h-9', 'pl-3', 'pr-4', 'gap-1.5', 'min-w-[88px]');
                     expect(editBtn.querySelector('.material-symbols-outlined')).toHaveClass('-ml-0.5');
                     expect(editBtn).toHaveTextContent('Edit');
 
-                    // Close button shares h-10 toolbar parity with trailing icon optical trim
+                    // Close button shares h-9 toolbar parity with trailing icon optical trim
                     const closeBtn = screen.getByTitle('Close Zine View');
-                    expect(closeBtn).toHaveClass('h-10', 'pl-4', 'pr-3', 'gap-1.5');
+                    expect(closeBtn).toHaveClass('h-9', 'pl-4', 'pr-3', 'gap-1.5');
 
                     // Enter edit mode -> button shows 'Done' cleanly with no badge
                     fireEvent.click(editBtn);
@@ -4573,19 +4573,19 @@ describe('DetailsPanel', () => {
                 ...overrides,
             });
 
-            it('maintains a stable w-[88px] width, h-10 toolbar parity, optical icon padding, and zero badge on mobile Edit/Done toggle', () => {
+            it('maintains a stable w-[88px] width, h-9 toolbar parity, optical icon padding, and zero badge on mobile Edit/Done toggle', () => {
                 render(<DetailsPanel {...baseProps()} />);
 
                 const mobileEditBtn = screen.getByTestId('zine-edit-toggle-btn-mobile');
                 expect(mobileEditBtn).toBeInTheDocument();
-                expect(mobileEditBtn).toHaveClass('w-[88px]', 'h-10', 'pl-3', 'pr-4', 'gap-1.5');
+                expect(mobileEditBtn).toHaveClass('w-[88px]', 'h-9', 'pl-3', 'pr-4', 'gap-1.5');
                 expect(mobileEditBtn.querySelector('.material-symbols-outlined')).toHaveClass('-ml-0.5');
                 expect(screen.queryByTestId('zine-edit-suggestion-badge')).not.toBeInTheDocument();
                 expect(mobileEditBtn).toHaveTextContent('Edit');
 
                 // Toggle to Done state
                 fireEvent.click(mobileEditBtn);
-                expect(mobileEditBtn).toHaveClass('w-[88px]', 'h-10', 'pl-3', 'pr-4', 'gap-1.5');
+                expect(mobileEditBtn).toHaveClass('w-[88px]', 'h-9', 'pl-3', 'pr-4', 'gap-1.5');
                 expect(mobileEditBtn.querySelector('.material-symbols-outlined')).toHaveClass('-ml-0.5');
                 expect(screen.queryByTestId('zine-edit-suggestion-badge')).not.toBeInTheDocument();
                 expect(mobileEditBtn).toHaveTextContent('Done');
@@ -4881,7 +4881,7 @@ describe('DetailsPanel', () => {
                 const artistA = { id: 'fugazi-us', label: 'Fugazi', type: 'artist' as const };
                 const artistB = { id: 'jawbox-us', label: 'Jawbox', type: 'artist' as const };
 
-                it('renders always-open inline "Find in zine..." input (h-10, bg-zinc-950) on desktop and filters Zine cards live', () => {
+                it('renders always-open inline "Find in zine..." input (h-9, bg-zinc-950) on desktop and filters Zine cards live', () => {
                     render(
                         <DetailsPanel
                             {...baseProps({
@@ -4896,7 +4896,7 @@ describe('DetailsPanel', () => {
                     expect(screen.queryByTestId('zine-search-trigger-mobile')).not.toBeInTheDocument();
                     const searchInput = screen.getByPlaceholderText('Find in zine...');
                     expect(searchInput).toBeInTheDocument();
-                    expect(searchInput.className).toContain('h-10');
+                    expect(searchInput.className).toContain('h-9');
                     expect(searchInput.className).toContain('bg-zinc-950');
                     expect(searchInput.parentElement?.className).toContain('max-w-64');
                     expect(searchInput.parentElement?.className).toContain('flex-1');
@@ -4912,7 +4912,7 @@ describe('DetailsPanel', () => {
                     expect(document.getElementById('magazine-card-fugazi-us')).not.toBeInTheDocument();
                 });
 
-                it('renders mobile Zine toolbar with relative justify-between layout, collapses search to 40x40 icon trigger, masks siblings inert, auto-closes ZineViewMenu sheet, and synchronously focuses absolute inset-0 takeover on tap', () => {
+                it('renders mobile Zine toolbar with relative justify-between layout, collapses search to 36x36 icon trigger, masks siblings inert, auto-closes ZineViewMenu sheet, and synchronously focuses absolute inset-0 takeover on tap', () => {
                     render(
                         <DetailsPanel
                             {...baseProps({
@@ -4930,8 +4930,8 @@ describe('DetailsPanel', () => {
 
                     const trigger = screen.getByTestId('zine-search-trigger-mobile');
                     expect(trigger).toBeInTheDocument();
-                    expect(trigger.className).toContain('w-10');
-                    expect(trigger.className).toContain('h-10');
+                    expect(trigger.className).toContain('w-9');
+                    expect(trigger.className).toContain('h-9');
                     expect(screen.queryByPlaceholderText('Find in zine...')).not.toBeInTheDocument();
 
                     // Open mobile ZineViewMenu sheet first to verify opening Search auto-closes it
@@ -5725,13 +5725,13 @@ describe('DetailsPanel', () => {
         });
 
         describe('Pass 8.1: Responsive Button Primitive & Guest CTA Consolidation', () => {
-            it('locks <Button size="md"> to h-11 md:h-[38px] rounded-xl, supports variant="destructive", keeps RADIUS_TOKENS.button as rounded-xl, and uses white primary CTAs for guest Deep Connections', () => {
+            it('locks <Button size="md"> to h-11 md:h-9 rounded-xl, supports variant="destructive", keeps RADIUS_TOKENS.button as rounded-xl, and uses white primary CTAs for guest Deep Connections', () => {
                 expect(RADIUS_TOKENS.button).toBe('rounded-xl');
 
                 const { unmount } = render(<Button variant="primary" size="md">Action</Button>);
                 const btn = screen.getByRole('button', { name: 'Action' });
                 expect(btn.className).toContain('h-11');
-                expect(btn.className).toContain('md:h-[38px]');
+                expect(btn.className).toContain('md:h-9');
                 expect(btn.className).toContain('rounded-xl');
                 expect(btn.className).not.toContain('py-2');
                 unmount();
@@ -5742,7 +5742,7 @@ describe('DetailsPanel', () => {
                 const destructiveBtn = screen.getByRole('button', { name: 'Delete Forever' });
                 expect(destructiveBtn.className).toContain('bg-red-500');
                 expect(destructiveBtn.className).toContain('h-11');
-                expect(destructiveBtn.className).toContain('md:h-[38px]');
+                expect(destructiveBtn.className).toContain('md:h-9');
                 expect(destructiveBtn.className).toContain('rounded-xl');
                 unmountDestructive();
 
@@ -5788,12 +5788,12 @@ describe('DetailsPanel', () => {
                 expect(desktopCta.className).toContain('text-brand-black');
                 expect(desktopCta.className).toContain('rounded-xl');
                 expect(desktopCta.className).toContain('h-11');
-                expect(desktopCta.className).toContain('md:h-[38px]');
+                expect(desktopCta.className).toContain('md:h-9');
                 expect(desktopCta.className).not.toContain('!h-11');
                 expect(desktopCta.className).not.toContain('bg-primary');
                 expect(desktopCta.className).not.toContain('rounded-2xl');
 
-                // Logged-out guest on mobile inherits responsive h-11 md:h-[38px] from size="md" natively
+                // Logged-out guest on mobile inherits responsive h-11 md:h-9 from size="md" natively
                 rerender(
                     <NodeDetailsCard {...baseGuestProps} user={null} isSmallScreen={true} />
                 );
@@ -5802,7 +5802,7 @@ describe('DetailsPanel', () => {
                 expect(mobileCta.className).toContain('bg-white');
                 expect(mobileCta.className).toContain('rounded-xl');
                 expect(mobileCta.className).toContain('h-11');
-                expect(mobileCta.className).toContain('md:h-[38px]');
+                expect(mobileCta.className).toContain('md:h-9');
                 expect(mobileCta.className).not.toContain('!h-11');
                 expect(mobileCta.className).not.toContain('bg-primary');
                 expect(mobileCta.className).not.toContain('rounded-2xl');

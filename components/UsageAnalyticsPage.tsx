@@ -4040,7 +4040,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     }}
                                     placeholder="User email (e.g. member@example.com)"
                                     disabled={isGrantingTokens}
-                                    className={`md:col-span-4 h-[38px] bg-zinc-950 border border-zinc-800 px-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
+                                    className={`md:col-span-4 h-9 bg-zinc-950 border border-zinc-800 px-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
                                 />
                                 <input
                                     type="number"
@@ -4056,7 +4056,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     }}
                                     placeholder="Tokens"
                                     disabled={isGrantingTokens}
-                                    className={`md:col-span-2 h-[38px] appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
+                                    className={`md:col-span-2 h-9 appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
                                 />
                                 <input
                                     type="text"
@@ -4067,7 +4067,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     onChange={(e) => setGrantReason(e.target.value)}
                                     placeholder="Reason (optional, e.g. Goodwill credit)"
                                     disabled={isGrantingTokens}
-                                    className={`md:col-span-4 h-[38px] bg-zinc-950 border border-zinc-800 px-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
+                                    className={`md:col-span-4 h-9 bg-zinc-950 border border-zinc-800 px-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary ${RADIUS_TOKENS.input}`}
                                 />
                                 <Button
                                     type="submit"
@@ -4117,7 +4117,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 role="tablist"
                                 aria-label="Discovery Ledger sections"
                                 data-testid="ledger-section-tabs"
-                                className={`w-full sm:w-auto grid grid-cols-2 sm:inline-grid items-center bg-zinc-950 border border-zinc-700/80 p-0.5 h-[38px] select-none ${RADIUS_TOKENS.toggle}`}
+                                className={`w-full sm:w-auto grid grid-cols-2 sm:inline-grid items-center bg-zinc-950 border border-zinc-700/80 p-0.5 h-9 select-none ${RADIUS_TOKENS.toggle}`}
                             >
                                 <button
                                     type="button"
@@ -4454,7 +4454,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                     disabled={isBusy}
                                                                     data-testid={`archive-delete-${docKey}`}
                                                                     onClick={() => setStackItemToDelete(item)}
-                                                                    className={`h-11 w-11 md:h-[38px] md:w-[38px] flex-shrink-0 flex items-center justify-center text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
+                                                                    className={`h-11 w-11 md:h-9 md:w-9 flex-shrink-0 flex items-center justify-center text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
                                                                     title="Permanently delete"
                                                                     aria-label={`Permanently delete ${displayTitle}`}
                                                                 >

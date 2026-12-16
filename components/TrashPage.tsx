@@ -290,7 +290,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
             </div>
 
             {/* Toolbar Controls */}
-            <div className="relative flex items-center gap-2 h-[38px] w-full md:w-auto flex-shrink-0">
+            <div className="relative flex items-center gap-2 h-9 w-full md:w-auto flex-shrink-0">
               <div
                 className={`flex items-center gap-2 shrink-0 transition-opacity duration-150 ${isSmallScreen && isSearchExpanded ? 'opacity-0 pointer-events-none' : ''}`}
                 aria-hidden={isSmallScreen && isSearchExpanded ? true : undefined}

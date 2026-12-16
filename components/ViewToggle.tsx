@@ -36,13 +36,13 @@ const ViewToggle = <T extends string>({
   const isFirst = value === options[0].id;
   
   return (
-    <div className={`flex items-center bg-zinc-950 border border-zinc-700/80 rounded-xl overflow-hidden relative h-[38px] shrink-0 ${className}`}>
+    <div className={`flex items-center bg-zinc-950 border border-zinc-700/80 rounded-xl overflow-hidden relative w-[70px] h-9 shrink-0 ${className}`}>
       {/* Square Sliding Active Badge */}
       <motion.div
-        className="absolute top-0 left-0 w-9 h-9 bg-zinc-800"
+        className="absolute top-0 left-0 w-1/2 h-full bg-zinc-800"
         initial={false}
         animate={{
-          x: isFirst ? 0 : 36,
+          x: isFirst ? '0%' : '100%',
           borderRadius: isFirst ? "11px 0px 0px 11px" : "0px 11px 11px 0px"
         }}
         transition={{
@@ -54,7 +54,7 @@ const ViewToggle = <T extends string>({
 
       <button
         onClick={() => onChange(options[0].id)}
-        className={`flex items-center justify-center w-9 h-9 transition-colors relative z-10 active:scale-95 ${
+        className={`flex items-center justify-center w-1/2 h-full transition-colors relative z-10 active:scale-95 ${
           value === options[0].id ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
         }`}
         title={options[0].label}
@@ -65,7 +65,7 @@ const ViewToggle = <T extends string>({
 
       <button
         onClick={() => onChange(options[1].id)}
-        className={`flex items-center justify-center w-9 h-9 transition-colors relative z-10 active:scale-95 ${
+        className={`flex items-center justify-center w-1/2 h-full transition-colors relative z-10 active:scale-95 ${
           value === options[1].id ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
         }`}
         title={options[1].label}

@@ -147,6 +147,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
               variant="outline"
               size="sm"
               onClick={scrollToSupport}
+              className="!h-9"
             >
               Merch & Support
             </Button>
@@ -161,15 +162,15 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                     <img 
                       src={user.photoURL} 
                       alt={user.displayName || 'User'} 
-                      className="w-8 h-8 rounded-full border border-primary/50 hover:scale-110 transition-transform"
+                      className="w-9 h-9 rounded-full border border-primary/50 hover:scale-110 transition-transform"
                     />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
+                    <div className="w-9 h-9 rounded-full bg-zinc-800 border border-primary/50 flex items-center justify-center text-[10px] font-bold text-primary hover:scale-110 transition-transform">
                       {user.displayName?.charAt(0) || user.email?.charAt(0) || 'U'}
                     </div>
                   )
                 ) : (
-                  <div className="w-8 h-8 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
+                  <div className="w-9 h-9 rounded-full bg-zinc-800 border border-zinc-700 hover:border-primary/50 flex items-center justify-center text-zinc-400 hover:text-primary hover:scale-110 transition-all">
                     <span className="material-symbols-outlined !text-[18px]">account_circle</span>
                   </div>
                 )}

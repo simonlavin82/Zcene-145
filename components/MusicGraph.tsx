@@ -5522,7 +5522,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 className={`absolute ${isSmallScreen ? 'right-4' : 'right-6'} z-40 flex justify-end transition-all duration-300`}
             >
                 <div
-                    className={`group relative h-[38px] flex items-center transition-all duration-300 ease-in-out overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md shadow-xl origin-right ${isSearchExpanded ? 'w-64 focus-within:ring-1 focus-within:ring-primary' : 'w-[38px] cursor-pointer'}`}
+                    className={`group relative h-9 flex items-center transition-all duration-300 ease-in-out overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md shadow-xl origin-right ${isSearchExpanded ? 'w-64 focus-within:ring-1 focus-within:ring-primary' : 'w-9 cursor-pointer'}`}
                     onClick={(e) => {
                         if (!isSearchExpanded) {
                             e.stopPropagation();
@@ -5532,7 +5532,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         }
                     }}
                 >
-                    <span className={`material-symbols-outlined absolute left-[9px] top-1/2 -translate-y-1/2 transition-colors duration-300 z-10 pointer-events-none ${isSearchExpanded ? 'text-zinc-500 !text-[20px]' : 'text-zinc-400 group-hover:text-white !text-[20px]'}`}>
+                    <span className={`material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 transition-colors duration-300 z-10 pointer-events-none ${isSearchExpanded ? 'text-zinc-500 !text-[20px]' : 'text-zinc-400 group-hover:text-white !text-[20px]'}`}>
                         search
                     </span>
 

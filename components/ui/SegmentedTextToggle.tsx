@@ -23,7 +23,7 @@ export const SegmentedTextToggle = <T extends string>({
   const isFirst = value === options[0].id;
   const hasCustomWidth = /\bw-/.test(className);
   const hasCustomHeight = /\bh-/.test(className);
-  const defaultDimensions = `${hasCustomWidth ? '' : 'w-[198px]'} ${hasCustomHeight ? '' : 'h-[38px]'}`.trim();
+  const defaultDimensions = `${hasCustomWidth ? '' : 'w-[198px]'} ${hasCustomHeight ? '' : 'h-9'}`.trim();
 
   return (
     <div className={`flex items-center bg-zinc-950 border border-zinc-700/80 overflow-hidden relative select-none ${defaultDimensions} ${RADIUS_TOKENS.toggle} ${className}`}>

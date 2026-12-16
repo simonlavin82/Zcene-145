@@ -1335,7 +1335,8 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     // Project view replaces Zc logo with canonical borderless Back icon button
     const projectBackBtn = screen.getByTestId('header-back-button');
     expect(projectBackBtn).toBeInTheDocument();
-    expect(projectBackBtn.className).toContain('w-9 h-9 md:w-8 md:h-8');
+    expect(projectBackBtn.className).toContain('w-9 h-9');
+    expect(projectBackBtn.className).not.toContain('md:w-8');
     expect(projectBackBtn.className).toContain('-ml-2 md:ml-0');
     expect(screen.queryByLabelText('Logo')).not.toBeInTheDocument();
 
@@ -1454,7 +1455,7 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     const confirmBtn = screen.getByTestId('stripe-confirm-button');
     expect(confirmBtn).toHaveTextContent('Confirm');
     expect(confirmBtn.textContent?.trim()).toBe('Confirm');
-    expect(confirmBtn).toHaveClass('px-6', 'h-11', 'md:h-[38px]', 'bg-white', 'text-brand-black', 'rounded-xl', 'font-medium', 'text-sm');
+    expect(confirmBtn).toHaveClass('px-6', 'h-11', 'md:h-9', 'bg-white', 'text-brand-black', 'rounded-xl', 'font-medium', 'text-sm');
 
     const activityLink = screen.getByTestId('stripe-token-activity-link');
     const footerRow = activityLink.parentElement!;

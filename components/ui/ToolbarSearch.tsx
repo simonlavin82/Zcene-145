@@ -11,7 +11,7 @@ export interface ToolbarSearchProps {
   /** Controlled mobile takeover open state so parent toolbars can mask/inert siblings and reset on empty-state Clear. */
   isMobileOpen?: boolean;
   onMobileOpenChange?: (open: boolean) => void;
-  /** 'toolbar' = h-10 / w-10 (40px, Zine parity); 'control' = h-[38px] / w-[38px] (38px, Dashboard ViewToggle parity). */
+  /** Unified 36px (h-9 / w-9) height across all toolbars; both 'toolbar' and 'control' resolve to h-9 for backward compatibility. */
   size?: 'toolbar' | 'control';
   /**
    * Desktop inline width strategy (ignored on mobile, where takeover is always full-width):
@@ -65,8 +65,8 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
     onMobileOpenChange?.(next);
   };
 
-  const heightClass = size === 'control' ? 'h-[38px]' : 'h-10';
-  const triggerSizeClass = size === 'control' ? 'w-[38px] h-[38px]' : 'w-10 h-10';
+  const heightClass = size ? 'h-9' : 'h-9';
+  const triggerSizeClass = size ? 'w-9 h-9' : 'w-9 h-9';
   const widthClass =
     width === 'optimum'
       ? 'w-full flex-1 min-w-0 max-w-64'
@@ -79,7 +79,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
   const hasActiveQuery = value.trim().length > 0;
   const resolvedAriaLabel = ariaLabel || placeholder;
 
-  const baseInputClassName = `w-full ${heightClass} appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all py-2 pl-10 text-sm`;
+  const baseInputClassName = `w-full ${heightClass} appearance-none rounded-xl border border-zinc-700 bg-zinc-950 text-white placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none transition-all py-1.5 pl-10 text-sm`;
   const desktopInputClassName = `${baseInputClassName} ${value ? 'pr-10' : 'pr-3'}`;
   const mobileInputClassName = `${baseInputClassName} pr-10`;
 
@@ -113,7 +113,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
           className={desktopInputClassName}
         />
         {value && (
-          <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center z-10">
+          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center z-10">
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -122,7 +122,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
                 onClear?.();
                 inputRef.current?.focus();
               }}
-              className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-[10px] text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition-colors leading-none cursor-pointer"
+              className="w-7 h-7 flex flex-shrink-0 items-center justify-center rounded-[8px] text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition-colors leading-none cursor-pointer"
               aria-label="Clear search"
             >
               <span className="material-symbols-outlined !text-[18px]">close</span>
@@ -145,7 +145,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
           });
           inputRef.current?.focus();
         }}
-        className={`relative flex flex-shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${triggerSizeClass} ${
+        className={`relative flex flex-shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 cursor-pointer ${triggerSizeClass} before:absolute before:inset-[-4px] before:content-[''] ${
           hasActiveQuery
             ? 'border-primary/70 text-primary bg-primary/10 hover:bg-primary/15'
             : 'border-zinc-700 text-zinc-400 bg-zinc-900 hover:text-white hover:border-zinc-600 hover:bg-zinc-800'
@@ -209,7 +209,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
             }}
             className={mobileInputClassName}
           />
-          <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center z-10">
+          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center z-10">
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -223,7 +223,7 @@ export const ToolbarSearch: React.FC<ToolbarSearchProps> = ({
                   inputRef.current?.blur();
                 }
               }}
-              className="w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-[10px] text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition-colors leading-none cursor-pointer"
+              className="w-7 h-7 flex flex-shrink-0 items-center justify-center rounded-[8px] text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition-colors leading-none cursor-pointer"
               aria-label={value ? 'Clear search' : 'Close search'}
             >
               <span className="material-symbols-outlined !text-[18px]">close</span>

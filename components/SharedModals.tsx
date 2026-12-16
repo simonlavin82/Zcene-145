@@ -977,7 +977,7 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
                 setErrorMsg(null);
               }}
               placeholder={`Min ${MIN_TOP_UP_TOKENS}`}
-              className="w-full h-[38px] appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary disabled:opacity-50"
+              className="w-full h-9 appearance-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none rounded-xl bg-zinc-950 border border-zinc-800 px-3 text-sm font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-primary disabled:opacity-50"
             />
             {quantityValidationError && (
               <p className="text-[11px] text-amber-400" data-testid="topup-quantity-error">

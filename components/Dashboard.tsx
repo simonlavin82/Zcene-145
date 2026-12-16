@@ -540,7 +540,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         <main className="container mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pb-32">
           <div className="w-full space-y-8">
           <div className="flex flex-col gap-6 w-full">
-            <div className="relative flex flex-row items-center justify-between w-full gap-2 md:gap-4 h-[38px]">
+            <div className="relative flex flex-row items-center justify-between w-full gap-2 md:gap-4 h-9">
               <div className="flex flex-row items-center gap-2 flex-1 min-w-0">
                 <div
                   className={`flex flex-row items-center gap-2 shrink-0 transition-opacity duration-150 ${isSmallScreen && isSearchExpanded ? 'opacity-0 pointer-events-none' : ''}`}
@@ -599,7 +599,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                     }
                   }}
                   disabled={isCreatingProject}
-                  className={`h-[38px] rounded-xl text-sm px-4 font-medium flex items-center gap-2 whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50 ${
+                  className={`h-9 rounded-xl text-sm px-4 font-medium flex items-center gap-2 whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50 ${
                     resolvedActiveCuratingProject
                       ? 'bg-zinc-900 border border-primary/50 text-primary'
                       : 'bg-white text-brand-black'

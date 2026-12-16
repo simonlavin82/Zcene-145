@@ -425,7 +425,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
         aria-expanded={isOpen}
         title={triggerTitle}
         aria-label={triggerTitle}
-        className={`relative h-10 rounded-xl border text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
+        className={`relative h-9 rounded-xl border text-sm pl-3 pr-2 inline-flex items-center justify-between gap-1.5 transition-colors cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none ${
           isMobile ? 'max-w-full min-w-0' : 'max-w-[220px]'
         } ${
           hasAnyActive

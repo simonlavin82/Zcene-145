@@ -184,13 +184,13 @@ export const SortControls: React.FC<SortControlsProps> = ({ sortConfig, onSortCh
   const activeIndex = sortButtons.findIndex(btn => btn.key === sortConfig.key);
 
   return (
-    <div className="flex items-center bg-zinc-950 border border-zinc-700/80 rounded-xl relative h-[38px] shrink-0 overflow-hidden">
+    <div className="flex items-center bg-zinc-950 border border-zinc-700/80 rounded-xl relative w-[104px] h-9 shrink-0 overflow-hidden">
         {/* Square Sliding Active Badge */}
         <motion.div
-            className="absolute top-0 left-0 w-9 h-9 bg-zinc-800"
+            className="absolute top-0 left-0 w-1/3 h-full bg-zinc-800"
             initial={false}
             animate={{ 
-                x: activeIndex * 36,
+                x: `${activeIndex * 100}%`,
                 borderRadius: activeIndex === 0 ? "11px 0px 0px 11px" : activeIndex === 2 ? "0px 11px 11px 0px" : "0px"
             }}
             transition={{ type: 'spring', stiffness: 480, damping: 38 }}
@@ -202,7 +202,7 @@ export const SortControls: React.FC<SortControlsProps> = ({ sortConfig, onSortCh
                 <button
                     key={btn.key}
                     onClick={() => onSortChange(btn.key)}
-                    className={`flex items-center justify-center w-9 h-9 transition-colors relative z-10 active:scale-95 ${
+                    className={`flex items-center justify-center w-1/3 h-full transition-colors relative z-10 active:scale-95 ${
                         isActive ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
                     }`}
                     title={btn.label}
