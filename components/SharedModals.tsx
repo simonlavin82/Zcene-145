@@ -30,6 +30,7 @@ export type { ExpectedCurationSpeed };
 import { Waypoints } from 'lucide-react';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { unlockAudioContext } from '../utils/curationNotifier';
+import type { TokenModalDismissReason } from '../services/analyticsEvents';
 import { db, functions } from '../services/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -1104,7 +1105,7 @@ export interface TokenConfirmationSceneBreakdown {
 
 export const TokenConfirmationDialog: React.FC<{
   isOpen: boolean;
-  onClose: () => void;
+  onClose: (reason?: TokenModalDismissReason) => void;
   onConfirm: (authorizationToken?: string) => void | Promise<void>;
   type: 'generation' | 'extension' | 'deep_cut_creation' | 'partial_synthesis' | 'cache_upgrade' | 'data_quality_optimization' | 'live_tour_search' | 'live_synthesis' | 'live_chat_search';
   cachedArtists: string[];
@@ -1219,7 +1220,7 @@ export const TokenConfirmationDialog: React.FC<{
       : 'Confirm Token Cost';
 
   return (
-    <ModalBackdrop className="z-[1200]" onClick={() => !isBusy && onClose()}>
+    <ModalBackdrop className="z-[1200]" onClick={() => !isBusy && onClose('backdrop')}>
       <ModalContainer data-testid="token-gate-modal">
         <ModalHeader className="shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
@@ -1242,7 +1243,7 @@ export const TokenConfirmationDialog: React.FC<{
               </span>
             )}
           </div>
-          <ModalCloseButton disabled={isBusy} onClick={onClose} />
+          <ModalCloseButton disabled={isBusy} onClick={() => onClose('close')} />
         </ModalHeader>
 
         <ModalBody
@@ -1400,7 +1401,7 @@ export const TokenConfirmationDialog: React.FC<{
               size="md"
               data-testid="token-cancel-button"
               disabled={isBusy}
-              onClick={onClose}
+              onClick={() => onClose('cancel')}
               className="!px-4 whitespace-nowrap"
             >
               Cancel

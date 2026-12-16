@@ -25,6 +25,7 @@ import MusicGraph from './MusicGraph';
 import { DetailsPanel } from './DetailsPanel';
 import { LoadingSpinner, ZceneAbbreviatedLogo, FaviconLogo, SortControls, LegendSymbol, HelpIcon, Spinner, StackIcon, LibraryIcon } from './Icons';
 import { analyticsService } from '../services/analyticsService';
+import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
 import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
@@ -1393,10 +1394,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }>({ activeSceneId, seedArtists });
 
   const lastEmittedSeedsRef = useRef<string>(seedArtists);
+  const hasLoggedDraftStartRef = useRef<boolean>(false);
   const prevActiveSceneIdRef = useRef<string | undefined>(activeSceneId);
   const isProgrammaticFocusRef = useRef<boolean>(false);
   const pendingExplicitAddSceneFocusRef = useRef<boolean>(false);
   const autoFocusedFreshProjectKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    hasLoggedDraftStartRef.current = false;
+  }, [projectId]);
 
   if (
     syncedSeedProps.activeSceneId !== activeSceneId ||
@@ -1420,10 +1426,24 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }
 
   const notifySeedArtistsChange = useCallback((artists: SelectedArtist[]) => {
-    const seedString = artists.filter(a => a.enabled).map(a => a.name.trim()).filter(Boolean).join('::');
+    const prevEnabledCount = toSeedArtistsArray(lastEmittedSeedsRef.current).length;
+    const enabledList = artists.filter(a => a.enabled && a.name.trim());
+    const nextEnabledCount = enabledList.length;
+    const seedString = enabledList.map(a => a.name.trim()).join('::');
+
+    const hasCuratedAnyScene = data.nodes.length > 0 || scenes.some(s => (s.graphData?.nodes?.length ?? 0) > 0);
+    const otherScenesHaveSeeds = scenes.some(s => (s.sceneId || s.id) !== activeSceneId && toSeedArtistsArray(s.seedArtists).length > 0);
+
+    if (nextEnabledCount === 0 && !otherScenesHaveSeeds) {
+      hasLoggedDraftStartRef.current = false;
+    } else if (!hasCuratedAnyScene && !otherScenesHaveSeeds && prevEnabledCount === 0 && nextEnabledCount > 0 && !hasLoggedDraftStartRef.current) {
+      hasLoggedDraftStartRef.current = true;
+      trackCurationDraftStarted();
+    }
+
     lastEmittedSeedsRef.current = seedString;
     onUpdateSeedArtists?.(seedString);
-  }, [onUpdateSeedArtists]);
+  }, [onUpdateSeedArtists, data.nodes.length, scenes, activeSceneId]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isSeedDropdownOpen, setIsSeedDropdownOpen] = useState(false);

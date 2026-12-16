@@ -69,6 +69,17 @@ import { Button, Checkbox } from './components/ui/Primitives';
 
 import { ShareModal } from './components/ShareModal';
 import { analyticsService } from './services/analyticsService';
+import {
+  resolveCurationAnalyticsMode,
+  normalizeAnalyticsRoute,
+  trackPageView,
+  trackSceneAdded,
+  trackTokenModalOpened,
+  trackTokenModalDismissed,
+  trackCurationConfirmed,
+  trackShareLinkCreated,
+  type TokenModalDismissReason,
+} from './services/analyticsEvents';
 import { ZceneLogo, Spinner } from './components/Icons';
 import CookieConsent from './components/CookieConsent';
 import { isBetaUnlocked } from './components/GlobalWall';
@@ -1742,7 +1753,7 @@ const App: React.FC = () => {
     tokenCost?: number;
     sceneBreakdown?: TokenConfirmationSceneBreakdown;
     onConfirm: (authorization?: string) => void;
-    onCancel: () => void;
+    onCancel: (reason?: TokenModalDismissReason) => void;
     onBack?: () => void;
     error?: string | null;
   } | null>(null);
@@ -1780,6 +1791,29 @@ const App: React.FC = () => {
     tokenCost?: number,
     sceneBreakdown?: TokenConfirmationSceneBreakdown
   ) => {
+    const analyticsSceneCount = sceneBreakdown?.totalScenes && sceneBreakdown.totalScenes > 0
+      ? sceneBreakdown.totalScenes
+      : 1;
+    const analyticsTokenCost = typeof tokenCost === 'number'
+      ? tokenCost
+      : (type === 'live_synthesis' ? TOKEN_PRICING.COMPLEX_QUERY : TOKEN_PRICING.SINGLE_SEED);
+    const analyticsSeedCount =
+      (cachedArtists?.length || 0) +
+      (missingArtists?.length || 0) +
+      (enrichmentArtists?.length || 0);
+    const analyticsMode = resolveCurationAnalyticsMode({
+      sceneCount: analyticsSceneCount,
+      tokenCost: analyticsTokenCost,
+      type,
+      seedCount: analyticsSeedCount,
+    });
+
+    trackTokenModalOpened({
+      mode: analyticsMode,
+      sceneCount: analyticsSceneCount,
+      tokenCost: analyticsTokenCost,
+    });
+
     return new Promise<string | false | 'back'>((resolve) => {
       setTokenConfirmation({
         isOpen: true,
@@ -1791,14 +1825,31 @@ const App: React.FC = () => {
         sceneBreakdown,
         error: errorMsg,
         onConfirm: (authorization?: string) => {
+          trackCurationConfirmed({
+            mode: analyticsMode,
+            sceneCount: analyticsSceneCount,
+            tokenCost: analyticsTokenCost,
+          });
           setTokenConfirmation(null);
           resolve(authorization || 'authorized');
         },
-        onCancel: () => {
+        onCancel: (reason?: TokenModalDismissReason) => {
+          trackTokenModalDismissed({
+            mode: analyticsMode,
+            sceneCount: analyticsSceneCount,
+            tokenCost: analyticsTokenCost,
+            reason: reason || 'cancel',
+          });
           setTokenConfirmation(null);
           resolve(false);
         },
         onBack: showBack ? () => {
+          trackTokenModalDismissed({
+            mode: analyticsMode,
+            sceneCount: analyticsSceneCount,
+            tokenCost: analyticsTokenCost,
+            reason: 'cancel',
+          });
           setTokenConfirmation(null);
           resolve('back');
         } : undefined
@@ -2593,6 +2644,7 @@ const App: React.FC = () => {
     const nextScenes = [...baseScenes, newScene];
     scenesRef.current = nextScenes;
     setScenes(nextScenes);
+    trackSceneAdded(nextScenes.length);
     activeSceneIdRef.current = newScene.sceneId;
     setActiveSceneId(newScene.sceneId);
     setSeedArtists('');
@@ -2720,6 +2772,7 @@ const App: React.FC = () => {
       updatePendingMiddleInsert(null);
       scenesRef.current = reindexed;
       setScenes(reindexed);
+      trackSceneAdded(reindexed.length);
       activeSceneIdRef.current = newSceneId;
       setActiveSceneId(newSceneId);
       setSeedArtists(crossoverSeedStr);
@@ -2764,6 +2817,7 @@ const App: React.FC = () => {
     });
     scenesRef.current = nextScenes;
     setScenes(nextScenes);
+    trackSceneAdded(nextScenes.length);
     activeSceneIdRef.current = newScene.sceneId;
     setActiveSceneId(newScene.sceneId);
     setSeedArtists(crossoverSeedStr);
@@ -4289,6 +4343,12 @@ const App: React.FC = () => {
 
       const docRef = await addDoc(collection(db, path), sharePayload);
 
+      const sharedSceneCount = Math.max(
+        1,
+        scenesRef.current.filter(s => (s.graphData?.nodes?.length ?? 0) > 0).length || scenesRef.current.length || 1
+      );
+      trackShareLinkCreated(sharedSceneCount);
+
       const shareUrl = `${window.location.origin}/z/${docRef.id}`;
       try {
         await navigator.clipboard.writeText(shareUrl);
@@ -4395,6 +4455,21 @@ const App: React.FC = () => {
       });
 
       const sharedRef = await addDoc(collection(db, 'sharedZcenes'), sharePayload);
+      let dashSceneCount =
+        typeof project.sceneCount === 'number' && Number.isFinite(project.sceneCount) && project.sceneCount > 0
+          ? Math.floor(project.sceneCount)
+          : 1;
+      if (dashSceneCount <= 1 && project.scenes) {
+        try {
+          const parsedDashScenes = typeof project.scenes === 'string' ? JSON.parse(project.scenes) : project.scenes;
+          if (Array.isArray(parsedDashScenes) && parsedDashScenes.length > 0) {
+            dashSceneCount = parsedDashScenes.length;
+          }
+        } catch {
+          // Ignore malformed scenes metadata during analytics count extraction.
+        }
+      }
+      trackShareLinkCreated(dashSceneCount);
       const shareUrl = `${window.location.origin}/z/${sharedRef.id}`;
 
       setActiveShareUrl(shareUrl);
@@ -4590,6 +4665,16 @@ const App: React.FC = () => {
     const baseTitle = resolveDocumentTitle(currentView, isProjectActive, displayProjectName);
     document.title = resolveNotificationDocumentTitle(baseTitle, hasUnreadReadyAlert);
   }, [currentView, currentProjectId, isViewingShare, displayProjectName, hasUnreadReadyAlert]);
+
+  const lastTrackedRouteKeyRef = useRef<string>('');
+  useEffect(() => {
+    const isProjectActive = Boolean(currentProjectId) || isViewingShare;
+    const { page_path, page_title } = normalizeAnalyticsRoute(currentView, isProjectActive, isViewingShare);
+    const routeKey = `${currentView}:${page_path}:${currentProjectId || (isViewingShare ? 'share' : 'none')}`;
+    if (routeKey === lastTrackedRouteKeyRef.current) return;
+    lastTrackedRouteKeyRef.current = routeKey;
+    trackPageView({ page_path, page_title });
+  }, [currentView, currentProjectId, isViewingShare]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -14006,7 +14091,7 @@ const App: React.FC = () => {
 
       <TokenConfirmationDialog
         isOpen={!!tokenConfirmation}
-        onClose={() => tokenConfirmation?.onCancel()}
+        onClose={(reason) => tokenConfirmation?.onCancel(reason)}
         onConfirm={(authorization) => tokenConfirmation?.onConfirm(authorization)}
         type={tokenConfirmation?.type || 'generation'}
         cachedArtists={tokenConfirmation?.cachedArtists || []}

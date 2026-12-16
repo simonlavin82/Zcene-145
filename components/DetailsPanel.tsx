@@ -10,6 +10,7 @@ import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../s
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
 import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
 import { analyticsService } from '../services/analyticsService';
+import { trackZinePdfExported } from '../services/analyticsEvents';
 import { Spinner, HelpIcon, MicIcon, LoadingSpinner, DETAIL_THINKING_STEPS, StackIcon, BandcampIcon } from './Icons';
 import { TokenConfirmationDialog, PROFILE_COLORS, MODAL_PROFILE_COLORS } from './SharedModals';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
@@ -6113,6 +6114,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             window.addEventListener('afterprint', restorePrintState, { once: true });
 
             try {
+                const exportedSceneCount = Math.max(
+                    1,
+                    scenes.filter(s => (s.graphData?.nodes?.length ?? 0) > 0).length || scenes.length || 1
+                );
+                trackZinePdfExported(exportedSceneCount);
                 if (typeof window.print === 'function') {
                     window.print();
                 }
@@ -6132,7 +6138,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         } else {
             runPrint();
         }
-    }, [isEditingZine, resolvedZinePrintTitle]);
+    }, [isEditingZine, resolvedZinePrintTitle, scenes]);
 
     return (
         <div

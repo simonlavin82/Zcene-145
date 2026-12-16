@@ -147,6 +147,8 @@ export interface ProjectTelemetry {
     isComplexProject?: boolean;
     sceneCount?: number;
     expectedTokenPrice?: number;
+    rootSeeds?: string[];
+    multiScenePairs?: string[];
 }
 
 export interface DeletedAccountTelemetryRecord {
@@ -199,6 +201,31 @@ export interface TelemetryAggregateMetrics {
     directHitCurations: number;
     directHitRatePct: number;
     estimatedDirectHitSavingsUsd: number;
+
+    // Row 2: Product & Discovery Mix KPIs (non-Admin customers only)
+    customerCurationsCount: number;
+    customerMultiSceneCount: number;
+    customerComplexCount: number;
+    customerDirectHitCount: number;
+    customerSingleRootCount: number;
+    customerAdvancedModeCount: number;
+    customerAdvancedAdoptionPct: number | null;
+
+    customerActiveAuthorsCount: number;
+    customerReturningAuthorsCount: number;
+    customerGraduatedAuthorsCount: number;
+    customerGraduationRatePct: number | null;
+    customerAvgZcenesPerAuthor: number | null;
+
+    customerTotalProjectsCount: number;
+    customerDeepCutsOpened: number;
+    customerAvgDeepCutsPerZcene: number | null;
+    customerDeepWebConsults: number;
+    customerClonedSharesCount: number;
+
+    customerTopRootSeeds: Array<{ name: string; count: number }>;
+    customerRepeatMultiScenePairsCount: number;
+    customerTopRepeatPair: { label: string; count: number } | null;
 }
 
 export type ActivityFilterCategory = 'all' | 'curations' | 'deep_connections' | 'topups_refunds';
@@ -416,19 +443,47 @@ export const computeAggregateMetrics = (
     let coldSceneCount = 0;
     let coldExpectedTokensSum = 0;
 
+    // Row 2: Non-Admin customer product & discovery mix accumulators
+    let customerCurationsCount = 0;
+    let customerMultiSceneCount = 0;
+    let customerComplexCount = 0;
+    let customerDirectHitCount = 0;
+    let customerSingleRootCount = 0;
+    let customerActiveAuthorsCount = 0;
+    let customerReturningAuthorsCount = 0;
+    let customerGraduatedAuthorsCount = 0;
+    let customerTotalProjectsCount = 0;
+    let customerDeepCutsOpened = 0;
+    let customerDeepWebConsults = 0;
+    let customerClonedSharesCount = 0;
+    const customerSeedCounts = new Map<string, { name: string; count: number }>();
+    const customerPairCounts = new Map<string, { label: string; count: number }>();
+
     ledgerData.forEach((u) => {
+        const isCustomer = !isAdminEmail(u.email);
         const userAiCost = u.hasExactCost ? u.exactCost : (u.cacheEfficiency.liveQueries * COST_PER_AI_CALL);
-        if (isAdminEmail(u.email)) {
+        if (!isCustomer) {
             adminAiCostUsd += userAiCost;
         } else {
             customerTokensSpent += Math.max(0, Number(u.lifetimeTokensSpent) || 0);
             customerGrossPurchasedTokens += Math.max(0, Number(u.lifetimeTokensPurchased) || 0);
             customerUnspentFloatTokens += Math.max(0, Number(u.tokenBalance) || 0);
             customerAiCostUsd += userAiCost;
+            customerDeepCutsOpened += Math.max(0, Number(u.deepCutsOpened) || 0);
+            customerDeepWebConsults += Math.max(0, Number(u.deepWebConsults?.calls) || 0);
         }
 
+        let userCustomerCurations = 0;
+        let userHasMultiScene = false;
+
         (u.projects || []).forEach((proj) => {
-            if (proj.generationType === 'Clone') return;
+            if (proj.generationType === 'Clone') {
+                if (isCustomer) {
+                    customerClonedSharesCount += 1;
+                    customerTotalProjectsCount += 1;
+                }
+                return;
+            }
             totalCurations += 1;
             if (proj.generationType === 'Direct Hit') {
                 directHitCurations += 1;
@@ -451,7 +506,80 @@ export const computeAggregateMetrics = (
                     coldExpectedTokensSum += projExpectedTokens;
                 }
             }
+
+            if (isCustomer) {
+                customerTotalProjectsCount += 1;
+                customerCurationsCount += 1;
+                userCustomerCurations += 1;
+
+                const projSceneCount =
+                    typeof proj.sceneCount === 'number' && Number.isFinite(proj.sceneCount) && proj.sceneCount > 0
+                        ? Math.floor(proj.sceneCount)
+                        : 1;
+                const isComplex = Boolean(
+                    proj.isComplexProject ||
+                    proj.generationType === 'Complex Generation' ||
+                    proj.generationType === 'Filtered Live Synthesis'
+                );
+
+                if (projSceneCount >= 2) {
+                    customerMultiSceneCount += 1;
+                    userHasMultiScene = true;
+                } else if (isComplex) {
+                    customerComplexCount += 1;
+                } else if (proj.generationType === 'Direct Hit') {
+                    customerDirectHitCount += 1;
+                } else {
+                    customerSingleRootCount += 1;
+                }
+
+                const rawProjSeeds = Array.isArray(proj.rootSeeds) && proj.rootSeeds.length > 0
+                    ? proj.rootSeeds
+                    : [proj.canonicalSeed || proj.seedArtist].filter(Boolean);
+                const seenProjSeeds = new Set<string>();
+                rawProjSeeds.forEach((rawSeed) => {
+                    const cleanName = cleanArtistDisplayName(String(rawSeed || '').trim());
+                    const key = cleanName.toLowerCase();
+                    if (!cleanName || key === 'unknown' || key === 'archived curation' || seenProjSeeds.has(key)) {
+                        return;
+                    }
+                    seenProjSeeds.add(key);
+                    const existing = customerSeedCounts.get(key);
+                    if (existing) {
+                        existing.count += 1;
+                    } else {
+                        customerSeedCounts.set(key, { name: cleanName, count: 1 });
+                    }
+                });
+
+                const rawProjPairs = Array.isArray(proj.multiScenePairs) ? proj.multiScenePairs : [];
+                const seenProjPairs = new Set<string>();
+                rawProjPairs.forEach((rawPair) => {
+                    const cleanPair = String(rawPair || '').trim();
+                    const key = cleanPair.toLowerCase();
+                    if (!cleanPair || seenProjPairs.has(key)) return;
+                    seenProjPairs.add(key);
+                    const existing = customerPairCounts.get(key);
+                    if (existing) {
+                        existing.count += 1;
+                    } else {
+                        customerPairCounts.set(key, { label: cleanPair, count: 1 });
+                    }
+                });
+            }
         });
+
+        if (isCustomer) {
+            if (userCustomerCurations >= 1) {
+                customerActiveAuthorsCount += 1;
+            }
+            if (userCustomerCurations >= 2) {
+                customerReturningAuthorsCount += 1;
+                if (userHasMultiScene) {
+                    customerGraduatedAuthorsCount += 1;
+                }
+            }
+        }
     });
 
     // Fold anonymised zero-PII deleted-account billing telemetry into lifetime customer P&L
@@ -512,6 +640,30 @@ export const computeAggregateMetrics = (
         ? directHitCurations * avgColdSceneCostUsd
         : 0;
 
+    const customerAdvancedModeCount = customerMultiSceneCount + customerComplexCount;
+    const customerAdvancedAdoptionPct = customerCurationsCount > 0
+        ? (customerAdvancedModeCount / customerCurationsCount) * 100
+        : null;
+    const customerGraduationRatePct = customerReturningAuthorsCount > 0
+        ? (customerGraduatedAuthorsCount / customerReturningAuthorsCount) * 100
+        : null;
+    const customerAvgZcenesPerAuthor = customerActiveAuthorsCount > 0
+        ? customerCurationsCount / customerActiveAuthorsCount
+        : null;
+    const customerAvgDeepCutsPerZcene = customerTotalProjectsCount > 0
+        ? customerDeepCutsOpened / customerTotalProjectsCount
+        : null;
+
+    const customerTopRootSeeds = Array.from(customerSeedCounts.values())
+        .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name))
+        .slice(0, 3);
+
+    const repeatPairs = Array.from(customerPairCounts.values())
+        .filter((p) => p.count >= 2)
+        .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label));
+    const customerRepeatMultiScenePairsCount = repeatPairs.length;
+    const customerTopRepeatPair = repeatPairs.length > 0 ? repeatPairs[0] : null;
+
     return {
         customerTokensSpent,
         customerEarnedGbp,
@@ -544,6 +696,26 @@ export const computeAggregateMetrics = (
         directHitCurations,
         directHitRatePct,
         estimatedDirectHitSavingsUsd,
+        customerCurationsCount,
+        customerMultiSceneCount,
+        customerComplexCount,
+        customerDirectHitCount,
+        customerSingleRootCount,
+        customerAdvancedModeCount,
+        customerAdvancedAdoptionPct,
+        customerActiveAuthorsCount,
+        customerReturningAuthorsCount,
+        customerGraduatedAuthorsCount,
+        customerGraduationRatePct,
+        customerAvgZcenesPerAuthor,
+        customerTotalProjectsCount,
+        customerDeepCutsOpened,
+        customerAvgDeepCutsPerZcene,
+        customerDeepWebConsults,
+        customerClonedSharesCount,
+        customerTopRootSeeds,
+        customerRepeatMultiScenePairsCount,
+        customerTopRepeatPair,
     };
 };
 
@@ -1323,6 +1495,231 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                         {avgColdSceneUsd !== null
                             ? <>Avoided @ <span className="font-mono text-zinc-300">~${avgColdSceneUsd.toFixed(2)}</span> / cold scene</>
                             : 'Zero cold synthesis baseline yet'}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
+    aggregateMetrics,
+    isNormalUserView,
+}) => {
+    if (isNormalUserView) return null;
+
+    const hasCurations = aggregateMetrics.customerCurationsCount > 0;
+    const hasReturning = aggregateMetrics.customerReturningAuthorsCount > 0;
+    const hasProjects = aggregateMetrics.customerTotalProjectsCount > 0;
+    const topSeeds = aggregateMetrics.customerTopRootSeeds || [];
+    const topSeed = topSeeds[0] || null;
+    const secondSeed = topSeeds[1] || null;
+    const thirdSeed = topSeeds[2] || null;
+
+    return (
+        <div
+            data-testid="product-discovery-overview-cards"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
+        >
+            {/* Card 1: MULTI-SCENE ADOPTION */}
+            <div
+                data-testid="kpi-multi-scene-adoption"
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+            >
+                <div>
+                    <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                            MULTI-SCENE ADOPTION
+                        </span>
+                        <InfoTooltip
+                            align="right"
+                            content="Share of non-admin customer curations using Multi-Scene (2+ scenes) or Complex mode (multi-root or 3-tier filters). Cloned shares are excluded."
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2 mt-2">
+                        <span className={`text-3xl font-bold font-mono ${hasCurations ? 'text-primary' : 'text-zinc-500'}`}>
+                            {aggregateMetrics.customerAdvancedAdoptionPct !== null
+                                ? `${aggregateMetrics.customerAdvancedAdoptionPct.toFixed(1)}%`
+                                : '-'}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30">
+                            {hasCurations
+                                ? `${aggregateMetrics.customerAdvancedModeCount} / ${aggregateMetrics.customerCurationsCount}`
+                                : '0 runs'}
+                        </span>
+                    </div>
+                </div>
+                <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed font-mono">
+                    <div>
+                        Multi-Scene: <span className="text-zinc-200">{aggregateMetrics.customerMultiSceneCount}</span>
+                        {' • '}
+                        Complex: <span className="text-zinc-300">{aggregateMetrics.customerComplexCount}</span>
+                    </div>
+                    <div>
+                        Single-Root: <span className="text-zinc-200">{aggregateMetrics.customerSingleRootCount}</span>
+                        {' • '}
+                        Direct Hit: <span className="text-zinc-300">{aggregateMetrics.customerDirectHitCount}</span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Card 2: MULTI-SCENE GRADUATION */}
+            <div
+                data-testid="kpi-multi-scene-graduation"
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+            >
+                <div>
+                    <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                            MULTI-SCENE GRADUATION
+                        </span>
+                        <InfoTooltip
+                            align="right"
+                            content="Percentage of returning non-admin authors (2+ curated Zcenes) who have created at least one Multi-Scene project, alongside average curations per active customer author."
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2 mt-2">
+                        <span className={`text-3xl font-bold font-mono ${hasReturning ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                            {aggregateMetrics.customerGraduationRatePct !== null
+                                ? `${aggregateMetrics.customerGraduationRatePct.toFixed(1)}%`
+                                : '-'}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            {hasReturning
+                                ? `${aggregateMetrics.customerGraduatedAuthorsCount} / ${aggregateMetrics.customerReturningAuthorsCount} returning`
+                                : '0 returning'}
+                        </span>
+                    </div>
+                </div>
+                <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
+                    <div>
+                        {hasReturning ? (
+                            <>
+                                Returning Authors (2+):{' '}
+                                <span className="font-mono text-zinc-200">
+                                    {aggregateMetrics.customerGraduatedAuthorsCount} / {aggregateMetrics.customerReturningAuthorsCount} graduated
+                                </span>
+                            </>
+                        ) : (
+                            'Awaiting returning authors (2+ Zcenes)'
+                        )}
+                    </div>
+                    <div>
+                        Avg Zcenes / Author:{' '}
+                        <span className="font-mono text-zinc-200">
+                            {aggregateMetrics.customerAvgZcenesPerAuthor !== null
+                                ? aggregateMetrics.customerAvgZcenesPerAuthor.toFixed(1)
+                                : '-'}
+                        </span>{' '}
+                        <span className="font-mono text-zinc-500">
+                            ({aggregateMetrics.customerActiveAuthorsCount} active)
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {/* Card 3: DISCOVERY DEPTH */}
+            <div
+                data-testid="kpi-discovery-depth"
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+            >
+                <div>
+                    <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                            DISCOVERY DEPTH
+                        </span>
+                        <InfoTooltip
+                            align="right"
+                            content="Average Deep Cuts opened per non-admin customer project, paired with Deep Web Q&A consults and saved shared clones already loaded in the ledger (zero extra database reads)."
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2 mt-2">
+                        <span className={`text-3xl font-bold font-mono ${hasProjects ? 'text-white' : 'text-zinc-500'}`}>
+                            {aggregateMetrics.customerAvgDeepCutsPerZcene !== null
+                                ? aggregateMetrics.customerAvgDeepCutsPerZcene.toFixed(1)
+                                : '-'}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">
+                            {aggregateMetrics.customerDeepCutsOpened} opened
+                        </span>
+                    </div>
+                </div>
+                <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
+                    <div className="font-mono">
+                        Deep Web Q&amp;A: <span className="text-zinc-200">{aggregateMetrics.customerDeepWebConsults}</span>
+                        {' • '}
+                        Shared Clones: <span className="text-zinc-300">{aggregateMetrics.customerClonedSharesCount}</span>
+                    </div>
+                    <div>
+                        {hasProjects ? (
+                            <>
+                                Across <span className="font-mono text-zinc-200">{aggregateMetrics.customerTotalProjectsCount}</span> customer{' '}
+                                {aggregateMetrics.customerTotalProjectsCount === 1 ? 'Zcene' : 'Zcenes'}
+                            </>
+                        ) : (
+                            'No customer Zcenes recorded yet'
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* Card 4: TOP SEEDS & REPEAT PAIRS */}
+            <div
+                data-testid="kpi-top-seeds-pairs"
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+            >
+                <div className="min-w-0">
+                    <div className="flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
+                            TOP SEEDS &amp; REPEAT PAIRS
+                        </span>
+                        <InfoTooltip
+                            align="right"
+                            content="Most frequently curated root artists across non-admin customers (deduplicated once per project) and count of distinct multi-scene root artist pairings curated 2+ times (excluding auto-bridge scenes)."
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2 mt-2 min-w-0">
+                        <span
+                            className={`text-2xl font-bold truncate max-w-full ${topSeed ? 'text-white' : 'text-zinc-500 font-mono'}`}
+                            title={topSeed ? topSeed.name : undefined}
+                        >
+                            {topSeed ? topSeed.name : '-'}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30 shrink-0">
+                            {topSeed ? `${topSeed.count}x` : '0 seeds'}
+                        </span>
+                    </div>
+                </div>
+                <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
+                    <div className="truncate">
+                        {!topSeed ? (
+                            'No customer root artists yet'
+                        ) : !secondSeed ? (
+                            '1 distinct root seed curated'
+                        ) : (
+                            <>
+                                #2 <span className="text-zinc-200">{secondSeed.name}</span>{' '}
+                                <span className="font-mono text-zinc-400">({secondSeed.count}x)</span>
+                                {thirdSeed && (
+                                    <>
+                                        {' • '}
+                                        #3 <span className="text-zinc-200">{thirdSeed.name}</span>{' '}
+                                        <span className="font-mono text-zinc-400">({thirdSeed.count}x)</span>
+                                    </>
+                                )}
+                            </>
+                        )}
+                    </div>
+                    <div className="truncate">
+                        Repeat Multi-Scene Pairs (2+):{' '}
+                        <span className="font-mono text-zinc-200">{aggregateMetrics.customerRepeatMultiScenePairsCount}</span>
+                        {aggregateMetrics.customerTopRepeatPair && (
+                            <>
+                                {' • '}
+                                Top: <span className="text-zinc-300">{aggregateMetrics.customerTopRepeatPair.label}</span>{' '}
+                                <span className="font-mono text-zinc-400">({aggregateMetrics.customerTopRepeatPair.count}x)</span>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -2257,7 +2654,63 @@ export const calculateTelemetryForUser = (
             return [];
         };
         const activeParsedScenes = Array.isArray(parsedScenes) ? parsedScenes.filter(Boolean) : [];
-        const sceneCount = activeParsedScenes.length > 0 ? activeParsedScenes.length : 1;
+        const sceneCount = activeParsedScenes.length > 0
+            ? activeParsedScenes.length
+            : (typeof pData.sceneCount === 'number' && Number.isFinite(pData.sceneCount) && pData.sceneCount > 0
+                ? Math.floor(pData.sceneCount)
+                : 1);
+
+        const rootSeedsMap = new Map<string, string>();
+        if (activeParsedScenes.length > 0) {
+            activeParsedScenes.forEach((s: any) => {
+                parseSceneSeeds(s.seedArtists).forEach((rawSeed: string) => {
+                    const cleanName = cleanArtistDisplayName(rawSeed);
+                    const key = cleanName.toLowerCase();
+                    if (cleanName && key !== 'unknown' && key !== 'archived curation' && !rootSeedsMap.has(key)) {
+                        rootSeedsMap.set(key, cleanName);
+                    }
+                });
+            });
+        } else {
+            const rawList = seeds.length > 0 ? seeds : [canonicalSeed];
+            rawList.forEach((rawSeed: string) => {
+                const cleanName = cleanArtistDisplayName(rawSeed);
+                const key = cleanName.toLowerCase();
+                if (cleanName && key !== 'unknown' && key !== 'archived curation' && !rootSeedsMap.has(key)) {
+                    rootSeedsMap.set(key, cleanName);
+                }
+            });
+        }
+        const rootSeeds = Array.from(rootSeedsMap.values());
+
+        const multiScenePairsMap = new Map<string, string>();
+        if (activeParsedScenes.length >= 2) {
+            const scenePrimaryRootsMap = new Map<string, string>();
+            activeParsedScenes.forEach((s: any) => {
+                if (isAutoBridgeSceneForPricing(s, activeParsedScenes)) return;
+                const sSeeds = parseSceneSeeds(s.seedArtists);
+                if (sSeeds.length === 0) return;
+                const primaryName = cleanArtistDisplayName(sSeeds[0]);
+                const key = primaryName.toLowerCase();
+                if (primaryName && key !== 'unknown' && key !== 'archived curation' && !scenePrimaryRootsMap.has(key)) {
+                    scenePrimaryRootsMap.set(key, primaryName);
+                }
+            });
+            const scenePrimaryRoots = Array.from(scenePrimaryRootsMap.values());
+            for (let i = 0; i < scenePrimaryRoots.length; i += 1) {
+                for (let j = i + 1; j < scenePrimaryRoots.length; j += 1) {
+                    const sortedPair = [scenePrimaryRoots[i], scenePrimaryRoots[j]].sort((a, b) =>
+                        a.toLowerCase().localeCompare(b.toLowerCase())
+                    );
+                    const label = `${sortedPair[0]} + ${sortedPair[1]}`;
+                    const key = label.toLowerCase();
+                    if (!multiScenePairsMap.has(key)) {
+                        multiScenePairsMap.set(key, label);
+                    }
+                }
+            }
+        }
+        const multiScenePairs = Array.from(multiScenePairsMap.values());
         const expectedTokenPrice = activeParsedScenes.length > 0
             ? activeParsedScenes.reduce((sum: number, s: any) => {
                 const sSeeds = parseSceneSeeds(s.seedArtists);
@@ -2316,7 +2769,10 @@ export const calculateTelemetryForUser = (
             : 0;
 
         // Rule 43: Redact backend cache status from Standard User view
-        const isComplexProject = generationType === 'Complex Generation' || hasMultiSeedScene;
+        const isComplexProject =
+            generationType === 'Complex Generation' ||
+            generationType === 'Filtered Live Synthesis' ||
+            hasMultiSeedScene;
 
         const userFacingScope =
             generationType === 'Clone'
@@ -2344,6 +2800,8 @@ export const calculateTelemetryForUser = (
             isComplexProject,
             sceneCount,
             expectedTokenPrice,
+            rootSeeds,
+            multiScenePairs,
         });
     });
 
@@ -2463,8 +2921,14 @@ export const calculateTelemetryForUser = (
                 createdAt,
                 status: 'archived',
                 isArchived: true,
+                isComplexProject:
+                    generationType === 'Complex Generation' ||
+                    generationType === 'Filtered Live Synthesis' ||
+                    (generationType !== 'Direct Hit' && tokensSpent >= TOKEN_PRICING.COMPLEX_QUERY),
                 sceneCount: 1,
                 expectedTokenPrice: tokensSpent || TOKEN_PRICING.SINGLE_SEED,
+                rootSeeds: cleanSeed && cleanSeed !== 'Archived Curation' ? [cleanSeed] : [],
+                multiScenePairs: [],
             });
         });
     }
@@ -3411,6 +3875,10 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                         <div className="space-y-4">
                             <TokenEconomicsKeyStrip isNormalUserView={isNormalUserView} />
                             <TelemetryOverviewCards
+                                aggregateMetrics={aggregateMetrics}
+                                isNormalUserView={isNormalUserView}
+                            />
+                            <ProductDiscoveryOverviewCards
                                 aggregateMetrics={aggregateMetrics}
                                 isNormalUserView={isNormalUserView}
                             />

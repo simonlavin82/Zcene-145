@@ -37,9 +37,9 @@
     var hostname = window.location.hostname;
     var port = window.location.port;
 
-    // Production Domain Guardrail: ONLY load on zcene.online, completely bypass local development.
+    // Production Domain Guardrail: ONLY load on zcene.online or www.zcene.online, completely bypass local development.
     if (
-      hostname === 'zcene.online' &&
+      (hostname === 'zcene.online' || hostname === 'www.zcene.online') &&
       hostname !== 'localhost' &&
       hostname !== '127.0.0.1' &&
       port !== '3000'
@@ -61,7 +61,7 @@
       });
 
       window.gtag('js', new Date());
-      window.gtag('config', measurementId);
+      window.gtag('config', measurementId, { send_page_view: false });
       console.log('[Analytics] GA4 Initialised with consent default (' + consentState + ') for: ' + hostname);
     } else {
       console.log('[Analytics] Sandbox Mode: Google Analytics tag G-WXSEHVYTHJ suppressed for ' + hostname + (port ? ':' + port : ''));
