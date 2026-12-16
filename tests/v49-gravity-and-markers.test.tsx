@@ -1389,10 +1389,11 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(gravityBlock.className).not.toContain('border-b');
       expect(gravityBlock.className).not.toContain('pb-3');
       const singleRootLabel = screen.getByTestId('gravity-single-root-label');
-      expect(singleRootLabel).toHaveTextContent('vs. Title Fight');
+      expect(singleRootLabel).toHaveTextContent('Title Fight');
+      expect(singleRootLabel.textContent).not.toMatch(/\bvs\.?/i);
       expect(singleRootLabel.className).toContain('text-[10px]');
-      expect(within(singleRootLabel).getByText('vs.').className).toContain('text-zinc-500');
-      expect(within(singleRootLabel).getByText('Title Fight').className).toContain('text-zinc-100');
+      expect(singleRootLabel.className).toContain('text-white');
+      expect(singleRootLabel.className).toContain('font-medium');
       expect(singleRootLabel.parentElement?.className).toContain('justify-between');
       expect(screen.queryByTestId('gravity-root-chips')).toBeNull();
       const metersRow = screen.getByTestId('gravity-meters-grid');
@@ -1648,28 +1649,49 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(zineCopyIconWrap.className).toContain('hidden');
       expect(zineCopyIconWrap.className).toContain('group-hover/title:inline-flex');
       expect(zineCopyIconWrap.querySelector('.material-symbols-outlined')).toBeInTheDocument();
-      const zineExpandedPills = screen.getByTestId('zine-expanded-pills');
-      expect(zineExpandedPills.className.split(/\s+/)).toContain('flex');
-      expect(zineExpandedPills.className.split(/\s+/)).not.toContain('hidden');
+      const zineExpandedHeader = screen.getByTestId('zine-expanded-header');
+      expect(zineExpandedHeader.className.split(/\s+/)).not.toContain('hidden');
+      const zineStickyAnchor = screen.getByTestId('zine-sticky-pill-anchor');
+      expect(zineStickyAnchor.className).toContain('h-9');
+      expect(zineStickyAnchor.className).toContain('-mb-9');
+      expect(zineStickyAnchor.className).toContain('print:hidden');
+      const initialPill = screen.getByTestId('zine-sticky-pill');
+      expect(initialPill.className.split(/\s+/)).toContain('opacity-0');
+      expect(initialPill.className.split(/\s+/)).toContain('pointer-events-none');
+
       const zineScrollHost = screen.getByTestId('zine-scroll-host');
-      const stickyCardHeader = zineExpandedPills.closest('.zine-print-card-header')!;
-      const sentinelEl = stickyCardHeader.previousElementSibling as HTMLElement;
+      const sentinelEl = screen.getByTestId('zine-header-sentinel');
       const hostRectSpy = vi.spyOn(zineScrollHost, 'getBoundingClientRect').mockReturnValue({
         top: 0, bottom: 800, left: 0, right: 400, width: 400, height: 800, x: 0, y: 0, toJSON: () => ({}),
       });
-      const sentinelRectSpy = vi.spyOn(sentinelEl, 'getBoundingClientRect').mockReturnValue({
-        top: -20, bottom: -19, left: 0, right: 400, width: 400, height: 1, x: 0, y: -20, toJSON: () => ({}),
-      });
+      let sentinelTop = 2;
+      const sentinelRectSpy = vi.spyOn(sentinelEl, 'getBoundingClientRect').mockImplementation(() => ({
+        top: sentinelTop, bottom: sentinelTop + 1, left: 0, right: 400, width: 400, height: 1, x: 0, y: sentinelTop, toJSON: () => ({}),
+      }));
       fireEvent.scroll(zineScrollHost);
       await waitFor(() => {
-        const stuckClasses = screen.getByTestId('zine-expanded-pills').className.split(/\s+/);
-        expect(stuckClasses).toContain('hidden');
-        expect(stuckClasses).toContain('print:flex');
-        expect(stuckClasses).toContain('mt-0');
+        const stuckPill = screen.getByTestId('zine-sticky-pill');
+        expect(stuckPill.className.split(/\s+/)).toContain('opacity-100');
+        expect(stuckPill.className.split(/\s+/)).toContain('pointer-events-auto');
       });
-      const zineFloatingPill = screen.getByTestId('zine-expanded-pills').closest('.rounded-full');
-      expect(zineFloatingPill?.className).toContain('w-fit');
-      expect(zineFloatingPill?.className).toContain('max-w-full');
+      expect(screen.getByTestId('zine-expanded-header').className.split(/\s+/)).not.toContain('hidden');
+      const zineFloatingPill = screen.getByTestId('zine-sticky-pill');
+      expect(zineFloatingPill.className).toContain('w-fit');
+      expect(zineFloatingPill.className).toContain('max-w-full');
+
+      // Hysteresis deadband (between +4 and +24): stays stuck while scrolling slightly back up
+      sentinelTop = 16;
+      fireEvent.scroll(zineScrollHost);
+      await waitFor(() => {
+        expect(screen.getByTestId('zine-sticky-pill').className.split(/\s+/)).toContain('opacity-100');
+      });
+
+      // Exit threshold (>= +24): un-sticks cleanly
+      sentinelTop = 28;
+      fireEvent.scroll(zineScrollHost);
+      await waitFor(() => {
+        expect(screen.getByTestId('zine-sticky-pill').className.split(/\s+/)).toContain('opacity-0');
+      });
       hostRectSpy.mockRestore();
       sentinelRectSpy.mockRestore();
 
@@ -1847,7 +1869,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       const printLabel = screen.getByTestId('gravity-print-root-label');
       expect(printLabel.className).toContain('hidden');
       expect(printLabel.className).toContain('print:inline');
-      expect(printLabel).toHaveTextContent('vs. Title Fight');
+      expect(printLabel).toHaveTextContent('Title Fight');
 
       // All dots carry .zine-print-gravity-dot + neutral white fills and container carries zine-print-keep
       expect(gravityCard.className).toContain('zine-print-keep');
@@ -1863,7 +1885,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       fireEvent.click(screen.getByTestId('gravity-root-chip-turnstile-us'));
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
       expect(screen.getByTestId('gravity-lineage-meter')).not.toHaveTextContent('via Crossover');
-      expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Turnstile');
+      expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('Turnstile');
 
       // Open portaled +4 popover -> must mount directly under document.body with position: fixed & z-index: 70
       // and list ONLY the 4 hidden overflow roots (omitting Title Fight & Turnstile already visible inline)
@@ -1923,7 +1945,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         />
       );
       expect(screen.queryByTestId('gravity-root-chip-title-fight-us')).toBeNull();
-      expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Radiohead');
+      expect(screen.getByTestId('gravity-print-root-label')).toHaveTextContent('Radiohead');
       expect(screen.getByTestId('gravity-lineage-meter')).toHaveTextContent('Close Peer');
 
       // 25-root overflow scale (5 scenes x 5 roots = 25 max): 2 inline buttons + +23 portaled dropdown
@@ -2538,14 +2560,29 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(rows[0].lineageDots).toBe(5);
       expect(rows[0].soundDots).toBe(5);
 
-      // Suppressed on Root Artists & Labels
+      // Multi-root boards surface cross-scene comparison rows for Root Artists (never self); single-root self-hover and Labels return []
+      const rootMultiRows = computeSnippetGravityRows({
+        node: titleFight,
+        isSeedInOwnScene: true,
+        graphData: data,
+        detailsCache,
+        scenes,
+      });
+      expect(rootMultiRows.length).toBeGreaterThan(0);
+      expect(rootMultiRows.length).toBeLessThanOrEqual(2);
+      expect(rootMultiRows.some((r) => r.rootName === 'Title Fight')).toBe(false);
+      const singleRootData: GraphData = {
+        nodes: data.nodes.map((n) => (n.id === titleFight.id ? n : { ...n, isSceneSeed: false, isSeed: false })),
+        links: data.links,
+      };
       expect(
         computeSnippetGravityRows({
           node: titleFight,
           isSeedInOwnScene: true,
-          graphData: data,
+          graphData: singleRootData,
           detailsCache,
-          scenes,
+          scenes: [{ ...scenes[0], seedArtists: 'Title Fight', seedIds: ['title-fight-us'] }],
+          seedArtists: ['Title Fight'],
         })
       ).toEqual([]);
       expect(
@@ -2650,11 +2687,13 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
       });
 
-      // 3. Hover Root Artist, Label, and Genre -> Gravity strictly suppressed on all three
+      // 3. Hover Root Artist on multi-root board -> cross-scene Gravity shown (excluding self); Label & Genre strictly suppressed
       fireEvent.mouseEnter(rootEl!);
       await waitFor(() => {
         const tip = screen.getByTestId('musicgraph-desktop-hover-tooltip');
-        expect(within(tip).queryByTestId('snippet-zone-1-5-gravity')).toBeNull();
+        const zone = within(tip).getByTestId('snippet-zone-1-5-gravity');
+        expect(zone).toBeInTheDocument();
+        expect(within(zone).queryByText('Title Fight')).toBeNull();
       });
 
       fireEvent.mouseEnter(labelEl!);
@@ -4344,6 +4383,87 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(zone15SpecimenSlice).not.toContain('>vs.<');
       expect(zone15SpecimenSlice).not.toContain('>L<');
       expect(zone15SpecimenSlice).not.toContain('>S<');
+    });
+
+    it('fills up to 2 rows across scenes (active scene root first, then strongest cross-scene root) and returns [] for single-root self-hover or non-artists', () => {
+      const multiScenes: any[] = [
+        { id: 'scene-1', seedArtists: 'Madball', data: { nodes: [] }, createdAt: 1 },
+        { id: 'scene-2', seedArtists: 'Bayside', data: { nodes: [] }, createdAt: 2 },
+        { id: 'scene-3', seedArtists: 'Ryuichi Sakamoto', data: { nodes: [] }, createdAt: 3 },
+      ];
+      const baseDna = {
+        energy: 7,
+        tempo: 6,
+        brightness: 4,
+        density: 7,
+        complexity: 5,
+        acousticness: 2,
+      };
+      const detailsCache = new Map<string, any>([
+        ['Madball', { sonicDna: baseDna, details: { artist: 'Madball', genre: 'Hardcore', origin: 'New York, United States', founded: '1988' } }],
+        ['Bayside', { sonicDna: { ...baseDna, energy: 6, brightness: 5 }, details: { artist: 'Bayside', genre: 'Emo', origin: 'Queens, United States', founded: '2000' } }],
+        ['Ryuichi Sakamoto', { sonicDna: { energy: 3, tempo: 3, brightness: 6, density: 4, complexity: 9, acousticness: 9 }, details: { artist: 'Ryuichi Sakamoto', genre: 'Electronic', origin: 'Tokyo, Japan', founded: '1978' } }],
+        ['Alkaline Trio', { sonicDna: { ...baseDna, energy: 6, brightness: 5 }, details: { artist: 'Alkaline Trio', genre: 'Punk Rock', origin: 'Chicago, United States', founded: '1996' } }],
+      ]);
+      const graphData: any = {
+        nodes: [
+          { id: 'madball', name: 'Madball', type: 'artist', isSeed: true, sceneIds: ['scene-1'], primarySceneId: 'scene-1', category: 'artist' },
+          { id: 'bayside', name: 'Bayside', type: 'artist', isSeed: true, sceneIds: ['scene-2'], primarySceneId: 'scene-2', category: 'artist' },
+          { id: 'ryuichi', name: 'Ryuichi Sakamoto', type: 'artist', isSeed: true, sceneIds: ['scene-3'], primarySceneId: 'scene-3', category: 'artist' },
+          { id: 'alk3', name: 'Alkaline Trio', type: 'artist', sceneIds: ['scene-2'], primarySceneId: 'scene-2', category: 'artist' },
+          { id: 'vagrant', name: 'Vagrant', type: 'label', sceneIds: ['scene-2'], primarySceneId: 'scene-2', category: 'label' },
+        ],
+        links: [
+          { source: 'bayside', target: 'alk3', sceneId: 'scene-2' },
+          { source: 'madball', target: 'alk3', sceneId: 'scene-1' },
+        ],
+      };
+
+      // Non-seed artist in Bayside scene: active scene root (Bayside) first, remaining slot filled by strongest cross-scene root (Madball over Ryuichi Sakamoto)
+      const alkRows = computeSnippetGravityRows({
+        node: graphData.nodes[3],
+        isSeedInOwnScene: false,
+        graphData,
+        detailsCache,
+        scenes: multiScenes,
+        activeSceneId: 'scene-2',
+      });
+      expect(alkRows).toHaveLength(2);
+      expect(alkRows.map((r) => r.rootName)).toEqual(['Bayside', 'Madball']);
+
+      // Root Artist (Madball) on multi-root board excludes self and shows up to 2 cross-scene roots
+      const madballMultiRows = computeSnippetGravityRows({
+        node: graphData.nodes[0],
+        isSeedInOwnScene: true,
+        graphData,
+        detailsCache,
+        scenes: multiScenes,
+        activeSceneId: 'scene-1',
+      });
+      expect(madballMultiRows).toHaveLength(2);
+      expect(madballMultiRows.some((r) => r.rootName === 'Madball')).toBe(false);
+
+      // Single-root self-hover and non-artist nodes return []
+      expect(
+        computeSnippetGravityRows({
+          node: graphData.nodes[0],
+          isSeedInOwnScene: true,
+          graphData,
+          detailsCache,
+          scenes: [multiScenes[0]],
+          activeSceneId: 'scene-1',
+        })
+      ).toEqual([]);
+      expect(
+        computeSnippetGravityRows({
+          node: graphData.nodes[4],
+          isSeedInOwnScene: false,
+          graphData,
+          detailsCache,
+          scenes: multiScenes,
+          activeSceneId: 'scene-2',
+        })
+      ).toEqual([]);
     });
   });
 });

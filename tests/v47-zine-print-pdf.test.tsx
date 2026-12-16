@@ -305,7 +305,7 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     renderZineDetailsPanel();
     const scrollContainer = document.getElementById('magazine-scroll-container')!;
     const cardEl = document.getElementById('magazine-card-fugazi')!;
-    const sentinel = cardEl.querySelector('div.pointer-events-none') as HTMLElement | null;
+    const sentinel = cardEl.querySelector('[data-testid="zine-header-sentinel"]') as HTMLElement | null;
     expect(sentinel).not.toBeNull();
 
     vi.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
@@ -321,15 +321,17 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
       await new Promise((resolve) => setTimeout(resolve, 60));
     });
 
-    const stickyPill = cardEl.querySelector('.zine-print-sticky-pill') as HTMLElement | null;
+    const stickyAnchor = cardEl.querySelector('[data-testid="zine-sticky-pill-anchor"]') as HTMLElement | null;
+    const stickyPillOverlay = cardEl.querySelector('[data-testid="zine-sticky-pill"]') as HTMLElement | null;
+    const staticHeader = cardEl.querySelector('.zine-print-sticky-pill') as HTMLElement | null;
     const cardTitle = cardEl.querySelector('.zine-print-card-title') as HTMLElement | null;
-    expect(stickyPill).not.toBeNull();
-    expect(stickyPill?.className).toContain('print:bg-transparent');
-    expect(stickyPill?.className).toContain('print:border-transparent');
-    expect(stickyPill?.className).toContain('print:rounded-none');
+    expect(stickyAnchor).not.toBeNull();
+    expect(stickyAnchor?.className).toContain('print:hidden');
+    expect(stickyPillOverlay?.className).toContain('opacity-100');
+    expect(staticHeader).not.toBeNull();
     expect(cardTitle).not.toBeNull();
-    expect(cardTitle?.className).toContain('print:text-3xl');
-    expect(cardTitle?.className).toContain('print:font-bold');
+    expect(cardTitle?.className).toContain('text-3xl');
+    expect(cardTitle?.className).toContain('lg:text-5xl');
   });
 
   it('keeps eyebrow pill rows glued to their headings via .zine-print-section-header across Multi-Scene and Single-Scene Zine views', () => {

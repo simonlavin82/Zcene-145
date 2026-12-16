@@ -6346,4 +6346,112 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
       fetchSpy.mockRestore();
     }
   });
+
+  it('Alkaline Trio Past Live regression: exact verified itunesCollectionId studio LP beats earlier-indexed Past Live / (Live) edition without penalizing studio titles containing live', () => {
+    const alkalineAlbums = [
+      {
+        wrapperType: 'collection',
+        artistId: 6366194,
+        collectionId: 1438000999,
+        collectionName: 'Past Live: From Here to Infirmary',
+        primaryGenreName: 'Punk',
+        releaseDate: '2018-11-30T08:00:00Z',
+        trackCount: 12,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/alkaline-past-live/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        artistId: 6366194,
+        collectionId: 1440999888,
+        collectionName: 'From Here to Infirmary (Live)',
+        primaryGenreName: 'Punk',
+        releaseDate: '2018-11-30T08:00:00Z',
+        trackCount: 12,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/alkaline-live-paren/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        artistId: 6366194,
+        collectionId: 1485042701,
+        collectionName: 'From Here to Infirmary',
+        primaryGenreName: 'Punk',
+        releaseDate: '2001-04-03T07:00:00Z',
+        trackCount: 12,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/alkaline-studio-2001/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        artistId: 6366194,
+        collectionId: 1700000001,
+        collectionName: 'Blood, Hair, And Eyeballs',
+        primaryGenreName: 'Punk',
+        releaseDate: '2024-01-26T08:00:00Z',
+        trackCount: 11,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/alkaline-2024/100x100bb.jpg',
+      },
+    ];
+
+    const reconciled = [
+      { albumName: 'From Here to Infirmary', releaseYear: '2001', itunesCollectionId: 1485042701, isEssential: true },
+      { albumName: 'Blood, Hair, And Eyeballs', releaseYear: '2024', itunesCollectionId: 1700000001 },
+    ];
+
+    expect(selectBestArtistArtwork(alkalineAlbums, reconciled)).toBe(
+      'https://is1-ssl.mzstatic.com/image/thumb/alkaline-studio-2001/600x600bb.jpg'
+    );
+
+    // Ordinary studio titles containing the word "live" must NOT be penalized behind older releases
+    const studioLiveWordAlbums = [
+      {
+        wrapperType: 'collection',
+        collectionId: 3001,
+        collectionName: 'Older Debut',
+        primaryGenreName: 'Rock',
+        releaseDate: '1991-01-01T08:00:00Z',
+        trackCount: 10,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/older-debut/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 3002,
+        collectionName: 'Live Through This',
+        primaryGenreName: 'Rock',
+        releaseDate: '1994-04-12T07:00:00Z',
+        trackCount: 12,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/live-through-this/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 3003,
+        collectionName: 'Celebrity Skin (Live)',
+        primaryGenreName: 'Rock',
+        releaseDate: '2020-01-01T08:00:00Z',
+        trackCount: 12,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/celebrity-live/100x100bb.jpg',
+      },
+    ];
+    const studioLiveWordReconciled = [
+      { albumName: 'Older Debut', releaseYear: '1991', itunesCollectionId: 3001 },
+      { albumName: 'Live Through This', releaseYear: '1994', itunesCollectionId: 3002 },
+    ];
+    expect(selectBestArtistArtwork(studioLiveWordAlbums, studioLiveWordReconciled)).toBe(
+      'https://is1-ssl.mzstatic.com/image/thumb/live-through-this/600x600bb.jpg'
+    );
+
+    // Live-only fallback still returns valid artwork gracefully
+    const liveOnlyAlbums = [
+      {
+        wrapperType: 'collection',
+        collectionId: 4001,
+        collectionName: 'Past Live: From Here to Infirmary',
+        primaryGenreName: 'Punk',
+        releaseDate: '2018-11-30T08:00:00Z',
+        trackCount: 12,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/alkaline-past-live/100x100bb.jpg',
+      },
+    ];
+    expect(selectBestArtistArtwork(liveOnlyAlbums, [])).toBe(
+      'https://is1-ssl.mzstatic.com/image/thumb/alkaline-past-live/600x600bb.jpg'
+    );
+  });
 });

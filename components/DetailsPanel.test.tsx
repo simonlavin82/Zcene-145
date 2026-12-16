@@ -4622,10 +4622,13 @@ describe('DetailsPanel', () => {
                     );
 
                     const cardHeading = screen.getByRole('heading', { level: 3 });
-                    const headingWrapper = cardHeading.closest('.z-40');
-                    expect(headingWrapper).not.toBeNull();
-                    expect(headingWrapper?.className).toContain('relative');
-                    expect(headingWrapper?.className).not.toContain('sticky top-0');
+                    const expandedHeader = cardHeading.closest('[data-testid="zine-expanded-header"]');
+                    expect(expandedHeader).not.toBeNull();
+                    const headerTokens = expandedHeader?.className.split(/\s+/) || [];
+                    expect(headerTokens).toContain('relative');
+                    expect(headerTokens).not.toContain('sticky');
+                    const stickyPill = screen.getByTestId('zine-sticky-pill');
+                    expect(stickyPill.className).toContain('opacity-0');
                 });
 
                 it('smoothly scrolls #magazine-scroll-container when selectedNode has a multi-scene namespaced ID matching a bare card', async () => {
@@ -8871,7 +8874,7 @@ describe('DetailsPanel', () => {
                 expect(promotedChip).toHaveAttribute('aria-pressed', 'true');
                 expect(within(zineCard!).getByTestId('gravity-lineage-meter')).toHaveTextContent('Unlinked');
                 expect(within(zineCard!).getByTestId('gravity-sound-meter')).toHaveTextContent('Sonic Contrast');
-                expect(within(zineCard!).getByTestId('gravity-print-root-label')).toHaveTextContent('vs. Madball');
+                expect(within(zineCard!).getByTestId('gravity-print-root-label')).toHaveTextContent('Madball');
 
                 // 2. Deep Cuts panel mode stays live-synced with Zine selection, resets cleanly on default root, and keeps +1 popover at z-index 70
                 rerender(

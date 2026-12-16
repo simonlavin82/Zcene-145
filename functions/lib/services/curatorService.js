@@ -3935,7 +3935,7 @@ const evaluateGenreDistanceScore = (itunesGenreRaw, zceneGenreRaw, summaryRaw) =
 exports.evaluateGenreDistanceScore = evaluateGenreDistanceScore;
 const SOUNDTRACK_ALBUM_RE = /\b(original motion picture soundtrack|motion picture soundtrack|original soundtrack|original score|film score|soundtrack|o\.?s\.?t\.?)\b/i;
 const HOLIDAY_ALBUM_RE = /\b(christmas|x-?mas|holiday|yuletide|noel)\b/i;
-const SECONDARY_RELEASE_RE = /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|unplugged|remixes|remix)\b|\s*-\s*single\b|\(single\)/i;
+const SECONDARY_RELEASE_RE = /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|past live|unplugged|remixes|remix)\b|\(\s*(?:past\s+)?live(?:\b[^)]*)?\)|\[\s*(?:past\s+)?live(?:\b[^\]]*)?\]|\s+-\s+(?:single|live)\b|\(single\)/i;
 const KARAOKE_TRIBUTE_BLOCK_RE = /\b(karaoke|tribute|in the style of|made famous by|cover version|lullaby renditions?|rockabye baby|8-bit|ringtone)\b/i;
 const NON_MUSICAL_APPLE_GENRE_TOKENS = [
     'karaoke', 'tribute', 'comedy', 'spoken word', 'podcast', 'audiobook',
@@ -4883,8 +4883,12 @@ const selectBestArtistArtwork = (itunesAlbums, reconciledDiscography = [], conte
         const albCid = Number(alb.collectionId);
         // Match against reconciledDiscography (exact itunesCollectionId first, then fuzzy title+year)
         let matchedIdx = -1;
+        let matchedByCollectionId = false;
         if (albCid > 0 && !isNaN(albCid)) {
             matchedIdx = discogItems.findIndex((item) => Number(item?.itunesCollectionId) > 0 && Number(item.itunesCollectionId) === albCid);
+            if (matchedIdx !== -1) {
+                matchedByCollectionId = true;
+            }
         }
         if (matchedIdx === -1) {
             matchedIdx = discogItems.findIndex((item) => {
@@ -4916,6 +4920,7 @@ const selectBestArtistArtwork = (itunesAlbums, reconciledDiscography = [], conte
             alb,
             upgradedUrl,
             matchedIdx,
+            matchedByCollectionId,
             matchedItem,
             hygieneScore,
             hygieneBand,
@@ -4930,6 +4935,9 @@ const selectBestArtistArtwork = (itunesAlbums, reconciledDiscography = [], conte
         essentialMatches.sort((a, b) => {
             if (a.matchedIdx !== b.matchedIdx)
                 return a.matchedIdx - b.matchedIdx;
+            if (a.matchedByCollectionId !== b.matchedByCollectionId) {
+                return a.matchedByCollectionId ? -1 : 1;
+            }
             if (b.hygieneScore !== a.hygieneScore)
                 return b.hygieneScore - a.hygieneScore;
             return a.idx - b.idx;
@@ -4944,6 +4952,9 @@ const selectBestArtistArtwork = (itunesAlbums, reconciledDiscography = [], conte
                 return b.hygieneBand - a.hygieneBand;
             if (b.effectiveYear !== a.effectiveYear)
                 return b.effectiveYear - a.effectiveYear;
+            if (a.matchedByCollectionId !== b.matchedByCollectionId) {
+                return a.matchedByCollectionId ? -1 : 1;
+            }
             if (b.hygieneScore !== a.hygieneScore)
                 return b.hygieneScore - a.hygieneScore;
             if (b.albDateMs !== a.albDateMs)

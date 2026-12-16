@@ -979,12 +979,14 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 boundaryTop = scrollContainer.getBoundingClientRect().top;
             }
 
-            // Add a 1px buffer to ensure smooth trigger
-            const isStuck = rect.top <= boundaryTop + 1;
+            // 20px hysteresis deadband prevents scroll-edge oscillation on desktop & mobile
+            const nextStuck = lastStuck
+                ? rect.top < boundaryTop + 24
+                : rect.top <= boundaryTop + 4;
 
-            if (isStuck !== lastStuck) {
-                lastStuck = isStuck;
-                setIsHeaderStuck(isStuck);
+            if (nextStuck !== lastStuck) {
+                lastStuck = nextStuck;
+                setIsHeaderStuck(nextStuck);
             }
         };
 
@@ -1755,47 +1757,85 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             </div>
                         </div>
 
-                        <div ref={sentinelRef} className="w-full h-[1px] -mt-[1px] pointer-events-none" />
-                        {/* 2. Artist Name & Pills (Zine Mode) */}
+                        {/* 2. Floating Slim Pill Overlay (zero in-flow height; opacity-only toggle) */}
                         <div
-                            className={`transition-all duration-300 flex-shrink-0 z-40 w-full zine-print-card-header ${isHeaderStuck ? 'sticky top-2' : 'relative'}`}
+                            data-testid="zine-sticky-pill-anchor"
+                            className="sticky top-2 z-40 h-9 -mb-9 w-full pointer-events-none print:hidden"
                         >
-                            <div className={`zine-print-sticky-pill transition-[background-color,border-color,box-shadow,padding] duration-300 ${isHeaderStuck
-                                ? 'w-fit max-w-full bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4 print:w-full print:bg-transparent print:border-transparent print:rounded-none print:px-0 print:pt-2 print:pb-1 print:ml-0 print:shadow-none'
-                                : 'w-full bg-transparent border border-transparent px-0 pt-2 pb-1'
-                                }`}>
-                                <div className={`flex flex-col ${isHeaderStuck ? 'gap-0 print:gap-1.5' : 'gap-1.5'} min-w-0 flex-grow transition-all duration-300`}>
-                                    <div className="flex items-center gap-2">
-                                        <div
-                                            onClick={handleCopyId}
-                                            className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
-                                            title="Click to copy name"
-                                        >
-                                            <h3 className={`zine-print-card-title ${isHeaderStuck ? 'text-base font-medium print:text-3xl print:font-bold print:tracking-tight' : headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0`}>
-                                                <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
-                                            </h3>
-                                            <span
-                                                data-testid="zine-title-copy-icon"
-                                                className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
-                                                    ? 'inline-flex text-primary scale-110'
-                                                    : 'hidden group-hover/title:inline-flex text-zinc-500'
-                                                    }`}
-                                            >
-                                                <span className="material-symbols-outlined !text-[16px] leading-none">
-                                                    {isIdCopied ? 'check' : 'content_copy'}
-                                                </span>
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div
-                                        data-testid="zine-expanded-pills"
-                                        className={`flex-wrap items-center gap-2 transition-all duration-300 overflow-hidden ${isHeaderStuck ? 'hidden print:flex mt-0 print:mt-1 print:max-h-none print:opacity-100' : 'flex max-h-10 opacity-100 mt-1'}`}
+                            <div
+                                data-testid="zine-sticky-pill"
+                                aria-hidden={!isHeaderStuck}
+                                className={`w-fit max-w-full bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4 transition-opacity duration-150 ${
+                                    isHeaderStuck
+                                        ? 'opacity-100 pointer-events-auto'
+                                        : 'opacity-0 pointer-events-none select-none'
+                                }`}
+                            >
+                                <div
+                                    onClick={isHeaderStuck ? handleCopyId : undefined}
+                                    className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
+                                    title={isHeaderStuck ? 'Click to copy name' : undefined}
+                                >
+                                    <span className="text-base font-medium text-white leading-[0.9] py-1 break-words min-w-0">
+                                        <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
+                                    </span>
+                                    <span
+                                        data-testid="zine-sticky-copy-icon"
+                                        className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
+                                            ? 'inline-flex text-primary scale-110'
+                                            : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                            }`}
                                     >
-                                        {metadataPills}
-                                    </div>
+                                        <span className="material-symbols-outlined !text-[16px] leading-none">
+                                            {isIdCopied ? 'check' : 'content_copy'}
+                                        </span>
+                                    </span>
                                 </div>
                             </div>
                         </div>
+
+                        {/* 3. Static In-Flow Full-Size Header (never collapses on scroll; preserved 1:1 on print) */}
+                        <div
+                            data-testid="zine-expanded-header"
+                            className="relative z-10 flex-shrink-0 w-full zine-print-card-header zine-print-sticky-pill pt-2 pb-1"
+                        >
+                            <div className="flex flex-col gap-1.5 min-w-0 flex-grow">
+                                <div className="flex items-center gap-2">
+                                    <div
+                                        onClick={handleCopyId}
+                                        className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
+                                        title="Click to copy name"
+                                    >
+                                        <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0`}>
+                                            <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
+                                        </h3>
+                                        <span
+                                            data-testid="zine-title-copy-icon"
+                                            className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
+                                                ? 'inline-flex text-primary scale-110'
+                                                : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                                }`}
+                                        >
+                                            <span className="material-symbols-outlined !text-[16px] leading-none">
+                                                {isIdCopied ? 'check' : 'content_copy'}
+                                            </span>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div
+                                    data-testid="zine-expanded-pills"
+                                    className="flex flex-wrap items-center gap-2 mt-1"
+                                >
+                                    {metadataPills}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            ref={sentinelRef}
+                            data-testid="zine-header-sentinel"
+                            className="w-full h-[1px] -mt-[1px] pointer-events-none"
+                        />
                     </>
                 ) : (
                     <>

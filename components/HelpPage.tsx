@@ -282,9 +282,8 @@ const DeepCutMock = () => (
         <div className="@container px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
             <div className="flex items-center justify-between text-[10px]">
                 <span className="font-semibold uppercase tracking-[0.2em] text-zinc-500">Gravity</span>
-                <span className="text-[10px] leading-snug">
-                    <span className="text-zinc-500 font-normal">vs.</span>{' '}
-                    <span className="text-zinc-100 font-medium">The Get Up Kids</span>
+                <span className="text-[10px] font-medium leading-snug text-white">
+                    The Get Up Kids
                 </span>
             </div>
             <div className="grid grid-cols-1 @[350px]:grid-cols-2 gap-x-3 gap-y-1.5 w-full min-w-0">

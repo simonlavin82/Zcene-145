@@ -83,14 +83,15 @@ export function resolveArtistSonicDnaFromCache(
 
 /**
  * Computes read-only Map Snippet Gravity rows for a hovered/pinned artist node:
- * - Suppressed completely on non-artists and on Root Artists (`isSeedInOwnScene`).
- * - Strictly scoped to the node's own scene root(s).
- * - Single-root scene -> 1 row; multi-root scene -> up to 2 rows max ranked by
- *   Lineage strength, tie-broken by Sound similarity, then scene root order.
+ * - Suppressed completely on non-artists (Labels, Genres, Origins, Founded) and on single-root self-hover.
+ * - Draws from all unique project roots (excluding self), capped strictly at 2 rows max:
+ *   1. Active/own scene root(s) first, ordered by strongest Lineage then Sound then scene order.
+ *   2. Any remaining slot up to 2 filled by cross-scene project root(s), ranked by strongest
+ *      Lineage, then Sound similarity, then scene order.
  */
 export function computeSnippetGravityRows(params: {
   node: Node;
-  isSeedInOwnScene: boolean;
+  isSeedInOwnScene?: boolean;
   graphData: GraphData;
   detailsCache?: Map<string, NodeDetails> | null;
   scenes?: ProjectScene[];
@@ -100,7 +101,6 @@ export function computeSnippetGravityRows(params: {
 }): SnippetGravityRow[] {
   const {
     node,
-    isSeedInOwnScene,
     graphData,
     detailsCache,
     scenes = [],
@@ -109,7 +109,7 @@ export function computeSnippetGravityRows(params: {
     activeSceneId,
   } = params;
 
-  if (!node || node.type !== 'artist' || isSeedInOwnScene) {
+  if (!node || node.type !== 'artist') {
     return [];
   }
 
@@ -117,7 +117,6 @@ export function computeSnippetGravityRows(params: {
     ? node.id.split('::')[0].toLowerCase()
     : undefined;
   const ownSceneId = (node.sceneId || rawSceneFromId || '').toLowerCase() || undefined;
-  const restrictToSceneIds = ownSceneId ? [ownSceneId] : undefined;
 
   const rankedRoots = resolveGravityTargetRoots({
     artistId: node.canonicalId || node.id,
@@ -127,7 +126,6 @@ export function computeSnippetGravityRows(params: {
     crossSceneLinks,
     scenes,
     seedArtists,
-    restrictToSceneIds,
     excludeSelf: true,
   });
 
@@ -139,7 +137,7 @@ export function computeSnippetGravityRows(params: {
     [node.id]
   );
 
-  const enriched: Array<SnippetGravityRow & { primarySceneIndex: number }> = rankedRoots.map(
+  const enriched: Array<SnippetGravityRow & { primarySceneIndex: number; isActiveSceneRoot: boolean }> = rankedRoots.map(
     (root) => {
       const rootSonicDna = resolveArtistSonicDnaFromCache(
         detailsCache,
@@ -157,11 +155,15 @@ export function computeSnippetGravityRows(params: {
         soundLabel: sound ? sound.label : null,
         soundSimilarity: sound ? sound.similarity : null,
         primarySceneIndex: root.primarySceneIndex,
+        isActiveSceneRoot: root.isActiveSceneRoot,
       };
     }
   );
 
   enriched.sort((a, b) => {
+    if (a.isActiveSceneRoot !== b.isActiveSceneRoot) {
+      return a.isActiveSceneRoot ? -1 : 1;
+    }
     if (Math.abs(a.lineageStrength - b.lineageStrength) > 1e-9) {
       return b.lineageStrength - a.lineageStrength;
     }
@@ -176,7 +178,9 @@ export function computeSnippetGravityRows(params: {
     return a.rootName.localeCompare(b.rootName);
   });
 
-  return enriched.slice(0, MAX_SNIPPET_GRAVITY_ROWS).map(({ primarySceneIndex: _idx, ...row }) => row);
+  return enriched
+    .slice(0, MAX_SNIPPET_GRAVITY_ROWS)
+    .map(({ primarySceneIndex: _idx, isActiveSceneRoot: _active, ...row }) => row);
 }
 
 // --- Shared 5-Dot Meter Primitive ---
@@ -696,12 +700,10 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
         {!isMultiRoot ? (
           <span
             data-testid="gravity-single-root-label"
-            className="inline-flex items-baseline justify-end gap-1 text-[10px] leading-snug min-w-0"
+            title={activeRoot.displayName}
+            className="text-[10px] font-medium leading-snug text-white truncate min-w-0 text-right print:text-zinc-700"
           >
-            <span className="text-zinc-500 font-normal shrink-0">vs.</span>{' '}
-            <span title={activeRoot.displayName} className="text-zinc-100 font-medium truncate print:text-zinc-700">
-              {activeRoot.displayName}
-            </span>
+            {activeRoot.displayName}
           </span>
         ) : (
           <>
@@ -709,7 +711,7 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
               data-testid="gravity-print-root-label"
               className="hidden print:inline text-[10px] font-medium text-zinc-600 min-w-0 max-w-full truncate print:whitespace-normal print:break-words"
             >
-              vs. {activeRoot.displayName}
+              {activeRoot.displayName}
             </span>
             <div
               data-testid="gravity-root-chips"

@@ -2591,15 +2591,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     const nodeDna = rawNodeDna ? stripEmDashes(rawNodeDna) : undefined;
                     const snippetImageUrl = d.type === 'artist' ? resolveSnippetArtworkUrl(d, liveDetailsCache) : undefined;
 
-                    // V49.0: Read-only Map Snippet Gravity rows (strictly non-seed artists, own scene root(s), <=2 rows)
-                    const isSeedForGravity =
-                        isNodeSeedInOwnScene(d, seedArtists) ||
-                        (typeof d.isSceneSeed !== 'boolean' && Boolean(d.isSeed));
+                    // V49.0: Read-only Map Snippet Gravity rows (all artists excluding self, own scene first, <=2 rows)
                     const gravityRows =
-                        d.type === 'artist' && !isSeedForGravity
+                        d.type === 'artist'
                             ? computeSnippetGravityRows({
                                 node: d,
-                                isSeedInOwnScene: false,
                                 graphData: data,
                                 detailsCache: liveDetailsCache,
                                 scenes: scenesRef.current,
