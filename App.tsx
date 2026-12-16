@@ -12,6 +12,8 @@ import { serializePersistedChatHistories } from './services/qaContextBuilder';
 import { normalizeArtistId, normalizeLabelId, readArtistCacheMany, readLabelCacheMany, writeArtistCacheMany, assembleGraphFromCache, incrementCacheHit, readLegacyArtistCache, normalizeGraphData, extractArtistSubGraph, isCacheExpired, getArtistDocWithRedirect, getEntityDocWithRedirect, getLabelDocWithRedirect, getAnyEntityDocWithRedirect, titleCaseArtistId, cleanArtistDisplayName, getProjectDisplayTitle, findCanonicalNodeForArtist, buildCompositeCacheKey, enforceArtistCacheSchema, stripUndefinedProperties, isNodeInSeedList, extractCountrySlug, triggerAssetHealing, stripCountrySlug, canonicalizeEntitySlugWithCountry, stripLeadingTheFromSlug } from './services/artistCacheService';
 import {
   playReadyChime,
+  unlockAudioContext,
+  installAudioContextGestureUnlocker,
   setReadyFavicon,
   restoreDefaultFavicon,
   resolveNotificationDocumentTitle,
@@ -4694,6 +4696,7 @@ const App: React.FC = () => {
   }, [hasUnreadReadyAlert]);
 
   useEffect(() => () => { restoreDefaultFavicon(); }, []);
+  useEffect(() => installAudioContextGestureUnlocker(), []);
 
   useEffect(() => {
     const hasCuratedGraph = Boolean(graphData && graphData.nodes && graphData.nodes.length > 0);
@@ -9592,7 +9595,12 @@ const App: React.FC = () => {
         let wasStrandedHeal = false;
         const resolvedStatus = (() => {
           // Safeguard 2: Only auto-heal stranded projects when not actively in Stage 1 curation in current session
-          const isActivelyCuratingThisProj = docSnap.id === currentProjectIdRef.current && (isCurrentlyCurating || isProjectLoadingRef.current || isPreFlightChecking);
+          const isActivelyCuratingThisProj = docSnap.id === currentProjectIdRef.current && (
+            projectStatusRef.current === 'curating' ||
+            Boolean(activeJobIdRef.current) ||
+            isProjectLoadingRef.current ||
+            isPreFlightCheckingRef.current
+          );
           if ((data.status === 'curating' || data.status === 'idle') && !data.activeJobId && !isActivelyCuratingThisProj) {
             const parsedScenesList = data.scenes ? parseProjectScenes(data.scenes) : [];
             const hasNodes = (typeof data.graphData === 'string' && data.graphData.length > 20) || parsedScenesList.some((s: any) => (s.graphData?.nodes?.length ?? 0) > 0);
@@ -10160,7 +10168,10 @@ const App: React.FC = () => {
       let canonicalizedSavedLayout: CanvasNodeRef[] | null = null;
 
       // Safeguard 2: Auto-heal stranded curation without an active job (when not actively curating in session)
-      const isActivelyCuratingThisProj = isCurrentlyCurating || isPreFlightChecking;
+      const isActivelyCuratingThisProj =
+        projectStatusRef.current === 'curating' ||
+        Boolean(activeJobIdRef.current) ||
+        isPreFlightCheckingRef.current;
       if ((incomingStatus === 'curating' || incomingStatus === 'idle') && !incomingJobId && !isActivelyCuratingThisProj) {
         let hasNodes = localHasGraph || (typeof data.graphData === 'string' && data.graphData.length > 20);
         if (!hasNodes && data.scenes) {
@@ -14081,6 +14092,7 @@ const App: React.FC = () => {
         errorMessage={filterGuidanceState?.errorMessage}
         onReRun={(newFilters) => {
           if (filterGuidanceState) {
+            unlockAudioContext();
             const seeds = filterGuidanceState.seedArtists.join('::');
             setDiscoveryFilters(newFilters);
             setFilterGuidanceState(null);

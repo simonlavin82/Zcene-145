@@ -88,7 +88,7 @@ export {
   Select,
 } from './ui/Primitives';
 import { ArrowLeft, Pin } from 'lucide-react';
-import { GravityDots } from './GravityReadout';
+import { GravityDots, SnippetGravityStrip } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { CountryFilterDropdown, ArtistVerificationCard, DisambiguationRadio, EscapeHatchCombobox, CurationFailureModal } from './SharedModals';
@@ -6693,7 +6693,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Map Snippet Zone 1.5</span>
-                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Bridge Scene artists). In Deep Cuts (omitted in Zine View and PDF print), a subtle <code>14px</code> portaled <code>&lt;InfoTooltip placement=&quot;bottom&quot; /&gt;</code> next to <code>GRAVITY</code> explains Lineage and Sound in plain English on hover, focus, or tap.
+                                            Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets (capped at <code>&lt;= 2</code> rows for Bridge Scene artists). Each row sits strictly on one single line with no <code>vs.</code> prefix, a truncated root label on the left (<code>min-w-0 flex-1 truncate</code>), and right-aligned fixed-width <code>LINEAGE</code> and <code>SOUND</code> 5-dot columns (<code>w-[90px]</code> and <code>w-[78px]</code>) that stay vertically aligned across rows. In Deep Cuts (omitted in Zine View and PDF print), a subtle <code>14px</code> portaled <code>&lt;InfoTooltip placement=&quot;bottom&quot; /&gt;</code> next to <code>GRAVITY</code> explains Lineage and Sound in plain English on hover, focus, or tap.
                                         </li>
                                     </ul>
                                 </div>
@@ -6730,18 +6730,34 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="pt-3 border-t border-zinc-800/80 space-y-2">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Map Snippet Zone 1.5 (Read-Only)</p>
-                                        <div className="rounded-lg bg-zinc-900/70 border border-zinc-800/80 px-3 py-2 flex items-center justify-between gap-2 text-[10px]">
-                                            <span className="truncate"><span className="text-zinc-500">vs.</span> <span className="text-zinc-100 font-medium">Jimmy Eat World</span></span>
-                                            <div className="flex items-center gap-2.5 shrink-0">
-                                                <span className="inline-flex items-center gap-1 text-zinc-300">
-                                                    <span className="text-zinc-500">L</span>
-                                                    <GravityDots dots={5} tone="lineage" kind="Lineage" label="Inner Circle" size="sm" />
-                                                </span>
-                                                <span className="inline-flex items-center gap-1 text-zinc-300">
-                                                    <span className="text-zinc-500">S</span>
-                                                    <GravityDots dots={4} tone="sound" kind="Sound" label="Close DNA" size="sm" />
-                                                </span>
-                                            </div>
+                                        <div
+                                            data-testid="design-system-snippet-gravity-specimen"
+                                            className="w-full max-w-[320px] rounded-lg bg-zinc-900/70 border border-zinc-800/80 px-3.5 py-2"
+                                        >
+                                            <SnippetGravityStrip
+                                                rows={[
+                                                    {
+                                                        rootCanonicalId: 'ludwig-van-beethoven-de',
+                                                        rootName: 'Ludwig van Beethoven',
+                                                        lineageDots: 1,
+                                                        lineageLabel: 'Far Edge',
+                                                        lineageStrength: 0.25,
+                                                        soundDots: 2,
+                                                        soundLabel: 'Distant Echo',
+                                                        soundSimilarity: 0.35,
+                                                    },
+                                                    {
+                                                        rootCanonicalId: 'madball-us',
+                                                        rootName: 'Madball',
+                                                        lineageDots: 1,
+                                                        lineageLabel: 'Far Edge',
+                                                        lineageStrength: 0.25,
+                                                        soundDots: 1,
+                                                        soundLabel: 'Sonic Contrast',
+                                                        soundSimilarity: 0.15,
+                                                    },
+                                                ]}
+                                            />
                                         </div>
                                     </div>
                                 </div>

@@ -117,7 +117,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
   });
 
   describe('V45.10 Studio-Album Artwork Priority, Spacing-Collapsed Fallback & iTunes 403/429 Backoff', () => {
-    it('selectBestArtistArtwork selects Adult Themes for Voice over Crank: High Voltage OST even when Crank OST is index 0', () => {
+    it('selectBestArtistArtwork picks latest verified album when unflagged (Mondo cane 2010 over 1997 debut & OSTs) and prioritizes isEssential when flagged', () => {
       const mikePattonAlbums = [
         {
           wrapperType: 'collection',
@@ -163,8 +163,16 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         { albumName: 'Mondo cane', releaseYear: '2010' },
       ];
 
-      const selected = selectBestArtistArtwork(mikePattonAlbums, reconciled);
-      expect(selected).toBe('https://is1-ssl.mzstatic.com/image/thumb/Music/adult-themes/600x600bb.jpg');
+      const selectedLatest = selectBestArtistArtwork(mikePattonAlbums, reconciled);
+      expect(selectedLatest).toBe('https://is1-ssl.mzstatic.com/image/thumb/Music/mondo-cane/600x600bb.jpg');
+
+      const essentialReconciled = [
+        { albumName: 'Adult Themes for Voice', releaseYear: '1997', isEssential: true },
+        { albumName: 'Pranzo Oltranzista', releaseYear: '1997' },
+        { albumName: 'Mondo cane', releaseYear: '2010' },
+      ];
+      const selectedEssential = selectBestArtistArtwork(mikePattonAlbums, essentialReconciled);
+      expect(selectedEssential).toBe('https://is1-ssl.mzstatic.com/image/thumb/Music/adult-themes/600x600bb.jpg');
     });
 
     it('selectBestArtistArtwork deprioritizes Greatest Hits / Live / Single behind studio LPs, and falls back to soundtrack if only soundtracks exist', () => {
@@ -1880,7 +1888,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         );
 
         expect(res.itunesArtistId).toBe(31536457);
-        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/trhw/state/600x600bb.jpg');
+        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/trhw/horizon/600x600bb.jpg');
         expect(res.reconciledDiscography.map((d) => d.albumName)).toEqual(['State of Feeling Concentration', 'Horizon']);
 
         // Calling with an input that already starts with "The " must NEVER query "The The ..."
@@ -2540,7 +2548,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         );
 
         expect(res.itunesArtistId).toBe(31535979);
-        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/fairweather/alaska/600x600bb.jpg');
+        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/fairweather/st/600x600bb.jpg');
         expect(res.reconciledDiscography).toEqual([
           { albumName: 'Alaska', releaseYear: '2001', itunesCollectionId: 493670001 },
           { albumName: 'Lusitania', releaseYear: '2003', itunesCollectionId: 493670002 },
@@ -3042,7 +3050,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
           '1996'
         );
         expect(res.itunesArtistId).toBe(3116895);
-        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/mcd/empty-bottles/600x600bb.jpg');
+        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/mcd/in-name/600x600bb.jpg');
         expect(res.reconciledDiscography.map((d) => d.albumName)).toEqual([
           'Empty Bottles, Broken Hearts',
           'In Name and Blood',
@@ -3246,7 +3254,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
           '1991'
         );
         expect(rescued.itunesArtistId).toBe(75264551);
-        expect(rescued.imageUrl).toBe('https://is1-ssl.mzstatic.com/radon/28/600x600bb.jpg');
+        expect(rescued.imageUrl).toBe('https://is1-ssl.mzstatic.com/radon/ep/600x600bb.jpg');
         expect(rescued.reconciledDiscography.map((d) => d.albumName)).toEqual(['28', 'Gainesville EP']);
         expect(rescued.reconciledDiscography.some((d) => d.albumName.includes('Trap'))).toBe(false);
       } finally {
@@ -3819,7 +3827,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         expect(madballLookups[0]).not.toContain('country=');
         expect(madballLookups[1]).toContain('country=GB');
         expect(res.itunesArtistId).toBe(7255611);
-        // Primary imageUrl preserved unchanged
+        // Latest verified album (Demonstrating My Style, 1996) wins over Set It Off (1994)
         expect(res.imageUrl).toBe('https://example.com/dms-us/600x600bb.jpg');
         expect(res.reconciledDiscography).toEqual([
           { albumName: 'Set It Off', releaseYear: '1994', itunesCollectionId: 214479100 },
@@ -3891,7 +3899,7 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
         expect(ukLookups).toHaveLength(2);
         expect(ukLookups[0]).toContain('country=GB');
         expect(ukLookups[1]).not.toContain('country=');
-        expect(resMissing.imageUrl).toBe('https://example.com/dummy-gb/600x600bb.jpg');
+        expect(resMissing.imageUrl).toBe('https://example.com/third-us/600x600bb.jpg');
         expect(resMissing.reconciledDiscography.map((d) => d.albumName)).toEqual(['Dummy', 'Third']);
 
         // Subcase B2: All LLM albums matched on GB -> 0 secondary lookup
@@ -6167,6 +6175,175 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
       expect(res.rateLimited).toBeUndefined();
     } finally {
       capSpy.mockRestore();
+    }
+  });
+
+  it('Artist Artwork Priority: selects verified isEssential over newer albums, falls back to latest verified releaseYear (never debut), and requires zero extra fetch calls', async () => {
+    // 1. Direct unit check: <= 3 albums (no isEssential allowed) -> latest verified album wins over earliest debut
+    const smallCatalogAlbums = [
+      {
+        wrapperType: 'collection',
+        collectionId: 1001,
+        collectionName: 'Obscure Debut',
+        primaryGenreName: 'Rock',
+        releaseDate: '2001-03-01T08:00:00Z',
+        trackCount: 9,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/debut/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 1002,
+        collectionName: 'Middle Album',
+        primaryGenreName: 'Rock',
+        releaseDate: '2006-05-01T07:00:00Z',
+        trackCount: 10,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/middle/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 1003,
+        collectionName: 'Latest Record',
+        primaryGenreName: 'Rock',
+        releaseDate: '2019-09-12T07:00:00Z',
+        trackCount: 11,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/latest/100x100bb.jpg',
+      },
+    ];
+    const smallDiscog = [
+      { albumName: 'Obscure Debut', releaseYear: '2001', itunesCollectionId: 1001 },
+      { albumName: 'Middle Album', releaseYear: '2006', itunesCollectionId: 1002 },
+      { albumName: 'Latest Record', releaseYear: '2019', itunesCollectionId: 1003 },
+    ];
+    expect(selectBestArtistArtwork(smallCatalogAlbums, smallDiscog)).toBe(
+      'https://is1-ssl.mzstatic.com/image/thumb/latest/600x600bb.jpg'
+    );
+
+    // 2. Non-Apple / disallowed host on essential album is ignored in favor of valid Apple CDN verified artwork
+    const mixedHostAlbums = [
+      {
+        wrapperType: 'collection',
+        collectionId: 2001,
+        collectionName: 'Essential Non Apple',
+        primaryGenreName: 'Rock',
+        releaseDate: '2005-01-01T08:00:00Z',
+        trackCount: 10,
+        artworkUrl100: 'https://upload.wikimedia.org/fake-cover.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 2002,
+        collectionName: 'Verified Modern LP',
+        primaryGenreName: 'Rock',
+        releaseDate: '2018-01-01T08:00:00Z',
+        trackCount: 10,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/modern/100x100bb.jpg',
+      },
+    ];
+    const mixedDiscog = [
+      { albumName: 'Essential Non Apple', releaseYear: '2005', itunesCollectionId: 2001, isEssential: true },
+      { albumName: 'Verified Modern LP', releaseYear: '2018', itunesCollectionId: 2002 },
+    ];
+    expect(selectBestArtistArtwork(mixedHostAlbums, mixedDiscog)).toBe(
+      'https://is1-ssl.mzstatic.com/image/thumb/modern/600x600bb.jpg'
+    );
+
+    // 3. Full scrapeImageUrlBackend integration: essentialAlbums selects Essential artwork with zero extra fetch calls
+    const pacer = createItunesPacer({
+      minIntervalMs: 0,
+      cooldownMs: 10,
+      maxCooldownRetries: 0,
+      deadlineMs: Date.now() + 60_000,
+    });
+    let callCount = 0;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+      callCount += 1;
+      const url = String(input);
+      if (url.includes('entity=musicArtist')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [{ wrapperType: 'artist', artistId: 901234, artistName: 'Title Fight', primaryGenreName: 'Alternative' }],
+          }),
+        } as any;
+      }
+      if (url.includes('lookup?id=901234')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'collection',
+                artistId: 901234,
+                collectionId: 501,
+                collectionName: 'Shed',
+                primaryGenreName: 'Alternative',
+                releaseDate: '2011-05-03T07:00:00Z',
+                trackCount: 12,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/shed/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 901234,
+                collectionId: 502,
+                collectionName: 'Floral Green',
+                primaryGenreName: 'Alternative',
+                releaseDate: '2012-09-18T07:00:00Z',
+                trackCount: 11,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/floral-green/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 901234,
+                collectionId: 503,
+                collectionName: 'Hyperview',
+                primaryGenreName: 'Alternative',
+                releaseDate: '2015-02-03T08:00:00Z',
+                trackCount: 10,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/hyperview/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 901234,
+                collectionId: 504,
+                collectionName: 'The Last Thing You Forget',
+                primaryGenreName: 'Alternative',
+                releaseDate: '2009-06-01T07:00:00Z',
+                trackCount: 12,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/last-thing/100x100bb.jpg',
+              },
+            ],
+          }),
+        } as any;
+      }
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+    });
+
+    try {
+      const res = await scrapeImageUrlBackend(
+        'Title Fight',
+        'artist',
+        'Post-Hardcore',
+        'Kingston, PA melodic hardcore band.',
+        'Kingston, PA, USA',
+        [
+          { albumName: 'The Last Thing You Forget', releaseYear: '2009' },
+          { albumName: 'Shed', releaseYear: '2011' },
+          { albumName: 'Floral Green', releaseYear: '2012' },
+          { albumName: 'Hyperview', releaseYear: '2015' },
+        ],
+        'us',
+        '2003',
+        { pacer, essentialAlbums: ['Floral Green', 'Hyperview'] }
+      );
+      expect(callCount).toBe(2);
+      expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/floral-green/600x600bb.jpg');
+      expect(res.reconciledDiscography.find((d) => d.albumName === 'Floral Green')?.isEssential).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

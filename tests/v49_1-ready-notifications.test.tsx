@@ -13,6 +13,7 @@ import {
   setReadyChimeEnabled,
   subscribeReadyChimePreference,
   unlockAudioContext,
+  installAudioContextGestureUnlocker,
   playReadyChime,
   setReadyFavicon,
   restoreDefaultFavicon,
@@ -61,22 +62,33 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     unsub();
   });
 
-  it('2. unlocks AudioContext synchronously and plays two-note chime safely (no throw when missing or blocked)', () => {
-    // Missing AudioContext fails silently
+  it('2. unlocks AudioContext synchronously and plays two-note chime with wake-up lookahead & async resume', async () => {
+    // Missing AudioContext fails silently when Audio global is also unavailable
+    vi.stubGlobal('Audio', undefined);
     expect(unlockAudioContext()).toBe(false);
     expect(playReadyChime()).toBe(false);
+    vi.unstubAllGlobals();
 
     const startMock = vi.fn();
     const stopMock = vi.fn();
     const connectMock = vi.fn();
-    const resumeMock = vi.fn().mockResolvedValue(undefined);
+    let mockState: 'suspended' | 'running' | 'closed' = 'suspended';
+    let mockTime = 1.5;
+    const resumeMock = vi.fn().mockImplementation(async () => {
+      mockState = 'running';
+      mockTime = 3.2;
+    });
     const setValueAtTimeMock = vi.fn();
     const linearRampMock = vi.fn();
     const expRampMock = vi.fn();
 
     class MockAudioContext {
-      state = 'suspended';
-      currentTime = 1.5;
+      get state() {
+        return mockState;
+      }
+      get currentTime() {
+        return mockTime;
+      }
       destination = {};
       resume = resumeMock;
       createBuffer = vi.fn(() => ({}));
@@ -108,18 +120,35 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(resumeMock).toHaveBeenCalledTimes(1);
     expect(startMock).toHaveBeenCalledWith(0);
 
+    // Let unlockAudioContext's resume settle into running state
+    await Promise.resolve();
+    expect(mockState).toBe('running');
+
     // Chime disabled -> skips audio scheduling
     setReadyChimeEnabled(false);
     expect(playReadyChime()).toBe(false);
 
-    // Chime enabled -> schedules two-note C5/E5 chime
+    // Chime enabled while running -> schedules two-note C5/E5 chime synchronously with +0.05s lookahead & 0.22 gain
+    mockTime = 1.5;
     setReadyChimeEnabled(true);
     expect(playReadyChime()).toBe(true);
-    expect(setValueAtTimeMock).toHaveBeenCalledWith(523.25, 1.5);
-    expect(setValueAtTimeMock).toHaveBeenCalledWith(659.25, expect.closeTo(1.64, 5));
-    expect(linearRampMock).toHaveBeenCalledWith(0.08, expect.closeTo(1.52, 5));
-    expect(linearRampMock).toHaveBeenCalledWith(0.08, expect.closeTo(1.66, 5));
+    expect(setValueAtTimeMock).toHaveBeenCalledWith(523.25, expect.closeTo(1.55, 5));
+    expect(setValueAtTimeMock).toHaveBeenCalledWith(659.25, expect.closeTo(1.71, 5));
+    expect(linearRampMock).toHaveBeenCalledWith(0.22, expect.closeTo(1.57, 5));
+    expect(linearRampMock).toHaveBeenCalledWith(0.22, expect.closeTo(1.73, 5));
     expect(stopMock).toHaveBeenCalledTimes(2);
+
+    // Suspended context after idle -> awaits resume() before reading fresh currentTime (3.2 + 0.05 = 3.25)
+    mockState = 'suspended';
+    mockTime = 1.0;
+    setValueAtTimeMock.mockClear();
+    expect(playReadyChime()).toBe(true);
+    expect(setValueAtTimeMock).not.toHaveBeenCalled();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(setValueAtTimeMock).toHaveBeenCalledWith(523.25, expect.closeTo(3.25, 5));
+    expect(setValueAtTimeMock).toHaveBeenCalledWith(659.25, expect.closeTo(3.41, 5));
   });
 
   it('3. swaps inline SVG favicon to emerald-badged variant and restores exact original href', () => {
@@ -615,5 +644,173 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(adminSrc).toContain('id="admin-curation-failures"');
     expect(adminSrc).toContain('fail.errorCode');
     expect(adminSrc).toContain('fail.seedArtists');
+  });
+
+  it('15. enforces 250ms anti-ghost-chime guard and fires HTMLAudioElement PCM WAV fallback when resume hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolvePendingResume: (() => void) | null = null;
+      let mockState: 'suspended' | 'running' = 'suspended';
+      const createOscillatorMock = vi.fn(() => ({
+        type: 'sine',
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      }));
+
+      class HangingAudioContext {
+        get state() {
+          return mockState;
+        }
+        currentTime = 2.0;
+        destination = {};
+        resume = vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              resolvePendingResume = () => {
+                mockState = 'running';
+                resolve();
+              };
+            })
+        );
+        createOscillator = createOscillatorMock;
+        createGain = vi.fn(() => ({
+          gain: {
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+            exponentialRampToValueAtTime: vi.fn(),
+          },
+          connect: vi.fn(),
+        }));
+      }
+
+      const audioPlayMock = vi.fn().mockResolvedValue(undefined);
+      const audioInstances: Array<{ src: string; volume: number }> = [];
+      class MockAudio {
+        src: string;
+        volume = 0;
+        play = audioPlayMock;
+        constructor(src: string) {
+          this.src = src;
+          audioInstances.push(this);
+        }
+      }
+
+      vi.stubGlobal('AudioContext', HangingAudioContext);
+      vi.stubGlobal('Audio', MockAudio);
+
+      expect(playReadyChime()).toBe(true);
+      expect(audioPlayMock).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(250);
+      });
+
+      expect(audioPlayMock).toHaveBeenCalledTimes(1);
+      expect(audioInstances[0]?.src).toMatch(/^data:audio\/wav;base64,/);
+      expect(audioInstances[0]?.volume).toBe(1);
+
+      // Late resume resolution minutes later must NOT fire a delayed ghost chime
+      await act(async () => {
+        resolvePendingResume?.();
+        await Promise.resolve();
+      });
+      expect(createOscillatorMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('16. recreates closed AudioContext and installs window gesture unlocker with statechange re-arming', async () => {
+    let instanceCount = 0;
+    const instances: Array<{
+      state: 'suspended' | 'running' | 'closed';
+      listeners: Map<string, Set<() => void>>;
+      resume: ReturnType<typeof vi.fn>;
+      emit: (type: string) => void;
+    }> = [];
+
+    class LifecycleAudioContext {
+      state: 'suspended' | 'running' | 'closed' = 'suspended';
+      currentTime = 0.5;
+      destination = {};
+      listeners = new Map<string, Set<() => void>>();
+      resume = vi.fn().mockImplementation(async () => {
+        this.state = 'running';
+        this.emit('statechange');
+      });
+      createBuffer = vi.fn(() => ({}));
+      createBufferSource = vi.fn(() => ({
+        buffer: null,
+        connect: vi.fn(),
+        start: vi.fn(),
+      }));
+      createOscillator = vi.fn(() => ({
+        type: 'sine',
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      }));
+      createGain = vi.fn(() => ({
+        gain: {
+          setValueAtTime: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        connect: vi.fn(),
+      }));
+      addEventListener(type: string, cb: () => void) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type)!.add(cb);
+      }
+      emit(type: string) {
+        this.listeners.get(type)?.forEach((cb) => cb());
+      }
+      constructor() {
+        instanceCount += 1;
+        instances.push(this);
+      }
+    }
+
+    vi.stubGlobal('AudioContext', LifecycleAudioContext);
+
+    const dispose = installAudioContextGestureUnlocker();
+    expect(instanceCount).toBe(0);
+
+    // First pointerdown unlocks AudioContext
+    await act(async () => {
+      window.dispatchEvent(new Event('pointerdown'));
+      await Promise.resolve();
+    });
+    expect(instanceCount).toBe(1);
+    expect(instances[0].state).toBe('running');
+
+    // Transition back to suspended re-arms gesture listener; next keydown re-resumes same context
+    instances[0].state = 'suspended';
+    instances[0].emit('statechange');
+    await act(async () => {
+      window.dispatchEvent(new Event('keydown'));
+      await Promise.resolve();
+    });
+    expect(instanceCount).toBe(1);
+    expect(instances[0].resume).toHaveBeenCalledTimes(2);
+
+    // Closed context is discarded and recreated cleanly on next unlock
+    instances[0].state = 'closed';
+    instances[0].emit('statechange');
+    await act(async () => {
+      window.dispatchEvent(new Event('pointerdown'));
+      await Promise.resolve();
+    });
+    expect(instanceCount).toBe(2);
+
+    dispose();
+
+    // App.tsx wires installAudioContextGestureUnlocker, FilterGuidanceModal unlockAudioContext, and ref-based Safeguard 2
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+    expect(appSrc).toContain('installAudioContextGestureUnlocker');
+    expect(appSrc).toContain('unlockAudioContext()');
   });
 });

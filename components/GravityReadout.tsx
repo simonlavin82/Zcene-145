@@ -233,6 +233,7 @@ interface SnippetGravityStripProps {
 
 export const SnippetGravityStrip: React.FC<SnippetGravityStripProps> = ({ rows }) => {
   if (!rows || rows.length === 0) return null;
+  const hasAnySound = rows.some((r) => r.soundDots !== null);
 
   return (
     <div
@@ -243,29 +244,35 @@ export const SnippetGravityStrip: React.FC<SnippetGravityStripProps> = ({ rows }
         <div
           key={row.rootCanonicalId}
           data-testid="snippet-gravity-row"
-          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-snug min-w-0"
+          className="flex flex-nowrap items-center gap-2 text-[10px] leading-snug min-w-0"
         >
-          <span className="text-zinc-500 font-normal leading-snug shrink-0">vs.</span>
-          <span className="text-zinc-200 font-medium leading-snug truncate max-w-[120px]">
+          <span
+            title={row.rootName}
+            className="min-w-0 flex-1 truncate text-zinc-200 font-medium leading-snug"
+          >
             {row.rootName}
           </span>
-          <span className="text-zinc-600 leading-none shrink-0" aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1 shrink-0" data-testid="snippet-gravity-lineage">
-            <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px]">
-              Lineage
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            <span
+              className="inline-flex items-center justify-end gap-1 w-[90px] shrink-0 whitespace-nowrap"
+              data-testid="snippet-gravity-lineage"
+            >
+              <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px]">
+                Lineage
+              </span>
+              <GravityDots
+                dots={row.lineageDots}
+                tone="lineage"
+                kind="Lineage"
+                label={row.lineageLabel}
+                size="sm"
+              />
             </span>
-            <GravityDots
-              dots={row.lineageDots}
-              tone="lineage"
-              kind="Lineage"
-              label={row.lineageLabel}
-              size="sm"
-            />
-          </span>
-          {row.soundDots !== null && (
-            <>
-              <span className="text-zinc-600 leading-none shrink-0" aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 shrink-0" data-testid="snippet-gravity-sound">
+            {row.soundDots !== null ? (
+              <span
+                className="inline-flex items-center justify-end gap-1 w-[78px] shrink-0 whitespace-nowrap"
+                data-testid="snippet-gravity-sound"
+              >
                 <span className="text-[8px] font-mono tracking-widest uppercase select-none text-zinc-500 leading-none translate-y-[0.5px]">
                   Sound
                 </span>
@@ -277,8 +284,10 @@ export const SnippetGravityStrip: React.FC<SnippetGravityStripProps> = ({ rows }
                   size="sm"
                 />
               </span>
-            </>
-          )}
+            ) : hasAnySound ? (
+              <span className="w-[78px] shrink-0" aria-hidden="true" />
+            ) : null}
+          </div>
         </div>
       ))}
     </div>

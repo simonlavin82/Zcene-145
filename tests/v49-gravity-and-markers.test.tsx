@@ -48,7 +48,7 @@ import MusicGraph, {
   SCENE_FOCUS_MOBILE_VERTICAL_CAP,
 } from '../components/MusicGraph';
 import { areDuplicateArtistNodes } from '../shared/multiSceneUtils';
-import { GravityReadout, computeSnippetGravityRows } from '../components/GravityReadout';
+import { GravityReadout, SnippetGravityStrip, computeSnippetGravityRows } from '../components/GravityReadout';
 import HelpPage from '../components/HelpPage';
 import { GraphData, Node as ZceneNode, NodeDetails, ProjectScene, CrossSceneLink } from '../types';
 
@@ -2614,6 +2614,8 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(within(zone15).getAllByTestId('snippet-gravity-row')).toHaveLength(2);
       expect(within(zone15).getAllByTestId('snippet-gravity-row')[0].className).toContain('text-[10px]');
       expect(within(zone15).getAllByTestId('snippet-gravity-row')[0].className).toContain('leading-snug');
+      expect(within(zone15).getAllByTestId('snippet-gravity-row')[0].className).toContain('flex-nowrap');
+      expect(within(zone15).queryByText('vs.')).toBeNull();
       for (const lbl of within(zone15).getAllByText(/^(Lineage|Sound)$/)) {
         expect(lbl.className).toContain('text-[8px]');
         expect(lbl.className).toContain('font-mono');
@@ -4272,6 +4274,76 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
         HTMLElement.prototype.getBoundingClientRect = origGetBoundingClientRect;
       }
+    });
+
+    it('renders SnippetGravityStrip strictly single-line without vs., truncating long root names and aligning two-column meters in sync with DesignSystem', () => {
+      const { unmount } = render(
+        <div className="w-[320px]">
+          <SnippetGravityStrip
+            rows={[
+              {
+                rootCanonicalId: 'ludwig-van-beethoven-de',
+                rootName: 'Ludwig van Beethoven',
+                lineageDots: 1,
+                lineageLabel: 'Far Edge',
+                lineageStrength: 0.25,
+                soundDots: 2,
+                soundLabel: 'Distant Echo',
+                soundSimilarity: 0.35,
+              },
+              {
+                rootCanonicalId: 'madball-us',
+                rootName: 'Madball',
+                lineageDots: 1,
+                lineageLabel: 'Far Edge',
+                lineageStrength: 0.25,
+                soundDots: null,
+                soundLabel: null,
+                soundSimilarity: null,
+              },
+            ]}
+          />
+        </div>
+      );
+
+      const strip = screen.getByTestId('snippet-gravity-strip');
+      const rows = within(strip).getAllByTestId('snippet-gravity-row');
+      expect(rows).toHaveLength(2);
+      expect(within(strip).queryByText(/^vs\.?$/i)).toBeNull();
+
+      for (const row of rows) {
+        expect(row.className).toContain('flex-nowrap');
+        expect(row.className).not.toContain('flex-wrap');
+      }
+
+      const beethovenSpan = within(rows[0]).getByText('Ludwig van Beethoven');
+      expect(beethovenSpan.className).toContain('min-w-0');
+      expect(beethovenSpan.className).toContain('flex-1');
+      expect(beethovenSpan.className).toContain('truncate');
+      expect(beethovenSpan).toHaveAttribute('title', 'Ludwig van Beethoven');
+
+      const lineageCol0 = within(rows[0]).getByTestId('snippet-gravity-lineage');
+      const lineageCol1 = within(rows[1]).getByTestId('snippet-gravity-lineage');
+      const soundCol0 = within(rows[0]).getByTestId('snippet-gravity-sound');
+      expect(lineageCol0.className).toContain('w-[90px]');
+      expect(lineageCol1.className).toContain('w-[90px]');
+      expect(soundCol0.className).toContain('w-[78px]');
+
+      // Row 1 omits soundDots -> zero snippet-gravity-sound node, but reserves w-[78px] spacer for column alignment
+      expect(within(rows[1]).queryByTestId('snippet-gravity-sound')).toBeNull();
+      const spacer = rows[1].querySelector('.w-\\[78px\\]');
+      expect(spacer).toHaveAttribute('aria-hidden', 'true');
+      unmount();
+
+      // DesignSystem.tsx renders live <SnippetGravityStrip> specimen without stale vs. / L / S drift
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+      const zone15SpecimenStart = dsSrc.indexOf('data-testid="design-system-snippet-gravity-specimen"');
+      expect(zone15SpecimenStart).toBeGreaterThan(-1);
+      const zone15SpecimenSlice = dsSrc.slice(zone15SpecimenStart, zone15SpecimenStart + 1200);
+      expect(zone15SpecimenSlice).toContain('<SnippetGravityStrip');
+      expect(zone15SpecimenSlice).not.toContain('>vs.<');
+      expect(zone15SpecimenSlice).not.toContain('>L<');
+      expect(zone15SpecimenSlice).not.toContain('>S<');
     });
   });
 });

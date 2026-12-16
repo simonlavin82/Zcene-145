@@ -11,6 +11,10 @@ export const READY_FAVICON_HREF =
 let sharedAudioCtx: AudioContext | null = null;
 let originalFaviconHref: string | null = null;
 let readyFaviconActive = false;
+let cachedReadyChimeWavUri: string | null = null;
+let stateChangeWiredContexts = new WeakSet<AudioContext>();
+let activeGestureDisposers = new Set<() => void>();
+let activeFallbackTimers = new Set<ReturnType<typeof setTimeout>>();
 
 function getAudioContextConstructor(): (new () => AudioContext) | null {
   if (typeof window === 'undefined') return null;
@@ -22,7 +26,10 @@ function getAudioContextConstructor(): (new () => AudioContext) | null {
 }
 
 function getOrCreateAudioContext(): AudioContext | null {
-  if (sharedAudioCtx) return sharedAudioCtx;
+  if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') {
+    return sharedAudioCtx;
+  }
+  sharedAudioCtx = null;
   const Ctor = getAudioContextConstructor();
   if (!Ctor) return null;
   sharedAudioCtx = new Ctor();
@@ -112,23 +119,161 @@ export function unlockAudioContext(): boolean {
 }
 
 /**
- * Plays a gentle, low-volume two-note ascending sine chime when enabled.
+ * Installs passive window gesture listeners to unlock Web Audio on the first pointer or key interaction
+ * (covering page reloads and navigation while a background curation is running), and re-arms if suspended.
  */
-export function playReadyChime(options?: { force?: boolean }): boolean {
-  if (!options?.force && !getReadyChimeEnabled()) {
+export function installAudioContextGestureUnlocker(): () => void {
+  if (typeof window === 'undefined') return () => {};
+
+  let isDisposed = false;
+  let listenersAttached = false;
+
+  const detachGestureListeners = () => {
+    if (!listenersAttached) return;
+    window.removeEventListener('pointerdown', handleUserGesture);
+    window.removeEventListener('keydown', handleUserGesture);
+    listenersAttached = false;
+  };
+
+  const attachGestureListeners = () => {
+    if (isDisposed || listenersAttached) return;
+    window.addEventListener('pointerdown', handleUserGesture, { passive: true });
+    window.addEventListener('keydown', handleUserGesture, { passive: true });
+    listenersAttached = true;
+  };
+
+  const syncContextStateListener = (ctx: AudioContext | null) => {
+    if (!ctx || isDisposed) return;
+    if (!stateChangeWiredContexts.has(ctx) && typeof ctx.addEventListener === 'function') {
+      stateChangeWiredContexts.add(ctx);
+      ctx.addEventListener('statechange', () => {
+        if (isDisposed) return;
+        if (ctx.state === 'running') {
+          detachGestureListeners();
+        } else {
+          attachGestureListeners();
+        }
+      });
+    }
+  };
+
+  function handleUserGesture() {
+    if (isDisposed) return;
+    if (!sharedAudioCtx || sharedAudioCtx.state !== 'running') {
+      unlockAudioContext();
+    }
+    syncContextStateListener(sharedAudioCtx);
+    if (sharedAudioCtx?.state === 'running') {
+      detachGestureListeners();
+    }
+  }
+
+  if (!sharedAudioCtx || sharedAudioCtx.state !== 'running') {
+    attachGestureListeners();
+  }
+  syncContextStateListener(sharedAudioCtx);
+
+  const dispose = () => {
+    isDisposed = true;
+    detachGestureListeners();
+    activeGestureDisposers.delete(dispose);
+  };
+  activeGestureDisposers.add(dispose);
+  return dispose;
+}
+
+function getReadyChimeWavDataUri(): string {
+  if (cachedReadyChimeWavUri) return cachedReadyChimeWavUri;
+
+  const sampleRate = 22050;
+  const totalDurationSec = 0.78;
+  const numSamples = Math.floor(sampleRate * totalDurationSec);
+  const dataByteLength = numSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataByteLength);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataByteLength, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataByteLength, true);
+
+  const notes = [
+    { freq: 523.25, offset: 0.02 },
+    { freq: 659.25, offset: 0.18 },
+  ];
+  const peakAmplitude = 0.22;
+  const noteDuration = 0.55;
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    let sample = 0;
+    for (const note of notes) {
+      const localT = t - note.offset;
+      if (localT >= 0 && localT <= noteDuration) {
+        const envelope =
+          localT < 0.02
+            ? localT / 0.02
+            : Math.pow(0.0001 / peakAmplitude, (localT - 0.02) / noteDuration);
+        const gain = peakAmplitude * Math.max(0, Math.min(1, envelope));
+        sample += Math.sin(2 * Math.PI * note.freq * localT) * gain;
+      }
+    }
+    const clamped = Math.max(-1, Math.min(1, sample));
+    view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let base64 = '';
+  if (typeof btoa === 'function') {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    base64 = btoa(binary);
+  } else if (typeof Buffer !== 'undefined') {
+    base64 = Buffer.from(bytes).toString('base64');
+  }
+
+  cachedReadyChimeWavUri = `data:audio/wav;base64,${base64}`;
+  return cachedReadyChimeWavUri;
+}
+
+function playReadyChimeHtmlAudioFallback(): boolean {
+  try {
+    if (typeof Audio === 'undefined') return false;
+    const audio = new Audio(getReadyChimeWavDataUri());
+    audio.volume = 1.0;
+    const playResult = audio.play();
+    if (playResult && typeof playResult.catch === 'function') {
+      playResult.catch(() => {});
+    }
+    return true;
+  } catch {
     return false;
   }
-  try {
-    const ctx = getOrCreateAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      ctx.resume().catch(() => {});
-    }
+}
 
-    const baseTime = typeof ctx.currentTime === 'number' ? ctx.currentTime : 0;
+function scheduleTwoNoteChime(ctx: AudioContext): boolean {
+  try {
+    const baseTime = (typeof ctx.currentTime === 'number' ? ctx.currentTime : 0) + 0.05;
     const notes = [
       { freq: 523.25, offset: 0 },
-      { freq: 659.25, offset: 0.14 },
+      { freq: 659.25, offset: 0.16 },
     ];
 
     for (const note of notes) {
@@ -139,17 +284,75 @@ export function playReadyChime(options?: { force?: boolean }): boolean {
       osc.frequency.setValueAtTime(note.freq, startTime);
 
       gain.gain.setValueAtTime(0.0001, startTime);
-      gain.gain.linearRampToValueAtTime(0.08, startTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.42);
+      gain.gain.linearRampToValueAtTime(0.22, startTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.57);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(startTime);
-      osc.stop(startTime + 0.44);
+      osc.stop(startTime + 0.59);
     }
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Plays a gentle two-note ascending sine chime when enabled, awaiting suspended AudioContext resume
+ * with an anti-ghost-chime timeout and HTMLAudioElement PCM WAV fallback.
+ */
+export function playReadyChime(options?: { force?: boolean; resumeTimeoutMs?: number }): boolean {
+  if (!options?.force && !getReadyChimeEnabled()) {
+    return false;
+  }
+  try {
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) {
+      return playReadyChimeHtmlAudioFallback();
+    }
+
+    if (ctx.state === 'running') {
+      return scheduleTwoNoteChime(ctx);
+    }
+
+    if (typeof ctx.resume !== 'function') {
+      return playReadyChimeHtmlAudioFallback();
+    }
+
+    let settled = false;
+    const timeoutMs = options?.resumeTimeoutMs ?? 250;
+    const timer = setTimeout(() => {
+      activeFallbackTimers.delete(timer);
+      if (settled) return;
+      settled = true;
+      playReadyChimeHtmlAudioFallback();
+    }, timeoutMs);
+    activeFallbackTimers.add(timer);
+
+    Promise.resolve(ctx.resume())
+      .then(() => {
+        clearTimeout(timer);
+        activeFallbackTimers.delete(timer);
+        if (settled) return;
+        settled = true;
+        if (ctx.state === 'running') {
+          scheduleTwoNoteChime(ctx);
+        } else {
+          playReadyChimeHtmlAudioFallback();
+        }
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        activeFallbackTimers.delete(timer);
+        if (settled) return;
+        settled = true;
+        playReadyChimeHtmlAudioFallback();
+      });
+
+    return true;
+  } catch {
+    return playReadyChimeHtmlAudioFallback();
   }
 }
 
@@ -236,7 +439,17 @@ export function shouldTriggerReadyNotification(params: {
  * Test-only reset helper for module-scoped Web Audio and favicon state.
  */
 export function __resetCurationNotifierForTests(): void {
+  for (const timer of activeFallbackTimers) {
+    clearTimeout(timer);
+  }
+  activeFallbackTimers.clear();
+  for (const dispose of Array.from(activeGestureDisposers)) {
+    dispose();
+  }
+  activeGestureDisposers.clear();
+  stateChangeWiredContexts = new WeakSet<AudioContext>();
   sharedAudioCtx = null;
   originalFaviconHref = null;
   readyFaviconActive = false;
+  cachedReadyChimeWavUri = null;
 }
