@@ -501,7 +501,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                     <div className="flex flex-wrap items-center gap-3">
                         <a
                           href={ZCENE_TSHIRT_MAILTO}
-                          className="inline-flex items-center gap-2 rounded-xl bg-white h-11 px-5 text-sm font-medium text-brand-black hover:opacity-90 transition-all active:scale-95 shadow-white/20 whitespace-nowrap"
+                          className="inline-flex items-center gap-2 rounded-xl bg-white h-9 px-5 text-sm font-medium text-brand-black hover:opacity-90 transition-all active:scale-95 shadow-white/20 whitespace-nowrap relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
                         >
                           <span className="material-symbols-outlined !text-[18px]">mail</span>
                           Email Order Inquiry
@@ -510,7 +510,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                           href={ZCENE_INSTAGRAM_URL}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 h-11 px-5 text-sm font-medium text-white hover:bg-zinc-700 transition-all active:scale-95 whitespace-nowrap"
+                          className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 h-9 px-5 text-sm font-medium text-white hover:bg-zinc-700 transition-all active:scale-95 whitespace-nowrap relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
                         >
                           <InstagramIcon className="w-4 h-4 text-white" />
                           Order via Instagram

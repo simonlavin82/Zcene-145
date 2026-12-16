@@ -4454,7 +4454,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                     disabled={isBusy}
                                                                     data-testid={`archive-delete-${docKey}`}
                                                                     onClick={() => setStackItemToDelete(item)}
-                                                                    className={`h-11 w-11 md:h-9 md:w-9 flex-shrink-0 flex items-center justify-center text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors cursor-pointer disabled:opacity-50 ${RADIUS_TOKENS.button}`}
+                                                                    className={`h-9 w-9 flex-shrink-0 flex items-center justify-center text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition-colors cursor-pointer disabled:opacity-50 relative before:absolute before:inset-[-4px] before:content-[''] md:before:content-none ${RADIUS_TOKENS.button}`}
                                                                     title="Permanently delete"
                                                                     aria-label={`Permanently delete ${displayTitle}`}
                                                                 >

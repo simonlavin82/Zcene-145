@@ -2565,7 +2565,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 h-11 md:h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600 relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <span className="material-symbols-outlined !text-[18px]">
@@ -2588,7 +2588,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             onClick={() => stopGlobalAudio()}
-                                                            className="flex items-center justify-start px-4 h-11 md:h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600"
+                                                            className="flex items-center justify-start px-4 h-9 rounded-xl font-medium transition-[color,background-color,border-color,transform] touch-manipulation active:scale-[0.98] bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white border border-zinc-700 hover:border-zinc-600 relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 {isBandcamp ? (

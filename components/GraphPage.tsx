@@ -1052,7 +1052,7 @@ const UpdateInterceptModal: React.FC<{
                     <button
                         onClick={onOverwrite}
                         disabled={!confirmOverwrite}
-                        className={`w-full sm:w-auto h-11 md:h-9 px-4 inline-flex items-center justify-center rounded-xl font-medium text-sm transition-all text-center ${confirmOverwrite ? 'bg-zinc-800 text-red-400 border border-red-500/30 hover:bg-red-500/10' : 'bg-zinc-800/50 text-zinc-600 border border-zinc-800 cursor-not-allowed'}`}
+                        className={`w-full sm:w-auto h-9 px-4 inline-flex items-center justify-center rounded-xl font-medium text-sm transition-all text-center relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none ${confirmOverwrite ? 'bg-zinc-800 text-red-400 border border-red-500/30 hover:bg-red-500/10' : 'bg-zinc-800/50 text-zinc-600 border border-zinc-800 cursor-not-allowed'}`}
                     >
                         Overwrite Existing
                     </button>
@@ -1289,7 +1289,7 @@ const LibraryDialog: React.FC<{
             </div>
 
             <ModalFooter className="justify-between">
-                <button onClick={onTriggerClear} className="h-11 md:h-9 flex items-center gap-2 rounded-xl border border-red-500/50 bg-red-500/10 px-4 text-sm font-medium text-red-400 hover:bg-red-500/20 transition-colors">
+                <button onClick={onTriggerClear} className="h-9 flex items-center gap-2 rounded-xl border border-red-500/50 bg-red-500/10 px-4 text-sm font-medium text-red-400 hover:bg-red-500/20 transition-colors relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none">
                     <span className="material-symbols-outlined !text-[18px]">delete_sweep</span>
                     Clear Library
                 </button>

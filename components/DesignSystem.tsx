@@ -1855,7 +1855,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="p-8 bg-zinc-900/50 rounded-2xl border border-zinc-800">
                                 <h3 className="text-xl font-medium text-primary mb-4">Button Size Scale</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl mb-8">
-                                    Zcene uses a responsive size scale to ensure buttons are both aesthetically refined on desktop and accessible on touch devices. We adhere to a <strong className="text-white">44px minimum touch target</strong> for primary mobile actions. All interactive buttons use a <strong className="text-white">rounded-xl (12px)</strong> radius for a modern, accessible feel.
+                                    Zcene uses a unified 36px (<code className="text-zinc-300">h-9</code>) visual height across desktop and mobile controls while preserving a <strong className="text-white">44px minimum touch target</strong> on mobile via an invisible vertical touch halo (<code className="text-zinc-300">before:-inset-y-1</code>). All interactive buttons use a <strong className="text-white">rounded-xl (12px)</strong> radius for a modern, accessible feel.
                                 </p>
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -1876,7 +1876,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div>
                                             <h4 className="text-sm font-semibold text-zinc-200 uppercase tracking-widest">Medium (Standard)</h4>
-                                            <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">h-11 md:h-9</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-6</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-sm</code> (44px mobile / 36px desktop) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
+                                            <p className="text-xs text-zinc-500 mt-1 font-mono"><code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">h-9</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">px-6</code> <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">text-sm</code> (36px visual / 44px mobile touch via <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">before:-inset-y-1</code>) | Radius: 12px (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">rounded-xl</code>)</p>
                                             <p className="text-xs text-zinc-400 mt-2">The default size for most system actions, modal footers, and sidebar controls.</p>
                                         </div>
                                     </div>
@@ -1900,7 +1900,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="text-xs font-semibold uppercase tracking-wider">Accessibility Note</span>
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            <code className="text-zinc-300">&lt;Button size=&quot;md&quot;&gt;</code> automatically ships native 44px (<code className="text-zinc-300">h-11</code>) touch height on mobile &lt;768px and 36px (<code className="text-zinc-300">md:h-9</code>) on desktop &gt;=768px without per-callsite <code className="text-zinc-300">!h-11</code> overrides, while compact secondary disclosures stay at <code className="text-zinc-300">h-8</code>.
+                                            <code className="text-zinc-300">&lt;Button size=&quot;md&quot;&gt;</code> renders a unified 36px (<code className="text-zinc-300">h-9</code>) visual height across desktop and mobile with a built-in vertical-only mobile touch halo (<code className="text-zinc-300">before:inset-x-0 before:-inset-y-1 md:before:content-none</code>) providing a 44px tap target without horizontal bleed between adjacent modal buttons, while compact secondary disclosures stay at <code className="text-zinc-300">h-8</code>.
                                         </p>
                                     </div>
                                     <div className="p-4 bg-zinc-950/80 border border-zinc-800 rounded-xl">
@@ -1950,7 +1950,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Primary System CTAs</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 44px mobile / 36px desktop (h-11 md:h-9)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
@@ -2082,7 +2082,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Secondary Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 44px mobile / 36px desktop (h-11 md:h-9)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
@@ -2239,7 +2239,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Tertiary / Ghost Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 44px mobile / 36px desktop (h-11 md:h-9)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6 (or !px-4 in modal footers)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
@@ -2300,7 +2300,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Brand Support Action</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 44px mobile / 36px desktop (or h-9 Landing)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6 (or px-3.5 sm)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / 12px</span>
                                     </div>
@@ -2613,13 +2613,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Destructive Buttons</h3>
                                     <div className="flex flex-wrap gap-2">
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Radius: 12px / rounded-xl</span>
-                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 44px mobile / 36px desktop (h-11 md:h-9)</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Height: 36px (h-9) · 44px mobile touch (before:-inset-y-1)</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Padding: px-6</span>
                                         <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Font: 14px / text-sm</span>
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                    Irreversible confirmations (<strong>Delete Forever</strong>, <strong>Move to Trash</strong>, <strong>Exit without Saving</strong>, <strong>Clear</strong>) use <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;Button variant=&quot;destructive&quot; size=&quot;md&quot;&gt;</code> (<code className="text-zinc-300">bg-red-500 hover:bg-red-600 text-white</code>). Secondary soft-red outlined triggers (<strong>Clear Library</strong>, <strong>Overwrite Existing</strong>) pair <code className="text-zinc-300">border-red-500/50 bg-red-500/10 text-red-400</code> with explicit <code className="text-zinc-300">h-11 md:h-9 rounded-xl</code> height parity.
+                                    Irreversible confirmations (<strong>Delete Forever</strong>, <strong>Move to Trash</strong>, <strong>Exit without Saving</strong>, <strong>Clear</strong>) use <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;Button variant=&quot;destructive&quot; size=&quot;md&quot;&gt;</code> (<code className="text-zinc-300">bg-red-500 hover:bg-red-600 text-white</code>). Secondary soft-red outlined triggers (<strong>Clear Library</strong>, <strong>Overwrite Existing</strong>) pair <code className="text-zinc-300">border-red-500/50 bg-red-500/10 text-red-400</code> with explicit <code className="text-zinc-300">h-9 rounded-xl</code> height parity and a vertical 44px mobile touch halo (<code className="text-zinc-300">before:-inset-y-1</code>).
                                 </p>
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="space-y-4">
@@ -3044,7 +3044,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Footer &amp; Split Utility</h4>
-                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalFooter&gt;</code> uses <code className="text-xs text-zinc-300">bg-zinc-900 border-t border-zinc-700</code>. Split footers (<code className="text-xs text-zinc-300">MyStackDialog</code>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code>, <code className="text-xs text-zinc-300">TokenConfirmationDialog</code>) align on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">!px-4</code> Cancel so 375px viewports retain horizontal breathing room without stacking.</p>
+                                            <p className="text-sm text-zinc-400"><code className="text-xs text-zinc-300">&lt;ModalFooter&gt;</code> uses <code className="text-xs text-zinc-300">bg-zinc-900 border-t border-zinc-700</code>. Split footers (<code className="text-xs text-zinc-300">MyStackDialog</code>, <code className="text-xs text-zinc-300">SimulatedStripeModal</code>, <code className="text-xs text-zinc-300">TokenConfirmationDialog</code>) align on a single row via <code className="text-xs text-zinc-300">flex items-center justify-between gap-2 w-full</code> with concise primary CTA labels and <code className="text-xs text-zinc-300">!px-4</code> Cancel so 375px viewports retain horizontal breathing room without stacking. Footer actions use unified <code className="text-xs text-zinc-300">36px</code> (<code className="text-xs text-zinc-300">h-9</code>) <code className="text-xs text-zinc-300">&lt;Button size=&quot;md&quot;&gt;</code> with vertical-only <code className="text-xs text-zinc-300">before:-inset-y-1</code> (<code className="text-xs text-zinc-300">44px</code> mobile touch height) so adjacent <code className="text-xs text-zinc-300">Cancel</code> and primary/destructive actions retain their full <code className="text-xs text-zinc-300">gap-2</code> (8px) horizontal buffer inside <code className="text-xs text-zinc-300">overflow-hidden</code> modal shells.</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Animation &amp; Destructive Alerts</h4>
