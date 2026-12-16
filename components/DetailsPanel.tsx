@@ -74,6 +74,89 @@ export const isNodeInPopulatedScene = (node: Node, scene: ProjectScene): boolean
     });
 };
 
+const HERO_SOUNDTRACK_ALBUM_RE =
+    /\b(original motion picture soundtrack|motion picture soundtrack|original soundtrack|original score|film score|soundtrack|o\.?s\.?t\.?)\b/i;
+const HERO_HOLIDAY_ALBUM_RE =
+    /\b(christmas|x-?mas|holiday|yuletide|noel)\b/i;
+const HERO_SECONDARY_RELEASE_RE =
+    /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|past live|unplugged|remixes|remix)\b|\(\s*(?:past\s+)?live(?:\b[^)]*)?\)|\[\s*(?:past\s+)?live(?:\b[^\]]*)?\]|\s+-\s+(?:single|live)\b|\(single\)/i;
+
+const parseStrictFourDigitYear = (raw?: string | number | null): number | undefined => {
+    if (raw === undefined || raw === null) return undefined;
+    const str = String(raw).trim();
+    if (!/^\d{4}$/.test(str)) return undefined;
+    const yr = parseInt(str, 10);
+    return yr >= 1800 && yr <= 2100 ? yr : undefined;
+};
+
+/**
+ * Resolves the authoritative hero album collectionId and title for audio preview playback
+ * in strict parity with backend `selectBestArtistArtwork`:
+ * 1. Explicit `details.heroItunesCollectionId` (> 0)
+ * 2. Priority 1: first verified `isEssential === true` album in `discography`
+ * 3. Priority 2/3: latest verified studio album by 4-digit `releaseYear`
+ *    (deprioritizing soundtrack/holiday/secondary releases behind core studio releases)
+ */
+export const resolveHeroPreviewTarget = (
+    details?: NodeDetails | null
+): { collectionId?: number; albumName?: string } => {
+    const discog = Array.isArray(details?.discography) ? details.discography : [];
+    const explicitCollectionId =
+        typeof details?.heroItunesCollectionId === 'number' && details.heroItunesCollectionId > 0
+            ? details.heroItunesCollectionId
+            : undefined;
+
+    if (explicitCollectionId) {
+        const matched = discog.find(
+            (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId === explicitCollectionId
+        );
+        return {
+            collectionId: explicitCollectionId,
+            albumName: matched?.albumName,
+        };
+    }
+
+    const stampedDiscog = discog.filter(
+        (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId > 0
+    );
+    if (stampedDiscog.length === 0) {
+        return {};
+    }
+
+    const essentialMatch = stampedDiscog.find((alb) => alb?.isEssential === true);
+    if (essentialMatch) {
+        return {
+            collectionId: essentialMatch.itunesCollectionId,
+            albumName: essentialMatch.albumName,
+        };
+    }
+
+    const ranked = stampedDiscog.map((alb, idx) => {
+        const title = alb.albumName || '';
+        const isSoundtrack = HERO_SOUNDTRACK_ALBUM_RE.test(title);
+        const isHoliday = HERO_HOLIDAY_ALBUM_RE.test(title);
+        const isSecondary = HERO_SECONDARY_RELEASE_RE.test(title);
+        let hygieneScore = 0;
+        if (isSoundtrack) hygieneScore -= 80;
+        if (isHoliday) hygieneScore -= 55;
+        if (isSecondary) hygieneScore -= 35;
+        const hygieneBand = !isSoundtrack && !isHoliday && !isSecondary ? 0 : hygieneScore;
+        const effectiveYear = parseStrictFourDigitYear(alb.releaseYear) ?? Number.NEGATIVE_INFINITY;
+        return { alb, idx, hygieneBand, effectiveYear };
+    });
+
+    ranked.sort((a, b) => {
+        if (b.hygieneBand !== a.hygieneBand) return b.hygieneBand - a.hygieneBand;
+        if (b.effectiveYear !== a.effectiveYear) return b.effectiveYear - a.effectiveYear;
+        return a.idx - b.idx;
+    });
+
+    return {
+        collectionId: ranked[0].alb.itunesCollectionId,
+        albumName: ranked[0].alb.albumName,
+    };
+};
+
 export const getArtistDisplayName = (details: any, node: any): string => {
     if (node?.type === 'label') {
         const raw = (node?.label && typeof node.label === 'string' && node.label.trim())
@@ -1723,10 +1806,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         details?.details?.founded
     );
 
-    const handlePreviewResolved = useCallback((res: { previewUrl: string; previewTrackName: string; itunesArtistId?: number }) => {
+    const handlePreviewResolved = useCallback((res: { previewUrl: string; previewTrackName: string; itunesArtistId?: number; previewCollectionId?: number | null }) => {
         if (details) {
             details.previewUrl = res.previewUrl;
             details.previewTrackName = res.previewTrackName;
+            if (res.previewCollectionId && res.previewCollectionId > 0) {
+                details.previewCollectionId = res.previewCollectionId;
+            }
             if (res.itunesArtistId && !isPreRecordingClassical) {
                 details.itunesArtistId = res.itunesArtistId;
             }
@@ -2060,18 +2146,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
                                                 {/* Architecture V40/V45.19: 30-Second iTunes Audio Preview Player (Aligned with displayed hero album when collectionId is verified; guarded off on static landing mockups to prevent mount-time fetches) */}
                                                 {!isStaticMockup && (() => {
-                                                    const stampedDiscog = (details?.discography || []).filter(
-                                                        (alb) => typeof alb?.itunesCollectionId === 'number' && alb.itunesCollectionId > 0
-                                                    );
-                                                    const heroAlbum =
-                                                        stampedDiscog.find(
-                                                            (alb) => !/\b(soundtrack|o\.?s\.?t\.?|christmas|x-?mas|holiday|yuletide|noel|greatest hits|best of|anthology|live at|live in|unplugged|remixes|remix)\b/i.test(alb.albumName || '')
-                                                        ) || stampedDiscog[0];
-                                                    const resolvedHeroCollectionId =
-                                                        heroAlbum?.itunesCollectionId ||
-                                                        (typeof details?.heroItunesCollectionId === 'number' && details.heroItunesCollectionId > 0
-                                                            ? details.heroItunesCollectionId
-                                                            : undefined);
+                                                    const heroTarget = resolveHeroPreviewTarget(details);
                                                     return (
                                                         <AudioPreviewPlayer
                                                             key={node.id}
@@ -2079,9 +2154,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                             artistName={getArtistDisplayName(details, node)}
                                                             previewUrl={details?.previewUrl}
                                                             previewTrackName={details?.previewTrackName}
+                                                            previewCollectionId={details?.previewCollectionId}
                                                             itunesArtistId={details?.itunesArtistId}
-                                                            heroCollectionId={resolvedHeroCollectionId}
-                                                            heroAlbumName={heroAlbum?.albumName}
+                                                            heroCollectionId={heroTarget.collectionId}
+                                                            heroAlbumName={heroTarget.albumName}
                                                             onPreviewResolved={handlePreviewResolved}
                                                             className="print:hidden"
                                                         />
@@ -2095,18 +2171,24 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                 {extractInitials(getArtistDisplayName(details, node))}
                                             </span>
                                             {/* Architecture V40: 30-Second iTunes Audio Preview Player (Overlaid on initials; guarded off on static landing mockups) */}
-                                            {!isStaticMockup && (
-                                                <AudioPreviewPlayer
-                                                    key={node.id}
-                                                    nodeId={node.id}
-                                                    artistName={getArtistDisplayName(details, node)}
-                                                    previewUrl={details?.previewUrl}
-                                                    previewTrackName={details?.previewTrackName}
-                                                    itunesArtistId={details?.itunesArtistId}
-                                                    onPreviewResolved={handlePreviewResolved}
-                                                    className="print:hidden"
-                                                />
-                                            )}
+                                            {!isStaticMockup && (() => {
+                                                const heroTarget = resolveHeroPreviewTarget(details);
+                                                return (
+                                                    <AudioPreviewPlayer
+                                                        key={node.id}
+                                                        nodeId={node.id}
+                                                        artistName={getArtistDisplayName(details, node)}
+                                                        previewUrl={details?.previewUrl}
+                                                        previewTrackName={details?.previewTrackName}
+                                                        previewCollectionId={details?.previewCollectionId}
+                                                        itunesArtistId={details?.itunesArtistId}
+                                                        heroCollectionId={heroTarget.collectionId}
+                                                        heroAlbumName={heroTarget.albumName}
+                                                        onPreviewResolved={handlePreviewResolved}
+                                                        className="print:hidden"
+                                                    />
+                                                );
+                                            })()}
                                         </div>
                                     )}
                                 </div>

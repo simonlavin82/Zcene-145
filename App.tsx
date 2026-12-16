@@ -1217,6 +1217,9 @@ export const normalizeHealedAssetPayload = (
   const previewTrackName = !isLabel && typeof payload?.previewTrackName === 'string' && payload.previewTrackName.trim().length > 0
     ? payload.previewTrackName.trim()
     : undefined;
+  const previewCollectionId = !isLabel && Number(payload?.previewCollectionId) > 0
+    ? Number(payload.previewCollectionId)
+    : undefined;
 
   return {
     summary: bio,
@@ -1243,6 +1246,7 @@ export const normalizeHealedAssetPayload = (
     itunesScrapeVersion,
     previewUrl,
     previewTrackName,
+    previewCollectionId,
     sonicDna,
   };
 };
@@ -5256,6 +5260,7 @@ const App: React.FC = () => {
                 const heroItunesCollectionId = parsed?.heroItunesCollectionId ? Number(parsed.heroItunesCollectionId) : undefined;
                 const previewUrl = typeof parsed?.previewUrl === 'string' && parsed.previewUrl.trim().length > 0 ? parsed.previewUrl.trim() : undefined;
                 const previewTrackName = typeof parsed?.previewTrackName === 'string' && parsed.previewTrackName.trim().length > 0 ? parsed.previewTrackName.trim() : undefined;
+                const previewCollectionId = Number(parsed?.previewCollectionId) > 0 ? Number(parsed.previewCollectionId) : undefined;
                 const sonicDna = node.type === 'label' ? undefined : sanitizeSonicDna(parsed?.sonicDna);
                 
                 const isPlaceholderBio = bio.includes('sandbox mock') || bio.includes('test scenarios');
@@ -5284,6 +5289,7 @@ const App: React.FC = () => {
                     heroItunesCollectionId,
                     previewUrl,
                     previewTrackName,
+                    previewCollectionId,
                     sonicDna
                 };
 
@@ -5864,6 +5870,7 @@ const App: React.FC = () => {
                   heroItunesCollectionId: parsedDetails?.heroItunesCollectionId ? Number(parsedDetails.heroItunesCollectionId) : undefined,
                   previewUrl: typeof parsedDetails?.previewUrl === 'string' && parsedDetails.previewUrl.trim().length > 0 ? parsedDetails.previewUrl.trim() : undefined,
                   previewTrackName: typeof parsedDetails?.previewTrackName === 'string' && parsedDetails.previewTrackName.trim().length > 0 ? parsedDetails.previewTrackName.trim() : undefined,
+                  previewCollectionId: Number(parsedDetails?.previewCollectionId) > 0 ? Number(parsedDetails.previewCollectionId) : undefined,
                   sonicDna: sanitizeSonicDna(parsedDetails?.sonicDna)
                };
                 
@@ -9968,6 +9975,7 @@ const App: React.FC = () => {
         const heroItunesCollectionId = parsed?.heroItunesCollectionId ? Number(parsed.heroItunesCollectionId) : undefined;
         const previewUrl = typeof parsed?.previewUrl === 'string' && parsed.previewUrl.trim().length > 0 ? parsed.previewUrl.trim() : undefined;
         const previewTrackName = typeof parsed?.previewTrackName === 'string' && parsed.previewTrackName.trim().length > 0 ? parsed.previewTrackName.trim() : undefined;
+        const previewCollectionId = Number(parsed?.previewCollectionId) > 0 ? Number(parsed.previewCollectionId) : undefined;
         const sonicDna = isLabel ? undefined : sanitizeSonicDna(parsed?.sonicDna);
 
         const effectiveBio = bio && bio.length >= 5
@@ -9991,6 +9999,7 @@ const App: React.FC = () => {
           heroItunesCollectionId,
           previewUrl,
           previewTrackName,
+          previewCollectionId,
           sonicDna,
           _isSentinel: false,
         };
@@ -10049,7 +10058,7 @@ const App: React.FC = () => {
           const gainsImage = !existing.imageUrl && !!v.imageUrl;
           const gainsVideo = !existing.youtubeVideoId && !!v.youtubeVideoId;
           const gainsStyle = !existing.details?.style && !!v.details?.style;
-          const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.heroItunesCollectionId && !!v.heroItunesCollectionId) || (!existing.previewUrl && !!v.previewUrl);
+          const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.heroItunesCollectionId && !!v.heroItunesCollectionId) || (!existing.previewUrl && !!v.previewUrl) || (!existing.previewCollectionId && !!v.previewCollectionId);
           const gainsSonicDna = !existing.sonicDna && !!v.sonicDna;
           if (!gainsImage && !gainsVideo && !gainsStyle && !gainsAudio && !gainsSonicDna) {
             return;
@@ -10064,6 +10073,7 @@ const App: React.FC = () => {
             heroItunesCollectionId: v.heroItunesCollectionId || existing.heroItunesCollectionId,
             previewUrl: v.previewUrl || existing.previewUrl,
             previewTrackName: v.previewTrackName || existing.previewTrackName,
+            previewCollectionId: v.previewCollectionId || existing.previewCollectionId,
             sonicDna: v.sonicDna || existing.sonicDna,
             details: {
               ...(v.details || {}),
@@ -10091,7 +10101,7 @@ const App: React.FC = () => {
             const gainsImage = !existing.imageUrl && !!v.imageUrl;
             const gainsVideo = !existing.youtubeVideoId && !!v.youtubeVideoId;
             const gainsStyle = !existing.details?.style && !!v.details?.style;
-            const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.heroItunesCollectionId && !!v.heroItunesCollectionId) || (!existing.previewUrl && !!v.previewUrl);
+            const gainsAudio = (!existing.itunesArtistId && !!v.itunesArtistId) || (!existing.heroItunesCollectionId && !!v.heroItunesCollectionId) || (!existing.previewUrl && !!v.previewUrl) || (!existing.previewCollectionId && !!v.previewCollectionId);
             const gainsSonicDna = !existing.sonicDna && !!v.sonicDna;
             if (!gainsImage && !gainsVideo && !gainsStyle && !gainsAudio && !gainsSonicDna) {
               return;
@@ -10106,6 +10116,7 @@ const App: React.FC = () => {
               heroItunesCollectionId: v.heroItunesCollectionId || existing.heroItunesCollectionId,
               previewUrl: v.previewUrl || existing.previewUrl,
               previewTrackName: v.previewTrackName || existing.previewTrackName,
+              previewCollectionId: v.previewCollectionId || existing.previewCollectionId,
               sonicDna: v.sonicDna || existing.sonicDna,
               details: {
                 ...(v.details || {}),
@@ -12800,6 +12811,7 @@ const App: React.FC = () => {
                                   heroItunesCollectionId: parsed?.heroItunesCollectionId ? Number(parsed.heroItunesCollectionId) : undefined,
                                   previewUrl: typeof parsed?.previewUrl === 'string' && parsed.previewUrl.trim().length > 0 ? parsed.previewUrl.trim() : undefined,
                                   previewTrackName: typeof parsed?.previewTrackName === 'string' && parsed.previewTrackName.trim().length > 0 ? parsed.previewTrackName.trim() : undefined,
+                                  previewCollectionId: Number(parsed?.previewCollectionId) > 0 ? Number(parsed.previewCollectionId) : undefined,
                                   sonicDna: node.type === 'label' ? undefined : sanitizeSonicDna(parsed?.sonicDna)
                                 };
                                console.log("[Global Cache] Fallback successful for:", node.id);

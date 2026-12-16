@@ -5447,11 +5447,21 @@ export const getQualifyingDiscographyTitles = (
  * 4. Priority 3: Graceful fallback to existing studio LP / non-soundtrack / non-holiday / non-secondary scoring
  *    when `reconciledDiscography` is empty or unmatched.
  */
-export const selectBestArtistArtwork = (
+export interface HeroArtworkSelection {
+  imageUrl: string | null;
+  collectionId: number | null;
+}
+
+const toPositiveCollectionId = (raw: unknown): number | null => {
+  const num = Number(raw);
+  return num > 0 && !isNaN(num) ? num : null;
+};
+
+export const selectBestArtistArtworkWithCollection = (
   itunesAlbums: any[],
   reconciledDiscography: DiscographyItem[] = [],
   context?: CollectionSanityContext
-): string | null => {
+): HeroArtworkSelection => {
   const rawCandidates = (itunesAlbums || []).filter(
     (alb) => {
       if (!alb || alb.wrapperType !== 'collection' || typeof alb.artworkUrl100 !== 'string') {
@@ -5463,7 +5473,7 @@ export const selectBestArtistArtwork = (
       return !isDisallowedArtistImageHost(upgraded);
     }
   );
-  if (rawCandidates.length === 0) return null;
+  if (rawCandidates.length === 0) return { imageUrl: null, collectionId: null };
 
   const filteredByConflation = filterConflatedArtistCollections(rawCandidates, context).filter(
     (alb) => typeof alb.artworkUrl100 === 'string' && alb.artworkUrl100.trim().length > 0
@@ -5561,7 +5571,11 @@ export const selectBestArtistArtwork = (
       if (b.hygieneScore !== a.hygieneScore) return b.hygieneScore - a.hygieneScore;
       return a.idx - b.idx;
     });
-    return essentialMatches[0].upgradedUrl;
+    const winner = essentialMatches[0];
+    return {
+      imageUrl: winner.upgradedUrl,
+      collectionId: toPositiveCollectionId(winner.alb?.collectionId),
+    };
   }
 
   // Priority 2: Latest verified album (most recent releaseYear) with valid artwork
@@ -5577,20 +5591,34 @@ export const selectBestArtistArtwork = (
       if (b.albDateMs !== a.albDateMs) return b.albDateMs - a.albDateMs;
       return a.idx - b.idx;
     });
-    return verifiedMatches[0].upgradedUrl;
+    const winner = verifiedMatches[0];
+    return {
+      imageUrl: winner.upgradedUrl,
+      collectionId: toPositiveCollectionId(winner.alb?.collectionId),
+    };
   }
 
   // Priority 3: Safe fallback when reconciledDiscography is empty or unmatched
   scored.sort((a, b) => (b.hygieneScore !== a.hygieneScore ? b.hygieneScore - a.hygieneScore : a.idx - b.idx));
-  return scored[0].upgradedUrl;
+  const winner = scored[0];
+  return {
+    imageUrl: winner.upgradedUrl,
+    collectionId: toPositiveCollectionId(winner.alb?.collectionId),
+  };
 };
+
+export const selectBestArtistArtwork = (
+  itunesAlbums: any[],
+  reconciledDiscography: DiscographyItem[] = [],
+  context?: CollectionSanityContext
+): string | null => selectBestArtistArtworkWithCollection(itunesAlbums, reconciledDiscography, context).imageUrl;
 
 export const fetchArtistCollections = async (
   artistId: number | string,
   countryIso?: string | null,
   context?: CollectionSanityContext,
   options?: { pacer?: ItunesPacer; artistRateState?: ArtistRateState }
-): Promise<{ artwork: string | null; albums: any[]; resolvedStorefront?: string; rateLimited?: boolean; deadlineReached?: boolean; perArtistCapReached?: boolean }> => {
+): Promise<{ artwork: string | null; heroCollectionId?: number | null; albums: any[]; resolvedStorefront?: string; rateLimited?: boolean; deadlineReached?: boolean; perArtistCapReached?: boolean }> => {
   const normIso = normalizeIsoCode(countryIso);
   const storefrontsToTry: Array<string | undefined> =
     normIso && normIso !== 'us' ? [normIso.toUpperCase(), undefined] : [undefined];
@@ -5629,8 +5657,8 @@ export const fetchArtistCollections = async (
           (r: any) => r.wrapperType === 'collection' && String(r.artistId) === String(artistId)
         );
         if (albums.length > 0) {
-          const artwork = selectBestArtistArtwork(albums, [], context);
-          return { artwork, albums, resolvedStorefront: storefront };
+          const selection = selectBestArtistArtworkWithCollection(albums, [], context);
+          return { artwork: selection.imageUrl, heroCollectionId: selection.collectionId, albums, resolvedStorefront: storefront };
         }
       }
     } catch (err: any) {
@@ -7425,7 +7453,7 @@ export const scrapeImageUrlBackend = async (
         const isAppleElectronicId1050 = isAppleElectronicHardcoreGenre(winner.primaryGenreName);
         const isUnambiguousElectronic =
           isTargetElectronic && (candidates.length === 1 || isAppleElectronicId1050);
-        const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
+        const { artwork, heroCollectionId, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
           winner.artistId,
           storefront,
           sanityContext,
@@ -7468,13 +7496,15 @@ export const scrapeImageUrlBackend = async (
               allowTier1ExactTitleYearRescue: true,
             });
             const decoratedDiscography = decorateDiscography(finalized.reconciled);
-            const bestImageUrl = selectBestArtistArtwork(finalized.albums, decoratedDiscography, sanityContext) || artwork;
+            const bestArtwork = selectBestArtistArtworkWithCollection(finalized.albums, decoratedDiscography, sanityContext);
+            const bestImageUrl = bestArtwork.imageUrl || artwork;
+            const resolvedHeroCollectionId = bestArtwork.imageUrl ? bestArtwork.collectionId : (heroCollectionId ?? null);
             const verifiedArtistName = resolveVerifiedItunesArtistDisplayName(
               [winner.artistName, ...finalized.albums.map((a: any) => a?.artistName)],
               cleanArtistName
             );
             console.log(`[scrapeImageUrlBackend] [Tier 1 Hit | ${storefrontLabel}] "${cleanArtistName}" verified via strict taxonomy overlap. (iTunes ID: ${winner.artistId}, Genre: '${winner.primaryGenreName}')`);
-            return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(winner.artistId) || null, verifiedArtistName };
+            return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(winner.artistId) || null, heroItunesCollectionId: resolvedHeroCollectionId, verifiedArtistName };
           } else {
             if (Number(winner.artistId) > 0) {
               rejectedStorefrontArtistIds.add(Number(winner.artistId));
@@ -7505,7 +7535,7 @@ export const scrapeImageUrlBackend = async (
           const winner = top.candidate;
           const isAppleElectronicId1050 = isAppleElectronicHardcoreGenre(winner.primaryGenreName);
           const isUnambiguousElectronic = isTargetElectronic && isAppleElectronicId1050;
-          const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
+          const { artwork, heroCollectionId, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
             winner.artistId,
             storefront,
             sanityContext,
@@ -7547,13 +7577,15 @@ export const scrapeImageUrlBackend = async (
                 allowTier1ExactTitleYearRescue: true,
               });
               const decoratedDiscography = decorateDiscography(finalized.reconciled);
-              const bestImageUrl = selectBestArtistArtwork(finalized.albums, decoratedDiscography, sanityContext) || artwork;
+              const bestArtwork = selectBestArtistArtworkWithCollection(finalized.albums, decoratedDiscography, sanityContext);
+              const bestImageUrl = bestArtwork.imageUrl || artwork;
+              const resolvedHeroCollectionId = bestArtwork.imageUrl ? bestArtwork.collectionId : (heroCollectionId ?? null);
               const verifiedArtistName = resolveVerifiedItunesArtistDisplayName(
                 [winner.artistName, ...finalized.albums.map((a: any) => a?.artistName)],
                 cleanArtistName
               );
               console.log(`[scrapeImageUrlBackend] [Tier 1 Genre-Distance Hit | ${storefrontLabel}] "${cleanArtistName}" resolved among ${strictMatches.length} candidates via taxonomic distance (Score: ${top.score} vs ${runnerUp.score}). Winner iTunes ID: ${winner.artistId} ('${winner.primaryGenreName}')`);
-              return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(winner.artistId) || null, verifiedArtistName };
+              return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(winner.artistId) || null, heroItunesCollectionId: resolvedHeroCollectionId, verifiedArtistName };
             } else {
               if (Number(winner.artistId) > 0) {
                 rejectedStorefrontArtistIds.add(Number(winner.artistId));
@@ -7662,7 +7694,7 @@ export const scrapeImageUrlBackend = async (
           const isAppleElectronicId1050 = isAppleElectronicHardcoreGenre(winner.primaryGenreName);
           const isUnambiguousElectronic =
             isTargetElectronic && (geoExactMatches.length === 1 || isAppleElectronicId1050);
-          const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
+          const { artwork, heroCollectionId, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
             winner.artistId,
             storefront,
             sanityContext,
@@ -7699,13 +7731,15 @@ export const scrapeImageUrlBackend = async (
                 allowUnmatchedBackfill: isUnambiguousElectronic,
               });
               const decoratedDiscography = decorateDiscography(finalized.reconciled);
-              const bestImageUrl = selectBestArtistArtwork(finalized.albums, decoratedDiscography, sanityContext) || artwork;
+              const bestArtwork = selectBestArtistArtworkWithCollection(finalized.albums, decoratedDiscography, sanityContext);
+              const bestImageUrl = bestArtwork.imageUrl || artwork;
+              const resolvedHeroCollectionId = bestArtwork.imageUrl ? bestArtwork.collectionId : (heroCollectionId ?? null);
               const verifiedArtistName = resolveVerifiedItunesArtistDisplayName(
                 [...finalized.albums.map((a: any) => a?.artistName), winner.artistName],
                 cleanArtistName
               );
               console.log(`[scrapeImageUrlBackend] [Tier 2 Hit | ${storefrontLabel}] "${cleanArtistName}" verified via geographic fallback "${fallbackName}". (iTunes ID: ${winner.artistId}, Genre: '${winner.primaryGenreName}')`);
-              return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(winner.artistId) || null, verifiedArtistName };
+              return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(winner.artistId) || null, heroItunesCollectionId: resolvedHeroCollectionId, verifiedArtistName };
             } else {
               if (Number(winner.artistId) > 0) {
                 rejectedStorefrontArtistIds.add(Number(winner.artistId));
@@ -7865,6 +7899,7 @@ export const scrapeImageUrlBackend = async (
 
       if (finalWinner && !shouldStopScraping()) {
         let artwork = finalWinner.bestArtwork;
+        let heroCollectionId: number | null = null;
         let albums = finalWinner.albums || [];
         let resolvedStorefront = storefront;
         if (!artwork || albums.length === 0) {
@@ -7873,7 +7908,10 @@ export const scrapeImageUrlBackend = async (
             artistRateState,
           });
           if (fetched.rateLimited || fetched.deadlineReached || fetched.perArtistCapReached || shouldStopScraping()) break;
-          if (!artwork) artwork = fetched.artwork;
+          if (!artwork) {
+            artwork = fetched.artwork;
+            heroCollectionId = fetched.heroCollectionId ?? null;
+          }
           if (albums.length === 0) {
             albums = fetched.albums;
             resolvedStorefront = fetched.resolvedStorefront ?? storefront;
@@ -7902,13 +7940,15 @@ export const scrapeImageUrlBackend = async (
               artistRateState,
             });
             const decoratedDiscography = decorateDiscography(finalized.reconciled);
-            const bestImageUrl = selectBestArtistArtwork(finalized.albums, decoratedDiscography, sanityContext) || artwork;
+            const bestArtwork = selectBestArtistArtworkWithCollection(finalized.albums, decoratedDiscography, sanityContext);
+            const bestImageUrl = bestArtwork.imageUrl || artwork;
+            const resolvedHeroCollectionId = bestArtwork.imageUrl ? bestArtwork.collectionId : heroCollectionId;
             const verifiedArtistName = resolveVerifiedItunesArtistDisplayName(
               [finalWinner.candidate?.artistName, ...finalized.albums.map((a: any) => a?.artistName)],
               cleanArtistName
             );
             console.log(`[scrapeImageUrlBackend] [Tier 3 Hit | ${storefrontLabel}] "${cleanArtistName}" (iTunes ID: ${finalWinner.candidate.artistId}) verified via ${finalWinner.matchCount} album matches: [${finalWinner.matchedTitles.map(t => `"${t}"`).join(', ')}]`);
-            return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(finalWinner.candidate.artistId) || null, verifiedArtistName };
+            return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: Number(finalWinner.candidate.artistId) || null, heroItunesCollectionId: resolvedHeroCollectionId, verifiedArtistName };
           } else {
             for (const w of primaryResult.dropWarnings) console.warn(w);
             console.warn(`[scrapeImageUrlBackend] [Tier 3 Empty Catalog Reject | ${storefrontLabel}] "${cleanArtistName}" candidate #${finalWinner.candidate.artistId} yielded 0 verified releases after reconciliation.`);
@@ -8191,7 +8231,7 @@ export const scrapeImageUrlBackend = async (
         } else {
         const isHostileConflatedProfile = hostileProfileArtistIds.has(verifiedArtistId);
         const minRequiredReconciled = isHostileConflatedProfile ? 2 : 1;
-        const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
+        const { artwork, heroCollectionId, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
           verifiedArtistId,
           storefront,
           sanityContext,
@@ -8224,13 +8264,15 @@ export const scrapeImageUrlBackend = async (
               allowUnmatchedBackfill: allowTier3bElectronicBackfill,
             });
             const decoratedDiscography = decorateDiscography(finalized.reconciled);
-            const bestImageUrl = selectBestArtistArtwork(finalized.albums, decoratedDiscography, sanityContext) || artwork;
+            const bestArtwork = selectBestArtistArtworkWithCollection(finalized.albums, decoratedDiscography, sanityContext);
+            const bestImageUrl = bestArtwork.imageUrl || artwork;
+            const resolvedHeroCollectionId = bestArtwork.imageUrl ? bestArtwork.collectionId : (heroCollectionId ?? null);
             const verifiedArtistName = resolveVerifiedItunesArtistDisplayName(
               [...finalized.albums.map((a: any) => a?.artistName), matchedTrackArtistNameById.get(verifiedArtistId)],
               cleanArtistName
             );
             console.log(`[scrapeImageUrlBackend] [Tier 3B Album-Anchored Hit | ${storefrontLabel}] "${cleanArtistName}" recovered verified iTunes artistId #${verifiedArtistId} with ${decoratedDiscography.length} reconciled release(s).`);
-            return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: verifiedArtistId, verifiedArtistName };
+            return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: verifiedArtistId, heroItunesCollectionId: resolvedHeroCollectionId, verifiedArtistName };
           } else {
             for (const w of primaryResult.dropWarnings) console.warn(w);
             if (isHostileConflatedProfile) {
@@ -8250,7 +8292,7 @@ export const scrapeImageUrlBackend = async (
         const reissueWinners = Array.from(reissueArtistAlbums.entries()).filter(([_, set]) => set.size >= 2);
         if (reissueWinners.length === 1) {
           const [reissueArtistId] = reissueWinners[0];
-          const { artwork, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
+          const { artwork, heroCollectionId, albums, resolvedStorefront, rateLimited, deadlineReached, perArtistCapReached } = await fetchArtistCollections(
             reissueArtistId,
             storefront,
             sanityContext,
@@ -8280,13 +8322,15 @@ export const scrapeImageUrlBackend = async (
                 artistRateState,
               });
               const decoratedDiscography = decorateDiscography(finalized.reconciled);
-              const bestImageUrl = selectBestArtistArtwork(finalized.albums, decoratedDiscography, sanityContext) || artwork;
+              const bestArtwork = selectBestArtistArtworkWithCollection(finalized.albums, decoratedDiscography, sanityContext);
+              const bestImageUrl = bestArtwork.imageUrl || artwork;
+              const resolvedHeroCollectionId = bestArtwork.imageUrl ? bestArtwork.collectionId : (heroCollectionId ?? null);
               const verifiedArtistName = resolveVerifiedItunesArtistDisplayName(
                 [...finalized.albums.map((a: any) => a?.artistName), matchedTrackArtistNameById.get(reissueArtistId)],
                 cleanArtistName
               );
               console.log(`[scrapeImageUrlBackend] [Tier 3B Multi-Album Reissue Hit | ${storefrontLabel}] "${cleanArtistName}" recovered verified iTunes artistId #${reissueArtistId} across ${decoratedDiscography.length} reissued releases.`);
-              return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: reissueArtistId, verifiedArtistName };
+              return { imageUrl: bestImageUrl, reconciledDiscography: decoratedDiscography, itunesArtistId: reissueArtistId, heroItunesCollectionId: resolvedHeroCollectionId, verifiedArtistName };
             } else {
               for (const w of primaryResult.dropWarnings) console.warn(w);
             }
@@ -8360,6 +8404,7 @@ export const scrapeImageUrlBackend = async (
                   imageUrl: pinnedImageUrl,
                   reconciledDiscography: decorateDiscography(pinnedDiscography),
                   itunesArtistId: compArtistId,
+                  heroItunesCollectionId: compCollectionId,
                   verifiedArtistName,
                 };
               }

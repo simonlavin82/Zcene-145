@@ -180,26 +180,52 @@ export interface AudioPreviewPlayerProps {
   artistName?: string;
   previewUrl?: string | null;
   previewTrackName?: string | null;
+  previewCollectionId?: number | null;
   itunesArtistId?: number | null;
   heroCollectionId?: number | null;
   heroAlbumName?: string | null;
-  onPreviewResolved?: (resolved: { previewUrl: string; previewTrackName: string; itunesArtistId?: number }) => void;
+  onPreviewResolved?: (resolved: {
+    previewUrl: string;
+    previewTrackName: string;
+    itunesArtistId?: number;
+    previewCollectionId?: number | null;
+  }) => void;
   className?: string;
 }
+
+const canUseInitialPreview = (
+  url: string | null | undefined,
+  cachedCollectionId: number | null | undefined,
+  targetHeroCollectionId: number | null | undefined
+): boolean => {
+  if (!url) return false;
+  const numericTarget = Number(targetHeroCollectionId);
+  if (numericTarget > 0 && !isNaN(numericTarget)) {
+    return Number(cachedCollectionId) === numericTarget;
+  }
+  return true;
+};
 
 export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
   nodeId,
   artistName,
   previewUrl: initialPreviewUrl,
   previewTrackName: initialTrackName,
+  previewCollectionId: initialPreviewCollectionId,
   itunesArtistId,
   heroCollectionId,
   heroAlbumName,
   onPreviewResolved,
   className = '',
 }) => {
+  const initialPreviewMatchesHero = canUseInitialPreview(
+    initialPreviewUrl,
+    initialPreviewCollectionId,
+    heroCollectionId
+  );
+
   const [preview, setPreview] = useState<AudioPreviewResult | null>(() => {
-    if (initialPreviewUrl) {
+    if (initialPreviewMatchesHero && initialPreviewUrl) {
       return {
         previewUrl: initialPreviewUrl,
         previewTrackName: initialTrackName || 'Preview',
@@ -213,7 +239,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(30);
-  const [hasResolved, setHasResolved] = useState(!!initialPreviewUrl);
+  const [hasResolved, setHasResolved] = useState(initialPreviewMatchesHero);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const onPreviewResolvedRef = useRef(onPreviewResolved);
@@ -226,7 +252,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
 
   // Sync state if props update from cache or when nodeId changes
   useEffect(() => {
-    if (initialPreviewUrl) {
+    if (canUseInitialPreview(initialPreviewUrl, initialPreviewCollectionId, heroCollectionId) && initialPreviewUrl) {
       setPreview({
         previewUrl: initialPreviewUrl,
         previewTrackName: initialTrackName || 'Preview',
@@ -240,7 +266,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
     setIsLoading(false);
     hasForceRefreshedRef.current = false;
     pendingPlayRef.current = false;
-  }, [nodeId, initialPreviewUrl, initialTrackName, itunesArtistId, heroCollectionId]);
+  }, [nodeId, initialPreviewUrl, initialTrackName, initialPreviewCollectionId, itunesArtistId, heroCollectionId]);
 
   const resolveHeroPreview = useCallback(async (signal?: AbortSignal, forceRefresh: boolean = false): Promise<AudioPreviewResult | null> => {
     const countryIso = extractTrailingCountryIso(nodeId);
@@ -284,10 +310,17 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
             if (freshRes?.previewUrl) {
               setPreview(freshRes);
               setHasResolved(true);
+              const resolvedPreviewCollectionId =
+                numericCollectionId > 0 && !isNaN(numericCollectionId)
+                  ? numericCollectionId
+                  : (freshRes.itunesCollectionId && freshRes.itunesCollectionId > 0
+                      ? freshRes.itunesCollectionId
+                      : undefined);
               onPreviewResolvedRef.current?.({
                 previewUrl: freshRes.previewUrl,
                 previewTrackName: freshRes.previewTrackName,
                 itunesArtistId: freshRes.itunesArtistId,
+                previewCollectionId: resolvedPreviewCollectionId,
               });
               audioController.play(nodeId, freshRes.previewUrl);
             } else {
@@ -328,10 +361,17 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
           setIsLoading(false);
           if (res) {
             setPreview(res);
+            const resolvedPreviewCollectionId =
+              numericCollectionId > 0 && !isNaN(numericCollectionId)
+                ? numericCollectionId
+                : (res.itunesCollectionId && res.itunesCollectionId > 0
+                    ? res.itunesCollectionId
+                    : undefined);
             onPreviewResolvedRef.current?.({
               previewUrl: res.previewUrl,
               previewTrackName: res.previewTrackName,
               itunesArtistId: res.itunesArtistId,
+              previewCollectionId: resolvedPreviewCollectionId,
             });
             if (pendingPlayRef.current) {
               pendingPlayRef.current = false;

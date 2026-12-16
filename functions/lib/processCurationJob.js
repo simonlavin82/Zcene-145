@@ -1247,7 +1247,10 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         discography: aData.discography || [],
                         youtubeVideoId: aData.youtubeVideoId || undefined,
                         previewUrl: aData.previewUrl || undefined,
+                        previewTrackName: aData.previewTrackName || undefined,
+                        previewCollectionId: aData.previewCollectionId || undefined,
                         itunesArtistId: aData.itunesArtistId || undefined,
+                        heroItunesCollectionId: aData.heroItunesCollectionId || undefined,
                         ...(cleanedSonicDna ? { sonicDna: cleanedSonicDna } : {}),
                     };
                 }

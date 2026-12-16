@@ -17,6 +17,7 @@ import {
   passesUncorroboratedEraGate,
   COMPILATION_COLLECTION_RE,
   selectBestArtistArtwork,
+  selectBestArtistArtworkWithCollection,
   CURRENT_ITUNES_SCRAPE_VERSION,
   shouldRunRule38NotFoundUpgrade,
   shouldRunRule38ArtistNameUpgrade,
@@ -6453,5 +6454,144 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
     expect(selectBestArtistArtwork(liveOnlyAlbums, [])).toBe(
       'https://is1-ssl.mzstatic.com/image/thumb/alkaline-past-live/600x600bb.jpg'
     );
+  });
+
+  it('selectBestArtistArtworkWithCollection returns winning collectionId across Priority 1, 2, and 3', () => {
+    const albums = [
+      {
+        wrapperType: 'collection',
+        collectionId: 1001,
+        collectionName: 'Where We Stand',
+        primaryGenreName: 'Rock',
+        releaseDate: '1999-07-20T07:00:00Z',
+        trackCount: 10,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/where-we-stand/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 1002,
+        collectionName: 'Ocean Avenue',
+        primaryGenreName: 'Rock',
+        releaseDate: '2003-07-22T07:00:00Z',
+        trackCount: 13,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/100x100bb.jpg',
+      },
+      {
+        wrapperType: 'collection',
+        collectionId: 1003,
+        collectionName: 'Southern Air',
+        primaryGenreName: 'Rock',
+        releaseDate: '2012-08-14T07:00:00Z',
+        trackCount: 10,
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/southern-air/100x100bb.jpg',
+      },
+    ];
+
+    expect(
+      selectBestArtistArtworkWithCollection(albums, [
+        { albumName: 'Where We Stand', releaseYear: '1999', itunesCollectionId: 1001 },
+        { albumName: 'Ocean Avenue', releaseYear: '2003', itunesCollectionId: 1002, isEssential: true },
+        { albumName: 'Southern Air', releaseYear: '2012', itunesCollectionId: 1003 },
+      ])
+    ).toEqual({
+      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/600x600bb.jpg',
+      collectionId: 1002,
+    });
+
+    expect(
+      selectBestArtistArtworkWithCollection(albums, [
+        { albumName: 'Where We Stand', releaseYear: '1999', itunesCollectionId: 1001 },
+        { albumName: 'Ocean Avenue', releaseYear: '2003', itunesCollectionId: 1002 },
+        { albumName: 'Southern Air', releaseYear: '2012', itunesCollectionId: 1003 },
+      ])
+    ).toEqual({
+      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/southern-air/600x600bb.jpg',
+      collectionId: 1003,
+    });
+
+    expect(selectBestArtistArtworkWithCollection(albums, [])).toEqual({
+      imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/where-we-stand/600x600bb.jpg',
+      collectionId: 1001,
+    });
+  });
+
+  it('non-classical scrapeImageUrlBackend returns heroItunesCollectionId matching the selected hero artwork', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: any) => {
+      const url = String(input);
+      if (url.includes('entity=musicArtist')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: [{
+              wrapperType: 'artist',
+              artistId: 28881,
+              artistName: 'Yellowcard',
+              primaryGenreName: 'Alternative',
+            }],
+          }),
+        };
+      }
+      if (url.includes('lookup?id=28881&entity=album')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: [
+              { wrapperType: 'artist', artistId: 28881, artistName: 'Yellowcard' },
+              {
+                wrapperType: 'collection',
+                artistId: 28881,
+                artistName: 'Yellowcard',
+                collectionId: 1001,
+                collectionName: 'Where We Stand',
+                primaryGenreName: 'Rock',
+                releaseDate: '1999-07-20T07:00:00Z',
+                trackCount: 10,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/where-we-stand/100x100bb.jpg',
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 28881,
+                artistName: 'Yellowcard',
+                collectionId: 1002,
+                collectionName: 'Ocean Avenue',
+                primaryGenreName: 'Rock',
+                releaseDate: '2003-07-22T07:00:00Z',
+                trackCount: 13,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/100x100bb.jpg',
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ results: [] }) };
+    });
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock as any;
+
+    try {
+      const res = await scrapeImageUrlBackend(
+        'Yellowcard',
+        'artist',
+        'Pop Punk',
+        'American pop punk band formed in Jacksonville, Florida.',
+        'Jacksonville, USA',
+        [
+          { albumName: 'Where We Stand', releaseYear: '1999' },
+          { albumName: 'Ocean Avenue', releaseYear: '2003' },
+        ],
+        'us',
+        '1997',
+        { essentialAlbums: ['Ocean Avenue'] }
+      );
+
+      expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/600x600bb.jpg');
+      expect(res.heroItunesCollectionId).toBe(1002);
+      expect(res.itunesArtistId).toBe(28881);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

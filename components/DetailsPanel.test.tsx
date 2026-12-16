@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
-import { NodeDetailsCard, DetailsPanel, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
+import { NodeDetailsCard, DetailsPanel, resolveHeroPreviewTarget, extractSearchGenre, buildYoutubeSearchUrl, extractBlockArtistChips, buildGoogleImagesSearchUrl, estimateEditorialBlockHeight, partitionBlockIndicesIntoThreeColumns, partitionBlocksIntoThreeColumns, ZineEditorialHeading, ZineIntroNote } from './DetailsPanel';
 import { audioController, stopGlobalAudio, AudioPreviewPlayer, AlbumAudioPreviewButton } from './AudioPreviewPlayer';
 import GraphPage from './GraphPage';
 import Header from './Header';
@@ -4320,7 +4320,7 @@ describe('DetailsPanel', () => {
                 expect(writeTextMock).toHaveBeenCalledWith('Korn Six Days / Take Me Away');
             });
 
-            it('aligns artwork-overlaid hero AudioPreviewPlayer with verified discography[0].itunesCollectionId (V45.19)', async () => {
+            it('aligns artwork-overlaid hero AudioPreviewPlayer with Priority 1 isEssential album over unflagged debut (V45.19)', async () => {
                 clearPreviewMemoryCacheForTests();
                 stopGlobalAudio();
 
@@ -4350,7 +4350,7 @@ describe('DetailsPanel', () => {
                                 itunesArtistId: 150160,
                                 details: { artist: 'Bad Religion', genre: 'Punk Rock', style: 'Melodic', origin: 'Los Angeles, USA', founded: '1980' },
                                 discography: [
-                                    { albumName: 'How Could Hell Be Any Worse?', releaseYear: '1982', itunesCollectionId: 1485311309 },
+                                    { albumName: 'How Could Hell Be Any Worse?', releaseYear: '1982', itunesCollectionId: 1485311309, isEssential: true },
                                     { albumName: 'Stranger Than Fiction', releaseYear: '1994', itunesCollectionId: 1485011728 },
                                 ],
                             })}
@@ -4364,6 +4364,189 @@ describe('DetailsPanel', () => {
 
                     expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1485311309&entity=song&limit=5');
                     expect(await screen.findByRole('button', { name: /Play 30s Audio Preview: We're Only Gonna Die/i })).toBeInTheDocument();
+                } finally {
+                    stopGlobalAudio();
+                    clearPreviewMemoryCacheForTests();
+                    global.fetch = originalFetch;
+                }
+            });
+
+            it('prioritizes explicit heroItunesCollectionId over discography[0] for non-classical hero audio preview', async () => {
+                clearPreviewMemoryCacheForTests();
+                stopGlobalAudio();
+
+                const fetchMock = vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        results: [{
+                            wrapperType: 'track',
+                            kind: 'song',
+                            artistId: 28881,
+                            collectionId: 1440812345,
+                            trackName: 'Ocean Avenue',
+                            collectionName: 'Ocean Avenue',
+                            previewUrl: 'https://audio-ssl.itunes.apple.com/ocean-avenue.m4a',
+                        }],
+                    }),
+                });
+                const originalFetch = global.fetch;
+                global.fetch = fetchMock as any;
+
+                try {
+                    render(
+                        <NodeDetailsCard
+                            {...baseCardProps({
+                                imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/600x600bb.jpg',
+                                itunesArtistId: 28881,
+                                heroItunesCollectionId: 1440812345,
+                                details: { artist: 'Yellowcard', genre: 'Pop Punk', style: 'Melodic', origin: 'Jacksonville, USA', founded: '1997' },
+                                discography: [
+                                    { albumName: 'Where We Stand', releaseYear: '1999', itunesCollectionId: 1440899999 },
+                                    { albumName: 'Ocean Avenue', releaseYear: '2003', itunesCollectionId: 1440812345 },
+                                ],
+                            })}
+                            node={{ id: 'yellowcard-us', type: 'artist', label: 'Yellowcard' } as any}
+                        />
+                    );
+
+                    await waitFor(() => {
+                        expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+
+                    expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
+                    expect(await screen.findByRole('button', { name: /Play 30s Audio Preview: Ocean Avenue/i })).toBeInTheDocument();
+                } finally {
+                    stopGlobalAudio();
+                    clearPreviewMemoryCacheForTests();
+                    global.fetch = originalFetch;
+                }
+            });
+
+            it('selects isEssential album (Ocean Avenue) over earlier debut (Where We Stand) when heroItunesCollectionId is absent', async () => {
+                clearPreviewMemoryCacheForTests();
+                stopGlobalAudio();
+
+                const fetchMock = vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        results: [{
+                            wrapperType: 'track',
+                            kind: 'song',
+                            artistId: 28881,
+                            collectionId: 1440812345,
+                            trackName: 'Way Away',
+                            collectionName: 'Ocean Avenue',
+                            previewUrl: 'https://audio-ssl.itunes.apple.com/way-away.m4a',
+                        }],
+                    }),
+                });
+                const originalFetch = global.fetch;
+                global.fetch = fetchMock as any;
+
+                try {
+                    render(
+                        <NodeDetailsCard
+                            {...baseCardProps({
+                                imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/600x600bb.jpg',
+                                itunesArtistId: 28881,
+                                details: { artist: 'Yellowcard', genre: 'Pop Punk', style: 'Melodic', origin: 'Jacksonville, USA', founded: '1997' },
+                                discography: [
+                                    { albumName: 'Where We Stand', releaseYear: '1999', itunesCollectionId: 1440899999 },
+                                    { albumName: 'One for the Kids', releaseYear: '2001', itunesCollectionId: 1440811111 },
+                                    { albumName: 'Ocean Avenue', releaseYear: '2003', itunesCollectionId: 1440812345, isEssential: true },
+                                    { albumName: 'Lights and Sounds', releaseYear: '2006', itunesCollectionId: 1440822222 },
+                                ],
+                            })}
+                            node={{ id: 'yellowcard-us', type: 'artist', label: 'Yellowcard' } as any}
+                        />
+                    );
+
+                    await waitFor(() => {
+                        expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+
+                    expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
+                    expect(await screen.findByRole('button', { name: /Play 30s Audio Preview: Way Away/i })).toBeInTheDocument();
+                } finally {
+                    stopGlobalAudio();
+                    clearPreviewMemoryCacheForTests();
+                    global.fetch = originalFetch;
+                }
+            });
+
+            it('resolveHeroPreviewTarget picks latest verified studio album when unflagged and deprioritizes secondary releases', () => {
+                const unflaggedTarget = resolveHeroPreviewTarget({
+                    summary: 'Melodic pop punk band.',
+                    imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/studio-2016/600x600bb.jpg',
+                    details: { artist: 'Yellowcard', genre: 'Pop Punk' },
+                    links: [],
+                    discography: [
+                        { albumName: 'Where We Stand', releaseYear: '1999', itunesCollectionId: 1001 },
+                        { albumName: 'Yellowcard', releaseYear: '2016', itunesCollectionId: 1002 },
+                        { albumName: 'Greatest Hits (Live)', releaseYear: '2022', itunesCollectionId: 1003 },
+                        { albumName: 'Yellowcard Christmas', releaseYear: '2023', itunesCollectionId: 1004 },
+                    ],
+                });
+
+                expect(unflaggedTarget).toEqual({
+                    collectionId: 1002,
+                    albumName: 'Yellowcard',
+                });
+            });
+
+            it('ignores stale unpinned previewUrl on cached projects and self-heals to displayed hero album while stamping previewCollectionId', async () => {
+                clearPreviewMemoryCacheForTests();
+                stopGlobalAudio();
+
+                const fetchMock = vi.fn().mockResolvedValue({
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        results: [{
+                            wrapperType: 'track',
+                            kind: 'song',
+                            artistId: 28881,
+                            collectionId: 1440812345,
+                            trackName: 'Ocean Avenue',
+                            collectionName: 'Ocean Avenue',
+                            previewUrl: 'https://audio-ssl.itunes.apple.com/ocean-avenue.m4a',
+                        }],
+                    }),
+                });
+                const originalFetch = global.fetch;
+                global.fetch = fetchMock as any;
+
+                const yellowcardDetails = baseCardProps({
+                    imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/ocean-avenue/600x600bb.jpg',
+                    itunesArtistId: 28881,
+                    previewUrl: 'https://audio-ssl.itunes.apple.com/lesson-learned.m4a',
+                    previewTrackName: 'Lesson Learned',
+                    details: { artist: 'Yellowcard', genre: 'Pop Punk', style: 'Melodic', origin: 'Jacksonville, USA', founded: '1997' },
+                    discography: [
+                        { albumName: 'Where We Stand', releaseYear: '1999', itunesCollectionId: 1440899999 },
+                        { albumName: 'Ocean Avenue', releaseYear: '2003', itunesCollectionId: 1440812345, isEssential: true },
+                    ],
+                });
+
+                try {
+                    render(
+                        <NodeDetailsCard
+                            {...yellowcardDetails}
+                            node={{ id: 'yellowcard-us', type: 'artist', label: 'Yellowcard' } as any}
+                        />
+                    );
+
+                    await waitFor(() => {
+                        expect(fetchMock).toHaveBeenCalledTimes(1);
+                    });
+
+                    expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
+                    expect(await screen.findByRole('button', { name: /Play 30s Audio Preview: Ocean Avenue/i })).toBeInTheDocument();
+                    expect(yellowcardDetails.details.previewUrl).toBe('https://audio-ssl.itunes.apple.com/ocean-avenue.m4a');
+                    expect(yellowcardDetails.details.previewTrackName).toBe('Ocean Avenue');
+                    expect(yellowcardDetails.details.previewCollectionId).toBe(1440812345);
                 } finally {
                     stopGlobalAudio();
                     clearPreviewMemoryCacheForTests();

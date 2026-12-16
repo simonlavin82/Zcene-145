@@ -1512,7 +1512,10 @@ export const processCurationJob = onDocumentCreated({
             discography: aData.discography || [],
             youtubeVideoId: aData.youtubeVideoId || undefined,
             previewUrl: aData.previewUrl || undefined,
+            previewTrackName: aData.previewTrackName || undefined,
+            previewCollectionId: aData.previewCollectionId || undefined,
             itunesArtistId: aData.itunesArtistId || undefined,
+            heroItunesCollectionId: aData.heroItunesCollectionId || undefined,
             ...(cleanedSonicDna ? { sonicDna: cleanedSonicDna } : {}),
           };
         } else if (isLabel) {

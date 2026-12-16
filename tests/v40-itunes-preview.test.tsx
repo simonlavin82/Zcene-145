@@ -1201,5 +1201,123 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
       });
       expect(vinylPreview?.previewUrl).toBe('https://audio-ssl.itunes.apple.com/take-me-away.m4a');
     });
+
+    it('rejects unpinned or mismatched initial previewUrl when heroCollectionId differs and short-circuits with 0 fetches when previewCollectionId matches', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          results: [{
+            wrapperType: 'track',
+            kind: 'song',
+            artistId: 28881,
+            collectionId: 1440812345,
+            trackName: 'Ocean Avenue',
+            collectionName: 'Ocean Avenue',
+            previewUrl: 'https://audio-ssl.itunes.apple.com/ocean-avenue.m4a',
+          }],
+        }),
+      });
+      global.fetch = fetchMock;
+      const onPreviewResolved = vi.fn();
+
+      const { rerender } = render(
+        <AudioPreviewPlayer
+          nodeId="yellowcard-us"
+          artistName="Yellowcard"
+          previewUrl="https://audio-ssl.itunes.apple.com/lesson-learned.m4a"
+          previewTrackName="Lesson Learned"
+          previewCollectionId={null}
+          itunesArtistId={28881}
+          heroCollectionId={1440812345}
+          heroAlbumName="Ocean Avenue"
+          onPreviewResolved={onPreviewResolved}
+        />
+      );
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toBe('https://itunes.apple.com/lookup?id=1440812345&entity=song&limit=5');
+      expect(onPreviewResolved).toHaveBeenCalledWith({
+        previewUrl: 'https://audio-ssl.itunes.apple.com/ocean-avenue.m4a',
+        previewTrackName: 'Ocean Avenue',
+        itunesArtistId: 28881,
+        previewCollectionId: 1440812345,
+      });
+
+      fetchMock.mockClear();
+
+      rerender(
+        <AudioPreviewPlayer
+          nodeId="yellowcard-us"
+          artistName="Yellowcard"
+          previewUrl="https://audio-ssl.itunes.apple.com/ocean-avenue.m4a"
+          previewTrackName="Ocean Avenue"
+          previewCollectionId={1440812345}
+          itunesArtistId={28881}
+          heroCollectionId={1440812345}
+          heroAlbumName="Ocean Avenue"
+          onPreviewResolved={onPreviewResolved}
+        />
+      );
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /Play 30s Audio Preview: Ocean Avenue/i })).toBeDefined();
+    });
+
+    it('emits previewCollectionId on onPreviewResolved when falling back to artist-level top track preview', async () => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('id=1485311309&entity=song')) {
+          return { ok: true, status: 200, json: async () => ({ results: [{ wrapperType: 'collection', collectionId: 1485311309 }] }) };
+        }
+        if (url.includes('id=150160&entity=song&limit=1')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              results: [{
+                wrapperType: 'track',
+                kind: 'song',
+                artistId: 150160,
+                trackName: 'Infected',
+                previewUrl: 'https://audio-ssl.itunes.apple.com/infected.m4a',
+              }],
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ results: [] }) };
+      });
+      global.fetch = fetchMock;
+      const onPreviewResolved = vi.fn();
+
+      render(
+        <AudioPreviewPlayer
+          nodeId="bad-religion-us"
+          artistName="Bad Religion"
+          itunesArtistId={150160}
+          heroCollectionId={1485311309}
+          heroAlbumName="How Could Hell Be Any Worse?"
+          onPreviewResolved={onPreviewResolved}
+        />
+      );
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      expect(onPreviewResolved).toHaveBeenCalledWith({
+        previewUrl: 'https://audio-ssl.itunes.apple.com/infected.m4a',
+        previewTrackName: 'Infected',
+        itunesArtistId: 150160,
+        previewCollectionId: 1485311309,
+      });
+    });
   });
 });

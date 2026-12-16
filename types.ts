@@ -104,6 +104,7 @@ export interface NodeDetails {
   itunesScrapeVersion?: number;
   previewUrl?: string | null;
   previewTrackName?: string | null;
+  previewCollectionId?: number | null;
   sonicDna?: SonicDna;
 }
 
