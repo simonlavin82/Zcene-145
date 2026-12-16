@@ -328,8 +328,15 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
     }
 
     let label = '';
+    let rawLabelName: string | undefined;
     if (node.type === 'label') {
-      label = cleanLabelDisplayName(node.label || originalId);
+      const rawOriginalLabel = String(node.label || originalId || '').trim();
+      label = cleanLabelDisplayName(rawOriginalLabel);
+      if (rawOriginalLabel && label && rawOriginalLabel.toLowerCase() !== label.toLowerCase()) {
+        rawLabelName = rawOriginalLabel;
+      } else if (typeof (node as any).rawLabelName === 'string' && (node as any).rawLabelName.trim()) {
+        rawLabelName = (node as any).rawLabelName.trim();
+      }
     } else if (node.type === 'genre') {
       label = formatGenreDisplayLabel(node.label || originalId, normalizedId);
     } else {
@@ -347,14 +354,17 @@ export const normalizeGraphData = (graph: GraphData): GraphData => {
         ...node,
         id: normalizedId,
         label,
+        ...(rawLabelName ? { rawLabelName } : {}),
       });
     } else {
+      const mergedRawLabelName = (existing as any).rawLabelName || rawLabelName;
       dedupedNodesMap.set(normalizedId, {
         ...existing,
         ...node,
         id: normalizedId,
         label: existing.label || label,
         narrativeSnippet: existing.narrativeSnippet || node.narrativeSnippet,
+        ...(mergedRawLabelName ? { rawLabelName: mergedRawLabelName } : {}),
       });
     }
   });
@@ -3082,6 +3092,9 @@ export interface NodeDetailsHydrationHints {
   originHint?: string | null;
   countryIso?: string | null;
   genreHint?: string | null;
+  connectedArtists?: string[];
+  connectedGenres?: string[];
+  rawLabelName?: string | null;
 }
 
 /**
@@ -3124,7 +3137,8 @@ export const buildHydrationIdentityLockBlock = (
   nodeType: string,
   hints?: NodeDetailsHydrationHints | null
 ): string => {
-  const countryIso = normalizeIsoCode(hints?.countryIso);
+  const isLabel = String(nodeType || '').toLowerCase() === 'label';
+  const countryIso = isLabel ? null : normalizeIsoCode(hints?.countryIso);
   const originLabel =
     (hints?.originHint && hints.originHint !== 'Unknown' ? hints.originHint.trim() : '') ||
     (countryIso ? ISO_TO_COUNTRY_NAME[countryIso] : '');
@@ -3132,6 +3146,41 @@ export const buildHydrationIdentityLockBlock = (
     hints?.genreHint && hints.genreHint.trim() && hints.genreHint.trim().toLowerCase() !== 'unknown'
       ? hints.genreHint.trim()
       : '';
+  const connectedArtists = Array.isArray(hints?.connectedArtists)
+    ? Array.from(new Set(hints!.connectedArtists.map((a) => String(a || '').trim()).filter(Boolean)))
+    : [];
+  const connectedGenres = Array.isArray(hints?.connectedGenres)
+    ? Array.from(new Set(hints!.connectedGenres.map((g) => String(g || '').trim()).filter((g) => g && g.toLowerCase() !== 'unknown')))
+    : (genreLabel ? [genreLabel] : []);
+
+  if (isLabel) {
+    const effectiveLabelName =
+      (hints?.rawLabelName && hints.rawLabelName.trim()) || searchArtistName;
+    if (!originLabel && !genreLabel && connectedArtists.length === 0 && connectedGenres.length === 0) {
+      return '';
+    }
+    const labelLines: string[] = [];
+    if (originLabel) {
+      labelLines.push(`- **Origin Hint (CRITICAL):** Details for: ${originLabel}.`);
+    }
+    if (connectedGenres.length > 0) {
+      labelLines.push(`- **Genre Anchor (CRITICAL):** Scene genres: ${connectedGenres.join(', ')}.`);
+    }
+    if (connectedArtists.length > 0) {
+      labelLines.push(`- **Label Roster Anchor (CRITICAL):** Connected scene artist(s): ${connectedArtists.join(', ')}.`);
+    }
+    const rosterDesc = connectedArtists.length > 0
+      ? `associated with ${connectedArtists.join(', ')}`
+      : 'active in this scene';
+    const genreDesc = connectedGenres.length > 0
+      ? ` and genres [${connectedGenres.join(', ')}]`
+      : '';
+    const originDesc = originLabel ? ` (${originLabel})` : '';
+    labelLines.push(
+      `- **MANDATORY LABEL IDENTITY LOCK (ZERO HOMONYM LABELS):** You MUST hydrate ONLY the record label "${effectiveLabelName}"${originDesc} ${rosterDesc}${genreDesc}. Returning a homonym label from an unrelated genre (such as an electronic, ambient, or dance imprint sharing the same name) whose roster and genre do not match this scene is STRICTLY FORBIDDEN.`
+    );
+    return labelLines.join('\n    ');
+  }
 
   if (!originLabel && !countryIso && !genreLabel) {
     return '';
@@ -3371,6 +3420,10 @@ export const fetchNodeDetailsBackend = async (
       ? { originHint }
       : (originHint || {});
 
+  if (isLabelNode && structuredHints.rawLabelName && structuredHints.rawLabelName.trim()) {
+    searchArtistName = structuredHints.rawLabelName.trim();
+  }
+
   const resolvedCountryIso = !isLabelNode
     ? (
         normalizeIsoCode(structuredHints.countryIso) ||
@@ -3385,10 +3438,20 @@ export const fetchNodeDetailsBackend = async (
     ((node as any).origin && (node as any).origin !== 'Unknown' ? (node as any).origin : null) ||
     (resolvedCountryIso ? ISO_TO_COUNTRY_NAME[resolvedCountryIso] : null);
 
+  const labelConnectedArtists = Array.isArray(structuredHints.connectedArtists)
+    ? structuredHints.connectedArtists.map((a) => String(a || '').trim()).filter(Boolean)
+    : [];
+  const labelConnectedGenres = Array.isArray(structuredHints.connectedGenres)
+    ? structuredHints.connectedGenres.map((g) => String(g || '').trim()).filter(Boolean)
+    : (structuredHints.genreHint ? [structuredHints.genreHint] : []);
+
   const identityLockBlock = buildHydrationIdentityLockBlock(searchArtistName, node.type, {
     originHint: resolvedOriginHint,
     countryIso: resolvedCountryIso,
     genreHint: structuredHints.genreHint || (node as any).genre || null,
+    connectedArtists: isLabelNode ? labelConnectedArtists : undefined,
+    connectedGenres: isLabelNode ? labelConnectedGenres : undefined,
+    rawLabelName: isLabelNode ? (structuredHints.rawLabelName || searchArtistName) : undefined,
   });
 
   let basePrompt = FETCH_NODE_DETAILS_PROMPT_TEMPLATE
@@ -3479,6 +3542,20 @@ export const fetchNodeDetailsBackend = async (
           prompt = `${basePrompt}\n\nCRITICAL RETRY CORRECTION: Your previous output returned a foreign homonym from "${candidateOrigin || 'Unknown'}". That is the WRONG artist! You MUST hydrate ONLY "${searchArtistName}" from ${resolvedOriginHint || expectedCountryLabel} (ISO: ${resolvedCountryIso.toUpperCase()}). Set details.origin to their authentic 'City, Country' in ${expectedCountryLabel} (or '${expectedCountryLabel}' alone if no specific hometown city is established; never guess a city or use a founder's or member's name) and include ONLY releases by the ${expectedCountryLabel} artist (or [] if uncertain).`;
           throw new Error(
             `Origin mismatch for ${node.id}: expected ${expectedCountryLabel} (${resolvedCountryIso}), got "${candidateOrigin}".`
+          );
+        }
+      }
+
+      // Label Gate A: Scene-Coherence Retry Escalation
+      if (isLabelNode && (labelConnectedArtists.length > 0 || labelConnectedGenres.length > 0)) {
+        if (!doesLabelProfileMatchSceneContext(parsedCandidate, labelConnectedArtists, labelConnectedGenres)) {
+          const candidateGenre = String(parsedCandidate?.details?.genre || '').trim();
+          const candidateNotable = Array.isArray(parsedCandidate?.details?.notableArtists)
+            ? parsedCandidate.details.notableArtists.slice(0, 4).join(', ')
+            : '';
+          prompt = `${basePrompt}\n\nCRITICAL RETRY CORRECTION: Your previous output returned a homonym record label (genre: "${candidateGenre || 'Unknown'}", notableArtists: [${candidateNotable}]) that does NOT match this scene. That is the WRONG label! You MUST hydrate ONLY the record label "${searchArtistName}" connected to artist(s) [${labelConnectedArtists.join(', ')}] in genre(s) [${labelConnectedGenres.join(', ')}]. Do NOT return an unrelated electronic/ambient or out-of-genre homonym imprint.`;
+          throw new Error(
+            `Label homonym mismatch for ${node.id}: got genre "${candidateGenre || 'Unknown'}" outside scene genres [${labelConnectedGenres.join(', ')}].`
           );
         }
       }
@@ -4378,6 +4455,102 @@ export const evaluateGenreDistanceScore = (
   }
 
   return 0;
+};
+
+const splitMultiGenreTokens = (rawGenre: unknown): string[] => {
+  if (Array.isArray(rawGenre)) {
+    return rawGenre.flatMap((g) => splitMultiGenreTokens(g));
+  }
+  return String(rawGenre || '')
+    .split(/[,/|;&]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && s.toLowerCase() !== 'unknown');
+};
+
+/**
+ * Verifies whether a hydrated or cached record label profile aligns with the scene's
+ * connected artists (via notableArtists or discography release attributions) or scene genres
+ * (via 21-family evaluateGenreMatch over comma/slash-split multi-genre lists).
+ * Fails open only when neither connectedArtists nor connectedGenres is present.
+ */
+export const doesLabelProfileMatchSceneContext = (
+  labelDetails: any,
+  connectedArtists: string[] = [],
+  connectedGenres: string[] = []
+): boolean => {
+  if (!labelDetails || typeof labelDetails !== 'object') return false;
+
+  const artists = (Array.isArray(connectedArtists) ? connectedArtists : [])
+    .map((a) => stripCountrySlug(String(a || '')).trim())
+    .filter(Boolean);
+  const sceneGenreTokens = splitMultiGenreTokens(connectedGenres);
+
+  if (artists.length === 0 && sceneGenreTokens.length === 0) {
+    return true;
+  }
+
+  // Signal A: Connected scene artist appears in notableArtists or structured discography titles
+  if (artists.length > 0) {
+    const notableArtists: any[] = Array.isArray(labelDetails?.details?.notableArtists)
+      ? labelDetails.details.notableArtists
+      : [];
+    for (const rawNotable of notableArtists) {
+      const notable = String(rawNotable || '').trim();
+      if (!notable) continue;
+      if (artists.some((a) => artistNamesMatchWithOptionalThe(notable, a, { normalizeConjunctions: true }))) {
+        return true;
+      }
+    }
+
+    const discogItems: any[] = Array.isArray(labelDetails?.discography) ? labelDetails.discography : [];
+    for (const item of discogItems) {
+      const albumTitle = String(item?.albumName || '').trim();
+      if (!albumTitle) continue;
+      for (const artist of artists) {
+        const cleanNorm = normalizeScraperArtistName(artist);
+        if (!cleanNorm) continue;
+        // Match parenthetical "(Artist)", prefix "Artist - Album", or exact normalized title
+        const parenMatch = albumTitle.match(/\(([^)]+)\)\s*$/);
+        if (parenMatch && artistNamesMatchWithOptionalThe(parenMatch[1], artist, { normalizeConjunctions: true })) {
+          return true;
+        }
+        const dashParts = albumTitle.split(/\s+-\s+/);
+        if (dashParts.length >= 2 && artistNamesMatchWithOptionalThe(dashParts[0], artist, { normalizeConjunctions: true })) {
+          return true;
+        }
+        if (artistNamesMatchWithOptionalThe(albumTitle, artist, { normalizeConjunctions: true })) {
+          return true;
+        }
+      }
+    }
+  }
+
+  // Signal B: Multi-genre taxonomy overlap against connected scene genres
+  if (sceneGenreTokens.length === 0) {
+    return true;
+  }
+
+  const labelGenreTokens = splitMultiGenreTokens(labelDetails?.details?.genre ?? labelDetails?.genre);
+  if (labelGenreTokens.length === 0) {
+    return false;
+  }
+
+  return labelGenreTokens.some((lg) =>
+    sceneGenreTokens.some((sg) => evaluateGenreMatch(lg, sg, '') || evaluateGenreMatch(sg, lg, ''))
+  );
+};
+
+/**
+ * Checks whether two record label profiles share at least one compatible genre family
+ * so Step 6 never overwrites an existing Tier 1 /labels/{slug} doc with an unrelated homonym.
+ */
+export const areLabelProfilesGenreCompatible = (profileA: any, profileB: any): boolean => {
+  const genresA = splitMultiGenreTokens(profileA?.details?.genre ?? profileA?.genre);
+  const genresB = splitMultiGenreTokens(profileB?.details?.genre ?? profileB?.genre);
+  if (genresA.length === 0 || genresB.length === 0) return true;
+  return genresA.some((ga) =>
+    genresB.some((gb) => evaluateGenreMatch(ga, gb, '') || evaluateGenreMatch(gb, ga, ''))
+  );
 };
 
 const SOUNDTRACK_ALBUM_RE =

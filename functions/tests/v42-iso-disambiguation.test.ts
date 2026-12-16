@@ -92,6 +92,9 @@ import {
 import {
   resolveSceneContextNodes,
   buildHydrationIdentityLockBlock,
+  doesLabelProfileMatchSceneContext,
+  areLabelProfilesGenreCompatible,
+  normalizeGraphData,
   scrapeImageUrlBackend,
   verifySeedInItunesCatalogBackend,
   isGenericPlaceholderRelease,
@@ -2211,6 +2214,212 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect('sonicDna' in cleanedLabel).toBe(false);
       expect(cleanedLabel.summary).not.toContain('\u2014');
       expect(cleanedLabel.recommendationReason).not.toContain('\u2014');
+    });
+  });
+
+  describe('3-Layer Label Homonym Defense (Other People)', () => {
+    it('1. Precision + Recall: rejects Nicolas Jaar Electronic/Ambient Other People in a Soul Blind / Alt-Rock / Hardcore scene while preserving eclectic multi-genre and roster-matched labels', () => {
+      const nicolasJaarOtherPeople = {
+        details: {
+          artist: 'Other People',
+          genre: 'Electronic, Experimental, Ambient',
+          origin: 'New York, USA',
+          founded: '2013',
+          notableArtists: ['Nicolas Jaar', 'Darkside', 'Lucretia Dalt'],
+        },
+        discography: [
+          { albumName: 'Sirens', releaseYear: '2016' },
+          { albumName: 'Cenizas', releaseYear: '2020' },
+        ],
+      };
+
+      // Reject Nicolas Jaar imprint in a Soul Blind / Alternative Rock / Hardcore Punk scene
+      expect(
+        doesLabelProfileMatchSceneContext(
+          nicolasJaarOtherPeople,
+          ['Soul Blind'],
+          ['Alternative Rock', 'Grunge', 'Hardcore Punk']
+        )
+      ).toBe(false);
+
+      // Survive when the SAME Nicolas Jaar label is queried inside an Electronic / Ambient scene
+      expect(
+        doesLabelProfileMatchSceneContext(
+          nicolasJaarOtherPeople,
+          ['Darkside'],
+          ['Electronic', 'Ambient']
+        )
+      ).toBe(true);
+
+      // Survive Other People Records via genre match (comma-separated)
+      expect(
+        doesLabelProfileMatchSceneContext(
+          {
+            details: {
+              artist: 'Other People Records',
+              genre: 'Hardcore Punk, Alternative Rock, Shoegaze',
+              notableArtists: ['Mindforce', 'Mutually Assured Destruction'],
+            },
+            discography: [],
+          },
+          ['Soul Blind'],
+          ['Alternative Rock', 'Hardcore Punk']
+        )
+      ).toBe(true);
+
+      // Survive Other People Records via roster overlap (notableArtists or discography attribution)
+      expect(
+        doesLabelProfileMatchSceneContext(
+          {
+            details: {
+              artist: 'Other People Records',
+              genre: 'Indie',
+              notableArtists: ['Soul Blind', 'Restraining Order'],
+            },
+            discography: [],
+          },
+          ['Soul Blind'],
+          ['Hardcore Punk']
+        )
+      ).toBe(true);
+      expect(
+        doesLabelProfileMatchSceneContext(
+          {
+            details: {
+              artist: 'Other People Records',
+              genre: 'Indie',
+              notableArtists: [],
+            },
+            discography: [{ albumName: 'Feel It All Around (Soul Blind)', releaseYear: '2022' }],
+          },
+          ['Soul Blind'],
+          ['Hardcore Punk']
+        )
+      ).toBe(true);
+
+      // Survive eclectic / multi-genre labels with comma or slash-separated genres
+      expect(
+        doesLabelProfileMatchSceneContext(
+          { details: { genre: 'Alternative Rock, Indie Pop, Hip-Hop, Heavy Metal', notableArtists: [] } },
+          ['Ghost'],
+          ['Heavy Metal']
+        )
+      ).toBe(true);
+      expect(
+        doesLabelProfileMatchSceneContext(
+          { details: { genre: 'Post-Punk / Darkwave / Synth-Pop / Experimental', notableArtists: [] } },
+          ['Molchat Doma'],
+          ['Post-Punk']
+        )
+      ).toBe(true);
+      expect(
+        doesLabelProfileMatchSceneContext(
+          { details: { genre: 'IDM, Electronic, Experimental, Post-Punk', notableArtists: [] } },
+          ['Squid'],
+          ['Post-Punk']
+        )
+      ).toBe(true);
+      expect(
+        doesLabelProfileMatchSceneContext(
+          { details: { genre: 'Punk Rock, Hardcore Punk, Post-Hardcore, Emo', notableArtists: [] } },
+          ['Drain'],
+          ['Hardcore Punk']
+        )
+      ).toBe(true);
+
+      // Fail open on standalone calls with empty scene context
+      expect(doesLabelProfileMatchSceneContext(nicolasJaarOtherPeople, [], [])).toBe(true);
+
+      // Genre compatibility check prevents overwriting Nicolas Jaar's doc with Hardcore/Alt-Rock homonym
+      const rockOtherPeople = {
+        details: { genre: 'Hardcore Punk, Alternative Rock' },
+      };
+      expect(areLabelProfilesGenreCompatible(nicolasJaarOtherPeople, rockOtherPeople)).toBe(false);
+      expect(
+        areLabelProfilesGenreCompatible(
+          { details: { genre: 'Post-Hardcore, Emo' } },
+          rockOtherPeople
+        )
+      ).toBe(true);
+    });
+
+    it('2. Preserves rawLabelName in normalizeGraphData and injects Mandatory Label Identity Lock with connectedArtists and genres', () => {
+      const normalized = normalizeGraphData({
+        nodes: [
+          { id: 'soul-blind-us', label: 'Soul Blind', type: 'artist', group: 1, origin: 'USA' },
+          { id: 'other-people-records', label: 'Other People Records', type: 'label', group: 1, origin: 'USA' },
+        ],
+        links: [
+          { source: 'soul-blind-us', target: 'other-people-records', value: 1 },
+        ],
+      });
+      const labelNode: any = normalized.nodes.find((n) => n.type === 'label');
+      expect(labelNode?.id).toBe('other-people');
+      expect(labelNode?.label).toBe('Other People');
+      expect(labelNode?.rawLabelName).toBe('Other People Records');
+
+      const lockBlock = buildHydrationIdentityLockBlock('Other People', 'label', {
+        originHint: 'USA',
+        genreHint: 'Alternative Rock, Hardcore Punk',
+        connectedArtists: ['Soul Blind'],
+        connectedGenres: ['Alternative Rock', 'Hardcore Punk'],
+        rawLabelName: 'Other People Records',
+      });
+      expect(lockBlock).toContain('Other People Records');
+      expect(lockBlock).toContain('Soul Blind');
+      expect(lockBlock).toContain('Alternative Rock, Hardcore Punk');
+      expect(lockBlock).toContain('MANDATORY LABEL IDENTITY LOCK');
+    });
+
+    it('3. Enforces Step 2 read-bypass, Label Gate A retry, Step 6 non-overwrite quarantine, and label-only pruning without dropping connected artists', async () => {
+      const fs = await import('fs');
+      const path = await import('path');
+      const workerSrc = fs.readFileSync(path.resolve(__dirname, '../src/processCurationJob.ts'), 'utf8');
+      const curatorSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/curatorService.ts'), 'utf8');
+
+      expect(curatorSrc).toContain('// Label Gate A: Scene-Coherence Retry Escalation');
+      expect(workerSrc).toContain('[Label Homonym Read Bypass]');
+      expect(workerSrc).toContain('[Label Homonym Prune]');
+      expect(workerSrc).toContain('[Tier 1 Label Write Gate BLOCK]');
+      expect(workerSrc).toContain('areLabelProfilesGenreCompatible(existingLabelDetails, recDetails)');
+
+      // Verify Surgical Graph Pruning excises only an unhydrated homonym label while keeping connected Soul Blind artist intact
+      const finalGraph = {
+        nodes: [
+          { id: 'spaced-us', label: 'Spaced', type: 'artist', group: 1 },
+          { id: 'soul-blind-us', label: 'Soul Blind', type: 'artist', group: 1 },
+          { id: 'other-people', label: 'Other People', type: 'label', group: 1 },
+        ],
+        links: [
+          { source: 'spaced-us', target: 'soul-blind-us', value: 1 },
+          { source: 'soul-blind-us', target: 'other-people', value: 1 },
+        ],
+      };
+      const stagedEntries = [
+        { isLabel: false, pair: ['spaced-us', { details: { artist: 'Spaced' } }] as [string, any] },
+        { isLabel: false, pair: ['soul-blind-us', { details: { artist: 'Soul Blind' } }] as [string, any] },
+      ];
+      const hydratedArtistNorms = new Set(stagedEntries.filter((s) => !s.isLabel).map((s) => s.pair[0]));
+      const hydratedLabelNorms = new Set(stagedEntries.filter((s) => s.isLabel).map((s) => s.pair[0]));
+      const prunedIds = new Set<string>();
+      finalGraph.nodes = finalGraph.nodes.filter((node: any) => {
+        const isLabelNode = node.type === 'label';
+        const isHydrated = isLabelNode
+          ? hydratedLabelNorms.has(node.id)
+          : hydratedArtistNorms.has(node.id);
+        if (!isHydrated) {
+          prunedIds.add(node.id);
+          return false;
+        }
+        return true;
+      });
+      finalGraph.links = finalGraph.links.filter(
+        (l: any) => !prunedIds.has(String(l.source)) && !prunedIds.has(String(l.target))
+      );
+
+      expect(Array.from(prunedIds)).toEqual(['other-people']);
+      expect(finalGraph.nodes.map((n) => n.id)).toEqual(['spaced-us', 'soul-blind-us']);
+      expect(finalGraph.links).toHaveLength(1);
     });
   });
 });

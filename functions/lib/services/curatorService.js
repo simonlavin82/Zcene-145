@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -286,8 +286,16 @@ const normalizeGraphData = (graph) => {
                 idMap.set(normFromLabel, normalizedId);
         }
         let label = '';
+        let rawLabelName;
         if (node.type === 'label') {
-            label = (0, exports.cleanLabelDisplayName)(node.label || originalId);
+            const rawOriginalLabel = String(node.label || originalId || '').trim();
+            label = (0, exports.cleanLabelDisplayName)(rawOriginalLabel);
+            if (rawOriginalLabel && label && rawOriginalLabel.toLowerCase() !== label.toLowerCase()) {
+                rawLabelName = rawOriginalLabel;
+            }
+            else if (typeof node.rawLabelName === 'string' && node.rawLabelName.trim()) {
+                rawLabelName = node.rawLabelName.trim();
+            }
         }
         else if (node.type === 'genre') {
             label = (0, genreNormalization_1.formatGenreDisplayLabel)(node.label || originalId, normalizedId);
@@ -306,15 +314,18 @@ const normalizeGraphData = (graph) => {
                 ...node,
                 id: normalizedId,
                 label,
+                ...(rawLabelName ? { rawLabelName } : {}),
             });
         }
         else {
+            const mergedRawLabelName = existing.rawLabelName || rawLabelName;
             dedupedNodesMap.set(normalizedId, {
                 ...existing,
                 ...node,
                 id: normalizedId,
                 label: existing.label || label,
                 narrativeSnippet: existing.narrativeSnippet || node.narrativeSnippet,
+                ...(mergedRawLabelName ? { rawLabelName: mergedRawLabelName } : {}),
             });
         }
     });
@@ -2790,12 +2801,44 @@ exports.resolveSceneContextNodes = resolveSceneContextNodes;
  * so Gemini 3.6 Flash is strictly forbidden from hydrating a foreign (e.g. US/UK) homonym.
  */
 const buildHydrationIdentityLockBlock = (searchArtistName, nodeType, hints) => {
-    const countryIso = (0, isoCountries_1.normalizeIsoCode)(hints?.countryIso);
+    const isLabel = String(nodeType || '').toLowerCase() === 'label';
+    const countryIso = isLabel ? null : (0, isoCountries_1.normalizeIsoCode)(hints?.countryIso);
     const originLabel = (hints?.originHint && hints.originHint !== 'Unknown' ? hints.originHint.trim() : '') ||
         (countryIso ? isoCountries_1.ISO_TO_COUNTRY_NAME[countryIso] : '');
     const genreLabel = hints?.genreHint && hints.genreHint.trim() && hints.genreHint.trim().toLowerCase() !== 'unknown'
         ? hints.genreHint.trim()
         : '';
+    const connectedArtists = Array.isArray(hints?.connectedArtists)
+        ? Array.from(new Set(hints.connectedArtists.map((a) => String(a || '').trim()).filter(Boolean)))
+        : [];
+    const connectedGenres = Array.isArray(hints?.connectedGenres)
+        ? Array.from(new Set(hints.connectedGenres.map((g) => String(g || '').trim()).filter((g) => g && g.toLowerCase() !== 'unknown')))
+        : (genreLabel ? [genreLabel] : []);
+    if (isLabel) {
+        const effectiveLabelName = (hints?.rawLabelName && hints.rawLabelName.trim()) || searchArtistName;
+        if (!originLabel && !genreLabel && connectedArtists.length === 0 && connectedGenres.length === 0) {
+            return '';
+        }
+        const labelLines = [];
+        if (originLabel) {
+            labelLines.push(`- **Origin Hint (CRITICAL):** Details for: ${originLabel}.`);
+        }
+        if (connectedGenres.length > 0) {
+            labelLines.push(`- **Genre Anchor (CRITICAL):** Scene genres: ${connectedGenres.join(', ')}.`);
+        }
+        if (connectedArtists.length > 0) {
+            labelLines.push(`- **Label Roster Anchor (CRITICAL):** Connected scene artist(s): ${connectedArtists.join(', ')}.`);
+        }
+        const rosterDesc = connectedArtists.length > 0
+            ? `associated with ${connectedArtists.join(', ')}`
+            : 'active in this scene';
+        const genreDesc = connectedGenres.length > 0
+            ? ` and genres [${connectedGenres.join(', ')}]`
+            : '';
+        const originDesc = originLabel ? ` (${originLabel})` : '';
+        labelLines.push(`- **MANDATORY LABEL IDENTITY LOCK (ZERO HOMONYM LABELS):** You MUST hydrate ONLY the record label "${effectiveLabelName}"${originDesc} ${rosterDesc}${genreDesc}. Returning a homonym label from an unrelated genre (such as an electronic, ambient, or dance imprint sharing the same name) whose roster and genre do not match this scene is STRICTLY FORBIDDEN.`);
+        return labelLines.join('\n    ');
+    }
     if (!originLabel && !countryIso && !genreLabel) {
         return '';
     }
@@ -3005,6 +3048,9 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
     const structuredHints = typeof originHint === 'string'
         ? { originHint }
         : (originHint || {});
+    if (isLabelNode && structuredHints.rawLabelName && structuredHints.rawLabelName.trim()) {
+        searchArtistName = structuredHints.rawLabelName.trim();
+    }
     const resolvedCountryIso = !isLabelNode
         ? ((0, isoCountries_1.normalizeIsoCode)(structuredHints.countryIso) ||
             (0, isoCountries_1.extractTrailingCountryIso)(node.id) ||
@@ -3014,10 +3060,19 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
     const resolvedOriginHint = (structuredHints.originHint && structuredHints.originHint !== 'Unknown' ? structuredHints.originHint : null) ||
         (node.origin && node.origin !== 'Unknown' ? node.origin : null) ||
         (resolvedCountryIso ? isoCountries_1.ISO_TO_COUNTRY_NAME[resolvedCountryIso] : null);
+    const labelConnectedArtists = Array.isArray(structuredHints.connectedArtists)
+        ? structuredHints.connectedArtists.map((a) => String(a || '').trim()).filter(Boolean)
+        : [];
+    const labelConnectedGenres = Array.isArray(structuredHints.connectedGenres)
+        ? structuredHints.connectedGenres.map((g) => String(g || '').trim()).filter(Boolean)
+        : (structuredHints.genreHint ? [structuredHints.genreHint] : []);
     const identityLockBlock = (0, exports.buildHydrationIdentityLockBlock)(searchArtistName, node.type, {
         originHint: resolvedOriginHint,
         countryIso: resolvedCountryIso,
         genreHint: structuredHints.genreHint || node.genre || null,
+        connectedArtists: isLabelNode ? labelConnectedArtists : undefined,
+        connectedGenres: isLabelNode ? labelConnectedGenres : undefined,
+        rawLabelName: isLabelNode ? (structuredHints.rawLabelName || searchArtistName) : undefined,
     });
     let basePrompt = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE
         .replace('{{nodeIdentifier}}', searchArtistName)
@@ -3095,6 +3150,17 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
                     const expectedCountryLabel = isoCountries_1.ISO_TO_COUNTRY_NAME[resolvedCountryIso] || resolvedCountryIso.toUpperCase();
                     prompt = `${basePrompt}\n\nCRITICAL RETRY CORRECTION: Your previous output returned a foreign homonym from "${candidateOrigin || 'Unknown'}". That is the WRONG artist! You MUST hydrate ONLY "${searchArtistName}" from ${resolvedOriginHint || expectedCountryLabel} (ISO: ${resolvedCountryIso.toUpperCase()}). Set details.origin to their authentic 'City, Country' in ${expectedCountryLabel} (or '${expectedCountryLabel}' alone if no specific hometown city is established; never guess a city or use a founder's or member's name) and include ONLY releases by the ${expectedCountryLabel} artist (or [] if uncertain).`;
                     throw new Error(`Origin mismatch for ${node.id}: expected ${expectedCountryLabel} (${resolvedCountryIso}), got "${candidateOrigin}".`);
+                }
+            }
+            // Label Gate A: Scene-Coherence Retry Escalation
+            if (isLabelNode && (labelConnectedArtists.length > 0 || labelConnectedGenres.length > 0)) {
+                if (!(0, exports.doesLabelProfileMatchSceneContext)(parsedCandidate, labelConnectedArtists, labelConnectedGenres)) {
+                    const candidateGenre = String(parsedCandidate?.details?.genre || '').trim();
+                    const candidateNotable = Array.isArray(parsedCandidate?.details?.notableArtists)
+                        ? parsedCandidate.details.notableArtists.slice(0, 4).join(', ')
+                        : '';
+                    prompt = `${basePrompt}\n\nCRITICAL RETRY CORRECTION: Your previous output returned a homonym record label (genre: "${candidateGenre || 'Unknown'}", notableArtists: [${candidateNotable}]) that does NOT match this scene. That is the WRONG label! You MUST hydrate ONLY the record label "${searchArtistName}" connected to artist(s) [${labelConnectedArtists.join(', ')}] in genre(s) [${labelConnectedGenres.join(', ')}]. Do NOT return an unrelated electronic/ambient or out-of-genre homonym imprint.`;
+                    throw new Error(`Label homonym mismatch for ${node.id}: got genre "${candidateGenre || 'Unknown'}" outside scene genres [${labelConnectedGenres.join(', ')}].`);
                 }
             }
             details = parsedCandidate;
@@ -3933,6 +3999,91 @@ const evaluateGenreDistanceScore = (itunesGenreRaw, zceneGenreRaw, summaryRaw) =
     return 0;
 };
 exports.evaluateGenreDistanceScore = evaluateGenreDistanceScore;
+const splitMultiGenreTokens = (rawGenre) => {
+    if (Array.isArray(rawGenre)) {
+        return rawGenre.flatMap((g) => splitMultiGenreTokens(g));
+    }
+    return String(rawGenre || '')
+        .split(/[,/|;&]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && s.toLowerCase() !== 'unknown');
+};
+/**
+ * Verifies whether a hydrated or cached record label profile aligns with the scene's
+ * connected artists (via notableArtists or discography release attributions) or scene genres
+ * (via 21-family evaluateGenreMatch over comma/slash-split multi-genre lists).
+ * Fails open only when neither connectedArtists nor connectedGenres is present.
+ */
+const doesLabelProfileMatchSceneContext = (labelDetails, connectedArtists = [], connectedGenres = []) => {
+    if (!labelDetails || typeof labelDetails !== 'object')
+        return false;
+    const artists = (Array.isArray(connectedArtists) ? connectedArtists : [])
+        .map((a) => (0, isoCountries_1.stripCountrySlug)(String(a || '')).trim())
+        .filter(Boolean);
+    const sceneGenreTokens = splitMultiGenreTokens(connectedGenres);
+    if (artists.length === 0 && sceneGenreTokens.length === 0) {
+        return true;
+    }
+    // Signal A: Connected scene artist appears in notableArtists or structured discography titles
+    if (artists.length > 0) {
+        const notableArtists = Array.isArray(labelDetails?.details?.notableArtists)
+            ? labelDetails.details.notableArtists
+            : [];
+        for (const rawNotable of notableArtists) {
+            const notable = String(rawNotable || '').trim();
+            if (!notable)
+                continue;
+            if (artists.some((a) => (0, exports.artistNamesMatchWithOptionalThe)(notable, a, { normalizeConjunctions: true }))) {
+                return true;
+            }
+        }
+        const discogItems = Array.isArray(labelDetails?.discography) ? labelDetails.discography : [];
+        for (const item of discogItems) {
+            const albumTitle = String(item?.albumName || '').trim();
+            if (!albumTitle)
+                continue;
+            for (const artist of artists) {
+                const cleanNorm = (0, exports.normalizeScraperArtistName)(artist);
+                if (!cleanNorm)
+                    continue;
+                // Match parenthetical "(Artist)", prefix "Artist - Album", or exact normalized title
+                const parenMatch = albumTitle.match(/\(([^)]+)\)\s*$/);
+                if (parenMatch && (0, exports.artistNamesMatchWithOptionalThe)(parenMatch[1], artist, { normalizeConjunctions: true })) {
+                    return true;
+                }
+                const dashParts = albumTitle.split(/\s+-\s+/);
+                if (dashParts.length >= 2 && (0, exports.artistNamesMatchWithOptionalThe)(dashParts[0], artist, { normalizeConjunctions: true })) {
+                    return true;
+                }
+                if ((0, exports.artistNamesMatchWithOptionalThe)(albumTitle, artist, { normalizeConjunctions: true })) {
+                    return true;
+                }
+            }
+        }
+    }
+    // Signal B: Multi-genre taxonomy overlap against connected scene genres
+    if (sceneGenreTokens.length === 0) {
+        return true;
+    }
+    const labelGenreTokens = splitMultiGenreTokens(labelDetails?.details?.genre ?? labelDetails?.genre);
+    if (labelGenreTokens.length === 0) {
+        return false;
+    }
+    return labelGenreTokens.some((lg) => sceneGenreTokens.some((sg) => (0, exports.evaluateGenreMatch)(lg, sg, '') || (0, exports.evaluateGenreMatch)(sg, lg, '')));
+};
+exports.doesLabelProfileMatchSceneContext = doesLabelProfileMatchSceneContext;
+/**
+ * Checks whether two record label profiles share at least one compatible genre family
+ * so Step 6 never overwrites an existing Tier 1 /labels/{slug} doc with an unrelated homonym.
+ */
+const areLabelProfilesGenreCompatible = (profileA, profileB) => {
+    const genresA = splitMultiGenreTokens(profileA?.details?.genre ?? profileA?.genre);
+    const genresB = splitMultiGenreTokens(profileB?.details?.genre ?? profileB?.genre);
+    if (genresA.length === 0 || genresB.length === 0)
+        return true;
+    return genresA.some((ga) => genresB.some((gb) => (0, exports.evaluateGenreMatch)(ga, gb, '') || (0, exports.evaluateGenreMatch)(gb, ga, '')));
+};
+exports.areLabelProfilesGenreCompatible = areLabelProfilesGenreCompatible;
 const SOUNDTRACK_ALBUM_RE = /\b(original motion picture soundtrack|motion picture soundtrack|original soundtrack|original score|film score|soundtrack|o\.?s\.?t\.?)\b/i;
 const HOLIDAY_ALBUM_RE = /\b(christmas|x-?mas|holiday|yuletide|noel)\b/i;
 const SECONDARY_RELEASE_RE = /\b(greatest hits|the best of|best of|anthology|compilation|rarities|b-sides|live at|live in|past live|unplugged|remixes|remix)\b|\(\s*(?:past\s+)?live(?:\b[^)]*)?\)|\[\s*(?:past\s+)?live(?:\b[^\]]*)?\]|\s+-\s+(?:single|live)\b|\(single\)/i;

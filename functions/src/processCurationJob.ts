@@ -11,6 +11,8 @@ import {
   normalizeArtistId,
   normalizeLabelId,
   fetchNodeDetailsBackend,
+  doesLabelProfileMatchSceneContext,
+  areLabelProfilesGenreCompatible,
   scrapeImageUrlBackend,
   createItunesPacer,
   getArtistScrapeCapOptions,
@@ -2200,23 +2202,112 @@ export const processCurationJob = onDocumentCreated({
 
         // 1. ISOLATE INTERACTIVE NODES: Explicitly filter out Structural Hubs (genre, founded, country)
         // Structural hubs bypass the hydration loop entirely.
+        const graphNodeById = new Map<string, any>();
+        for (const gn of finalGraph.nodes || []) {
+          if (gn?.id) graphNodeById.set(String(gn.id), gn);
+        }
+        const resolveLabelSceneContext = (labelNode: any): { connectedArtists: string[]; connectedGenres: string[] } => {
+          const labelIdStr = String(labelNode?.id || '').trim();
+          const labelNorm = normalizeLabelId(labelNode?.label || labelIdStr);
+          const connectedArtistNodes: any[] = [];
+          const seenArtistIds = new Set<string>();
+          const links = Array.isArray(finalGraph.links) ? finalGraph.links : [];
+
+          for (const l of links) {
+            const sId = typeof l?.source === 'string' ? l.source : String(l?.source?.id || '');
+            const tId = typeof l?.target === 'string' ? l.target : String(l?.target?.id || '');
+            if (!sId || !tId) continue;
+            const sMatchesLabel = sId === labelIdStr || (labelNorm !== '' && normalizeLabelId(sId) === labelNorm);
+            const tMatchesLabel = tId === labelIdStr || (labelNorm !== '' && normalizeLabelId(tId) === labelNorm);
+            const peerId = sMatchesLabel ? tId : (tMatchesLabel ? sId : '');
+            if (!peerId) continue;
+            const peerNode = graphNodeById.get(peerId);
+            if (peerNode && (peerNode.type || 'artist').toLowerCase() === 'artist' && !seenArtistIds.has(peerId)) {
+              seenArtistIds.add(peerId);
+              connectedArtistNodes.push(peerNode);
+            }
+          }
+
+          const connectedArtists: string[] = [];
+          const connectedGenresSet = new Set<string>();
+          for (const artNode of connectedArtistNodes) {
+            const artNorm = normalizeArtistId(artNode.id);
+            const artCanon = resolvedSeedNormMap.get(artNorm) ?? artNorm;
+            const displayArtist =
+              seedNamesMap[artCanon] ||
+              seedNamesMap[artNorm] ||
+              seedNamesMap[artNode.id] ||
+              (artNode.label ? cleanArtistDisplayName(artNode.label) : titleCaseArtistId(stripCountrySlug(artNode.id)));
+            if (displayArtist && !connectedArtists.includes(displayArtist)) {
+              connectedArtists.push(displayArtist);
+            }
+
+            if (typeof artNode.genre === 'string' && artNode.genre.trim() && artNode.genre.trim().toLowerCase() !== 'unknown') {
+              connectedGenresSet.add(artNode.genre.trim());
+            }
+            const seedMatch = resolvedSeedArray.find((rs: any) => isEntitySeedMatch(rs?.id || '', artNode.id));
+            if (seedMatch?.genre && String(seedMatch.genre).trim().toLowerCase() !== 'unknown') {
+              connectedGenresSet.add(String(seedMatch.genre).trim());
+            }
+
+            for (const l of links) {
+              const sId = typeof l?.source === 'string' ? l.source : String(l?.source?.id || '');
+              const tId = typeof l?.target === 'string' ? l.target : String(l?.target?.id || '');
+              const otherId = sId === artNode.id ? tId : (tId === artNode.id ? sId : '');
+              if (!otherId) continue;
+              const otherNode = graphNodeById.get(otherId);
+              if (otherNode && (otherNode.type || '').toLowerCase() === 'genre') {
+                const gLabel = String(otherNode.label || otherNode.id || '').trim();
+                if (gLabel && gLabel.toLowerCase() !== 'unknown') {
+                  connectedGenresSet.add(gLabel);
+                }
+              }
+            }
+          }
+
+          if (connectedGenresSet.size === 0) {
+            for (const rs of resolvedSeedArray) {
+              if (rs?.genre && String(rs.genre).trim().toLowerCase() !== 'unknown') {
+                connectedGenresSet.add(String(rs.genre).trim());
+              }
+            }
+          }
+
+          return {
+            connectedArtists,
+            connectedGenres: Array.from(connectedGenresSet),
+          };
+        };
+
         const recommendedEntities = finalGraph.nodes.filter((n: any) =>
           n.type === 'artist' || n.type === 'label'
         ).map((n: any) => {
           const norm = normalizeArtistId(n.id);
           const canonical = resolvedSeedNormMap.get(norm) ?? norm;
-          const cleanName = n.type === 'label'
+          const isLabelNode = n.type === 'label';
+          const rawLabelName = isLabelNode
+            ? String((n as any).rawLabelName || n.label || n.id || '').trim()
+            : undefined;
+          if (isLabelNode && 'rawLabelName' in n) {
+            delete (n as any).rawLabelName;
+          }
+          const cleanName = isLabelNode
             ? cleanLabelDisplayName(n.label || n.id)
             : (seedNamesMap[canonical] || seedNamesMap[norm] || seedNamesMap[n.id] || (n.label ? cleanArtistDisplayName(n.label) : n.id));
-          const isSeed = n.type !== 'label' && artistList.some((s: string) => isEntitySeedMatch(s, n.id));
+          const isSeed = !isLabelNode && artistList.some((s: string) => isEntitySeedMatch(s, n.id));
           const nodeSeedLock = isSeed ? (getSeedLock(n.id) || getSeedLock(canonical)) : null;
+          const labelCtx = isLabelNode ? resolveLabelSceneContext(n) : null;
           return {
             id: n.id,
             originalNodeId: n.id,
             name: cleanName,
+            ...(rawLabelName ? { rawLabelName } : {}),
+            ...(labelCtx ? { connectedArtists: labelCtx.connectedArtists, connectedGenres: labelCtx.connectedGenres } : {}),
             type: n.type,
             origin: nodeSeedLock?.origin || n.origin || null,
-            genre: nodeSeedLock?.genre || n.genre || null,
+            genre: labelCtx && labelCtx.connectedGenres.length > 0
+              ? labelCtx.connectedGenres.join(', ')
+              : (nodeSeedLock?.genre || n.genre || null),
             group: n.group || 1
           };
         });
@@ -2264,6 +2355,7 @@ export const processCurationJob = onDocumentCreated({
         console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e: any) => `${e.name} (${e.type})`));
 
         const detailsCacheEntries: [string, any][] = [];
+        const skipTier1LabelKeys = new Set<string>();
         const stagedEntries: Array<{
           isLabel: boolean;
           pair: [string, any];
@@ -2396,10 +2488,17 @@ export const processCurationJob = onDocumentCreated({
               const priorSceneCached =
                 typedProjectDetailsMap.get(artistNormId) ||
                 typedProjectDetailsMap.get(typedNormKey);
-              if (priorSceneCached && isFullyQualifiedEntityProfile(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true })) {
+              if (
+                priorSceneCached &&
+                isFullyQualifiedEntityProfile(priorSceneCached, isLabel, expectedNodeIso, { requireMembersAndPeers: true }) &&
+                (!isLabel || doesLabelProfileMatchSceneContext(priorSceneCached, entityObj.connectedArtists, entityObj.connectedGenres))
+              ) {
                 details = { ...priorSceneCached, _isReadOnly: true };
                 hadExistingCachedDoc = true;
                 console.log(`[Curation Backend] [V43 Cross-Scene Cache Hit] Reusing project detailsCache for: ${artistNormId}`);
+              } else if (isLabel && priorSceneCached) {
+                skipTier1LabelKeys.add(artistNormId);
+                if (typedNormKey) skipTier1LabelKeys.add(typedNormKey);
               }
 
               // 1. Check local Firestore Cache if not already resolved from prior scene
@@ -2456,8 +2555,20 @@ export const processCurationJob = onDocumentCreated({
                         // authentic recommendationReason free of prose-fallback text, and non-empty imageUrl).
                         const isCacheComplete = isFullyQualifiedEntityProfile(cachedDetails, isLabel, expectedNodeIso, { requireMembersAndPeers: true });
                         if (isCacheComplete) {
-                          details = cachedDetails;
-                          console.log(`[Curation Backend] Direct cache hit (complete) for details of: ${artistNormId}`);
+                          if (
+                            isLabel &&
+                            !doesLabelProfileMatchSceneContext(cachedDetails, entityObj.connectedArtists, entityObj.connectedGenres)
+                          ) {
+                            console.warn(
+                              `[Curation Backend] [Label Homonym Read Bypass] Cached /labels/${artistNormId} (genre='${cachedDetails?.details?.genre || ''}') does not match scene context (artists=[${(entityObj.connectedArtists || []).join(', ')}], genres=[${(entityObj.connectedGenres || []).join(', ')}]). Bypassing Tier 1 cache for scene-local hydration without overwriting Tier 1.`
+                            );
+                            skipTier1LabelKeys.add(artistNormId);
+                            const normLblKey = normalizeLabelId(artistNormId);
+                            if (normLblKey) skipTier1LabelKeys.add(normLblKey);
+                          } else {
+                            details = cachedDetails;
+                            console.log(`[Curation Backend] Direct cache hit (complete) for details of: ${artistNormId}`);
+                          }
                         } else if (cachedDetails) {
                           console.log(`[Curation Backend] Cache doc found but failed V33 qualification gate for: ${artistNormId}. Routing to full hydration.`);
                         }
@@ -2523,7 +2634,12 @@ export const processCurationJob = onDocumentCreated({
               const hydrationHints = {
                 originHint: resolvedOriginHint,
                 countryIso: expectedNodeIso,
-                genreHint: resolvedGenreHint
+                genreHint: resolvedGenreHint,
+                ...(isLabel ? {
+                  connectedArtists: Array.isArray(entityObj.connectedArtists) ? entityObj.connectedArtists : [],
+                  connectedGenres: Array.isArray(entityObj.connectedGenres) ? entityObj.connectedGenres : [],
+                  rawLabelName: entityObj.rawLabelName || searchArtistName,
+                } : {}),
               };
 
               // Stagger concurrent requests by 1000ms to prevent API burst rate limiting (iTunes & Gemini)
@@ -2565,6 +2681,17 @@ export const processCurationJob = onDocumentCreated({
                 // Realign searchArtistName if the LLM provided a cleaner, verified name
                 if (details && details.details && details.details.artist) {
                   searchArtistName = details.details.artist;
+                }
+
+                if (
+                  isLabel &&
+                  details &&
+                  !doesLabelProfileMatchSceneContext(details, entityObj.connectedArtists, entityObj.connectedGenres)
+                ) {
+                  console.warn(
+                    `[Quality Baseline] [Label Homonym Prune] Rejecting mismatched label "${artistNormId}" (genre='${details?.details?.genre || ''}') after retries; pruning label node only before Step 3.`
+                  );
+                  return null;
                 }
               }
 
@@ -4414,9 +4541,52 @@ export const processCurationJob = onDocumentCreated({
                 ? stripCountrySlug(cleanCanonicalId, canonicalTrailingIso)
                 : stripCountrySlug(cleanCanonicalId)) || recNorm;
 
+          // Tier 1 Label Homonym Quarantine & Non-Overwrite Gate:
+          // Never write a bypassed or scene-mismatched label to /labels/{slug}, and never overwrite an
+          // existing qualified Tier 1 label doc belonging to a disjoint genre.
+          if (isLabel) {
+            const normLblCanon = normalizeLabelId(cleanCanonicalId);
+            if (
+              skipTier1LabelKeys.has(cleanCanonicalId) ||
+              (normLblCanon && skipTier1LabelKeys.has(normLblCanon))
+            ) {
+              console.warn(
+                `[Curation Backend] [Tier 1 Label Write Gate BLOCK] Skipping Tier 1 /labels/${cleanCanonicalId} write to preserve existing homonym doc.`
+              );
+              continue;
+            }
+            if (!doesLabelProfileMatchSceneContext(recDetails, entityObj.connectedArtists, entityObj.connectedGenres)) {
+              console.warn(
+                `[Curation Backend] [Tier 1 Label Write Gate BLOCK] Skipping Tier 1 /labels/${cleanCanonicalId} write (scene context mismatch).`
+              );
+              continue;
+            }
+          }
+
           // Ensure the doc path ALWAYS writes strictly to the global, canonical ID
           const recDocRef = db.collection(collName).doc(cleanCanonicalId);
           const recSnap = await recDocRef.get();
+
+          if (isLabel && recSnap.exists) {
+            let existingLabelDetails = recSnap.data()?.detailsCache;
+            if (typeof existingLabelDetails === 'string') {
+              try {
+                existingLabelDetails = JSON.parse(existingLabelDetails);
+              } catch {
+                existingLabelDetails = null;
+              }
+            }
+            if (
+              existingLabelDetails &&
+              isFullyQualifiedEntityProfile(existingLabelDetails, true) &&
+              !areLabelProfilesGenreCompatible(existingLabelDetails, recDetails)
+            ) {
+              console.warn(
+                `[Curation Backend] [Tier 1 Label Write Gate BLOCK] Existing /labels/${cleanCanonicalId} belongs to disjoint genre ('${existingLabelDetails?.details?.genre || ''}' vs '${recDetails?.details?.genre || ''}'); preserving existing Tier 1 doc.`
+              );
+              continue;
+            }
+          }
 
           // Bug 2: The Overwrite Violation - skip proactive cache update for perfect hits
           if (
