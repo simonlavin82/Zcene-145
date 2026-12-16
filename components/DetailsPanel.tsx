@@ -7057,12 +7057,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]' : 'bottom-6'} left-0 right-0 flex justify-center pointer-events-none z-50`}>
                                 <Button
                                     variant="primary"
-                                    size="md"
+                                    size="toolbar"
+                                    iconPosition="left"
                                     onClick={() => {
                                         setHasSeenMagazineView(true);
                                         onMagazineViewToggle(true);
                                     }}
-                                    className="pointer-events-auto shadow-2xl active:scale-95"
+                                    className="pointer-events-auto shadow-2xl active:scale-95 relative before:absolute before:inset-[-4px] before:content-['']"
                                 >
                                     <span className="material-symbols-outlined !text-[18px]">auto_stories</span>
                                     <span>Zine</span>
@@ -7078,9 +7079,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             {isSmallScreen && (
                                 <Button
                                     variant="primary"
-                                    size="md"
+                                    size="toolbar"
+                                    iconPosition="left"
                                     onClick={() => onMagazineViewToggle(false)}
-                                    className="pointer-events-auto shadow-2xl active:scale-95"
+                                    className="pointer-events-auto shadow-2xl active:scale-95 relative before:absolute before:inset-[-4px] before:content-['']"
                                 >
                                     <span className="material-symbols-outlined !text-[18px]">close</span>
                                     <span>Close</span>
