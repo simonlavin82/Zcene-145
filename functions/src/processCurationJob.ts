@@ -13,6 +13,7 @@ import {
   fetchNodeDetailsBackend,
   scrapeImageUrlBackend,
   createItunesPacer,
+  getArtistScrapeCapOptions,
   isVerifiedItunesArtworkUrl,
   isUnverifiedWikimediaUrl,
   CURRENT_ITUNES_SCRAPE_VERSION,
@@ -2263,7 +2264,12 @@ export const processCurationJob = onDocumentCreated({
         console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e: any) => `${e.name} (${e.type})`));
 
         const detailsCacheEntries: [string, any][] = [];
-        const stagedEntries: Array<{ isLabel: boolean; pair: [string, any]; isTransientScrapeFailure?: boolean }> = [];
+        const stagedEntries: Array<{
+          isLabel: boolean;
+          pair: [string, any];
+          isTransientScrapeFailure?: boolean;
+          isPerArtistCapReached?: boolean;
+        }> = [];
 
         // Fetch details in concurrency chunks of 3 to respect the 15 RPM Gemini limit
         // (1 text + 1 image req per node = ~6 requests per batch)
@@ -2563,6 +2569,7 @@ export const processCurationJob = onDocumentCreated({
               }
 
               let isTransientScrapeFailure = false;
+              let isPerArtistCapFailure = false;
               if (details) {
                 if (!details.details) {
                   details.details = { genre: "", origin: "", founded: "", notableArtists: [] };
@@ -2593,8 +2600,7 @@ export const processCurationJob = onDocumentCreated({
                       {
                         pacer: jobItunesPacer,
                         essentialAlbums: details.essentialAlbums,
-                        maxCallsPerArtist: isSeedEntity ? 12 : 7,
-                        perArtistMaxElapsedMs: isSeedEntity ? 65_000 : 40_000,
+                        ...getArtistScrapeCapOptions(isSeedEntity),
                       }
                     );
                     if (scrapeResult && scrapeResult.imageUrl) {
@@ -2624,6 +2630,9 @@ export const processCurationJob = onDocumentCreated({
                       const isPerArtistCapReached = Boolean(scrapeResult?.perArtistCapReached && !isJobWideTimeoutOrRateLimit);
                       if (isJobWideTimeoutOrRateLimit) {
                         isTransientScrapeFailure = true;
+                      }
+                      if (isPerArtistCapReached) {
+                        isPerArtistCapFailure = true;
                       }
                       const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)
                         ? (Array.isArray(scrapeResult?.reconciledDiscography)
@@ -2733,12 +2742,18 @@ export const processCurationJob = onDocumentCreated({
                 isLabel,
                 pair: [entityObj.id, details] as [string, any],
                 ...(isTransientScrapeFailure ? { isTransientScrapeFailure: true } : {}),
+                ...(isPerArtistCapFailure ? { isPerArtistCapReached: true } : {}),
               };
             })
           );
 
           const nonNullChunkResults = chunkResults.filter(
-            (r): r is { isLabel: boolean; pair: [string, any]; isTransientScrapeFailure?: boolean } => Boolean(r)
+            (r): r is {
+              isLabel: boolean;
+              pair: [string, any];
+              isTransientScrapeFailure?: boolean;
+              isPerArtistCapReached?: boolean;
+            } => Boolean(r)
           );
           console.log(`[Curation Backend] [Step 3: In-Memory Staging] Batch hydration complete. Staged ${nonNullChunkResults.length} entities into detailsCacheEntries...`);
 
@@ -2884,6 +2899,17 @@ export const processCurationJob = onDocumentCreated({
         }
 
         // Option P2: Prune unverified clean Tier 4 non-seed peer artists & resulting orphan metadata/labels pre-Step-3
+        const initialPeerCount = Array.isArray(finalGraph.nodes)
+          ? finalGraph.nodes.filter((node: any) => {
+              if ((node?.type || 'artist').toLowerCase() !== 'artist') return false;
+              const nodeNorm = normalizeArtistId(String(node?.id || ''));
+              if (!nodeNorm) return false;
+              return !Array.from(seedNormSet).some((s: string) => {
+                const resolved = resolvedSeedNormMap.get(s);
+                return s === nodeNorm || resolved === nodeNorm || isEntitySeedMatch(s, nodeNorm);
+              });
+            }).length
+          : 0;
         const p2Result = pruneUnverifiedPeerArtistsFromGraph({
           finalGraph,
           detailsCacheEntries,
@@ -2896,6 +2922,30 @@ export const processCurationJob = onDocumentCreated({
           console.log(
             `[Quality Baseline] [Option P2] Pruned ${p2Result.prunedPeerIds.length} unverified peer artist(s) [${p2Result.prunedPeerIds.join(', ')}] and ${p2Result.prunedOrphanIds.length} orphaned node(s) before Step 3${p2Result.floorCapped ? ' (floor-capped >= 2 artists)' : ''}.`
           );
+          if (initialPeerCount > 0 && (p2Result.prunedPeerIds.length >= 2 || p2Result.prunedPeerIds.length / initialPeerCount >= 0.20)) {
+            const capStagedIds = stagedEntries
+              .filter((s) => !s.isLabel && s.isPerArtistCapReached)
+              .map((s) => String(s.pair[0] || '').trim())
+              .filter(Boolean);
+            const capPrunedIds: string[] = [];
+            const cleanMissPrunedIds: string[] = [];
+            for (const peerId of p2Result.prunedPeerIds) {
+              const peerNorm = normalizeArtistId(peerId);
+              const isCapPruned = capStagedIds.some(
+                (cid) => cid === peerId || normalizeArtistId(cid) === peerNorm || isEntitySeedMatch(peerNorm, cid)
+              );
+              if (isCapPruned) {
+                capPrunedIds.push(peerId);
+              } else {
+                cleanMissPrunedIds.push(peerId);
+              }
+            }
+            const survivingPeers = Math.max(0, initialPeerCount - p2Result.prunedPeerIds.length);
+            const pruneRatioPct = Math.round((p2Result.prunedPeerIds.length / initialPeerCount) * 100);
+            console.warn(
+              `[Quality Baseline] [High Peer Prune Alert] Pruned ${p2Result.prunedPeerIds.length}/${initialPeerCount} Phase 1 peer artist(s) (${pruneRatioPct}%, surviving=${survivingPeers}; perArtistCap=[${capPrunedIds.join(', ') || 'none'}]; cleanMiss=[${cleanMissPrunedIds.join(', ') || 'none'}]).`
+            );
+          }
         }
 
         const failClosedDecision = evaluatePostHydrationFailClosedGate({

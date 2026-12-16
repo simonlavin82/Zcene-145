@@ -27,6 +27,8 @@ import {
   normalizeScraperArtistName,
   sanitizeTextOnlyDiscography,
   createItunesPacer,
+  getArtistScrapeCapOptions,
+  isCorroboratedDistributorHardcoreMistag,
   isVerifiedItunesArtworkUrl,
   isUnverifiedWikimediaUrl,
   sanitizeImageUrl,
@@ -6133,7 +6135,7 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
     }
   });
 
-  it('Pillar 2A: enforces per-artist maxCallsPerArtist cap (7) cleanly returning perArtistCapReached without tripping job-wide deadlineReached or rateLimited', async () => {
+  it('Pillar 2A: enforces per-artist maxCallsPerArtist cap (9) cleanly returning perArtistCapReached without tripping job-wide deadlineReached or rateLimited', async () => {
     const pacer = createItunesPacer({
       minIntervalMs: 0,
       cooldownMs: 10,
@@ -6153,6 +6155,8 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
     });
 
     try {
+      const peerCapOptions = getArtistScrapeCapOptions(false);
+      expect(peerCapOptions).toEqual({ maxCallsPerArtist: 9, perArtistMaxElapsedMs: 90_000 });
       const res = await scrapeImageUrlBackend(
         'Obscure Peer Band',
         'artist',
@@ -6167,10 +6171,10 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
         ],
         'fr',
         '2005',
-        { pacer, maxCallsPerArtist: 7, perArtistMaxElapsedMs: 40_000 }
+        { pacer, ...peerCapOptions }
       );
       expect(res.imageUrl).toBeNull();
-      expect(fetchCount).toBeLessThanOrEqual(7);
+      expect(fetchCount).toBeLessThanOrEqual(peerCapOptions.maxCallsPerArtist);
       expect(res.perArtistCapReached).toBe(true);
       expect(res.deadlineReached).toBeUndefined();
       expect(res.rateLimited).toBeUndefined();
@@ -6593,5 +6597,645 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  describe('Precision + Recall Canary Roster & Concurrent Batch Shared-Pacer Contract', () => {
+    it('1. Canary Recall: Spy (6 taxonomy homonyms, real band #5 after Punk sort) verifies at exact cap (6) without Tier 2 waste or post-fetch cap discard', async () => {
+      const requestedUrls: string[] = [];
+      const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('term=Spy&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 1018391676, artistName: 'Spy', primaryGenreName: 'Alternative' },
+                { wrapperType: 'artist', artistId: 1640729117, artistName: 'Spy', primaryGenreName: 'Alternative' },
+                { wrapperType: 'artist', artistId: 1289590629, artistName: 'Spy', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 1999000001, artistName: 'Spy', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 1584189389, artistName: 'Spy', primaryGenreName: 'Punk' },
+                { wrapperType: 'artist', artistId: 1522585562, artistName: 'Spy', primaryGenreName: 'Punk' },
+              ],
+            }),
+          } as any;
+        }
+        // Candidate #1522585562 is the real hardcore punk Spy (sorts into top-5 ahead of 1999000001 Rock, and is 5th lookup = Call #6)
+        if (url.includes('lookup?id=1522585562&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 1522585562, artistName: 'Spy', primaryGenreName: 'Punk' },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1522585562,
+                  artistName: 'Spy',
+                  collectionId: 1584189401,
+                  collectionName: 'Service Weapon - EP',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2020-10-02T07:00:00Z',
+                  trackCount: 5,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/spy-service-weapon/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1522585562,
+                  artistName: 'Spy',
+                  collectionId: 1681234567,
+                  collectionName: 'Satisfaction',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2023-06-02T07:00:00Z',
+                  trackCount: 10,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/spy-satisfaction/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: Number(new URL(url).searchParams.get('id')),
+                  artistName: 'Spy',
+                  collectionId: 880001,
+                  collectionName: 'Unrelated Homonym Album',
+                  primaryGenreName: 'Rock',
+                  releaseDate: '2019-01-01T00:00:00Z',
+                  trackCount: 8,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/homonym/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        // Exact boundary cap=6 (1 Tier 1 search + 5 Tier 3A lookups = 6 calls; Tier 2 Spy US must be skipped)
+        const tightRes = await scrapeImageUrlBackend(
+          'Spy',
+          'artist',
+          'Hardcore Punk',
+          'Bay Area hardcore punk band founded in 2019.',
+          'Oakland, USA',
+          [
+            { albumName: 'Service Weapon', releaseYear: '2020' },
+            { albumName: 'Satisfaction', releaseYear: '2023' },
+          ],
+          'us',
+          '2019',
+          { pacer, maxCallsPerArtist: 6, perArtistMaxElapsedMs: 90_000 }
+        );
+        expect(tightRes.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/spy-satisfaction/600x600bb.jpg');
+        expect(tightRes.itunesArtistId).toBe(1522585562);
+        expect(tightRes.perArtistCapReached).toBeUndefined();
+        expect(requestedUrls.some((u) => u.includes('Spy%20US'))).toBe(false);
+        expect(requestedUrls.some((u) => u.includes('lookup?id=1999000001'))).toBe(false);
+        expect(requestedUrls).toHaveLength(6);
+
+        // Production peer cap helper also passes cleanly
+        requestedUrls.length = 0;
+        const prodCapRes = await scrapeImageUrlBackend(
+          'Spy',
+          'artist',
+          'Hardcore Punk',
+          'Bay Area hardcore punk band founded in 2019.',
+          'Oakland, USA',
+          [
+            { albumName: 'Service Weapon', releaseYear: '2020' },
+            { albumName: 'Satisfaction', releaseYear: '2023' },
+          ],
+          'us',
+          '2019',
+          { pacer, ...getArtistScrapeCapOptions(false) }
+        );
+        expect(prodCapRes.itunesArtistId).toBe(1522585562);
+        expect(prodCapRes.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/spy-satisfaction/600x600bb.jpg');
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('2. Canary Recall + Precision: Combust (#1226712991) 4-lock Hardcore mistag verifies in Tier 3A while Gabber homonyms & 1-fluke conflations stay blocked', async () => {
+      const peerCaps = getArtistScrapeCapOptions(false);
+      const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+
+      // Direct unit check on shared helper
+      expect(
+        isCorroboratedDistributorHardcoreMistag(
+          { collectionName: 'Belly of the Beast', primaryGenreName: 'Hardcore', releaseDate: '2025-03-07T08:00:00Z' },
+          { genre: 'Hardcore Punk', summary: 'NYHC band from New York.' },
+          [{ albumName: 'Belly of the Beast', releaseYear: '2025' }]
+        )
+      ).toBe(true);
+      expect(
+        isCorroboratedDistributorHardcoreMistag(
+          { collectionName: 'Early Rave Terror', primaryGenreName: 'Hardcore', releaseDate: '2025-03-07T08:00:00Z' },
+          { genre: 'Gabber / Happy Hardcore', summary: 'Dutch rave DJ.' },
+          [{ albumName: 'Early Rave Terror', releaseYear: '2025' }]
+        )
+      ).toBe(false);
+
+      // A. Combust #1226712991 verifies in Tier 3A (0 Tier 3B song calls) with both Another Life (Punk) and Belly of the Beast (Hardcore)
+      const combustUrls: string[] = [];
+      const combustSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        combustUrls.push(url);
+        if (url.includes('term=Combust&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 1226712991, artistName: 'Combust', primaryGenreName: 'Hardcore' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=1226712991&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 1226712991, artistName: 'Combust', primaryGenreName: 'Hardcore' },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1226712991,
+                  artistName: 'Combust',
+                  collectionId: 1600000001,
+                  collectionName: 'Another Life',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2022-03-04T08:00:00Z',
+                  trackCount: 11,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/combust-another-life/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1226712991,
+                  artistName: 'Combust',
+                  collectionId: 1793740920,
+                  collectionName: 'Belly of the Beast',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2025-03-07T08:00:00Z',
+                  trackCount: 12,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/combust-belly/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Combust',
+          'artist',
+          'Hardcore Punk',
+          'New York hardcore punk band on Triple B Records.',
+          'New York, USA',
+          [
+            { albumName: 'Another Life', releaseYear: '2022' },
+            { albumName: 'Belly of the Beast', releaseYear: '2025' },
+          ],
+          'us',
+          '2017',
+          { pacer, ...peerCaps }
+        );
+        expect(res.itunesArtistId).toBe(1226712991);
+        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/combust-another-life/600x600bb.jpg');
+        expect(res.reconciledDiscography.map((d) => d.albumName)).toEqual(['Another Life', 'Belly of the Beast']);
+        expect(combustUrls.some((u) => u.includes('entity=song'))).toBe(false);
+      } finally {
+        combustSpy.mockRestore();
+      }
+
+      // B. Negative Precision Control 1: All-Hardcore Gabber homonym (0 Punk/Rock/Metal/Alt albums) stays blocked even with title+year match
+      const gabberSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=GabberTrap&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 555111222, artistName: 'GabberTrap', primaryGenreName: 'Hardcore' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=555111222&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 555111222,
+                  artistName: 'GabberTrap',
+                  collectionId: 555111333,
+                  collectionName: 'Belly of the Beast',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2025-03-07T08:00:00Z',
+                  trackCount: 8,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/gabber-trap/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+      try {
+        const blockedGabber = await scrapeImageUrlBackend(
+          'GabberTrap',
+          'artist',
+          'Hardcore Punk',
+          'New York hardcore punk band.',
+          'New York, USA',
+          [{ albumName: 'Belly of the Beast', releaseYear: '2025' }],
+          'us',
+          '2020',
+          { pacer, ...peerCaps }
+        );
+        expect(blockedGabber.imageUrl).toBeNull();
+      } finally {
+        gabberSpy.mockRestore();
+      }
+
+      // C. Negative Precision Control 2: Conflated Hardcore profile with 1 Punk fluke + 1 year-mismatched Hardcore release stays blocked (< 2 matches)
+      const flukeSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=FlukeBand&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 666111222, artistName: 'FlukeBand', primaryGenreName: 'Hardcore' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=666111222&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 666111222,
+                  artistName: 'FlukeBand',
+                  collectionId: 666111333,
+                  collectionName: 'Real Punk Single',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2021-01-01T08:00:00Z',
+                  trackCount: 4,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/fluke-punk/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 666111222,
+                  artistName: 'FlukeBand',
+                  collectionId: 666111444,
+                  collectionName: 'Wrong Year Rave',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2020-01-01T08:00:00Z',
+                  trackCount: 10,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/fluke-rave/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+      try {
+        const blockedFluke = await scrapeImageUrlBackend(
+          'FlukeBand',
+          'artist',
+          'Hardcore Punk',
+          'Hardcore punk band.',
+          'Boston, USA',
+          [
+            { albumName: 'Real Punk Single', releaseYear: '2021' },
+            { albumName: 'Wrong Year Rave', releaseYear: '2025' },
+          ],
+          'us',
+          '2019',
+          { pacer, ...peerCaps }
+        );
+        expect(blockedFluke.imageUrl).toBeNull();
+      } finally {
+        flukeSpy.mockRestore();
+      }
+    });
+
+    it('3. Canary Recall: Clean Tier 1 hit and pre-1920 Classical fast-path both verify cleanly under live peer caps', async () => {
+      const peerCaps = getArtistScrapeCapOptions(false);
+      const pacer = createItunesPacer({ minIntervalMs: 0, cooldownMs: 10, maxCooldownRetries: 0 });
+
+      const cleanSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=Restraining%20Order&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 147123456, artistName: 'Restraining Order', primaryGenreName: 'Punk' }],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=147123456&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 147123456,
+                  artistName: 'Restraining Order',
+                  collectionId: 147123999,
+                  collectionName: 'This World Is Too Much',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2019-09-20T07:00:00Z',
+                  trackCount: 11,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/ro-2019/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('term=Claude%20Debussy&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 334455,
+                  artistName: 'Claude Debussy',
+                  collectionId: 998877,
+                  collectionName: 'Debussy: Complete Works for Piano',
+                  primaryGenreName: 'Classical',
+                  releaseDate: '1999-01-01T08:00:00Z',
+                  trackCount: 24,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/debussy/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const tier1Hit = await scrapeImageUrlBackend(
+          'Restraining Order',
+          'artist',
+          'Hardcore Punk',
+          'Massachusetts hardcore punk band.',
+          'Holyoke, USA',
+          [{ albumName: 'This World Is Too Much', releaseYear: '2019' }],
+          'us',
+          '2017',
+          { pacer, ...peerCaps }
+        );
+        expect(tier1Hit.itunesArtistId).toBe(147123456);
+        expect(tier1Hit.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/ro-2019/600x600bb.jpg');
+
+        const classicalHit = await scrapeImageUrlBackend(
+          'Claude Debussy',
+          'artist',
+          'Impressionist Classical',
+          'French composer active in the late 19th and early 20th centuries.',
+          'France',
+          [{ albumName: 'La Mer', releaseYear: '1905' }],
+          'fr',
+          '1862',
+          { pacer, ...peerCaps }
+        );
+        expect(classicalHit.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/debussy/600x600bb.jpg');
+        expect(classicalHit.heroItunesCollectionId).toBe(998877);
+      } finally {
+        cleanSpy.mockRestore();
+      }
+    });
+
+    it('4. Concurrent batchSize=3 Shared-Pacer Virtual-Clock Contract: Spy, Drain, and Combust verify concurrently through 3500ms pacer without queue-wait cap false prunes', async () => {
+      let virtualNow = 1_000_000;
+      const pacer = createItunesPacer({
+        minIntervalMs: 3500,
+        cooldownMs: 50_000,
+        maxCooldownRetries: 1,
+        deadlineMs: virtualNow + 300_000,
+        nowFn: () => virtualNow,
+        sleepFn: async (ms: number) => {
+          virtualNow += Math.max(0, ms);
+        },
+      });
+      const peerCaps = getArtistScrapeCapOptions(false);
+
+      const batchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        const parsed = new URL(url);
+        const term = parsed.searchParams.get('term') || '';
+        const id = parsed.searchParams.get('id') || '';
+
+        if (term === 'Spy') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 101, artistName: 'Spy', primaryGenreName: 'Punk' },
+                { wrapperType: 'artist', artistId: 102, artistName: 'Spy', primaryGenreName: 'Alternative' },
+                { wrapperType: 'artist', artistId: 103, artistName: 'Spy', primaryGenreName: 'Alternative' },
+                { wrapperType: 'artist', artistId: 104, artistName: 'Spy', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 1522585562, artistName: 'Spy', primaryGenreName: 'Punk' },
+              ],
+            }),
+          } as any;
+        }
+        if (term === 'Drain') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 201, artistName: 'Drain', primaryGenreName: 'Metal' },
+                { wrapperType: 'artist', artistId: 202, artistName: 'Drain', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 203, artistName: 'Drain', primaryGenreName: 'Rock' },
+                { wrapperType: 'artist', artistId: 204, artistName: 'Drain', primaryGenreName: 'Alternative' },
+                { wrapperType: 'artist', artistId: 1115849199, artistName: 'Drain', primaryGenreName: 'Metal' },
+              ],
+            }),
+          } as any;
+        }
+        if (term === 'Combust') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{ wrapperType: 'artist', artistId: 1226712991, artistName: 'Combust', primaryGenreName: 'Hardcore' }],
+            }),
+          } as any;
+        }
+
+        if (id === '1522585562') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{
+                wrapperType: 'collection',
+                artistId: 1522585562,
+                artistName: 'Spy',
+                collectionId: 9001,
+                collectionName: 'Satisfaction',
+                primaryGenreName: 'Punk',
+                releaseDate: '2023-06-02T07:00:00Z',
+                trackCount: 10,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/spy-batch/100x100bb.jpg',
+              }],
+            }),
+          } as any;
+        }
+        if (id === '1115849199') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [{
+                wrapperType: 'collection',
+                artistId: 1115849199,
+                artistName: 'Drain',
+                collectionId: 9002,
+                collectionName: 'California Cursed',
+                primaryGenreName: 'Metal',
+                releaseDate: '2020-04-10T07:00:00Z',
+                trackCount: 10,
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/drain-batch/100x100bb.jpg',
+              }],
+            }),
+          } as any;
+        }
+        if (id === '1226712991') {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 1226712991,
+                  artistName: 'Combust',
+                  collectionId: 9003,
+                  collectionName: 'Another Life',
+                  primaryGenreName: 'Punk',
+                  releaseDate: '2022-03-04T08:00:00Z',
+                  trackCount: 11,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/combust-batch-1/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 1226712991,
+                  artistName: 'Combust',
+                  collectionId: 9004,
+                  collectionName: 'Belly of the Beast',
+                  primaryGenreName: 'Hardcore',
+                  releaseDate: '2025-03-07T08:00:00Z',
+                  trackCount: 12,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/combust-batch-2/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const startVirtual = virtualNow;
+        const [spyRes, drainRes, combustRes] = await Promise.all([
+          scrapeImageUrlBackend(
+            'Spy',
+            'artist',
+            'Hardcore Punk',
+            'Bay Area hardcore punk band.',
+            'Oakland, USA',
+            [{ albumName: 'Satisfaction', releaseYear: '2023' }],
+            'us',
+            '2019',
+            { pacer, ...peerCaps }
+          ),
+          scrapeImageUrlBackend(
+            'Drain',
+            'artist',
+            'Hardcore Punk',
+            'Santa Cruz hardcore crossover band.',
+            'Santa Cruz, USA',
+            [{ albumName: 'California Cursed', releaseYear: '2020' }],
+            'us',
+            '2014',
+            { pacer, ...peerCaps }
+          ),
+          scrapeImageUrlBackend(
+            'Combust',
+            'artist',
+            'Hardcore Punk',
+            'New York hardcore punk band.',
+            'New York, USA',
+            [
+              { albumName: 'Another Life', releaseYear: '2022' },
+              { albumName: 'Belly of the Beast', releaseYear: '2025' },
+            ],
+            'us',
+            '2017',
+            { pacer, ...peerCaps }
+          ),
+        ]);
+
+        const totalVirtualElapsedMs = virtualNow - startVirtual;
+        expect(totalVirtualElapsedMs).toBeGreaterThan(40_000);
+        expect(totalVirtualElapsedMs).toBeLessThan(90_000);
+        expect(spyRes.itunesArtistId).toBe(1522585562);
+        expect(spyRes.perArtistCapReached).toBeUndefined();
+        expect(drainRes.itunesArtistId).toBe(1115849199);
+        expect(drainRes.perArtistCapReached).toBeUndefined();
+        expect(combustRes.itunesArtistId).toBe(1226712991);
+        expect(combustRes.perArtistCapReached).toBeUndefined();
+      } finally {
+        batchSpy.mockRestore();
+      }
+    });
   });
 });

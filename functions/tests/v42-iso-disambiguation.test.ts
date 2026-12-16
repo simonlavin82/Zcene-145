@@ -1593,10 +1593,15 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       const pipelineSrc = fs.readFileSync(path.resolve(__dirname, '../src/executeCurationPipeline.ts'), 'utf8');
       const healerSrc = fs.readFileSync(path.resolve(__dirname, '../src/healOrphanedAsset.ts'), 'utf8');
 
+      const { getArtistScrapeCapOptions } = await import('../src/services/curatorService');
+
       // Option P2 source invariants + Fail-Closed Gate
       expect(workerSrc).toContain('pruneUnverifiedPeerArtistsFromGraph(');
       expect(workerSrc).toContain('evaluatePostHydrationFailClosedGate(');
-      expect(workerSrc).toContain('maxCallsPerArtist: isSeedEntity ? 12 : 7');
+      expect(workerSrc).toContain('...getArtistScrapeCapOptions(isSeedEntity)');
+      expect(workerSrc).toContain('[High Peer Prune Alert]');
+      expect(getArtistScrapeCapOptions(false)).toEqual({ maxCallsPerArtist: 9, perArtistMaxElapsedMs: 90_000 });
+      expect(getArtistScrapeCapOptions(true)).toEqual({ maxCallsPerArtist: 12, perArtistMaxElapsedMs: 120_000 });
       expect(workerSrc).toContain('isTransientScrapeFailure');
       expect(workerSrc).toContain('!isSeedEntity && !isJobWideTimeoutOrRateLimit');
       expect(workerSrc).toContain('const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)');

@@ -4428,6 +4428,7 @@ export interface ItunesPacer {
   waitIfCoolingDown: () => Promise<boolean>;
   markDispatch: () => void;
   isPastDeadline: (extraWaitMs?: number) => boolean;
+  now: () => number;
   readonly cooldownMs: number;
   readonly maxCooldownRetries: number;
 }
@@ -4512,6 +4513,7 @@ export const createItunesPacer = (options?: ItunesPacerOptions): ItunesPacer => 
     waitIfCoolingDown,
     markDispatch,
     isPastDeadline,
+    now: nowFn,
     cooldownMs,
     maxCooldownRetries,
   };
@@ -5302,6 +5304,48 @@ export const passesUncorroboratedEraGate = (
   return earliestYear >= founded - 1 && (earliestYear - founded) <= maxDebutLagYears;
 };
 
+const PUNK_METAL_HARDCORE_CONTEXT_RE =
+  /\b(hardcore|nyhc|youth crew|post-hardcore|melodic hardcore|metalcore)\b/i;
+
+/**
+ * Shared 3-lock distributor-mistag rescue predicate (paired with caller Lock 1: catalogHasStrictGenreMatch):
+ * 1) Target genre or summary explicitly identifies punk/metal hardcore (and not electronic hardcore),
+ * 2) Apple collection is tagged bare Electronic "Hardcore" (ID 1050), and
+ * 3) llmDiscography corroborates BOTH fuzzy title AND release year (|albYear - zceneYear| <= 1, both present).
+ */
+export const isCorroboratedDistributorHardcoreMistag = (
+  alb: any,
+  context?: CollectionSanityContext,
+  llmDiscography?: DiscographyItem[]
+): boolean => {
+  if (!context || !Array.isArray(llmDiscography) || llmDiscography.length === 0) return false;
+  const targetGenre = (context.genre || '').trim();
+  const targetSummary = (context.summary || '').trim();
+  const isTargetPunkMetalHardcore =
+    (PUNK_METAL_HARDCORE_CONTEXT_RE.test(targetGenre) ||
+      PUNK_METAL_HARDCORE_CONTEXT_RE.test(targetSummary)) &&
+    !matchesAppleElectronicHardcore(normalizeGenreText(targetGenre), normalizeGenreText(targetSummary));
+  if (!isTargetPunkMetalHardcore) return false;
+
+  const rawGenre = String(alb?.primaryGenreName || '');
+  if (!isAppleElectronicHardcoreGenre(rawGenre)) return false;
+
+  const rawTitle = String(alb?.collectionName || '');
+  if (!rawTitle) return false;
+
+  const albYear = alb?.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
+  const validAlbYear = albYear && !isNaN(albYear) ? albYear : undefined;
+  if (validAlbYear === undefined) return false;
+
+  return llmDiscography.some((item) => {
+    if (!item?.albumName || !item?.releaseYear) return false;
+    const zceneYear = parseInt(item.releaseYear, 10);
+    if (isNaN(zceneYear)) return false;
+    if (Math.abs(validAlbYear - zceneYear) > 1) return false;
+    return titlesMatchFuzzy(rawTitle, item.albumName, validAlbYear, zceneYear);
+  });
+};
+
 /**
  * Collection-Level Apple Music Conflation Guard (V47.8):
  * Protects against merged iTunes artist profiles (e.g. Exhibition #1511350574 mixing
@@ -5336,36 +5380,6 @@ export const filterConflatedArtistCollections = (
     });
   };
 
-  // Locked distributor-mistag rescue: strictly runs AFTER artist-ID verification and ONLY when
-  // the verified artist catalog already has genreMatched.length > 0 (so all-Gabber homonyms are untouched).
-  // Requires all 3 locks simultaneously:
-  // 1) Apple collection is tagged bare Electronic "Hardcore" (ID 1050),
-  // 2) Artist genre or summary explicitly identifies punk/metal hardcore, and
-  // 3) llmDiscography corroborates BOTH fuzzy title AND release year (|albYear - zceneYear| <= 1, both present).
-  const PUNK_METAL_HARDCORE_CONTEXT_RE = /\b(hardcore|nyhc|youth crew|post-hardcore|melodic hardcore|metalcore)\b/i;
-  const isTargetPunkMetalHardcore =
-    PUNK_METAL_HARDCORE_CONTEXT_RE.test(targetGenre) ||
-    PUNK_METAL_HARDCORE_CONTEXT_RE.test(targetSummary);
-
-  const isCorroboratedDistributorHardcoreMistag = (alb: any): boolean => {
-    if (!isTargetPunkMetalHardcore) return false;
-    if (!Array.isArray(llmDiscography) || llmDiscography.length === 0) return false;
-    const rawGenre = String(alb?.primaryGenreName || '');
-    if (!isAppleElectronicHardcoreGenre(rawGenre)) return false;
-    const rawTitle = String(alb?.collectionName || '');
-    if (!rawTitle) return false;
-    const albYear = alb?.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
-    const validAlbYear = albYear && !isNaN(albYear) ? albYear : undefined;
-    if (validAlbYear === undefined) return false;
-    return llmDiscography.some((item) => {
-      if (!item?.albumName || !item?.releaseYear) return false;
-      const zceneYear = parseInt(item.releaseYear, 10);
-      if (isNaN(zceneYear)) return false;
-      if (Math.abs(validAlbYear - zceneYear) > 1) return false;
-      return titlesMatchFuzzy(rawTitle, item.albumName, validAlbYear, zceneYear);
-    });
-  };
-
   if (targetGenre || targetSummary) {
     const genreMatched = filtered.filter(
       (alb) =>
@@ -5375,7 +5389,7 @@ export const filterConflatedArtistCollections = (
     if (genreMatched.length > 0) {
       const matchedSet = new Set(genreMatched);
       const rescuedSet = new Set(
-        filtered.filter((alb) => !matchedSet.has(alb) && isCorroboratedDistributorHardcoreMistag(alb))
+        filtered.filter((alb) => !matchedSet.has(alb) && isCorroboratedDistributorHardcoreMistag(alb, context, llmDiscography))
       );
       filtered = rescuedSet.size > 0
         ? filtered.filter((alb) => matchedSet.has(alb) || rescuedSet.has(alb))
@@ -6741,6 +6755,15 @@ const verifyCandidateDiscography = async (
 
       const matchedZceneTitles = new Set<string>();
       let bestArtwork: string | null = null;
+      const catalogHasStrictGenreMatch =
+        Boolean(targetGenre || targetSummary) &&
+        albums.some((a: any) =>
+          evaluateGenreMatch(String(a?.primaryGenreName || '').trim(), targetGenre, targetSummary)
+        );
+      const qualifyingMistagDiscography: DiscographyItem[] = validZceneAlbums.map((v) => ({
+        albumName: v.raw,
+        releaseYear: v.year !== undefined ? String(v.year) : '',
+      }));
 
       for (const alb of albums) {
         const albTitle = alb.collectionName || '';
@@ -6756,7 +6779,12 @@ const verifyCandidateDiscography = async (
           !evaluateGenreMatch(albGenre, targetGenre, targetSummary) &&
           !isCatalogCorroboratedNonHostileGenre(albGenre, targetGenre || undefined)
         ) {
-          continue;
+          const isDistributorMistag =
+            catalogHasStrictGenreMatch &&
+            isCorroboratedDistributorHardcoreMistag(alb, context, qualifyingMistagDiscography);
+          if (!isDistributorMistag) {
+            continue;
+          }
         }
 
         const rawAlbYear = alb.releaseDate ? new Date(alb.releaseDate).getFullYear() : undefined;
@@ -7096,13 +7124,20 @@ export const scoreClassicalComposerCollection = (
   return score;
 };
 
+export const getArtistScrapeCapOptions = (
+  isSeedEntity: boolean
+): { maxCallsPerArtist: number; perArtistMaxElapsedMs: number } => ({
+  maxCallsPerArtist: isSeedEntity ? 12 : 9,
+  perArtistMaxElapsedMs: isSeedEntity ? 120_000 : 90_000,
+});
+
 const createArtistScopedRateControl = (options?: {
   pacer?: ItunesPacer;
   maxCallsPerArtist?: number;
   perArtistMaxElapsedMs?: number;
 }) => {
   const basePacer = options?.pacer || createItunesPacer({ minIntervalMs: 0, cooldownMs: 1200, maxCooldownRetries: 1 });
-  const artistStartMs = Date.now();
+  const artistStartMs = basePacer.now();
   const maxArtistCalls = options?.maxCallsPerArtist;
   const maxArtistElapsedMs = options?.perArtistMaxElapsedMs;
   let artistDispatchCount = 0;
@@ -7117,7 +7152,7 @@ const createArtistScopedRateControl = (options?: {
         artistRateState.perArtistCapReached = true;
         return true;
       }
-      if (typeof maxArtistElapsedMs === 'number' && maxArtistElapsedMs > 0 && Date.now() - artistStartMs >= maxArtistElapsedMs) {
+      if (typeof maxArtistElapsedMs === 'number' && maxArtistElapsedMs > 0 && basePacer.now() - artistStartMs >= maxArtistElapsedMs) {
         artistRateState.perArtistCapReached = true;
         return true;
       }
@@ -7136,10 +7171,14 @@ const createArtistScopedRateControl = (options?: {
             basePacer.markDispatch();
           },
           isPastDeadline: basePacer.isPastDeadline,
+          now: basePacer.now,
           cooldownMs: basePacer.cooldownMs,
           maxCooldownRetries: basePacer.maxCooldownRetries,
         }
       : basePacer;
+
+  const hasHardAbort = () =>
+    Boolean(artistRateState.rateLimited || artistRateState.deadlineReached);
 
   const shouldStopScraping = () =>
     Boolean(
@@ -7149,7 +7188,7 @@ const createArtistScopedRateControl = (options?: {
       artistRateState.shouldTripPerArtistCap?.()
     );
 
-  return { effectivePacer, artistRateState, shouldStopScraping };
+  return { effectivePacer, artistRateState, shouldStopScraping, hasHardAbort };
 };
 
 const scrapeClassicalComposerArtworkBackend = async (
@@ -7293,7 +7332,7 @@ export const scrapeImageUrlBackend = async (
   const decorateDiscography = (items: DiscographyItem[]): DiscographyItem[] =>
     applyEssentialAlbumBadges(items, options?.essentialAlbums, 2);
 
-  const { effectivePacer, artistRateState, shouldStopScraping } = createArtistScopedRateControl(options);
+  const { effectivePacer, artistRateState, shouldStopScraping, hasHardAbort } = createArtistScopedRateControl(options);
 
   // Rule 35 & Rule 38 Regional Storefront Routing:
   // Non-US artists query their regional ISO-3166-1 alpha-2 storefront (&country=ISO, e.g. TH, GB, JP)
@@ -7373,7 +7412,7 @@ export const scrapeImageUrlBackend = async (
     try {
       const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanArtistName)}&entity=musicArtist&limit=20${countryParam}`;
       const fetchRes = await fetchItunesJsonWithRetryDetailed(itunesUrl, 4000, effectivePacer, artistRateState);
-      if (fetchRes.rateLimited || fetchRes.deadlineReached || fetchRes.perArtistCapReached || shouldStopScraping()) break;
+      if (fetchRes.rateLimited || fetchRes.deadlineReached || fetchRes.perArtistCapReached || hasHardAbort()) break;
       const data = fetchRes.data;
       if (data) {
         const results = data.results || [];
@@ -7413,7 +7452,7 @@ export const scrapeImageUrlBackend = async (
         try {
           const collapsedUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(collapsedName)}&entity=musicArtist&limit=20${countryParam}`;
           const collapsedRes = await fetchItunesJsonWithRetryDetailed(collapsedUrl, 4000, effectivePacer, artistRateState);
-          if (collapsedRes.rateLimited || collapsedRes.deadlineReached || collapsedRes.perArtistCapReached || shouldStopScraping()) break;
+          if (collapsedRes.rateLimited || collapsedRes.deadlineReached || collapsedRes.perArtistCapReached || hasHardAbort()) break;
           const collapsedData = collapsedRes.data;
           if (collapsedData) {
             baseExactMatches = (collapsedData.results || []).filter((r: any) => normName(r.artistName) === targetNorm);
@@ -7459,7 +7498,7 @@ export const scrapeImageUrlBackend = async (
           sanityContext,
           { pacer: effectivePacer, artistRateState }
         );
-        if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping()) return null;
+        if (rateLimited || deadlineReached || perArtistCapReached || hasHardAbort()) return null;
         if (artwork) {
           const primaryResult = reconcileDiscographyWithITunesDetailed(
             discography || [],
@@ -7541,7 +7580,7 @@ export const scrapeImageUrlBackend = async (
             sanityContext,
             { pacer: effectivePacer, artistRateState }
           );
-          if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping()) return null;
+          if (rateLimited || deadlineReached || perArtistCapReached || hasHardAbort()) return null;
           if (artwork) {
             const primaryResult = reconcileDiscographyWithITunesDetailed(
               discography || [],
@@ -7636,7 +7675,7 @@ export const scrapeImageUrlBackend = async (
         try {
           const theUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(articleVariantName)}&entity=musicArtist&limit=20${countryParam}`;
           const theRes = await fetchItunesJsonWithRetryDetailed(theUrl, 4000, effectivePacer, artistRateState);
-          if (theRes.rateLimited || theRes.deadlineReached || theRes.perArtistCapReached || shouldStopScraping()) break;
+          if (theRes.rateLimited || theRes.deadlineReached || theRes.perArtistCapReached || hasHardAbort()) break;
           const theData = theRes.data;
           if (theData) {
             articleVariantMatches = (theData.results || []).filter((r: any) => normName(r.artistName) === variantTargetNorm);
@@ -7664,7 +7703,7 @@ export const scrapeImageUrlBackend = async (
     // --- Tier 2: Geographic Fallback (e.g., "Darko US", "Klear TH") ---
     let geoExactMatches: any[] = [];
     const tier2Iso = resolvedIso || (origin ? normalizeIsoCode(extractCountrySlug(origin)) : null);
-    if (tier2Iso && !shouldStopScraping()) {
+    if (tier2Iso && !primaryHasTier1Ambiguity && !shouldStopScraping()) {
       let suffix = tier2Iso.toUpperCase();
       if (suffix === 'GB') suffix = 'UK';
 
@@ -7672,7 +7711,7 @@ export const scrapeImageUrlBackend = async (
       try {
         const geoUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(fallbackName)}&entity=musicArtist&limit=20${countryParam}`;
         const geoRes = await fetchItunesJsonWithRetryDetailed(geoUrl, 4000, effectivePacer, artistRateState);
-        if (geoRes.rateLimited || geoRes.deadlineReached || geoRes.perArtistCapReached || shouldStopScraping()) break;
+        if (geoRes.rateLimited || geoRes.deadlineReached || geoRes.perArtistCapReached || hasHardAbort()) break;
         const data = geoRes.data;
         if (data) {
           const targetGeoNorm = normName(fallbackName);
@@ -7700,7 +7739,7 @@ export const scrapeImageUrlBackend = async (
             sanityContext,
             { pacer: effectivePacer, artistRateState }
           );
-          if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping()) break;
+          if (rateLimited || deadlineReached || perArtistCapReached || hasHardAbort()) break;
           if (artwork) {
             const primaryResult = reconcileDiscographyWithITunesDetailed(
               discography || [],
@@ -7800,6 +7839,9 @@ export const scrapeImageUrlBackend = async (
 
     if (tier3aCandidates.length > 0 && qualifyingDiscography.length > 0 && !shouldStopScraping()) {
       tier3aCandidates.sort((a, b) => {
+        const aScore = evaluateGenreDistanceScore(a.primaryGenreName, genre, summary);
+        const bScore = evaluateGenreDistanceScore(b.primaryGenreName, genre, summary);
+        if (bScore !== aScore) return bScore - aScore;
         const aMatch = evaluateGenreMatch(a.primaryGenreName, genre, summary) ? 1 : 0;
         const bMatch = evaluateGenreMatch(b.primaryGenreName, genre, summary) ? 1 : 0;
         return bMatch - aMatch;
@@ -7817,7 +7859,7 @@ export const scrapeImageUrlBackend = async (
         )
       );
 
-      if (shouldStopScraping()) break;
+      if (hasHardAbort()) break;
 
       const verifiedWinners: CandidateVerification[] = [];
       for (const res of verificationResults) {
@@ -7841,7 +7883,7 @@ export const scrapeImageUrlBackend = async (
           }
         }
       }
-      if (shouldStopScraping()) break;
+      if (artistRateState.rateLimited || artistRateState.deadlineReached || artistRateState.perArtistCapReached) break;
 
       let finalWinner: CandidateVerification | null = null;
 
@@ -7897,7 +7939,7 @@ export const scrapeImageUrlBackend = async (
         console.warn(`[scrapeImageUrlBackend] [Tier 3 Miss | ${storefrontLabel}] "${cleanArtistName}": 0 candidates matched discography.`);
       }
 
-      if (finalWinner && !shouldStopScraping()) {
+      if (finalWinner && !hasHardAbort()) {
         let artwork = finalWinner.bestArtwork;
         let heroCollectionId: number | null = null;
         let albums = finalWinner.albums || [];
@@ -7907,7 +7949,7 @@ export const scrapeImageUrlBackend = async (
             pacer: effectivePacer,
             artistRateState,
           });
-          if (fetched.rateLimited || fetched.deadlineReached || fetched.perArtistCapReached || shouldStopScraping()) break;
+          if (fetched.rateLimited || fetched.deadlineReached || fetched.perArtistCapReached || hasHardAbort()) break;
           if (!artwork) {
             artwork = fetched.artwork;
             heroCollectionId = fetched.heroCollectionId ?? null;
@@ -8047,7 +8089,7 @@ export const scrapeImageUrlBackend = async (
         try {
           const songUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(queryTerm)}&entity=song&limit=15${countryParam}`;
           const songRes = await fetchItunesJsonWithRetryDetailed(songUrl, 4000, effectivePacer, artistRateState);
-          if (songRes.rateLimited || songRes.deadlineReached || songRes.perArtistCapReached || shouldStopScraping()) {
+          if (songRes.rateLimited || songRes.deadlineReached || songRes.perArtistCapReached || hasHardAbort()) {
             const skipReason = songRes.rateLimited || artistRateState.rateLimited
               ? 'rateLimited'
               : (songRes.deadlineReached || artistRateState.deadlineReached ? 'deadlineReached' : 'perArtistCapReached');
@@ -8237,7 +8279,7 @@ export const scrapeImageUrlBackend = async (
           sanityContext,
           { pacer: effectivePacer, artistRateState }
         );
-        if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping()) break;
+        if (rateLimited || deadlineReached || perArtistCapReached || hasHardAbort()) break;
         if (artwork && albums.length > 0) {
           const allowTier3bElectronicBackfill =
             isTargetElectronic && !isHostileConflatedProfile && !hasPerQueryAmbiguity;
@@ -8298,7 +8340,7 @@ export const scrapeImageUrlBackend = async (
             sanityContext,
             { pacer: effectivePacer, artistRateState }
           );
-          if (rateLimited || deadlineReached || perArtistCapReached || shouldStopScraping()) break;
+          if (rateLimited || deadlineReached || perArtistCapReached || hasHardAbort()) break;
           if (artwork && albums.length > 0) {
             const primaryResult = reconcileDiscographyWithITunesDetailed(
               discography || [],
@@ -8356,7 +8398,7 @@ export const scrapeImageUrlBackend = async (
           try {
             const lookupUrl = `https://itunes.apple.com/lookup?id=${compCollectionId}&entity=album${countryParam}`;
             const lookupRes = await fetchItunesJsonWithRetryDetailed(lookupUrl, 4000, effectivePacer, artistRateState);
-            if (lookupRes.rateLimited || lookupRes.deadlineReached || shouldStopScraping()) break;
+            if (lookupRes.rateLimited || lookupRes.deadlineReached || lookupRes.perArtistCapReached || hasHardAbort()) break;
             const lookupData = lookupRes.data;
             const coll = (lookupData?.results || []).find(
               (r: any) =>
