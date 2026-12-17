@@ -22,6 +22,11 @@ export const LayoutSizes = {
   controlBar: 'h-9', // Exact token alignment for toolbar toggles and dropdown buttons
   panelRadius: 'rounded-2xl', // Standardized radius for primary layout panels
   modalRadius: 'rounded-2xl', // Standardized radius for modal containers
+  shellRailX: 'px-4', // Tier 1: Fluid App Shell chrome rail (16px)
+  workspaceFrame: 'px-4 pb-4 gap-4', // Tier 1: Desktop workspace bento frame (16px outer, bottom, and gutters)
+  subpageContainer: 'container mx-auto px-4 sm:px-6 lg:px-8', // Tier 2: Centered subpages and docs shells
+  zineCanvasPadding: 'px-4 md:px-6 lg:px-8', // Tier 2: Editorial Zine spread outer margin
+  zineEditorialMax: 'max-w-[1400px] mx-auto', // Tier 2: Editorial Zine spread max width
 };
 
 // --- Floating Canvas Controls ---

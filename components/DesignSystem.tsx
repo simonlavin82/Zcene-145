@@ -1219,54 +1219,56 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         
                         <div className="space-y-12">
                             <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
-                                Zcene enforces a strict architectural layout strategy dividing content into <strong className="text-white">Standard Container Layouts</strong> for auxiliary/dashboard views and <strong className="text-white">Full-Width Canvas Layouts</strong> for the interactive graph engine.
+                                Zcene enforces a <strong className="text-white">Two-Tier Spatial Contract</strong> defined in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">LayoutSizes</code>: a fluid <strong className="text-white">App Shell Rail</strong> for chrome and workspaces, paired with <strong className="text-white">Centered Editorial &amp; Subpage Containers</strong> for reading, tables, and documentation.
                             </p>
 
-                            {/* Viewport Container Layout Rules */}
+                            {/* Two-Tier Spatial Contract Rules */}
                             <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-6">
-                                <h3 className="text-xl font-medium text-primary">Layout Container & Padding Guidelines</h3>
+                                <h3 className="text-xl font-medium text-primary">Two-Tier Spatial Contract &amp; Gutter Guidelines</h3>
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                     <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-4">
                                         <div className="flex items-center justify-between">
-                                            <h4 className="text-base font-semibold text-white">Auxiliary & Dashboard Views</h4>
-                                            <span className="px-2.5 py-1 text-[10px] font-mono uppercase bg-primary/20 text-primary border border-primary/40 rounded-full">Standard Container</span>
+                                            <h4 className="text-base font-semibold text-white">Tier 1: App Shell Rail &amp; Workspace Frame</h4>
+                                            <span className="px-2.5 py-1 text-[10px] font-mono uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-full">Fluid 16px Rail</span>
                                         </div>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            All non-interactive auxiliary views (Dashboard, Help, Analytics, Engine Docs, Design System) utilize a centered max-width container with responsive horizontal padding to keep content framed with comfortable viewport margins.
+                                            Landing Header (<code className="text-zinc-300">HomePage</code>), Global <code className="text-zinc-300">Header</code> (<code className="text-zinc-300">h-16</code>), <code className="text-zinc-300">/dashboard</code> (Grid &amp; List), Desktop Workspace (<code className="text-zinc-300">GraphPage</code>), and the decoupled Zine sticky toolbar + floating <code className="text-zinc-300">Close</code>/<code className="text-zinc-300">Top</code> portal lock to a fluid 16px edge rail so logos, toolbars, panels, and avatars stay optically aligned across every transition.
                                         </p>
-                                        <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-800 font-mono text-xs text-amber-300 overflow-x-auto">
-                                            container mx-auto px-4 sm:px-6 lg:px-8
+                                        <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-800 font-mono text-xs text-emerald-300 overflow-x-auto space-y-1">
+                                            <div>LayoutSizes.shellRailX = &quot;px-4&quot;</div>
+                                            <div>LayoutSizes.workspaceFrame = &quot;px-4 pb-4 gap-4&quot;</div>
                                         </div>
                                         <ul className="text-xs text-zinc-400 space-y-1.5 list-disc list-outside pl-4">
-                                            <li><strong className="text-zinc-200">Mobile (&lt;640px):</strong> <code className="text-zinc-300">px-4</code> (16px horizontal margin)</li>
-                                            <li><strong className="text-zinc-200">Tablet (sm: 640px+):</strong> <code className="text-zinc-300">sm:px-6</code> (24px horizontal margin)</li>
-                                            <li><strong className="text-zinc-200">Desktop (lg: 1024px+):</strong> <code className="text-zinc-300">lg:px-8</code> (32px horizontal margin)</li>
+                                            <li><strong className="text-zinc-200">Equal Bento Frame:</strong> Left, right, bottom, and internal gutters between <code className="text-zinc-300">Roots</code>, <code className="text-zinc-300">Connections</code>, and <code className="text-zinc-300">Deep Cuts</code> are all 16px (<code className="text-zinc-300">px-4 pb-4 gap-4</code>), matching <code className="text-zinc-300">rounded-2xl</code> corners.</li>
+                                            <li><strong className="text-zinc-200">Dashboard Rhythm:</strong> Fluid <code className="text-zinc-300">w-full px-4 pt-4 sm:pt-6</code> keeps <code className="text-zinc-300">Find in zcenes...</code> flush with the <code className="text-zinc-300">Zc</code> logo and <code className="text-zinc-300">+ Create</code> flush with the profile avatar.</li>
+                                            <li><strong className="text-zinc-200">Zine Sticky Toolbar:</strong> Decoupled <code className="text-zinc-300">h-16 px-4</code> bar sits full-bleed above the centered editorial spread.</li>
                                         </ul>
                                     </div>
 
                                     <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-4">
                                         <div className="flex items-center justify-between">
-                                            <h4 className="text-base font-semibold text-white">Interactive Graph Engine (<code className="text-sm">App.tsx</code>)</h4>
-                                            <span className="px-2.5 py-1 text-[10px] font-mono uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-full">Full-Width Canvas</span>
+                                            <h4 className="text-base font-semibold text-white">Tier 2: Editorial &amp; Subpage Containers</h4>
+                                            <span className="px-2.5 py-1 text-[10px] font-mono uppercase bg-primary/20 text-primary border border-primary/40 rounded-full">Centered Frame</span>
                                         </div>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            The interactive D3 connections graph engine bypasses standard layout containers to occupy 100% of the viewport width and height.
+                                            Reading, table, documentation, and magazine spread surfaces stay intentionally bounded beneath the full-width <code className="text-zinc-300">Header</code> or Zine toolbar to preserve optimal line length and scan ergonomics.
                                         </p>
-                                        <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-800 font-mono text-xs text-emerald-300 overflow-x-auto">
-                                            absolute inset-0 w-full h-full
+                                        <div className="p-3 bg-zinc-900 rounded-lg border border-zinc-800 font-mono text-xs text-amber-300 overflow-x-auto space-y-1">
+                                            <div>LayoutSizes.subpageContainer = &quot;container mx-auto px-4 sm:px-6 lg:px-8&quot;</div>
+                                            <div>LayoutSizes.zineCanvasPadding = &quot;px-4 md:px-6 lg:px-8&quot;</div>
+                                            <div>LayoutSizes.zineEditorialMax = &quot;max-w-[1400px] mx-auto&quot;</div>
                                         </div>
                                         <ul className="text-xs text-zinc-400 space-y-1.5 list-disc list-outside pl-4">
-                                            <li><strong className="text-zinc-200">Canvas Engine:</strong> Strictly edge-to-edge unconstrained viewport.</li>
-                                            <li><strong className="text-zinc-200">Interactive Controls:</strong> Floating overlay panels anchored at viewport edges.</li>
-                                            <li><strong className="text-zinc-200">Drawer Sidebars:</strong> Dynamic sliding panels overlaying active D3 canvas.</li>
+                                            <li><strong className="text-zinc-200">Management &amp; Docs:</strong> <code className="text-zinc-300">/analytics</code> &amp; <code className="text-zinc-300">/trash</code> (<code className="text-zinc-300">max-w-6xl</code>), <code className="text-zinc-300">DocsPageShell</code> (<code className="text-zinc-300">/help</code>, <code className="text-zinc-300">/design</code>, <code className="text-zinc-300">/engine</code>), and <code className="text-zinc-300">/terms</code> (<code className="text-zinc-300">max-w-3xl</code>).</li>
+                                            <li><strong className="text-zinc-200">Zine Editorial Spread:</strong> <code className="text-zinc-300">#magazine-scroll-container</code> retains <code className="text-zinc-300">px-4 md:px-6 lg:px-8</code> and <code className="text-zinc-300">max-w-[1400px] mx-auto</code> for magazine columns, cards, and sticky pill margin clearance.</li>
                                         </ul>
                                     </div>
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                <SpacingExample title="Panel Gaps" gapClass="gap-3" gapLabel="gap-3 (12px)" usage="Standard gap between sidebars and center graph area." />
+                                <SpacingExample title="Panel & Frame Gutters" gapClass="gap-4" gapLabel="gap-4 / px-4 / pb-4 (16px)" usage="Uniform 16px bento gutter between Roots, Connections, and Deep Cuts and outer desktop workspace edges." />
                                 <SpacingExample title="Tight List" gapClass="gap-1.5" gapLabel="gap-1.5 (6px)" usage="Used for root artist lists." />
                             </div>
 
@@ -7106,7 +7108,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Desktop (lg+)</h3>
-                                    <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 aspect-video relative flex gap-2">
+                                    <div className="p-4 bg-zinc-950 rounded-xl border border-zinc-800 aspect-video relative flex gap-4">
                                         <div className="w-1/4 h-full bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-[10px] text-zinc-500 font-medium uppercase tracking-widest">Roots</div>
                                         <div className="flex-grow h-full bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-[10px] text-zinc-400 font-medium uppercase tracking-widest">
                                             Connections
@@ -7114,7 +7116,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="w-1/4 h-full bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-center text-[10px] text-zinc-500 font-medium uppercase tracking-widest">Deep Cuts</div>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Ad-free three-column flexible workspace (<strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong>). Sidebars support custom width dragging via manual resize handles and collapse cleanly, allowing the central D3 graph canvas to claim 100% of remaining height and width.
+                                        Ad-free three-column flexible workspace (<strong>Roots</strong>, <strong>Connections</strong>, and <strong>Deep Cuts</strong>) framed by a uniform 16px bento rail (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">px-4 pb-4 gap-4</code>) aligned flush with the <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">px-4</code> App Shell <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Header</code>. Sidebars support custom width dragging via manual resize handles and collapse cleanly, allowing the central D3 graph canvas to claim 100% of remaining height and width.
                                     </p>
                                 </div>
 
@@ -7155,7 +7157,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">State &amp; Layout</p>
-                                        <p className="text-sm text-zinc-300">Fixed overlay at <code className="text-xs text-zinc-200 font-mono">z-[1000]</code>; Per-Block 3/2/1 Flex-Column Engine (3 balanced desktop cols, 2 even/odd tablet cols, 1 sequential mobile col), customizable editorial headlines (<code className="text-xs text-primary font-mono">overarchingZineTitle</code> standard white H1 masthead at 120 chars followed by a positional <code className="text-xs text-zinc-200 font-mono">SCENE 1</code> pill and two-way synced <code className="text-xs text-primary font-mono">scene.customName</code> standard white H2 scene title at 40 chars on both single-scene and multi-scene boards via 1-click <code className="text-xs text-zinc-200 font-mono">[ ✎ Edit Title ]</code> or <code className="text-xs text-zinc-200 font-mono">+ Add Scene Name</code>, syncing seamlessly with ROOTS Rename &amp; Connections pills), <code className="text-xs text-primary font-mono">ZineIntroNote</code>, optional image captions, Block-Aware Google Images search chips (<code className="text-xs text-zinc-200 font-mono">udm=2</code>) with Block 1 Root Artist anchor, and strictly positional per-scene metadata pill pairing (<code className="text-xs text-zinc-200 font-mono">SCENE N</code> alongside <code className="text-xs text-zinc-200 font-mono">ROOTS: &lt;ARTISTS&gt;</code>, plus per-chapter <code className="text-xs text-zinc-200 font-mono">ARTISTS: X</code> and <code className="text-xs text-zinc-200 font-mono">LABELS: Y</code> pills on multi-scene chapters, inserting <code className="text-xs text-zinc-200 font-mono">UNIQUE ARTISTS: X</code> between <code className="text-xs text-zinc-200 font-mono">ARTISTS</code> and <code className="text-xs text-zinc-200 font-mono">LABELS</code> on structural Bridge Scene chapters when overlap exists).</p>
+                                        <p className="text-sm text-zinc-300">Fixed overlay at <code className="text-xs text-zinc-200 font-mono">z-[1000]</code> with a decoupled fluid <code className="text-xs text-primary font-mono">h-16 px-4</code> sticky toolbar (<code className="text-xs text-zinc-200 font-mono">LayoutSizes.shellRailX</code>) and floating <code className="text-xs text-zinc-200 font-mono">Close</code>/<code className="text-xs text-zinc-200 font-mono">Top</code> portal over a centered <code className="text-xs text-primary font-mono">max-w-[1400px]</code> editorial canvas (<code className="text-xs text-zinc-200 font-mono">px-4 md:px-6 lg:px-8</code>); Per-Block 3/2/1 Flex-Column Engine (3 balanced desktop cols, 2 even/odd tablet cols, 1 sequential mobile col), descender-safe <code className="text-xs text-primary font-mono">leading-[1.08]</code> artist card display headings synced with <code className="text-xs text-zinc-200 font-mono">@media print</code>, customizable editorial headlines (<code className="text-xs text-primary font-mono">overarchingZineTitle</code> standard white H1 masthead at 120 chars followed by a positional <code className="text-xs text-zinc-200 font-mono">SCENE 1</code> pill and two-way synced <code className="text-xs text-primary font-mono">scene.customName</code> standard white H2 scene title at 40 chars on both single-scene and multi-scene boards via 1-click <code className="text-xs text-zinc-200 font-mono">[ ✎ Edit Title ]</code> or <code className="text-xs text-zinc-200 font-mono">+ Add Scene Name</code>, syncing seamlessly with ROOTS Rename &amp; Connections pills), <code className="text-xs text-primary font-mono">ZineIntroNote</code>, optional image captions, Block-Aware Google Images search chips (<code className="text-xs text-zinc-200 font-mono">udm=2</code>) with Block 1 Root Artist anchor, and strictly positional per-scene metadata pill pairing (<code className="text-xs text-zinc-200 font-mono">SCENE N</code> alongside <code className="text-xs text-zinc-200 font-mono">ROOTS: &lt;ARTISTS&gt;</code>, plus per-chapter <code className="text-xs text-zinc-200 font-mono">ARTISTS: X</code> and <code className="text-xs text-zinc-200 font-mono">LABELS: Y</code> pills on multi-scene chapters, inserting <code className="text-xs text-zinc-200 font-mono">UNIQUE ARTISTS: X</code> between <code className="text-xs text-zinc-200 font-mono">ARTISTS</code> and <code className="text-xs text-zinc-200 font-mono">LABELS</code> on structural Bridge Scene chapters when overlap exists).</p>
                                     </div>
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">Logic &amp; Resilience</p>

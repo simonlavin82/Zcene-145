@@ -2762,7 +2762,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const isOpening = isLeftPanelCollapsed;
     if (isOpening && !isDetailsPanelCollapsed) {
         const totalWidth = window.innerWidth;
-        const potentialCenterWidth = totalWidth - leftPanelPreCollapseWidth.current - rightPanelPreCollapseWidth.current - (16 * 3);
+        const potentialCenterWidth = totalWidth - leftPanelPreCollapseWidth.current - rightPanelPreCollapseWidth.current - (16 * 4);
         if (potentialCenterWidth < MIN_GRAPH_WIDTH) {
             hasUserManuallyCollapsedDetailsRef.current = true;
             setIsDetailsPanelCollapsed(true);
@@ -2783,7 +2783,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         if (!onboardingProgress.step5) updateOnboarding('step5');
         if (!isLeftPanelCollapsed) {
             const totalWidth = window.innerWidth;
-            const wouldBeCramped = (totalWidth - leftPanelWidth - rightPanelPreCollapseWidth.current - (16 * 3)) < MIN_GRAPH_WIDTH;
+            const wouldBeCramped = (totalWidth - leftPanelWidth - rightPanelPreCollapseWidth.current - (16 * 4)) < MIN_GRAPH_WIDTH;
             if (wouldBeCramped) setIsLeftPanelCollapsed(true);
         }
     }
@@ -4760,7 +4760,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
               ? COLLAPSED_WIDTH
               : (rightPanelWidth > COLLAPSED_WIDTH ? rightPanelWidth : rightPanelPreCollapseWidth.current);
             return (
-            <main className={`flex-grow flex flex-row relative min-h-0 gap-4 ${isSmallScreen ? 'px-4' : 'px-6 lg:px-8'} pb-6 zine-print-unlock`}>
+            <main className={`flex-grow flex flex-row relative min-h-0 ${LayoutSizes.workspaceFrame} zine-print-unlock`}>
                 <aside data-testid="desktop-roots-panel" style={{ width: `${effectiveLeftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 ${suppressLeftTransition ? 'transition-none' : 'transition-all duration-300 ease-in-out'} overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
                     <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>

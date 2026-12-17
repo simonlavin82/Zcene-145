@@ -4,6 +4,7 @@ import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { DetailsPanel, formatZinePrintDocumentTitle } from '../components/DetailsPanel';
+import { LayoutSizes } from '../components/ui/Primitives';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton } from '../components/AudioPreviewPlayer';
 import { GraphData, Node, NodeDetails, ProjectScene } from '../types';
 
@@ -420,5 +421,71 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     const singleSubheadWrapper = singleSubhead.closest('.zine-print-section-header');
     expect(singleSubheadWrapper).not.toBeNull();
     expect(singleSubheadWrapper?.textContent).toContain('ROOTS: Fugazi');
+  });
+
+  it('exports Two-Tier Spatial Contract tokens in LayoutSizes and wires them across Tier 1 and Tier 2 surfaces', () => {
+    expect(LayoutSizes.shellRailX).toBe('px-4');
+    expect(LayoutSizes.workspaceFrame).toBe('px-4 pb-4 gap-4');
+    expect(LayoutSizes.subpageContainer).toBe('container mx-auto px-4 sm:px-6 lg:px-8');
+    expect(LayoutSizes.zineCanvasPadding).toBe('px-4 md:px-6 lg:px-8');
+    expect(LayoutSizes.zineEditorialMax).toBe('max-w-[1400px] mx-auto');
+
+    const headerSrc = fs.readFileSync(path.resolve(__dirname, '../components/Header.tsx'), 'utf-8');
+    const homeSrc = fs.readFileSync(path.resolve(__dirname, '../components/HomePage.tsx'), 'utf-8');
+    const dashSrc = fs.readFileSync(path.resolve(__dirname, '../components/Dashboard.tsx'), 'utf-8');
+    const graphSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf-8');
+    const analyticsSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf-8');
+    const trashSrc = fs.readFileSync(path.resolve(__dirname, '../components/TrashPage.tsx'), 'utf-8');
+    const termsSrc = fs.readFileSync(path.resolve(__dirname, '../components/TermsPage.tsx'), 'utf-8');
+    const docsSrc = fs.readFileSync(path.resolve(__dirname, '../components/ui/DocsSidebarNav.tsx'), 'utf-8');
+
+    expect(headerSrc).toContain('LayoutSizes.shellRailX');
+    expect(homeSrc).toContain('LayoutSizes.shellRailX');
+    expect(homeSrc).toContain('LayoutSizes.topHeader');
+    expect(dashSrc).toContain('w-full ${LayoutSizes.shellRailX} pt-4 sm:pt-6 pb-24 sm:pb-32');
+    expect(graphSrc).toContain('LayoutSizes.workspaceFrame');
+    expect(analyticsSrc).toContain('LayoutSizes.subpageContainer');
+    expect(trashSrc).toContain('LayoutSizes.subpageContainer');
+    expect(termsSrc).toContain('LayoutSizes.subpageContainer');
+    expect(docsSrc).toContain('LayoutSizes.subpageContainer');
+  });
+
+  it('decouples desktop Zine sticky toolbar onto the px-4 App Shell rail while preserving centered editorial spread margins', () => {
+    renderZineDetailsPanel({ isSmallScreen: false });
+
+    const desktopToolbar = screen.getByTestId('zine-toolbar-desktop');
+    const toolbarClasses = desktopToolbar.className.split(/\s+/);
+    expect(toolbarClasses).toContain('px-4');
+    expect(toolbarClasses).not.toContain('lg:px-8');
+    expect(desktopToolbar.firstElementChild?.className).not.toContain('max-w-[1400px]');
+
+    const scrollContainer = document.getElementById('magazine-scroll-container')!;
+    const scrollClasses = scrollContainer.className.split(/\s+/);
+    expect(scrollClasses).toContain('px-4');
+    expect(scrollClasses).toContain('md:px-6');
+    expect(scrollClasses).toContain('lg:px-8');
+
+    const cardsContainer = screen.getByTestId('deep-cut-cards-container');
+    expect(cardsContainer.className).toContain('max-w-[1400px]');
+    expect(cardsContainer.className).toContain('mx-auto');
+  });
+
+  it('gives Zine artist card display titles descender-safe leading-[1.08] and syncs @media print line-height', () => {
+    renderZineDetailsPanel();
+
+    const cardEl = document.getElementById('magazine-card-fugazi')!;
+    const cardTitle = cardEl.querySelector('.zine-print-card-title') as HTMLElement;
+    const titleClasses = cardTitle.className.split(/\s+/);
+    expect(titleClasses).toContain('leading-[1.08]');
+    expect(titleClasses).not.toContain('leading-[0.9]');
+
+    const expandedPills = cardEl.querySelector('[data-testid="zine-expanded-pills"]') as HTMLElement;
+    expect(expandedPills.className.split(/\s+/)).toContain('mt-1.5');
+
+    const stickyPillTitle = cardEl.querySelector('[data-testid="zine-sticky-pill"] span.text-base') as HTMLElement;
+    expect(stickyPillTitle.className.split(/\s+/)).toContain('leading-snug');
+
+    const cssSrc = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
+    expect(cssSrc).toMatch(/\.zine-print-root\s+\.zine-print-card-title\s*\{[\s\S]*line-height:\s*1\.08\s*!important;/);
   });
 });

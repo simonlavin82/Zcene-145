@@ -9,7 +9,7 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
-import { Button, ToolbarSearch } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -278,7 +278,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
       </div>
 
       <div className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col">
-        <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-grow">
+        <main className={`${LayoutSizes.subpageContainer} py-10 flex-grow`}>
         <div className="max-w-6xl mx-auto space-y-8">
           {/* Header Info & Controls */}
           <div className="border-b border-zinc-800 pb-6 flex flex-col md:flex-row md:items-end md:justify-between gap-4">

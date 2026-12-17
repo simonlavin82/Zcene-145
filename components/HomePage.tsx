@@ -10,7 +10,7 @@ import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
 import AdSenseUnit from './AdSenseUnit';
 import { GlobalFooter } from './GlobalFooter';
-import { Button, Pill } from './ui/Primitives';
+import { Button, Pill, LayoutSizes } from './ui/Primitives';
 import { analyticsService } from '../services/analyticsService';
 import {
   ZCENE_SUPPORT_EMAIL,
@@ -136,8 +136,8 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
       </div>
 
       {/* Header */}
-      <header className="absolute top-0 left-0 right-0 px-4 sm:px-6 lg:px-8 z-20">
-        <div className="flex items-center justify-between py-3 sm:py-4 lg:py-5">
+      <header className={`absolute top-0 left-0 right-0 ${LayoutSizes.shellRailX} z-20`}>
+        <div className={`flex items-center justify-between ${LayoutSizes.topHeader}`}>
           <div onClick={scrollToTop} className="cursor-pointer">
             <ZceneLogo className="h-8 w-auto text-primary" />
           </div>
@@ -154,7 +154,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
             <div className="relative">
               <button 
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="group relative flex items-center justify-center transition-all hover:opacity-90 p-1 rounded-full before:absolute before:inset-[-4px] before:content-['']"
+                className="group relative flex items-center justify-center transition-all hover:opacity-90 rounded-full before:absolute before:inset-[-4px] before:content-['']"
                 aria-label="Open profile menu"
               >
                 {user ? (

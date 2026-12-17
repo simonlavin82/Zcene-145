@@ -1862,7 +1862,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
                                     title={isHeaderStuck ? 'Click to copy name' : undefined}
                                 >
-                                    <span className="text-base font-medium text-white leading-[0.9] py-1 break-words min-w-0">
+                                    <span className="text-base font-medium text-white leading-snug py-0.5 break-words min-w-0">
                                         <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
                                     </span>
                                     <span
@@ -1885,14 +1885,14 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             data-testid="zine-expanded-header"
                             className="relative z-10 flex-shrink-0 w-full zine-print-card-header zine-print-sticky-pill pt-2 pb-1"
                         >
-                            <div className="flex flex-col gap-1.5 min-w-0 flex-grow">
+                            <div className="flex flex-col gap-2 min-w-0 flex-grow">
                                 <div className="flex items-center gap-2">
                                     <div
                                         onClick={handleCopyId}
                                         className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
                                         title="Click to copy name"
                                     >
-                                        <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[0.9] py-1 break-words min-w-0`}>
+                                        <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[1.08] py-0.5 break-words min-w-0`}>
                                             <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
                                         </h3>
                                         <span
@@ -1910,7 +1910,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 </div>
                                 <div
                                     data-testid="zine-expanded-pills"
-                                    className="flex flex-wrap items-center gap-2 mt-1"
+                                    className="flex flex-wrap items-center gap-2 mt-1.5"
                                 >
                                     {metadataPills}
                                 </div>
@@ -6283,7 +6283,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     data-testid="zine-toolbar-mobile"
                     className={`relative flex-shrink-0 z-[60] transition-all duration-300 print:hidden ${isMagazineViewOpen ? `bg-transparent ${LayoutSizes.topHeader} border-b border-zinc-700/50` : 'bg-zinc-900 h-0 overflow-hidden border-transparent'}`}
                 >
-                    <div className="px-4 gap-2 flex items-center justify-between h-full">
+                    <div className={`${LayoutSizes.shellRailX} gap-2 flex items-center justify-between h-full`}>
                         <div className="flex items-center gap-2 flex-1 min-w-0">
                             <ToolbarSearch
                                 value={magazineSearchQuery}
@@ -6367,8 +6367,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 </div>
             ) : (
                 isMagazineViewOpen ? (
-                    <div className={`${LayoutSizes.topHeader} flex-shrink-0 border-b border-zinc-700/50 bg-transparent z-[60] relative px-4 md:px-6 lg:px-8 print:hidden`}>
-                        <div className="max-w-[1400px] mx-auto w-full h-full flex items-center justify-between relative">
+                    <div
+                        data-testid="zine-toolbar-desktop"
+                        className={`${LayoutSizes.topHeader} flex-shrink-0 border-b border-zinc-700/50 bg-transparent z-[60] relative ${LayoutSizes.shellRailX} print:hidden`}
+                    >
+                        <div className="w-full h-full flex items-center justify-between relative">
                             <div className="flex items-center gap-3 flex-1 min-w-0">
                                 <ToolbarSearch
                                     value={magazineSearchQuery}
@@ -6554,7 +6557,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     <div
                         ref={magazineScrollContainerRef}
                         id="magazine-scroll-container"
-                        className={`${isStaticMockup ? 'overflow-hidden h-auto' : 'flex-grow relative min-h-0'} ${isMagazineViewOpen ? 'overflow-y-auto px-4 md:px-6 lg:px-8 scrollbar-thin scrollbar-thumb-zinc-800 overflow-x-clip zine-print-unlock' : 'overflow-hidden'}`}
+                        className={`${isStaticMockup ? 'overflow-hidden h-auto' : 'flex-grow relative min-h-0'} ${isMagazineViewOpen ? `overflow-y-auto ${LayoutSizes.zineCanvasPadding} scrollbar-thin scrollbar-thumb-zinc-800 overflow-x-clip zine-print-unlock` : 'overflow-hidden'}`}
                         onScroll={isMagazineViewOpen ? handleScroll : undefined}
                         onWheel={isMagazineViewOpen ? () => { lastScrolledNodeIdRef.current = null; } : undefined}
                         onTouchStart={isMagazineViewOpen ? undefined : handleTouchStart}
@@ -6581,7 +6584,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             const isSingleChapterView = Boolean(activeSceneFilterEntry);
                             return (
                             <div
-                                className={`max-w-[1400px] mx-auto ${showOverarchingEditorial ? 'pt-12 md:pt-16' : 'pt-8 md:pt-12'} pb-8 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
+                                className={`${LayoutSizes.zineEditorialMax} ${showOverarchingEditorial ? 'pt-12 md:pt-16' : 'pt-8 md:pt-12'} pb-8 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                                 data-testid="zine-multi-scene-editorial"
                             >
                                 {/* 1) TOP LAYER: OVERARCHING ZINE H1 (shown on All Scenes and All Bridges; hidden in Single-Scene Chapter & Specific Overlap views) */}
@@ -6839,7 +6842,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             return (
                             <div
                                 data-zine-anchor={`section:${singleSceneKey}`}
-                                className="max-w-[1400px] mx-auto pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0"
+                                className={`${LayoutSizes.zineEditorialMax} pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                             >
                                 <div className="zine-print-section-header">
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
@@ -6943,7 +6946,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         <div
                             data-testid="deep-cut-cards-container"
                             className={`${renderMode === 'magazine'
-                                ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start max-w-[1400px] mx-auto pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
+                                ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start ${LayoutSizes.zineEditorialMax} pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
                                 : `flex ${isStaticMockup ? 'h-auto' : 'h-full'} w-full transition-[transform,opacity] duration-300 ease-in-out will-change-transform touch-pan-y ${isTransitioning ? 'opacity-0' : 'opacity-100'}`
                                 } relative z-10`}
                             style={renderMode === 'panel' ? {
@@ -7191,7 +7194,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
                     </div>
                     {isMagazineViewOpen && typeof document !== 'undefined' && createPortal(
-                        <div className="fixed bottom-8 left-0 right-0 z-[1050] px-6 md:px-8 pointer-events-none flex items-center justify-between print:hidden">
+                        <div className={`fixed bottom-8 left-0 right-0 z-[1050] ${LayoutSizes.shellRailX} pointer-events-none flex items-center justify-between print:hidden`}>
                             <div className="w-12 md:w-16"></div>
 
                             {isSmallScreen && (

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ModalBackdrop, ModalContainer, ModalHeader } from './Dialog';
+import { LayoutSizes } from './Primitives';
 
 export interface DocsNavItem {
   id: string;
@@ -532,7 +533,7 @@ export const DocsPageShell: React.FC<DocsPageShellProps> = ({
         ref={scrollContainerRef}
         className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col"
       >
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex gap-12 flex-grow">
+        <div className={`${LayoutSizes.subpageContainer} flex gap-12 flex-grow`}>
           <DocsDesktopSidebar
             groups={groups}
             activeSectionId={activeSectionId}

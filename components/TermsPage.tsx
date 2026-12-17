@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { View } from '../types';
 import { User } from 'firebase/auth';
 import Header from './Header';
+import { LayoutSizes } from './ui/Primitives';
 import { GlobalFooter } from './GlobalFooter';
 import {
   ZCENE_SUPPORT_EMAIL,
@@ -102,7 +103,7 @@ export const TermsPage: React.FC<TermsPageProps> = ({
         ref={containerRef}
         className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden relative flex flex-col"
       >
-        <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-grow">
+        <main className={`${LayoutSizes.subpageContainer} py-10 flex-grow`}>
         <div className="max-w-3xl mx-auto space-y-10">
           <header className="border-b border-zinc-800 pb-6 space-y-2">
             <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-primary font-semibold">

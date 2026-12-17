@@ -16,7 +16,7 @@ import { PROFILE_COLORS } from './SharedModals';
 import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUtils';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
-import { Button, ToolbarSearch } from './ui/Primitives';
+import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
@@ -537,7 +537,7 @@ const Dashboard: React.FC<DashboardProps> = ({
 
       
       <div className="flex-grow w-full overflow-y-auto relative">
-        <main className="container mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-24 sm:pb-32">
+        <main className={`w-full ${LayoutSizes.shellRailX} pt-4 sm:pt-6 pb-24 sm:pb-32`}>
           <div className="w-full space-y-8">
           <div className="flex flex-col gap-6 w-full">
             <div className="relative flex flex-row items-center justify-between w-full gap-2 md:gap-4 h-9">
