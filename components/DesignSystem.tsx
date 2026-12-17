@@ -137,7 +137,7 @@ const IconDisplay: React.FC<{
         <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="font-medium text-white truncate">{name}</h4>
-                <Pill tone="primary" variant="soft" size="xs" className="shrink-0">{pxSize}</Pill>
+                <Pill tone="primary" variant="soft" size="xs" preserveCase className="shrink-0">{pxSize}</Pill>
             </div>
             <p className="text-sm text-zinc-400 mt-1 leading-relaxed">{description}</p>
             <p className="text-[10px] text-zinc-500 font-mono mt-2 bg-zinc-800 px-2 py-1 rounded-none inline-block">App Implementation: {implementation}</p>
@@ -1642,7 +1642,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-2">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-semibold text-white">Non-Interactive Pills</span>
-                                            <Pill tone="primary" variant="outlined" size="xs" mono>rounded-full</Pill>
+                                            <Pill tone="primary" variant="outlined" size="xs" mono preserveCase>rounded-full</Pill>
                                         </div>
                                         <p>Every static entity tag, scene label, status badge, metric pill, release callout (<code>ESSENTIAL</code>), and telemetry indicator.</p>
                                     </div>
@@ -1665,9 +1665,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                             {/* Block 2: Canonical <Pill /> Tone, Variant & Size Matrix */}
                             <div className="space-y-4">
-                                <div className="border-b border-zinc-800 pb-3 flex flex-wrap items-baseline justify-between gap-2">
-                                    <h3 className="text-xl font-medium text-zinc-200">Canonical Pill Matrix (5 Tones · 3 Variants · 2 Sizes)</h3>
-                                    <span className="text-xs font-mono text-zinc-500">sm: text-[10px] px-2 py-0.5 · xs: text-[9px] px-1.5 py-0.5</span>
+                                <div className="border-b border-zinc-800 pb-3 space-y-1">
+                                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                        <h3 className="text-xl font-medium text-zinc-200">Canonical Pill Matrix (5 Tones · 3 Variants · 2 Sizes)</h3>
+                                        <span className="text-xs font-mono text-zinc-500">sm: text-[10px] px-2 py-0.5 · xs: text-[9px] px-1.5 py-0.5</span>
+                                    </div>
+                                    <p className="text-xs text-zinc-400">
+                                        Casing rule: uppercase default (<code>font-semibold uppercase</code>) for fixed system stamps, statuses, and metrics; add <code>preserveCase</code> (<code>font-medium normal-case tracking-normal</code>) for dynamic proper names and natural-language chips.
+                                    </p>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
@@ -1683,11 +1688,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
                                         <div className="flex flex-wrap items-center gap-1.5 bg-zinc-700/80 px-3 py-2 rounded-lg">
-                                            <Pill tone="neutral" variant="recessed" size="sm">GROOVE HARDCORE</Pill>
-                                            <Pill tone="neutral" variant="recessed" size="sm">SCENE 1 &amp; BRIDGE SCENE</Pill>
+                                            <Pill tone="neutral" variant="recessed" size="sm" preserveCase>Groove Hardcore</Pill>
+                                            <Pill tone="neutral" variant="recessed" size="sm" preserveCase>Scene 1 &amp; Bridge Scene</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Neutral Recessed (Music Library Rows)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Single joined uppercase live scene pill right-aligned left of the yellow check on checked Library rows (via <code>variant=&quot;recessed&quot;</code>).</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Single joined normal-case live scene pill right-aligned left of the yellow check on checked Library rows (via <code>variant=&quot;recessed&quot; preserveCase</code>).</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
@@ -3100,7 +3105,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         </span>
                                                         <div className="flex flex-wrap gap-1.5">
                                                             {['Nations Afire', 'Anberlin'].map((artist) => (
-                                                                <Pill key={artist} tone="neutral" variant="outlined" size="sm" mono>
+                                                                <Pill key={artist} tone="neutral" variant="outlined" size="sm" mono preserveCase>
                                                                     {artist}
                                                                 </Pill>
                                                             ))}

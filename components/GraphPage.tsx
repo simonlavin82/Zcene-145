@@ -1305,6 +1305,7 @@ const LibraryDialog: React.FC<{
                                             tone="neutral"
                                             variant="recessed"
                                             size="sm"
+                                            preserveCase
                                             data-testid="library-row-scene-tags"
                                             title={joinedSceneLabel}
                                         >

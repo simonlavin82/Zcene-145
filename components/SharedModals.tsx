@@ -1266,13 +1266,17 @@ export const TokenConfirmationDialog: React.FC<{
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {allSelectedSubjects.map(subject => (
-                    <span
+                    <Pill
                       key={subject}
                       title={subject}
-                      className="text-xs font-mono bg-zinc-800/90 text-zinc-200 px-2.5 py-0.5 border border-zinc-700/70 rounded-full max-w-full truncate"
+                      tone="neutral"
+                      variant="outlined"
+                      size="sm"
+                      mono
+                      preserveCase
                     >
                       {subject}
-                    </span>
+                    </Pill>
                   ))}
                 </div>
               </div>
@@ -1908,7 +1912,7 @@ export const EscapeHatchCombobox: React.FC<EscapeHatchComboboxProps> = ({
                   >
                     <span className="truncate">{opt.value}</span>
                     {opt.aliasHint && (
-                      <Pill tone="primary" variant="outlined" size="xs" mono className="shrink-0">
+                      <Pill tone="primary" variant="outlined" size="xs" mono preserveCase className="shrink-0">
                         {opt.aliasHint}
                       </Pill>
                     )}
@@ -2441,7 +2445,7 @@ export const FilterGuidanceModal: React.FC<{
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {seedArtists.map(artist => (
-                  <Pill key={artist} title={artist} tone="neutral" variant="outlined" size="sm" mono>
+                  <Pill key={artist} title={artist} tone="neutral" variant="outlined" size="sm" mono preserveCase>
                     {artist}
                   </Pill>
                 ))}
@@ -2609,7 +2613,7 @@ export const DisambiguationRadio: React.FC<DisambiguationRadioProps> = ({ candid
       <div className="flex flex-col flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-white text-sm font-medium truncate">{candidate.name}</span>
-          <Pill tone="neutral" variant="outlined" size="xs">
+          <Pill tone="neutral" variant="outlined" size="xs" preserveCase>
             {candidate.origin}{candidate.genre ? ` • ${candidate.genre}` : ''}
           </Pill>
         </div>
@@ -2678,6 +2682,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                 tone="neutral"
                 variant="outlined"
                 size="sm"
+                preserveCase
               >
                 {label}
               </Pill>
@@ -3188,6 +3193,7 @@ export function ConsolidatedValidationModal({
                               tone="neutral"
                               variant="outlined"
                               size="sm"
+                              preserveCase
                             >
                               {label}
                             </Pill>

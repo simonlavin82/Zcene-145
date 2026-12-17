@@ -1545,7 +1545,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                                 ? `${aggregateMetrics.customerAdvancedAdoptionPct.toFixed(1)}%`
                                 : '-'}
                         </span>
-                        <Pill tone="primary" variant="outlined" size="sm" mono>
+                        <Pill tone="primary" variant="outlined" size="sm" mono preserveCase>
                             {hasCurations
                                 ? `${aggregateMetrics.customerAdvancedModeCount} / ${aggregateMetrics.customerCurationsCount}`
                                 : '0 runs'}
@@ -1587,7 +1587,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                                 ? `${aggregateMetrics.customerGraduationRatePct.toFixed(1)}%`
                                 : '-'}
                         </span>
-                        <Pill tone="success" variant="outlined" size="sm" mono>
+                        <Pill tone="success" variant="outlined" size="sm" mono preserveCase>
                             {hasReturning
                                 ? `${aggregateMetrics.customerGraduatedAuthorsCount} / ${aggregateMetrics.customerReturningAuthorsCount} returning`
                                 : '0 returning'}
@@ -1642,7 +1642,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                                 ? aggregateMetrics.customerAvgDeepCutsPerZcene.toFixed(1)
                                 : '-'}
                         </span>
-                        <Pill tone="neutral" variant="outlined" size="sm" mono>
+                        <Pill tone="neutral" variant="outlined" size="sm" mono preserveCase>
                             {aggregateMetrics.customerDeepCutsOpened} opened
                         </Pill>
                     </div>
@@ -1688,7 +1688,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                         >
                             {topSeed ? topSeed.name : '-'}
                         </span>
-                        <Pill tone="primary" variant="outlined" size="sm" mono className="shrink-0">
+                        <Pill tone="primary" variant="outlined" size="sm" mono preserveCase className="shrink-0">
                             {topSeed ? `${topSeed.count}x` : '0 seeds'}
                         </Pill>
                     </div>

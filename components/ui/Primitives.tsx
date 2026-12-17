@@ -333,6 +333,7 @@ export interface PillProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: PillVariant;
   size?: PillSize;
   mono?: boolean;
+  preserveCase?: boolean;
 }
 
 export const Pill: React.FC<PillProps> = ({
@@ -340,14 +341,16 @@ export const Pill: React.FC<PillProps> = ({
   variant = 'soft',
   size = 'sm',
   mono = false,
+  preserveCase = false,
   className = '',
   children,
   ...props
 }) => {
   const sizes: Record<PillSize, string> = {
-    xs: 'text-[9px] tracking-wider px-1.5 py-0.5',
-    sm: 'text-[10px] tracking-widest px-2 py-0.5',
+    xs: preserveCase ? 'text-[9px] tracking-normal px-1.5 py-0.5' : 'text-[9px] tracking-wider px-1.5 py-0.5',
+    sm: preserveCase ? 'text-[10px] tracking-normal px-2 py-0.5' : 'text-[10px] tracking-widest px-2 py-0.5',
   };
+  const typography = preserveCase ? 'font-medium normal-case' : 'font-semibold uppercase';
   const styles: Record<PillTone, Record<PillVariant, string>> = {
     neutral: {
       soft: 'bg-zinc-800/60 text-zinc-300',
@@ -378,7 +381,7 @@ export const Pill: React.FC<PillProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full font-semibold uppercase whitespace-nowrap select-none leading-none max-w-full truncate ${sizes[size]} ${styles[tone][variant]}${mono ? ' font-mono' : ''}${className ? ` ${className}` : ''}`}
+      className={`inline-flex items-center justify-center rounded-full ${typography} whitespace-nowrap select-none leading-none max-w-full truncate ${sizes[size]} ${styles[tone][variant]}${mono ? ' font-mono' : ''}${className ? ` ${className}` : ''}`}
       {...props}
     >
       {children}

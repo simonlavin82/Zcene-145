@@ -3004,7 +3004,10 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         const pill = within(rowBtn).getByTestId('library-row-scene-tags');
         expect(pill).toHaveTextContent('Scene 1');
         expect(pill.className).toContain('rounded-full');
-        expect(pill.className).toContain('uppercase');
+        expect(pill.className).toContain('normal-case');
+        expect(pill.className).toContain('font-medium');
+        expect(pill.className).toContain('tracking-normal');
+        expect(pill.className).not.toContain('uppercase');
         expect(pill.className).toContain('bg-zinc-900/70');
       }
       for (const otherName of ['Alpha', 'Beta', 'Gamma']) {
@@ -3354,7 +3357,8 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(spacedDraftPill).toHaveTextContent('Scene 1 & Bridge Scene');
       expect(spacedDraftPill).toHaveAttribute('title', 'Scene 1 & Bridge Scene');
       expect(spacedDraftPill.className).toContain('rounded-full');
-      expect(spacedDraftPill.className).toContain('uppercase');
+      expect(spacedDraftPill.className).toContain('normal-case');
+      expect(spacedDraftPill.className).not.toContain('uppercase');
 
       fireEvent.click(spacedDraftBtn);
       expect(draftSetup.onRemoveRootArtistFromScenes).toHaveBeenCalledWith('Spaced');
@@ -3541,6 +3545,15 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
               ))
             )
           )}
+          <Pill
+            data-testid="pill-preserve-case"
+            tone="neutral"
+            variant="recessed"
+            size="sm"
+            preserveCase
+          >
+            Groove Hardcore
+          </Pill>
           {(['completed', 'draft', 'curating', 'failed', 'trashed'] as const).map(status => (
             <React.Fragment key={status}>
               <div data-testid={`status-table-${status}`}>
@@ -3560,9 +3573,17 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
             const el = screen.getByTestId(`pill-${tone}-${variant}-${size}`);
             expect(el.className).toContain('rounded-full');
             expect(el.className).toContain('uppercase');
+            expect(el.className).toContain('font-semibold');
           }
         }
       }
+
+      const preserveCasePill = screen.getByTestId('pill-preserve-case');
+      expect(preserveCasePill.className).toContain('rounded-full');
+      expect(preserveCasePill.className).toContain('normal-case');
+      expect(preserveCasePill.className).toContain('font-medium');
+      expect(preserveCasePill.className).toContain('tracking-normal');
+      expect(preserveCasePill.className).not.toContain('uppercase');
 
       for (const status of ['completed', 'draft', 'curating', 'failed', 'trashed'] as const) {
         const tableSpan = screen.getByTestId(`status-table-${status}`).querySelector('span')!;
