@@ -36,9 +36,15 @@ import { normalizeHealedAssetPayload } from '../App';
 import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
+import * as d3 from 'd3';
 import MusicGraph, {
   splitSnippetSubjectHighlight,
   computeCameraFraming,
+  computeNodesVisualBounds,
+  computeScenePhysicsProfile,
+  computeArtistLinkDistance,
+  computeArtistLinkStrength,
+  computeNodeCollisionRadius,
   isSameCanonicalEntityNode,
   isSelfBridgeSnippetLink,
   resolveNavigableSnippetTarget,
@@ -47,8 +53,14 @@ import MusicGraph, {
   SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP,
   SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE,
   SCENE_FOCUS_MOBILE_VERTICAL_CAP,
+  SCENE_FOCUS_MAX_SCALE_DESKTOP,
+  SCENE_FOCUS_MAX_SCALE_MOBILE,
 } from '../components/MusicGraph';
-import { areDuplicateArtistNodes } from '../shared/multiSceneUtils';
+import {
+  areDuplicateArtistNodes,
+  resolveSceneNodeOverlaps,
+  SCENE_TERRITORY_MAX_DX,
+} from '../shared/multiSceneUtils';
 import { GravityReadout, SnippetGravityStrip, computeSnippetGravityRows } from '../components/GravityReadout';
 import HelpPage from '../components/HelpPage';
 import { GraphData, Node as ZceneNode, NodeDetails, ProjectScene, CrossSceneLink } from '../types';
@@ -3929,20 +3941,23 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
 
   // ── Part 11: Connections Camera Framing (+1 Notch Initial/Focus vs 1.0x Fit to View) ──
   describe('Part 11: Connections Camera Framing (+1 Notch Initial/Focus vs 1.0x Fit to View)', () => {
-    it('locks zoom step and focus multiplier constants', () => {
+    it('locks zoom step, focus multiplier, vertical cap, and maxScale constants', () => {
       expect(ZOOM_IN_STEP_MULTIPLIER).toBe(1.5);
       expect(ZOOM_OUT_STEP_MULTIPLIER).toBe(0.75);
       expect(SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP).toBe(1.25);
       expect(SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE).toBe(2.25);
-      expect(SCENE_FOCUS_MOBILE_VERTICAL_CAP).toBe(1.575);
+      expect(SCENE_FOCUS_MOBILE_VERTICAL_CAP).toBe(1.25);
+      expect(SCENE_FOCUS_MAX_SCALE_DESKTOP).toBe(1.05);
+      expect(SCENE_FOCUS_MAX_SCALE_MOBILE).toBe(0.82);
     });
 
-    it('frames Desktop Wide (+32px Y offset below 74px legend bar) at 1.25x in focus mode and 1.0x in fit mode', () => {
+    it('frames Desktop Wide (-12px X / +30px Y offset clearing 74px legend bar and 60px right rail) at 1.25x (max 1.05) in focus mode and 1.0x in fit mode', () => {
       const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780 scene centered at (1000, 1000)
       const cx = (sceneBox.minX + sceneBox.maxX) / 2;
       const cy = (sceneBox.minY + sceneBox.maxY) / 2;
 
       for (const viewport of [
+        { viewportWidth: 744, viewportHeight: 760 },
         { viewportWidth: 750, viewportHeight: 600 },
         { viewportWidth: 920, viewportHeight: 760 },
       ]) {
@@ -3962,16 +3977,20 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         });
 
         expect(focus.k).toBeGreaterThan(fit.k);
-        expect(focus.k).toBeCloseTo(Math.min(fit.k * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP, 1.35), 5);
-        expect(fit.tx + cx * fit.k).toBeCloseTo(viewport.viewportWidth / 2, 5);
-        expect(fit.ty + cy * fit.k).toBeCloseTo(viewport.viewportHeight / 2 + 32, 5);
-        expect(focus.tx + cx * focus.k).toBeCloseTo(viewport.viewportWidth / 2, 5);
-        expect(focus.ty + cy * focus.k).toBeCloseTo(viewport.viewportHeight / 2 + 32, 5);
+        expect(focus.k).toBeCloseTo(
+          Math.min(fit.k * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP, SCENE_FOCUS_MAX_SCALE_DESKTOP),
+          5
+        );
+        expect(fit.tx + cx * fit.k).toBeCloseTo(viewport.viewportWidth / 2 - 12, 5);
+        expect(fit.ty + cy * fit.k).toBeCloseTo(viewport.viewportHeight / 2 + 30, 5);
+        expect(focus.tx + cx * focus.k).toBeCloseTo(viewport.viewportWidth / 2 - 12, 5);
+        expect(focus.ty + cy * focus.k).toBeCloseTo(viewport.viewportHeight / 2 + 30, 5);
       }
     });
 
-    it('centers Desktop Compact symmetrically at viewportHeight / 2 when top legend bar is collapsed', () => {
+    it('centers Desktop Compact with -12px X clearance for right rail and symmetric Y when top legend bar is collapsed', () => {
       const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 };
+      const cx = (sceneBox.minX + sceneBox.maxX) / 2;
       const cy = (sceneBox.minY + sceneBox.maxY) / 2;
 
       const focus = computeCameraFraming({
@@ -3992,25 +4011,33 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       });
 
       expect(focus.k).toBeGreaterThan(fit.k);
+      expect(focus.tx + cx * focus.k).toBeCloseTo(560 / 2 - 12, 5);
+      expect(fit.tx + cx * fit.k).toBeCloseTo(560 / 2 - 12, 5);
       expect(focus.ty + cy * focus.k).toBeCloseTo(600 / 2, 5);
       expect(fit.ty + cy * fit.k).toBeCloseTo(600 / 2, 5);
     });
 
-    it('frames Mobile portrait (375x611 and 390x788) at 2.25x (+1 notch) with -24px Y offset, root-artist centering, and scaleY * 1.575 vertical safety cap', () => {
+    it('frames Mobile portrait (375x603 and 390x788) at 2.25x (max 0.82) with -16px X / -28px Y offset, root-artist centering, and scaleY * 1.25 vertical safety cap', () => {
       const sceneBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780
+      const cx = (sceneBox.minX + sceneBox.maxX) / 2;
       const cy = (sceneBox.minY + sceneBox.maxY) / 2;
 
       const seFocus = computeCameraFraming({
         viewportWidth: 375,
-        viewportHeight: 611,
+        viewportHeight: 603,
         ...sceneBox,
         isSmallScreen: true,
         isCompactMode: true,
         mode: 'focus',
       });
-      // availableWidth = 375 - 80 = 295 -> fitScale = 295 / 820 = 0.359756... -> * 2.25 = 0.809451...
-      expect(seFocus.k).toBeCloseTo((295 / 820) * 2.25, 4);
-      expect(seFocus.ty + cy * seFocus.k).toBeCloseTo(611 / 2 - 24, 5);
+      // availableWidth = 375 - 28 - 60 = 287 -> scaleX * 2.25 = 0.7875; scaleY * 1.25 = (491 / 780) * 1.25 = 0.78686 caps k
+      const expectedSeK = Math.min(
+        (287 / 820) * SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE,
+        (491 / 780) * SCENE_FOCUS_MOBILE_VERTICAL_CAP
+      );
+      expect(seFocus.k).toBeCloseTo(expectedSeK, 4);
+      expect(seFocus.tx + cx * seFocus.k).toBeCloseTo(375 / 2 - 16, 5);
+      expect(seFocus.ty + cy * seFocus.k).toBeCloseTo(603 / 2 - 28, 5);
 
       const modernFocus = computeCameraFraming({
         viewportWidth: 390,
@@ -4020,13 +4047,15 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         isCompactMode: true,
         mode: 'focus',
       });
-      expect(modernFocus.k).toBeCloseTo(((390 - 80) / 820) * 2.25, 4);
-      expect(modernFocus.ty + cy * modernFocus.k).toBeCloseTo(788 / 2 - 24, 5);
+      // availableWidth = 390 - 88 = 302 -> (302 / 820) * 2.25 = 0.8286 -> clamped to 0.82
+      expect(modernFocus.k).toBe(SCENE_FOCUS_MAX_SCALE_MOBILE);
+      expect(modernFocus.tx + cx * modernFocus.k).toBeCloseTo(390 / 2 - 16, 5);
+      expect(modernFocus.ty + cy * modernFocus.k).toBeCloseTo(788 / 2 - 28, 5);
 
-      // Root-artist focusCenterX/focusCenterY centers mobile focus directly on the active scene's root
+      // Root-artist focusCenterX/focusCenterY centers mobile focus directly in safe HUD band around the active root
       const rootFocused = computeCameraFraming({
         viewportWidth: 375,
-        viewportHeight: 611,
+        viewportHeight: 603,
         ...sceneBox,
         isSmallScreen: true,
         isCompactMode: true,
@@ -4034,13 +4063,13 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         focusCenterX: 920,
         focusCenterY: 1080,
       });
-      expect(rootFocused.tx + 920 * rootFocused.k).toBeCloseTo(375 / 2, 5);
-      expect(rootFocused.ty + 1080 * rootFocused.k).toBeCloseTo(611 / 2 - 24, 5);
+      expect(rootFocused.tx + 920 * rootFocused.k).toBeCloseTo(375 / 2 - 16, 5);
+      expect(rootFocused.ty + 1080 * rootFocused.k).toBeCloseTo(603 / 2 - 28, 5);
 
       // Fit mode ignores focusCenterX/focusCenterY and stays centered on full bounding box
       const fitIgnoredFocusCenter = computeCameraFraming({
         viewportWidth: 375,
-        viewportHeight: 611,
+        viewportHeight: 603,
         ...sceneBox,
         isSmallScreen: true,
         isCompactMode: true,
@@ -4048,53 +4077,55 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         focusCenterX: 920,
         focusCenterY: 1080,
       });
-      expect(fitIgnoredFocusCenter.tx + 1000 * fitIgnoredFocusCenter.k).toBeCloseTo(375 / 2, 5);
-      expect(fitIgnoredFocusCenter.ty + 1000 * fitIgnoredFocusCenter.k).toBeCloseTo(611 / 2 - 24, 5);
+      expect(fitIgnoredFocusCenter.tx + 1000 * fitIgnoredFocusCenter.k).toBeCloseTo(375 / 2 - 16, 5);
+      expect(fitIgnoredFocusCenter.ty + 1000 * fitIgnoredFocusCenter.k).toBeCloseTo(603 / 2 - 28, 5);
 
-      // Tall/narrow scene: scaleX * 2.25 would clip vertically, so scaleY * 1.575 caps k
+      // Tall/narrow scene: scaleX * 2.25 would clip vertically, so scaleY * 1.25 caps k
       const tallBox = { minX: 850, maxX: 1150, minY: 500, maxY: 1500 }; // 300 x 1000
       const tallFocus = computeCameraFraming({
         viewportWidth: 375,
-        viewportHeight: 611,
+        viewportHeight: 603,
         ...tallBox,
         isSmallScreen: true,
         isCompactMode: true,
         mode: 'focus',
       });
-      const availableHeight = 611 - 28 - 76; // 507
-      const expectedScaleYCap = (availableHeight / 1000) * 1.575;
+      const availableHeight = 603 - 28 - 84; // 491
+      const expectedScaleYCap = (availableHeight / 1000) * SCENE_FOCUS_MOBILE_VERTICAL_CAP;
       expect(tallFocus.k).toBeCloseTo(expectedScaleYCap, 5);
     });
 
-    it('keeps Mobile Fit to View as true 1.0x overview without 1.5x clipping on single-scene and 3-scene boards', () => {
+    it('keeps Mobile Fit to View as true 1.0x overview clearing HUD rails on single-scene and 3-scene boards', () => {
       const singleBox = { minX: 590, maxX: 1410, minY: 610, maxY: 1390 }; // 820 x 780
       const singleFit = computeCameraFraming({
         viewportWidth: 375,
-        viewportHeight: 611,
+        viewportHeight: 603,
         ...singleBox,
         isSmallScreen: true,
         isCompactMode: true,
         mode: 'fit',
       });
-      expect(singleFit.k).toBeCloseTo(295 / 820, 5);
-      expect(singleFit.tx + singleBox.minX * singleFit.k).toBeGreaterThanOrEqual(39.9);
-      expect(singleFit.tx + singleBox.maxX * singleFit.k).toBeLessThanOrEqual(375 - 39.9);
+      expect(singleFit.k).toBeCloseTo(287 / 820, 5);
+      expect(singleFit.tx + singleBox.minX * singleFit.k).toBeGreaterThanOrEqual(27.9);
+      expect(singleFit.tx + singleBox.maxX * singleFit.k).toBeLessThanOrEqual(375 - 59.9);
+      expect(singleFit.ty + singleBox.minY * singleFit.k).toBeGreaterThanOrEqual(27.9);
+      expect(singleFit.ty + singleBox.maxY * singleFit.k).toBeLessThanOrEqual(603 - 83.9);
 
       const threeSceneBox = { minX: 590, maxX: 3510, minY: 610, maxY: 1390 }; // 2920 x 780
       const threeFit = computeCameraFraming({
         viewportWidth: 375,
-        viewportHeight: 611,
+        viewportHeight: 603,
         ...threeSceneBox,
         isSmallScreen: true,
         isCompactMode: true,
         mode: 'fit',
       });
-      expect(threeFit.k).toBeCloseTo(295 / 2920, 5);
-      expect(threeFit.tx + threeSceneBox.minX * threeFit.k).toBeGreaterThanOrEqual(39.9);
-      expect(threeFit.tx + threeSceneBox.maxX * threeFit.k).toBeLessThanOrEqual(375 - 39.9);
+      expect(threeFit.k).toBeCloseTo(287 / 2920, 5);
+      expect(threeFit.tx + threeSceneBox.minX * threeFit.k).toBeGreaterThanOrEqual(27.9);
+      expect(threeFit.tx + threeSceneBox.maxX * threeFit.k).toBeLessThanOrEqual(375 - 59.9);
     });
 
-    it('clamps sparse small clusters to focus and fit maxScale bounds', () => {
+    it('clamps sparse small clusters to focus (1.05 desktop / 0.82 mobile) and fit maxScale bounds', () => {
       const tinyBox = { minX: 980, maxX: 1020, minY: 980, maxY: 1020 };
 
       expect(
@@ -4106,18 +4137,18 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
           isCompactMode: false,
           mode: 'focus',
         }).k
-      ).toBe(1.35);
+      ).toBe(1.05);
 
       expect(
         computeCameraFraming({
           viewportWidth: 375,
-          viewportHeight: 611,
+          viewportHeight: 603,
           ...tinyBox,
           isSmallScreen: true,
           isCompactMode: true,
           mode: 'focus',
         }).k
-      ).toBe(1.15);
+      ).toBe(0.82);
 
       expect(
         computeCameraFraming({
@@ -4133,7 +4164,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(
         computeCameraFraming({
           viewportWidth: 375,
-          viewportHeight: 611,
+          viewportHeight: 603,
           ...tinyBox,
           isSmallScreen: true,
           isCompactMode: true,
@@ -4142,11 +4173,78 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       ).toBe(0.75);
     });
 
-    it('unifies single-scene and multi-scene initial centering on focusSceneCluster and keeps fitGraphToScreen unboosted', () => {
+    it('keeps tight (400x400 / 442x440) and wide (820x780) visual-extent clusters legible and HUD-safe across Desktop (744x760) and iPhone SE (375x603)', () => {
+      const buildBoxNodes = (width: number, height: number): ZceneNode[] => {
+        const hw = width / 2;
+        const hh = height / 2;
+        return [
+          { id: 'scene-1::spaced-gb', type: 'artist', label: 'Spaced', group: 1, isSeed: true, isSceneSeed: true, x: 1000, y: 1000 },
+          { id: 'scene-1::left', type: 'artist', label: 'Global Communication', group: 2, x: 1000 - hw, y: 1000 },
+          { id: 'scene-1::right', type: 'artist', label: 'Future Sound', group: 2, x: 1000 + hw, y: 1000 },
+          { id: 'scene-1::top', type: 'genre', label: 'Ambient House', group: 3, x: 1000, y: 1000 - hh },
+          { id: 'scene-1::bottom', type: 'label', label: 'Higher Intelligence', group: 4, x: 1000, y: 1000 + hh },
+        ];
+      };
+
+      const tight400Bounds = computeNodesVisualBounds(buildBoxNodes(400, 400));
+      const tight442Bounds = computeNodesVisualBounds(buildBoxNodes(442, 440));
+      const wide820Bounds = computeNodesVisualBounds(buildBoxNodes(820, 780));
+      expect(tight400Bounds.validCount).toBe(5);
+
+      // Desktop 744x760: tight clusters cap at 1.05x and wide 820x780 lands in balanced reading zone
+      const d400 = computeCameraFraming({ viewportWidth: 744, viewportHeight: 760, ...tight400Bounds, isSmallScreen: false, isCompactMode: false, mode: 'focus' });
+      const d442 = computeCameraFraming({ viewportWidth: 744, viewportHeight: 760, ...tight442Bounds, isSmallScreen: false, isCompactMode: false, mode: 'focus' });
+      const d820 = computeCameraFraming({ viewportWidth: 744, viewportHeight: 760, ...wide820Bounds, isSmallScreen: false, isCompactMode: false, mode: 'focus' });
+
+      expect(d400.k).toBe(1.05);
+      expect(d442.k).toBe(1.05);
+      expect(d820.k).toBeGreaterThanOrEqual(0.82);
+      expect(d820.k).toBeLessThanOrEqual(1.05);
+
+      // Tight 400x400 / 442x440 visual bounds remain completely clear of Desktop top legend (<74px) and right rail (>684px)
+      for (const [cam, b] of [[d400, tight400Bounds], [d442, tight442Bounds]] as const) {
+        expect(cam.ty + b.minY * cam.k).toBeGreaterThanOrEqual(74);
+        expect(cam.tx + b.maxX * cam.k).toBeLessThanOrEqual(744 - 60);
+      }
+
+      // iPhone SE 375x603: tight clusters cap at 0.82x (down from 1.15x) with vertical visual bounds clear of bottom nav bar (<= 543px)
+      const m400 = computeCameraFraming({ viewportWidth: 375, viewportHeight: 603, ...tight400Bounds, isSmallScreen: true, isCompactMode: true, mode: 'focus' });
+      const m442 = computeCameraFraming({ viewportWidth: 375, viewportHeight: 603, ...tight442Bounds, isSmallScreen: true, isCompactMode: true, mode: 'focus' });
+      const m820 = computeCameraFraming({ viewportWidth: 375, viewportHeight: 603, ...wide820Bounds, isSmallScreen: true, isCompactMode: true, mode: 'focus' });
+
+      expect(m400.k).toBe(0.82);
+      expect(m442.k).toBe(0.82);
+      expect(m820.k).toBeGreaterThanOrEqual(0.68);
+      expect(m820.k).toBeLessThanOrEqual(0.82);
+
+      for (const [cam, b] of [[m400, tight400Bounds], [m442, tight442Bounds]] as const) {
+        expect(cam.ty + b.minY * cam.k).toBeGreaterThanOrEqual(28);
+        expect(cam.ty + b.maxY * cam.k).toBeLessThanOrEqual(603 - 60);
+      }
+
+      // Fit mode puts 100% of visual bounds inside HUD safe box on both Desktop and Mobile across tight and wide scenes
+      for (const b of [tight400Bounds, tight442Bounds, wide820Bounds]) {
+        const fitD = computeCameraFraming({ viewportWidth: 744, viewportHeight: 760, ...b, isSmallScreen: false, isCompactMode: false, mode: 'fit' });
+        expect(fitD.tx + b.minX * fitD.k).toBeGreaterThanOrEqual(51.9);
+        expect(fitD.tx + b.maxX * fitD.k).toBeLessThanOrEqual(744 - 75.9);
+        expect(fitD.ty + b.minY * fitD.k).toBeGreaterThanOrEqual(91.9);
+        expect(fitD.ty + b.maxY * fitD.k).toBeLessThanOrEqual(760 - 31.9);
+
+        const fitM = computeCameraFraming({ viewportWidth: 375, viewportHeight: 603, ...b, isSmallScreen: true, isCompactMode: true, mode: 'fit' });
+        expect(fitM.tx + b.minX * fitM.k).toBeGreaterThanOrEqual(27.9);
+        expect(fitM.tx + b.maxX * fitM.k).toBeLessThanOrEqual(375 - 59.9);
+        expect(fitM.ty + b.minY * fitM.k).toBeGreaterThanOrEqual(27.9);
+        expect(fitM.ty + b.maxY * fitM.k).toBeLessThanOrEqual(603 - 83.9);
+      }
+    });
+
+    it('unifies single-scene and multi-scene initial centering on focusSceneCluster, re-frames unpinned scenes post-settle, and keeps fitGraphToScreen unboosted', () => {
       const mgSrc = readRepoFile('components/MusicGraph.tsx');
 
       // Initial mount centering calls focusSceneCluster directly for all scene counts
       expect(mgSrc).toContain("const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);");
+      expect(mgSrc).toContain('if (centered && areArtistLabelNodesPinned(visibleNodes))');
+      expect(mgSrc).toContain('userHasManuallyZoomedRef.current = true');
 
       // simulation.on('end') uses focusSceneClusterRef with activeSceneIdRef and zero delayed scaleBy(1.5) jump
       expect(mgSrc).toContain("return focusSceneClusterRef.current(activeSceneIdRef.current || 'scene-1', 0);");
@@ -4162,6 +4260,178 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(mgSrc).toContain(
         "if (targetIndex === 0 && !n.sceneId && n.sceneIndex === undefined && !String(n.id || '').includes('::')) return true;"
       );
+    });
+
+    it('smooths D3 density ramp, raises Tier-1 floor, damps high-degree springs, and keeps 21-link single-root scenes spacious yet inside +-480px stride territory', () => {
+      // 1. Smooth single-root physics ramp across 24..40 nodes vs multi-root lock
+      const makeDummyNodes = (count: number, seeds = 1): ZceneNode[] =>
+        Array.from({ length: count }, (_, i) => ({
+          id: `scene-1::n-${i}`,
+          type: i < 14 ? 'artist' : 'genre',
+          label: `Node ${i}`,
+          group: i < 14 ? (i < seeds ? 1 : 2) : 3,
+          isSeed: i < seeds,
+          isSceneSeed: i < seeds,
+        }));
+
+      const p20 = computeScenePhysicsProfile(makeDummyNodes(20), ['n-0']);
+      const p24 = computeScenePhysicsProfile(makeDummyNodes(24), ['n-0']);
+      const p32 = computeScenePhysicsProfile(makeDummyNodes(32), ['n-0']);
+      const p40 = computeScenePhysicsProfile(makeDummyNodes(40), ['n-0']);
+      const pMulti = computeScenePhysicsProfile(makeDummyNodes(28, 2), ['n-0', 'n-1']);
+
+      expect(p20.spacingMultiplier).toBeCloseTo(1.06, 5);
+      expect(p20.globalGravityStrength).toBeCloseTo(0.038, 5);
+      expect(p24.spacingMultiplier).toBeCloseTo(1.06, 5);
+      expect(p32.spacingMultiplier).toBeCloseTo(1.155, 5);
+      expect(p32.globalGravityStrength).toBeCloseTo(0.034, 5);
+      expect(p40.spacingMultiplier).toBeCloseTo(1.25, 5);
+      expect(p40.globalGravityStrength).toBeCloseTo(0.03, 5);
+      expect(pMulti.spacingMultiplier).toBe(1.25);
+      expect(pMulti.globalGravityStrength).toBe(0.03);
+
+      // 2. Link distance, degree damping, and collision radius calibration
+      expect(computeArtistLinkDistance(1.0, 1.0)).toBeCloseTo(120, 5);
+      expect(computeArtistLinkDistance(0.92, 1.0)).toBeCloseTo(135.6, 5);
+      expect(computeArtistLinkDistance(0.6, 1.0)).toBeCloseTo(198, 5);
+
+      const sDeg1 = computeArtistLinkStrength(0.8, 1, 4);
+      const sDeg4 = computeArtistLinkStrength(0.8, 4, 4);
+      expect(sDeg1).toBeCloseTo(0.58, 5);
+      expect(sDeg4).toBeLessThan(sDeg1);
+      expect(sDeg4).toBeCloseTo(0.58 / Math.SQRT2, 5);
+
+      expect(computeNodeCollisionRadius({ id: 'a', type: 'artist', label: 'A', group: 2 }, 'A', 0)).toBe(38);
+      expect(computeNodeCollisionRadius({ id: 'g', type: 'genre', label: 'Ambient', group: 3 }, 'Ambient', 0)).toBeCloseTo(35, 5);
+
+      // 3. Synthetic 21-link (0.60-0.92 weights) single-root D3 simulation around (1000, 1000)
+      const artists: ZceneNode[] = Array.from({ length: 15 }, (_, i) => ({
+        id: `scene-1::artist-${i}`,
+        canonicalId: `artist-${i}`,
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        type: 'artist',
+        label: i === 0 ? 'Spaced' : `Ambient Peer ${i}`,
+        group: i === 0 ? 1 : 2,
+        isSeed: i === 0,
+        isSceneSeed: i === 0,
+        x: 1000 + (i === 0 ? 0 : Math.cos((i * 2 * Math.PI) / 14) * 140),
+        y: 1000 + (i === 0 ? 0 : Math.sin((i * 2 * Math.PI) / 14) * 140),
+      }));
+      const petals: ZceneNode[] = Array.from({ length: 12 }, (_, i) => ({
+        id: `scene-1::meta-${i}`,
+        canonicalId: `meta-${i}`,
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        type: i % 3 === 0 ? 'label' : i % 3 === 1 ? 'genre' : 'country',
+        label: i % 3 === 0 ? `Warp Records ${i}` : i % 3 === 1 ? 'Ambient Techno' : 'United Kingdom',
+        group: i % 3 === 0 ? 4 : i % 3 === 1 ? 3 : 6,
+        x: 1000 + Math.cos((i * 2 * Math.PI) / 12) * 210,
+        y: 1000 + Math.sin((i * 2 * Math.PI) / 12) * 210,
+      }));
+      const simNodes: ZceneNode[] = [...artists, ...petals];
+
+      // 21 high-weight (0.60-0.92) artist-to-artist links forming triangulated chords + 12 metadata tethers
+      const simLinks: Array<{ source: string; target: string; weight: number }> = [];
+      for (let i = 1; i <= 14; i++) {
+        simLinks.push({
+          source: 'scene-1::artist-0',
+          target: `scene-1::artist-${i}`,
+          weight: Number((0.6 + ((i % 5) * 0.08)).toFixed(2)),
+        });
+      }
+      for (let i = 1; i <= 7; i++) {
+        const next = (i % 14) + 1;
+        simLinks.push({
+          source: `scene-1::artist-${i}`,
+          target: `scene-1::artist-${next}`,
+          weight: Number((0.65 + ((i % 4) * 0.07)).toFixed(2)),
+        });
+      }
+      for (let i = 0; i < 12; i++) {
+        simLinks.push({
+          source: `scene-1::artist-${(i % 14) + 1}`,
+          target: `scene-1::meta-${i}`,
+          weight: 0.7,
+        });
+      }
+
+      const aaDeg = new Map<string, number>();
+      const artistWeights = new Map<string, number>();
+      const allDeg = new Map<string, number>();
+      for (const l of simLinks) {
+        allDeg.set(l.source, (allDeg.get(l.source) || 0) + 1);
+        allDeg.set(l.target, (allDeg.get(l.target) || 0) + 1);
+        if (l.source.includes('artist-') && l.target.includes('artist-')) {
+          aaDeg.set(l.source, (aaDeg.get(l.source) || 0) + 1);
+          aaDeg.set(l.target, (aaDeg.get(l.target) || 0) + 1);
+          artistWeights.set(l.source, (artistWeights.get(l.source) || 0) + l.weight);
+          artistWeights.set(l.target, (artistWeights.get(l.target) || 0) + l.weight);
+        }
+      }
+
+      const profile = computeScenePhysicsProfile(simNodes, ['artist-0']);
+      const sim = d3
+        .forceSimulation<ZceneNode>(simNodes)
+        .force(
+          'link',
+          d3
+            .forceLink<ZceneNode, any>(simLinks)
+            .id((d) => String(d.id))
+            .distance((d) => {
+              const s = d.source as ZceneNode;
+              const t = d.target as ZceneNode;
+              if (s.type !== 'artist' || t.type !== 'artist') return 72;
+              return computeArtistLinkDistance(d.weight ?? 0.5, profile.spacingMultiplier);
+            })
+            .strength((d) => {
+              const s = d.source as ZceneNode;
+              const t = d.target as ZceneNode;
+              if (s.type !== 'artist' || t.type !== 'artist') return 0.35;
+              return computeArtistLinkStrength(d.weight ?? 0.5, aaDeg.get(s.id) ?? 1, aaDeg.get(t.id) ?? 1);
+            })
+        )
+        .force(
+          'charge',
+          d3.forceManyBody<ZceneNode>().strength((d) => {
+            if (d.type === 'artist') return d.isSeed ? -800 : -500;
+            return -110;
+          })
+        )
+        .force(
+          'collide',
+          d3.forceCollide<ZceneNode>().radius((d) =>
+            computeNodeCollisionRadius(d, d.label || d.id, artistWeights.get(d.id) || 0)
+          )
+        )
+        .force(
+          'x',
+          d3
+            .forceX<ZceneNode>(1000)
+            .strength((d) => (d.isSeed ? profile.seedStrength : profile.globalGravityStrength))
+        )
+        .force(
+          'y',
+          d3
+            .forceY<ZceneNode>(1000)
+            .strength((d) => (d.isSeed ? profile.seedStrength : profile.globalGravityStrength))
+        )
+        .force('center', d3.forceCenter(1000, 1000).strength(0.005))
+        .stop();
+
+      for (let tick = 0; tick < 300; tick++) sim.tick();
+      resolveSceneNodeOverlaps(simNodes, simLinks as any);
+
+      const xs = simNodes.map((n) => n.x as number);
+      const ys = simNodes.map((n) => n.y as number);
+      const settledWidth = Math.max(...xs) - Math.min(...xs);
+      expect(settledWidth).toBeGreaterThanOrEqual(480);
+
+      for (const n of simNodes) {
+        expect(Math.abs((n.x as number) - 1000)).toBeLessThanOrEqual(SCENE_TERRITORY_MAX_DX);
+        expect(Math.abs((n.y as number) - 1000)).toBeLessThanOrEqual(750);
+      }
+      expect(ys.length).toBe(simNodes.length);
     });
   });
 

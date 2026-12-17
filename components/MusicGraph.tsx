@@ -188,7 +188,62 @@ export const ZOOM_IN_STEP_MULTIPLIER = 1.5;
 export const ZOOM_OUT_STEP_MULTIPLIER = 0.75;
 export const SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP = 1.25;
 export const SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE = 2.25;
-export const SCENE_FOCUS_MOBILE_VERTICAL_CAP = 1.575;
+export const SCENE_FOCUS_MOBILE_VERTICAL_CAP = 1.25;
+export const SCENE_FOCUS_MAX_SCALE_DESKTOP = 1.05;
+export const SCENE_FOCUS_MAX_SCALE_MOBILE = 0.82;
+
+export interface NodesVisualBounds {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    validCount: number;
+}
+
+const getNodeFramingLabel = (node: Node): string => {
+    const canonRaw = stripSceneNamespace(String(node.canonicalId || node.id || ''));
+    if (node.type === 'label') {
+        return cleanLabelDisplayName(node.label || canonRaw);
+    }
+    if (node.type === 'genre') {
+        return formatGenreDisplayLabel(node.label || canonRaw);
+    }
+    if (node.label && typeof node.label === 'string' && node.label.trim()) {
+        return node.label.trim();
+    }
+    return canonRaw
+        .replace(/-/g, ' ')
+        .replace(/\b\w/g, c => c.toUpperCase());
+};
+
+/**
+ * Computes world-space visual bounding box across valid positioned nodes, expanding
+ * each node center by its rendered icon halo and text label extents so auto-fit
+ * never clips outer labels against viewport edges or HUD controls.
+ */
+export function computeNodesVisualBounds(nodes: Node[]): NodesVisualBounds {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let validCount = 0;
+
+    for (const n of nodes) {
+        if (n.x !== undefined && n.y !== undefined && !isNaN(n.x) && !isNaN(n.y)) {
+            const label = getNodeFramingLabel(n);
+            const hx = Math.max(20, Math.min(64, label.length * 3.0 + 8));
+            const hyTop = 20;
+            const hyBottom = 32;
+            if (n.x - hx < minX) minX = n.x - hx;
+            if (n.x + hx > maxX) maxX = n.x + hx;
+            if (n.y - hyTop < minY) minY = n.y - hyTop;
+            if (n.y + hyBottom > maxY) maxY = n.y + hyBottom;
+            validCount++;
+        }
+    }
+
+    return { minX, maxX, minY, maxY, validCount };
+}
 
 export interface CameraFramingParams {
     viewportWidth: number;
@@ -211,11 +266,11 @@ export interface CameraFramingResult {
 }
 
 /**
- * Computes D3 zoom scale and translation with viewport-aware chrome insets:
- * - Desktop wide (!isSmallScreen && !isCompactMode): shifts downward (+32px) below the 74px top legend bar.
- * - Desktop compact (!isSmallScreen && isCompactMode): centers symmetrically with top legend collapsed.
- * - Mobile (isSmallScreen): shifts upward (-24px) above the bottom floating navigation bar.
- * Applies 1.25x reading framing on desktop and 2.25x (+1 zoom notch, capped by scaleY * 1.575) centered on
+ * Computes D3 zoom scale and translation with asymmetric HUD-aware chrome insets:
+ * - Desktop wide (!isSmallScreen && !isCompactMode): clears 74px top legend bar, 60px right search/zoom rail, and 32px bottom margin (-12px X / +30px Y center).
+ * - Desktop compact (!isSmallScreen && isCompactMode): clears 60px right search/zoom rail with top legend collapsed (-12px X / 0px Y center).
+ * - Mobile (isSmallScreen): clears 52px right zoom/search rail and 60px floating bottom nav bar (-16px X / -28px Y center).
+ * Applies 1.25x reading framing (maxScale 1.05) on desktop and 2.25x (capped by scaleY * 1.25 and maxScale 0.82) centered on
  * focusCenterX/focusCenterY (the active scene's root artist) on mobile in 'focus' mode, while 'fit' remains true 1.0x full-board overview.
  */
 export function computeCameraFraming({
@@ -242,11 +297,12 @@ export function computeCameraFraming({
         ? focusCenterY
         : (minY + maxY) / 2;
 
-    const paddingX = isSmallScreen ? 40 : (isCompactMode ? 48 : 64);
-    const paddingTop = isSmallScreen ? 28 : (isCompactMode ? 48 : 92);
-    const paddingBottom = isSmallScreen ? 76 : (isCompactMode ? 48 : 28);
+    const paddingLeft = isSmallScreen ? 28 : (isCompactMode ? 44 : 52);
+    const paddingRight = isSmallScreen ? 60 : (isCompactMode ? 68 : 76);
+    const paddingTop = isSmallScreen ? 28 : (isCompactMode ? 44 : 92);
+    const paddingBottom = isSmallScreen ? 84 : (isCompactMode ? 44 : 32);
 
-    const availableWidth = Math.max(50, viewportWidth - paddingX * 2);
+    const availableWidth = Math.max(50, viewportWidth - paddingLeft - paddingRight);
     const availableHeight = Math.max(50, viewportHeight - paddingTop - paddingBottom);
     const scaleX = availableWidth / contentWidth;
     const scaleY = availableHeight / contentHeight;
@@ -255,7 +311,7 @@ export function computeCameraFraming({
     let k: number;
     if (mode === 'focus') {
         const minScale = 0.3;
-        const maxScale = isSmallScreen ? 1.15 : 1.35;
+        const maxScale = isSmallScreen ? SCENE_FOCUS_MAX_SCALE_MOBILE : SCENE_FOCUS_MAX_SCALE_DESKTOP;
         const boostedScale = isSmallScreen
             ? Math.min(fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE, scaleY * SCENE_FOCUS_MOBILE_VERTICAL_CAP)
             : fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP;
@@ -266,7 +322,7 @@ export function computeCameraFraming({
         k = Math.max(minScale, Math.min(fitScale, maxScale));
     }
 
-    const targetCenterX = viewportWidth / 2;
+    const targetCenterX = paddingLeft + availableWidth / 2;
     const targetCenterY = paddingTop + availableHeight / 2;
     const tx = targetCenterX - cx * k;
     const ty = targetCenterY - cy * k;
@@ -282,7 +338,7 @@ const VIRTUAL_CENTER_Y = VIRTUAL_HEIGHT / 2;
 
 const roundCoord2 = (val: number): number => Math.round(val * 100) / 100;
 
-interface ScenePhysicsProfile {
+export interface ScenePhysicsProfile {
     numNodes: number;
     numSeeds: number;
     isExpandedLayout: boolean;
@@ -290,6 +346,54 @@ interface ScenePhysicsProfile {
     globalGravityStrength: number;
     seedStrength: number;
     isFullyPinned: boolean;
+}
+
+const areArtistLabelNodesPinned = (nodes: Node[]): boolean => {
+    const artistLabelNodes = nodes.filter(n => n.type === 'artist' || n.type === 'label');
+    return artistLabelNodes.length > 0 &&
+        artistLabelNodes.every(n => n.fx !== null && n.fx !== undefined && n.fy !== null && n.fy !== undefined);
+};
+
+export function computeScenePhysicsProfile(sceneNodes: Node[], seedArtists: string[]): ScenePhysicsProfile {
+    const sceneNumNodes = sceneNodes.length;
+    const sceneNumSeeds = Math.max(
+        1,
+        sceneNodes.filter((n) => n.type === 'artist' && isNodeSeedInOwnScene(n, seedArtists)).length
+    );
+    const isExpandedLayout = sceneNumSeeds > 1 || sceneNumNodes > 35;
+    const rampT = Math.max(0, Math.min(1, (sceneNumNodes - 24) / 16));
+    const spacingMultiplier = sceneNumSeeds > 1 ? 1.25 : 1.06 + rampT * (1.25 - 1.06);
+    const globalGravityStrength = sceneNumSeeds > 1 ? 0.03 : 0.038 - rampT * (0.038 - 0.03);
+    const seedStrength = sceneNumSeeds > 1 ? 0.15 : 0.4;
+    const isFullyPinned =
+        sceneNodes.length > 0 &&
+        sceneNodes.every((n) => n.fx !== null && n.fx !== undefined && n.fy !== null && n.fy !== undefined);
+    return {
+        numNodes: sceneNumNodes,
+        numSeeds: sceneNumSeeds,
+        isExpandedLayout,
+        spacingMultiplier,
+        globalGravityStrength,
+        seedStrength,
+        isFullyPinned,
+    };
+}
+
+export function computeArtistLinkDistance(weight: number, spacingMultiplier: number): number {
+    return (315 - weight * 195) * spacingMultiplier;
+}
+
+export function computeArtistLinkStrength(weight: number, degS: number, degT: number): number {
+    const minDeg = Math.min(Math.max(1, degS), Math.max(1, degT));
+    return (0.1 + weight * 0.6) / Math.sqrt(Math.max(1, minDeg / 2));
+}
+
+export function computeNodeCollisionRadius(node: Node, displayLabel: string, artistTotalWeight: number): number {
+    const textWidth = displayLabel.length * 6.0;
+    const minRadius = node.type === 'artist' ? 38 : 20;
+    const baseRadius = textWidth / 2 + 14;
+    const centralityBonus = artistTotalWeight * 5;
+    return Math.max(minRadius, baseRadius + centralityBonus);
 }
 
 /**
@@ -1501,12 +1605,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const handleZoomIn = () => {
         if (svgRef.current && zoomRef.current) {
+            userHasManuallyZoomedRef.current = true;
             d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, ZOOM_IN_STEP_MULTIPLIER);
         }
     };
 
     const handleZoomOut = () => {
         if (svgRef.current && zoomRef.current) {
+            userHasManuallyZoomedRef.current = true;
             stopTracking();
             d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, ZOOM_OUT_STEP_MULTIPLIER);
         }
@@ -1859,8 +1965,6 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const width = dimensionsRef.current.width;
         const height = dimensionsRef.current.height;
 
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        let validNodesCount = 0;
         const dimmedSet = dimmedSceneIdsRef.current;
         const dimmedDupSet = dimmedDuplicateNodeIdsRef.current;
         const nonDimmedNodes = dimmedSet.size > 0
@@ -1872,15 +1976,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const targetNodes = activeVisibleNodes.length > 0
             ? activeVisibleNodes
             : (nonDimmedNodes.length > 0 ? nonDimmedNodes : visibleNodesRef.current);
-        targetNodes.forEach(n => {
-            if (n.x !== undefined && n.y !== undefined && !isNaN(n.x) && !isNaN(n.y)) {
-                if (n.x < minX) minX = n.x;
-                if (n.x > maxX) maxX = n.x;
-                if (n.y < minY) minY = n.y;
-                if (n.y > maxY) maxY = n.y;
-                validNodesCount++;
-            }
-        });
+        const { minX, maxX, minY, maxY, validCount: validNodesCount } = computeNodesVisualBounds(targetNodes);
 
         if (validNodesCount === 0) return false;
 
@@ -1927,17 +2023,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             return false;
         });
 
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        let validCount = 0;
-        clusterNodes.forEach(n => {
-            if (n.x !== undefined && n.y !== undefined && !isNaN(n.x) && !isNaN(n.y)) {
-                if (n.x < minX) minX = n.x;
-                if (n.x > maxX) maxX = n.x;
-                if (n.y < minY) minY = n.y;
-                if (n.y > maxY) maxY = n.y;
-                validCount++;
-            }
-        });
+        let { minX, maxX, minY, maxY, validCount } = computeNodesVisualBounds(clusterNodes);
 
         if (validCount === 0) {
             // V45 / Rule 44: When target scene has 0 nodes (uncurated / idle) and settled nodes exist,
@@ -2090,11 +2176,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     }, [fitGraphToScreen]);
 
     const hasInitialCentered = useRef(false);
+    const userHasManuallyZoomedRef = useRef(false);
 
     // Reset initial centering flag when nodes are completely emptied (e.g. project reset or curation start)
     useEffect(() => {
         if (!data?.nodes || data.nodes.length === 0) {
             hasInitialCentered.current = false;
+            userHasManuallyZoomedRef.current = false;
         }
     }, [data?.nodes]);
 
@@ -2137,12 +2225,16 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             prevMappedSceneCountRef.current = mappedSceneCount;
             if (zoomRef.current && dimensionsRef.current.width > 0) {
                 const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
-                if (centered) hasInitialCentered.current = true;
+                if (centered && areArtistLabelNodesPinned(visibleNodesRef.current)) {
+                    hasInitialCentered.current = true;
+                }
             } else {
                 setTimeout(() => {
                     if (zoomRef.current && dimensionsRef.current.width > 0) {
                         const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
-                        if (centered) hasInitialCentered.current = true;
+                        if (centered && areArtistLabelNodesPinned(visibleNodesRef.current)) {
+                            hasInitialCentered.current = true;
+                        }
                     }
                 }, 50);
             }
@@ -2875,6 +2967,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 .on("start", (event) => {
                     // Disable auto-tracking if the user initiates a manual pan/zoom
                     if (event.sourceEvent) {
+                        userHasManuallyZoomedRef.current = true;
                         stopTracking();
                         if (
                             (event.sourceEvent.type === 'mousedown' || event.sourceEvent.type === 'pointerdown') &&
@@ -2910,7 +3003,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             // Execute initial camera centering immediately AFTER zoomRef.current is bound
             if (!hasInitialCentered.current && visibleNodes.length > 0) {
                 const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
-                if (centered) {
+                if (centered && areArtistLabelNodesPinned(visibleNodes)) {
                     hasInitialCentered.current = true;
                 }
             }
@@ -3102,12 +3195,20 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     };
 
                     if (!hasInitialCentered.current) {
-                        setTimeout(() => {
-                            const centered = attemptInitialCentering();
-                            if (centered) {
-                                hasInitialCentered.current = true;
-                            }
-                        }, 50);
+                        if (userHasManuallyZoomedRef.current) {
+                            hasInitialCentered.current = true;
+                        } else {
+                            setTimeout(() => {
+                                if (userHasManuallyZoomedRef.current) {
+                                    hasInitialCentered.current = true;
+                                    return;
+                                }
+                                const centered = attemptInitialCentering();
+                                if (centered) {
+                                    hasInitialCentered.current = true;
+                                }
+                            }, 50);
+                        }
                     }
                 });
             simulationRef.current = simulation;
@@ -3253,24 +3354,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             else nodesByScene.set(idx, [n]);
         }
         nodesByScene.forEach((sceneNodes, idx) => {
-            const sceneNumNodes = sceneNodes.length;
-            const sceneNumSeeds = Math.max(
-                1,
-                sceneNodes.filter((n) => n.type === 'artist' && isNodeSeedInOwnScene(n, seedArtists)).length
-            );
-            const isExpandedLayout = sceneNumSeeds > 1 || sceneNumNodes > 35;
-            const isFullyPinned =
-                sceneNodes.length > 0 &&
-                sceneNodes.every((n) => n.fx !== null && n.fx !== undefined && n.fy !== null && n.fy !== undefined);
-            sceneProfiles.set(idx, {
-                numNodes: sceneNumNodes,
-                numSeeds: sceneNumSeeds,
-                isExpandedLayout,
-                spacingMultiplier: isExpandedLayout ? 1.25 : 1.0,
-                globalGravityStrength: isExpandedLayout ? 0.03 : 0.045,
-                seedStrength: sceneNumSeeds > 1 ? 0.15 : 0.4,
-                isFullyPinned,
-            });
+            sceneProfiles.set(idx, computeScenePhysicsProfile(sceneNodes, seedArtists));
         });
 
         const getSceneProfile = (d?: Node | null): ScenePhysicsProfile => {
@@ -3280,8 +3364,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     numNodes: visibleNodes.length,
                     numSeeds: 1,
                     isExpandedLayout: false,
-                    spacingMultiplier: 1.0,
-                    globalGravityStrength: 0.045,
+                    spacingMultiplier: 1.06,
+                    globalGravityStrength: 0.038,
                     seedStrength: 0.4,
                     isFullyPinned: false,
                 }
@@ -3326,14 +3410,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }));
 
         // 4. Automatic Collision Protection
-        collideForce.radius((d: Node) => {
-            const label = toDisplayLabel(d);
-            const textWidth = label.length * 6.0;
-            const minRadius = d.type === 'artist' ? 32 : 20;
-            const baseRadius = textWidth / 2 + 10;
-            const centralityBonus = (nodeTotalWeights.get(d.id) || 0) * 5;
-            return Math.max(minRadius, baseRadius + centralityBonus);
-        });
+        collideForce.radius((d: Node) => computeNodeCollisionRadius(d, toDisplayLabel(d), nodeTotalWeights.get(d.id) || 0));
 
         simulation.force('x', forceX).force('y', forceY);
 
@@ -3367,7 +3444,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
             // Artist-to-Artist links: scale core skeleton using AI semantic weight
             const weight = d.weight ?? 0.5;
-            return (300 - (weight * 220)) * sceneSpacingMultiplier;
+            return computeArtistLinkDistance(weight, sceneSpacingMultiplier);
         });
 
         // Re-tensioned dynamic link strengths (0 for Cross-Scene Bridge Lines so clusters stay independent)
@@ -3387,7 +3464,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
 
             const weight = d.weight ?? 0.5;
-            return 0.1 + (weight * 0.6); // Firm semantic tie = rigid; weak tie = elastic
+            const degS = artistArtistDegrees.get(s.id) ?? 1;
+            const degT = artistArtistDegrees.get(t.id) ?? 1;
+            return computeArtistLinkStrength(weight, degS, degT); // Degree-damped semantic spring
         });
 
         const colorScale = d3.scaleOrdinal(zceneCategoricalPalette);
