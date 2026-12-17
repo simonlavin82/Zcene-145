@@ -547,13 +547,13 @@ const Header: React.FC<HeaderProps> = ({
                                   <Pill
                                     data-testid="profile-ready-chime-badge"
                                     tone="neutral"
-                                    variant={isReadyChimeEnabled ? 'outlined' : 'soft'}
+                                    variant="outlined"
                                     size="xs"
                                     mono
                                     className={`shrink-0 ${
                                       isReadyChimeEnabled
                                         ? 'bg-zinc-800 border-zinc-600 text-zinc-100'
-                                        : 'bg-zinc-950 border border-zinc-800 text-zinc-500'
+                                        : 'bg-zinc-950 border-zinc-800 text-zinc-500'
                                     }`}
                                   >
                                     {isReadyChimeEnabled ? 'On' : 'Off'}

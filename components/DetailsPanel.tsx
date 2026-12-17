@@ -6593,21 +6593,21 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 >
                                     <div className="zine-print-section-header">
                                     <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                             OVERARCHING ZINE • {scenes.length} SCENES
                                         </Pill>
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                             ROOT ARTISTS: {seedCount}
                                         </Pill>
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                             ARTISTS: {aiArtistsCount}
                                         </Pill>
                                         {labelsCount > 0 && (
-                                            <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                            <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                                 LABELS: {labelsCount}
                                             </Pill>
                                         )}
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                             DEEP CUTS: {deepCutsCount}
                                         </Pill>
                                         {isAllBridgesFilterActive && (
@@ -6617,7 +6617,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 variant="outlined"
                                                 size="sm"
                                                 mono
-                                                className="px-2.5 bg-primary/10 border-primary/25"
+                                                className="bg-primary/10 border-primary/25"
                                             >
                                                 CROSS-SCENES: {zineBridgesCount}
                                             </Pill>
@@ -6722,7 +6722,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         variant="outlined"
                                                         size="sm"
                                                         mono
-                                                        className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
+                                                        className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
                                                     >
                                                         {formatZineSceneBadgeLabel(scene, idx)}
                                                     </Pill>
@@ -6733,7 +6733,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                             variant="outlined"
                                                             size="sm"
                                                             mono
-                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
+                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
                                                         >
                                                             ROOTS: {sceneSeeds.join(', ')}
                                                         </Pill>
@@ -6745,7 +6745,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                             variant="outlined"
                                                             size="sm"
                                                             mono
-                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900"
+                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900"
                                                         >
                                                             ARTISTS: {sceneArtistsCount}
                                                         </Pill>
@@ -6757,7 +6757,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                             variant="outlined"
                                                             size="sm"
                                                             mono
-                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900"
+                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900"
                                                         >
                                                             UNIQUE ARTISTS: {uniqueBridgeArtistsCount}
                                                         </Pill>
@@ -6769,7 +6769,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                             variant="outlined"
                                                             size="sm"
                                                             mono
-                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900"
+                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900"
                                                         >
                                                             LABELS: {sceneLabelsCount}
                                                         </Pill>
@@ -6843,18 +6843,18 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             >
                                 <div className="zine-print-section-header">
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                         ROOT ARTISTS: {seedCount}
                                     </Pill>
-                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                         ARTISTS: {aiArtistsCount}
                                     </Pill>
                                     {labelsCount > 0 && (
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                             LABELS: {labelsCount}
                                         </Pill>
                                     )}
-                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
+                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
                                         DEEP CUTS: {deepCutsCount}
                                     </Pill>
                                 </div>
@@ -6877,7 +6877,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             variant="outlined"
                                             size="sm"
                                             mono
-                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
+                                            className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
                                         >
                                             {formatZineSceneBadgeLabel(singleScene, 0)}
                                         </Pill>
@@ -6888,7 +6888,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 variant="outlined"
                                                 size="sm"
                                                 mono
-                                                className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
+                                                className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
                                             >
                                                 ROOTS: {singleSceneSeeds.join(', ')}
                                             </Pill>

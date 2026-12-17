@@ -3554,6 +3554,15 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
           >
             Groove Hardcore
           </Pill>
+          <Pill
+            data-testid="pill-preserve-case-xs"
+            tone="neutral"
+            variant="outlined"
+            size="xs"
+            preserveCase
+          >
+            Groove Hardcore
+          </Pill>
           {(['completed', 'draft', 'curating', 'failed', 'trashed'] as const).map(status => (
             <React.Fragment key={status}>
               <div data-testid={`status-table-${status}`}>
@@ -3572,18 +3581,42 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
           for (const size of sizes) {
             const el = screen.getByTestId(`pill-${tone}-${variant}-${size}`);
             expect(el.className).toContain('rounded-full');
+            expect(el.className).toContain('inline-block');
+            expect(el.className).toContain('box-border');
+            expect(el.className).toContain('truncate');
             expect(el.className).toContain('uppercase');
             expect(el.className).toContain('font-semibold');
+            if (size === 'sm') {
+              expect(el.className).toContain('h-5');
+              expect(el.className).toContain('px-2.5');
+            } else {
+              expect(el.className).toContain('h-[18px]');
+              expect(el.className).toContain('px-2');
+            }
           }
         }
       }
 
       const preserveCasePill = screen.getByTestId('pill-preserve-case');
       expect(preserveCasePill.className).toContain('rounded-full');
+      expect(preserveCasePill.className).toContain('h-5');
+      expect(preserveCasePill.className).toContain('px-2.5');
+      expect(preserveCasePill.className).toContain('text-[11px]');
+      expect(preserveCasePill.className).toContain('pb-px');
+      expect(preserveCasePill.className).toContain('leading-[19px]');
       expect(preserveCasePill.className).toContain('normal-case');
       expect(preserveCasePill.className).toContain('font-medium');
       expect(preserveCasePill.className).toContain('tracking-normal');
+      expect(preserveCasePill.className).toContain('truncate');
       expect(preserveCasePill.className).not.toContain('uppercase');
+
+      const preserveCaseXsPill = screen.getByTestId('pill-preserve-case-xs');
+      expect(preserveCaseXsPill.className).toContain('h-[18px]');
+      expect(preserveCaseXsPill.className).toContain('px-2');
+      expect(preserveCaseXsPill.className).toContain('text-[10px]');
+      expect(preserveCaseXsPill.className).toContain('pb-px');
+      expect(preserveCaseXsPill.className).toContain('leading-[15px]');
+      expect(preserveCaseXsPill.className).toContain('normal-case');
 
       for (const status of ['completed', 'draft', 'curating', 'failed', 'trashed'] as const) {
         const tableSpan = screen.getByTestId(`status-table-${status}`).querySelector('span')!;

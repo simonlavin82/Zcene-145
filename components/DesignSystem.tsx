@@ -1668,10 +1668,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="border-b border-zinc-800 pb-3 space-y-1">
                                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                                         <h3 className="text-xl font-medium text-zinc-200">Canonical Pill Matrix (5 Tones · 3 Variants · 2 Sizes)</h3>
-                                        <span className="text-xs font-mono text-zinc-500">sm: text-[10px] px-2 py-0.5 · xs: text-[9px] px-1.5 py-0.5</span>
+                                        <span className="text-xs font-mono text-zinc-500">sm: h-5 (20px) px-2.5 · xs: h-[18px] px-2</span>
                                     </div>
                                     <p className="text-xs text-zinc-400">
-                                        Casing rule: uppercase default (<code>font-semibold uppercase</code>) for fixed system stamps, statuses, and metrics; add <code>preserveCase</code> (<code>font-medium normal-case tracking-normal</code>) for dynamic proper names and natural-language chips.
+                                        Casing &amp; optical rule: uppercase default (<code>font-semibold uppercase</code>, <code>10px</code>/<code>9px</code>) for fixed system stamps, statuses, and metrics; add <code>preserveCase</code> (<code>font-medium normal-case tracking-normal</code>, <code>11px</code>/<code>10px</code> with <code>pb-px</code> optical lift) for dynamic proper names and natural-language chips.
                                     </p>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -48,7 +48,7 @@ export const ProjectMetricPill: React.FC<ProjectMetricPillProps> = ({
         variant="outlined"
         size="xs"
         mono
-        className="px-2 bg-zinc-900/50 border-white/10 text-zinc-300 backdrop-blur-sm"
+        className="bg-zinc-900/50 border-white/10 text-zinc-300 backdrop-blur-sm"
       >
         {children}
       </Pill>
@@ -74,7 +74,7 @@ export const ProjectMetricPill: React.FC<ProjectMetricPillProps> = ({
         variant="outlined"
         size="sm"
         mono
-        className="px-2.5 bg-zinc-900 border-white/5 text-zinc-600"
+        className="bg-zinc-900 border-white/5 text-zinc-600"
       >
         {children}
       </Pill>
@@ -86,7 +86,7 @@ export const ProjectMetricPill: React.FC<ProjectMetricPillProps> = ({
       variant="outlined"
       size="sm"
       mono
-      className="px-2.5 bg-zinc-800 border-white/5 text-zinc-400"
+      className="bg-zinc-800 border-white/5 text-zinc-400"
     >
       {children}
     </Pill>

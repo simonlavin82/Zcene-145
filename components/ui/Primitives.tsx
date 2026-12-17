@@ -346,9 +346,14 @@ export const Pill: React.FC<PillProps> = ({
   children,
   ...props
 }) => {
-  const sizes: Record<PillSize, string> = {
-    xs: preserveCase ? 'text-[9px] tracking-normal px-1.5 py-0.5' : 'text-[9px] tracking-wider px-1.5 py-0.5',
-    sm: preserveCase ? 'text-[10px] tracking-normal px-2 py-0.5' : 'text-[10px] tracking-widest px-2 py-0.5',
+  const isOutlined = variant === 'outlined';
+  const sizeClasses: Record<PillSize, string> = {
+    xs: preserveCase
+      ? `h-[18px] px-2 text-[10px] tracking-normal pb-px ${isOutlined ? 'leading-[15px]' : 'leading-[17px]'}`
+      : `h-[18px] px-2 text-[9px] tracking-wider ${isOutlined ? 'leading-[16px]' : 'leading-[18px]'}`,
+    sm: preserveCase
+      ? `h-5 px-2.5 text-[11px] tracking-normal pb-px ${isOutlined ? 'leading-[17px]' : 'leading-[19px]'}`
+      : `h-5 px-2.5 text-[10px] tracking-widest ${isOutlined ? 'leading-[18px]' : 'leading-[20px]'}`,
   };
   const typography = preserveCase ? 'font-medium normal-case' : 'font-semibold uppercase';
   const styles: Record<PillTone, Record<PillVariant, string>> = {
@@ -381,7 +386,7 @@ export const Pill: React.FC<PillProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full ${typography} whitespace-nowrap select-none leading-none max-w-full truncate ${sizes[size]} ${styles[tone][variant]}${mono ? ' font-mono' : ''}${className ? ` ${className}` : ''}`}
+      className={`inline-block box-border align-middle text-center rounded-full ${typography} whitespace-nowrap select-none max-w-full truncate ${sizeClasses[size]} ${styles[tone][variant]}${mono ? ' font-mono' : ''}${className ? ` ${className}` : ''}`}
       {...props}
     >
       {children}
