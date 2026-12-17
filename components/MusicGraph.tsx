@@ -330,6 +330,47 @@ export function computeCameraFraming({
     return { k, tx, ty };
 }
 
+export const INITIAL_RESIZE_REFRAME_WINDOW_MS = 600;
+
+export interface InitialResizeReframeParams {
+    isSmallScreen: boolean;
+    hasInitialCentered: boolean;
+    userHasManuallyZoomed: boolean;
+    initialCenteredAt: number;
+    now: number;
+    nextWidth: number;
+    nextIsCompactMode: boolean;
+    lastCenteredViewport: { width: number; height: number; isCompactMode: boolean } | null;
+}
+
+export function shouldReframeOnInitialResize({
+    isSmallScreen,
+    hasInitialCentered,
+    userHasManuallyZoomed,
+    initialCenteredAt,
+    now,
+    nextWidth,
+    nextIsCompactMode,
+    lastCenteredViewport,
+}: InitialResizeReframeParams): boolean {
+    if (
+        isSmallScreen ||
+        !hasInitialCentered ||
+        userHasManuallyZoomed ||
+        initialCenteredAt <= 0 ||
+        !lastCenteredViewport
+    ) {
+        return false;
+    }
+    if (now - initialCenteredAt >= INITIAL_RESIZE_REFRAME_WINDOW_MS) {
+        return false;
+    }
+    return (
+        Math.abs(nextWidth - lastCenteredViewport.width) >= 24 ||
+        nextIsCompactMode !== lastCenteredViewport.isCompactMode
+    );
+}
+
 // Define static virtual space to isolate physics from container resizes
 const VIRTUAL_WIDTH = 2000;
 const VIRTUAL_HEIGHT = 2000;
@@ -1920,13 +1961,27 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             if (entries[0]) {
                 const { width, height } = entries[0].contentRect;
                 if (width > 0 && height > 0) {
+                    dimensionsRef.current = { width, height };
                     setDimensions(prev => (prev.width === width && prev.height === height ? prev : { width, height }));
                     const threshold = hasMultiSceneControlsRef.current ? 680 : 620;
-                    setIsCompactMode(prev => {
-                        const next = width < threshold;
-                        isCompactModeRef.current = next;
-                        return prev === next ? prev : next;
-                    });
+                    const next = width < threshold;
+                    isCompactModeRef.current = next;
+                    setIsCompactMode(prev => (prev === next ? prev : next));
+                    if (
+                        focusSceneClusterRef.current &&
+                        shouldReframeOnInitialResize({
+                            isSmallScreen: isSmallScreenRef.current,
+                            hasInitialCentered: hasInitialCentered.current,
+                            userHasManuallyZoomed: userHasManuallyZoomedRef.current,
+                            initialCenteredAt: initialCenteredAtRef.current,
+                            now: Date.now(),
+                            nextWidth: width,
+                            nextIsCompactMode: next,
+                            lastCenteredViewport: lastCenteredViewportRef.current,
+                        })
+                    ) {
+                        focusSceneClusterRef.current(activeSceneIdRef.current || 'scene-1', 0);
+                    }
                 }
             }
         });
@@ -1991,6 +2046,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             isCompactMode: isCompactModeRef.current,
             mode: 'fit',
         });
+
+        lastCenteredViewportRef.current = {
+            width,
+            height,
+            isCompactMode: isCompactModeRef.current,
+        };
 
         if (duration === 0) {
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
@@ -2070,6 +2131,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             focusCenterX,
             focusCenterY,
         });
+
+        lastCenteredViewportRef.current = {
+            width,
+            height,
+            isCompactMode: isCompactModeRef.current,
+        };
 
         if (duration === 0) {
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
@@ -2177,12 +2244,16 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
     const hasInitialCentered = useRef(false);
     const userHasManuallyZoomedRef = useRef(false);
+    const initialCenteredAtRef = useRef<number>(0);
+    const lastCenteredViewportRef = useRef<{ width: number; height: number; isCompactMode: boolean } | null>(null);
 
     // Reset initial centering flag when nodes are completely emptied (e.g. project reset or curation start)
     useEffect(() => {
         if (!data?.nodes || data.nodes.length === 0) {
             hasInitialCentered.current = false;
             userHasManuallyZoomedRef.current = false;
+            initialCenteredAtRef.current = 0;
+            lastCenteredViewportRef.current = null;
         }
     }, [data?.nodes]);
 
@@ -2227,6 +2298,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
                 if (centered && areArtistLabelNodesPinned(visibleNodesRef.current)) {
                     hasInitialCentered.current = true;
+                    if (initialCenteredAtRef.current === 0) initialCenteredAtRef.current = Date.now();
                 }
             } else {
                 setTimeout(() => {
@@ -2234,6 +2306,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
                         if (centered && areArtistLabelNodesPinned(visibleNodesRef.current)) {
                             hasInitialCentered.current = true;
+                            if (initialCenteredAtRef.current === 0) initialCenteredAtRef.current = Date.now();
                         }
                     }
                 }, 50);
@@ -3005,6 +3078,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const centered = focusSceneCluster(activeSceneId || 'scene-1', 0);
                 if (centered && areArtistLabelNodesPinned(visibleNodes)) {
                     hasInitialCentered.current = true;
+                    if (initialCenteredAtRef.current === 0) initialCenteredAtRef.current = Date.now();
                 }
             }
 
@@ -3206,6 +3280,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 const centered = attemptInitialCentering();
                                 if (centered) {
                                     hasInitialCentered.current = true;
+                                    if (initialCenteredAtRef.current === 0) initialCenteredAtRef.current = Date.now();
                                 }
                             }, 50);
                         }

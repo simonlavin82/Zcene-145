@@ -37,6 +37,7 @@ import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../com
 import { MyTasteDialog } from '../components/SharedModals';
 import Header from '../components/Header';
 import * as d3 from 'd3';
+import GraphPage from '../components/GraphPage';
 import MusicGraph, {
   splitSnippetSubjectHighlight,
   computeCameraFraming,
@@ -45,6 +46,8 @@ import MusicGraph, {
   computeArtistLinkDistance,
   computeArtistLinkStrength,
   computeNodeCollisionRadius,
+  shouldReframeOnInitialResize,
+  INITIAL_RESIZE_REFRAME_WINDOW_MS,
   isSameCanonicalEntityNode,
   isSelfBridgeSnippetLink,
   resolveNavigableSnippetTarget,
@@ -4432,6 +4435,251 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         expect(Math.abs((n.y as number) - 1000)).toBeLessThanOrEqual(750);
       }
       expect(ys.length).toBe(simNodes.length);
+    });
+
+    it('renders Desktop Roots panel at 64px on Frame 0 for completed saved projects (vs 320px on blank projects) and restores 320px on manual expand', () => {
+      const prevMatchMedia = window.matchMedia;
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: vi.fn().mockImplementation((q: string) => ({
+          matches: q.includes('min-width: 768px'),
+          media: q,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+
+      try {
+        const seedNode: ZceneNode = {
+          id: 'scene-1::spaced-us',
+          canonicalId: 'spaced-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'SPACED',
+          group: 1,
+          isSeed: true,
+          isSceneSeed: true,
+          x: 1000,
+          y: 1000,
+          fx: 1000,
+          fy: 1000,
+        };
+        const peerNode: ZceneNode = {
+          id: 'scene-1::gel-us',
+          canonicalId: 'gel-us',
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          type: 'artist',
+          label: 'GEL',
+          group: 2,
+          x: 1120,
+          y: 1040,
+          fx: 1120,
+          fy: 1040,
+        };
+
+        const baseGraphProps: any = {
+          data: { nodes: [seedNode, peerNode], links: [] },
+          baseGraph: null,
+          libraryArtists: [],
+          seedArtists: 'SPACED',
+          onRegenerate: vi.fn(),
+          isLoading: false,
+          onCancelGeneration: vi.fn(),
+          onFileUpload: vi.fn(),
+          onNodeClick: vi.fn(),
+          selectedNode: seedNode,
+          peekedNode: null,
+          activeNodes: [seedNode, peerNode],
+          detailsCache: new Map(),
+          onUpdateDetailsCache: vi.fn(),
+          loadingNodeIds: new Set(),
+          onTogglePinNode: vi.fn(),
+          pinnedNodes: new Set(),
+          onRefreshNode: vi.fn(),
+          detailsError: null,
+          systemError: null,
+          onLogoClick: vi.fn(),
+          onNavigate: vi.fn(),
+          onClearLibrary: vi.fn(),
+          onClearZcene: vi.fn(),
+          isActive: true,
+          chatHistories: new Map(),
+          onUpdateChatHistories: vi.fn(),
+          onShowToast: vi.fn(),
+          onRefreshUI: vi.fn(),
+          onAddToStack: vi.fn(),
+          stackCount: 0,
+          lastViewedStackCount: 0,
+          onUpdateLastViewedStackCount: vi.fn(),
+          discoveryFilters: {
+            minYear: 1965,
+            maxYear: 2026,
+            originCountries: [],
+            originMode: 'include',
+            genres: [],
+            labels: [],
+          },
+          onUpdateDiscoveryFilters: vi.fn(),
+          isMagazineViewOpen: false,
+          onUpdateIsMagazineViewOpen: vi.fn(),
+          user: null,
+          profile: null,
+          onUpdateProfile: vi.fn(),
+          isAuthInitialized: true,
+          onLogin: vi.fn(),
+          onLogout: vi.fn(),
+          isProfileOpen: false,
+          setIsProfileOpen: vi.fn(),
+          isDeleteAccountModalOpen: false,
+          setIsDeleteAccountModalOpen: vi.fn(),
+          isStackDialogOpen: false,
+          setIsStackDialogOpen: vi.fn(),
+          isMenuOpen: false,
+          setIsMenuOpen: vi.fn(),
+          scenes: [
+            {
+              sceneId: 'scene-1',
+              title: 'SPACED',
+              seedArtists: ['SPACED'],
+              graphData: { nodes: [seedNode, peerNode], links: [] },
+            },
+          ],
+          activeSceneId: 'scene-1',
+          projectStatus: 'completed',
+          onSelectScene: vi.fn(),
+          onAddScene: vi.fn(),
+        };
+
+        const { unmount } = render(<GraphPage {...baseGraphProps} />);
+        const rootsPanel = screen.getByTestId('desktop-roots-panel');
+        expect(rootsPanel.style.width).toBe('64px');
+
+        const expandBtn = within(rootsPanel).getByTitle('Expand Panel');
+        fireEvent.click(expandBtn);
+        expect(rootsPanel.style.width).toBe('320px');
+        unmount();
+
+        render(
+          <GraphPage
+            {...baseGraphProps}
+            data={{ nodes: [], links: [] }}
+            selectedNode={null}
+            activeNodes={[]}
+            seedArtists=""
+            projectStatus={undefined}
+            scenes={[
+              {
+                sceneId: 'scene-1',
+                title: 'Scene 1',
+                seedArtists: [],
+                graphData: { nodes: [], links: [] },
+              },
+            ]}
+          />
+        );
+        expect(screen.getByTestId('desktop-roots-panel').style.width).toBe('320px');
+      } finally {
+        Object.defineProperty(window, 'matchMedia', {
+          writable: true,
+          value: prevMatchMedia,
+        });
+      }
+    });
+
+    it('gates shouldReframeOnInitialResize strictly to desktop un-interacted initial 600ms settle window', () => {
+      expect(INITIAL_RESIZE_REFRAME_WINDOW_MS).toBe(600);
+      const centeredAt = 1000;
+      const prevViewport = { width: 584, height: 760, isCompactMode: true };
+
+      // Fires when desktop widens 584 -> 840 (compact true -> false) inside 600ms
+      expect(
+        shouldReframeOnInitialResize({
+          isSmallScreen: false,
+          hasInitialCentered: true,
+          userHasManuallyZoomed: false,
+          initialCenteredAt: centeredAt,
+          now: centeredAt + 200,
+          nextWidth: 840,
+          nextIsCompactMode: false,
+          lastCenteredViewport: prevViewport,
+        })
+      ).toBe(true);
+
+      // Silent after 600ms (manual panel toggles later in session)
+      expect(
+        shouldReframeOnInitialResize({
+          isSmallScreen: false,
+          hasInitialCentered: true,
+          userHasManuallyZoomed: false,
+          initialCenteredAt: centeredAt,
+          now: centeredAt + 600,
+          nextWidth: 840,
+          nextIsCompactMode: false,
+          lastCenteredViewport: prevViewport,
+        })
+      ).toBe(false);
+
+      // Silent after manual pan/zoom
+      expect(
+        shouldReframeOnInitialResize({
+          isSmallScreen: false,
+          hasInitialCentered: true,
+          userHasManuallyZoomed: true,
+          initialCenteredAt: centeredAt,
+          now: centeredAt + 200,
+          nextWidth: 840,
+          nextIsCompactMode: false,
+          lastCenteredViewport: prevViewport,
+        })
+      ).toBe(false);
+
+      // Silent on mobile
+      expect(
+        shouldReframeOnInitialResize({
+          isSmallScreen: true,
+          hasInitialCentered: true,
+          userHasManuallyZoomed: false,
+          initialCenteredAt: centeredAt,
+          now: centeredAt + 200,
+          nextWidth: 840,
+          nextIsCompactMode: false,
+          lastCenteredViewport: prevViewport,
+        })
+      ).toBe(false);
+
+      // Silent before initial center
+      expect(
+        shouldReframeOnInitialResize({
+          isSmallScreen: false,
+          hasInitialCentered: false,
+          userHasManuallyZoomed: false,
+          initialCenteredAt: centeredAt,
+          now: centeredAt + 200,
+          nextWidth: 840,
+          nextIsCompactMode: false,
+          lastCenteredViewport: prevViewport,
+        })
+      ).toBe(false);
+
+      // Silent once lastCenteredViewport matches (zero loop)
+      expect(
+        shouldReframeOnInitialResize({
+          isSmallScreen: false,
+          hasInitialCentered: true,
+          userHasManuallyZoomed: false,
+          initialCenteredAt: centeredAt,
+          now: centeredAt + 200,
+          nextWidth: 840,
+          nextIsCompactMode: false,
+          lastCenteredViewport: { width: 840, height: 760, isCompactMode: false },
+        })
+      ).toBe(false);
     });
   });
 

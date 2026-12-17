@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { GraphData, Node, ParsedArtist, View, NodeDetails, Link, ChatMessage, StackItem, DiscoveryFilters, UserTaste, CanvasNodeRef, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ERA_MIN_BOUND, ERA_MAX_BOUND, CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT } from '../types';
 import { User, db } from '../services/firebase';
@@ -1364,14 +1364,39 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [reorderCameraSignal, setReorderCameraSignal] = useState<{ nonce: number; fitAll: boolean } | undefined>(undefined);
   const reorderCameraNonceRef = useRef<number>(0);
   const hasInitializedPanelRef = useRef(isLeftPanelCollapsed);
+  const [suppressLeftTransition, setSuppressLeftTransition] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
       if (hasInitializedPanelRef.current || data.nodes.length === 0) return;
       hasInitializedPanelRef.current = true;
       const isFirst = data.nodes.length === seedArtists.split('::').filter(Boolean).length;
-      setIsLeftPanelCollapsed(!isFirst);
+      if (!isFirst) {
+          setSuppressLeftTransition(true);
+          setIsLeftPanelCollapsed(true);
+      } else {
+          setIsLeftPanelCollapsed(false);
+      }
   }, [data.nodes.length, seedArtists]);
-  const [isDetailsPanelCollapsed, setIsDetailsPanelCollapsed] = useState(true);
+
+  useEffect(() => {
+      if (!suppressLeftTransition) return;
+      const id = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+          ? window.requestAnimationFrame(() => setSuppressLeftTransition(false))
+          : window.setTimeout(() => setSuppressLeftTransition(false), 0);
+      return () => {
+          if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+              window.cancelAnimationFrame(id);
+          } else {
+              clearTimeout(id);
+          }
+      };
+  }, [suppressLeftTransition]);
+
+  const [isDetailsPanelCollapsed, setIsDetailsPanelCollapsed] = useState(() => {
+    if (isLoading) return false;
+    if (selectedNode && (selectedNode.type === 'artist' || selectedNode.type === 'label')) return false;
+    return true;
+  });
   const hasUserManuallyCollapsedDetailsRef = useRef(false);
   const prevAutoExpandNodeIdRef = useRef<string | null>(null);
   const [deepWebSession, setDeepWebSession] = useState<{ sessionId: string; remainingMessages: number } | null>(null);
@@ -1687,8 +1712,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const [pendingUpdateSeed, setPendingUpdateSeed] = useState('');
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [isExpectingUpload, setIsExpectingUpload] = useState(false);
-  const [leftPanelWidth, setLeftPanelWidth] = useState(DEFAULT_LEFT_PANEL_WIDTH);
-  const [rightPanelWidth, setRightPanelWidth] = useState(DEFAULT_RIGHT_PANEL_WIDTH);
+  const [leftPanelWidth, setLeftPanelWidth] = useState(() =>
+    isLeftPanelCollapsed ? COLLAPSED_WIDTH : DEFAULT_LEFT_PANEL_WIDTH
+  );
+  const [rightPanelWidth, setRightPanelWidth] = useState(() =>
+    isDetailsPanelCollapsed ? COLLAPSED_WIDTH : DEFAULT_RIGHT_PANEL_WIDTH
+  );
   const leftPanelPreCollapseWidth = useRef(DEFAULT_LEFT_PANEL_WIDTH);
   const rightPanelPreCollapseWidth = useRef(DEFAULT_RIGHT_PANEL_WIDTH);
   const resizingPanelRef = useRef<'left' | 'right' | null>(null);
@@ -4633,9 +4662,16 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     </nav>
                 </div>
             </>
-        ) : (
+        ) : (() => {
+            const effectiveLeftPanelWidth = isLeftPanelCollapsed
+              ? COLLAPSED_WIDTH
+              : (leftPanelWidth > COLLAPSED_WIDTH ? leftPanelWidth : leftPanelPreCollapseWidth.current);
+            const effectiveRightPanelWidth = isDetailsPanelCollapsed
+              ? COLLAPSED_WIDTH
+              : (rightPanelWidth > COLLAPSED_WIDTH ? rightPanelWidth : rightPanelPreCollapseWidth.current);
+            return (
             <main className={`flex-grow flex flex-row relative min-h-0 gap-4 ${isSmallScreen ? 'px-4' : 'px-6 lg:px-8'} pb-6 zine-print-unlock`}>
-                <aside style={{ width: `${leftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 transition-all duration-300 ease-in-out overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+                <aside data-testid="desktop-roots-panel" style={{ width: `${effectiveLeftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 ${suppressLeftTransition ? 'transition-none' : 'transition-all duration-300 ease-in-out'} overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
                     <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
                     {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { openLibraryDialog(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
@@ -4648,7 +4684,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     </div>
                 </div>
                 
-                <aside data-zine-overlay={isMagazineViewOpen ? 'true' : undefined} style={isMagazineViewOpen ? {} : { width: `${rightPanelWidth}px` }} className={`z-50 flex flex-col flex-shrink-0 outline-none transition-colors duration-200 ease-in-out ${isMagazineViewOpen ? 'fixed inset-0 top-0 left-0 m-0 w-screen h-screen z-[1000] bg-zinc-900 border border-zinc-900 zine-print-unlock print:static print:inset-auto print:w-auto print:h-auto print:block print:overflow-visible' : 'relative h-full bg-zinc-900 border border-zinc-600/50 overflow-hidden rounded-2xl'}`}>
+                <aside data-zine-overlay={isMagazineViewOpen ? 'true' : undefined} style={isMagazineViewOpen ? {} : { width: `${effectiveRightPanelWidth}px` }} className={`z-50 flex flex-col flex-shrink-0 outline-none transition-colors duration-200 ease-in-out ${isMagazineViewOpen ? 'fixed inset-0 top-0 left-0 m-0 w-screen h-screen z-[1000] bg-zinc-900 border border-zinc-900 zine-print-unlock print:static print:inset-auto print:w-auto print:h-auto print:block print:overflow-visible' : 'relative h-full bg-zinc-900 border border-zinc-600/50 overflow-hidden rounded-2xl'}`}>
                        {!isDetailsPanelCollapsed && !isMagazineViewOpen && (
                          <div onMouseDown={handleMouseDown('right')} className="absolute top-0 left-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group print:hidden" aria-label="Resize right panel" role="separator">
                            <div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div>
@@ -4659,7 +4695,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                        </div>
                 </aside>
             </main>
-        )}
+            );
+        })()}
         {isSmallScreen && isMagazineViewOpen && (
             <div data-zine-overlay="true" className="fixed inset-0 z-[1000] bg-zinc-900 overflow-hidden overscroll-contain zine-print-unlock">
                 {detailsPanelElement}
