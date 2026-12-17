@@ -12,7 +12,7 @@ import {
   MODAL_TITLE_CLASS,
   MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
-import { Input, Button, Checkbox } from './ui/Primitives';
+import { Input, Button, Checkbox, Pill } from './ui/Primitives';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { COUNTRY_ISO_MAP, ISO_TO_COUNTRY_NAME } from '../shared/isoCountries';
@@ -109,7 +109,7 @@ export const MyStackDialog: React.FC<{
                                         )}
                                     </div>
                                     <div className="flex items-start gap-1.5 mt-1.5">
-                                        <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/50 px-1 py-[2px] rounded-sm leading-none shrink-0 mt-[2px]">{item.type}</span>
+                                        <Pill tone="neutral" variant="soft" size="xs" className="shrink-0 mt-[2px]">{item.type}</Pill>
                                         <span className="text-[11px] text-zinc-500 font-mono leading-normal break-words">
                                             {formatSystemTimestamp(item.dateSaved)}
                                             {item.discoveredVia && ` • via ${item.discoveredVia}`}
@@ -916,9 +916,9 @@ export const SimulatedStripeModal: React.FC<SimulatedStripeModalProps> = ({
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <TokenIcon />
             <h3 className={MODAL_TITLE_CLASS}>Top Up Zcene Tokens</h3>
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
+            <Pill tone="warning" variant="outlined" size="sm" mono className="shrink-0">
               Stripe Sim
-            </span>
+            </Pill>
           </div>
           <ModalCloseButton disabled={isProcessing} onClick={onClose} />
         </ModalHeader>
@@ -1235,12 +1235,16 @@ export const TokenConfirmationDialog: React.FC<{
               {modalTitle}
             </h3>
             {isAdmin && (
-              <span
+              <Pill
                 data-testid="token-gate-admin-badge"
-                className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0"
+                tone="success"
+                variant="outlined"
+                size="sm"
+                mono
+                className="shrink-0"
               >
                 Admin · 0T
-              </span>
+              </Pill>
             )}
           </div>
           <ModalCloseButton disabled={isBusy} onClick={() => onClose('close')} />
@@ -1904,9 +1908,9 @@ export const EscapeHatchCombobox: React.FC<EscapeHatchComboboxProps> = ({
                   >
                     <span className="truncate">{opt.value}</span>
                     {opt.aliasHint && (
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-1.5 py-0.5 rounded shrink-0">
+                      <Pill tone="primary" variant="outlined" size="xs" mono className="shrink-0">
                         {opt.aliasHint}
-                      </span>
+                      </Pill>
                     )}
                   </button>
                 );
@@ -2437,9 +2441,9 @@ export const FilterGuidanceModal: React.FC<{
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {seedArtists.map(artist => (
-                  <span key={artist} title={artist} className="text-[10px] font-mono bg-zinc-800 text-zinc-300 px-2 py-0.5 border border-zinc-700/50 rounded-full max-w-full truncate">
+                  <Pill key={artist} title={artist} tone="neutral" variant="outlined" size="sm" mono>
                     {artist}
-                  </span>
+                  </Pill>
                 ))}
               </div>
             </div>
@@ -2605,9 +2609,9 @@ export const DisambiguationRadio: React.FC<DisambiguationRadioProps> = ({ candid
       <div className="flex flex-col flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-white text-sm font-medium truncate">{candidate.name}</span>
-          <span className="text-[10px] text-zinc-300 bg-zinc-800/90 px-2 py-0.5 rounded-md font-normal border border-zinc-700/60">
+          <Pill tone="neutral" variant="outlined" size="xs">
             {candidate.origin}{candidate.genre ? ` • ${candidate.genre}` : ''}
-          </span>
+          </Pill>
         </div>
         {candidate.disambiguationSnippet && (
           <p className="text-[11px] text-zinc-400 font-light mt-1 leading-relaxed">
@@ -2656,25 +2660,27 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
               {name}
             </span>
             {showCacheHit && (
-              <span className="text-[9px] uppercase tracking-wider text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full font-semibold shrink-0">CACHE HIT</span>
+              <Pill tone="primary" variant="soft" size="xs" className="shrink-0">CACHE HIT</Pill>
             )}
           </div>
           {isEditing && (
-            <span className="text-[10px] font-mono uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-2 py-0.5 rounded-full shrink-0">
+            <Pill tone="primary" variant="outlined" size="sm" mono className="shrink-0">
               Editing
-            </span>
+            </Pill>
           )}
         </div>
         {sceneLabels && sceneLabels.length > 0 && (
           <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 mt-1.5">
             {sceneLabels.map((label) => (
-              <span
+              <Pill
                 key={label}
                 title={label}
-                className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded-md max-w-full truncate"
+                tone="neutral"
+                variant="outlined"
+                size="sm"
               >
                 {label}
-              </span>
+              </Pill>
             ))}
           </div>
         )}
@@ -3165,24 +3171,26 @@ export function ConsolidatedValidationModal({
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {isEditing && (
-                            <span className="text-[10px] font-mono uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-2 py-0.5 rounded-full whitespace-nowrap">
+                            <Pill tone="primary" variant="outlined" size="sm" mono>
                               Editing
-                            </span>
+                            </Pill>
                           )}
-                          <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
+                          <Pill tone="warning" variant="outlined" size="sm">
                             COLLISION DETECTED
-                          </span>
+                          </Pill>
                         </div>
                       </div>
                       {displaySceneLabels && displaySceneLabels.length > 0 && (
                         <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 -mt-1">
                           {displaySceneLabels.map((label) => (
-                            <span
+                            <Pill
                               key={label}
-                              className="text-[10px] font-medium uppercase tracking-wider text-zinc-400 bg-zinc-800/80 border border-zinc-700/60 px-1.5 py-0.5 rounded-md"
+                              tone="neutral"
+                              variant="outlined"
+                              size="sm"
                             >
                               {label}
-                            </span>
+                            </Pill>
                           ))}
                         </div>
                       )}

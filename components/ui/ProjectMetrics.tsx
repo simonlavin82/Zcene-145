@@ -1,5 +1,6 @@
 import React from 'react';
 import { DATA_TABLE_TOKENS } from './DataTable';
+import { Pill } from './Primitives';
 
 export const PROJECT_TABLE_COLUMNS = [
   { key: 'title', label: 'Title', align: 'left' as const, headerClassName: 'pl-4 pr-3' },
@@ -42,29 +43,53 @@ export const ProjectMetricPill: React.FC<ProjectMetricPillProps> = ({
 }) => {
   if (variant === 'card') {
     return (
-      <span className="text-[9px] uppercase tracking-wide text-zinc-300 font-bold px-2 py-0.5 bg-zinc-900/50 rounded-full border border-white/10 font-mono whitespace-nowrap backdrop-blur-sm">
+      <Pill
+        tone="neutral"
+        variant="outlined"
+        size="xs"
+        mono
+        className="px-2 bg-zinc-900/50 border-white/10 text-zinc-300 backdrop-blur-sm"
+      >
         {children}
-      </span>
+      </Pill>
     );
   }
   if (variant === 'table-inline') {
     return (
-      <span className="text-[10px] uppercase tracking-widest text-zinc-300 font-bold px-2 py-0.5 bg-zinc-900/50 rounded-full border border-white/10 font-mono whitespace-nowrap">
+      <Pill
+        tone="neutral"
+        variant="outlined"
+        size="sm"
+        mono
+        className="bg-zinc-900/50 border-white/10 text-zinc-300"
+      >
         {children}
-      </span>
+      </Pill>
     );
   }
   if (muted) {
     return (
-      <span className="text-[10px] uppercase tracking-widest text-zinc-600 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-white/5 font-mono whitespace-nowrap">
+      <Pill
+        tone="neutral"
+        variant="outlined"
+        size="sm"
+        mono
+        className="px-2.5 bg-zinc-900 border-white/5 text-zinc-600"
+      >
         {children}
-      </span>
+      </Pill>
     );
   }
   return (
-    <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-800 rounded-full border border-white/5 font-mono whitespace-nowrap">
+    <Pill
+      tone="neutral"
+      variant="outlined"
+      size="sm"
+      mono
+      className="px-2.5 bg-zinc-800 border-white/5 text-zinc-400"
+    >
       {children}
-    </span>
+    </Pill>
   );
 };
 
@@ -84,45 +109,61 @@ export const ProjectStatusBadge: React.FC<ProjectStatusBadgeProps> = ({
   if (status === 'trashed') {
     if (variant === 'card') {
       return (
-        <span className="text-[9px] uppercase tracking-wide text-amber-300 font-bold px-1.5 py-0.5 bg-amber-950/60 rounded-md border border-amber-500/40 font-mono whitespace-nowrap backdrop-blur-sm w-fit mt-0.5">
+        <Pill
+          tone="warning"
+          variant="outlined"
+          size="xs"
+          mono
+          className="backdrop-blur-sm w-fit mt-0.5"
+        >
           {daysLeft} {daysLeft === 1 ? 'DAY' : 'DAYS'} LEFT
-        </span>
+        </Pill>
       );
     }
     return (
-      <span className="text-[10px] uppercase tracking-wider text-amber-400 font-bold px-2 py-0.5 bg-amber-500/10 rounded-md border border-amber-500/20 whitespace-nowrap font-mono">
+      <Pill tone="warning" variant="outlined" size="sm" mono>
         {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left
-      </span>
+      </Pill>
     );
   }
 
   if (status === 'curating' || status === 'pending' || isActiveCuration) {
     if (variant === 'card') {
       return (
-        <span className="text-[9px] uppercase tracking-wider text-amber-500/80 font-bold px-1.5 py-0.5 bg-amber-500/10 rounded-md border border-amber-500/10 whitespace-nowrap animate-pulse backdrop-blur-sm w-fit mt-0.5">
+        <Pill
+          tone="warning"
+          variant="outlined"
+          size="xs"
+          className="animate-pulse backdrop-blur-sm w-fit mt-0.5"
+        >
           Mapping...
-        </span>
+        </Pill>
       );
     }
     return (
-      <span className="text-[10px] uppercase tracking-wider text-amber-500/80 font-bold px-2 py-0.5 bg-amber-500/10 rounded-md border border-amber-500/10 whitespace-nowrap animate-pulse">
+      <Pill tone="warning" variant="outlined" size="sm" className="animate-pulse">
         Mapping...
-      </span>
+      </Pill>
     );
   }
 
   if (status === 'failed') {
     if (variant === 'card') {
       return (
-        <span className="text-[9px] uppercase tracking-wider text-red-500/80 font-bold px-1.5 py-0.5 bg-red-500/10 rounded-md border border-red-500/10 whitespace-nowrap backdrop-blur-sm w-fit mt-0.5">
+        <Pill
+          tone="danger"
+          variant="outlined"
+          size="xs"
+          className="backdrop-blur-sm w-fit mt-0.5"
+        >
           Failed
-        </span>
+        </Pill>
       );
     }
     return (
-      <span className="text-[10px] uppercase tracking-wider text-red-500/80 font-bold px-2 py-0.5 bg-red-500/10 rounded-md border border-red-500/10 whitespace-nowrap">
+      <Pill tone="danger" variant="outlined" size="sm">
         Failed
-      </span>
+      </Pill>
     );
   }
 
@@ -131,23 +172,29 @@ export const ProjectStatusBadge: React.FC<ProjectStatusBadgeProps> = ({
       return null;
     }
     return (
-      <span className="text-[10px] uppercase tracking-widest text-primary/70 font-bold px-2 py-0.5 bg-primary/10 rounded-md border border-primary/20 whitespace-nowrap">
+      <Pill tone="primary" variant="outlined" size="sm">
         Mapped
-      </span>
+      </Pill>
     );
   }
 
   if (variant === 'card') {
     return (
-      <span className="text-[9px] uppercase tracking-wide text-zinc-400 font-bold px-1.5 py-0.5 bg-zinc-800/80 rounded-md border border-zinc-700/60 font-mono whitespace-nowrap backdrop-blur-sm w-fit mt-0.5">
+      <Pill
+        tone="neutral"
+        variant="outlined"
+        size="xs"
+        mono
+        className="backdrop-blur-sm w-fit mt-0.5"
+      >
         Unmapped
-      </span>
+      </Pill>
     );
   }
   return (
-    <span className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold px-2 py-0.5 bg-zinc-800 rounded-md border border-zinc-800 whitespace-nowrap">
+    <Pill tone="neutral" variant="outlined" size="sm">
       Unmapped
-    </span>
+    </Pill>
   );
 };
 

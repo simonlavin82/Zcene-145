@@ -21,7 +21,7 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './ui/Primitives';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
@@ -1791,13 +1791,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const metadataPills = (
         <>
             {sceneMembershipLabel && (
-                <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl">
+                <Pill tone="neutral" variant="soft" size="sm">
                     {sceneMembershipLabel}
-                </span>
+                </Pill>
             )}
-            <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl">{node.type}</span>
-            {isSeedArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-xl">ROOT</span>}
-            {isLibraryArtist && <span className="text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl">LIBRARY</span>}
+            <Pill tone="neutral" variant="soft" size="sm">{node.type}</Pill>
+            {isSeedArtist && <Pill tone="primary" variant="soft" size="sm">ROOT</Pill>}
+            {isLibraryArtist && <Pill tone="success" variant="soft" size="sm">LIBRARY</Pill>}
         </>
     );
 
@@ -2573,12 +2573,16 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                     </div>
                                                                     <div className="flex items-center gap-2 flex-shrink-0">
                                                                         {isEssentialPick && (
-                                                                            <span
+                                                                            <Pill
                                                                                 data-testid={`discography-essential-badge-${i}`}
-                                                                                className="text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/25 leading-none print:bg-transparent print:text-zinc-700 print:border-zinc-400"
+                                                                                tone="primary"
+                                                                                variant="outlined"
+                                                                                size="xs"
+                                                                                mono
+                                                                                className="print:bg-transparent print:text-zinc-700 print:border-zinc-400"
                                                                             >
                                                                                 Essential
-                                                                            </span>
+                                                                            </Pill>
                                                                         )}
                                                                         <span className="text-zinc-500 font-mono text-[10px]">{album.releaseYear}</span>
                                                                     </div>
@@ -6589,30 +6593,34 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 >
                                     <div className="zine-print-section-header">
                                     <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                                        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                             OVERARCHING ZINE • {scenes.length} SCENES
-                                        </span>
-                                        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                        </Pill>
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                             ROOT ARTISTS: {seedCount}
-                                        </span>
-                                        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                        </Pill>
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                             ARTISTS: {aiArtistsCount}
-                                        </span>
+                                        </Pill>
                                         {labelsCount > 0 && (
-                                            <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                            <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                                 LABELS: {labelsCount}
-                                            </span>
+                                            </Pill>
                                         )}
-                                        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                             DEEP CUTS: {deepCutsCount}
-                                        </span>
+                                        </Pill>
                                         {isAllBridgesFilterActive && (
-                                            <span
+                                            <Pill
                                                 data-testid="zine-overarching-bridges-pill"
-                                                className="text-[10px] uppercase tracking-widest text-primary font-bold px-2.5 py-0.5 bg-primary/10 rounded-full border border-primary/25 font-mono whitespace-nowrap"
+                                                tone="primary"
+                                                variant="outlined"
+                                                size="sm"
+                                                mono
+                                                className="px-2.5 bg-primary/10 border-primary/25"
                                             >
                                                 CROSS-SCENES: {zineBridgesCount}
-                                            </span>
+                                            </Pill>
                                         )}
                                     </div>
                                     <ZineEditorialHeading
@@ -6708,43 +6716,63 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             >
                                                 <div className="zine-print-section-header">
                                                 <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
-                                                    <span
+                                                    <Pill
                                                         title={formatZineSceneBadgeLabel(scene, idx)}
-                                                        className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                                        tone="neutral"
+                                                        variant="outlined"
+                                                        size="sm"
+                                                        mono
+                                                        className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
                                                     >
                                                         {formatZineSceneBadgeLabel(scene, idx)}
-                                                    </span>
+                                                    </Pill>
                                                     {sceneSeeds.length > 0 && (
-                                                        <span
+                                                        <Pill
                                                             title={`ROOTS: ${sceneSeeds.join(', ')}`}
-                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                                            tone="neutral"
+                                                            variant="outlined"
+                                                            size="sm"
+                                                            mono
+                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
                                                         >
                                                             ROOTS: {sceneSeeds.join(', ')}
-                                                        </span>
+                                                        </Pill>
                                                     )}
                                                     {sceneArtistsCount > 0 && (
-                                                        <span
+                                                        <Pill
                                                             data-testid={`zine-scene-artists-pill-${sceneKey}`}
-                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
+                                                            tone="neutral"
+                                                            variant="outlined"
+                                                            size="sm"
+                                                            mono
+                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900"
                                                         >
                                                             ARTISTS: {sceneArtistsCount}
-                                                        </span>
+                                                        </Pill>
                                                     )}
                                                     {isStructuralBridge && uniqueBridgeArtistsCount > 0 && uniqueBridgeArtistsCount < sceneArtistsCount && (
-                                                        <span
+                                                        <Pill
                                                             data-testid={`zine-scene-unique-artists-pill-${sceneKey}`}
-                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
+                                                            tone="neutral"
+                                                            variant="outlined"
+                                                            size="sm"
+                                                            mono
+                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900"
                                                         >
                                                             UNIQUE ARTISTS: {uniqueBridgeArtistsCount}
-                                                        </span>
+                                                        </Pill>
                                                     )}
                                                     {sceneLabelsCount > 0 && (
-                                                        <span
+                                                        <Pill
                                                             data-testid={`zine-scene-labels-pill-${sceneKey}`}
-                                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap"
+                                                            tone="neutral"
+                                                            variant="outlined"
+                                                            size="sm"
+                                                            mono
+                                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900"
                                                         >
                                                             LABELS: {sceneLabelsCount}
-                                                        </span>
+                                                        </Pill>
                                                     )}
                                                 </div>
                                                 <ZineEditorialHeading
@@ -6815,20 +6843,20 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             >
                                 <div className="zine-print-section-header">
                                 <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                                    <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                         ROOT ARTISTS: {seedCount}
-                                    </span>
-                                    <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                    </Pill>
+                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                         ARTISTS: {aiArtistsCount}
-                                    </span>
+                                    </Pill>
                                     {labelsCount > 0 && (
-                                        <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                             LABELS: {labelsCount}
-                                        </span>
+                                        </Pill>
                                     )}
-                                    <span className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap">
+                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900">
                                         DEEP CUTS: {deepCutsCount}
-                                    </span>
+                                    </Pill>
                                 </div>
                                 <ZineEditorialHeading
                                     level="h1"
@@ -6843,19 +6871,27 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 <div className="zine-print-section-header">
                                 {hasSingleSceneName && (
                                     <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
-                                        <span
+                                        <Pill
                                             title={formatZineSceneBadgeLabel(singleScene, 0)}
-                                            className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                            tone="neutral"
+                                            variant="outlined"
+                                            size="sm"
+                                            mono
+                                            className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
                                         >
                                             {formatZineSceneBadgeLabel(singleScene, 0)}
-                                        </span>
+                                        </Pill>
                                         {singleSceneSeeds.length > 0 && (
-                                            <span
+                                            <Pill
                                                 title={`ROOTS: ${singleSceneSeeds.join(', ')}`}
-                                                className="text-[10px] uppercase tracking-widest text-zinc-400 font-bold px-2.5 py-0.5 bg-zinc-900 rounded-full border border-zinc-800 font-mono whitespace-nowrap max-w-full truncate print:whitespace-normal print:break-words"
+                                                tone="neutral"
+                                                variant="outlined"
+                                                size="sm"
+                                                mono
+                                                className="px-2.5 text-zinc-400 border-zinc-800 bg-zinc-900 print:whitespace-normal print:break-words"
                                             >
                                                 ROOTS: {singleSceneSeeds.join(', ')}
-                                            </span>
+                                            </Pill>
                                         )}
                                     </div>
                                 )}

@@ -3,7 +3,7 @@ import { Pin } from 'lucide-react';
 import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon, TokenIcon } from './Icons';
 import Header from './Header';
-import { Button, ContextualIndicator } from './ui/Primitives';
+import { Button, ContextualIndicator, Pill } from './ui/Primitives';
 import { GravityDots } from './GravityReadout';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { GlobalFooter } from './GlobalFooter';
@@ -256,12 +256,12 @@ const DeepCutMock = () => (
                         <span className="material-symbols-outlined !text-[14px] text-zinc-500">content_copy</span>
                     </div>
                     <div className="flex gap-1.5 mt-1">
-                        <span className="text-[9px] px-1.5 py-0.5 bg-primary/15 text-primary rounded-md font-bold uppercase tracking-wider border border-primary/30">
+                        <Pill tone="primary" variant="outlined" size="xs">
                             Root
-                        </span>
-                        <span className="text-[9px] px-1.5 py-0.5 bg-sky-500/20 text-sky-400 rounded-md font-bold uppercase tracking-wider border border-sky-500/30">
+                        </Pill>
+                        <Pill tone="success" variant="outlined" size="xs">
                             Library
-                        </span>
+                        </Pill>
                     </div>
                 </div>
             </div>
@@ -424,9 +424,9 @@ const MyStackMock = () => (
                     <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Founded</p>
                 </div>
             </div>
-            <span className="px-2 py-0.5 rounded-md bg-[#a855f7]/20 border border-[#a855f7]/40 text-[10px] font-medium text-[#d8b4fe] whitespace-nowrap">
+            <Pill tone="success" variant="outlined" size="sm">
                 Active
-            </span>
+            </Pill>
         </div>
 
         {/* My Stack Shortlist Preview */}
@@ -449,9 +449,9 @@ const MyStackMock = () => (
                             <span className="material-symbols-outlined !text-[13px] text-zinc-500">content_copy</span>
                         </div>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400 bg-zinc-800 px-1 py-0.5 rounded">
+                            <Pill tone="neutral" variant="soft" size="xs">
                                 {row.type}
-                            </span>
+                            </Pill>
                             <span className="text-[10px] font-mono text-zinc-500 truncate">{row.via}</span>
                         </div>
                     </div>

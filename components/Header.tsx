@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaviconLogo, StackIcon, Spinner, TokenIcon } from './Icons';
-import { LayoutSizes, ContextualIndicator, BackButton } from './ui/Primitives';
+import { LayoutSizes, ContextualIndicator, BackButton, Pill } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
@@ -484,12 +484,16 @@ const Header: React.FC<HeaderProps> = ({
                                     <TokenIcon className="!text-[18px] text-primary shrink-0" />
                                     Top Up Tokens
                                   </span>
-                                  <span
+                                  <Pill
                                     data-testid="profile-topup-badge"
-                                    className="font-mono text-[10px] bg-primary/15 border border-primary/30 px-1.5 py-0.5 rounded text-primary whitespace-nowrap shrink-0"
+                                    tone="primary"
+                                    variant="outlined"
+                                    size="xs"
+                                    mono
+                                    className="shrink-0"
                                   >
                                     {tokenBalance}
-                                  </span>
+                                  </Pill>
                                 </button>
                               )}
 
@@ -540,16 +544,20 @@ const Header: React.FC<HeaderProps> = ({
                                     </span>
                                     Ready Chime
                                   </span>
-                                  <span
+                                  <Pill
                                     data-testid="profile-ready-chime-badge"
-                                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
+                                    tone="neutral"
+                                    variant={isReadyChimeEnabled ? 'outlined' : 'soft'}
+                                    size="xs"
+                                    mono
+                                    className={`shrink-0 ${
                                       isReadyChimeEnabled
                                         ? 'bg-zinc-800 border-zinc-600 text-zinc-100'
-                                        : 'bg-zinc-950 border-zinc-800 text-zinc-500'
+                                        : 'bg-zinc-950 border border-zinc-800 text-zinc-500'
                                     }`}
                                   >
                                     {isReadyChimeEnabled ? 'On' : 'Off'}
-                                  </span>
+                                  </Pill>
                                 </button>
                               )}
 

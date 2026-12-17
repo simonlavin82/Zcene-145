@@ -324,25 +324,61 @@ export const ContextualIndicator: React.FC<ContextualIndicatorProps> = ({
   );
 };
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: 'neutral' | 'scene' | 'root' | 'library';
+export type PillTone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger';
+export type PillVariant = 'soft' | 'outlined' | 'recessed';
+export type PillSize = 'xs' | 'sm';
+
+export interface PillProps extends React.HTMLAttributes<HTMLSpanElement> {
+  tone?: PillTone;
+  variant?: PillVariant;
+  size?: PillSize;
+  mono?: boolean;
 }
 
-export const Badge: React.FC<BadgeProps> = ({
-  variant = 'neutral',
+export const Pill: React.FC<PillProps> = ({
+  tone = 'neutral',
+  variant = 'soft',
+  size = 'sm',
+  mono = false,
   className = '',
   children,
   ...props
 }) => {
-  const variants: Record<NonNullable<BadgeProps['variant']>, string> = {
-    neutral: 'inline-flex items-center max-w-full truncate text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl',
-    scene: 'inline-flex items-center max-w-full truncate text-[10px] font-medium text-zinc-200 bg-zinc-900/80 border border-zinc-600/60 px-2 py-0.5 rounded-xl leading-snug select-none',
-    root: 'inline-flex items-center max-w-full truncate text-[10px] font-semibold uppercase tracking-widest bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-xl',
-    library: 'inline-flex items-center max-w-full truncate text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl',
+  const sizes: Record<PillSize, string> = {
+    xs: 'text-[9px] tracking-wider px-1.5 py-0.5',
+    sm: 'text-[10px] tracking-widest px-2 py-0.5',
   };
+  const styles: Record<PillTone, Record<PillVariant, string>> = {
+    neutral: {
+      soft: 'bg-zinc-800/60 text-zinc-300',
+      outlined: 'bg-zinc-900/80 text-zinc-300 border border-zinc-700/70',
+      recessed: 'bg-zinc-900/70 text-zinc-200',
+    },
+    primary: {
+      soft: 'bg-primary/15 text-primary',
+      outlined: 'bg-primary/15 text-primary border border-primary/30',
+      recessed: 'bg-primary/15 text-primary',
+    },
+    success: {
+      soft: 'bg-emerald-500/20 text-emerald-300',
+      outlined: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+      recessed: 'bg-emerald-500/20 text-emerald-300',
+    },
+    warning: {
+      soft: 'bg-amber-500/20 text-amber-300',
+      outlined: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
+      recessed: 'bg-amber-500/20 text-amber-300',
+    },
+    danger: {
+      soft: 'bg-rose-500/20 text-rose-300',
+      outlined: 'bg-rose-500/15 text-rose-300 border border-rose-500/30',
+      recessed: 'bg-rose-500/20 text-rose-300',
+    },
+  };
+
   return (
     <span
-      className={`${variants[variant]}${className ? ` ${className}` : ''}`}
+      className={`inline-flex items-center justify-center rounded-full font-semibold uppercase whitespace-nowrap select-none leading-none max-w-full truncate ${sizes[size]} ${styles[tone][variant]}${mono ? ' font-mono' : ''}${className ? ` ${className}` : ''}`}
       {...props}
     >
       {children}

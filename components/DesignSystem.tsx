@@ -49,8 +49,11 @@ import {
   ButtonOpticalPadding,
   Button,
   ContextualIndicator,
-  type BadgeProps,
-  Badge,
+  Pill,
+  type PillProps,
+  type PillTone,
+  type PillVariant,
+  type PillSize,
   BackButton,
   Select,
   type ZineSortBy,
@@ -84,8 +87,11 @@ export {
   Button,
   type ContextualIndicatorProps,
   ContextualIndicator,
-  type BadgeProps,
-  Badge,
+  type PillProps,
+  type PillTone,
+  type PillVariant,
+  type PillSize,
+  Pill,
   type BackButtonProps,
   BackButton,
   type SelectProps,
@@ -131,27 +137,11 @@ const IconDisplay: React.FC<{
         <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="font-medium text-white truncate">{name}</h4>
-                <span className="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-none font-semibold uppercase tracking-wider flex-shrink-0">{pxSize}</span>
+                <Pill tone="primary" variant="soft" size="xs" className="shrink-0">{pxSize}</Pill>
             </div>
             <p className="text-sm text-zinc-400 mt-1 leading-relaxed">{description}</p>
             <p className="text-[10px] text-zinc-500 font-mono mt-2 bg-zinc-800 px-2 py-1 rounded-none inline-block">App Implementation: {implementation}</p>
         </div>
-    </div>
-);
-
-const BadgeDisplay: React.FC<{
-  badge: React.ReactNode;
-  title: string;
-  description: string;
-  implementation: string;
-}> = ({ badge, title, description, implementation }) => (
-    <div className="flex flex-col p-5 border border-zinc-700/50 rounded-none hover:border-zinc-500 transition-colors bg-zinc-900/20">
-        <div className="flex items-center justify-between mb-3">
-            {badge}
-        </div>
-        <h4 className="font-medium text-white mb-2">{title}</h4>
-        <p className="text-sm text-zinc-400 leading-relaxed mb-6">{description}</p>
-        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded-none inline-block w-fit mt-auto">App Implementation: {implementation}</p>
     </div>
 );
 
@@ -818,7 +808,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
             {
                 label: 'Components',
                 items: [
-                    { id: 'badges-tags', title: 'Badges & Tags' },
+                    { id: 'badges-tags', title: 'Pills' },
                     { id: 'buttons', title: 'Buttons' },
                     { id: 'cards-crates', title: 'Cards & Crates' },
                     { id: 'contextual-indicators', title: 'Contextual Indicators' },
@@ -1637,227 +1627,170 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     {/* ==================== COMPONENTS ==================== */}
 
                     <section id="badges-tags">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Badges & Tags</h2>
-                        
-                        <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4 mb-12">
-                            <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Typographic Watermark Fallback</h4>
-                            <div className="space-y-3">
-                                <p className="text-sm text-zinc-400">Used when a project (Zcene) or artist lacks a valid image. Extracts 1-3 initials and maps them to a subtle, dark gradient with massive, low-opacity text bleeding off the edges to provide texture.</p>
-                                <div className="bg-black/20 p-3 rounded-lg border border-white/5 space-y-1.5 w-fit">
-                                    <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Background:</span> bg-gradient-to-br from-zinc-800/40 to-zinc-900/80</p>
-                                    <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Typography:</span> text-8xl font-black uppercase</p>
-                                    <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Opacity:</span> text-white/10 (dashboard) / text-white/5 (sidebar)</p>
-                                    <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Alignment:</span> absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none</p>
-                                </div>
-                            </div>
-                            
-                            <div className="flex gap-4 mt-4">
-                                <div className="w-24 h-24 rounded-lg bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 border border-white/5 overflow-hidden relative">
-                                    <span className="text-5xl font-black text-white/10 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">WOC</span>
-                                </div>
-                                <div className="w-24 h-24 rounded-lg bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 border border-white/5 overflow-hidden relative">
-                                    <span className="text-5xl font-black text-white/10 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">SS</span>
-                                </div>
-                            </div>
-                        </div>
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Pills</h2>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl w-fit">ARTIST</span>
-                                }
-                                title="Artist"
-                                description="Base entity denoting an artist node in the discovery graph."
-                                implementation="text-zinc-300 bg-zinc-800/50"
-                            />
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl w-fit">LABEL</span>
-                                }
-                                title="Label"
-                                description="Base entity denoting a record label node."
-                                implementation="text-zinc-300 bg-zinc-800/50"
-                            />
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-xl w-fit">ROOT</span>
-                                }
-                                title="Root"
-                                description="Identifies the user's starting point anchor node in any populated scene."
-                                implementation="bg-yellow-500/20 text-yellow-300"
-                            />
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl w-fit">LIBRARY</span>
-                                }
-                                title="Library"
-                                description="Identified as part of the user's uploaded music library."
-                                implementation="bg-emerald-500/20 text-emerald-300"
-                            />
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl w-fit">SCENE 1</span>
-                                }
-                                title="Scene (Single)"
-                                description="Identifies scene origin in a multi-scene constellation (SCENE 1, SCENE 2, SCENE 3). Positioned first (leftmost) before entity type. Gated to projects with >= 2 populated scenes."
-                                implementation="text-zinc-300 bg-zinc-800/50"
-                            />
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl w-fit">SCENE 1 & 2</span>
-                                }
-                                title="Scene (Shared / Bridge)"
-                                description="Identifies an entity bridging multiple scenes in ascending sequence joined by ampersand (e.g. SCENE 1 & 2, SCENE 1, 2 & 3). Positioned first (leftmost) before entity type."
-                                implementation="text-zinc-300 bg-zinc-800/50"
-                            />
-                            <BadgeDisplay 
-                                badge={
-                                    <span className="text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/25 leading-none print:bg-transparent print:text-zinc-700 print:border-zinc-400 w-fit">ESSENTIAL</span>
-                                }
-                                title="Essential Release"
-                                description="Highlights 1 to 2 standout entry-point releases inside Discography or Selected Works when a catalog has 4 or more items (hidden on 3 or fewer items and on record labels). Right-aligned left of release year with monochrome print styling."
-                                implementation="bg-primary/15 text-primary border border-primary/25 print:bg-transparent print:text-zinc-700"
-                            />
-                            <BadgeDisplay
-                                badge={
-                                    <div className="flex flex-wrap items-center gap-1">
-                                        <Badge variant="scene">Groove Hardcore</Badge>
-                                        <Badge variant="scene">Bridge Scene</Badge>
+                        <div className="space-y-12">
+                            {/* Block 1: 3-Way Shape Contract */}
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-xs font-semibold text-primary uppercase tracking-widest">3-Way Shape Contract</h3>
+                                    <code className="text-[11px] font-mono text-zinc-300 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                                        &lt;Pill /&gt; (Primitives.tsx)
+                                    </code>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-zinc-400 leading-relaxed">
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold text-white">Non-Interactive Pills</span>
+                                            <Pill tone="primary" variant="outlined" size="xs" mono>rounded-full</Pill>
+                                        </div>
+                                        <p>Every static entity tag, scene label, status badge, metric pill, release callout (<code>ESSENTIAL</code>), and telemetry indicator.</p>
                                     </div>
-                                }
-                                title="Live Scene Tag (Music Library Modal)"
-                                description="Rendered via <Badge variant='scene' /> beneath checked Music Library rows using live getSceneDisplayName labels across all project scenes. Checked rows and Sort by Selected operate project-wide, clicking a checked row removes it across holding scenes, and multi-scene boards show an Adding to {activeSceneName} cue above the list."
-                                implementation="<Badge variant='scene' /> (text-zinc-200 bg-zinc-900/80 border-zinc-600/60)"
-                            />
-                        </div>
-
-                        {/* ── Discovery Network Metric Badges ── */}
-                        <div className="mt-16 space-y-8">
-                            <div className="border-b border-zinc-800 pb-4">
-                                <h3 className="text-xl font-medium text-zinc-200">Discovery Network Metric Badges</h3>
-                                <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
-                                    Rendered via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">&lt;ProjectMetricPill variant=&quot;card&quot; /&gt;</code> in card footers (and as plain tabular counts in desktop tables via <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">&lt;ProjectTableMetricValue /&gt;</code>). Each badge exposes a live discovery-network count using a <strong>label-first</strong> syntax mirroring the connections filter legends. The five metric badges always render in a fixed sequence: <code className="text-xs text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded font-mono">SCENES → ROOT ARTISTS → ARTISTS → LABELS → DEEP CUTS</code>.
-                                </p>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold text-white">Numeric Counters</span>
+                                            <ContextualIndicator size="sm" state="action">3</ContextualIndicator>
+                                        </div>
+                                        <p>Distinct proportional rounded-square counters via <code>&lt;ContextualIndicator /&gt;</code> (My Stack, ROOTS, Deep Cuts, Anchors).</p>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold text-white">Interactive Controls</span>
+                                            <span className="px-2 py-0.5 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 text-[10px] font-medium">rounded-lg / xl</span>
+                                        </div>
+                                        <p>Clickable buttons, Connections Legend toggles, Gravity root switchers, filter chips, and dropdowns.</p>
+                                    </div>
+                                </div>
                             </div>
 
-                            {/* Token Spec Grid (Live ProjectMetricPill & ProjectStatusBadge primitives) */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {/* SCENES */}
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl hover:border-zinc-500 transition-colors bg-zinc-900/20">
-                                    <div className="mb-4">
+                            {/* Block 2: Canonical <Pill /> Tone, Variant & Size Matrix */}
+                            <div className="space-y-4">
+                                <div className="border-b border-zinc-800 pb-3 flex flex-wrap items-baseline justify-between gap-2">
+                                    <h3 className="text-xl font-medium text-zinc-200">Canonical Pill Matrix (5 Tones · 3 Variants · 2 Sizes)</h3>
+                                    <span className="text-xs font-mono text-zinc-500">sm: text-[10px] px-2 py-0.5 · xs: text-[9px] px-1.5 py-0.5</span>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Pill tone="neutral" variant="soft" size="sm">ARTIST</Pill>
+                                            <Pill tone="neutral" variant="soft" size="sm">LABEL</Pill>
+                                            <Pill tone="neutral" variant="soft" size="sm">SCENE 1</Pill>
+                                            <Pill tone="neutral" variant="soft" size="sm">SCENE 1 &amp; 2</Pill>
+                                        </div>
+                                        <h4 className="font-medium text-white text-sm">Neutral (Soft &amp; Outlined)</h4>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Base entity types, Deep Cuts / Zine scene tags, UNMAPPED / ARCHIVED statuses, and neutral ledger scopes.</p>
+                                    </div>
+
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-700/80 px-3 py-2 rounded-lg">
+                                            <Pill tone="neutral" variant="recessed" size="sm">GROOVE HARDCORE</Pill>
+                                            <Pill tone="neutral" variant="recessed" size="sm">SCENE 1 &amp; BRIDGE SCENE</Pill>
+                                        </div>
+                                        <h4 className="font-medium text-white text-sm">Neutral Recessed (Music Library Rows)</h4>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Single joined uppercase live scene pill right-aligned left of the yellow check on checked Library rows (via <code>variant=&quot;recessed&quot;</code>).</p>
+                                    </div>
+
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Pill tone="primary" variant="soft" size="sm">ROOT</Pill>
+                                            <Pill tone="primary" variant="outlined" size="xs" mono>ESSENTIAL</Pill>
+                                            <Pill tone="primary" variant="soft" size="xs">CACHE HIT</Pill>
+                                            <Pill tone="primary" variant="outlined" size="sm">MAPPED</Pill>
+                                        </div>
+                                        <h4 className="font-medium text-white text-sm">Primary (Yellow Accent)</h4>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor nodes, Discography <code>ESSENTIAL</code> callouts (monochrome in print), Cache Hit, and Mapped status.</p>
+                                    </div>
+
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Pill tone="success" variant="soft" size="sm">LIBRARY</Pill>
+                                            <Pill tone="success" variant="outlined" size="xs">ACTIVE</Pill>
+                                            <Pill tone="success" variant="outlined" size="sm" mono>ADMIN · 0T</Pill>
+                                            <Pill tone="success" variant="outlined" size="sm" mono>SUPPORT CREDIT</Pill>
+                                        </div>
+                                        <h4 className="font-medium text-white text-sm">Success (Emerald)</h4>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Uploaded Library match badge, Active status, Admin 0T bypass, and positive Top-Up / Refund telemetry.</p>
+                                    </div>
+
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Pill tone="warning" variant="outlined" size="sm">COLLISION DETECTED</Pill>
+                                            <Pill tone="warning" variant="outlined" size="sm" className="animate-pulse">MAPPING...</Pill>
+                                            <Pill tone="warning" variant="outlined" size="xs" mono>24 DAYS LEFT</Pill>
+                                        </div>
+                                        <h4 className="font-medium text-white text-sm">Warning (Amber)</h4>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Disambiguation warnings, active Mapping pulse, Trash retention countdowns, and Stale Reaper alerts.</p>
+                                    </div>
+
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Pill tone="danger" variant="outlined" size="sm">FAILED</Pill>
+                                            <Pill tone="danger" variant="soft" size="sm">DISABLED</Pill>
+                                            <Pill tone="danger" variant="outlined" size="sm" mono>SUNK COST AUDIT</Pill>
+                                        </div>
+                                        <h4 className="font-medium text-white text-sm">Danger (Rose)</h4>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Failed curations, Purged status, disabled JIT guardrails, and Admin Sunk Cost Audit callouts.</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Block 3: Project Metrics & Status (2 Compact Cards) */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h4 className="font-medium text-white">Discovery Network Metric Pills</h4>
+                                        <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectMetricPill /&gt;</code>
+                                    </div>
+                                    <div className="flex items-center flex-wrap gap-1.5 p-3 bg-zinc-950 rounded-xl border border-zinc-800">
                                         <ProjectMetricPill variant="card">SCENES: 2</ProjectMetricPill>
-                                    </div>
-                                    <h4 className="font-medium text-white mb-1">SCENES</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed mb-4 flex-grow">Count of curated scenes inside the Zcene constellation. Leads the metric sequence across card footers, desktop tables, and mobile list rows.</p>
-                                    <div className="space-y-1 mt-auto">
-                                        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded inline-block">Copy: SCENES: {'{'}sceneCount{'}'}</p>
-                                    </div>
-                                </div>
-
-                                {/* ROOT ARTISTS */}
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl hover:border-zinc-500 transition-colors bg-zinc-900/20">
-                                    <div className="mb-4">
                                         <ProjectMetricPill variant="card">ROOT ARTISTS: 3</ProjectMetricPill>
-                                    </div>
-                                    <h4 className="font-medium text-white mb-1">ROOT ARTISTS</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed mb-4 flex-grow">Count of root artists the author anchored the Zcene around. Always visible — present even before the graph is mapped.</p>
-                                    <div className="space-y-1 mt-auto">
-                                        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded inline-block">Copy: ROOT ARTISTS: {'{'}seedList.length{'}'}</p>
-                                    </div>
-                                </div>
-
-                                {/* ARTISTS */}
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl hover:border-zinc-500 transition-colors bg-zinc-900/20">
-                                    <div className="mb-4">
                                         <ProjectMetricPill variant="card">ARTISTS: 24</ProjectMetricPill>
-                                    </div>
-                                    <h4 className="font-medium text-white mb-1">ARTISTS</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed mb-4 flex-grow">Count of non-root artist nodes recommended by the discovery engine. Rendered once <code className="text-xs text-primary bg-zinc-800 px-1 rounded">project.graphData</code> is present.</p>
-                                    <div className="space-y-1 mt-auto">
-                                        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded inline-block">Copy: ARTISTS: {'{'}recommendedCount{'}'}</p>
-                                    </div>
-                                </div>
-
-                                {/* LABELS */}
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl hover:border-zinc-500 transition-colors bg-zinc-900/20">
-                                    <div className="mb-4">
                                         <ProjectMetricPill variant="card">LABELS: 8</ProjectMetricPill>
-                                    </div>
-                                    <h4 className="font-medium text-white mb-1">LABELS</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed mb-4 flex-grow">Count of record label nodes mapped in the graph. Only rendered on cards when label nodes exist (muted <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">-</code> in tables when zero).</p>
-                                    <div className="space-y-1 mt-auto">
-                                        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded inline-block">Copy: LABELS: {'{'}labelCount{'}'}</p>
-                                    </div>
-                                </div>
-
-                                {/* DEEP CUTS */}
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl hover:border-zinc-500 transition-colors bg-zinc-900/20">
-                                    <div className="mb-4">
                                         <ProjectMetricPill variant="card">DEEP CUTS: 7</ProjectMetricPill>
                                     </div>
-                                    <h4 className="font-medium text-white mb-1">DEEP CUTS</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed mb-4 flex-grow">Count of artists promoted to the active Deep Cut stack (<code className="text-xs text-primary bg-zinc-800 px-1 rounded">project.activeNodes</code>). Rendered once <code className="text-xs text-primary bg-zinc-800 px-1 rounded">project.graphData</code> is present.</p>
-                                    <div className="space-y-1 mt-auto">
-                                        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded inline-block">Copy: DEEP CUTS: {'{'}deepCutsCount{'}'}</p>
-                                    </div>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        Fixed label-first sequence (<code>SCENES</code> to <code>DEEP CUTS</code>) with invariant integer labels and <code>whitespace-nowrap</code> inside <code>flex-wrap gap-1.5</code> containers so multi-pill bars never clip on 375px mobile.
+                                    </p>
                                 </div>
 
-                                {/* PROJECT STATUS */}
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl hover:border-zinc-500 transition-colors bg-zinc-900/20">
-                                    <div className="mb-4 flex flex-wrap items-center gap-2">
+                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h4 className="font-medium text-white">Project Status Pills</h4>
+                                        <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectStatusBadge /&gt;</code>
+                                    </div>
+                                    <div className="flex items-center flex-wrap gap-2 p-3 bg-zinc-950 rounded-xl border border-zinc-800">
                                         <ProjectStatusBadge status="completed" variant="table" />
                                         <ProjectStatusBadge status="draft" variant="table" />
+                                        <ProjectStatusBadge status="curating" variant="table" />
                                         <ProjectStatusBadge status="failed" variant="table" />
                                         <ProjectStatusBadge status="trashed" daysLeft={24} variant="table" />
                                     </div>
-                                    <h4 className="font-medium text-white mb-1">PROJECT STATUS</h4>
-                                    <p className="text-sm text-zinc-400 leading-relaxed mb-4 flex-grow">Governed via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge /&gt;</code>. Table rows display all states as the sole focal badge; completed grid cards suppress a redundant <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Mapped</code> chip and reserve card status tags for <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Unmapped</code>, active <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">curating</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Failed</code>, and Trash retention countdowns.</p>
-                                    <div className="space-y-1 mt-auto">
-                                        <p className="text-[10px] text-zinc-500 font-mono bg-zinc-800 px-2 py-1 rounded inline-block">Mapped: text-primary/70 bg-primary/10 border-primary/20</p>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        All project lifecycle statuses compose <code>&lt;Pill variant=&quot;outlined&quot; /&gt;</code> (<code>rounded-full</code>). Completed grid cards suppress the redundant <code>Mapped</code> pill and reserve card status overlays for <code>Unmapped</code>, <code>Mapping...</code>, <code>Failed</code>, and Trash countdowns.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Block 4: Typographic Watermark Fallback */}
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
+                                <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Typographic Watermark Fallback</h4>
+                                <div className="space-y-3">
+                                    <p className="text-sm text-zinc-400">Used when a project (Zcene) or artist lacks a valid image. Extracts 1-3 initials and maps them to a subtle, dark gradient with massive, low-opacity text bleeding off the edges to provide texture.</p>
+                                    <div className="bg-black/20 p-3 rounded-lg border border-white/5 space-y-1.5 w-fit">
+                                        <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Background:</span> bg-gradient-to-br from-zinc-800/40 to-zinc-900/80</p>
+                                        <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Typography:</span> text-8xl font-black uppercase</p>
+                                        <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Opacity:</span> text-white/10 (dashboard) / text-white/5 (sidebar)</p>
+                                        <p className="text-xs font-mono text-zinc-500"><span className="text-zinc-300">Alignment:</span> absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none</p>
                                     </div>
                                 </div>
-                            </div>
-
-                            {/* Copy Format Rule */}
-                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4">
-                                <div className="flex items-center gap-3">
-                                    <span className="material-symbols-outlined text-primary">format_quote</span>
-                                    <h4 className="text-base font-medium text-white">Label-First Copy Format</h4>
+                                <div className="flex gap-4 mt-4">
+                                    <div className="w-24 h-24 rounded-lg bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 border border-white/5 overflow-hidden relative">
+                                        <span className="text-5xl font-black text-white/10 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">WOC</span>
+                                    </div>
+                                    <div className="w-24 h-24 rounded-lg bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 border border-white/5 overflow-hidden relative">
+                                        <span className="text-5xl font-black text-white/10 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">SS</span>
+                                    </div>
                                 </div>
-                                <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                    All discovery metric badges use a <strong>label-first</strong> syntax — the descriptive label appears before the numeric value, separated by a colon and space. This mirrors the connections filter legends and creates instant visual alignment across the product.
-                                </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2">
-                                    <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-xs text-primary">&quot;SCENES: X&quot;</div>
-                                    <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-xs text-primary">&quot;ROOT ARTISTS: X&quot;</div>
-                                    <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-xs text-primary">&quot;ARTISTS: X&quot;</div>
-                                    <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-xs text-primary">&quot;LABELS: X&quot;</div>
-                                    <div className="bg-zinc-950 border border-zinc-800 rounded-lg p-3 font-mono text-xs text-primary">&quot;DEEP CUTS: X&quot;</div>
-                                </div>
-                                <p className="text-sm text-zinc-300 leading-relaxed max-w-3xl pt-1">
-                                    Because the count is always a plain integer, this format <strong>removes the need for conditional plural string formatting</strong> (e.g., &ldquo;1 Root Artist&rdquo; vs. &ldquo;2 Root Artists&rdquo;). Each label uses a fixed, invariant form and the number speaks for itself.
-                                </p>
-                            </div>
-
-                            {/* Mobile Safety Rule */}
-                            <div className="p-6 bg-zinc-900/40 border border-primary/10 rounded-xl space-y-4">
-                                <div className="flex items-center gap-3">
-                                    <span className="material-symbols-outlined text-primary">smartphone</span>
-                                    <h4 className="text-base font-medium text-white">Mobile Safety — <code className="text-sm text-primary font-mono">whitespace-nowrap</code></h4>
-                                </div>
-                                <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                    Individual badge labels <strong>must</strong> carry <code className="text-xs text-primary bg-zinc-800 px-1.5 py-0.5 rounded font-mono">whitespace-nowrap</code> so tokens like <em>&ldquo;ARTISTS: 24&rdquo;</em> never split mid-value across two lines on narrow viewports. Multi-badge groups wrap cleanly via <code className="text-xs text-zinc-300 bg-zinc-800 px-1.5 py-0.5 rounded font-mono">flex flex-wrap gap-x-1 gap-y-1.5</code>.
-                                </p>
-                                <div className="flex items-center flex-wrap gap-x-1 gap-y-1.5 p-3 bg-zinc-950 rounded-xl border border-zinc-800 max-w-sm">
-                                    <ProjectMetricPill variant="card">SCENES: 2</ProjectMetricPill>
-                                    <ProjectMetricPill variant="card">ROOT ARTISTS: 3</ProjectMetricPill>
-                                    <ProjectMetricPill variant="card">ARTISTS: 24</ProjectMetricPill>
-                                    <ProjectMetricPill variant="card">LABELS: 8</ProjectMetricPill>
-                                    <ProjectMetricPill variant="card">DEEP CUTS: 7</ProjectMetricPill>
-                                </div>
-                                <p className="text-xs text-zinc-400 leading-relaxed pt-2 border-t border-zinc-800/80">
-                                    <strong className="text-zinc-200">Ledger Filter Pill Bars &amp; Activity Badges:</strong> Filter pill bars (e.g., Discovery Ledger&apos;s <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">All</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Curations</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Deep Web Q&amp;A</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Top-Ups &amp; Refunds</code>) and ledger category/scope/status pills MUST use <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">flex flex-wrap items-center gap-1.5</code> with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> on each pill, never <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">flex-nowrap overflow-x-auto hide-scrollbar</code>, which clips trailing pills off-screen at 375px.
-                                </p>
                             </div>
                         </div>
                     </section>
@@ -3153,9 +3086,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             {demoTokenGateMode === 'low' ? 'Top Up Required to Continue' : 'Confirm Token Cost'}
                                                         </h3>
                                                         {demoTokenGateMode === 'admin' && (
-                                                            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
+                                                            <Pill tone="success" variant="outlined" size="sm" mono className="shrink-0">
                                                                 Admin · 0T
-                                                            </span>
+                                                            </Pill>
                                                         )}
                                                     </div>
                                                     <ModalCloseButton />
@@ -3167,12 +3100,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         </span>
                                                         <div className="flex flex-wrap gap-1.5">
                                                             {['Nations Afire', 'Anberlin'].map((artist) => (
-                                                                <span
-                                                                    key={artist}
-                                                                    className="text-xs font-mono bg-zinc-800/90 text-zinc-200 px-2.5 py-0.5 border border-zinc-700/70 rounded-full"
-                                                                >
+                                                                <Pill key={artist} tone="neutral" variant="outlined" size="sm" mono>
                                                                     {artist}
-                                                                </span>
+                                                                </Pill>
                                                             ))}
                                                         </div>
                                                     </div>
@@ -3242,9 +3172,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                                         <TokenIcon />
                                                         <h3 className={MODAL_TITLE_CLASS}>Top Up Zcene Tokens</h3>
-                                                        <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
+                                                        <Pill tone="warning" variant="outlined" size="sm" mono className="shrink-0">
                                                             Stripe Sim
-                                                        </span>
+                                                        </Pill>
                                                     </div>
                                                     <ModalCloseButton />
                                                 </ModalHeader>
@@ -3393,9 +3323,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         <div className="flex flex-col gap-3 p-3.5 sm:p-4 bg-amber-950/20 border border-amber-500/40 rounded-xl">
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <span className="text-white font-medium text-base truncate">Spaced</span>
-                                                                <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
+                                                                <Pill tone="warning" variant="outlined" size="sm">
                                                                     COLLISION DETECTED
-                                                                </span>
+                                                                </Pill>
                                                             </div>
                                                             <p className="text-xs text-zinc-300 font-light">
                                                                 More than one artist uses this name. Pick the right one:
@@ -3614,9 +3544,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-col gap-3 p-3.5 bg-amber-950/20 border border-amber-500/40 rounded-xl">
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="text-white font-medium text-base truncate">Spaced</span>
-                                                <span className="text-[10px] uppercase tracking-wider text-amber-400 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap">
+                                                <Pill tone="warning" variant="outlined" size="sm">
                                                     COLLISION DETECTED
-                                                </span>
+                                                </Pill>
                                             </div>
                                             <p className="text-xs text-zinc-300 font-light">
                                                 More than one artist uses this name. Pick the right one:
@@ -6673,7 +6603,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     <div className="text-primary font-mono text-[10px] mb-0.5">{s.step}</div>
                                                     <div className="text-white text-sm font-medium">{s.title}</div>
                                                 </div>
-                                                <div className="text-[9px] bg-zinc-800 text-zinc-400 px-2 py-1 rounded border border-zinc-700 uppercase font-semibold tracking-wider">{s.trigger}</div>
+                                                <Pill tone="neutral" variant="outlined" size="xs">{s.trigger}</Pill>
                                             </div>
                                         ))}
                                     </div>
@@ -7073,7 +7003,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">ACTIVE</span>
+                                                        <Pill tone="success" variant="outlined" size="xs" className="shrink-0">ACTIVE</Pill>
                                                         <span className={`${DATA_TABLE_TOKENS.primaryTitle} leading-snug`}>Madball &amp; Radiohead</span>
                                                     </div>
                                                     <span className={`block ${DATA_TABLE_TOKENS.subtitle} mt-0.5`}>9T settlement after 1T pre-flight</span>
@@ -7081,8 +7011,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <span className="text-sm font-mono tabular-nums font-bold text-zinc-200 whitespace-nowrap shrink-0">-9 T</span>
                                             </div>
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border bg-primary/15 text-primary border-primary/30 whitespace-nowrap shrink-0">Zcene Curation</span>
-                                                <span className="px-2 py-0.5 rounded-lg border border-zinc-700/80 bg-zinc-900 text-zinc-300 text-[11px] font-medium whitespace-nowrap shrink-0">Multi-Root Zcene</span>
+                                                <Pill tone="primary" variant="outlined" size="sm" className="shrink-0">Zcene Curation</Pill>
+                                                <Pill tone="neutral" variant="outlined" size="sm" className="shrink-0">Multi-Root Zcene</Pill>
                                             </div>
                                             <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/60 text-[11px] font-mono tabular-nums text-zinc-400">
                                                 <span>25 Nov 2026, 22:21</span>
@@ -7097,7 +7027,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <span className="text-sm font-mono tabular-nums font-bold text-emerald-400 whitespace-nowrap shrink-0">+100 T</span>
                                             </div>
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border bg-emerald-500/15 text-emerald-300 border-emerald-500/30 whitespace-nowrap shrink-0">Top-Up</span>
+                                                <Pill tone="success" variant="outlined" size="sm" className="shrink-0">Top-Up</Pill>
                                             </div>
                                             <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/60 text-[11px] font-mono tabular-nums text-zinc-400">
                                                 <span>25 Nov 2026, 11:26</span>
@@ -7112,7 +7042,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="min-w-0">
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                     <span className={DATA_TABLE_TOKENS.primaryTitle}>Restraining Order</span>
-                                                    <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none">ARTIST</span>
+                                                    <Pill tone="neutral" variant="soft" size="xs">ARTIST</Pill>
                                                 </div>
                                                 <p className="text-xs text-zinc-400 mt-1">via Spaced</p>
                                             </div>
@@ -7131,7 +7061,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="min-w-0">
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                     <span className={DATA_TABLE_TOKENS.primaryTitle}>Dischord Records</span>
-                                                    <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none">LABEL</span>
+                                                    <Pill tone="neutral" variant="soft" size="xs">LABEL</Pill>
                                                 </div>
                                                 <p className="text-xs text-zinc-400 mt-1">via Fugazi</p>
                                             </div>

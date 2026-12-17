@@ -8,6 +8,8 @@ import { where, documentId } from 'firebase/firestore';
 import GraphPage from '../components/GraphPage';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { InputSizes } from '../components/DesignSystem';
+import { Pill, type PillTone, type PillVariant, type PillSize } from '../components/ui/Primitives';
+import { ProjectStatusBadge } from '../components/ui/ProjectMetrics';
 import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel, normalizeArtistId, normalizeArtistMatchKey, stripCountrySlug } from '../services/artistCacheService';
 import {
   buildArtistSearchTokens,
@@ -2999,7 +3001,11 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         expect(rowBtn.className).toContain('bg-zinc-700/80');
         const checkIcon = within(rowBtn).getByText('check_circle');
         expect(checkIcon.className).toContain('text-primary');
-        expect(within(within(rowBtn).getByTestId('library-row-scene-tags')).getByText('Scene 1')).toBeInTheDocument();
+        const pill = within(rowBtn).getByTestId('library-row-scene-tags');
+        expect(pill).toHaveTextContent('Scene 1');
+        expect(pill.className).toContain('rounded-full');
+        expect(pill.className).toContain('uppercase');
+        expect(pill.className).toContain('bg-zinc-900/70');
       }
       for (const otherName of ['Alpha', 'Beta', 'Gamma']) {
         const rowBtn = within(dialog).getByText(otherName).closest('button') as HTMLButtonElement;
@@ -3150,15 +3156,19 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         expect(within(gelBtn).getByText('check_circle').className).toContain('text-primary');
         expect(within(turnstileBtn).getByText('check_circle').className).toContain('text-transparent');
 
-        expect(within(within(spacedBtn).getByTestId('library-row-scene-tags')).getByText('Scene 1')).toBeInTheDocument();
-        expect(within(within(jivebombBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2')).toBeInTheDocument();
-        expect(within(within(gelBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2')).toBeInTheDocument();
+        const spacedPill = within(spacedBtn).getByTestId('library-row-scene-tags');
+        const jivebombPill = within(jivebombBtn).getByTestId('library-row-scene-tags');
+        const gelPill = within(gelBtn).getByTestId('library-row-scene-tags');
+        expect(spacedPill).toHaveTextContent('Scene 1');
+        expect(spacedPill.className).toContain('rounded-full');
+        expect(jivebombPill).toHaveTextContent('Scene 2');
+        expect(gelPill).toHaveTextContent('Scene 2');
         expect(within(turnstileBtn).queryByTestId('library-row-scene-tags')).not.toBeInTheDocument();
 
         const listButtons = Array.from(dialog.querySelectorAll('button')).filter(btn =>
           ['Spaced', 'Jivebomb', 'Gel', 'Turnstile'].some(n => btn.textContent?.includes(n))
         );
-        expect(listButtons.map(btn => btn.querySelector('span.block.truncate')?.textContent).slice(0, 3)).toEqual(['Gel', 'Jivebomb', 'Spaced']);
+        expect(listButtons.map(btn => btn.querySelector('span.truncate')?.textContent).slice(0, 3)).toEqual(['Gel', 'Jivebomb', 'Spaced']);
       };
 
       assertAllCheckedAndTagged();
@@ -3199,8 +3209,8 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
 
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const dialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
-      const getSpacedTags = () => within(within(dialog).getByText('Spaced').closest('button')!).getByTestId('library-row-scene-tags');
-      expect(within(getSpacedTags()).getByText('Scene 1')).toBeInTheDocument();
+      const getSpacedPill = () => within(within(dialog).getByText('Spaced').closest('button')!).getByTestId('library-row-scene-tags');
+      expect(getSpacedPill()).toHaveTextContent('Scene 1');
 
       rerender(
         <GraphPage
@@ -3224,8 +3234,8 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
 
-      expect(within(getSpacedTags()).queryByText('Scene 1')).not.toBeInTheDocument();
-      expect(within(getSpacedTags()).getByText('Groove Hardcore')).toBeInTheDocument();
+      expect(getSpacedPill()).not.toHaveTextContent('Scene 1');
+      expect(getSpacedPill()).toHaveTextContent('Groove Hardcore');
     });
 
     it('renders multiple live scene badges for shared Bridge Scene artists and removes cleanly across draft and curated bridges', () => {
@@ -3340,9 +3350,11 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const draftDialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
       const spacedDraftBtn = within(draftDialog).getByText('Spaced').closest('button')!;
-      const spacedDraftTags = within(spacedDraftBtn).getByTestId('library-row-scene-tags');
-      expect(within(spacedDraftTags).getByText('Scene 1')).toBeInTheDocument();
-      expect(within(spacedDraftTags).getByText('Bridge Scene')).toBeInTheDocument();
+      const spacedDraftPill = within(spacedDraftBtn).getByTestId('library-row-scene-tags');
+      expect(spacedDraftPill).toHaveTextContent('Scene 1 & Bridge Scene');
+      expect(spacedDraftPill).toHaveAttribute('title', 'Scene 1 & Bridge Scene');
+      expect(spacedDraftPill.className).toContain('rounded-full');
+      expect(spacedDraftPill.className).toContain('uppercase');
 
       fireEvent.click(spacedDraftBtn);
       expect(draftSetup.onRemoveRootArtistFromScenes).toHaveBeenCalledWith('Spaced');
@@ -3364,9 +3376,9 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const curatedDialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
       const spacedCuratedBtn = within(curatedDialog).getByText('Spaced').closest('button')!;
-      const spacedCuratedTags = within(spacedCuratedBtn).getByTestId('library-row-scene-tags');
-      expect(within(spacedCuratedTags).getByText('Groove Hardcore')).toBeInTheDocument();
-      expect(within(spacedCuratedTags).getByText('Bridge Scene')).toBeInTheDocument();
+      const spacedCuratedPill = within(spacedCuratedBtn).getByTestId('library-row-scene-tags');
+      expect(spacedCuratedPill).toHaveTextContent('Groove Hardcore & Bridge Scene');
+      expect(spacedCuratedPill).toHaveAttribute('title', 'Groove Hardcore & Bridge Scene');
 
       fireEvent.click(spacedCuratedBtn);
       expect(curatedSetup.getState().scenes).toHaveLength(3);
@@ -3505,6 +3517,78 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
 
       expect(screen.getByText('LIBRARY')).toBeInTheDocument();
       expect(screen.getByText('ROOT')).toBeInTheDocument();
+    });
+
+    it('enforces rounded-full Pill shape contract across Pill tones/variants, ProjectStatusBadge, and DesignSystem/Ledger guardrails', () => {
+      const tones: PillTone[] = ['neutral', 'primary', 'success', 'warning', 'danger'];
+      const variants: PillVariant[] = ['soft', 'outlined', 'recessed'];
+      const sizes: PillSize[] = ['xs', 'sm'];
+
+      const { unmount } = render(
+        <div>
+          {tones.flatMap(tone =>
+            variants.flatMap(variant =>
+              sizes.map(size => (
+                <Pill
+                  key={`${tone}-${variant}-${size}`}
+                  data-testid={`pill-${tone}-${variant}-${size}`}
+                  tone={tone}
+                  variant={variant}
+                  size={size}
+                >
+                  {tone}
+                </Pill>
+              ))
+            )
+          )}
+          {(['completed', 'draft', 'curating', 'failed', 'trashed'] as const).map(status => (
+            <React.Fragment key={status}>
+              <div data-testid={`status-table-${status}`}>
+                <ProjectStatusBadge status={status} daysLeft={24} variant="table" />
+              </div>
+              <div data-testid={`status-card-${status}`}>
+                <ProjectStatusBadge status={status} daysLeft={24} variant="card" />
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+      );
+
+      for (const tone of tones) {
+        for (const variant of variants) {
+          for (const size of sizes) {
+            const el = screen.getByTestId(`pill-${tone}-${variant}-${size}`);
+            expect(el.className).toContain('rounded-full');
+            expect(el.className).toContain('uppercase');
+          }
+        }
+      }
+
+      for (const status of ['completed', 'draft', 'curating', 'failed', 'trashed'] as const) {
+        const tableSpan = screen.getByTestId(`status-table-${status}`).querySelector('span')!;
+        expect(tableSpan.className).toContain('rounded-full');
+        expect(tableSpan.className).not.toContain('rounded-md');
+        const cardEl = screen.getByTestId(`status-card-${status}`).querySelector('span');
+        if (status === 'completed') {
+          expect(cardEl).toBeNull();
+        } else {
+          expect(cardEl!.className).toContain('rounded-full');
+          expect(cardEl!.className).not.toContain('rounded-md');
+        }
+      }
+      unmount();
+
+      const designSystemSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
+      const analyticsSrc = fs.readFileSync(path.resolve(__dirname, '../components/UsageAnalyticsPage.tsx'), 'utf8');
+      const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf8');
+
+      expect(designSystemSrc).toContain("{ id: 'badges-tags', title: 'Pills' }");
+      expect(designSystemSrc).toContain('3-Way Shape Contract');
+      expect(designSystemSrc).not.toContain('Live Scene Tag (Music Library Modal)');
+      expect(designSystemSrc).not.toContain('<Badge');
+      expect(graphPageSrc).not.toContain('<Badge');
+      expect(analyticsSrc).not.toContain('purple-950/20');
+      expect(analyticsSrc).not.toContain('teal-950/20');
     });
   });
 });

@@ -28,7 +28,7 @@ import { analyticsService } from '../services/analyticsService';
 import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Badge, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
+import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -1099,6 +1099,13 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
 
 
 
+const formatJoinedSceneLabel = (labels: string[]): string => {
+  if (labels.length === 0) return '';
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
+};
+
 const LibraryDialog: React.FC<{
   isOpen: boolean;
   onClose: () => void;
@@ -1280,31 +1287,34 @@ const LibraryDialog: React.FC<{
                         {sortedAndFilteredLibraryArtists.map(artist => {
                             const sceneLabels = selectedArtistSceneLabels.get(normalizeArtistMatchKey(artist.name)) || [];
                             const isSelected = sceneLabels.length > 0;
+                            const joinedSceneLabel = formatJoinedSceneLabel(sceneLabels);
                             return (
                             <button
                                 key={artist.name}
                                 onClick={() => onArtistToggle(artist.name)}
-                                className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between gap-3 ${
+                                className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between gap-2 ${
                                     isSelected
                                         ? 'text-white bg-zinc-700/80'
                                         : 'text-zinc-300 hover:bg-zinc-800/50'
                                 }`}
                             >
-                                <div className="min-w-0 flex-1">
-                                    <span className="block truncate select-none">{artist.name}</span>
-                                    {isSelected && (
-                                        <div className="mt-1 flex flex-wrap items-center gap-1" data-testid="library-row-scene-tags">
-                                            {sceneLabels.map(label => (
-                                                <Badge key={label} variant="scene" title={label}>
-                                                    {label}
-                                                </Badge>
-                                            ))}
-                                        </div>
+                                <span className="truncate select-none min-w-0 flex-1">{artist.name}</span>
+                                <div className="flex items-center gap-2 shrink-0 max-w-[50%] sm:max-w-[55%] justify-end">
+                                    {isSelected && joinedSceneLabel && (
+                                        <Pill
+                                            tone="neutral"
+                                            variant="recessed"
+                                            size="sm"
+                                            data-testid="library-row-scene-tags"
+                                            title={joinedSceneLabel}
+                                        >
+                                            {joinedSceneLabel}
+                                        </Pill>
                                     )}
+                                    <span className={`material-symbols-outlined shrink-0 transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
+                                       check_circle
+                                    </span>
                                 </div>
-                                <span className={`material-symbols-outlined shrink-0 transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
-                                   check_circle
-                                </span>
                             </button>
                             );
                         })}

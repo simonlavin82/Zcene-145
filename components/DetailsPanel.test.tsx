@@ -1287,10 +1287,11 @@ describe('DetailsPanel', () => {
                 expect(screen.getAllByText('SCENE 3').length).toBeGreaterThan(0);
                 expect(screen.getByText('SCENE 1 & 2')).toBeInTheDocument();
 
-                // Verify exact ARTIST / LABEL matching styling on card pill (bg-zinc-800/50, no extra border)
-                const cardPills = screen.getAllByText('SCENE 1').filter(el => el.classList.contains('bg-zinc-800/50'));
+                // Verify exact canonical neutral soft Pill styling on card pill (rounded-full, bg-zinc-800/60, no extra border)
+                const cardPills = screen.getAllByText('SCENE 1').filter(el => el.classList.contains('bg-zinc-800/60'));
                 expect(cardPills.length).toBeGreaterThan(0);
-                expect(cardPills[0]).toHaveClass('bg-zinc-800/50');
+                expect(cardPills[0]).toHaveClass('rounded-full');
+                expect(cardPills[0]).toHaveClass('bg-zinc-800/60');
                 expect(cardPills[0]).toHaveClass('text-zinc-300');
                 expect(cardPills[0]).not.toHaveClass('border');
 

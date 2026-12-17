@@ -10,7 +10,7 @@ import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
 import AdSenseUnit from './AdSenseUnit';
 import { GlobalFooter } from './GlobalFooter';
-import { Button } from './ui/Primitives';
+import { Button, Pill } from './ui/Primitives';
 import { analyticsService } from '../services/analyticsService';
 import {
   ZCENE_SUPPORT_EMAIL,
@@ -461,9 +461,9 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                 <div className="bg-zinc-900/50 border border-zinc-800 p-8 space-y-8 flex flex-col rounded-none">
                     <div className="flex-grow space-y-4">
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-none">
+                            <Pill tone="primary" variant="outlined" size="sm">
                                 Settlement & Tip Jar
-                            </span>
+                            </Pill>
                         </div>
                         <h4 className="text-2xl font-bold text-white uppercase tracking-tight">Buy Me a Coffee</h4>
                         <p className="text-zinc-400 text-base leading-relaxed">

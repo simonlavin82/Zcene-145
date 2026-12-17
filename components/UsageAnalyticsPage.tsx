@@ -25,7 +25,7 @@ import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
-import { Button, ToolbarSearch } from './ui/Primitives';
+import { Button, Pill, type PillTone, ToolbarSearch } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { isAutoBridgeSceneForPricing } from '../shared/multiSceneUtils';
 
@@ -291,7 +291,7 @@ export interface UnifiedActivityRow {
     projectStatus?: 'active' | 'trashed' | 'deleted' | 'archived' | string;
     userFacingScope?: string;
     generationType?: string;
-    categoryBadge: { label: string; style: string };
+    categoryBadge: { label: string; tone: PillTone };
     delta: number;
     totalProjectTokens?: number;
     balanceAfter: number | null;
@@ -364,30 +364,30 @@ export const formatTxTimestamp = (createdAt: any): string => {
         d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 };
 
-const formatTxTypeBadge = (type: string): { label: string; style: string } => {
+const formatTxTypeBadge = (type: string): { label: string; tone: PillTone } => {
     switch (type) {
         case 'topup_simulated':
         case 'top_up_simulated':
-            return { label: 'Top-Up', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+            return { label: 'Top-Up', tone: 'success' };
         case 'admin_grant':
-            return { label: 'Admin Grant', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+            return { label: 'Admin Grant', tone: 'success' };
         case 'refund':
         case 'admin_refund':
         case 'refund_pipeline_error':
         case 'refund_error':
-            return { label: 'Auto-Refund', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+            return { label: 'Auto-Refund', tone: 'success' };
         case 'spend_preflight_lookup':
         case 'spend_preflight':
         case 'spend_escape_hatch':
-            return { label: 'Artist Lookup', style: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+            return { label: 'Artist Lookup', tone: 'warning' };
         case 'spend_deep_web':
-            return { label: 'Deep Web Q&A', style: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+            return { label: 'Deep Web Q&A', tone: 'neutral' };
         case 'clone_saved':
-            return { label: 'Shared Clone', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+            return { label: 'Shared Clone', tone: 'success' };
         case 'spend_direct_hit':
         case 'spend_live_synthesis':
         default:
-            return { label: 'Zcene Curation', style: 'bg-primary/15 text-primary border-primary/30' };
+            return { label: 'Zcene Curation', tone: 'primary' };
     }
 };
 
@@ -398,29 +398,29 @@ const renderProjectStatusBadge = (
     if (!status) return null;
     if (status === 'trashed') {
         return (
-            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
+            <Pill size="xs" variant="outlined" tone="warning" className="shrink-0">
                 TRASHED
-            </span>
+            </Pill>
         );
     }
     if (status === 'deleted' && !maskPurgedAsArchived) {
         return (
-            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-red-500/15 text-red-300 border border-red-500/30 whitespace-nowrap shrink-0">
+            <Pill size="xs" variant="outlined" tone="danger" className="shrink-0">
                 PURGED
-            </span>
+            </Pill>
         );
     }
     if (status === 'archived' || (status === 'deleted' && maskPurgedAsArchived)) {
         return (
-            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-zinc-800 text-zinc-400 border border-zinc-700 whitespace-nowrap shrink-0">
+            <Pill size="xs" variant="outlined" tone="neutral" className="shrink-0">
                 ARCHIVED
-            </span>
+            </Pill>
         );
     }
     return (
-        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">
+        <Pill size="xs" variant="outlined" tone="success" className="shrink-0">
             ACTIVE
-        </span>
+        </Pill>
     );
 };
 
@@ -1191,24 +1191,26 @@ const ActivityReceiptMobileCard: React.FC<ActivityReceiptMobileCardProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
-                <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border whitespace-nowrap inline-flex items-center shrink-0 ${row.categoryBadge.style}`}>
+                <Pill variant="outlined" size="sm" tone={row.categoryBadge.tone} className="shrink-0">
                     {row.categoryBadge.label}
-                </span>
+                </Pill>
                 {showAdminMetrics ? (
                     row.isCurationRow && row.generationType && (
-                        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border whitespace-nowrap shrink-0 ${
-                            row.generationType === 'Direct Hit'
-                                ? 'border-primary/30 text-primary bg-primary/10'
-                                : 'border-zinc-700 text-zinc-300 bg-zinc-900'
-                        }`}>
+                        <Pill
+                            variant="outlined"
+                            size="xs"
+                            mono
+                            tone={row.generationType === 'Direct Hit' ? 'primary' : 'neutral'}
+                            className="shrink-0"
+                        >
                             {row.generationType}
-                        </span>
+                        </Pill>
                     )
                 ) : (
                     row.isCurationRow && row.userFacingScope && (
-                        <span className="px-2 py-0.5 rounded-lg border border-zinc-700/80 bg-zinc-900 text-zinc-300 text-[11px] font-medium whitespace-nowrap inline-flex items-center shrink-0">
+                        <Pill variant="outlined" size="sm" tone="neutral" className="shrink-0">
                             {row.userFacingScope}
-                        </span>
+                        </Pill>
                     )
                 )}
             </div>
@@ -1284,9 +1286,9 @@ export const TokenEconomicsKeyStrip: React.FC<{ isNormalUserView: boolean }> = (
             className={`bg-zinc-900/35 border border-zinc-800/90 px-4 py-3 flex flex-col items-start gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1.5 text-xs text-zinc-400 ${RADIUS_TOKENS.frame}`}
         >
             <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary bg-primary/10 border border-primary/30 px-2 py-0.5 rounded-md whitespace-nowrap">
+                <Pill tone="primary" variant="outlined" size="sm">
                     Token Economics Key
-                </span>
+                </Pill>
                 <span className="font-mono text-zinc-200 whitespace-nowrap">
                     <strong>1T</strong> = £{TOKEN_UNIT_GBP.toFixed(2)} / ~${TOKEN_UNIT_USD.toFixed(2)} USD
                 </span>
@@ -1357,9 +1359,9 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                         <span className="text-sm font-mono text-zinc-400">
                             ~${aggregateMetrics.customerEarnedUsd.toFixed(2)}
                         </span>
-                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        <Pill tone="success" variant="outlined" size="sm" mono>
                             {aggregateMetrics.customerTokensSpent}T
-                        </span>
+                        </Pill>
                     </div>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
@@ -1424,13 +1426,14 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                             {formatSignedUsd(aggregateMetrics.customerNetProfitUsd, 2)}
                         </span>
                         {aggregateMetrics.customerGrossMarginPct !== null && (
-                            <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
-                                isProfitable
-                                    ? 'bg-primary/15 text-primary border-primary/30'
-                                    : 'bg-red-500/15 text-red-300 border-red-500/30'
-                            }`}>
+                            <Pill
+                                tone={isProfitable ? 'primary' : 'danger'}
+                                variant="outlined"
+                                size="sm"
+                                mono
+                            >
                                 {formatSignedPct(aggregateMetrics.customerGrossMarginPct, 1)}
-                            </span>
+                            </Pill>
                         )}
                     </div>
                 </div>
@@ -1542,11 +1545,11 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                                 ? `${aggregateMetrics.customerAdvancedAdoptionPct.toFixed(1)}%`
                                 : '-'}
                         </span>
-                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30">
+                        <Pill tone="primary" variant="outlined" size="sm" mono>
                             {hasCurations
                                 ? `${aggregateMetrics.customerAdvancedModeCount} / ${aggregateMetrics.customerCurationsCount}`
                                 : '0 runs'}
-                        </span>
+                        </Pill>
                     </div>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed font-mono">
@@ -1584,11 +1587,11 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                                 ? `${aggregateMetrics.customerGraduationRatePct.toFixed(1)}%`
                                 : '-'}
                         </span>
-                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        <Pill tone="success" variant="outlined" size="sm" mono>
                             {hasReturning
                                 ? `${aggregateMetrics.customerGraduatedAuthorsCount} / ${aggregateMetrics.customerReturningAuthorsCount} returning`
                                 : '0 returning'}
-                        </span>
+                        </Pill>
                     </div>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
@@ -1639,9 +1642,9 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                                 ? aggregateMetrics.customerAvgDeepCutsPerZcene.toFixed(1)
                                 : '-'}
                         </span>
-                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">
+                        <Pill tone="neutral" variant="outlined" size="sm" mono>
                             {aggregateMetrics.customerDeepCutsOpened} opened
-                        </span>
+                        </Pill>
                     </div>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
@@ -1685,9 +1688,9 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                         >
                             {topSeed ? topSeed.name : '-'}
                         </span>
-                        <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30 shrink-0">
+                        <Pill tone="primary" variant="outlined" size="sm" mono className="shrink-0">
                             {topSeed ? `${topSeed.count}x` : '0 seeds'}
-                        </span>
+                        </Pill>
                     </div>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-3 space-y-0.5 leading-relaxed">
@@ -1981,17 +1984,18 @@ const AuthorUnifiedActivityTable: React.FC<AuthorUnifiedActivityTableProps> = ({
                                         </td>
                                         <td className="p-3 text-xs whitespace-nowrap">
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap inline-flex items-center shrink-0 ${row.categoryBadge.style}`}>
+                                                <Pill variant="outlined" size="xs" tone={row.categoryBadge.tone} className="shrink-0">
                                                     {row.categoryBadge.label}
-                                                </span>
+                                                </Pill>
                                                 {row.isCurationRow && row.generationType && (
-                                                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border whitespace-nowrap ${
-                                                        row.generationType === 'Direct Hit'
-                                                            ? 'border-primary/30 text-primary bg-primary/10'
-                                                            : 'border-zinc-700 text-zinc-300 bg-zinc-900'
-                                                    }`}>
+                                                    <Pill
+                                                        variant="outlined"
+                                                        size="xs"
+                                                        mono
+                                                        tone={row.generationType === 'Direct Hit' ? 'primary' : 'neutral'}
+                                                    >
                                                         {row.generationType}
-                                                    </span>
+                                                    </Pill>
                                                 )}
                                             </div>
                                         </td>
@@ -4017,9 +4021,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 <div className="flex items-center gap-2">
                                     <span className="material-symbols-outlined text-primary !text-[18px]">redeem</span>
                                     <h3 className="text-sm font-semibold text-white">Admin Token Grant</h3>
-                                    <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    <Pill tone="success" variant="outlined" size="sm" mono>
                                         Support Credit
-                                    </span>
+                                    </Pill>
                                 </div>
                                 <span className="text-[11px] text-zinc-500">
                                     Credits wallet atomically & logs an immutable <code className="text-zinc-300">admin_grant</code> receipt.
@@ -4256,13 +4260,13 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                 </td>
                                                                 <td className="py-3.5 px-3.5 text-xs min-w-[140px] w-max whitespace-nowrap">
                                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border whitespace-nowrap inline-flex items-center shrink-0 ${row.categoryBadge.style}`}>
+                                                                        <Pill variant="outlined" size="sm" tone={row.categoryBadge.tone} className="shrink-0">
                                                                             {row.categoryBadge.label}
-                                                                        </span>
+                                                                        </Pill>
                                                                         {row.isCurationRow && row.userFacingScope && (
-                                                                            <span className="px-2 py-0.5 rounded-lg border border-zinc-700/80 bg-zinc-900 text-zinc-300 text-[11px] font-medium whitespace-nowrap inline-flex items-center shrink-0">
+                                                                            <Pill variant="outlined" size="sm" tone="neutral" className="shrink-0">
                                                                                 {row.userFacingScope}
-                                                                            </span>
+                                                                            </Pill>
                                                                         )}
                                                                     </div>
                                                                 </td>
@@ -4323,12 +4327,14 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             <div className="flex items-center gap-2.5 flex-wrap">
                                                 <h3 className="text-xl font-medium text-white">Stack Archive</h3>
                                                 {isInspectingOtherUser && (
-                                                    <span
+                                                    <Pill
                                                         data-testid="stack-archive-readonly-badge"
-                                                        className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap"
+                                                        tone="warning"
+                                                        variant="outlined"
+                                                        size="sm"
                                                     >
                                                         Read-Only Inspection
-                                                    </span>
+                                                    </Pill>
                                                 )}
                                             </div>
                                             <p className="text-xs text-zinc-400 mt-1">
@@ -4413,9 +4419,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                             <div className="min-w-0">
                                                                 <div className="flex items-center gap-2 flex-wrap">
                                                                     <span className={`${DATA_TABLE_TOKENS.primaryTitle} break-words`}>{displayTitle}</span>
-                                                                    <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none shrink-0">
+                                                                    <Pill tone="neutral" variant="soft" size="xs" className="shrink-0">
                                                                         {item.type}
-                                                                    </span>
+                                                                    </Pill>
                                                                 </div>
                                                                 <p className="text-xs text-zinc-400 mt-1 break-words">
                                                                     {item.discoveredVia ? `via ${item.discoveredVia}` : '—'}
@@ -4494,9 +4500,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                 <td className="py-3.5 px-3.5 text-sm text-zinc-200">
                                                                     <div className="flex items-center gap-2 flex-wrap min-w-0">
                                                                         <span title={displayTitle} className={`${DATA_TABLE_TOKENS.primaryTitle} block truncate max-w-[220px]`}>{displayTitle}</span>
-                                                                        <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 bg-zinc-800/70 px-1.5 py-0.5 rounded-sm leading-none shrink-0">
+                                                                        <Pill tone="neutral" variant="soft" size="xs" className="shrink-0">
                                                                             {item.type}
-                                                                        </span>
+                                                                        </Pill>
                                                                     </div>
                                                                 </td>
                                                                 <td className="py-3.5 px-3.5 text-xs text-zinc-300">
@@ -4609,11 +4615,11 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             <h3 className="text-lg sm:text-xl font-medium text-white leading-snug">
                                                 Author P&amp;L
                                             </h3>
-                                            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-400 border border-zinc-800 whitespace-nowrap">
+                                            <Pill tone="neutral" variant="outlined" size="sm" mono>
                                                 {searchTerm.trim()
                                                     ? `${filteredLedger.length} of ${ledgerData.length} ${ledgerData.length === 1 ? 'Author' : 'Authors'}`
                                                     : `${ledgerData.length} ${ledgerData.length === 1 ? 'Author' : 'Authors'}`}
-                                            </span>
+                                            </Pill>
                                         </div>
                                         <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
                                             Per-author wallet balances, token spend revenue, AI costs, and net margin.
@@ -4666,16 +4672,15 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                 />
                                             </div>
                                             
-                                            {/* 1. Static Status Badge (Design System: Badges & Tags) */}
-                                            <span 
-                                                className={`text-[10px] font-semibold uppercase tracking-widest px-2 py-0.5 rounded-xl w-fit select-none ${
-                                                    isJitEnabled 
-                                                        ? 'bg-emerald-500/20 text-emerald-300' 
-                                                        : 'bg-red-500/20 text-red-300'
-                                                }`}
+                                            {/* 1. Static Status Pill */}
+                                            <Pill
+                                                tone={isJitEnabled ? 'success' : 'danger'}
+                                                variant="soft"
+                                                size="sm"
+                                                className="w-fit"
                                             >
                                                 {isJitEnabled ? 'ACTIVE' : 'DISABLED'}
-                                            </span>
+                                            </Pill>
 
                                             {/* 2. Standard Toggle Switch (Design System: Standard Toggle Switch) */}
                                             <button
@@ -4748,13 +4753,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                     </div>
 
                                                     <div className="flex items-center gap-2 flex-wrap">
-                                                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap shrink-0 ${
-                                                            heal.entityType === 'label'
-                                                                ? 'border-teal-500/30 text-teal-400 bg-teal-950/20'
-                                                                : 'border-purple-500/30 text-purple-400 bg-purple-950/20'
-                                                        }`}>
+                                                        <Pill tone="neutral" variant="outlined" size="sm" className="shrink-0">
                                                             {heal.entityType}
-                                                        </span>
+                                                        </Pill>
                                                         <span className="text-xs text-zinc-300 truncate min-w-0">
                                                             {heal.callerEmail || heal.callerUid}
                                                             {heal.projectName ? ` · ${heal.projectName}` : heal.projectId ? ` · ${heal.projectId}` : ''}
@@ -4797,13 +4798,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                 <span className="block text-[11px] font-mono text-zinc-500 font-normal">{heal.entityId}</span>
                                                             </td>
                                                             <td className="p-3.5 text-xs">
-                                                                <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                                                                    heal.entityType === 'label'
-                                                                        ? 'border-teal-500/30 text-teal-400 bg-teal-950/20'
-                                                                        : 'border-purple-500/30 text-purple-400 bg-purple-950/20'
-                                                                }`}>
+                                                                <Pill tone="neutral" variant="outlined" size="sm">
                                                                     {heal.entityType}
-                                                                </span>
+                                                                </Pill>
                                                             </td>
                                                             <td className="p-3.5 text-xs text-zinc-300">
                                                                 <span className="font-medium text-zinc-200 block truncate max-w-[220px]" title={heal.callerEmail || heal.callerUid}>
@@ -4873,9 +4870,9 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                     content="Permanent audit ledger of in-flight pipeline failures and 5-minute stale-lock reaper recoveries, capturing refunded tokens alongside partial Gemini API spend already incurred prior to abort."
                                                 />
                                             </div>
-                                            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 whitespace-nowrap">
+                                            <Pill tone="danger" variant="outlined" size="sm" mono>
                                                 Sunk Cost Audit
-                                            </span>
+                                            </Pill>
                                         </div>
                                         <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">
                                             Audit log of failed or reaped curations, token refunds, and sunk Gemini API spend.
@@ -4918,10 +4915,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                     : fail.source === 'column2_error'
                                                         ? 'Topology Error'
                                                         : 'Worker Crash';
-                                            const sourceBadgeClass =
-                                                fail.source === 'stale_reaper'
-                                                    ? 'border-amber-500/30 text-amber-300 bg-amber-950/20'
-                                                    : 'border-rose-500/30 text-rose-300 bg-rose-950/20';
+                                            const sourceTone: PillTone =
+                                                fail.source === 'stale_reaper' ? 'warning' : 'danger';
                                             return (
                                                 <div
                                                     key={fail.id}
@@ -4952,13 +4947,13 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                                                     <div className="space-y-1">
                                                         <div className="flex flex-wrap items-center gap-1.5">
-                                                            <span className={`inline-flex text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${sourceBadgeClass}`}>
+                                                            <Pill tone={sourceTone} variant="outlined" size="sm">
                                                                 {sourceLabel}
-                                                            </span>
+                                                            </Pill>
                                                             {fail.errorCode && (
-                                                                <span className="inline-flex text-[10px] font-mono px-2 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300 whitespace-nowrap">
+                                                                <Pill tone="neutral" variant="outlined" size="xs" mono>
                                                                     {fail.errorCode}
-                                                                </span>
+                                                                </Pill>
                                                             )}
                                                         </div>
                                                         <p className="text-xs text-zinc-300 break-words">{fail.reason}</p>
@@ -5000,10 +4995,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                             : fail.source === 'column2_error'
                                                                 ? 'Topology Error'
                                                                 : 'Worker Crash';
-                                                    const sourceBadgeClass =
-                                                        fail.source === 'stale_reaper'
-                                                            ? 'border-amber-500/30 text-amber-300 bg-amber-950/20'
-                                                            : 'border-rose-500/30 text-rose-300 bg-rose-950/20';
+                                                    const sourceTone: PillTone =
+                                                        fail.source === 'stale_reaper' ? 'warning' : 'danger';
                                                     return (
                                                         <tr key={fail.id} className={DATA_TABLE_TOKENS.getDesktopRowClass(idx)}>
                                                             <td className={`p-3.5 ${DATA_TABLE_TOKENS.monoCell} text-zinc-400 whitespace-nowrap`}>
@@ -5024,13 +5017,13 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                             </td>
                                                             <td className="p-3.5 text-xs whitespace-nowrap">
                                                                 <div className="flex flex-col items-start gap-1">
-                                                                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${sourceBadgeClass}`}>
+                                                                    <Pill tone={sourceTone} variant="outlined" size="sm">
                                                                         {sourceLabel}
-                                                                    </span>
+                                                                    </Pill>
                                                                     {fail.errorCode && (
-                                                                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300">
+                                                                        <Pill tone="neutral" variant="outlined" size="xs" mono>
                                                                             {fail.errorCode}
-                                                                        </span>
+                                                                        </Pill>
                                                                     )}
                                                                 </div>
                                                             </td>
