@@ -1,13 +1,14 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
 import { where, documentId } from 'firebase/firestore';
 import GraphPage from '../components/GraphPage';
+import { DetailsPanel } from '../components/DetailsPanel';
 import { InputSizes } from '../components/DesignSystem';
-import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel } from '../services/artistCacheService';
+import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel, normalizeArtistMatchKey, stripCountrySlug } from '../services/artistCacheService';
 import {
   buildArtistSearchTokens,
   pickPrimarySearchToken,
@@ -2957,6 +2958,286 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(s5Badge.className).toContain('border-primary/40');
       expect(s5Badge.className).toContain('text-primary');
       expect(s5Title.className).toContain('text-primary');
+    });
+  });
+
+  describe('Artist Library Modal & Root Matching Parity (normalizeArtistMatchKey)', () => {
+    const now = new Date('2026-01-01T00:00:00Z');
+    const makeLib = (names: string[]) =>
+      names.map((name, idx) => ({
+        name,
+        playCount: 10,
+        dateAdded: new Date(now.getTime() - idx * 60_000),
+      }));
+
+    it('shows yellow checkmarks and floats snapped-case saved roots (SPACED, JIVEBOMB, GEL) on Sort by Selected', () => {
+      render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['Alpha', 'Spaced', 'Beta', 'Jivebomb', 'Gamma', 'Gel'])}
+          seedArtists="SPACED::JIVEBOMB::GEL"
+          scenes={[
+            {
+              sceneId: 'scene-1',
+              title: 'Scene 1',
+              customName: 'Scene 1',
+              seedArtists: 'SPACED::JIVEBOMB::GEL',
+              graphData: { nodes: [], links: [] },
+            },
+          ]}
+        />
+      );
+
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (6)').closest('.flex.flex-col') as HTMLElement;
+      expect(dialog).toBeTruthy();
+
+      for (const libName of ['Spaced', 'Jivebomb', 'Gel']) {
+        const rowBtn = within(dialog).getByText(libName).closest('button') as HTMLButtonElement;
+        expect(rowBtn.className).toContain('bg-zinc-700/80');
+        const checkIcon = within(rowBtn).getByText('check_circle');
+        expect(checkIcon.className).toContain('text-primary');
+      }
+      for (const otherName of ['Alpha', 'Beta', 'Gamma']) {
+        const rowBtn = within(dialog).getByText(otherName).closest('button') as HTMLButtonElement;
+        expect(rowBtn.className).not.toContain('bg-zinc-700/80');
+        const checkIcon = within(rowBtn).getByText('check_circle');
+        expect(checkIcon.className).toContain('text-transparent');
+      }
+
+      fireEvent.click(within(dialog).getByLabelText('Sort by Selected'));
+      const listButtons = Array.from(dialog.querySelectorAll('button')).filter(btn =>
+        ['Alpha', 'Spaced', 'Beta', 'Jivebomb', 'Gamma', 'Gel'].some(n => btn.textContent?.includes(n))
+      );
+      const renderedOrder = listButtons.map(btn => btn.querySelector('span.truncate')?.textContent);
+      expect(renderedOrder.slice(0, 3)).toEqual(['Gel', 'Jivebomb', 'Spaced']);
+      expect(renderedOrder.slice(3)).toEqual(['Alpha', 'Beta', 'Gamma']);
+    });
+
+    it('toggles snapped-case root SPACED off on first click and restores Spaced checked on second click', () => {
+      const onUpdateSeedArtists = vi.fn();
+      const Harness = () => {
+        const [seeds, setSeeds] = React.useState('SPACED');
+        return (
+          <GraphPage
+            {...baseProps}
+            libraryArtists={makeLib(['Spaced', 'Fugazi'])}
+            seedArtists={seeds}
+            scenes={[
+              {
+                sceneId: 'scene-1',
+                title: 'Scene 1',
+                customName: 'Scene 1',
+                seedArtists: seeds,
+                graphData: { nodes: [], links: [] },
+              },
+            ]}
+            onUpdateSeedArtists={(nextSeeds: string) => {
+              onUpdateSeedArtists(nextSeeds);
+              setSeeds(nextSeeds);
+            }}
+          />
+        );
+      };
+
+      render(<Harness />);
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
+
+      const getSpacedRow = () => within(dialog).getByText('Spaced').closest('button') as HTMLButtonElement;
+      expect(within(getSpacedRow()).getByText('check_circle').className).toContain('text-primary');
+
+      fireEvent.click(getSpacedRow());
+      expect(onUpdateSeedArtists).toHaveBeenNthCalledWith(1, '');
+      expect(within(getSpacedRow()).getByText('check_circle').className).toContain('text-transparent');
+
+      fireEvent.click(getSpacedRow());
+      expect(onUpdateSeedArtists).toHaveBeenNthCalledWith(2, 'Spaced');
+      expect(within(getSpacedRow()).getByText('check_circle').className).toContain('text-primary');
+    });
+
+    it('matches legacy country-suffixed root spaced-us in modal checkmark, Sort by Selected, and clean removal', () => {
+      const onUpdateSeedArtists = vi.fn();
+      const Harness = () => {
+        const [seeds, setSeeds] = React.useState('spaced-us');
+        return (
+          <GraphPage
+            {...baseProps}
+            libraryArtists={makeLib(['Alpha', 'Spaced'])}
+            seedArtists={seeds}
+            scenes={[
+              {
+                sceneId: 'scene-1',
+                title: 'Scene 1',
+                customName: 'Scene 1',
+                seedArtists: seeds,
+                graphData: { nodes: [], links: [] },
+              },
+            ]}
+            onUpdateSeedArtists={(nextSeeds: string) => {
+              onUpdateSeedArtists(nextSeeds);
+              setSeeds(nextSeeds);
+            }}
+          />
+        );
+      };
+
+      render(<Harness />);
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
+
+      const spacedRow = within(dialog).getByText('Spaced').closest('button') as HTMLButtonElement;
+      expect(within(spacedRow).getByText('check_circle').className).toContain('text-primary');
+
+      fireEvent.click(within(dialog).getByLabelText('Sort by Selected'));
+      const listButtons = Array.from(dialog.querySelectorAll('button')).filter(btn =>
+        ['Alpha', 'Spaced'].some(n => btn.textContent?.includes(n))
+      );
+      expect(listButtons.map(btn => btn.querySelector('span.truncate')?.textContent)).toEqual(['Spaced', 'Alpha']);
+
+      fireEvent.click(within(dialog).getByText('Spaced').closest('button') as HTMLButtonElement);
+      expect(onUpdateSeedArtists).toHaveBeenCalledTimes(1);
+      expect(onUpdateSeedArtists).toHaveBeenCalledWith('');
+      expect(within(within(dialog).getByText('Spaced').closest('button') as HTMLButtonElement).getByText('check_circle').className).toContain('text-transparent');
+    });
+
+    it('updates modal checkmarks and Sort by Selected per active scene in multi-scene projects', () => {
+      const multiScenes = [
+        {
+          sceneId: 'scene-1',
+          title: 'Scene 1',
+          customName: 'Scene 1',
+          seedArtists: 'SPACED',
+          graphData: { nodes: [], links: [] },
+        },
+        {
+          sceneId: 'scene-2',
+          title: 'Scene 2',
+          customName: 'Scene 2',
+          seedArtists: 'JIVEBOMB::GEL',
+          graphData: { nodes: [], links: [] },
+        },
+      ];
+
+      const { rerender } = render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['Spaced', 'Jivebomb', 'Gel', 'Turnstile'])}
+          seedArtists="SPACED"
+          scenes={multiScenes}
+          activeSceneId="scene-1"
+        />
+      );
+
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (4)').closest('.flex.flex-col') as HTMLElement;
+      fireEvent.click(within(dialog).getByLabelText('Sort by Selected'));
+
+      expect(within(within(dialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+      expect(within(within(dialog).getByText('Jivebomb').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+      expect(within(within(dialog).getByText('Gel').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+
+      rerender(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['Spaced', 'Jivebomb', 'Gel', 'Turnstile'])}
+          seedArtists="JIVEBOMB::GEL"
+          scenes={multiScenes}
+          activeSceneId="scene-2"
+        />
+      );
+
+      expect(within(within(dialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+      expect(within(within(dialog).getByText('Jivebomb').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+      expect(within(within(dialog).getByText('Gel').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+
+      const listButtons = Array.from(dialog.querySelectorAll('button')).filter(btn =>
+        ['Spaced', 'Jivebomb', 'Gel', 'Turnstile'].some(n => btn.textContent?.includes(n))
+      );
+      expect(listButtons.map(btn => btn.querySelector('span.truncate')?.textContent).slice(0, 2)).toEqual(['Gel', 'Jivebomb']);
+    });
+
+    it('preserves hyphenated and 2-letter-ending display names while documenting stripCountrySlug bare-slug behavior', () => {
+      expect(normalizeArtistMatchKey('At the Drive-In')).toBe('at-the-drive-in');
+      expect(normalizeArtistMatchKey('at-the-drive-in-us')).toBe('at-the-drive-in');
+      expect(normalizeArtistMatchKey('End It')).toBe('end-it');
+      expect(normalizeArtistMatchKey('end-it-us')).toBe('end-it');
+      expect(stripCountrySlug('At the Drive-In')).toBe('At the Drive-In');
+      expect(stripCountrySlug('End It')).toBe('End It');
+      expect(stripCountrySlug('end-it')).toBe('end');
+      expect(stripCountrySlug('at-the-drive-in')).toBe('at-the-drive');
+
+      render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['At the Drive-In', 'End It', 'End'])}
+          seedArtists="at-the-drive-in-us::end-it-us"
+          scenes={[
+            {
+              sceneId: 'scene-1',
+              title: 'Scene 1',
+              customName: 'Scene 1',
+              seedArtists: 'at-the-drive-in-us::end-it-us',
+              graphData: { nodes: [], links: [] },
+            },
+          ]}
+        />
+      );
+
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (3)').closest('.flex.flex-col') as HTMLElement;
+      expect(within(within(dialog).getByText('At the Drive-In').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+      expect(within(within(dialog).getByText('End It').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+      expect(within(within(dialog).getByText('End').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+    });
+
+    it('renders the Deep Cut LIBRARY pill for snapped-case SPACED when libraryArtists contains Spaced', () => {
+      const spacedNode = { id: 'spaced-us', canonicalId: 'spaced-us', type: 'artist' as const, label: 'SPACED', group: 0 };
+      const detailsCache = new Map([
+        [
+          'spaced-us',
+          {
+            summary: 'Buffalo hardcore punk band.',
+            details: { artist: 'SPACED', genre: 'Hardcore', origin: 'Buffalo, USA', founded: '2021' },
+            links: [],
+          },
+        ],
+      ]);
+
+      render(
+        <DetailsPanel
+          selectedNode={spacedNode as any}
+          activeNodes={[spacedNode as any]}
+          detailsCache={detailsCache as any}
+          loadingNodeIds={new Set()}
+          onTogglePinNode={vi.fn()}
+          pinnedNodes={new Set()}
+          onRefreshNode={vi.fn()}
+          error={null}
+          systemError={null}
+          graphData={{ nodes: [spacedNode as any], links: [] }}
+          libraryArtists={['Spaced']}
+          seedArtists={['SPACED']}
+          onAddArtist={vi.fn()}
+          isCollapsed={false}
+          onToggleCollapse={vi.fn()}
+          isSmallScreen={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          isGlobalLoading={false}
+          onCancelGlobalLoading={vi.fn()}
+          unreadCount={0}
+          isActive={true}
+          isMagazineViewOpen={false}
+          onMagazineViewToggle={vi.fn()}
+          chatHistories={new Map()}
+          onUpdateChatHistories={vi.fn()}
+          onAddToStack={vi.fn()}
+        />
+      );
+
+      expect(screen.getByText('LIBRARY')).toBeInTheDocument();
+      expect(screen.getByText('ROOT')).toBeInTheDocument();
     });
   });
 });

@@ -8,7 +8,7 @@ import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries'
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
-import { normalizeArtistId, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
+import { normalizeArtistId, normalizeArtistMatchKey, normalizeLabelId, titleCaseArtistId, cleanArtistDisplayName, cleanLabelDisplayName, isNodeInSeedList, getArtistDocWithRedirect, enforceArtistCacheSchema, isArtistIdMatch, stripCountrySlug } from '../services/artistCacheService';
 import { analyticsService } from '../services/analyticsService';
 import { trackZinePdfExported } from '../services/analyticsEvents';
 import { Spinner, HelpIcon, MicIcon, LoadingSpinner, DETAIL_THINKING_STEPS, StackIcon, BandcampIcon } from './Icons';
@@ -1310,7 +1310,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const prevHistoryLength = useRef(chatHistory.length);
 
     const libraryArtistSet = useMemo(
-        () => sharedLibraryArtistSet ?? new Set(libraryArtists.map(a => normalizeArtistId(a))),
+        () => sharedLibraryArtistSet ?? new Set(libraryArtists.map(a => normalizeArtistMatchKey(a)).filter(Boolean)),
         [sharedLibraryArtistSet, libraryArtists]
     );
     const effectiveArtistGraphNodes = useMemo(
@@ -1332,7 +1332,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     );
 
     const resolvedArtistName = getArtistDisplayName(details, node);
-    const normalizedArtistNodeId = isArtistNode ? normalizeArtistId(resolvedArtistName) : '';
+    const normalizedArtistNodeId = isArtistNode ? normalizeArtistMatchKey(resolvedArtistName) : '';
 
     const isLibraryArtist = isArtistNode && libraryArtistSet.has(normalizedArtistNodeId);
 
@@ -6150,7 +6150,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [graphData?.nodes]);
 
     const sharedLibraryArtistSet = useMemo(
-        () => new Set(libraryArtists.map(a => normalizeArtistId(a))),
+        () => new Set(libraryArtists.map(a => normalizeArtistMatchKey(a)).filter(Boolean)),
         [libraryArtists]
     );
 

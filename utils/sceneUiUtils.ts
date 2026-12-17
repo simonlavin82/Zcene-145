@@ -25,7 +25,7 @@ import {
   cleanArtistDisplayName,
   isArtistIdMatch,
   normalizeArtistId,
-  stripCountrySlug,
+  normalizeArtistMatchKey,
 } from '../services/artistCacheService';
 
 const DEFAULT_BRIDGE_SCENE_NAME_RE = /^bridge\s+scene(?:\s+\d+)?$/i;
@@ -96,7 +96,7 @@ export function renumberDefaultBridgeScenes(scenes: ProjectScene[]): ProjectScen
 }
 
 function getNormalizedSeedSlug(raw: string): string {
-  return normalizeArtistId(stripCountrySlug(raw.trim()));
+  return normalizeArtistMatchKey(raw);
 }
 
 export function combineBridgeSeeds(

@@ -6,11 +6,11 @@ import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   normalizeArtistId,
+  normalizeArtistMatchKey,
   normalizeLabelId,
   titleCaseArtistId,
   cleanArtistDisplayName,
   cleanLabelDisplayName,
-  stripCountrySlug,
   searchGlobalArtistSuggestions,
   GlobalArtistSuggestion,
   getPrimaryGenreLabel,
@@ -1118,7 +1118,10 @@ const LibraryDialog: React.FC<{
   const [isGenreOpen, setIsGenreOpen] = useState(false);
   const genrePopoverRef = useRef<HTMLDivElement>(null);
   
-  const selectedArtistNames = useMemo(() => new Set(selectedArtists.map(a => a.name)), [selectedArtists]);
+  const selectedArtistKeys = useMemo(
+    () => new Set(selectedArtists.map(a => normalizeArtistMatchKey(a.name)).filter(Boolean)),
+    [selectedArtists]
+  );
 
   const handleSortChange = (key: SortKey) => {
     setSortConfig(prev => {
@@ -1147,8 +1150,8 @@ const LibraryDialog: React.FC<{
   const sortedAndFilteredLibraryArtists = useMemo(() => {
     const sorted = [...libraryArtists].sort((a, b) => {
         if (sortConfig.key === 'selected') {
-            const aIsSelected = selectedArtistNames.has(a.name);
-            const bIsSelected = selectedArtistNames.has(b.name);
+            const aIsSelected = selectedArtistKeys.has(normalizeArtistMatchKey(a.name));
+            const bIsSelected = selectedArtistKeys.has(normalizeArtistMatchKey(b.name));
             if (aIsSelected === bIsSelected) return a.name.localeCompare(b.name);
             return sortConfig.direction === 'asc' ? (aIsSelected ? 1 : -1) : (aIsSelected ? -1 : 1);
         }
@@ -1178,7 +1181,7 @@ const LibraryDialog: React.FC<{
     if (!searchTerm) return genreFiltered;
     
     return genreFiltered.filter(artist => artist.name.toLowerCase().includes(searchTerm.toLowerCase()));
-  }, [libraryArtists, searchTerm, sortConfig, selectedGenres, artistGenreMap, selectedArtistNames]);
+  }, [libraryArtists, searchTerm, sortConfig, selectedGenres, artistGenreMap, selectedArtistKeys]);
 
   if (!isOpen) return null;  return (
     <ModalBackdrop className="z-[110]" onClick={onClose}>
@@ -1268,22 +1271,25 @@ const LibraryDialog: React.FC<{
                     </div>
                 ) : (
                     <div className="space-y-1">
-                        {sortedAndFilteredLibraryArtists.map(artist => (
+                        {sortedAndFilteredLibraryArtists.map(artist => {
+                            const isSelected = selectedArtistKeys.has(normalizeArtistMatchKey(artist.name));
+                            return (
                             <button
                                 key={artist.name}
                                 onClick={() => onArtistToggle(artist.name)}
                                 className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between ${
-                                    selectedArtistNames.has(artist.name)
+                                    isSelected
                                         ? 'text-white bg-zinc-700/80'
                                         : 'text-zinc-300 hover:bg-zinc-800/50'
                                 }`}
                             >
                                 <span className="truncate select-none">{artist.name}</span>
-                                <span className={`material-symbols-outlined transition-colors ${selectedArtistNames.has(artist.name) ? 'text-primary' : 'text-transparent'}`}>
+                                <span className={`material-symbols-outlined transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
                                    check_circle
                                 </span>
                             </button>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
             </div>
@@ -2292,15 +2298,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [isSceneCurated, activeScene?.curatedSeedArtists, activeScene?.graphData?.nodes, activeScene?.seedArtists, seedArtists]);
 
   const isArtistPending = useMemo(() => {
-    const normalizeSeedSlug = (s: string) => normalizeArtistId(stripCountrySlug(s));
     const currentEnabled = selectedSeedArtists
       .filter(a => a.enabled)
-      .map(a => normalizeSeedSlug(a.name))
+      .map(a => normalizeArtistMatchKey(a.name))
       .sort()
       .join('::');
     const baseline = baselineSeedArtists
       .split('::')
-      .map(s => normalizeSeedSlug(s))
+      .map(s => normalizeArtistMatchKey(s))
       .filter(Boolean)
       .sort()
       .join('::');
@@ -2321,8 +2326,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
         if (!isCurated) {
           return (s.seedArtists || '').trim().length > 0;
         }
-        const curSeeds = (s.seedArtists || '').split('::').map(normalizeSeedSlug).filter(Boolean).sort().join('::');
-        const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeSeedSlug).filter(Boolean).sort().join('::');
+        const curSeeds = (s.seedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
+        const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
         return curSeeds !== baseSeeds;
       });
     }
@@ -2397,7 +2402,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     if (searchTerm.trim()) {
       const newArtists = searchTerm.split(';').map(a => a.trim()).filter(Boolean);
       if (newArtists.length > 0) {
-        const uniqueNew = newArtists.filter(name => !currentArtists.some(s => normalizeArtistId(s.name) === normalizeArtistId(name)));
+        const uniqueNew = newArtists.filter(name => !currentArtists.some(s => normalizeArtistMatchKey(s.name) === normalizeArtistMatchKey(name)));
         
         if (currentArtists.length + uniqueNew.length > MAX_SEED_ARTISTS) {
           setShowLimitDialog(true);
@@ -2405,9 +2410,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
         }
 
         const artistsToAdd = newArtists.map(artistName => {
-          const libraryMatch = libraryArtists.find(a => normalizeArtistId(a.name) === normalizeArtistId(artistName));
+          const libraryMatch = libraryArtists.find(a => normalizeArtistMatchKey(a.name) === normalizeArtistMatchKey(artistName));
           return libraryMatch ? libraryMatch.name : artistName;
-        }).filter(name => !currentArtists.some(a => normalizeArtistId(a.name) === normalizeArtistId(name)));
+        }).filter(name => !currentArtists.some(a => normalizeArtistMatchKey(a.name) === normalizeArtistMatchKey(name)));
 
         const newBatch = artistsToAdd.map(name => ({ name, enabled: true }));
         currentArtists = [...currentArtists, ...newBatch];
@@ -2432,9 +2437,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
         if (!isCurated) {
           return (s.seedArtists || '').trim().length > 0;
         }
-        const normalizeSeedSlug = (str: string) => normalizeArtistId(stripCountrySlug(str));
-        const curSeeds = (s.seedArtists || '').split('::').map(normalizeSeedSlug).filter(Boolean).sort().join('::');
-        const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeSeedSlug).filter(Boolean).sort().join('::');
+        const curSeeds = (s.seedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
+        const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
         return curSeeds !== baseSeeds;
       });
     if (enabledArtists.length === 0 && !hasOtherPendingScenes) return;
@@ -2456,13 +2460,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
     e.preventDefault();
     const newArtists = searchTerm.split(';').map(a => a.trim()).filter(Boolean);
     if (newArtists.length > 0) {
-      const uniqueNew = newArtists.filter(name => !selectedSeedArtists.some(s => normalizeArtistId(s.name) === normalizeArtistId(name)));
+      const uniqueNew = newArtists.filter(name => !selectedSeedArtists.some(s => normalizeArtistMatchKey(s.name) === normalizeArtistMatchKey(name)));
       if (selectedSeedArtists.length + uniqueNew.length > MAX_SEED_ARTISTS) { setShowLimitDialog(true); return; }
-      const existingNorms = new Set(selectedSeedArtists.map(a => normalizeArtistId(a.name)));
+      const existingNorms = new Set(selectedSeedArtists.map(a => normalizeArtistMatchKey(a.name)));
       const artistsToAdd = newArtists.map(artistName => {
-        const libraryMatch = libraryArtists.find(a => normalizeArtistId(a.name) === normalizeArtistId(artistName));
+        const libraryMatch = libraryArtists.find(a => normalizeArtistMatchKey(a.name) === normalizeArtistMatchKey(artistName));
         return libraryMatch ? libraryMatch.name : artistName;
-      }).filter(name => !existingNorms.has(normalizeArtistId(name)));
+      }).filter(name => !existingNorms.has(normalizeArtistMatchKey(name)));
       const prevEnabledCount = selectedSeedArtists.filter(a => a.enabled).length;
       const next = [...selectedSeedArtists, ...artistsToAdd.map(name => ({ name, enabled: true }))];
       setSelectedSeedArtists(next);
@@ -2517,7 +2521,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const query = searchTerm.trim().toLowerCase();
     if (!query || !libraryArtists || libraryArtists.length === 0) return [];
 
-    const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistId(s.name)));
+    const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistMatchKey(s.name)));
     const seenNorms = new Set<string>();
 
     const startsWithMatches: ParsedArtist[] = [];
@@ -2525,7 +2529,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
     for (const artist of libraryArtists) {
       if (!artist || !artist.name) continue;
-      const norm = normalizeArtistId(artist.name);
+      const norm = normalizeArtistMatchKey(artist.name);
       if (!norm || selectedNorms.has(norm) || seenNorms.has(norm)) continue;
       seenNorms.add(norm);
 
@@ -2547,12 +2551,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const filteredGlobalSuggestions = useMemo(() => {
     if (!globalSuggestions || globalSuggestions.length === 0) return [];
 
-    const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistId(s.name)));
-    const libraryNorms = new Set(matchingLibraryArtists.map(a => normalizeArtistId(a.name)));
+    const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistMatchKey(s.name)));
+    const libraryNorms = new Set(matchingLibraryArtists.map(a => normalizeArtistMatchKey(a.name)));
     const seenGlobalNorms = new Set<string>();
 
     return globalSuggestions.filter(suggestion => {
-      const norm = normalizeArtistId(suggestion.name);
+      const norm = normalizeArtistMatchKey(suggestion.name);
       if (!norm) return false;
 
       // Always filter out if already selected as a seed
@@ -2585,8 +2589,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [matchingLibraryArtists, filteredGlobalSuggestions]);
 
   const handleSelectLibraryArtist = (artistName: string) => {
-    const normName = normalizeArtistId(artistName);
-    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistId(a.name) === normName);
+    const normName = normalizeArtistMatchKey(artistName);
+    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
     if (isAlreadySelected) {
       setSearchTerm('');
       setIsSeedDropdownOpen(false);
@@ -2612,8 +2616,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   const handleSelectGlobalArtist = (suggestion: GlobalArtistSuggestion) => {
     const artistName = suggestion.name;
-    const normName = normalizeArtistId(artistName);
-    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistId(a.name) === normName);
+    const normName = normalizeArtistMatchKey(artistName);
+    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
     if (isAlreadySelected) {
       setSearchTerm('');
       setIsSeedDropdownOpen(false);
@@ -2678,11 +2682,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
   };
   
   const handleLibraryArtistToggle = (artistName: string) => {
-    const normName = normalizeArtistId(artistName);
-    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistId(a.name) === normName);
+    const normName = normalizeArtistMatchKey(artistName);
+    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
     if (!isAlreadySelected && selectedSeedArtists.length >= MAX_SEED_ARTISTS) { setShowLimitDialog(true); return; }
     const next = isAlreadySelected
-      ? selectedSeedArtists.filter(a => normalizeArtistId(a.name) !== normName)
+      ? selectedSeedArtists.filter(a => normalizeArtistMatchKey(a.name) !== normName)
       : [...selectedSeedArtists, { name: artistName, enabled: true }];
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
@@ -3129,9 +3133,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
     if (seedsA.length === 0 || seedsB.length === 0) return null;
 
     // Suppress when adjacent scenes already share a root artist (keeps finished 3-scene triptychs completely uncluttered)
-    const slugSetA = new Set(seedsA.map(s => normalizeArtistId(stripCountrySlug(s))).filter(Boolean));
+    const slugSetA = new Set(seedsA.map(s => normalizeArtistMatchKey(s)).filter(Boolean));
     for (const s of seedsB) {
-      const slug = normalizeArtistId(stripCountrySlug(s));
+      const slug = normalizeArtistMatchKey(s);
       if (slug && slugSetA.has(slug)) return null;
     }
 
@@ -3146,7 +3150,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         for (const n of (sc.graphData?.nodes || [])) {
           if (!n || (n.type !== 'artist' && n.type !== 'label')) continue;
           const bare = stripSceneNamespace(n.canonicalId || n.id || '');
-          const norm = n.type === 'label' ? normalizeLabelId(bare) : normalizeArtistId(stripCountrySlug(bare));
+          const norm = n.type === 'label' ? normalizeLabelId(bare) : normalizeArtistMatchKey(bare);
           if (norm) set.add(`${n.type}:${norm}`);
         }
         return set;
@@ -4331,11 +4335,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const displayBadgeCount = systemError ? 0 : activeNodes.length;
 
   const handleDetailsAddArtist = useCallback((artist: string) => {
-      const normalizedArtist = normalizeArtistId(artist);
+      const normalizedArtist = normalizeArtistMatchKey(artist);
       const current = selectedSeedArtistsRef.current;
-      const isAlreadySeed = current.some(s => normalizeArtistId(s.name) === normalizedArtist);
+      const isAlreadySeed = current.some(s => normalizeArtistMatchKey(s.name) === normalizedArtist);
       const next = isAlreadySeed
-        ? current.filter(s => normalizeArtistId(s.name) !== normalizedArtist)
+        ? current.filter(s => normalizeArtistMatchKey(s.name) !== normalizedArtist)
         : [...current, { name: artist, enabled: true }];
       setSelectedSeedArtists(next);
       notifySeedArtistsChange(next);

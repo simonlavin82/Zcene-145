@@ -114,6 +114,16 @@ export const normalizeArtistId = (name: string): string => {
     .substring(0, 256);
 };
 
+/**
+ * Single source of truth for matching artist names/slugs across Library modal,
+ * active scene roots, and Deep Cut LIBRARY pill (strips trailing country suffixes
+ * before slugifying while preserving hyphenated display names).
+ */
+export const normalizeArtistMatchKey = (raw?: string | null): string => {
+  if (!raw || typeof raw !== 'string') return '';
+  return normalizeArtistId(stripCountrySlug(raw.trim()));
+};
+
 export const normalizeLabelId = (name: string): string => normalizeCanonicalLabelId(name);
 
 export const isArtistIdMatch = (a: string, b: string): boolean => {
