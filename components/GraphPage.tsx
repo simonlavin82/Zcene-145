@@ -28,7 +28,7 @@ import { analyticsService } from '../services/analyticsService';
 import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
+import { Badge, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -72,6 +72,7 @@ interface GraphPageProps {
   libraryArtists: ParsedArtist[];
   seedArtists: string;
   onUpdateSeedArtists?: (newSeeds: string) => void;
+  onRemoveRootArtistFromScenes?: (artistName: string) => void;
   onRegenerate: (newArtists: string) => void;
   onFork?: (newArtists: string) => void;
   isLoading: boolean;
@@ -1102,14 +1103,16 @@ const LibraryDialog: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   libraryArtists: ParsedArtist[];
-  selectedArtists: SelectedArtist[];
+  selectedArtistSceneLabels: Map<string, string[]>;
+  activeSceneName?: string;
+  showActiveSceneTarget?: boolean;
   onArtistToggle: (artistName: string) => void;
   uniqueGenres: string[];
   artistGenreMap: Map<string, Set<string>>;
   fileInputRef: React.RefObject<HTMLInputElement>;
   onTriggerClear: () => void;
 }> = ({
-  isOpen, onClose, libraryArtists, selectedArtists, onArtistToggle, uniqueGenres,
+  isOpen, onClose, libraryArtists, selectedArtistSceneLabels, activeSceneName, showActiveSceneTarget = false, onArtistToggle, uniqueGenres,
   artistGenreMap, fileInputRef, onTriggerClear
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -1117,11 +1120,6 @@ const LibraryDialog: React.FC<{
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [isGenreOpen, setIsGenreOpen] = useState(false);
   const genrePopoverRef = useRef<HTMLDivElement>(null);
-  
-  const selectedArtistKeys = useMemo(
-    () => new Set(selectedArtists.map(a => normalizeArtistMatchKey(a.name)).filter(Boolean)),
-    [selectedArtists]
-  );
 
   const handleSortChange = (key: SortKey) => {
     setSortConfig(prev => {
@@ -1150,8 +1148,8 @@ const LibraryDialog: React.FC<{
   const sortedAndFilteredLibraryArtists = useMemo(() => {
     const sorted = [...libraryArtists].sort((a, b) => {
         if (sortConfig.key === 'selected') {
-            const aIsSelected = selectedArtistKeys.has(normalizeArtistMatchKey(a.name));
-            const bIsSelected = selectedArtistKeys.has(normalizeArtistMatchKey(b.name));
+            const aIsSelected = (selectedArtistSceneLabels.get(normalizeArtistMatchKey(a.name))?.length ?? 0) > 0;
+            const bIsSelected = (selectedArtistSceneLabels.get(normalizeArtistMatchKey(b.name))?.length ?? 0) > 0;
             if (aIsSelected === bIsSelected) return a.name.localeCompare(b.name);
             return sortConfig.direction === 'asc' ? (aIsSelected ? 1 : -1) : (aIsSelected ? -1 : 1);
         }
@@ -1181,7 +1179,7 @@ const LibraryDialog: React.FC<{
     if (!searchTerm) return genreFiltered;
     
     return genreFiltered.filter(artist => artist.name.toLowerCase().includes(searchTerm.toLowerCase()));
-  }, [libraryArtists, searchTerm, sortConfig, selectedGenres, artistGenreMap, selectedArtistKeys]);
+  }, [libraryArtists, searchTerm, sortConfig, selectedGenres, artistGenreMap, selectedArtistSceneLabels]);
 
   if (!isOpen) return null;  return (
     <ModalBackdrop className="z-[110]" onClick={onClose}>
@@ -1261,6 +1259,14 @@ const LibraryDialog: React.FC<{
                         )}
                     </div>
                 </div>
+                {showActiveSceneTarget && activeSceneName && (
+                    <p
+                        data-testid="library-modal-target-scene"
+                        className="text-[11px] text-zinc-400 leading-tight truncate"
+                    >
+                        Adding to <span className="text-zinc-200 font-medium">{activeSceneName}</span>
+                    </p>
+                )}
             </div>
 
             <div className="flex-grow overflow-y-auto p-4" style={{ overscrollBehaviorY: 'contain' }}>
@@ -1272,19 +1278,31 @@ const LibraryDialog: React.FC<{
                 ) : (
                     <div className="space-y-1">
                         {sortedAndFilteredLibraryArtists.map(artist => {
-                            const isSelected = selectedArtistKeys.has(normalizeArtistMatchKey(artist.name));
+                            const sceneLabels = selectedArtistSceneLabels.get(normalizeArtistMatchKey(artist.name)) || [];
+                            const isSelected = sceneLabels.length > 0;
                             return (
                             <button
                                 key={artist.name}
                                 onClick={() => onArtistToggle(artist.name)}
-                                className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between ${
+                                className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between gap-3 ${
                                     isSelected
                                         ? 'text-white bg-zinc-700/80'
                                         : 'text-zinc-300 hover:bg-zinc-800/50'
                                 }`}
                             >
-                                <span className="truncate select-none">{artist.name}</span>
-                                <span className={`material-symbols-outlined transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
+                                <div className="min-w-0 flex-1">
+                                    <span className="block truncate select-none">{artist.name}</span>
+                                    {isSelected && (
+                                        <div className="mt-1 flex flex-wrap items-center gap-1" data-testid="library-row-scene-tags">
+                                            {sceneLabels.map(label => (
+                                                <Badge key={label} variant="scene" title={label}>
+                                                    {label}
+                                                </Badge>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                                <span className={`material-symbols-outlined shrink-0 transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
                                    check_circle
                                 </span>
                             </button>
@@ -1307,7 +1325,7 @@ const LibraryDialog: React.FC<{
 };
 
 const GraphPage: React.FC<GraphPageProps> = ({
-  data, baseGraph, libraryArtists, seedArtists, onUpdateSeedArtists, onRegenerate, onFork, isLoading,
+  data, baseGraph, libraryArtists, seedArtists, onUpdateSeedArtists, onRemoveRootArtistFromScenes, onRegenerate, onFork, isLoading,
   onCancelGeneration, onFileUpload, onNodeClick, selectedNode, peekedNode,
   activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, pinnedNodes, onRefreshNode, detailsError, systemError, onLogoClick, onNavigate, onClearLibrary, onClearZcene, isActive,
   chatHistories, onUpdateChatHistories, onShowToast, onRefreshUI, onAddToStack,
@@ -2328,7 +2346,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         }
         const curSeeds = (s.seedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
         const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
-        return curSeeds !== baseSeeds;
+        return curSeeds !== baseSeeds && curSeeds.length > 0;
       });
     }
 
@@ -2439,7 +2457,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         }
         const curSeeds = (s.seedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
         const baseSeeds = (s.curatedSeedArtists || '').split('::').map(normalizeArtistMatchKey).filter(Boolean).sort().join('::');
-        return curSeeds !== baseSeeds;
+        return curSeeds !== baseSeeds && curSeeds.length > 0;
       });
     if (enabledArtists.length === 0 && !hasOtherPendingScenes) return;
 
@@ -2679,18 +2697,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const next = selectedSeedArtists.filter(a => a.name !== artistToRemove);
     setSelectedSeedArtists(next);
     notifySeedArtistsChange(next);
-  };
-  
-  const handleLibraryArtistToggle = (artistName: string) => {
-    const normName = normalizeArtistMatchKey(artistName);
-    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
-    if (!isAlreadySelected && selectedSeedArtists.length >= MAX_SEED_ARTISTS) { setShowLimitDialog(true); return; }
-    const next = isAlreadySelected
-      ? selectedSeedArtists.filter(a => normalizeArtistMatchKey(a.name) !== normName)
-      : [...selectedSeedArtists, { name: artistName, enabled: true }];
-    setSelectedSeedArtists(next);
-    notifySeedArtistsChange(next);
-    if (!onboardingProgress.step1) updateOnboarding('step1');
   };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -3119,6 +3125,63 @@ const GraphPage: React.FC<GraphPageProps> = ({
     }
     return toSeedArtistsArray(scene.seedArtists);
   }, [activeSceneKeyResolved, selectedSeedArtists]);
+
+  const projectArtistSceneLabelsMap = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const entry of orderedSceneEntries) {
+      const displayName = getSceneDisplayName(entry.scene, entry.stopNumber - 1);
+      const seeds = getSceneSeedNames(entry.scene, entry.sceneKey);
+      for (const seed of seeds) {
+        const key = normalizeArtistMatchKey(seed);
+        if (!key) continue;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, [displayName]);
+        } else if (!existing.includes(displayName)) {
+          existing.push(displayName);
+        }
+      }
+    }
+    return map;
+  }, [orderedSceneEntries, getSceneSeedNames]);
+
+  const activeSceneDisplayName = useMemo(() => {
+    const activeEntry = orderedSceneEntries.find(e => e.sceneKey === activeSceneKeyResolved) || orderedSceneEntries[0];
+    return activeEntry ? getSceneDisplayName(activeEntry.scene, activeEntry.stopNumber - 1) : 'Scene 1';
+  }, [orderedSceneEntries, activeSceneKeyResolved]);
+
+  const handleLibraryArtistToggle = (artistName: string) => {
+    const normName = normalizeArtistMatchKey(artistName);
+    if (!normName) return;
+    const isSelectedAnywhere = (projectArtistSceneLabelsMap.get(normName)?.length ?? 0) > 0;
+    const isInActiveScene = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
+
+    if (isSelectedAnywhere) {
+      if (onRemoveRootArtistFromScenes) {
+        if (isInActiveScene) {
+          const nextActive = selectedSeedArtists.filter(a => normalizeArtistMatchKey(a.name) !== normName);
+          lastEmittedSeedsRef.current = nextActive.filter(a => a.enabled && a.name.trim()).map(a => a.name.trim()).join('::');
+          setSelectedSeedArtists(nextActive);
+        }
+        onRemoveRootArtistFromScenes(artistName);
+      } else if (isInActiveScene) {
+        const next = selectedSeedArtists.filter(a => normalizeArtistMatchKey(a.name) !== normName);
+        setSelectedSeedArtists(next);
+        notifySeedArtistsChange(next);
+      }
+      if (!onboardingProgress.step1) updateOnboarding('step1');
+      return;
+    }
+
+    if (selectedSeedArtists.length >= MAX_SEED_ARTISTS) {
+      setShowLimitDialog(true);
+      return;
+    }
+    const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
+    setSelectedSeedArtists(next);
+    notifySeedArtistsChange(next);
+    if (!onboardingProgress.step1) updateOnboarding('step1');
+  };
 
   const computeAdjacentCrossoverSlot = useCallback((
     entryA: typeof orderedSceneEntries[number],
@@ -4450,7 +4513,19 @@ const GraphPage: React.FC<GraphPageProps> = ({
         <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />
 
         <input type="file" accept=".csv,.txt,.xml" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
-        <LibraryDialog isOpen={isLibraryDialogOpen} onClose={() => { setIsLibraryDialogOpen(false); handlePostRootCommit(libraryOpenInitialSeedCountRef.current, selectedSeedArtists.filter(a => a.enabled).length); }} libraryArtists={libraryArtists} selectedArtists={selectedSeedArtists} onArtistToggle={handleLibraryArtistToggle} uniqueGenres={uniqueGenres} artistGenreMap={artistGenreMap} fileInputRef={fileInputRef} onTriggerClear={() => setShowConfirmDelete(true)} />
+        <LibraryDialog
+            isOpen={isLibraryDialogOpen}
+            onClose={() => { setIsLibraryDialogOpen(false); handlePostRootCommit(libraryOpenInitialSeedCountRef.current, selectedSeedArtists.filter(a => a.enabled).length); }}
+            libraryArtists={libraryArtists}
+            selectedArtistSceneLabels={projectArtistSceneLabelsMap}
+            activeSceneName={activeSceneDisplayName}
+            showActiveSceneTarget={orderedSceneEntries.length > 1}
+            onArtistToggle={handleLibraryArtistToggle}
+            uniqueGenres={uniqueGenres}
+            artistGenreMap={artistGenreMap}
+            fileInputRef={fileInputRef}
+            onTriggerClear={() => setShowConfirmDelete(true)}
+        />
         <LimitReachedDialog isOpen={showLimitDialog} onClose={() => setShowLimitDialog(false)} />
         <UpdateInterceptModal 
             isOpen={isUpdateModalOpen}

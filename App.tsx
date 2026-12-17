@@ -9,7 +9,7 @@ import { sanitizeSonicDna } from './shared/gravity';
 import { INPUT_LIMITS, clampText } from './shared/inputLimits';
 import { generateGraphData, fetchNodeDetails, resolveArtistCandidatesViaAI } from './services/geminiService';
 import { serializePersistedChatHistories } from './services/qaContextBuilder';
-import { normalizeArtistId, normalizeLabelId, readArtistCacheMany, readLabelCacheMany, writeArtistCacheMany, assembleGraphFromCache, incrementCacheHit, readLegacyArtistCache, normalizeGraphData, extractArtistSubGraph, isCacheExpired, getArtistDocWithRedirect, getEntityDocWithRedirect, getLabelDocWithRedirect, getAnyEntityDocWithRedirect, titleCaseArtistId, cleanArtistDisplayName, getProjectDisplayTitle, findCanonicalNodeForArtist, buildCompositeCacheKey, enforceArtistCacheSchema, stripUndefinedProperties, isNodeInSeedList, extractCountrySlug, triggerAssetHealing, stripCountrySlug, canonicalizeEntitySlugWithCountry, stripLeadingTheFromSlug } from './services/artistCacheService';
+import { normalizeArtistId, normalizeArtistMatchKey, normalizeLabelId, readArtistCacheMany, readLabelCacheMany, writeArtistCacheMany, assembleGraphFromCache, incrementCacheHit, readLegacyArtistCache, normalizeGraphData, extractArtistSubGraph, isCacheExpired, getArtistDocWithRedirect, getEntityDocWithRedirect, getLabelDocWithRedirect, getAnyEntityDocWithRedirect, titleCaseArtistId, cleanArtistDisplayName, getProjectDisplayTitle, findCanonicalNodeForArtist, buildCompositeCacheKey, enforceArtistCacheSchema, stripUndefinedProperties, isNodeInSeedList, extractCountrySlug, triggerAssetHealing, stripCountrySlug, canonicalizeEntitySlugWithCountry, stripLeadingTheFromSlug } from './services/artistCacheService';
 import {
   playReadyChime,
   unlockAudioContext,
@@ -2461,6 +2461,134 @@ const App: React.FC = () => {
 
     scenesRef.current = graduated;
     setScenes(graduated);
+  }, []);
+
+  const handleRemoveRootArtistFromScenes = useCallback((artistName: string) => {
+    const targetKey = normalizeArtistMatchKey(artistName);
+    if (!targetKey) return;
+
+    const prevScenes = scenesRef.current;
+    if (prevScenes.length === 0) {
+      const nextSeeds = toSeedArtistsArray(seedArtistsRef.current)
+        .filter(s => normalizeArtistMatchKey(s) !== targetKey)
+        .join('::');
+      if (nextSeeds !== seedArtistsRef.current) {
+        seedArtistsRef.current = nextSeeds;
+        setSeedArtists(nextSeeds);
+      }
+      return;
+    }
+
+    const activeId = activeSceneIdRef.current || 'scene-1';
+    const prevActiveIdx = prevScenes.findIndex(s => (s.sceneId || s.id) === activeId);
+
+    const untouchedDraftBridgeIndices = new Set<number>();
+    prevScenes.forEach((sc, scIdx) => {
+      const isMapped = (sc.graphData?.nodes?.length ?? 0) > 0;
+      const scKey = sc.sceneId || sc.id || `scene-${scIdx + 1}`;
+      if (!isMapped && (autoManagedBridgeIdsRef.current.has(scKey) || isDraftUntouchedBridgeAtIndex(prevScenes, scIdx))) {
+        untouchedDraftBridgeIndices.add(scIdx);
+        autoManagedBridgeIdsRef.current.add(scKey);
+      }
+    });
+
+    const editedSceneIds: string[] = [];
+    let didMutateNonAutoBridge = false;
+    let touchedUntouchedDraftBridge = false;
+    let touchedAnyDraft = false;
+
+    let nextScenes = prevScenes.map((sc, idx) => {
+      const scKey = sc.sceneId || sc.id || `scene-${idx + 1}`;
+      const existingSeeds = toSeedArtistsArray(sc.seedArtists);
+      const hasMatch = existingSeeds.some(s => normalizeArtistMatchKey(s) === targetKey);
+      if (!hasMatch) return sc;
+
+      const isMapped = (sc.graphData?.nodes?.length ?? 0) > 0;
+      if (!isMapped) {
+        touchedAnyDraft = true;
+      }
+
+      if (untouchedDraftBridgeIndices.has(idx)) {
+        touchedUntouchedDraftBridge = true;
+        return sc;
+      }
+
+      const filteredSeeds = existingSeeds.filter(s => normalizeArtistMatchKey(s) !== targetKey);
+      const nextSeedsStr = filteredSeeds.join('::');
+      const derivedSeedIds = filteredSeeds.map(s => normalizeArtistId(s)).filter(Boolean);
+      const existingSeedIds = Array.isArray(sc.seedIds) ? sc.seedIds : [];
+      const nextSeedIds = derivedSeedIds.map((derivedId, slotIdx) => {
+        const slotExisting = existingSeedIds[slotIdx];
+        if (slotExisting && isCanonicalSeedMatch(slotExisting, [derivedId])) {
+          return slotExisting;
+        }
+        const anyMatchingExisting = existingSeedIds.find(id => isCanonicalSeedMatch(id, [derivedId]));
+        return anyMatchingExisting || derivedId;
+      });
+
+      didMutateNonAutoBridge = true;
+      editedSceneIds.push(scKey);
+
+      return normalizeProjectScene({
+        ...sc,
+        ...resolveUpdatedSceneTitleFields(sc),
+        seedArtists: nextSeedsStr,
+        seedIds: nextSeedIds,
+        seedArtistIds: nextSeedIds,
+      }, idx);
+    });
+
+    if (!didMutateNonAutoBridge && !touchedUntouchedDraftBridge) return;
+
+    for (const editedId of editedSceneIds) {
+      nextScenes = graduateCustomizedBridgeSceneTitle({
+        scenes: nextScenes,
+        editedSceneId: editedId,
+        activeFilters: editedId === activeId ? discoveryFiltersRef.current : undefined,
+      });
+    }
+
+    let nextActiveId = activeId;
+    if (touchedAnyDraft) {
+      const reconciled = reconcileDraftBridgeScenes({
+        scenes: nextScenes,
+        activeSceneId: activeId,
+        reconcileAllPairs: true,
+        autoManagedBridgeIds: autoManagedBridgeIdsRef.current,
+        dismissedBridgeGaps: dismissedBridgeGapsRef.current,
+        hasPendingMiddleInsert: Boolean(pendingMiddleInsertRef.current),
+      });
+      autoManagedBridgeIdsRef.current = reconciled.autoManagedBridgeIds;
+      dismissedBridgeGapsRef.current = reconciled.dismissedBridgeGaps;
+      nextScenes = reconciled.scenes;
+      nextActiveId = reconciled.activeSceneId;
+
+      const wasActiveUntouchedDraftBridge = prevActiveIdx !== -1 && untouchedDraftBridgeIndices.has(prevActiveIdx);
+      const activeSurvived =
+        nextScenes.some(s => (s.sceneId || s.id) === nextActiveId) &&
+        (!wasActiveUntouchedDraftBridge || reconciled.autoManagedBridgeIds.has(nextActiveId));
+
+      if (!activeSurvived && nextScenes.length > 0) {
+        const fallbackIdx = prevActiveIdx > 0 ? Math.min(prevActiveIdx - 1, nextScenes.length - 1) : 0;
+        nextActiveId = nextScenes[fallbackIdx].sceneId || nextScenes[fallbackIdx].id || 'scene-1';
+      }
+    }
+
+    scenesRef.current = nextScenes;
+    setScenes(nextScenes);
+
+    const activeSceneObj = nextScenes.find(s => (s.sceneId || s.id) === nextActiveId) || nextScenes[0];
+    const resolvedActiveId = activeSceneObj ? (activeSceneObj.sceneId || activeSceneObj.id || nextActiveId) : nextActiveId;
+    const resolvedActiveSeeds = activeSceneObj ? toSeedArtistsString(activeSceneObj.seedArtists) : '';
+
+    if (resolvedActiveId !== activeSceneIdRef.current) {
+      activeSceneIdRef.current = resolvedActiveId;
+      setActiveSceneId(resolvedActiveId);
+    }
+    if (resolvedActiveSeeds !== seedArtistsRef.current) {
+      seedArtistsRef.current = resolvedActiveSeeds;
+      setSeedArtists(resolvedActiveSeeds);
+    }
   }, []);
 
   const handleUpdateDiscoveryFilters = useCallback((newFilters: DiscoveryFilters) => {
@@ -13765,6 +13893,7 @@ const App: React.FC = () => {
               areFiltersChanged={areFiltersChanged}
               data={formattedGraphData || EMPTY_GRAPH_DATA} baseGraph={baseGraph} libraryArtists={libraryArtists} seedArtists={seedArtists}
               onUpdateSeedArtists={handleUpdateSeedArtists}
+              onRemoveRootArtistFromScenes={handleRemoveRootArtistFromScenes}
               scenes={scenes}
               activeSceneId={activeSceneId}
               curationCompleteFocusSignal={curationCompleteFocusSignal}

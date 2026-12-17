@@ -324,6 +324,32 @@ export const ContextualIndicator: React.FC<ContextualIndicatorProps> = ({
   );
 };
 
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: 'neutral' | 'scene' | 'root' | 'library';
+}
+
+export const Badge: React.FC<BadgeProps> = ({
+  variant = 'neutral',
+  className = '',
+  children,
+  ...props
+}) => {
+  const variants: Record<NonNullable<BadgeProps['variant']>, string> = {
+    neutral: 'inline-flex items-center max-w-full truncate text-[10px] font-semibold uppercase tracking-widest text-zinc-300 bg-zinc-800/50 px-2 py-0.5 rounded-xl',
+    scene: 'inline-flex items-center max-w-full truncate text-[10px] font-medium text-zinc-200 bg-zinc-900/80 border border-zinc-600/60 px-2 py-0.5 rounded-xl leading-snug select-none',
+    root: 'inline-flex items-center max-w-full truncate text-[10px] font-semibold uppercase tracking-widest bg-yellow-500/20 text-yellow-300 px-2 py-0.5 rounded-xl',
+    library: 'inline-flex items-center max-w-full truncate text-[10px] font-semibold uppercase tracking-widest bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-xl',
+  };
+  return (
+    <span
+      className={`${variants[variant]}${className ? ` ${className}` : ''}`}
+      {...props}
+    >
+      {children}
+    </span>
+  );
+};
+
 export interface BackButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   label?: string;
   onClose?: () => void;

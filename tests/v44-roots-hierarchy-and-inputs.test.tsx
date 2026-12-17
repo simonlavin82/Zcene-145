@@ -8,7 +8,7 @@ import { where, documentId } from 'firebase/firestore';
 import GraphPage from '../components/GraphPage';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { InputSizes } from '../components/DesignSystem';
-import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel, normalizeArtistMatchKey, stripCountrySlug } from '../services/artistCacheService';
+import { searchGlobalArtistSuggestions, clearPrefixSuggestionCache, getPrimaryGenreLabel, normalizeArtistId, normalizeArtistMatchKey, stripCountrySlug } from '../services/artistCacheService';
 import {
   buildArtistSearchTokens,
   pickPrimarySearchToken,
@@ -16,6 +16,7 @@ import {
 } from '../shared/artistSearchTokens';
 import {
   graduateCustomizedBridgeSceneTitle,
+  isDraftUntouchedBridgeAtIndex,
   reconcileDraftBridgeScenes,
   renumberDefaultBridgeScenes,
   reorderDraftScenesWithBridgeReconcile,
@@ -23,7 +24,7 @@ import {
   pruneEmptyDraftScenes,
   formatDismissedBridgePairKey,
 } from '../utils/sceneUiUtils';
-import { createEmptyProjectScene, shiftSceneClusterCoordinates } from '../shared/multiSceneUtils';
+import { createEmptyProjectScene, isCanonicalSeedMatch, normalizeProjectScene, shiftSceneClusterCoordinates, toSeedArtistsArray, toSeedArtistsString } from '../shared/multiSceneUtils';
 
 const mockGetDocs = vi.fn();
 const mockGetDoc = vi.fn();
@@ -2991,12 +2992,14 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const dialog = screen.getByText('Your Music Library (6)').closest('.flex.flex-col') as HTMLElement;
       expect(dialog).toBeTruthy();
+      expect(within(dialog).queryByTestId('library-modal-target-scene')).not.toBeInTheDocument();
 
       for (const libName of ['Spaced', 'Jivebomb', 'Gel']) {
         const rowBtn = within(dialog).getByText(libName).closest('button') as HTMLButtonElement;
         expect(rowBtn.className).toContain('bg-zinc-700/80');
         const checkIcon = within(rowBtn).getByText('check_circle');
         expect(checkIcon.className).toContain('text-primary');
+        expect(within(within(rowBtn).getByTestId('library-row-scene-tags')).getByText('Scene 1')).toBeInTheDocument();
       }
       for (const otherName of ['Alpha', 'Beta', 'Gamma']) {
         const rowBtn = within(dialog).getByText(otherName).closest('button') as HTMLButtonElement;
@@ -3101,10 +3104,11 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(within(within(dialog).getByText('Spaced').closest('button') as HTMLButtonElement).getByText('check_circle').className).toContain('text-transparent');
     });
 
-    it('updates modal checkmarks and Sort by Selected per active scene in multi-scene projects', () => {
+    it('shows project-wide checkmarks, live scene tags, and Sort by Selected across Scene 1 and Scene 2 regardless of activeSceneId', () => {
       const multiScenes = [
         {
           sceneId: 'scene-1',
+          sceneIndex: 0,
           title: 'Scene 1',
           customName: 'Scene 1',
           seedArtists: 'SPACED',
@@ -3112,6 +3116,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         },
         {
           sceneId: 'scene-2',
+          sceneIndex: 1,
           title: 'Scene 2',
           customName: 'Scene 2',
           seedArtists: 'JIVEBOMB::GEL',
@@ -3131,11 +3136,32 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
 
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const dialog = screen.getByText('Your Music Library (4)').closest('.flex.flex-col') as HTMLElement;
+      expect(within(dialog).getByTestId('library-modal-target-scene')).toHaveTextContent('Adding to Scene 1');
       fireEvent.click(within(dialog).getByLabelText('Sort by Selected'));
 
-      expect(within(within(dialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-primary');
-      expect(within(within(dialog).getByText('Jivebomb').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
-      expect(within(within(dialog).getByText('Gel').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+      const assertAllCheckedAndTagged = () => {
+        const spacedBtn = within(dialog).getByText('Spaced').closest('button')!;
+        const jivebombBtn = within(dialog).getByText('Jivebomb').closest('button')!;
+        const gelBtn = within(dialog).getByText('Gel').closest('button')!;
+        const turnstileBtn = within(dialog).getByText('Turnstile').closest('button')!;
+
+        expect(within(spacedBtn).getByText('check_circle').className).toContain('text-primary');
+        expect(within(jivebombBtn).getByText('check_circle').className).toContain('text-primary');
+        expect(within(gelBtn).getByText('check_circle').className).toContain('text-primary');
+        expect(within(turnstileBtn).getByText('check_circle').className).toContain('text-transparent');
+
+        expect(within(within(spacedBtn).getByTestId('library-row-scene-tags')).getByText('Scene 1')).toBeInTheDocument();
+        expect(within(within(jivebombBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2')).toBeInTheDocument();
+        expect(within(within(gelBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2')).toBeInTheDocument();
+        expect(within(turnstileBtn).queryByTestId('library-row-scene-tags')).not.toBeInTheDocument();
+
+        const listButtons = Array.from(dialog.querySelectorAll('button')).filter(btn =>
+          ['Spaced', 'Jivebomb', 'Gel', 'Turnstile'].some(n => btn.textContent?.includes(n))
+        );
+        expect(listButtons.map(btn => btn.querySelector('span.block.truncate')?.textContent).slice(0, 3)).toEqual(['Gel', 'Jivebomb', 'Spaced']);
+      };
+
+      assertAllCheckedAndTagged();
 
       rerender(
         <GraphPage
@@ -3147,14 +3173,255 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
 
-      expect(within(within(dialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
-      expect(within(within(dialog).getByText('Jivebomb').closest('button')!).getByText('check_circle').className).toContain('text-primary');
-      expect(within(within(dialog).getByText('Gel').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+      expect(within(dialog).getByTestId('library-modal-target-scene')).toHaveTextContent('Adding to Scene 2');
+      assertAllCheckedAndTagged();
+    });
 
-      const listButtons = Array.from(dialog.querySelectorAll('button')).filter(btn =>
-        ['Spaced', 'Jivebomb', 'Gel', 'Turnstile'].some(n => btn.textContent?.includes(n))
+    it('dynamically updates checked row scene tag from Scene 1 pre-curation to Groove Hardcore post-curation', () => {
+      const { rerender } = render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['Spaced', 'Madball'])}
+          seedArtists="SPACED"
+          scenes={[
+            {
+              sceneId: 'scene-1',
+              sceneIndex: 0,
+              title: 'Scene 1',
+              name: 'Scene 1',
+              seedArtists: 'SPACED',
+              graphData: { nodes: [], links: [] },
+            },
+          ]}
+          activeSceneId="scene-1"
+        />
       );
-      expect(listButtons.map(btn => btn.querySelector('span.truncate')?.textContent).slice(0, 2)).toEqual(['Gel', 'Jivebomb']);
+
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
+      const getSpacedTags = () => within(within(dialog).getByText('Spaced').closest('button')!).getByTestId('library-row-scene-tags');
+      expect(within(getSpacedTags()).getByText('Scene 1')).toBeInTheDocument();
+
+      rerender(
+        <GraphPage
+          {...baseProps}
+          data={{ nodes: [{ id: 'scene-1::spaced-us', canonicalId: 'spaced-us', type: 'artist', label: 'SPACED', group: 0 }], links: [] }}
+          libraryArtists={makeLib(['Spaced', 'Madball'])}
+          seedArtists="SPACED"
+          scenes={[
+            {
+              sceneId: 'scene-1',
+              sceneIndex: 0,
+              title: 'SPACED',
+              name: 'SPACED',
+              curatedSceneName: 'Groove Hardcore',
+              seedArtists: 'SPACED',
+              curatedSeedArtists: 'SPACED',
+              graphData: { nodes: [{ id: 'scene-1::spaced-us', canonicalId: 'spaced-us', type: 'artist', label: 'SPACED', group: 0 }], links: [] },
+            },
+          ]}
+          activeSceneId="scene-1"
+        />
+      );
+
+      expect(within(getSpacedTags()).queryByText('Scene 1')).not.toBeInTheDocument();
+      expect(within(getSpacedTags()).getByText('Groove Hardcore')).toBeInTheDocument();
+    });
+
+    it('renders multiple live scene badges for shared Bridge Scene artists and removes cleanly across draft and curated bridges', () => {
+      const makeRemovalHarness = (initialScenes: any[], initialActiveSceneId: string) => {
+        let state = {
+          scenes: initialScenes,
+          activeSceneId: initialActiveSceneId,
+          autoManagedBridgeIds: new Set(
+            initialScenes
+              .filter((sc, idx) => (sc.graphData?.nodes?.length ?? 0) === 0 && isDraftUntouchedBridgeAtIndex(initialScenes, idx))
+              .map((sc, idx) => sc.sceneId || sc.id || `scene-${idx + 1}`)
+          ),
+          dismissedBridgeGaps: new Set<string>(),
+        };
+
+        const onRemoveRootArtistFromScenes = vi.fn((artistName: string) => {
+          const targetKey = normalizeArtistMatchKey(artistName);
+          const prevScenes = state.scenes;
+          const activeId = state.activeSceneId;
+          const prevActiveIdx = prevScenes.findIndex(s => (s.sceneId || s.id) === activeId);
+          const untouchedIdx = new Set<number>();
+          prevScenes.forEach((sc, idx) => {
+            const key = sc.sceneId || sc.id || `scene-${idx + 1}`;
+            if ((sc.graphData?.nodes?.length ?? 0) === 0 && (state.autoManagedBridgeIds.has(key) || isDraftUntouchedBridgeAtIndex(prevScenes, idx))) {
+              untouchedIdx.add(idx);
+              state.autoManagedBridgeIds.add(key);
+            }
+          });
+
+          const editedIds: string[] = [];
+          let touchedAnyDraft = false;
+          let nextScenes = prevScenes.map((sc, idx) => {
+            const key = sc.sceneId || sc.id || `scene-${idx + 1}`;
+            const seeds = toSeedArtistsArray(sc.seedArtists);
+            if (!seeds.some(s => normalizeArtistMatchKey(s) === targetKey)) return sc;
+            if ((sc.graphData?.nodes?.length ?? 0) === 0) touchedAnyDraft = true;
+            if (untouchedIdx.has(idx)) return sc;
+            const filtered = seeds.filter(s => normalizeArtistMatchKey(s) !== targetKey);
+            const derivedIds = filtered.map(s => normalizeArtistId(s)).filter(Boolean);
+            const existingIds = Array.isArray(sc.seedIds) ? sc.seedIds : [];
+            const nextSeedIds = derivedIds.map((d, slotIdx) => {
+              const slot = existingIds[slotIdx];
+              if (slot && isCanonicalSeedMatch(slot, [d])) return slot;
+              return existingIds.find(id => isCanonicalSeedMatch(id, [d])) || d;
+            });
+            editedIds.push(key);
+            return normalizeProjectScene({
+              ...sc,
+              seedArtists: filtered.join('::'),
+              seedIds: nextSeedIds,
+              seedArtistIds: nextSeedIds,
+            }, idx);
+          });
+
+          for (const eid of editedIds) {
+            nextScenes = graduateCustomizedBridgeSceneTitle({ scenes: nextScenes, editedSceneId: eid });
+          }
+
+          let nextActiveId = activeId;
+          if (touchedAnyDraft) {
+            const reconciled = reconcileDraftBridgeScenes({
+              scenes: nextScenes,
+              activeSceneId: activeId,
+              reconcileAllPairs: true,
+              autoManagedBridgeIds: state.autoManagedBridgeIds,
+              dismissedBridgeGaps: state.dismissedBridgeGaps,
+            });
+            state.autoManagedBridgeIds = reconciled.autoManagedBridgeIds;
+            state.dismissedBridgeGaps = reconciled.dismissedBridgeGaps;
+            nextScenes = reconciled.scenes;
+            nextActiveId = reconciled.activeSceneId;
+            const wasActiveUntouched = prevActiveIdx !== -1 && untouchedIdx.has(prevActiveIdx);
+            const activeSurvived =
+              nextScenes.some(s => (s.sceneId || s.id) === nextActiveId) &&
+              (!wasActiveUntouched || reconciled.autoManagedBridgeIds.has(nextActiveId));
+            if (!activeSurvived && nextScenes.length > 0) {
+              const fallbackIdx = prevActiveIdx > 0 ? Math.min(prevActiveIdx - 1, nextScenes.length - 1) : 0;
+              nextActiveId = nextScenes[fallbackIdx].sceneId || nextScenes[fallbackIdx].id || 'scene-1';
+            }
+          }
+          state = { ...state, scenes: nextScenes, activeSceneId: nextActiveId };
+        });
+
+        const Harness = () => {
+          const [, forceRender] = React.useReducer(x => x + 1, 0);
+          const activeObj = state.scenes.find(s => (s.sceneId || s.id) === state.activeSceneId) || state.scenes[0];
+          return (
+            <GraphPage
+              {...baseProps}
+              libraryArtists={makeLib(['Spaced', 'Madball'])}
+              seedArtists={toSeedArtistsString(activeObj?.seedArtists || '')}
+              scenes={state.scenes}
+              activeSceneId={state.activeSceneId}
+              onRemoveRootArtistFromScenes={(name: string) => {
+                onRemoveRootArtistFromScenes(name);
+                forceRender();
+              }}
+            />
+          );
+        };
+        return { Harness, getState: () => state, onRemoveRootArtistFromScenes };
+      };
+
+      // A. Draft board where active scene IS the untouched draft Bridge Scene (scene-2)
+      const draftScenes = [
+        { ...createEmptyProjectScene(0), seedArtists: 'Spaced', seedIds: ['spaced'] },
+        { ...createEmptyProjectScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Spaced::Madball', seedIds: ['spaced', 'madball'] },
+        { ...createEmptyProjectScene(2), seedArtists: 'Madball', seedIds: ['madball'] },
+      ];
+      const draftSetup = makeRemovalHarness(draftScenes, 'scene-2');
+      const { unmount } = render(<draftSetup.Harness />);
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const draftDialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
+      const spacedDraftBtn = within(draftDialog).getByText('Spaced').closest('button')!;
+      const spacedDraftTags = within(spacedDraftBtn).getByTestId('library-row-scene-tags');
+      expect(within(spacedDraftTags).getByText('Scene 1')).toBeInTheDocument();
+      expect(within(spacedDraftTags).getByText('Bridge Scene')).toBeInTheDocument();
+
+      fireEvent.click(spacedDraftBtn);
+      expect(draftSetup.onRemoveRootArtistFromScenes).toHaveBeenCalledWith('Spaced');
+      // Untouched draft Bridge Scene pruned cleanly and active scene fell back to surviving scene
+      expect(draftSetup.getState().scenes.map(s => s.seedArtists)).toEqual(['', 'Madball']);
+      expect(draftSetup.getState().activeSceneId).toBe('scene-1');
+      expect(within(within(draftDialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+      expect(within(within(draftDialog).getByText('Madball').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+      unmount();
+
+      // B. Curated board: removing Spaced clears both Groove Hardcore and Bridge Scene while preserving curated Bridge Scene
+      const curatedScenes = [
+        { ...createEmptyProjectScene(0), curatedSceneName: 'Groove Hardcore', seedArtists: 'SPACED', curatedSeedArtists: 'SPACED', seedIds: ['spaced-us'], graphData: { nodes: [{ id: 'scene-1::spaced-us', type: 'artist', label: 'SPACED', group: 0 }], links: [] } },
+        { ...createEmptyProjectScene(1), customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'SPACED::Madball', curatedSeedArtists: 'SPACED::Madball', seedIds: ['spaced-us', 'madball-us'], graphData: { nodes: [{ id: 'scene-2::madball-us', type: 'artist', label: 'Madball', group: 0 }], links: [] } },
+        { ...createEmptyProjectScene(2), curatedSceneName: 'NYHC', seedArtists: 'Madball', curatedSeedArtists: 'Madball', seedIds: ['madball-us'], graphData: { nodes: [{ id: 'scene-3::madball-us', type: 'artist', label: 'Madball', group: 0 }], links: [] } },
+      ];
+      const curatedSetup = makeRemovalHarness(curatedScenes, 'scene-3');
+      render(<curatedSetup.Harness />);
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const curatedDialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
+      const spacedCuratedBtn = within(curatedDialog).getByText('Spaced').closest('button')!;
+      const spacedCuratedTags = within(spacedCuratedBtn).getByTestId('library-row-scene-tags');
+      expect(within(spacedCuratedTags).getByText('Groove Hardcore')).toBeInTheDocument();
+      expect(within(spacedCuratedTags).getByText('Bridge Scene')).toBeInTheDocument();
+
+      fireEvent.click(spacedCuratedBtn);
+      expect(curatedSetup.getState().scenes).toHaveLength(3);
+      expect(curatedSetup.getState().scenes[0].seedArtists).toBe('');
+      expect(curatedSetup.getState().scenes[1].seedArtists).toBe('Madball');
+      expect(curatedSetup.getState().scenes[2].seedArtists).toBe('Madball');
+      expect(within(within(curatedDialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-transparent');
+    });
+
+    it('adds unchecked artists to active Scene 2 during auto-tease and enforces MAX_SEED_ARTISTS = 5 per active scene', () => {
+      const onUpdateSeedArtists = vi.fn();
+      const autoTeaseScenes = [
+        { ...createEmptyProjectScene(0), seedArtists: 'SPACED', seedIds: ['spaced-us'] },
+        { ...createEmptyProjectScene(1), seedArtists: '', seedIds: [] },
+      ];
+      const { rerender } = render(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['Spaced', 'Madball', 'Fugazi', 'Converge', 'Tragedy', 'Snapcase', 'Turnstile'])}
+          seedArtists=""
+          scenes={autoTeaseScenes}
+          activeSceneId="scene-2"
+          onUpdateSeedArtists={onUpdateSeedArtists}
+        />
+      );
+
+      fireEvent.click(screen.getByTitle('Open Music Library'));
+      const dialog = screen.getByText('Your Music Library (7)').closest('.flex.flex-col') as HTMLElement;
+      expect(within(dialog).getByTestId('library-modal-target-scene')).toHaveTextContent('Adding to Scene 2');
+      expect(within(within(dialog).getByText('Spaced').closest('button')!).getByText('check_circle').className).toContain('text-primary');
+
+      fireEvent.click(within(dialog).getByText('Madball').closest('button')!);
+      expect(onUpdateSeedArtists).toHaveBeenCalledWith('Madball');
+
+      // Active Scene 2 full with 5 roots -> clicking unchecked Turnstile opens LimitReachedDialog without mutating Scene 1
+      onUpdateSeedArtists.mockClear();
+      const fullScenes = [
+        { ...createEmptyProjectScene(0), seedArtists: 'SPACED', seedIds: ['spaced-us'] },
+        { ...createEmptyProjectScene(1), seedArtists: 'Madball::Fugazi::Converge::Tragedy::Snapcase', seedIds: ['madball', 'fugazi', 'converge', 'tragedy', 'snapcase'] },
+      ];
+      rerender(
+        <GraphPage
+          {...baseProps}
+          libraryArtists={makeLib(['Spaced', 'Madball', 'Fugazi', 'Converge', 'Tragedy', 'Snapcase', 'Turnstile'])}
+          seedArtists="Madball::Fugazi::Converge::Tragedy::Snapcase"
+          scenes={fullScenes}
+          activeSceneId="scene-2"
+          onUpdateSeedArtists={onUpdateSeedArtists}
+        />
+      );
+
+      fireEvent.click(within(dialog).getByText('Turnstile').closest('button')!);
+      expect(onUpdateSeedArtists).not.toHaveBeenCalled();
+      expect(screen.getByText('Artist Limit Reached')).toBeInTheDocument();
+      expect(screen.getByText('You can add up to 5 root artists per scene.')).toBeInTheDocument();
     });
 
     it('preserves hyphenated and 2-letter-ending display names while documenting stripCountrySlug bare-slug behavior', () => {

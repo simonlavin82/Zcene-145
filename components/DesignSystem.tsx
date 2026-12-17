@@ -49,6 +49,8 @@ import {
   ButtonOpticalPadding,
   Button,
   ContextualIndicator,
+  type BadgeProps,
+  Badge,
   BackButton,
   Select,
   type ZineSortBy,
@@ -82,6 +84,8 @@ export {
   Button,
   type ContextualIndicatorProps,
   ContextualIndicator,
+  type BadgeProps,
+  Badge,
   type BackButtonProps,
   BackButton,
   type SelectProps,
@@ -1713,6 +1717,17 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 title="Essential Release"
                                 description="Highlights 1 to 2 standout entry-point releases inside Discography or Selected Works when a catalog has 4 or more items (hidden on 3 or fewer items and on record labels). Right-aligned left of release year with monochrome print styling."
                                 implementation="bg-primary/15 text-primary border border-primary/25 print:bg-transparent print:text-zinc-700"
+                            />
+                            <BadgeDisplay
+                                badge={
+                                    <div className="flex flex-wrap items-center gap-1">
+                                        <Badge variant="scene">Groove Hardcore</Badge>
+                                        <Badge variant="scene">Bridge Scene</Badge>
+                                    </div>
+                                }
+                                title="Live Scene Tag (Music Library Modal)"
+                                description="Rendered via <Badge variant='scene' /> beneath checked Music Library rows using live getSceneDisplayName labels across all project scenes. Checked rows and Sort by Selected operate project-wide, clicking a checked row removes it across holding scenes, and multi-scene boards show an Adding to {activeSceneName} cue above the list."
+                                implementation="<Badge variant='scene' /> (text-zinc-200 bg-zinc-900/80 border-zinc-600/60)"
                             />
                         </div>
 
