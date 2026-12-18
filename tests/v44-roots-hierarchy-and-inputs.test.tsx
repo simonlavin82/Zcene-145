@@ -175,10 +175,11 @@ describe('V44 ROOTS Panel Section Hierarchy & h-10 Input Standardization', () =>
     expect(addSceneBtn.className).toContain('leading-none');
     expect(addSceneBtn.className).not.toContain('h-7');
 
-    // 1b. Active Scene card stays on true-black bg-zinc-950 with crisp solid border-primary outline, circular stop badge, and omits per-card root count pills
+    // 1b. Active Scene card stays on calm true-black bg-zinc-950 with neutral zinc border (no full-card yellow outline), circular stop badge, and omits per-card root count pills
     const activeSceneCard = screen.getByTestId('scene-pill-scene-1');
     expect(activeSceneCard.className).toContain('bg-zinc-950');
-    expect(activeSceneCard.className).toContain('border-primary');
+    expect(activeSceneCard.className).toContain('border-zinc-700');
+    expect(activeSceneCard.className).not.toContain('border-primary');
     expect(activeSceneCard.className).not.toContain('bg-zinc-800/60');
     expect(screen.getByTestId('scene-stop-badge-scene-1').className).toContain('rounded-full');
     expect(screen.queryByTestId('scene-root-count-scene-1')).not.toBeInTheDocument();
@@ -826,13 +827,13 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       );
 
       // Panel starts collapsed into the left rail with board-wide deduplicated root count (2, not 1)
-      expect(screen.getByTitle('Expand Panel')).toBeInTheDocument();
+      expect(screen.getByLabelText('Expand Roots')).toBeInTheDocument();
       expect(screen.queryByTitle('Collapse Panel')).not.toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /^roots$/i })).not.toBeInTheDocument();
       expect(screen.getByTestId('roots-collapsed-count')).toHaveTextContent('2');
 
       // Expanding reveals board-wide ROOTS header parity without duplicate CTA count badge
-      fireEvent.click(screen.getByTitle('Expand Panel'));
+      fireEvent.click(screen.getByLabelText('Expand Roots'));
       expect(screen.getByTestId('roots-header-count')).toHaveTextContent('2');
       expect(screen.queryByTestId('roots-cta-count')).not.toBeInTheDocument();
 
@@ -927,7 +928,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
 
       // Panel starts open for entering seed artists
       expect(screen.getByTitle('Collapse Panel')).toBeInTheDocument();
-      expect(screen.queryByTitle('Expand Panel')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Expand Roots')).not.toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /^roots$/i })).toBeInTheDocument();
     });
 
@@ -1262,14 +1263,16 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(activeStopBadge.className).toContain('border-zinc-600/80');
       expect(activeStopBadge.className).not.toContain('text-primary');
 
-      // Expanding the untouched Bridge Scene in draft mode restores yellow active accents
+      // Expanding the untouched Bridge Scene in draft mode keeps calm neutral dashed border (no full-card yellow outline)
       fireEvent.click(activeBridgeCard);
       expect(activeBridgeCard.getAttribute('data-expanded')).toBe('true');
-      expect(activeBridgeCard.className).toContain('border-primary');
-      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('border-primary/60');
-      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('text-primary');
+      expect(activeBridgeCard.className).toContain('border-dashed');
+      expect(activeBridgeCard.className).toContain('border-zinc-500');
+      expect(activeBridgeCard.className).not.toContain('border-primary');
+      expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('border-zinc-500');
+      expect(screen.getByTestId('scene-stop-badge-scene-2').className).not.toContain('text-primary');
 
-      // On a mapped Zcene, selecting the collapsed untouched Bridge Scene retains yellow active accents
+      // On a mapped multi-scene Zcene, clicking a Bridge Scene focuses the camera and lights ONLY the stop circle badge
       rerender(
         <GraphPage
           {...baseProps}
@@ -1296,8 +1299,10 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         />
       );
       const mappedBridgeCard = screen.getByTestId('scene-pill-scene-2');
+      fireEvent.click(mappedBridgeCard);
       expect(mappedBridgeCard.getAttribute('data-expanded')).toBe('false');
-      expect(mappedBridgeCard.className).toContain('border-primary');
+      expect(mappedBridgeCard.getAttribute('data-camera-focused')).toBe('true');
+      expect(mappedBridgeCard.className).not.toContain('border-primary');
       expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('border-primary/60');
       expect(screen.getByTestId('scene-stop-badge-scene-2').className).toContain('text-primary');
 
@@ -1484,10 +1489,11 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(bridgeCard.className).not.toContain('border-primary');
       expect(screen.queryByTestId('seed-input')).not.toBeInTheDocument();
 
-      // Clicking the active Bridge Scene card in draft builder mode expands it with yellow active accent
+      // Clicking the active Bridge Scene card in draft builder mode expands it with calm neutral dashed border (no full-card yellow outline)
       fireEvent.click(bridgeCard);
       expect(bridgeCard.getAttribute('data-expanded')).toBe('true');
-      expect(bridgeCard.className).toContain('border-primary');
+      expect(bridgeCard.className).toContain('border-zinc-500');
+      expect(bridgeCard.className).not.toContain('border-primary');
       expect(screen.getByTestId('seed-input')).toBeInTheDocument();
     });
 
@@ -2926,15 +2932,17 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(s3Title.className).toContain('text-zinc-200');
       expect(s3Title.className).not.toContain('text-primary');
 
-      // Clicking to expand Scene 3 restores yellow active highlight
+      // Clicking to expand Scene 3 keeps calm neutral border and white title (yellow stays reserved for focused inputs / camera-focused stop badges)
       fireEvent.click(s3Card);
       expect(s3Card.getAttribute('data-expanded')).toBe('true');
-      expect(s3Card.className).toContain('border-primary');
-      expect(s3Badge.className).toContain('text-primary');
-      expect(s3Title.className).toContain('text-primary');
+      expect(s3Card.className).toContain('border-zinc-700');
+      expect(s3Card.className).not.toContain('border-primary');
+      expect(s3Badge.className).toContain('text-zinc-200');
+      expect(s3Title.className).toContain('text-white');
+      expect(s3Title.className).not.toContain('text-primary');
       unmount();
 
-      // Mapped Zcene: collapsed active Scene 5 retains yellow border, badge, and title
+      // Mapped multi-scene Zcene: clicking Scene 5 focuses camera truthfully and lights ONLY the stop circle badge (neutral container, white title)
       const mappedScenes = [
         { ...createEmptyProjectScene(0), id: 'scene-1', sceneId: 'scene-1', seedArtists: 'Ryuichi Sakamoto', graphData: { nodes: [{ id: 'scene-1::ryuichi-sakamoto-jp', label: 'Ryuichi Sakamoto', type: 'artist', group: 1 }], links: [] } },
         { ...createEmptyProjectScene(1), id: 'scene-2', sceneId: 'scene-2', customName: 'Bridge Scene 1', title: 'Bridge Scene 1', name: 'Bridge Scene 1', seedArtists: 'Ryuichi Sakamoto::Madball', graphData: { nodes: [{ id: 'scene-2::madball-us', label: 'Madball', type: 'artist', group: 1 }], links: [] } },
@@ -2955,12 +2963,16 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       const s5Card = screen.getByTestId('scene-pill-scene-5');
       const s5Badge = screen.getByTestId('scene-stop-badge-scene-5');
       const s5Title = screen.getByTitle('Scene 5');
+      fireEvent.click(s5Card);
       expect(s5Card.getAttribute('aria-selected')).toBe('true');
       expect(s5Card.getAttribute('data-expanded')).toBe('false');
-      expect(s5Card.className).toContain('border-primary');
-      expect(s5Badge.className).toContain('border-primary/40');
+      expect(s5Card.getAttribute('data-camera-focused')).toBe('true');
+      expect(s5Card.className).toContain('border-zinc-700');
+      expect(s5Card.className).not.toContain('border-primary');
+      expect(s5Badge.className).toContain('border-primary/50');
       expect(s5Badge.className).toContain('text-primary');
-      expect(s5Title.className).toContain('text-primary');
+      expect(s5Title.className).toContain('text-white');
+      expect(s5Title.className).not.toContain('text-primary');
     });
   });
 

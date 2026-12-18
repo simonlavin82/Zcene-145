@@ -4560,7 +4560,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         const rootsPanel = screen.getByTestId('desktop-roots-panel');
         expect(rootsPanel.style.width).toBe('64px');
 
-        const expandBtn = within(rootsPanel).getByTitle('Expand Panel');
+        const expandBtn = within(rootsPanel).getByLabelText('Expand Roots');
         fireEvent.click(expandBtn);
         expect(rootsPanel.style.width).toBe('320px');
         unmount();

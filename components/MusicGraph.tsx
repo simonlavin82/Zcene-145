@@ -5,7 +5,7 @@ import * as d3 from 'd3';
 import { Loader2 } from 'lucide-react';
 import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, ProjectScene, CrossSceneLink } from '../types';
 import { LegendSymbol } from './Icons';
-import { CanvasControlStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
+import { CanvasControlStyles, CanvasSceneJumpActiveStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
 import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
 import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName, stripCountrySlug } from '../services/artistCacheService';
@@ -254,6 +254,7 @@ export interface CameraFramingParams {
     maxY: number;
     isSmallScreen: boolean;
     isCompactMode: boolean;
+    hasLeftMobileRail?: boolean;
     mode: 'fit' | 'focus';
     focusCenterX?: number;
     focusCenterY?: number;
@@ -282,6 +283,7 @@ export function computeCameraFraming({
     maxY,
     isSmallScreen,
     isCompactMode,
+    hasLeftMobileRail = false,
     mode,
     focusCenterX,
     focusCenterY,
@@ -297,7 +299,7 @@ export function computeCameraFraming({
         ? focusCenterY
         : (minY + maxY) / 2;
 
-    const paddingLeft = isSmallScreen ? 28 : (isCompactMode ? 44 : 52);
+    const paddingLeft = isSmallScreen ? (hasLeftMobileRail ? 56 : 28) : (isCompactMode ? 44 : 52);
     const paddingRight = isSmallScreen ? 60 : (isCompactMode ? 68 : 76);
     const paddingTop = isSmallScreen ? 28 : (isCompactMode ? 44 : 92);
     const paddingBottom = isSmallScreen ? 84 : (isCompactMode ? 44 : 32);
@@ -612,6 +614,10 @@ interface MusicGraphProps {
     activeSceneId?: string;
     crossSceneLinks?: CrossSceneLink[];
     focusedSceneCluster?: { sceneId: string; timestamp: number };
+    cameraFocusedSceneId?: string | null;
+    onCameraSceneFocusChange?: (sceneId: string | null) => void;
+    onJumpToScene?: (sceneId: string) => void;
+    sceneStopNumbers?: Record<string, number>;
     reorderCameraSignal?: { nonce: number; fitAll: boolean };
     dimmedSceneIds?: string[];
     dimmedDuplicateSceneIds?: string[];
@@ -1131,6 +1137,98 @@ const resolveVisibleTwinNode = (
     return rawNode;
 };
 
+export interface BuildVisibleNavigableDeckParams {
+    activeNodes?: Node[];
+    visibleNodes: Node[];
+    pinnedNodes?: Set<string>;
+    activeSceneId?: string;
+    dimmedSceneIdsSet: Set<string>;
+    dimmedDuplicateNodeIdsSet: Set<string>;
+    activeFilters: Record<FilterKeys, boolean>;
+    seedArtists: string[];
+}
+
+export const buildVisibleNavigableDeck = ({
+    activeNodes,
+    visibleNodes,
+    pinnedNodes,
+    activeSceneId,
+    dimmedSceneIdsSet,
+    dimmedDuplicateNodeIdsSet,
+    activeFilters,
+    seedArtists,
+}: BuildVisibleNavigableDeckParams): Node[] => {
+    const sourceList = activeNodes && activeNodes.length > 0 ? activeNodes : visibleNodes;
+    const entityNodes = sourceList.filter(n => n && (n.type === 'artist' || n.type === 'label'));
+
+    const pinnedSeq = pinnedNodes && pinnedNodes.size > 0 ? Array.from(pinnedNodes) : [];
+    const isPinnedEntry = (node: Node) => {
+        if (!pinnedNodes || pinnedNodes.size === 0) return false;
+        const rawId = String(node.id || '');
+        const lowerId = rawId.toLowerCase();
+        const canon = stripSceneNamespace(node.canonicalId || rawId);
+        return (
+            pinnedNodes.has(rawId) ||
+            pinnedNodes.has(lowerId) ||
+            pinnedNodes.has(canon) ||
+            pinnedNodes.has(canon.toLowerCase())
+        );
+    };
+    const getPinIndex = (node: Node) => {
+        const rawId = String(node.id || '');
+        const lowerId = rawId.toLowerCase();
+        const canon = stripSceneNamespace(node.canonicalId || rawId);
+        const canonLower = canon.toLowerCase();
+        for (const candidate of [rawId, lowerId, canon, canonLower]) {
+            const idx = pinnedSeq.indexOf(candidate);
+            if (idx !== -1) return idx;
+        }
+        return Number.MAX_SAFE_INTEGER;
+    };
+
+    const ordered = [...entityNodes].sort((a, b) => {
+        const aPinned = isPinnedEntry(a);
+        const bPinned = isPinnedEntry(b);
+        if (aPinned && !bPinned) return -1;
+        if (!aPinned && bPinned) return 1;
+        if (aPinned && bPinned) return getPinIndex(a) - getPinIndex(b);
+        const isLabelA = a.type === 'label';
+        const isLabelB = b.type === 'label';
+        if (!isLabelA && isLabelB) return -1;
+        if (isLabelA && !isLabelB) return 1;
+        return 0;
+    });
+
+    const seenKeys = new Set<string>();
+    const deck: Node[] = [];
+    for (const entry of ordered) {
+        const canonRaw = stripSceneNamespace(entry.canonicalId || entry.id);
+        const canonKey = `${entry.type}::${normalizeCanonicalEntityId(canonRaw) || canonRaw.toLowerCase()}`;
+        if (seenKeys.has(canonKey)) continue;
+
+        const resolved = resolveVisibleTwinNode(
+            entry,
+            visibleNodes,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet,
+            activeFilters,
+            seedArtists
+        );
+        if (
+            !resolved ||
+            isNodeInDimmedScene(resolved, dimmedSceneIdsSet) ||
+            isNodeDimmedDuplicate(resolved, dimmedDuplicateNodeIdsSet) ||
+            isNodeFilteredOut(resolved, activeFilters, seedArtists)
+        ) {
+            continue;
+        }
+        seenKeys.add(canonKey);
+        deck.push(resolved);
+    }
+    return deck;
+};
+
 export interface ResolveNavigableSnippetTargetParams {
     targetNodeId?: string;
     visibleNodes: Node[];
@@ -1222,7 +1320,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
     legendRef, onInteraction, onLegendInteraction, isGuest,
-    detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, dimmedDuplicateSceneIds = EMPTY_DIMMED_SCENE_IDS, sceneDuplicateCounts, onToggleDimScene, onToggleDimDuplicates, onSimulationComplete, onCoordinatesSettled
+    detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, cameraFocusedSceneId = null, onCameraSceneFocusChange, onJumpToScene, sceneStopNumbers, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, dimmedDuplicateSceneIds = EMPTY_DIMMED_SCENE_IDS, sceneDuplicateCounts, onToggleDimScene, onToggleDimDuplicates, onSimulationComplete, onCoordinatesSettled
 }) => {
     const dimmedSceneIdsSet = useMemo(() => new Set(dimmedSceneIds), [dimmedSceneIds]);
     const dimmedSceneIdsRef = useRef<Set<string>>(dimmedSceneIdsSet);
@@ -1249,6 +1347,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const wasAllPinnedAtStartRef = useRef<boolean>(false);
     const lastSceneFingerprintRef = useRef<string>('');
     const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+    const zoomStartTransformRef = useRef<{ x: number; y: number; k: number } | null>(null);
+    const onCameraSceneFocusChangeRef = useRef(onCameraSceneFocusChange);
+    useEffect(() => {
+        onCameraSceneFocusChangeRef.current = onCameraSceneFocusChange;
+    }, [onCameraSceneFocusChange]);
     const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
     const [highlightedNodes, setHighlightedNodes] = useState<Set<string>>(new Set());
     const [isLegendExpanded, setIsLegendExpanded] = useState(false);
@@ -1647,7 +1750,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const handleZoomIn = () => {
         if (svgRef.current && zoomRef.current) {
             userHasManuallyZoomedRef.current = true;
-            d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, ZOOM_IN_STEP_MULTIPLIER);
+            onCameraSceneFocusChangeRef.current?.(null);
+            d3.select(svgRef.current).interrupt().transition().duration(300).ease(d3.easeCubicOut).call(zoomRef.current.scaleBy, ZOOM_IN_STEP_MULTIPLIER);
         }
     };
 
@@ -1655,11 +1759,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (svgRef.current && zoomRef.current) {
             userHasManuallyZoomedRef.current = true;
             stopTracking();
-            d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, ZOOM_OUT_STEP_MULTIPLIER);
+            onCameraSceneFocusChangeRef.current?.(null);
+            d3.select(svgRef.current).interrupt().transition().duration(300).ease(d3.easeCubicOut).call(zoomRef.current.scaleBy, ZOOM_OUT_STEP_MULTIPLIER);
         }
     };
 
     const handleCenter = () => {
+        onCameraSceneFocusChangeRef.current?.(null);
         if (fitGraphToScreenRef.current) {
             fitGraphToScreenRef.current(750);
         }
@@ -1948,6 +2054,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     useEffect(() => {
         if (highlightedNodes.size > 0) {
             const [matchedId] = highlightedNodes;
+            onCameraSceneFocusChangeRef.current?.(null);
             startTracking(String(matchedId));
         }
     }, [highlightedNodes, startTracking]);
@@ -2044,6 +2151,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             maxY,
             isSmallScreen: isSmallScreenRef.current,
             isCompactMode: isCompactModeRef.current,
+            hasLeftMobileRail: isSmallScreenRef.current && hasMultiSceneControlsRef.current,
             mode: 'fit',
         });
 
@@ -2056,7 +2164,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (duration === 0) {
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
         } else {
-            d3.select(svgRef.current).transition().duration(duration).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
+            d3.select(svgRef.current).interrupt().transition().duration(duration).ease(d3.easeCubicInOut).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         }
         return true;
     }, []);
@@ -2127,6 +2235,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             maxY,
             isSmallScreen: isSmallScreenRef.current,
             isCompactMode: isCompactModeRef.current,
+            hasLeftMobileRail: isSmallScreenRef.current && hasMultiSceneControlsRef.current,
             mode: 'focus',
             focusCenterX,
             focusCenterY,
@@ -2141,7 +2250,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (duration === 0) {
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
         } else {
-            d3.select(svgRef.current).transition().duration(duration).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
+            d3.select(svgRef.current).interrupt().transition().duration(duration).ease(d3.easeCubicInOut).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         }
         return true;
     }, [scenes, fitGraphToScreen]);
@@ -3029,6 +3138,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 .on("zoom", (event) => {
                     container.attr("transform", event.transform);
 
+                    if (event.sourceEvent && zoomStartTransformRef.current) {
+                        const s = zoomStartTransformRef.current;
+                        const moved = Math.hypot(event.transform.x - s.x, event.transform.y - s.y) > 2 || Math.abs(event.transform.k - s.k) > 0.001;
+                        if (moved) {
+                            zoomStartTransformRef.current = null;
+                            onCameraSceneFocusChangeRef.current?.(null);
+                        }
+                    }
+
                     // Mobile banner is pinned at top: 0 and never reads node screen coordinates.
                     // Pinned desktop snippets stay stationary across pan/zoom; unpinned transient hover follows its node.
                     if (isSmallScreenRef.current || hoveredLinkRef.current?.isPinned) return;
@@ -3041,6 +3159,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     // Disable auto-tracking if the user initiates a manual pan/zoom
                     if (event.sourceEvent) {
                         userHasManuallyZoomedRef.current = true;
+                        zoomStartTransformRef.current = {
+                            x: event.transform.x,
+                            y: event.transform.y,
+                            k: event.transform.k,
+                        };
                         stopTracking();
                         if (
                             (event.sourceEvent.type === 'mousedown' || event.sourceEvent.type === 'pointerdown') &&
@@ -3068,6 +3191,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     }
                 })
                 .on("end", () => {
+                    zoomStartTransformRef.current = null;
                     zoomViewportCacheRef.current = null;
                 });
             svg.call(zoom).on("dblclick.zoom", null);
@@ -3086,7 +3210,8 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             svg.on("dblclick", (event) => {
                 const isNode = event.target && event.target.closest && event.target.closest('.node-element');
                 if (isNode) return;
-                d3.select(svgRef.current).transition().duration(250).call(zoom.scaleBy, event.shiftKey ? 0.5 : 2, d3.pointer(event));
+                onCameraSceneFocusChangeRef.current?.(null);
+                d3.select(svgRef.current).interrupt().transition().duration(250).ease(d3.easeCubicOut).call(zoom.scaleBy, event.shiftKey ? 0.5 : 2, d3.pointer(event));
             });
         }
 
@@ -4175,6 +4300,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
         stopTracking();
         if (reorderCameraSignal.fitAll && !isSmallScreenRef.current) {
+            onCameraSceneFocusChangeRef.current?.(null);
             fitGraphToScreen(750);
         }
     }, [reorderCameraSignal, selectedNode, peekedNode, isPassiveSelection, fitGraphToScreen, stopTracking]);
@@ -4230,6 +4356,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (currentK < 0.65 || distToTargetCluster > 500) {
             stopTracking();
             focusSceneCluster(targetSceneId, 750);
+            if (hasMultiSceneControlsRef.current) {
+                onCameraSceneFocusChangeRef.current?.(targetSceneId);
+            }
             return;
         }
 
@@ -4245,8 +4374,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const targetTx = width / 2 - currentK * targetNode.x;
                 const targetTy = height / 2 - currentK * targetNode.y;
                 d3.select(svgRef.current)
+                    .interrupt()
                     .transition()
-                    .duration(600)
+                    .duration(550)
+                    .ease(d3.easeCubicOut)
                     .call(zoomRef.current.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(currentK));
             }
         }
@@ -4623,68 +4754,20 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, [selectionHighlightIds, highlightedNodes, activeFilters, visibleNodes, visibleLinks, selectedNode, peekedNode, searchQuery, seedArtists, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet]);
 
-    const mobileNavigableDeck = useMemo(() => {
-        const sourceList = activeNodes && activeNodes.length > 0 ? activeNodes : visibleNodes;
-        const entityNodes = sourceList.filter(n => n && (n.type === 'artist' || n.type === 'label'));
-        let ordered = entityNodes;
-        if (pinnedNodes && pinnedNodes.size > 0) {
-            const pinnedSeq = Array.from(pinnedNodes);
-            const isPinnedEntry = (node: Node) => {
-                const rawId = String(node.id || '');
-                const lowerId = rawId.toLowerCase();
-                const canon = stripSceneNamespace(node.canonicalId || rawId);
-                return pinnedNodes.has(rawId) || pinnedNodes.has(lowerId) || pinnedNodes.has(canon) || pinnedNodes.has(canon.toLowerCase());
-            };
-            const getPinIndex = (node: Node) => {
-                const rawId = String(node.id || '');
-                const lowerId = rawId.toLowerCase();
-                const canon = stripSceneNamespace(node.canonicalId || rawId);
-                const canonLower = canon.toLowerCase();
-                for (const candidate of [rawId, lowerId, canon, canonLower]) {
-                    const idx = pinnedSeq.indexOf(candidate);
-                    if (idx !== -1) return idx;
-                }
-                return Number.MAX_SAFE_INTEGER;
-            };
-            ordered = [...entityNodes].sort((a, b) => {
-                const aPinned = isPinnedEntry(a);
-                const bPinned = isPinnedEntry(b);
-                if (aPinned && !bPinned) return -1;
-                if (!aPinned && bPinned) return 1;
-                if (aPinned && bPinned) return getPinIndex(a) - getPinIndex(b);
-                return 0;
-            });
-        }
-
-        const seenKeys = new Set<string>();
-        const deck: Node[] = [];
-        for (const entry of ordered) {
-            const canonRaw = stripSceneNamespace(entry.canonicalId || entry.id);
-            const canonKey = `${entry.type}::${normalizeCanonicalEntityId(canonRaw) || canonRaw.toLowerCase()}`;
-            if (seenKeys.has(canonKey)) continue;
-
-            const resolved = resolveVisibleTwinNode(
-                entry,
+    const mobileNavigableDeck = useMemo(
+        () =>
+            buildVisibleNavigableDeck({
+                activeNodes,
                 visibleNodes,
+                pinnedNodes,
                 activeSceneId,
                 dimmedSceneIdsSet,
                 dimmedDuplicateNodeIdsSet,
                 activeFilters,
-                seedArtists
-            );
-            if (
-                !resolved ||
-                isNodeInDimmedScene(resolved, dimmedSceneIdsSet) ||
-                isNodeDimmedDuplicate(resolved, dimmedDuplicateNodeIdsSet) ||
-                isNodeFilteredOut(resolved, activeFilters, seedArtists)
-            ) {
-                continue;
-            }
-            seenKeys.add(canonKey);
-            deck.push(resolved);
-        }
-        return deck;
-    }, [activeNodes, visibleNodes, pinnedNodes, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]);
+                seedArtists,
+            }),
+        [activeNodes, visibleNodes, pinnedNodes, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]
+    );
 
     const mobileDeckIndex = useMemo(() => {
         if (!hoveredLink?.nodeId || mobileNavigableDeck.length === 0) return -1;
@@ -5588,8 +5671,54 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     /* Narrow canvas: tap-to-reveal drawer (mobile OR compressed desktop panels) */
                     <div
                         ref={compactLegendWrapperRef}
-                        className="flex flex-col items-start gap-4 pointer-events-none w-full relative"
+                        className="flex flex-col items-start pointer-events-none w-full relative"
                     >
+                        {isSmallScreen && hasMultiSceneControls && (
+                            <div
+                                data-testid="mobile-scene-jump-stack"
+                                role="group"
+                                aria-label="Jump to scene"
+                                className={`flex flex-col gap-1.5 mb-4 relative z-30 transition-opacity duration-200 ${
+                                    isLegendExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
+                                }`}
+                            >
+                                {curatedSceneItems.map((item, idx) => {
+                                    const isFocused = cameraFocusedSceneId === item.sceneKey;
+                                    const stopNum = sceneStopNumbers?.[item.sceneKey] ?? (idx + 1);
+                                    return (
+                                        <button
+                                            key={item.sceneKey}
+                                            type="button"
+                                            data-testid={`mobile-scene-jump-${item.sceneKey}`}
+                                            data-focused={isFocused ? 'true' : 'false'}
+                                            aria-label={`Jump to ${item.displayName}`}
+                                            aria-pressed={isFocused}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setPinnedLensSync(null);
+                                                pendingMobileTapPanRef.current = null;
+                                                if (clearNodeHoverRef.current) {
+                                                    clearNodeHoverRef.current({ forceClearPin: true });
+                                                }
+                                                setHoveredLink(null);
+                                                if (onJumpToScene) {
+                                                    onJumpToScene(item.sceneKey);
+                                                } else {
+                                                    focusSceneCluster(item.sceneKey, 750);
+                                                    onCameraSceneFocusChangeRef.current?.(item.sceneKey);
+                                                }
+                                            }}
+                                            className={`${CanvasControlStyles} font-mono text-xs font-semibold tabular-nums ${
+                                                isFocused ? CanvasSceneJumpActiveStyles : ''
+                                            }`}
+                                        >
+                                            {stopNum}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+
                         <button
                             type="button"
                             data-testid="legend-compact-filter-button"

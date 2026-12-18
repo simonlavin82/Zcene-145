@@ -21,7 +21,8 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip } from './ui/Primitives';
+import { buildVisibleNavigableDeck } from './MusicGraph';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
@@ -4777,6 +4778,8 @@ interface DetailsPanelProps {
     dimmedSceneIds?: string[];
     dimmedDuplicateNodeIds?: Set<string>;
     activeFilters?: Record<string, boolean>;
+    isPassiveSelection?: boolean;
+    onCollapsedStepNode?: (node: Node) => void;
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
 }
@@ -4792,6 +4795,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     scenes = [], activeSceneId, crossSceneLinks, overarchingRationale,
     overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
+    isPassiveSelection = false, onCollapsedStepNode,
     gravityRootOverrides, onSelectGravityRootOverride
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
@@ -5949,6 +5953,111 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         }
     }, [viewedIndex, filteredAndSortedNodes, onNodeClick]);
 
+    const collapsedNavigableNodes = useMemo(() => {
+        if (systemError || isGlobalLoading) return [];
+        const visibleGraphNodes = graphData?.nodes || [];
+        if (visibleGraphNodes.length === 0) {
+            return filteredAndSortedNodes;
+        }
+        const dimmedSceneIdsSet = new Set<string>(dimmedSceneIds || []);
+        const dimmedDupSet = dimmedDuplicateNodeIds || new Set<string>();
+        const resolvedFilters = {
+            genre: true,
+            label: true,
+            country: true,
+            founded: true,
+            seed: true,
+            recommended: true,
+            ...(activeFilters || {}),
+        };
+        return buildVisibleNavigableDeck({
+            activeNodes,
+            visibleNodes: visibleGraphNodes,
+            pinnedNodes,
+            activeSceneId,
+            dimmedSceneIdsSet,
+            dimmedDuplicateNodeIdsSet: dimmedDupSet,
+            activeFilters: resolvedFilters,
+            seedArtists,
+        });
+    }, [
+        systemError,
+        isGlobalLoading,
+        graphData?.nodes,
+        filteredAndSortedNodes,
+        dimmedSceneIds,
+        dimmedDuplicateNodeIds,
+        activeFilters,
+        activeNodes,
+        pinnedNodes,
+        activeSceneId,
+        seedArtists,
+    ]);
+
+    const collapsedCurrentIndex = useMemo(() => {
+        if (isPassiveSelection || !selectedNode || collapsedNavigableNodes.length === 0) return -1;
+        const selectedIdLower = String(selectedNode.id || '').toLowerCase();
+        const exactIdx = collapsedNavigableNodes.findIndex(n => String(n.id || '').toLowerCase() === selectedIdLower);
+        if (exactIdx !== -1) return exactIdx;
+        const selectedCanon = stripSceneNamespace(selectedNode.canonicalId || selectedNode.id).toLowerCase();
+        return collapsedNavigableNodes.findIndex(n => {
+            const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
+            return nCanon === selectedCanon || normalizeArtistId(nCanon) === normalizeArtistId(selectedCanon);
+        });
+    }, [isPassiveSelection, selectedNode, collapsedNavigableNodes]);
+
+    const collapsedPrevNode = collapsedCurrentIndex > 0 ? collapsedNavigableNodes[collapsedCurrentIndex - 1] : null;
+    const collapsedNextNode = useMemo(() => {
+        if (collapsedNavigableNodes.length === 0) return null;
+        if (isPassiveSelection || collapsedCurrentIndex === -1) {
+            return collapsedNavigableNodes[0];
+        }
+        return collapsedCurrentIndex < collapsedNavigableNodes.length - 1
+            ? collapsedNavigableNodes[collapsedCurrentIndex + 1]
+            : null;
+    }, [collapsedNavigableNodes, isPassiveSelection, collapsedCurrentIndex]);
+
+    const getRailNodeLabel = useCallback((node: Node): string => {
+        const canonRaw = stripSceneNamespace(node.canonicalId || node.id);
+        const normId = normalizeArtistId(canonRaw);
+        const details = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normId);
+        if (node.type === 'label') {
+            return cleanLabelDisplayName(details?.details?.artist || node.label || canonRaw, graphData?.nodes);
+        }
+        return getArtistDisplayName(details, node) || cleanArtistDisplayName(node.label || canonRaw, graphData?.nodes);
+    }, [detailsCache, graphData?.nodes]);
+
+    const syncViewedIndexForNode = useCallback((targetNode: Node) => {
+        const targetCanon = stripSceneNamespace(targetNode.canonicalId || targetNode.id).toLowerCase();
+        const idx = filteredAndSortedNodes.findIndex(n => {
+            const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
+            return nCanon === targetCanon || normalizeArtistId(nCanon) === normalizeArtistId(targetCanon);
+        });
+        if (idx !== -1) {
+            setViewedIndex(idx);
+        }
+    }, [filteredAndSortedNodes]);
+
+    const handleCollapsedPrev = useCallback(() => {
+        if (!collapsedPrevNode) return;
+        syncViewedIndexForNode(collapsedPrevNode);
+        if (onCollapsedStepNode) {
+            onCollapsedStepNode(collapsedPrevNode);
+        } else {
+            onNodeClick(collapsedPrevNode, true);
+        }
+    }, [collapsedPrevNode, syncViewedIndexForNode, onCollapsedStepNode, onNodeClick]);
+
+    const handleCollapsedNext = useCallback(() => {
+        if (!collapsedNextNode) return;
+        syncViewedIndexForNode(collapsedNextNode);
+        if (onCollapsedStepNode) {
+            onCollapsedStepNode(collapsedNextNode);
+        } else {
+            onNodeClick(collapsedNextNode, true);
+        }
+    }, [collapsedNextNode, syncViewedIndexForNode, onCollapsedStepNode, onNodeClick]);
+
     const handleTouchStart = (e: React.TouchEvent) => {
         // Fix A: ignore gestures when panel is not the active tab
         if (isMagazineViewOpen || !isActive) return;
@@ -6461,33 +6570,80 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             </div>
                         )}
                         <div className={`flex items-center gap-0.5 ${isCollapsed ? 'w-8 justify-center' : ''}`}>
-                            <button
-                                ref={collapseBtnRef}
-                                onClick={onToggleCollapse}
-                                className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 rounded-xl transition-colors leading-none pointer-events-auto"
-                                title={isCollapsed ? "Expand Deep Cuts" : "Collapse Deep Cuts"}
-                            >
-                                <span className="material-symbols-outlined !text-[18px]">{isCollapsed ? 'right_panel_open' : 'right_panel_close'}</span>
-                            </button>
+                            <RailTooltip content="Expand Deep Cuts" placement="left" disabled={!isCollapsed}>
+                                <button
+                                    ref={collapseBtnRef}
+                                    onClick={onToggleCollapse}
+                                    aria-label={isCollapsed ? "Expand Deep Cuts" : "Collapse Deep Cuts"}
+                                    title={isCollapsed ? undefined : "Collapse Deep Cuts"}
+                                    className={`relative z-[70] pointer-events-auto ${RailGhostButtonStyles}`}
+                                >
+                                    <span className="material-symbols-outlined !text-[18px]">{isCollapsed ? 'right_panel_open' : 'right_panel_close'}</span>
+                                </button>
+                            </RailTooltip>
                         </div>
                     </div>
                 )
             )}
 
             {isCollapsed && !isSmallScreen && !isMagazineViewOpen ? (
-                <div className="flex-grow flex flex-col items-center justify-between py-6 relative text-zinc-400">
-                    <div className="flex-grow flex flex-col items-center justify-center gap-y-6">
+                <div data-testid="deep-cuts-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center py-6 text-zinc-400">
+                    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-1.5">
+                        {!isGlobalLoading && !systemError && collapsedNavigableNodes.length > 0 && (
+                            <>
+                                <RailTooltip
+                                    content={collapsedPrevNode ? `Previous: ${getRailNodeLabel(collapsedPrevNode)}` : 'No previous node'}
+                                    placement="left"
+                                    disabled={!collapsedPrevNode}
+                                >
+                                    <button
+                                        type="button"
+                                        data-testid="deep-cuts-collapsed-prev"
+                                        onClick={handleCollapsedPrev}
+                                        disabled={!collapsedPrevNode}
+                                        aria-label={collapsedPrevNode ? `Previous: ${getRailNodeLabel(collapsedPrevNode)}` : 'Previous Deep Cut'}
+                                        className={RailGhostButtonStyles}
+                                    >
+                                        <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
+                                    </button>
+                                </RailTooltip>
+                                <RailTooltip
+                                    content={collapsedNextNode ? `Next: ${getRailNodeLabel(collapsedNextNode)}` : 'No next node'}
+                                    placement="left"
+                                    disabled={!collapsedNextNode}
+                                >
+                                    <button
+                                        type="button"
+                                        data-testid="deep-cuts-collapsed-next"
+                                        onClick={handleCollapsedNext}
+                                        disabled={!collapsedNextNode}
+                                        aria-label={collapsedNextNode ? `Next: ${getRailNodeLabel(collapsedNextNode)}` : 'Next Deep Cut'}
+                                        className={RailGhostButtonStyles}
+                                    >
+                                        <span className="material-symbols-outlined !text-[18px]">chevron_right</span>
+                                    </button>
+                                </RailTooltip>
+                            </>
+                        )}
                     </div>
-                    <div className="absolute bottom-6 left-0 right-0 flex justify-center px-2">
-                        <button onClick={onToggleCollapse} className="group relative" title="View Deep Cuts">
-                            <ContextualIndicator
-                                size="lg"
-                                state={unreadCount > 0 && !systemError ? 'action' : 'passive'}
-                                className="group-active:scale-95"
+                    <div className="shrink-0 pt-4 flex items-center justify-center">
+                        <RailTooltip content="View Deep Cuts" placement="left">
+                            <button
+                                type="button"
+                                onClick={onToggleCollapse}
+                                aria-label="View Deep Cuts"
+                                className="group relative"
                             >
-                                {systemError ? 0 : activeNodes.length}
-                            </ContextualIndicator>
-                        </button>
+                                <ContextualIndicator
+                                    size="lg"
+                                    state={unreadCount > 0 && !systemError ? 'action' : 'passive'}
+                                    data-testid="deep-cuts-collapsed-count"
+                                    className="group-active:scale-95"
+                                >
+                                    {systemError ? 0 : activeNodes.length}
+                                </ContextualIndicator>
+                            </button>
+                        </RailTooltip>
                     </div>
                 </div>
             ) : (

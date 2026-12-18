@@ -4,6 +4,8 @@ import { Check, ArrowLeft } from 'lucide-react';
 
 export { ToolbarSearch } from './ToolbarSearch';
 export type { ToolbarSearchProps } from './ToolbarSearch';
+export { RailTooltip } from './RailTooltip';
+export type { RailTooltipProps } from './RailTooltip';
 export { ZineViewMenu } from './ZineViewMenu';
 export type {
   ZineViewMenuProps,
@@ -33,6 +35,20 @@ export const LayoutSizes = {
 
 export const CanvasControlStyles =
   'w-9 h-9 rounded-xl bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 text-zinc-400 hover:text-white shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
+
+export const CanvasControlActiveStyles =
+  'bg-zinc-800 border-zinc-600 text-white';
+
+export const CanvasSceneJumpActiveStyles =
+  'bg-zinc-800 border-zinc-600 text-primary hover:text-primary';
+
+// --- Collapsed Rail Ghost Controls ---
+
+export const RailGhostButtonStyles =
+  'w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 transition-[color,background-color,transform] leading-none cursor-pointer touch-manipulation disabled:opacity-25 disabled:pointer-events-none select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70';
+
+export const RailGhostButtonActiveStyles =
+  'bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary';
 
 // --- Connections Legend & Scene Visibility Primitives ---
 

@@ -2313,11 +2313,11 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
 
       // 2. User manually collapses Deep Cuts
       fireEvent.click(screen.getByTitle('Collapse Deep Cuts'));
-      expect(await screen.findByTitle('Expand Deep Cuts')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Expand Deep Cuts')).toBeInTheDocument();
       expect(screen.queryByTitle('Collapse Deep Cuts')).not.toBeInTheDocument();
 
       // 3. Expand ROOTS and switch scenes (passive sync) -> must keep Deep Cuts collapsed
-      const expandRootsBtn = screen.queryByTitle('Expand Panel');
+      const expandRootsBtn = screen.queryByLabelText('Expand Roots');
       if (expandRootsBtn) {
         fireEvent.click(expandRootsBtn);
       }
@@ -2331,7 +2331,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
           isPassiveSelection={true}
         />
       );
-      expect(screen.getByTitle('Expand Deep Cuts')).toBeInTheDocument();
+      expect(screen.getByLabelText('Expand Deep Cuts')).toBeInTheDocument();
       expect(screen.queryByTitle('Collapse Deep Cuts')).not.toBeInTheDocument();
 
       // 4. Direct Artist/Label click on Connections canvas reopens Deep Cuts
@@ -2348,7 +2348,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
 
       // 5. Collapse again, dismiss the pinned tooltip (Law 49 re-click/Escape), and click the ALREADY-SELECTED entity node on canvas -> still reopens
       fireEvent.click(screen.getByTitle('Collapse Deep Cuts'));
-      expect(await screen.findByTitle('Expand Deep Cuts')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Expand Deep Cuts')).toBeInTheDocument();
       fireEvent.keyDown(document, { key: 'Escape' });
       fireEvent.click(artistCanvasNode);
       expect(await screen.findByTitle('Collapse Deep Cuts')).toBeInTheDocument();

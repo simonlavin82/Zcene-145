@@ -28,7 +28,7 @@ import { analyticsService } from '../services/analyticsService';
 import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles } from './ui/Primitives';
+import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles, RailGhostButtonStyles, RailGhostButtonActiveStyles, RailTooltip } from './ui/Primitives';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -1396,6 +1396,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     return false;
   });
   const [focusedSceneCluster, setFocusedSceneCluster] = useState<{ sceneId: string; timestamp: number } | undefined>(undefined);
+  const [cameraFocusedSceneId, setCameraFocusedSceneId] = useState<string | null>(null);
   const [reorderCameraSignal, setReorderCameraSignal] = useState<{ nonce: number; fitAll: boolean } | undefined>(undefined);
   const reorderCameraNonceRef = useRef<number>(0);
   const hasInitializedPanelRef = useRef(isLeftPanelCollapsed);
@@ -1433,6 +1434,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     return true;
   });
   const hasUserManuallyCollapsedDetailsRef = useRef(false);
+  const suppressDetailsAutoExpandRef = useRef(false);
   const prevAutoExpandNodeIdRef = useRef<string | null>(null);
   const [deepWebSession, setDeepWebSession] = useState<{ sessionId: string; remainingMessages: number } | null>(null);
   const effectiveDeepWebSession = propsActiveDeepWebSession !== undefined ? propsActiveDeepWebSession : deepWebSession;
@@ -1547,6 +1549,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
         hasFocusedInitialClusterRef.current = true;
         if (scenes.length > 1 || hadCompletionPending) {
           setFocusedSceneCluster({ sceneId: targetScene, timestamp: Date.now() });
+          if (scenes.filter(s => (s.graphData?.nodes?.length ?? 0) > 0).length >= 2) {
+            setCameraFocusedSceneId(targetScene);
+          }
         }
       }, 100);
       return () => clearTimeout(timer);
@@ -2190,6 +2195,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
     onNodeClick(node, true);
   }, [onNodeClick]);
 
+  const handleCollapsedStepNode = useCallback((node: Node) => {
+    suppressDetailsAutoExpandRef.current = true;
+    onNodeClick(node, true);
+  }, [onNodeClick]);
+
   const isDetailsVisible = useMemo(() => isSmallScreen ? activeTab === 'details' : !isDetailsPanelCollapsed, [isSmallScreen, activeTab, isDetailsPanelCollapsed]);
 
 
@@ -2214,6 +2224,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   useEffect(() => {
     const currentNodeId = selectedNode?.id ?? null;
+    if (suppressDetailsAutoExpandRef.current) {
+      suppressDetailsAutoExpandRef.current = false;
+      prevAutoExpandNodeIdRef.current = currentNodeId;
+      return;
+    }
     if (selectedNode && (selectedNode.type === 'artist' || selectedNode.type === 'label') && isDetailsPanelCollapsed) {
       const isSameNodeUpdate = prevAutoExpandNodeIdRef.current === currentNodeId;
       if (hasUserManuallyCollapsedDetailsRef.current && (isPassiveSelection || isSameNodeUpdate)) {
@@ -2954,6 +2969,52 @@ const GraphPage: React.FC<GraphPageProps> = ({
     }));
   }, [effectiveScenesForList, pendingMiddleInsert]);
 
+  const curatedSceneEntries = useMemo(
+    () => orderedSceneEntries.filter((entry) => (entry.scene.graphData?.nodes?.length ?? 0) > 0),
+    [orderedSceneEntries]
+  );
+  const hasMultiCuratedScenes = curatedSceneEntries.length >= 2;
+  const effectiveCameraFocusedSceneId = hasMultiCuratedScenes ? cameraFocusedSceneId : null;
+
+  const sceneStopNumbers = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const entry of orderedSceneEntries) {
+      map[entry.sceneKey] = entry.stopNumber;
+    }
+    return map;
+  }, [orderedSceneEntries]);
+
+  useEffect(() => {
+    setCameraFocusedSceneId(null);
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!hasMultiCuratedScenes) {
+      if (cameraFocusedSceneId !== null) {
+        setCameraFocusedSceneId(null);
+      }
+      return;
+    }
+    if (
+      cameraFocusedSceneId &&
+      !curatedSceneEntries.some((entry) => entry.sceneKey === cameraFocusedSceneId)
+    ) {
+      setCameraFocusedSceneId(null);
+    }
+  }, [hasMultiCuratedScenes, cameraFocusedSceneId, curatedSceneEntries]);
+
+  const handleJumpToScene = useCallback((sceneKey: string) => {
+    suppressNextAutoExpandRef.current = false;
+    onSelectScene?.(sceneKey);
+    setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+    if (hasMultiCuratedScenes) {
+      setCameraFocusedSceneId(sceneKey);
+    }
+    if (!isGuest) {
+      setExpandedSceneId(null);
+    }
+  }, [onSelectScene, hasMultiCuratedScenes, isGuest]);
+
   // Option 1 ("Draft-Expanded, Curated-Compact"): auto-expand newly activated draft standalone scenes; keep untouched Bridge Scenes and curated scenes collapsed on activation
   useEffect(() => {
     const justCurated = !prevHasAnyMappedRef.current && hasAnyMappedScene;
@@ -3345,7 +3406,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const sceneSeeds = getSceneSeedNames(scene, sceneKey);
             const seedCount = sceneSeeds.length;
             const isCardExpanded = !isGuest && isCurrent && expandedSceneId === sceneKey;
-            const showActiveCardHighlight = isCurrent && (hasAnyMappedScene || isCardExpanded);
+            const isCameraFocused = isCurrentMapped && effectiveCameraFocusedSceneId === sceneKey;
+            const isCardEmphasized = isCardExpanded || isCameraFocused;
             const isOverflowOpen = overflowVisibleSceneId === sceneKey;
             const isMenuOpen = activeSceneMenuId === sceneKey;
             const prevEntry = visualIdx > 0 ? orderedSceneEntries[visualIdx - 1] : null;
@@ -3410,6 +3472,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 onSelectScene?.(sceneKey);
                 if (isCurrentMapped) {
                   setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                  if (hasMultiCuratedScenes) {
+                    setCameraFocusedSceneId(sceneKey);
+                  }
                   if (!isGuest) {
                     setExpandedSceneId(null);
                   }
@@ -3419,6 +3484,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
               } else {
                 if (isCurrentMapped) {
                   setFocusedSceneCluster({ sceneId: sceneKey, timestamp: Date.now() });
+                  if (hasMultiCuratedScenes) {
+                    setCameraFocusedSceneId(sceneKey);
+                  }
                   if (!isGuest) {
                     setExpandedSceneId(null);
                   }
@@ -3436,6 +3504,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   aria-selected={isCurrent}
                   aria-expanded={!isGuest ? isCardExpanded : undefined}
                   data-testid={`scene-pill-${sceneKey}`}
+                  data-camera-focused={isCameraFocused ? 'true' : 'false'}
                   data-dimmed={isSceneDimmed ? 'true' : 'false'}
                   data-dim-duplicates={isDuplicatesDimmed ? 'true' : 'false'}
                   data-expanded={isCardExpanded ? 'true' : 'false'}
@@ -3452,19 +3521,17 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   }}
                   className={`relative min-w-0 rounded-xl border transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
                     isSceneDimmed
-                      ? showActiveCardHighlight
-                        ? 'bg-zinc-950/70 border-dashed border-primary/50 shadow-sm'
-                        : 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
-                      : showActiveCardHighlight
-                        ? isUntouchedBridge
-                          ? 'bg-zinc-800/60 border-dashed border-primary shadow-sm'
-                          : isUncommittedEmptyScene
+                      ? 'bg-zinc-950/60 border-dashed border-zinc-800 hover:border-zinc-700'
+                      : isUntouchedBridge
+                        ? isCardEmphasized
+                          ? 'bg-zinc-800/60 border-dashed border-zinc-500 hover:bg-zinc-800/80'
+                          : 'bg-zinc-800/60 border-dashed border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
+                        : isUncommittedEmptyScene
+                          ? isCardExpanded
                             ? 'bg-transparent border-zinc-700/80 hover:border-zinc-600'
-                            : 'bg-zinc-950 border-primary shadow-sm'
-                        : isUntouchedBridge
-                          ? 'bg-zinc-800/60 border-dashed border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
-                          : isUncommittedEmptyScene
-                            ? 'bg-transparent border-zinc-800 hover:border-zinc-700'
+                            : 'bg-transparent border-zinc-800 hover:border-zinc-700'
+                          : isCardEmphasized
+                            ? 'bg-zinc-950 border-zinc-700 hover:border-zinc-600'
                             : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
                   }`}
                 >
@@ -3475,15 +3542,19 @@ const GraphPage: React.FC<GraphPageProps> = ({
                         <span
                           data-testid={`scene-stop-badge-${sceneKey}`}
                           className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 border ${
-                            showActiveCardHighlight
+                            isCameraFocused
                               ? isUntouchedBridge
                                 ? 'bg-primary/15 border-dashed border-primary/60 text-primary'
-                                : isUncommittedEmptyScene
-                                  ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
-                                  : 'bg-primary/15 border-primary/40 text-primary'
-                              : isUntouchedBridge
-                                ? 'bg-zinc-900 border-dashed border-zinc-600/80 text-zinc-300'
-                                : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                                : 'bg-primary/15 border-primary/50 text-primary'
+                              : isCardExpanded
+                                ? isUntouchedBridge
+                                  ? 'bg-zinc-900 border-dashed border-zinc-500 text-zinc-200'
+                                  : isUncommittedEmptyScene
+                                    ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                                    : 'bg-zinc-800 border-zinc-600 text-zinc-200'
+                                : isUntouchedBridge
+                                  ? 'bg-zinc-900 border-dashed border-zinc-600/80 text-zinc-300'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-500'
                           } ${isSceneDimmed ? 'opacity-60' : ''}`}
                         >
                           {stopNumber}
@@ -3492,15 +3563,13 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           title={displayName}
                           className={`text-xs font-medium truncate ${
                             isSceneDimmed
-                              ? showActiveCardHighlight
-                                ? 'text-primary/70 opacity-70'
-                                : 'text-zinc-500 opacity-70'
-                              : showActiveCardHighlight
-                                ? isUncommittedEmptyScene
+                              ? 'text-zinc-500 opacity-70'
+                              : isUncommittedEmptyScene
+                                ? isCardExpanded
                                   ? 'text-zinc-300'
-                                  : 'text-primary'
-                                : isUncommittedEmptyScene
-                                  ? 'text-zinc-400'
+                                  : 'text-zinc-400'
+                                : isCardEmphasized
+                                  ? 'text-white'
                                   : 'text-zinc-200'
                           }`}
                         >
@@ -4262,6 +4331,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       Array.from(autoInitializedCrossoverKeysRef.current).map(remapSwap)
                     );
                     setExpandedSceneId(prev => (prev ? remapSwap(prev) : prev));
+                    setCameraFocusedSceneId(prev => (prev ? remapSwap(prev) : prev));
                     setDimmedSceneIds(prev => prev.map(remapSwap));
                     setDimmedDuplicateSceneIds(prev => prev.map(remapSwap));
                     if (ctx.isCurrentMapped) {
@@ -4403,8 +4473,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
       pendingCompletionFocusSceneIdRef.current = null;
       hasFocusedInitialClusterRef.current = true;
       setFocusedSceneCluster({ sceneId: targetScene, timestamp: Date.now() });
+      if (hasMultiCuratedScenes) {
+        setCameraFocusedSceneId(targetScene);
+      }
     }
-  }, []);
+  }, [hasMultiCuratedScenes]);
 
   const displayBadgeCount = systemError ? 0 : activeNodes.length;
 
@@ -4504,6 +4577,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
           dimmedSceneIds={dimmedSceneIds}
           dimmedDuplicateNodeIds={liveDuplicateState.dimmedNodeIdsSet}
           activeFilters={activeFilters}
+          isPassiveSelection={isPassiveSelection}
+          onCollapsedStepNode={handleCollapsedStepNode}
           gravityRootOverrides={gravityRootOverrides}
           onSelectGravityRootOverride={onSelectGravityRootOverride}
       />
@@ -4696,7 +4771,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             <div className="w-full flex-shrink-0 flex flex-col min-h-0 overflow-hidden relative">
                                 <div className="h-full flex flex-col overflow-hidden">
 
-                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} activeNodes={activeNodes} pinnedNodes={pinnedNodes} onNodeClick={handleNodeClickInternal} onMobileBannerStep={handleMobileBannerStep} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} activeNodes={activeNodes} pinnedNodes={pinnedNodes} onNodeClick={handleNodeClickInternal} onMobileBannerStep={handleMobileBannerStep} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} cameraFocusedSceneId={effectiveCameraFocusedSceneId} onCameraSceneFocusChange={setCameraFocusedSceneId} onJumpToScene={handleJumpToScene} sceneStopNumbers={sceneStopNumbers} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                                 </div>
                             </div>
                             <div className={`w-full flex-shrink-0 h-full flex flex-col min-h-0 overflow-hidden relative`}>
@@ -4763,14 +4838,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
             <main className={`flex-grow flex flex-row relative min-h-0 ${LayoutSizes.workspaceFrame} zine-print-unlock`}>
                 <aside data-testid="desktop-roots-panel" style={{ width: `${effectiveLeftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 ${suppressLeftTransition ? 'transition-none' : 'transition-all duration-300 ease-in-out'} overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
-                    <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<button onClick={handleToggleLeftPanel} className="relative z-[70] w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none pointer-events-auto" title={isLeftPanelCollapsed ? "Expand Panel" : "Collapse Panel"}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></div>
-                    {isLeftPanelCollapsed ? (<div className="flex-grow flex-col items-center justify-between py-6 text-zinc-400"><div className="flex flex-col items-center gap-y-6">{ libraryArtists.length > 0 ? (<button onClick={() => { openLibraryDialog(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">queue_music</span></button>) : (<button onClick={() => { fileInputRef.current?.click(); if (!onboardingProgress.step1) updateOnboarding('step1'); }} title="Import Library" className="w-8 h-8 flex items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors leading-none"><span className="material-symbols-outlined !text-[18px]">upload</span></button>)}</div><div className="absolute bottom-6 left-1/2 -translate-x-1/2"><button onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} className="group" title={createButtonLabel}><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
+                    <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<RailTooltip content="Expand Roots" placement="right" disabled={!isLeftPanelCollapsed}><button type="button" onClick={handleToggleLeftPanel} aria-label={isLeftPanelCollapsed ? "Expand Roots" : "Collapse Roots"} title={isLeftPanelCollapsed ? undefined : "Collapse Panel"} className={`relative z-[70] pointer-events-auto ${RailGhostButtonStyles}`}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></RailTooltip></div>
+                    {isLeftPanelCollapsed ? (<div data-testid="roots-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center py-6 text-zinc-400"><div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-1.5 overflow-y-auto scrollbar-hide">{hasMultiCuratedScenes && curatedSceneEntries.map((entry) => { const isFocused = effectiveCameraFocusedSceneId === entry.sceneKey; const isDimmed = dimmedSceneIdSet.has(entry.sceneKey); const sceneLabel = getSceneDisplayName(entry.scene, entry.stopNumber - 1); const tooltipText = isDimmed ? `${sceneLabel} (Dimmed)` : sceneLabel; return (<RailTooltip key={entry.sceneKey} content={tooltipText} placement="right"><button type="button" data-testid={`roots-collapsed-scene-${entry.sceneKey}`} data-focused={isFocused ? 'true' : 'false'} aria-label={`Jump to ${tooltipText}`} aria-pressed={isFocused} onClick={() => handleJumpToScene(entry.sceneKey)} className={`${RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums ${isFocused ? RailGhostButtonActiveStyles : ''}`}>{entry.stopNumber}</button></RailTooltip>); })}</div><div className="shrink-0 pt-4 flex items-center justify-center"><RailTooltip content={createButtonLabel} placement="right"><button type="button" onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} aria-label={createButtonLabel} className="group"><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></RailTooltip></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
                 </aside>
 
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     <div className="flex-1 relative min-h-0 flex flex-col bg-zinc-900 border border-zinc-600/50 overflow-hidden rounded-2xl">
                         <div className={`${LayoutSizes.headerBar} px-4 flex-shrink-0 border-b border-zinc-600/50 flex items-center justify-between overflow-hidden`}><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Connections</h2></div>
-                        <div className="flex-grow relative min-h-0" ref={desktopGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} activeNodes={activeNodes} pinnedNodes={pinnedNodes} onNodeClick={handleNodeClickInternal} onMobileBannerStep={handleMobileBannerStep} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                        <div className="flex-grow relative min-h-0" ref={desktopGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} activeNodes={activeNodes} pinnedNodes={pinnedNodes} onNodeClick={handleNodeClickInternal} onMobileBannerStep={handleMobileBannerStep} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={desktopLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} cameraFocusedSceneId={effectiveCameraFocusedSceneId} onCameraSceneFocusChange={setCameraFocusedSceneId} onJumpToScene={handleJumpToScene} sceneStopNumbers={sceneStopNumbers} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                     </div>
                 </div>
                 

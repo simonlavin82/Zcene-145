@@ -41,6 +41,11 @@ import {
   ZineViewMenu,
   LayoutSizes,
   CanvasControlStyles,
+  CanvasControlActiveStyles,
+  CanvasSceneJumpActiveStyles,
+  RailGhostButtonStyles,
+  RailGhostButtonActiveStyles,
+  RailTooltip,
   LegendPillTokens,
   LegendCompoundPill,
   InputSizes,
@@ -74,6 +79,11 @@ export {
   type ZineOverlapOption,
   LayoutSizes,
   CanvasControlStyles,
+  CanvasControlActiveStyles,
+  CanvasSceneJumpActiveStyles,
+  RailGhostButtonStyles,
+  RailGhostButtonActiveStyles,
+  RailTooltip,
   LegendPillTokens,
   type LegendCompoundPillProps,
   LegendCompoundPill,
@@ -742,6 +752,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoRouteMenuOpen, setDemoRouteMenuOpen] = useState<boolean>(false);
     const [demoQaConnectionMenuOpen, setDemoQaConnectionMenuOpen] = useState<boolean>(false);
     const [demoRouteActiveStop, setDemoRouteActiveStop] = useState<1 | 2>(1);
+    const [demoMobileJumpStop, setDemoMobileJumpStop] = useState<number>(1);
+    const [demoCollapsedLeftStop, setDemoCollapsedLeftStop] = useState<number>(1);
     const [demoRouteAnchorsOpen, setDemoRouteAnchorsOpen] = useState<boolean>(true);
     const [demoFilterCountry, setDemoFilterCountry] = useState<string>('United Kingdom');
     const [demoSelectedCandidateId, setDemoSelectedCandidateId] = useState<string>('spaced-us-buffalo');
@@ -1095,6 +1107,27 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <ColorSwatch name="Vivid Indigo" hex="#6366F1" className="bg-indigo-500" />
                                     <ColorSwatch name="Pink" hex="#EC4899" className="bg-pink-500" />
                                     <ColorSwatch name="Electric Orange" hex="#f97316" className="bg-orange-500" />
+                                </div>
+                            </div>
+
+                            <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-4">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2 h-2 rounded-full bg-primary" />
+                                    <h3 className="text-sm font-semibold text-white uppercase tracking-widest">Yellow Accent (#F6E468) Restraint &amp; Usage Contract</h3>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-zinc-400 leading-relaxed">
+                                    <div className="space-y-1.5">
+                                        <p className="text-zinc-200 font-semibold">Strong Yellow Outlines</p>
+                                        <p>Strictly reserved for active form inputs (<code className="text-primary font-mono">focus:ring-primary</code>), active graph nodes &amp; 1st-degree/cross-scene edges (<code className="text-primary font-mono">#F6E468</code>), and explicit <code className="text-primary font-mono">variant=&quot;accent&quot;</code> mode toggles.</p>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <p className="text-zinc-200 font-semibold">Subtle Focus Indicators</p>
+                                        <p>Quiet yellow tints (<code className="text-primary font-mono">bg-primary/15 text-primary</code>) spotlight the camera-focused multi-scene stop badge in <strong>ROOTS</strong>, active scene numerals in the collapsed left rail &amp; mobile jump stack, and <code className="text-primary font-mono">Pill tone=&quot;primary&quot;</code> metadata chips.</p>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <p className="text-zinc-200 font-semibold">Calm Neutral Containers</p>
+                                        <p><strong>ROOTS</strong> scene cards never wear full-card <code className="text-zinc-300 font-mono">border-primary</code> outlines in either creation or post-curation modes. Card containers stay calm zinc while scene titles remain white/zinc.</p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2884,6 +2917,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <div className="mt-6 pt-5 border-t border-zinc-800/80 space-y-2">
+                                    <p className="text-sm text-primary font-semibold">Collapsed Rail Contrast: Bordered Passive vs. Borderless Ghost</p>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        Inside the 64px collapsed desktop rails, <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">&lt;ContextualIndicator size=&quot;lg&quot; /&gt;</code> retains its crisp <code className="text-xs bg-zinc-900 text-zinc-300 px-1.5 py-0.5 font-mono">border-2</code> passive count silhouette at the bottom so it reads unmistakably distinct from the borderless ghost navigation controls (<code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">RailGhostButtonStyles</code>) centered above it. See <a href="#viewports" onClick={(e) => handleNavClick(e, 'viewports')} className="text-primary hover:underline">Viewports → Desktop Collapsed Rail Anatomy</a>.
+                                    </p>
+                                </div>
+                                <div className="mt-6 pt-5 border-t border-zinc-800/80 space-y-2">
                                     <p className="text-sm text-primary font-semibold">Brand-Accent Token Value Pills</p>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
                                         Distinct from monochrome count indicators, wallet balance pills inside navigation headers (compact <code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">h-9 md:h-8</code> button with <code className="text-xs text-zinc-300 font-mono">bolt</code> icon and numeric balance) and profile dropdowns (<code className="text-xs bg-zinc-900 text-primary px-1.5 py-0.5 font-mono">font-mono text-[10px] bg-primary/15 border border-primary/30 text-primary px-1.5 py-0.5 rounded whitespace-nowrap shrink-0</code>) lock to a single line so 3 to 4 digit balances (<code className="text-xs text-zinc-300 font-mono">149</code> to <code className="text-xs text-zinc-300 font-mono">9999</code>) never compress or wrap sibling menu labels.
@@ -3823,17 +3862,17 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         onClick={() => setDemoRouteActiveStop(1)}
                                                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDemoRouteActiveStop(1); } }}
                                                         className={`relative rounded-xl border bg-zinc-950 pl-3 pr-4 py-3 transition-all cursor-pointer select-none ${
-                                                            demoRouteActiveStop === 1 ? 'border-primary shadow-sm' : 'border-zinc-800 hover:border-zinc-700'
+                                                            demoRouteActiveStop === 1 ? 'border-zinc-700 hover:border-zinc-600' : 'border-zinc-800 hover:border-zinc-700'
                                                         } ${demoRouteMenuOpen ? 'z-30' : 'z-10'}`}
                                                     >
                                                         <div className="flex items-center justify-between gap-2 min-h-[20px]">
                                                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                                                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border shrink-0 ${
                                                                     demoRouteActiveStop === 1
-                                                                        ? 'bg-primary/15 border-primary/40 text-primary'
+                                                                        ? 'bg-primary/15 border-primary/50 text-primary'
                                                                         : 'bg-zinc-900 border-zinc-800 text-zinc-500'
                                                                 }`}>1</span>
-                                                                <span className={`text-xs font-medium truncate ${demoRouteActiveStop === 1 ? 'text-primary' : 'text-zinc-200'}`}>NYCHC</span>
+                                                                <span className={`text-xs font-medium truncate ${demoRouteActiveStop === 1 ? 'text-white' : 'text-zinc-200'}`}>NYCHC</span>
                                                             </div>
                                                             <div className="flex items-center gap-0.5 shrink-0 -my-1" onClick={(e) => e.stopPropagation()}>
                                                                 <div className="relative z-20">
@@ -3908,7 +3947,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         </div>
                                                     </div>
 
-                                                    {/* Stop 2: Auto-Inserted Collapsed Bridge Scene (Interactive Unselected <-> Active) */}
+                                                    {/* Stop 2: Auto-Inserted Collapsed Bridge Scene (Interactive Unselected <-> Camera-Focused) */}
                                                     <div
                                                         role="button"
                                                         tabIndex={0}
@@ -3916,7 +3955,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDemoRouteActiveStop(2); } }}
                                                         className={`rounded-xl border border-dashed bg-zinc-800/60 pl-3 pr-4 py-3 transition-all cursor-pointer select-none ${
                                                             demoRouteActiveStop === 2
-                                                                ? 'border-primary shadow-sm'
+                                                                ? 'border-zinc-500 hover:bg-zinc-800/80'
                                                                 : 'border-zinc-600/80 hover:border-zinc-500 hover:bg-zinc-800/80'
                                                         }`}
                                                     >
@@ -3927,7 +3966,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                         ? 'bg-primary/15 border-primary/60 text-primary'
                                                                         : 'bg-zinc-900 border-zinc-600/80 text-zinc-300'
                                                                 }`}>2</span>
-                                                                <span className={`text-xs font-medium truncate ${demoRouteActiveStop === 2 ? 'text-primary' : 'text-zinc-200'}`}>Bridge Scene</span>
+                                                                <span className={`text-xs font-medium truncate ${demoRouteActiveStop === 2 ? 'text-white' : 'text-zinc-200'}`}>Bridge Scene</span>
                                                             </div>
                                                             <div className="flex items-center gap-0.5 shrink-0 -my-1">
                                                                 <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0">
@@ -4044,14 +4083,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                 </div>
 
-                                                {/* State 2: Untouched Active Bridge Scene */}
+                                                {/* State 2: Untouched Camera-Focused Bridge Scene */}
                                                 <div className="space-y-1.5">
-                                                    <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">Untouched · Active (Charcoal + Yellow Dashed)</span>
-                                                    <div className="rounded-xl border border-dashed border-primary bg-zinc-800/60 shadow-sm pl-3 pr-4 py-3 select-none">
+                                                    <span className="block text-[9px] font-mono uppercase tracking-widest text-zinc-500">Untouched · Camera-Focused (Neutral Dashed + Yellow Stop Badge)</span>
+                                                    <div className="rounded-xl border border-dashed border-zinc-500 bg-zinc-800/60 pl-3 pr-4 py-3 select-none">
                                                         <div className="flex items-center justify-between gap-2 min-h-[20px]">
                                                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                                                 <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold border border-dashed bg-primary/15 border-primary/60 text-primary shrink-0">2</span>
-                                                                <span className="text-xs font-medium text-primary truncate">Bridge Scene</span>
+                                                                <span className="text-xs font-medium text-white truncate">Bridge Scene</span>
                                                             </div>
                                                             <span className="w-8 h-7 rounded-lg flex items-center justify-center text-zinc-400 shrink-0 -my-1">
                                                                 <span className="material-symbols-outlined !text-[16px]">more_vert</span>
@@ -4114,6 +4153,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         </div>
                                                     </div>
                                                 </div>
+                                            </div>
+
+                                            <div className="text-xs text-zinc-400 leading-relaxed max-w-2xl p-4 rounded-xl border border-zinc-800 bg-zinc-900/40">
+                                                <strong className="text-zinc-200">Creation &harr; Post-Curation Unity &amp; Truthful Camera Sync:</strong> Both creation drafts and post-curation scene cards keep calm neutral zinc borders and white/zinc titles; full-card yellow outlines are prohibited. Only the circular stop badge lights up (<code className="text-primary font-mono">bg-primary/15 border-primary/50 text-primary</code>) when the camera is actively framed on that scene in a <strong>multi-scene</strong> Zcene. Manual pan, zoom, <code className="text-zinc-300 font-mono">+</code>/<code className="text-zinc-300 font-mono">-</code>, or <code className="text-zinc-300 font-mono">Fit</code> clears the indicator truthfully, and single-scene Zcenes never stay highlighted.
                                             </div>
                                         </div>
                                     </div>
@@ -5392,7 +5435,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             The Connections canvas employs a dedicated set of floating controls utilizing the <code>CanvasControlStyles</code> primitive. These controls ensure consistent interaction models for zoom, centering, filtering, and search logic overlaying the D3 canvas.
                         </p>
                         
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-12 mb-24">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-10 mb-24">
                             {/* Standard Controls */}
                             <div className="space-y-6">
                                 <h3 className="text-xl font-medium text-zinc-200">Standard Canvas Controls</h3>
@@ -5425,7 +5468,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center gap-6 min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     <div className="relative z-10 flex gap-4">
-                                        <button className={`${CanvasControlStyles} bg-zinc-800 border-zinc-600 text-white`}>
+                                        <button className={`${CanvasControlStyles} ${CanvasControlActiveStyles}`}>
                                             <span className="material-symbols-outlined !text-[20px]">close</span>
                                         </button>
                                     </div>
@@ -5433,6 +5476,38 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="space-y-2">
                                     <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Selected Variant</p>
                                     <p className="text-sm text-zinc-400">When toggled (e.g. expanding the filter drawer), controls shift to monochrome <code>bg-zinc-800 border-zinc-600 text-white</code> to communicate active UI focus.</p>
+                                </div>
+                            </div>
+
+                            {/* Mobile Multi-Scene Jump Stack */}
+                            <div className="space-y-6">
+                                <h3 className="text-xl font-medium text-zinc-200">Mobile Scene-Jump Stack</h3>
+                                <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-start justify-end min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
+                                    <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
+                                    <div className="relative z-10 flex flex-col items-start">
+                                        <div className="flex flex-col gap-1.5 mb-4">
+                                            {[1, 2, 3].map((stop) => {
+                                                const isFocused = demoMobileJumpStop === stop;
+                                                return (
+                                                    <button
+                                                        key={stop}
+                                                        type="button"
+                                                        onClick={() => setDemoMobileJumpStop(stop)}
+                                                        className={`${CanvasControlStyles} font-mono text-xs font-semibold tabular-nums ${isFocused ? CanvasSceneJumpActiveStyles : ''}`}
+                                                    >
+                                                        {stop}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <button type="button" className={CanvasControlStyles}>
+                                            <span className="material-symbols-outlined !text-[20px]">filter_list</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Mobile Multi-Scene Only</p>
+                                    <p className="text-sm text-zinc-400">Gated strictly on <code>isSmallScreen &amp;&amp; curatedScenesCount &gt;= 2</code> (never on desktop or single-scene boards). Uniform <code>CanvasControlStyles</code> squares (no dashed borders for Bridge Scenes) stack at <code>gap-1.5</code> with <code>mb-4</code> separation above <code>filter_list</code>. Focused stop uses neutral border + subtle yellow numeral (<code>bg-zinc-800 border-zinc-600 text-primary</code>). Node-stepping arrows are intentionally omitted on mobile: the snippet top paging rail owns node-to-node stepping.</p>
                                 </div>
                             </div>
                         </div>
@@ -5493,7 +5568,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li className="flex items-start gap-2">
                                             <span className="text-primary font-bold">•</span>
-                                            <span><strong>Compact/Mobile:</strong> Collapses into a single <code className="text-zinc-300">filter_list</code> <code>CanvasControlStyles</code> toggle positioned at the <strong>bottom-left</strong> (without notification dots). The <code>w-[304px]</code> floating drawer opens via its toggle button and collapses cleanly on outside clicks, <code>Escape</code>, or the bottom-left <code>close</code> button, displaying a 2-column entity pill grid, a matching 2-column grid of <code>fullWidth</code> <code>LegendCompoundPill</code> controls whose live active-duplicate <code>join_inner</code> chips hide when inactive to preserve scene title width alongside ellipsis truncation, and a slimline <code>&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot; fullWidth&gt;</code> <code>More</code> / <code>Less</code> toggle underneath.</span>
+                                            <span><strong>Compact/Mobile:</strong> Collapses into a single <code className="text-zinc-300">filter_list</code> <code>CanvasControlStyles</code> toggle positioned at the <strong>bottom-left</strong> (without notification dots). The <code>w-[304px]</code> floating drawer owns <strong>visibility filtering exclusively</strong> (entity types, scene dimming, duplicate dimming; never scene camera jumps), opens via its toggle button (gracefully fading out the scene-jump stack beneath it), and collapses cleanly on outside clicks, <code>Escape</code>, or the bottom-left <code>close</code> button, displaying a 2-column entity pill grid, a matching 2-column grid of <code>fullWidth</code> <code>LegendCompoundPill</code> controls whose live active-duplicate <code>join_inner</code> chips hide when inactive to preserve scene title width alongside ellipsis truncation, and a slimline <code>&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot; fullWidth&gt;</code> <code>More</code> / <code>Less</code> toggle underneath.</span>
                                         </li>
                                     </ul>
                                 </div>
@@ -7135,6 +7210,92 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         Full-bleed 100%-width sliding panels paired with a bottom-anchored floating glassmorphism navigation bar (<strong>ROOTS</strong>, <strong>CONNECTIONS</strong>, <strong>DEEP CUTS</strong>) with safe-area inset support. Dynamic landing routing defaults to the &lsquo;CONNECTIONS&rsquo; tab when project roots exist.
                                     </p>
+                                </div>
+                            </div>
+
+                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-6">
+                                <div className="space-y-2">
+                                    <h3 className="text-xl font-medium text-white">Desktop Collapsed Rail Anatomy (64px)</h3>
+                                    <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
+                                        In full-wide graph mode, both 64px collapsed rails share a symmetric 3-zone vertical rhythm: <strong>expand icon</strong> in the 48px header, <strong>vertically centered borderless ghost navigation controls</strong> in the flexible middle slot (with portaled <code className="text-xs text-primary font-mono">&lt;RailTooltip /&gt;</code> labels unclipped outside <code className="text-xs text-zinc-300 font-mono">overflow-hidden</code>), and a <strong>bordered passive count badge</strong> (<code className="text-xs text-primary font-mono">&lt;ContextualIndicator size=&quot;lg&quot; /&gt;</code>) pinned cleanly at the bottom. Library actions live strictly inside the open <strong>ROOTS</strong> panel.
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-stretch gap-8">
+                                    {/* Collapsed ROOTS Left Rail Specimen */}
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-16 h-72 bg-zinc-900 border border-zinc-600/50 rounded-2xl flex flex-col overflow-hidden">
+                                            <div className="h-12 shrink-0 border-b border-zinc-600/50 flex items-center justify-center">
+                                                <RailTooltip content="Expand Roots" placement="right">
+                                                    <button type="button" className={RailGhostButtonStyles} aria-label="Expand Roots">
+                                                        <span className="material-symbols-outlined !text-[18px]">left_panel_open</span>
+                                                    </button>
+                                                </RailTooltip>
+                                            </div>
+                                            <div className="flex-1 min-h-0 flex flex-col items-center py-4">
+                                                <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5">
+                                                    {[
+                                                        { stop: 1, label: 'NYCHC' },
+                                                        { stop: 2, label: 'Bridge Scene' },
+                                                        { stop: 3, label: 'Brit Indie (Dimmed)' },
+                                                    ].map(({ stop, label }) => {
+                                                        const isFocused = demoCollapsedLeftStop === stop;
+                                                        return (
+                                                            <RailTooltip key={stop} content={label} placement="right">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setDemoCollapsedLeftStop(stop)}
+                                                                    className={`${RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums ${isFocused ? RailGhostButtonActiveStyles : ''}`}
+                                                                >
+                                                                    {stop}
+                                                                </button>
+                                                            </RailTooltip>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <div className="shrink-0 pt-3">
+                                                    <ContextualIndicator size="lg" state="passive">3</ContextualIndicator>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="text-xs text-zinc-400 space-y-1.5 max-w-[200px]">
+                                            <p className="text-white font-medium">Collapsed ROOTS (Left)</p>
+                                            <p>Multi-scene only (<code className="text-primary font-mono">&ge; 2</code> curated scenes). Hover any numeral for its scene name (with <code className="text-zinc-300 font-mono">(Dimmed)</code> when dimmed).</p>
+                                        </div>
+                                    </div>
+
+                                    {/* Collapsed DEEP CUTS Right Rail Specimen */}
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-16 h-72 bg-zinc-900 border border-zinc-600/50 rounded-2xl flex flex-col overflow-hidden">
+                                            <div className="h-12 shrink-0 border-b border-zinc-600/50 flex items-center justify-center">
+                                                <RailTooltip content="Expand Deep Cuts" placement="left">
+                                                    <button type="button" className={RailGhostButtonStyles} aria-label="Expand Deep Cuts">
+                                                        <span className="material-symbols-outlined !text-[18px]">right_panel_open</span>
+                                                    </button>
+                                                </RailTooltip>
+                                            </div>
+                                            <div className="flex-1 min-h-0 flex flex-col items-center py-4">
+                                                <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5">
+                                                    <RailTooltip content="Previous: Madball" placement="left">
+                                                        <button type="button" className={RailGhostButtonStyles} aria-label="Previous: Madball">
+                                                            <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
+                                                        </button>
+                                                    </RailTooltip>
+                                                    <RailTooltip content="Next: Radiohead" placement="left">
+                                                        <button type="button" className={RailGhostButtonStyles} aria-label="Next: Radiohead">
+                                                            <span className="material-symbols-outlined !text-[18px]">chevron_right</span>
+                                                        </button>
+                                                    </RailTooltip>
+                                                </div>
+                                                <div className="shrink-0 pt-3">
+                                                    <ContextualIndicator size="lg" state="action">12</ContextualIndicator>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="text-xs text-zinc-400 space-y-1.5 max-w-[200px]">
+                                            <p className="text-white font-medium">Collapsed DEEP CUTS (Right)</p>
+                                            <p>Steps visibly across non-dimmed, non-filtered nodes while keeping <strong>DEEP CUTS</strong> collapsed. Passive rest starts at Root Artist (<code className="text-zinc-300 font-mono">index 0</code>).</p>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
