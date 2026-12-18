@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as d3 from 'd3';
 import { GraphData, Node, Link } from '../types';
-import { CanvasControlStyles } from './ui/Primitives';
+import { CanvasControlStyles, CanvasControlActiveStyles } from './ui/Primitives';
 import { nodeTypeColorMap, zceneCategoricalPalette, zceneFallbackColor } from '../utils/formatters';
 
 // A static, predefined graph for the example animation that mirrors real app data structure (The Get Up Kids + Jimmy Eat World)
@@ -417,7 +417,7 @@ const ExampleMusicGraph: React.FC = () => {
                                 <div className="flex flex-col items-start gap-4 pointer-events-none w-full relative">
                                     <button
                                         onClick={(e) => { e.stopPropagation(); setIsLegendExpanded(!isLegendExpanded); }}
-                                        className={`${CanvasControlStyles} pointer-events-auto relative z-40 ${isLegendExpanded ? 'bg-zinc-800 border-primary/50 text-primary' : ''}`}
+                                        className={`${isLegendExpanded ? CanvasControlActiveStyles : CanvasControlStyles} pointer-events-auto relative z-40`}
                                         aria-label="Toggle legend filters"
                                     >
                                         <span className="material-symbols-outlined !text-[20px]">{isLegendExpanded ? 'close' : 'filter_list'}</span>

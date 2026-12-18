@@ -1774,7 +1774,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     }
                 }}
                 className={`relative w-8 h-8 flex flex-shrink-0 items-center justify-center border rounded-xl active:scale-95 transition-[color,background-color,border-color,transform] duration-200 touch-manipulation leading-none ${isPinned
-                    ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:text-primary hover:border-zinc-500 hover:bg-zinc-800'
+                    ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:border-zinc-500 hover:bg-zinc-800'
                     : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
                     }`}
                 title={isPinned ? "Unpin Card" : "Pin Card"}
@@ -5995,21 +5995,22 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     ]);
 
     const collapsedCurrentIndex = useMemo(() => {
-        if (isPassiveSelection || !selectedNode || collapsedNavigableNodes.length === 0) return -1;
-        const selectedIdLower = String(selectedNode.id || '').toLowerCase();
-        const exactIdx = collapsedNavigableNodes.findIndex(n => String(n.id || '').toLowerCase() === selectedIdLower);
+        const anchorNode = selectedNode || filteredAndSortedNodes[viewedIndex] || null;
+        if (!anchorNode || collapsedNavigableNodes.length === 0) return -1;
+        const anchorIdLower = String(anchorNode.id || '').toLowerCase();
+        const exactIdx = collapsedNavigableNodes.findIndex(n => String(n.id || '').toLowerCase() === anchorIdLower);
         if (exactIdx !== -1) return exactIdx;
-        const selectedCanon = stripSceneNamespace(selectedNode.canonicalId || selectedNode.id).toLowerCase();
+        const anchorCanon = stripSceneNamespace(anchorNode.canonicalId || anchorNode.id).toLowerCase();
         return collapsedNavigableNodes.findIndex(n => {
             const nCanon = stripSceneNamespace(n.canonicalId || n.id).toLowerCase();
-            return nCanon === selectedCanon || normalizeArtistId(nCanon) === normalizeArtistId(selectedCanon);
+            return nCanon === anchorCanon || normalizeArtistId(nCanon) === normalizeArtistId(anchorCanon);
         });
-    }, [isPassiveSelection, selectedNode, collapsedNavigableNodes]);
+    }, [selectedNode, filteredAndSortedNodes, viewedIndex, collapsedNavigableNodes]);
 
     const collapsedPrevNode = collapsedCurrentIndex > 0 ? collapsedNavigableNodes[collapsedCurrentIndex - 1] : null;
     const collapsedNextNode = useMemo(() => {
         if (collapsedNavigableNodes.length === 0) return null;
-        if (isPassiveSelection || collapsedCurrentIndex === -1) {
+        if (collapsedCurrentIndex === -1 || (isPassiveSelection && collapsedCurrentIndex === 0)) {
             return collapsedNavigableNodes[0];
         }
         return collapsedCurrentIndex < collapsedNavigableNodes.length - 1

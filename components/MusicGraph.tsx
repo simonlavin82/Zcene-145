@@ -5,7 +5,7 @@ import * as d3 from 'd3';
 import { Loader2 } from 'lucide-react';
 import { GraphData, Node, Link, GraphSettings, NodeDetails, CanvasNodeRef, ProjectScene, CrossSceneLink } from '../types';
 import { LegendSymbol } from './Icons';
-import { CanvasControlStyles, CanvasSceneJumpActiveStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
+import { CanvasControlStyles, CanvasControlActiveStyles, CanvasSceneJumpSelectedStyles, InputSizes, Button, LegendPillTokens, LegendCompoundPill } from './ui/Primitives';
 import { SnippetGravityRow, SnippetGravityStrip, computeSnippetGravityRows } from './GravityReadout';
 import { zceneCategoricalPalette, zceneFallbackColor, nodeTypeColorMap } from '../utils/formatters';
 import { normalizeArtistId, normalizeLabelId, isNodeInSeedList, cleanLabelDisplayName, stripCountrySlug } from '../services/artistCacheService';
@@ -98,7 +98,23 @@ export function computeDesktopTooltipPosition({
         left = defaultLeft;
     } else {
         isFlipped = true;
-        left = Math.max(margin, Math.min(flippedLeft, viewportRightEdge - tooltipWidth));
+        const clampedLeft = Math.max(margin, Math.min(flippedLeft, viewportRightEdge - tooltipWidth));
+        const overlapsNodeHorizontally = clampedLeft < nodeScreenX + nodeRadius && clampedLeft + tooltipWidth > nodeScreenX - nodeRadius;
+        if (overlapsNodeHorizontally) {
+            const belowTop = nodeScreenY + nodeRadius + effectiveGap;
+            const aboveTop = nodeScreenY - nodeRadius - effectiveGap - tooltipHeight;
+            const belowFits = belowTop + tooltipHeight <= bottomEdge;
+            const aboveFits = aboveTop >= minTop;
+            if (belowFits || aboveFits) {
+                const spaceBelow = bottomEdge - belowTop;
+                const spaceAbove = (nodeScreenY - nodeRadius - effectiveGap) - minTop;
+                const useBelow = belowFits && (!aboveFits || spaceBelow >= spaceAbove);
+                const verticalTop = useBelow ? belowTop : aboveTop;
+                const centeredLeft = Math.max(margin, Math.min(nodeScreenX - tooltipWidth / 2, viewportRightEdge - tooltipWidth));
+                return { left: centeredLeft, top: verticalTop, isFlipped: false };
+            }
+        }
+        left = clampedLeft;
     }
 
     // Vertically center relative to nodeScreenY, clamped between minTop and canvas/viewport bottom
@@ -1468,6 +1484,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const measuredTooltipHeightRef = useRef<number>(380);
     const desktopTooltipCoordsRef = useRef<{ screenX: number; screenY: number } | null>(null);
     const frozenPinnedTooltipPosRef = useRef<{ nodeId: string; left: number; top: number; adjustedForHeight: boolean } | null>(null);
+    const pendingCameraTargetTransformRef = useRef<{ x: number; y: number; k: number; centerCanvas?: boolean; expiresAt: number } | null>(null);
     const zoomViewportCacheRef = useRef<{
         left: number;
         top: number;
@@ -1588,15 +1605,35 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const stopTracking = useCallback(() => {
         isTrackingRef.current = false;
         targetNodeIdRef.current = null;
+        if (pendingCameraTargetTransformRef.current?.centerCanvas) {
+            pendingCameraTargetTransformRef.current = null;
+        }
         if (trackingTimerRef.current) {
             trackingTimerRef.current.stop();
             trackingTimerRef.current = null;
         }
     }, []);
 
+    const resolveNodeTargetCanvasPos = useCallback((node: Node): { canvasX: number; canvasY: number } | undefined => {
+        const pending = pendingCameraTargetTransformRef.current;
+        if (!pending) return undefined;
+        if (!isTrackingRef.current && Date.now() > pending.expiresAt) {
+            pendingCameraTargetTransformRef.current = null;
+            return undefined;
+        }
+        if (pending.centerCanvas && dimensionsRef.current.width > 0 && dimensionsRef.current.height > 0) {
+            return { canvasX: dimensionsRef.current.width / 2, canvasY: dimensionsRef.current.height / 2 };
+        }
+        if (typeof node.x === 'number' && typeof node.y === 'number' && !Number.isNaN(node.x) && !Number.isNaN(node.y)) {
+            return { canvasX: pending.x + pending.k * node.x, canvasY: pending.y + pending.k * node.y };
+        }
+        return undefined;
+    }, []);
+
     const startTracking = useCallback((nodeIdToTrack: string) => {
         isTrackingRef.current = true;
         targetNodeIdRef.current = nodeIdToTrack;
+        pendingCameraTargetTransformRef.current = { x: 0, y: 0, k: 1, centerCanvas: true, expiresAt: Date.now() + 1400 };
         if (trackingTimerRef.current) return;
         trackingTimerRef.current = d3.timer(() => {
             if (!isTrackingRef.current || !targetNodeIdRef.current || !svgRef.current || !zoomRef.current) {
@@ -1665,6 +1702,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             viewport.viewportWidth,
             viewport.viewportHeight
         );
+        const liveLegendBottom = !isCompactModeRef.current ? (legendRef?.current?.getBoundingClientRect().bottom ?? 0) : 0;
+        const effectiveMinTop = liveLegendBottom > 0 ? Math.max(bounds.minTop, Math.round(liveLegendBottom + 12)) : bounds.minTop;
+        const rightControlsMax = viewport.width > 0 ? Math.round(viewport.right - 68) : undefined;
+        const effectiveMaxRight = rightControlsMax !== undefined
+            ? (bounds.maxRight !== undefined ? Math.min(bounds.maxRight, rightControlsMax) : rightControlsMax)
+            : bounds.maxRight;
         const measuredWidth = desktopTooltipRef.current.offsetWidth || 320;
         const { left, top } = computeDesktopTooltipPosition({
             nodeScreenX: screenX,
@@ -1676,9 +1719,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             margin: 16,
             viewportWidth: viewport.viewportWidth,
             viewportHeight: viewport.viewportHeight,
-            minTop: bounds.minTop,
+            minTop: effectiveMinTop,
             minLeft: bounds.minLeft,
-            maxRight: bounds.maxRight,
+            maxRight: effectiveMaxRight,
             maxBottom: bounds.maxBottom,
         });
 
@@ -1798,6 +1841,13 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     };
 
     const handleCenter = () => {
+        pendingCameraTargetTransformRef.current = null;
+        if (pinnedLensRef.current || hoveredLinkRef.current?.isPinned) {
+            setPinnedLensSync(null);
+            if (clearNodeHoverRef.current) {
+                clearNodeHoverRef.current({ forceClearPin: true });
+            }
+        }
         onCameraSceneFocusChangeRef.current?.(null);
         if (fitGraphToScreenRef.current) {
             fitGraphToScreenRef.current(750);
@@ -2101,12 +2151,37 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             if (entries[0]) {
                 const { width, height } = entries[0].contentRect;
                 if (width > 0 && height > 0) {
+                    const prevWidth = dimensionsRef.current.width;
+                    const prevHeight = dimensionsRef.current.height;
+                    const didResize = Math.abs(width - prevWidth) > 1 || Math.abs(height - prevHeight) > 1;
                     dimensionsRef.current = { width, height };
                     setDimensions(prev => (prev.width === width && prev.height === height ? prev : { width, height }));
                     const threshold = hasMultiSceneControlsRef.current ? 680 : 620;
                     const next = width < threshold;
                     isCompactModeRef.current = next;
                     setIsCompactMode(prev => (prev === next ? prev : next));
+                    if (didResize && !isSmallScreenRef.current && pinnedLensRef.current && hoveredLinkRef.current?.isPinned) {
+                        frozenPinnedTooltipPosRef.current = null;
+                        const pinnedId = pinnedLensRef.current.node.id;
+                        const liveNode =
+                            visibleNodesRef.current.find(n => n.id === pinnedId) ||
+                            visibleNodesRef.current.find(n => isSameNodeId(n.id, pinnedId)) ||
+                            pinnedLensRef.current.node;
+                        const targetPos = resolveNodeTargetCanvasPos(liveNode);
+                        const rect = containerRef.current?.getBoundingClientRect();
+                        if (targetPos) {
+                            desktopTooltipCoordsRef.current = {
+                                screenX: (rect ? rect.left : 0) + targetPos.canvasX,
+                                screenY: (rect ? rect.top : 0) + targetPos.canvasY,
+                            };
+                        } else if (svgRef.current && typeof liveNode.x === 'number' && typeof liveNode.y === 'number' && !Number.isNaN(liveNode.x) && !Number.isNaN(liveNode.y)) {
+                            const t = d3.zoomTransform(svgRef.current);
+                            desktopTooltipCoordsRef.current = {
+                                screenX: (rect ? rect.left : 0) + t.applyX(liveNode.x),
+                                screenY: (rect ? rect.top : 0) + t.applyY(liveNode.y),
+                            };
+                        }
+                    }
                     if (
                         focusSceneClusterRef.current &&
                         shouldReframeOnInitialResize({
@@ -2281,6 +2356,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         };
 
         if (duration === 0) {
+            pendingCameraTargetTransformRef.current = null;
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
         } else {
             hasInitialCentered.current = true;
@@ -2291,6 +2367,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             const targetCy = (height / 2 - ty) / k;
             const worldDist = Math.hypot(targetCx - curCx, targetCy - curCy);
             const effectiveDuration = computeSceneJumpDuration(worldDist, duration === 750 ? 700 : duration);
+            pendingCameraTargetTransformRef.current = { x: tx, y: ty, k, expiresAt: Date.now() + effectiveDuration + 150 };
             d3.select(svgRef.current).interrupt().transition().duration(effectiveDuration).ease(d3.easeCubicInOut).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         }
         return true;
@@ -2305,6 +2382,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     useEffect(() => {
         if (focusedSceneCluster && focusedSceneCluster.timestamp > lastFocusedClusterTimestampRef.current) {
             lastFocusedClusterTimestampRef.current = focusedSceneCluster.timestamp;
+            if (pinnedLensRef.current || hoveredLinkRef.current?.isPinned) {
+                setPinnedLensSync(null);
+                if (clearNodeHoverRef.current) {
+                    clearNodeHoverRef.current({ forceClearPin: true });
+                }
+            }
             focusSceneCluster(focusedSceneCluster.sceneId, 750);
         }
     }, [focusedSceneCluster, focusSceneCluster]);
@@ -3205,6 +3288,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     // Disable auto-tracking if the user initiates a manual pan/zoom
                     if (event.sourceEvent) {
                         userHasManuallyZoomedRef.current = true;
+                        pendingCameraTargetTransformRef.current = null;
                         zoomStartTransformRef.current = {
                             x: event.transform.x,
                             y: event.transform.y,
@@ -3855,7 +3939,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         return;
                     }
                     setPinnedLensSync({ node: d, kind: 'entity' });
-                    triggerNodeHoverRef.current(d, false);
+                    startTracking(d.id);
+                    const overrideCanvasPos =
+                        dimensionsRef.current.width > 0 && dimensionsRef.current.height > 0
+                            ? { canvasX: dimensionsRef.current.width / 2, canvasY: dimensionsRef.current.height / 2 }
+                            : undefined;
+                    triggerNodeHoverRef.current(d, false, overrideCanvasPos);
+                    onNodeClickRef.current(d);
+                    onInteractionRef.current?.();
+                    return;
                 }
 
                 startTracking(d.id);
@@ -4216,6 +4308,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         return { cx: center.x, cy: center.y, validCount: 0 };
     }, [scenes]);
 
+    const resolveNodeSceneKey = useCallback((node: Node | null | undefined): string | null => {
+        if (!node) return null;
+        const rawId = String(node.id || '');
+        const prefix = rawId.includes('::') ? rawId.split('::')[0] : undefined;
+        const candidate = node.sceneId || prefix;
+        const liveScenes = scenesRef.current;
+        if (candidate && liveScenes.length > 0) {
+            const matched = liveScenes.find((s, i) => (s.sceneId || s.id || `scene-${i + 1}`) === candidate);
+            if (matched) {
+                const idx = liveScenes.indexOf(matched);
+                return matched.sceneId || matched.id || `scene-${idx + 1}`;
+            }
+        }
+        if (typeof node.sceneIndex === 'number' && node.sceneIndex >= 0 && node.sceneIndex < liveScenes.length) {
+            const s = liveScenes[node.sceneIndex];
+            return s.sceneId || s.id || `scene-${node.sceneIndex + 1}`;
+        }
+        return candidate || null;
+    }, []);
+
     const resolveTargetNodeAndScene = useCallback((node: Node | null) => {
         if (!node) return null;
         const rawId = String(node.id || '');
@@ -4249,12 +4361,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             seedArtists
         ) || candidates[0];
 
-        const resolvedSceneId = bestNode.sceneId ||
-            bestNode.id.match(/^(scene-\d+)::/i)?.[1] ||
-            (bestNode.sceneIndex !== undefined ? `scene-${bestNode.sceneIndex + 1}` : (targetSceneId || activeSceneId || 'scene-1'));
+        const resolvedSceneId =
+            resolveNodeSceneKey(bestNode) ||
+            targetSceneId ||
+            activeSceneId ||
+            'scene-1';
 
         return { targetSceneId: resolvedSceneId, targetNode: bestNode };
-    }, [activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists]);
+    }, [activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists, resolveNodeSceneKey]);
 
     const lastCameraFollowedNodeIdRef = useRef<string | null>(null);
     const lastReorderCameraNonceRef = useRef<number>(0);
@@ -4299,6 +4413,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 centerHorizontal: true,
             };
             triggerNodeHoverRef.current(targetNode);
+            if (hasMultiSceneControlsRef.current) {
+                const targetSceneKey = resolveNodeSceneKey(targetNode);
+                if (targetSceneKey) {
+                    onCameraSceneFocusChangeRef.current?.(targetSceneKey);
+                }
+            }
             onInteractionRef.current?.();
             return;
         }
@@ -4324,6 +4444,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             const targetK = currentK < 0.65 ? 0.85 : currentK;
             const targetTx = width / 2 - targetK * targetNode.x;
             const targetTy = height / 2 - targetK * targetNode.y;
+            pendingCameraTargetTransformRef.current = { x: targetTx, y: targetTy, k: targetK, centerCanvas: true, expiresAt: Date.now() + 650 };
             d3.select(svgRef.current)
                 .transition()
                 .duration(500)
@@ -4334,9 +4455,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
         setPinnedLensSync({ node: targetNode, kind: 'entity' });
         triggerNodeHoverRef.current(targetNode, false, overrideCanvasPos);
+        if (hasMultiSceneControlsRef.current) {
+            const targetSceneKey = resolveNodeSceneKey(targetNode);
+            if (targetSceneKey) {
+                onCameraSceneFocusChangeRef.current?.(targetSceneKey);
+            }
+        }
         onNodeClickRef.current(targetNode);
         onInteractionRef.current?.();
-    }, [isSnippetTargetNavigable, setPinnedLensSync, stopTracking]);
+    }, [isSnippetTargetNavigable, setPinnedLensSync, stopTracking, resolveNodeSceneKey]);
 
     // V47.20: Full-constellation camera fit after 0-Token Scene Reordering.
     // Runs immediately BEFORE Smart Camera Follow so pre-seeding lastCameraFollowedNodeIdRef
@@ -4424,6 +4551,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 stopTracking();
                 const targetTx = width / 2 - currentK * targetNode.x;
                 const targetTy = height / 2 - currentK * targetNode.y;
+                pendingCameraTargetTransformRef.current = { x: targetTx, y: targetTy, k: currentK, centerCanvas: true, expiresAt: Date.now() + 700 };
                 d3.select(svgRef.current)
                     .interrupt()
                     .transition()
@@ -4441,10 +4569,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         prevSelectedNodeIdRef.current = nextSelectedId;
 
         if (isPassiveSelection) {
-            if (selectedChanged && pinnedLensRef.current) {
+            if (pinnedLensRef.current || hoveredLinkRef.current?.isPinned) {
                 setPinnedLensSync(null);
             }
-            if (clearNodeHoverRef.current) clearNodeHoverRef.current();
+            if (clearNodeHoverRef.current) clearNodeHoverRef.current({ forceClearPin: true });
             setHoveredLink(null);
             return;
         }
@@ -4452,9 +4580,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         const activeNode = selectedNode || peekedNode;
         const currentPin = pinnedLensRef.current;
 
-        // If selectedNode changed externally (e.g. Deep Cuts < > arrows, carousel dots, or scene tab switch)
-        // to a node other than the pinned desktop node, clear the stale pin so no tooltip spawns over the canvas.
-        if (selectedChanged && currentPin) {
+        // Metadata lenses are canvas-only spotlights and clear on external selectedNode changes.
+        // Entity snippet locks are intent-based: they persist across < / > stepping (both open DEEP CUTS
+        // and collapsed full-wide mode) until explicitly unlocked (empty-canvas click, re-click, Escape, scene jump, or Fit).
+        if (selectedChanged && currentPin?.kind === 'metadata') {
             const matchesPinned = Boolean(
                 activeNode &&
                 (currentPin.node.id.toLowerCase() === activeNode.id.toLowerCase() ||
@@ -4465,12 +4594,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             }
         }
 
-        const activePin = pinnedLensRef.current;
+        const postMetaPin = pinnedLensRef.current;
         if (
-            activePin?.kind === 'metadata' &&
-            !isNodeInDimmedScene(activePin.node, dimmedSceneIdsSet) &&
-            !isNodeDimmedDuplicate(activePin.node, dimmedDuplicateNodeIdsSet) &&
-            !isNodeFilteredOut(activePin.node, activeFilters, seedArtists)
+            postMetaPin?.kind === 'metadata' &&
+            !isNodeInDimmedScene(postMetaPin.node, dimmedSceneIdsSet) &&
+            !isNodeDimmedDuplicate(postMetaPin.node, dimmedDuplicateNodeIdsSet) &&
+            !isNodeFilteredOut(postMetaPin.node, activeFilters, seedArtists)
         ) {
             return;
         }
@@ -4485,13 +4614,30 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             seedArtists
         );
 
-        if (
+        const isResolvedVisible = Boolean(
             resolvedActiveNode &&
             !isNodeInDimmedScene(resolvedActiveNode, dimmedSceneIdsSet) &&
             !isNodeDimmedDuplicate(resolvedActiveNode, dimmedDuplicateNodeIdsSet) &&
-            !isNodeFilteredOut(resolvedActiveNode, activeFilters, seedArtists) &&
-            triggerNodeHoverRef.current
-        ) {
+            !isNodeFilteredOut(resolvedActiveNode, activeFilters, seedArtists)
+        );
+
+        if (selectedChanged && currentPin?.kind === 'entity') {
+            const matchesPinned = Boolean(
+                resolvedActiveNode &&
+                (currentPin.node.id.toLowerCase() === resolvedActiveNode.id.toLowerCase() ||
+                    (!String(resolvedActiveNode.id).includes('::') && isSameNodeId(currentPin.node.id, resolvedActiveNode.id)))
+            );
+            if (!matchesPinned) {
+                if (resolvedActiveNode && isResolvedVisible) {
+                    setPinnedLensSync({ node: resolvedActiveNode, kind: 'entity' });
+                } else {
+                    setPinnedLensSync(null);
+                }
+            }
+        }
+
+        const activePin = pinnedLensRef.current;
+        if (isResolvedVisible && resolvedActiveNode && triggerNodeHoverRef.current) {
             const isPinnedEntityMatch = Boolean(
                 activePin?.kind === 'entity' &&
                 (activePin.node.id.toLowerCase() === resolvedActiveNode.id.toLowerCase() ||
@@ -4503,13 +4649,16 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 (hoveredLinkRef.current.nodeId.toLowerCase() === resolvedActiveNode.id.toLowerCase() ||
                     isSameNodeId(hoveredLinkRef.current.nodeId, resolvedActiveNode.id))
             );
-            // Keep pinned Desktop Entity tooltip and active Mobile Entity banner open;
-            // use programmatic spotlight (no tooltip) when navigating via Deep Cuts < > / dots.
-            triggerNodeHoverRef.current(resolvedActiveNode, !(isPinnedEntityMatch || isMobileBannerEntityMatch));
+            const destinationCanvasPos = isPinnedEntityMatch && !isSmallScreenRef.current
+                ? resolveNodeTargetCanvasPos(resolvedActiveNode)
+                : undefined;
+            // Keep intent-locked Desktop Entity snippet (transferring across < / > steps) and active Mobile Entity banner open;
+            // use programmatic spotlight (no tooltip) when unlocked.
+            triggerNodeHoverRef.current(resolvedActiveNode, !(isPinnedEntityMatch || isMobileBannerEntityMatch), destinationCanvasPos);
         } else if (clearNodeHoverRef.current) {
             clearNodeHoverRef.current();
         }
-    }, [selectedNode, peekedNode, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists, visibleNodes, setPinnedLensSync]);
+    }, [selectedNode, peekedNode, isPassiveSelection, activeSceneId, dimmedSceneIdsSet, dimmedDuplicateNodeIdsSet, activeFilters, seedArtists, visibleNodes, setPinnedLensSync, resolveNodeTargetCanvasPos]);
 
     // Dedicated Halo Ring Effect: highlights both actively selected Entities and pinned Metadata lenses
     useEffect(() => {
@@ -4921,8 +5070,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         };
         triggerNodeHoverRef.current(nextNode, false);
         onMobileBannerStepRef.current?.(nextNode);
+        if (hasMultiSceneControlsRef.current) {
+            const nextSceneKey = resolveNodeSceneKey(nextNode);
+            if (nextSceneKey) {
+                onCameraSceneFocusChangeRef.current?.(nextSceneKey);
+            }
+        }
         onInteractionRef.current?.();
-    }, [mobileNavigableDeck, setPinnedLensSync]);
+    }, [mobileNavigableDeck, setPinnedLensSync, resolveNodeSceneKey]);
 
     const renderSceneVisibilityPill = (
         item: { sceneKey: string; displayName: string },
@@ -4983,8 +5138,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1200;
                 const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
                 const bounds = resolveDesktopTooltipBounds(canvasRect, isCompactMode, viewportW, viewportH);
+                const liveLegendBottom = !isCompactMode ? (legendRef?.current?.getBoundingClientRect().bottom ?? 0) : 0;
+                const effectiveMinTop = liveLegendBottom > 0 ? Math.max(bounds.minTop, Math.round(liveLegendBottom + 12)) : bounds.minTop;
+                const rightControlsMax = canvasRect && canvasRect.width > 0 ? Math.round(canvasRect.right - 68) : undefined;
+                const effectiveMaxRight = rightControlsMax !== undefined
+                    ? (bounds.maxRight !== undefined ? Math.min(bounds.maxRight, rightControlsMax) : rightControlsMax)
+                    : bounds.maxRight;
                 const maxCardHeight = bounds.maxBottom !== undefined
-                    ? Math.min(520, Math.max(220, bounds.maxBottom - bounds.minTop))
+                    ? Math.min(520, Math.max(220, bounds.maxBottom - effectiveMinTop))
                     : 520;
 
                 const isPinnedDesktop = Boolean(hoveredLink.isPinned);
@@ -5005,9 +5166,9 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         margin: 16,
                         viewportWidth: viewportW,
                         viewportHeight: viewportH,
-                        minTop: bounds.minTop,
+                        minTop: effectiveMinTop,
                         minLeft: bounds.minLeft,
-                        maxRight: bounds.maxRight,
+                        maxRight: effectiveMaxRight,
                         maxBottom: bounds.maxBottom,
                     });
                     portalLeft = computedPos.left;
@@ -5761,9 +5922,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                     onCameraSceneFocusChangeRef.current?.(item.sceneKey);
                                                 }
                                             }}
-                                            className={`${CanvasControlStyles} font-mono text-xs font-semibold tabular-nums ${
-                                                isFocused ? CanvasSceneJumpActiveStyles : ''
-                                            }`}
+                                            className={`${isFocused ? CanvasSceneJumpSelectedStyles : CanvasControlStyles} font-mono text-xs font-semibold tabular-nums`}
                                         >
                                             {stopNum}
                                         </button>
@@ -5776,11 +5935,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             type="button"
                             data-testid="legend-compact-filter-button"
                             onClick={(e) => { e.stopPropagation(); setIsLegendExpanded(prev => !prev); if (onLegendInteraction) onLegendInteraction(); }}
-                            className={`${CanvasControlStyles} pointer-events-auto relative z-40 ${
-                                isLegendExpanded
-                                    ? 'bg-zinc-800 border-zinc-600 text-white'
-                                    : ''
-                            }`}
+                            className={`${isLegendExpanded ? CanvasControlActiveStyles : CanvasControlStyles} pointer-events-auto relative z-40`}
                         >
                             <span className="material-symbols-outlined !text-[20px]">{isLegendExpanded ? 'close' : 'filter_list'}</span>
                         </button>

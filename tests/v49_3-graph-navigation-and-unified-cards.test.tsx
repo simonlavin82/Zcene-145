@@ -10,6 +10,8 @@ import MusicGraph, {
   computeSceneJumpDuration,
   interpolateWorldCenterZoom,
   buildVisibleNavigableDeck,
+  computeDesktopTooltipPosition,
+  DESKTOP_TOOLTIP_NODE_GAP,
 } from '../components/MusicGraph';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { createEmptyProjectScene } from '../shared/multiSceneUtils';
@@ -346,6 +348,7 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
       expect(btn2.className).not.toContain('border-primary');
       expect(btn2.className).not.toContain('text-zinc-400');
       expect(btn2.className).not.toContain('hover:text-white');
+      expect(btn2.className).not.toContain('hover:text-primary');
       expect(screen.getByTestId('roots-collapsed-rail')).toBeInTheDocument();
     });
   });
@@ -445,6 +448,60 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
       );
       expect(screen.getByTestId('deep-cuts-collapsed-prev')).not.toBeDisabled();
       expect(screen.getByTestId('deep-cuts-collapsed-rail')).toBeInTheDocument();
+    });
+
+    it('keeps strict mid-deck parity when collapsing after a passive scene jump and disables next at the tail', () => {
+      const { scenes, data, activeNodes, n2, n5 } = buildMultiSceneFixture();
+      const onNodeClick = vi.fn();
+
+      // Deck order (buildVisibleNavigableDeck): artists first (n1 Madball, n2 Sick Of It All, n4 Radiohead, n5 Blur), then label (n3 Roadrunner Records)
+      const { rerender } = render(
+        <GraphPage
+          {...baseGraphPageProps}
+          data={data}
+          activeNodes={activeNodes}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          selectedNode={n2}
+          isPassiveSelection={true}
+          onNodeClick={onNodeClick}
+        />
+      );
+
+      // Collapse DEEP CUTS while mid-deck passive selection is active
+      fireEvent.click(screen.getByTitle('Collapse Deep Cuts'));
+      const prevBtn = screen.getByTestId('deep-cuts-collapsed-prev');
+      const nextBtn = screen.getByTestId('deep-cuts-collapsed-next');
+
+      expect(prevBtn).not.toBeDisabled();
+      expect(nextBtn).not.toBeDisabled();
+      expect(prevBtn.getAttribute('aria-label')).toContain('Madball');
+      expect(nextBtn.getAttribute('aria-label')).toContain('Radiohead');
+
+      fireEvent.click(prevBtn);
+      expect(onNodeClick).toHaveBeenLastCalledWith(expect.objectContaining({ canonicalId: 'madball-us' }), true, { trackDeepCutOpen: false });
+
+      fireEvent.click(nextBtn);
+      expect(onNodeClick).toHaveBeenLastCalledWith(expect.objectContaining({ canonicalId: 'radiohead-gb' }), true, { trackDeepCutOpen: false });
+
+      // Last navigable node (label n3 Roadrunner Records) with passive selection keeps < enabled and disables >
+      const { n3 } = buildMultiSceneFixture();
+      rerender(
+        <GraphPage
+          {...baseGraphPageProps}
+          data={data}
+          activeNodes={activeNodes}
+          scenes={scenes}
+          activeSceneId="scene-3"
+          selectedNode={n3}
+          isPassiveSelection={true}
+          onNodeClick={onNodeClick}
+        />
+      );
+      expect(screen.getByTestId('deep-cuts-collapsed-prev')).not.toBeDisabled();
+      expect(screen.getByTestId('deep-cuts-collapsed-next')).toBeDisabled();
+      expect(screen.getByTestId('deep-cuts-collapsed-prev').getAttribute('aria-label')).toContain('Blur');
+      expect(n5.canonicalId).toBe('blur-gb');
     });
 
     it('hides right-rail stepping arrows when loading or errored', () => {
@@ -586,18 +643,33 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
       const jump2 = screen.getByTestId('mobile-scene-jump-scene-2');
       const jump3 = screen.getByTestId('mobile-scene-jump-scene-3');
       expect(jump2.getAttribute('data-focused')).toBe('true');
-      expect(jump2.className).toContain('bg-zinc-800');
-      expect(jump2.className).toContain('border-zinc-600');
+      expect(jump2.className).toContain('bg-zinc-900/95');
+      expect(jump2.className).toContain('border-zinc-700');
       expect(jump2.className).toContain('text-primary');
+      expect(jump2.className).not.toContain('bg-zinc-800');
+      expect(jump2.className).not.toContain('border-zinc-600');
+      expect(jump2.className).not.toContain('text-zinc-400');
+      expect(jump2.className).not.toContain('hover:text-white');
+      expect(jump2.className).not.toContain('hover:text-primary');
       expect(jump2.className).not.toContain('border-dashed');
+      expect(jump1.className).toContain('bg-zinc-900/95');
+      expect(jump1.className).toContain('border-zinc-700');
+      expect(jump1.className).toContain('text-zinc-400');
+      expect(jump1.className).toContain('hover:text-white');
       expect(jump1.className).not.toContain('text-primary');
 
       // Clicking triggers onJumpToScene
       fireEvent.click(jump3);
       expect(onJumpToScene).toHaveBeenCalledWith('scene-3');
 
-      // Opening Filter drawer fades stack out and makes it non-interactive
-      fireEvent.click(screen.getByTestId('legend-compact-filter-button'));
+      // Opening Filter drawer switches Filter button to exclusive active token and fades stack out
+      const filterBtn = screen.getByTestId('legend-compact-filter-button');
+      fireEvent.click(filterBtn);
+      expect(filterBtn.className).toContain('bg-zinc-800');
+      expect(filterBtn.className).toContain('border-zinc-600');
+      expect(filterBtn.className).toContain('text-white');
+      expect(filterBtn.className).not.toContain('bg-zinc-900/95');
+      expect(filterBtn.className).not.toContain('text-zinc-400');
       expect(stack.className).toContain('opacity-0');
       expect(stack.className).toContain('pointer-events-none');
 
@@ -625,6 +697,342 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
         />
       );
       expect(screen.queryByTestId('mobile-scene-jump-stack')).not.toBeInTheDocument();
+    });
+
+    it('updates mobile scene-jump highlight across custom Bridge Scene IDs and Core Scenes when stepping via snippet > and persists after dismiss', async () => {
+      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      Object.defineProperty(window, 'innerHeight', { writable: true, configurable: true, value: 667 });
+
+      const s1Node = makeNode('madball-us', 'Madball', 'scene-1', 'artist', true, 1000, 1000);
+      const s2Node = {
+        ...makeNode('radiohead-gb', 'Radiohead', 'crossover-bridge-1', 'artist', true, 2000, 1000),
+        sceneIndex: 1,
+      };
+      const s3Node = makeNode('blur-gb', 'Blur', 'scene-3', 'artist', false, 3000, 1000);
+      const scenes: ProjectScene[] = [
+        {
+          ...createEmptyProjectScene(0),
+          id: 'scene-1',
+          sceneId: 'scene-1',
+          customName: 'NYCHC',
+          seedArtists: 'Madball',
+          curatedSeedArtists: 'Madball',
+          status: 'completed',
+          graphData: { nodes: [s1Node], links: [] },
+        },
+        {
+          ...createEmptyProjectScene(1),
+          id: 'crossover-bridge-1',
+          sceneId: 'crossover-bridge-1',
+          customName: 'Bridge Scene 1',
+          seedArtists: 'Madball::Radiohead',
+          curatedSeedArtists: 'Madball::Radiohead',
+          status: 'completed',
+          graphData: { nodes: [s2Node], links: [] },
+        },
+        {
+          ...createEmptyProjectScene(2),
+          id: 'scene-3',
+          sceneId: 'scene-3',
+          customName: 'Brit Indie',
+          seedArtists: 'Radiohead',
+          curatedSeedArtists: 'Radiohead',
+          status: 'completed',
+          graphData: { nodes: [s3Node], links: [] },
+        },
+      ];
+      const data: GraphData = { nodes: [s1Node, s2Node, s3Node], links: [] };
+      const detailsCache = new Map<string, any>([
+        ['madball-us', { details: { artist: 'Madball' }, recommendationReason: 'NYCHC roots.' }],
+        ['radiohead-gb', { details: { artist: 'Radiohead' }, recommendationReason: 'Bridge anchor.' }],
+        ['blur-gb', { details: { artist: 'Blur' }, recommendationReason: 'Scene 3 icon.' }],
+      ]);
+      const onCameraSceneFocusChange = vi.fn();
+
+      const seedArtists = ['Madball', 'Radiohead'];
+      const activeNodes = [s1Node, s2Node, s3Node];
+      const legendOrder: Array<'seed' | 'recommended' | 'label' | 'genre' | 'country' | 'founded'> = ['seed', 'recommended', 'label', 'genre', 'country', 'founded'];
+      const emptyPinned = new Set<string>();
+      const noop = vi.fn();
+      const sceneStopNumbers = { 'scene-1': 1, 'crossover-bridge-1': 2, 'scene-3': 3 };
+
+      const Wrapper = () => {
+        const [focusedScene, setFocusedScene] = React.useState<string | null>('scene-1');
+        const [selected, setSelected] = React.useState<Node | null>(null);
+        const [passive, setPassive] = React.useState<boolean>(true);
+        return (
+          <MusicGraph
+            data={data}
+            libraryArtists={[]}
+            seedArtists={seedArtists}
+            activeNodes={activeNodes}
+            pinnedNodes={emptyPinned}
+            onNodeClick={(node) => {
+              if (!node) {
+                setSelected(null);
+                setPassive(true);
+              }
+            }}
+            onMobileBannerStep={(node) => {
+              setSelected(node);
+              setPassive(false);
+            }}
+            selectedNode={selected}
+            isPassiveSelection={passive}
+            isSmallScreen={true}
+            activeFilters={allTrueFilters}
+            searchQuery=""
+            setSearchQuery={noop}
+            toggleFilter={noop}
+            legendConfig={legendConfig}
+            legendOrder={legendOrder}
+            scenes={scenes}
+            activeSceneId="scene-1"
+            cameraFocusedSceneId={focusedScene}
+            onCameraSceneFocusChange={(next) => {
+              onCameraSceneFocusChange(next);
+              setFocusedScene(next);
+            }}
+            sceneStopNumbers={sceneStopNumbers}
+            detailsCache={detailsCache}
+          />
+        );
+      };
+
+      const { container } = render(<Wrapper />);
+      await waitFor(() => expect(container.querySelectorAll('g.node-element').length).toBeGreaterThanOrEqual(3));
+
+      // Tap Scene 1 node to open mobile snippet drawer (button 1 starts focused)
+      const madballEl = Array.from(container.querySelectorAll('g.node-element')).find(el => el.textContent?.includes('Madball'))!;
+      fireEvent.click(madballEl);
+      expect(screen.getByTestId('mobile-scene-jump-scene-1').getAttribute('data-focused')).toBe('true');
+
+      // Step > into Bridge Scene (custom ID: crossover-bridge-1)
+      const nextBtn = await screen.findByLabelText('Next entity');
+      fireEvent.click(nextBtn);
+      await waitFor(() => {
+        expect(onCameraSceneFocusChange).toHaveBeenCalledWith('crossover-bridge-1');
+        expect(screen.getByTestId('mobile-scene-jump-crossover-bridge-1').getAttribute('data-focused')).toBe('true');
+        expect(screen.getByTestId('mobile-scene-jump-crossover-bridge-1').className).toContain('text-primary');
+        expect(screen.getByTestId('mobile-scene-jump-scene-1').getAttribute('data-focused')).toBe('false');
+      });
+
+      // Step > into Scene 3 (scene-3)
+      fireEvent.click(screen.getByLabelText('Next entity'));
+      await waitFor(() => {
+        expect(onCameraSceneFocusChange).toHaveBeenCalledWith('scene-3');
+        expect(screen.getByTestId('mobile-scene-jump-scene-3').getAttribute('data-focused')).toBe('true');
+        expect(screen.getByTestId('mobile-scene-jump-scene-3').className).toContain('text-primary');
+        expect(screen.getByTestId('mobile-scene-jump-crossover-bridge-1').getAttribute('data-focused')).toBe('false');
+      });
+
+      // Dismiss snippet by tapping empty SVG canvas; button 3 stays highlighted and button 1 stays idle
+      const svgEl = container.querySelector('svg')!;
+      fireEvent.click(svgEl);
+      await waitFor(() => {
+        expect(screen.queryByLabelText('Next entity')).toBeNull();
+      });
+      expect(screen.getByTestId('mobile-scene-jump-scene-3').getAttribute('data-focused')).toBe('true');
+      expect(screen.getByTestId('mobile-scene-jump-scene-3').className).toContain('text-primary');
+      expect(screen.getByTestId('mobile-scene-jump-scene-1').getAttribute('data-focused')).toBe('false');
+      expect(screen.getByTestId('mobile-scene-jump-scene-1').className).not.toContain('text-primary');
+    });
+  });
+
+  describe('Desktop Intentional Snippet Lock & Non-Occluding Placement', () => {
+    it('persists locked entity snippet across < / > stepping and unlocks on Escape, Fit, empty canvas, and scene jump', async () => {
+      const { scenes, data, activeNodes, n1, n4, n5 } = buildMultiSceneFixture();
+      const detailsCache = new Map<string, any>([
+        ['madball-us', { details: { artist: 'Madball', genre: 'Hardcore', origin: 'NY', founded: '1988' }, recommendationReason: 'Madball are NYCHC standard bearers.' }],
+        ['radiohead-gb', { details: { artist: 'Radiohead', genre: 'Alt Rock', origin: 'UK', founded: '1985' }, recommendationReason: 'Radiohead are Oxford art-rock architects.' }],
+        ['blur-gb', { details: { artist: 'Blur', genre: 'Britpop', origin: 'UK', founded: '1988' }, recommendationReason: 'Blur are London britpop icons.' }],
+      ]);
+
+      const { container, rerender } = render(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Madball', 'Radiohead']}
+          activeNodes={activeNodes}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={n1}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+        />
+      );
+
+      // Click Madball to intentionally lock the desktop snippet
+      await waitFor(() => expect(container.querySelectorAll('g.node-element').length).toBeGreaterThanOrEqual(5));
+      const madballEl = Array.from(container.querySelectorAll('g.node-element')).find(el => el.textContent?.includes('Madball'))!;
+      fireEvent.click(madballEl);
+
+      const locked1 = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(locked1.textContent).toContain('Madball are NYCHC standard bearers.');
+
+      // Step to Radiohead (non-passive selectedNode update simulating < / > in open DEEP CUTS or collapsed right rail)
+      rerender(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Madball', 'Radiohead']}
+          activeNodes={activeNodes}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={n4}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Radiohead are Oxford art-rock architects.');
+      });
+
+      // Fit button unlocks and dismisses the snippet
+      const fitBtn = screen.getByTestId('musicgraph-zoom-controls').querySelectorAll('button')[0];
+      fireEvent.click(fitBtn);
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+      });
+
+      // Subsequent step to Blur while unlocked must NOT reopen snippet
+      rerender(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Madball', 'Radiohead']}
+          activeNodes={activeNodes}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={n5}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={scenes}
+          activeSceneId="scene-1"
+          detailsCache={detailsCache}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+      });
+
+      // Re-lock on Blur, verify same-node passive scene jump clears lock
+      const blurEl = Array.from(container.querySelectorAll('g.node-element')).find(el => el.textContent?.includes('Blur'))!;
+      fireEvent.click(blurEl);
+      await waitFor(() => {
+        expect(screen.getByTestId('musicgraph-desktop-hover-tooltip').textContent).toContain('Blur are London britpop icons.');
+      });
+
+      rerender(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Madball', 'Radiohead']}
+          activeNodes={activeNodes}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={n5}
+          isPassiveSelection={true}
+          isSmallScreen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={scenes}
+          activeSceneId="scene-3"
+          detailsCache={detailsCache}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+      });
+    });
+
+    it('uses vertical above/below fallback in extreme narrow viewports so snippet never occludes the target node', () => {
+      const pos = computeDesktopTooltipPosition({
+        nodeScreenX: 220,
+        nodeScreenY: 360,
+        tooltipHeight: 260,
+        tooltipWidth: 320,
+        nodeRadius: 35,
+        nodeGap: DESKTOP_TOOLTIP_NODE_GAP,
+        margin: 16,
+        viewportWidth: 440,
+        viewportHeight: 900,
+        minTop: 72,
+      });
+
+      const nodeTop = 360 - 35;
+      const nodeBottom = 360 + 35;
+      const clearsVertically = pos.top >= nodeBottom || pos.top + 260 <= nodeTop;
+      expect(clearsVertically).toBe(true);
+    });
+
+    it('anchors clicked right-edge node snippet beside canvas center (width/2) without occluding the centered node', async () => {
+      const { scenes, data, activeNodes, n5 } = buildMultiSceneFixture();
+      const detailsCache = new Map<string, any>([
+        ['blur-gb', { details: { artist: 'Blur', genre: 'Britpop', origin: 'UK', founded: '1988' }, recommendationReason: 'Blur are London britpop icons.' }],
+      ]);
+
+      const { container } = render(
+        <MusicGraph
+          data={data}
+          libraryArtists={[]}
+          seedArtists={['Madball', 'Radiohead']}
+          activeNodes={activeNodes}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={n5}
+          isPassiveSelection={true}
+          isSmallScreen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={['seed', 'recommended', 'label', 'genre', 'country', 'founded']}
+          scenes={scenes}
+          activeSceneId="scene-3"
+          detailsCache={detailsCache}
+        />
+      );
+
+      await waitFor(() => expect(container.querySelectorAll('g.node-element').length).toBeGreaterThanOrEqual(5));
+      const blurEl = Array.from(container.querySelectorAll('g.node-element')).find(el => el.textContent?.includes('Blur'))!;
+      fireEvent.click(blurEl);
+
+      const tooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      const leftPx = parseFloat(tooltip.style.left);
+      const centerX = window.innerWidth / 2;
+      const nodeRadius = 35;
+      const overlapsCenterNode = leftPx < centerX + nodeRadius && leftPx + 320 > centerX - nodeRadius;
+      expect(overlapsCenterNode).toBe(false);
     });
   });
 

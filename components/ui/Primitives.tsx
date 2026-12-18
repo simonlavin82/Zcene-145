@@ -33,14 +33,19 @@ export const LayoutSizes = {
 
 // --- Floating Canvas Controls ---
 
+export const CanvasControlBaseStyles =
+  'w-9 h-9 rounded-xl border shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
+
 export const CanvasControlStyles =
-  'w-9 h-9 rounded-xl bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 text-zinc-400 hover:text-white shadow-xl transition-all flex flex-shrink-0 items-center justify-center cursor-pointer active:scale-90';
+  `${CanvasControlBaseStyles} bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border-zinc-700 text-zinc-400 hover:text-white`;
 
 export const CanvasControlActiveStyles =
-  'bg-zinc-800 border-zinc-600 text-white';
+  `${CanvasControlBaseStyles} bg-zinc-800 border-zinc-600 text-white`;
 
-export const CanvasSceneJumpActiveStyles =
-  'bg-zinc-800 border-zinc-600 text-primary hover:text-primary';
+export const CanvasSceneJumpSelectedStyles =
+  `${CanvasControlBaseStyles} bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border-zinc-700 text-primary`;
+
+export const CanvasSceneJumpActiveStyles = CanvasSceneJumpSelectedStyles;
 
 // --- Collapsed Rail Ghost Controls ---
 
@@ -51,7 +56,7 @@ export const RailGhostButtonStyles =
   `${RailGhostButtonBaseStyles} text-zinc-400 hover:text-white active:text-white`;
 
 export const RailGhostButtonSelectedStyles =
-  `${RailGhostButtonBaseStyles} text-primary hover:text-primary active:text-primary`;
+  `${RailGhostButtonBaseStyles} text-primary active:text-primary`;
 
 export const RailGhostButtonActiveStyles = RailGhostButtonSelectedStyles;
 

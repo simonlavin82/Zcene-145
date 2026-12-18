@@ -40,8 +40,10 @@ import {
   ToolbarSearch,
   ZineViewMenu,
   LayoutSizes,
+  CanvasControlBaseStyles,
   CanvasControlStyles,
   CanvasControlActiveStyles,
+  CanvasSceneJumpSelectedStyles,
   CanvasSceneJumpActiveStyles,
   RailGhostButtonBaseStyles,
   RailGhostButtonStyles,
@@ -80,8 +82,10 @@ export {
   type ZineSceneOption,
   type ZineOverlapOption,
   LayoutSizes,
+  CanvasControlBaseStyles,
   CanvasControlStyles,
   CanvasControlActiveStyles,
+  CanvasSceneJumpSelectedStyles,
   CanvasSceneJumpActiveStyles,
   RailGhostButtonBaseStyles,
   RailGhostButtonStyles,
@@ -5494,14 +5498,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center gap-6 min-h-[240px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     <div className="relative z-10 flex gap-4">
-                                        <button className={`${CanvasControlStyles} ${CanvasControlActiveStyles}`}>
+                                        <button className={CanvasControlActiveStyles}>
                                             <span className="material-symbols-outlined !text-[20px]">close</span>
                                         </button>
                                     </div>
                                 </div>
                                 <div className="space-y-2">
-                                    <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Selected Variant</p>
-                                    <p className="text-sm text-zinc-400">When toggled (e.g. expanding the filter drawer), controls shift to monochrome <code>bg-zinc-800 border-zinc-600 text-white</code> to communicate active UI focus.</p>
+                                    <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Hover / Active Drawer State</p>
+                                    <p className="text-sm text-zinc-400">When toggled (e.g. expanding the filter drawer), controls shift to monochrome <code>bg-zinc-800 border-zinc-600 text-white</code> to communicate active UI focus, matching Bordered Variant Hover / Active Status (not Selected Toggle Status).</p>
                                 </div>
                             </div>
 
@@ -5519,7 +5523,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         key={stop}
                                                         type="button"
                                                         onClick={() => setDemoMobileJumpStop(stop)}
-                                                        className={`${CanvasControlStyles} font-mono text-xs font-semibold tabular-nums ${isFocused ? CanvasSceneJumpActiveStyles : ''}`}
+                                                        className={`${isFocused ? CanvasSceneJumpSelectedStyles : CanvasControlStyles} font-mono text-xs font-semibold tabular-nums`}
                                                     >
                                                         {stop}
                                                     </button>
@@ -5533,7 +5537,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                                 <div className="space-y-2">
                                     <p className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Mobile Multi-Scene Only</p>
-                                    <p className="text-sm text-zinc-400">Gated strictly on <code>isSmallScreen &amp;&amp; curatedScenesCount &gt;= 2</code> (never on desktop or single-scene boards). Uniform <code>CanvasControlStyles</code> squares (no dashed borders for Bridge Scenes) stack at <code>gap-1.5</code> with <code>mb-4</code> separation above <code>filter_list</code>. Focused stop uses neutral border + subtle yellow numeral (<code>bg-zinc-800 border-zinc-600 text-primary</code>). Node-stepping arrows are intentionally omitted on mobile: the snippet top paging rail owns node-to-node stepping.</p>
+                                    <p className="text-sm text-zinc-400">Gated strictly on <code>isSmallScreen &amp;&amp; curatedScenesCount &gt;= 2</code> (never on desktop or single-scene boards). Uniform <code>CanvasControlStyles</code> squares (no dashed borders for Bridge Scenes) stack at <code>gap-1.5</code> with <code>mb-4</code> separation above <code>filter_list</code>. Focused stop conforms to Bordered Variant Selected Toggle Status: keeps the resting dark glass container and signals focus purely via <code>text-primary</code> (<code>bg-zinc-900/95 border-zinc-700 text-primary</code>), reserving <code>bg-zinc-800</code> for hover/active only. Node-stepping arrows are intentionally omitted on mobile: the snippet top paging rail owns node-to-node stepping.</p>
                                 </div>
                             </div>
                         </div>
@@ -6341,7 +6345,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-sm text-zinc-400 leading-relaxed">
                                             <strong>Trigger:</strong> Click (desktop) or Single Tap (mobile touch viewports) on any Entity or Metadata node.
                                             <br /><br />
-                                            <strong>Behavior:</strong> Pins the contextual snippet container with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), wider <code>+36px</code> node ring clearance (<code>DESKTOP_TOOLTIP_NODE_GAP</code>), canvas-aware bounds clamping (clearing the <code>CONNECTIONS</code> header, top Legend bar, and bottom panel edge while left-flipping inside <code>CONNECTIONS</code> before <code>DEEP CUTS</code> with a narrow-column viewport fallback), pan/zoom screen position freeze once pinned (clearing transient unpinned hover previews on drag start), single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets unify onto the <code>text-xs</code> scale (<code>leading-normal</code> lead DNA and <code>leading-snug</code> connection bullets), render a pure visual <code>w-11 h-11</code> cached artwork thumbnail beside the lead blurb (omitted on non-artist nodes, missing DNA, <code>not-found</code>, disallowed hosts, and <code>onError</code>), and display a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets. On desktop, clicking an Entity node opens Deep Cuts while keeping the floating snippet pinned stationary until dismissed via <code>Escape</code>, re-click, or background click (where <code>Escape</code> and re-click close only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active); Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner; Artist and Label banners include a fixed top <code>&lt; ... &gt;</code> paging rail plus horizontal body swipe across visible Artists and Labels (Ordering A + pinned-first parity, centering each stepped node in the open safe band and keeping Connections active while Deep Cuts syncs in the background), paired with an overflow-only Short (<code>~38vh</code>) to Tall (<code>65vh</code>) real bottom drag handle (tap to toggle, drag down to expand, pull up from Short or tap empty canvas to dismiss).
+                                            <strong>Behavior:</strong> Pins the contextual snippet container with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 (no right-hand close gutter), wider <code>+36px</code> node ring clearance (<code>DESKTOP_TOOLTIP_NODE_GAP</code>), canvas-aware bounds clamping (clearing the <code>CONNECTIONS</code> header, live top Legend bar bottom, right-hand floating map controls, and bottom panel edge while left-flipping inside <code>CONNECTIONS</code> before <code>DEEP CUTS</code> with a narrow-column viewport fallback and vertical above/below fallback so the snippet never occludes the target node), pan/zoom screen position freeze once pinned (clearing transient unpinned hover previews on drag start, and re-anchoring on panel resize against active glide destination coordinates), single-occurrence case-aware subject highlighting (<code>splitSnippetSubjectHighlight</code>), and yellow connection lines (<code>#F6E468</code> at 0.9 opacity) plus cross-scene arcs. On desktop (<code>320px</code> cards) and mobile top-drop banners, Artist snippets unify onto the <code>text-xs</code> scale (<code>leading-normal</code> lead DNA and <code>leading-snug</code> connection bullets), render a pure visual <code>w-11 h-11</code> cached artwork thumbnail beside the lead blurb (omitted on non-artist nodes, missing DNA, <code>not-found</code>, disallowed hosts, and <code>onError</code>), and display a quiet, read-only Zone 1.5 Gravity strip (<code>&lt;SnippetGravityStrip /&gt;</code>, capped at <code>&lt;= 2</code> rows for Bridge Scene artists) directly between the editorial hook and connection bullets. On desktop, clicking an Entity node opens Deep Cuts and locks the floating snippet; that intent-based lock persists across <code>&lt;</code> / <code>&gt;</code> stepping (both open <strong>DEEP CUTS</strong> and collapsed full-wide mode), updating and anchoring beside each stepped node's destination until unlocked via <code>Escape</code>, re-click, empty-canvas click, scene jump, or <code>Fit</code> (while manual dragging/panning preserves the lock, and stepping while unlocked shows yellow spotlight arcs only). <code>Escape</code> and re-click close only the floating snippet while keeping Deep Cuts and <code>#F6E468</code> arcs active; Metadata nodes remain canvas-only spotlights. On mobile, single-tap opens the top-drop banner; Artist and Label banners include a fixed top <code>&lt; ... &gt;</code> paging rail plus horizontal body swipe across visible Artists and Labels (Ordering A + pinned-first parity, centering each stepped node in the open safe band and keeping Connections active while Deep Cuts syncs in the background), paired with an overflow-only Short (<code>~38vh</code>) to Tall (<code>65vh</code>) real bottom drag handle (tap to toggle, drag down to expand, pull up from Short or tap empty canvas to dismiss).
                                         </p>
                                     </div>
                                     <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
