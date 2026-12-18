@@ -168,7 +168,7 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
         opacity: hasPositioned ? 1 : 0,
         transition: 'opacity 0.2s ease-in-out'
       }}
-      className={`z-[9999] w-64 ${className}`}
+      className={`z-[9999] w-64 print:hidden ${className}`}
     >
       <div className="bg-primary text-brand-black p-4 rounded-xl shadow-2xl relative">
         <div className="text-sm font-medium leading-relaxed">

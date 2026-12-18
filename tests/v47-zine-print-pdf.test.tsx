@@ -2,8 +2,10 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { DetailsPanel, formatZinePrintDocumentTitle } from '../components/DetailsPanel';
+import MusicGraph from '../components/MusicGraph';
+import OnboardingTooltip from '../components/OnboardingTooltip';
 import { LayoutSizes } from '../components/ui/Primitives';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton } from '../components/AudioPreviewPlayer';
 import { GraphData, Node, NodeDetails, ProjectScene } from '../types';
@@ -487,5 +489,280 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
 
     const cssSrc = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf-8');
     expect(cssSrc).toMatch(/\.zine-print-root\s+\.zine-print-card-title\s*\{[\s\S]*line-height:\s*1\.08\s*!important;/);
+  });
+
+  it('adds print:hidden to floating graph snippets and OnboardingTooltip, wires isMagazineViewOpen into GraphPage, and clears active snippets when Zine opens', async () => {
+    const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf-8');
+    const wiredMatches = graphPageSrc.match(/<MusicGraph[^>]*isMagazineViewOpen=\{isMagazineViewOpen\}/g) || [];
+    expect(wiredMatches.length).toBeGreaterThanOrEqual(2);
+
+    const origResizeObserver = global.ResizeObserver;
+    const origMatchMedia = window.matchMedia;
+    global.ResizeObserver = class {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe(target: Element) {
+        this.cb(
+          [
+            {
+              target,
+              contentRect: {
+                width: 1280,
+                height: 800,
+                top: 0,
+                left: 0,
+                bottom: 800,
+                right: 1280,
+                x: 0,
+                y: 0,
+                toJSON: () => ({}),
+              },
+            } as ResizeObserverEntry,
+          ],
+          this as any
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    } as any;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('min-width: 768px'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      const glassjawNode: Node = {
+        id: 'glassjaw',
+        label: 'Glassjaw',
+        type: 'artist',
+        isSeed: true,
+        group: 1,
+        x: 500,
+        y: 500,
+      };
+      const glassjawGraph: GraphData = {
+        nodes: [glassjawNode],
+        links: [],
+      };
+      const glassjawDetails = new Map<string, NodeDetails>([
+        [
+          'glassjaw',
+          {
+            artist: 'Glassjaw',
+            recommendationReason: 'Glassjaw fused Long Island post-hardcore with feral melodic tension.',
+            summary: 'Post-hardcore icons from Hempstead, New York.',
+            details: { artist: 'Glassjaw', genre: 'Post-Hardcore', origin: 'New York, USA', founded: '1993' },
+            discography: [],
+            links: [],
+          } as any,
+        ],
+      ]);
+      const allTrueFilters = {
+        seed: true,
+        recommended: true,
+        label: true,
+        genre: true,
+        country: true,
+        founded: true,
+      };
+      const legendConfig = {
+        seed: { label: 'Root', shape: <span /> },
+        recommended: { label: 'Artist', shape: <span /> },
+        label: { label: 'Label', shape: <span /> },
+        genre: { label: 'Genre', shape: <span /> },
+        country: { label: 'Origin', shape: <span /> },
+        founded: { label: 'Founded', shape: <span /> },
+      };
+      const legendOrder: Array<keyof typeof allTrueFilters> = ['seed', 'recommended', 'label', 'genre', 'country', 'founded'];
+
+      // 1. Desktop pinned snippet has print:hidden, clears on Zine open, and stays dismissed on close
+      const desktopRender = render(
+        <MusicGraph
+          data={glassjawGraph}
+          libraryArtists={[]}
+          seedArtists={['Glassjaw']}
+          activeNodes={[glassjawNode]}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={glassjawNode}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          isMagazineViewOpen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          detailsCache={glassjawDetails}
+          isActive={true}
+        />
+      );
+
+      await waitFor(() => expect(desktopRender.container.querySelectorAll('g.node-element').length).toBeGreaterThanOrEqual(1));
+      const desktopNodeEl = Array.from(desktopRender.container.querySelectorAll('g.node-element')).find(el =>
+        el.textContent?.includes('Glassjaw')
+      )!;
+      fireEvent.click(desktopNodeEl);
+
+      const desktopTooltip = await screen.findByTestId('musicgraph-desktop-hover-tooltip');
+      expect(desktopTooltip.className).toContain('print:hidden');
+      expect(desktopTooltip.textContent).toContain('Glassjaw fused Long Island post-hardcore');
+
+      desktopRender.rerender(
+        <MusicGraph
+          data={glassjawGraph}
+          libraryArtists={[]}
+          seedArtists={['Glassjaw']}
+          activeNodes={[glassjawNode]}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={glassjawNode}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          isMagazineViewOpen={true}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          detailsCache={glassjawDetails}
+          isActive={true}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+      });
+
+      desktopRender.rerender(
+        <MusicGraph
+          data={glassjawGraph}
+          libraryArtists={[]}
+          seedArtists={['Glassjaw']}
+          activeNodes={[glassjawNode]}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={glassjawNode}
+          isPassiveSelection={false}
+          isSmallScreen={false}
+          isMagazineViewOpen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          detailsCache={glassjawDetails}
+          isActive={true}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-desktop-hover-tooltip')).toBeNull();
+      });
+      desktopRender.unmount();
+
+      // 2. Mobile banner has print:hidden and clears when Zine opens
+      const mobileRender = render(
+        <MusicGraph
+          data={glassjawGraph}
+          libraryArtists={[]}
+          seedArtists={['Glassjaw']}
+          activeNodes={[glassjawNode]}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isPassiveSelection={false}
+          isSmallScreen={true}
+          isMagazineViewOpen={false}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          detailsCache={glassjawDetails}
+          isActive={true}
+        />
+      );
+
+      await waitFor(() => expect(mobileRender.container.querySelectorAll('g.node-element').length).toBeGreaterThanOrEqual(1));
+      const mobileNodeEl = Array.from(mobileRender.container.querySelectorAll('g.node-element')).find(el =>
+        el.textContent?.includes('Glassjaw')
+      )!;
+      fireEvent.click(mobileNodeEl);
+
+      const mobileBanner = await screen.findByTestId('musicgraph-mobile-banner');
+      expect(mobileBanner.className).toContain('print:hidden');
+
+      mobileRender.rerender(
+        <MusicGraph
+          data={glassjawGraph}
+          libraryArtists={[]}
+          seedArtists={['Glassjaw']}
+          activeNodes={[glassjawNode]}
+          pinnedNodes={new Set()}
+          onNodeClick={vi.fn()}
+          selectedNode={null}
+          isPassiveSelection={false}
+          isSmallScreen={true}
+          isMagazineViewOpen={true}
+          activeFilters={allTrueFilters}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          toggleFilter={vi.fn()}
+          legendConfig={legendConfig}
+          legendOrder={legendOrder}
+          detailsCache={glassjawDetails}
+          isActive={true}
+        />
+      );
+      await waitFor(() => {
+        expect(screen.queryByTestId('musicgraph-mobile-banner')).toBeNull();
+      });
+      mobileRender.unmount();
+
+      // 3. OnboardingTooltip portal container carries print:hidden
+      const anchorEl = document.createElement('button');
+      anchorEl.getBoundingClientRect = () => ({
+        top: 100, left: 100, right: 180, bottom: 140, width: 80, height: 40, x: 100, y: 100, toJSON: () => {},
+      });
+      document.body.appendChild(anchorEl);
+      const anchorRef = { current: anchorEl };
+
+      const tipRender = render(
+        <OnboardingTooltip
+          isVisible={true}
+          content="Walkthrough tip"
+          position="bottom"
+          anchorRef={anchorRef}
+        />
+      );
+      const tipText = screen.getByText('Walkthrough tip');
+      const tipPortalRoot = tipText.closest('.z-\\[9999\\]') as HTMLElement | null;
+      expect(tipPortalRoot).not.toBeNull();
+      expect(tipPortalRoot!.className).toContain('print:hidden');
+      tipRender.unmount();
+      anchorEl.remove();
+    } finally {
+      global.ResizeObserver = origResizeObserver;
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: origMatchMedia,
+      });
+    }
   });
 });

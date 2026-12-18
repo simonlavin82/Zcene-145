@@ -647,6 +647,7 @@ interface MusicGraphProps {
     peekedNode?: Node | null;
     isSmallScreen: boolean;
     isPassiveSelection?: boolean;
+    isMagazineViewOpen?: boolean;
     activeFilters: Record<FilterKeys, boolean>;
     searchQuery: string;
     setSearchQuery: (query: string) => void;
@@ -1366,6 +1367,7 @@ export const resolveNavigableSnippetTarget = ({
 const MusicGraph: React.FC<MusicGraphProps> = ({
     data, libraryArtists, seedArtists, activeNodes, pinnedNodes, onNodeClick, onMobileBannerStep, selectedNode, peekedNode, isSmallScreen,
     isPassiveSelection = false,
+    isMagazineViewOpen = false,
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
     legendRef, onInteraction, onLegendInteraction, isGuest,
@@ -1581,6 +1583,29 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         // Metadata lens: unpin spotlight completely (clears transient arcs/halo and restores active Entity if any)
         clearNodeHoverRef.current({ forceClearPin: true });
     }, [setPinnedLensSync]);
+
+    // Clear any active pinned or hovered floating snippet/banner when entering Zine mode
+    // so nothing remains portaled over the PDF print preview or pops back open on exit.
+    useEffect(() => {
+        if (!isMagazineViewOpen) return;
+        pendingMobileTapPanRef.current = null;
+        if (mobileHandleDragRef.current?.rafId != null) {
+            cancelAnimationFrame(mobileHandleDragRef.current.rafId);
+            mobileHandleDragRef.current = null;
+        }
+        mobileBodySwipeRef.current = null;
+        setMobileSheetSnap('short');
+        hoveredNodeIdRef.current = null;
+        setHoveredNodeId(null);
+        if (pinnedLensRef.current) {
+            dismissPinnedDesktopLens();
+            return;
+        }
+        desktopTooltipCoordsRef.current = null;
+        frozenPinnedTooltipPosRef.current = null;
+        setHoveredLink(null);
+        clearNodeHoverRef.current({ forceClearPin: true });
+    }, [isMagazineViewOpen, dismissPinnedDesktopLens]);
 
     // V48.0 ([Law 49]): Escape key dismisses any pinned desktop tooltip/lens cleanly
     useEffect(() => {
@@ -5124,7 +5149,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         >
             <svg ref={svgRef} className="w-full h-full touch-none" />
 
-            {hoveredLink && !isSmallScreen && typeof document !== 'undefined' && (() => {
+            {!isMagazineViewOpen && hoveredLink && !isSmallScreen && typeof document !== 'undefined' && (() => {
                 const isMetadataTooltip = isMetadataLensNodeType(hoveredLink.nodeType);
                 const isCompactMetadataCard = isMetadataTooltip && !hoveredLink.dna;
                 const resolvedTooltipWidth = isCompactMetadataCard ? 260 : 320;
@@ -5196,7 +5221,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             pointerEvents: isPinnedDesktop ? 'auto' : 'none',
                             zIndex: 60,
                         }}
-                        className="bg-zinc-950/95 border border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md rounded-xl flex flex-col text-left max-h-[520px] overflow-hidden"
+                        className="bg-zinc-950/95 border border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] backdrop-blur-md rounded-xl flex flex-col text-left max-h-[520px] overflow-hidden print:hidden"
                         data-testid="musicgraph-desktop-hover-tooltip"
                     >
                         <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
@@ -5327,7 +5352,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 );
             })()}
 
-            {hoveredLink && isSmallScreen && (() => {
+            {!isMagazineViewOpen && hoveredLink && isSmallScreen && (() => {
                 const isMetadataBanner = isMetadataLensNodeType(hoveredLink.nodeType);
                 const dismissMobileBanner = () => {
                     if (mobileHandleDragRef.current?.rafId != null) {
@@ -5481,7 +5506,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             zIndex: 50,
                             maxHeight: `${mobileSheetSnap === 'tall' ? mobileTallMaxPx : mobileShortMaxPx}px`,
                         }}
-                        className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col text-left overflow-hidden transition-[max-height] duration-200 ease-out"
+                        className="bg-zinc-950/98 md:bg-zinc-950/95 border-b border-zinc-700/80 shadow-[0_8px_30px_rgb(0,0,0,0.8)] md:backdrop-blur-md w-full flex flex-col text-left overflow-hidden transition-[max-height] duration-200 ease-out print:hidden"
                         data-testid="musicgraph-mobile-banner"
                     >
                         {showMobileTopPagingRail && (
