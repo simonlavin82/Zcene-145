@@ -6587,8 +6587,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             )}
 
             {isCollapsed && !isSmallScreen && !isMagazineViewOpen ? (
-                <div data-testid="deep-cuts-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center py-6 text-zinc-400">
-                    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-1.5">
+                <div data-testid="deep-cuts-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-6 text-zinc-400">
+                    <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-1.5">
                         {!isGlobalLoading && !systemError && collapsedNavigableNodes.length > 0 && (
                             <>
                                 <RailTooltip

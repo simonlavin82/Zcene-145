@@ -28,7 +28,7 @@ import { analyticsService } from '../services/analyticsService';
 import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
-import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles, RailGhostButtonStyles, RailGhostButtonActiveStyles, RailTooltip } from './ui/Primitives';
+import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles, RailGhostButtonStyles, RailGhostButtonSelectedStyles, RailTooltip } from './ui/Primitives';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -78,7 +78,7 @@ interface GraphPageProps {
   isLoading: boolean;
   onCancelGeneration: () => void;
   onFileUpload: (file: File) => void;
-  onNodeClick: (node: Node | null, forceActionState?: boolean) => void;
+  onNodeClick: (node: Node | null, forceActionState?: boolean, options?: { trackDeepCutOpen?: boolean }) => void;
   selectedNode: Node | null;
   peekedNode: Node | null;
   activeNodes: Node[];
@@ -2192,12 +2192,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [onNodeClick, isSmallScreen]);
 
   const handleMobileBannerStep = useCallback((node: Node) => {
-    onNodeClick(node, true);
+    onNodeClick(node, true, { trackDeepCutOpen: false });
   }, [onNodeClick]);
 
   const handleCollapsedStepNode = useCallback((node: Node) => {
     suppressDetailsAutoExpandRef.current = true;
-    onNodeClick(node, true);
+    onNodeClick(node, true, { trackDeepCutOpen: false });
   }, [onNodeClick]);
 
   const isDetailsVisible = useMemo(() => isSmallScreen ? activeTab === 'details' : !isDetailsPanelCollapsed, [isSmallScreen, activeTab, isDetailsPanelCollapsed]);
@@ -4839,7 +4839,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <aside data-testid="desktop-roots-panel" style={{ width: `${effectiveLeftPanelWidth}px` }} className={`relative h-full z-50 flex flex-col flex-shrink-0 bg-zinc-900 border border-zinc-600/50 ${suppressLeftTransition ? 'transition-none' : 'transition-all duration-300 ease-in-out'} overflow-hidden min-h-0 rounded-2xl print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {!isLeftPanelCollapsed && (<div onMouseDown={handleMouseDown('left')} className="absolute top-0 right-0 h-full w-2 cursor-col-resize select-none touch-none z-[100] group" aria-label="Resize left panel" role="separator"><div className="w-full h-full bg-transparent group-hover:bg-primary/20 transition-colors"></div></div>)}
                     <div className={`${LayoutSizes.headerBar} flex-shrink-0 border-b border-zinc-600/50 flex items-center relative z-[60] ${isLeftPanelCollapsed ? 'justify-center px-1' : 'justify-between px-4'}`}>{!isLeftPanelCollapsed && (<div className="flex items-center gap-2 overflow-hidden"><h2 className="text-base text-white font-medium uppercase tracking-widest whitespace-nowrap">Roots</h2><ContextualIndicator size="md" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-header-count" className="shadow-sm">{boardUniqueRootArtistsCount}</ContextualIndicator></div>)}<RailTooltip content="Expand Roots" placement="right" disabled={!isLeftPanelCollapsed}><button type="button" onClick={handleToggleLeftPanel} aria-label={isLeftPanelCollapsed ? "Expand Roots" : "Collapse Roots"} title={isLeftPanelCollapsed ? undefined : "Collapse Panel"} className={`relative z-[70] pointer-events-auto ${RailGhostButtonStyles}`}><span className="material-symbols-outlined !text-[18px]">{isLeftPanelCollapsed ? 'left_panel_open' : 'left_panel_close'}</span></button></RailTooltip></div>
-                    {isLeftPanelCollapsed ? (<div data-testid="roots-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center py-6 text-zinc-400"><div className="flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-1.5 overflow-y-auto scrollbar-hide">{hasMultiCuratedScenes && curatedSceneEntries.map((entry) => { const isFocused = effectiveCameraFocusedSceneId === entry.sceneKey; const isDimmed = dimmedSceneIdSet.has(entry.sceneKey); const sceneLabel = getSceneDisplayName(entry.scene, entry.stopNumber - 1); const tooltipText = isDimmed ? `${sceneLabel} (Dimmed)` : sceneLabel; return (<RailTooltip key={entry.sceneKey} content={tooltipText} placement="right"><button type="button" data-testid={`roots-collapsed-scene-${entry.sceneKey}`} data-focused={isFocused ? 'true' : 'false'} aria-label={`Jump to ${tooltipText}`} aria-pressed={isFocused} onClick={() => handleJumpToScene(entry.sceneKey)} className={`${RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums ${isFocused ? RailGhostButtonActiveStyles : ''}`}>{entry.stopNumber}</button></RailTooltip>); })}</div><div className="shrink-0 pt-4 flex items-center justify-center"><RailTooltip content={createButtonLabel} placement="right"><button type="button" onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} aria-label={createButtonLabel} className="group"><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></RailTooltip></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
+                    {isLeftPanelCollapsed ? (<div data-testid="roots-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-6 text-zinc-400"><div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-1.5 overflow-y-auto scrollbar-hide">{hasMultiCuratedScenes && curatedSceneEntries.map((entry) => { const isFocused = effectiveCameraFocusedSceneId === entry.sceneKey; const isDimmed = dimmedSceneIdSet.has(entry.sceneKey); const sceneLabel = getSceneDisplayName(entry.scene, entry.stopNumber - 1); const tooltipText = isDimmed ? `${sceneLabel} (Dimmed)` : sceneLabel; return (<RailTooltip key={entry.sceneKey} content={tooltipText} placement="right"><button type="button" data-testid={`roots-collapsed-scene-${entry.sceneKey}`} data-focused={isFocused ? 'true' : 'false'} aria-label={`Jump to ${tooltipText}`} aria-pressed={isFocused} onClick={() => handleJumpToScene(entry.sceneKey)} className={`${isFocused ? RailGhostButtonSelectedStyles : RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums`}>{entry.stopNumber}</button></RailTooltip>); })}</div><div className="shrink-0 pt-4 flex items-center justify-center"><RailTooltip content={createButtonLabel} placement="right"><button type="button" onClick={handleApplyChanges} disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking} aria-label={createButtonLabel} className="group"><ContextualIndicator size="lg" state={isArtistPending ? 'action' : 'passive'} data-testid="roots-collapsed-count" className={boardUniqueRootArtistsCount === 0 ? 'opacity-100' : 'group-active:scale-95'}>{boardUniqueRootArtistsCount}</ContextualIndicator></button></RailTooltip></div></div>) : ( <div className="relative flex-1 min-h-0 overflow-hidden flex flex-col">{ArtistsPanelContent}</div> )}
                 </aside>
 
                 <div ref={centerColumnRef} className={`flex-1 min-w-0 flex flex-col gap-4 relative z-10 transition-opacity duration-300 print:hidden ${isMagazineViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>

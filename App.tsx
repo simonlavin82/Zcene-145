@@ -5089,7 +5089,7 @@ const App: React.FC = () => {
   }, []);
 
 
-  const handleNodeClick = useCallback(async (rawNode: Node | null, forceActionState = false) => {
+  const handleNodeClick = useCallback(async (rawNode: Node | null, forceActionState = false, options?: { trackDeepCutOpen?: boolean }) => {
     if (!rawNode) {
        setSelectedNode(null);
        setPeekedNode(null);
@@ -5327,7 +5327,9 @@ const App: React.FC = () => {
        if (node.type !== 'founded') {
          setActiveNodeIds(prev => prev.some(id => stripSceneNamespace(id).toLowerCase() === canonicalNodeId.toLowerCase()) ? prev : [...prev, canonicalNodeId]);
        }
-       incrementDeepCutsOpenedCount();
+       if (options?.trackDeepCutOpen !== false) {
+         incrementDeepCutsOpenedCount();
+       }
        
        // Force stop all loading indicators for this node
        fetchingNodeIdsRef.current.delete(node.id);
@@ -5445,7 +5447,9 @@ const App: React.FC = () => {
                     if (node.type !== 'founded') {
                         setActiveNodeIds(prev => prev.some(id => stripSceneNamespace(id).toLowerCase() === canonicalNodeId.toLowerCase()) ? prev : [...prev, canonicalNodeId]);
                     }
-                    incrementDeepCutsOpenedCount();
+                    if (options?.trackDeepCutOpen !== false) {
+                        incrementDeepCutsOpenedCount();
+                    }
                     
                     // Push to detailsCache so the background queue skips this node entirely
                     console.log("[Phase 3 Cache Payload]", node.id, JSON.stringify({ youtubeVideoId: detailsPayload.youtubeVideoId, summary: detailsPayload.summary?.substring(0, 40) }));

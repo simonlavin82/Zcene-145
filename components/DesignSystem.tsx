@@ -43,7 +43,9 @@ import {
   CanvasControlStyles,
   CanvasControlActiveStyles,
   CanvasSceneJumpActiveStyles,
+  RailGhostButtonBaseStyles,
   RailGhostButtonStyles,
+  RailGhostButtonSelectedStyles,
   RailGhostButtonActiveStyles,
   RailTooltip,
   LegendPillTokens,
@@ -81,7 +83,9 @@ export {
   CanvasControlStyles,
   CanvasControlActiveStyles,
   CanvasSceneJumpActiveStyles,
+  RailGhostButtonBaseStyles,
   RailGhostButtonStyles,
+  RailGhostButtonSelectedStyles,
   RailGhostButtonActiveStyles,
   RailTooltip,
   LegendPillTokens,
@@ -1122,7 +1126,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="space-y-1.5">
                                         <p className="text-zinc-200 font-semibold">Subtle Focus Indicators</p>
-                                        <p>Quiet yellow tints (<code className="text-primary font-mono">bg-primary/15 text-primary</code>) spotlight the camera-focused multi-scene stop badge in <strong>ROOTS</strong>, active scene numerals in the collapsed left rail &amp; mobile jump stack, and <code className="text-primary font-mono">Pill tone=&quot;primary&quot;</code> metadata chips.</p>
+                                        <p>Borderless rail toggles stay flat (<code className="text-primary font-mono">bg-transparent text-primary</code>, revealing <code className="text-zinc-300 font-mono">bg-zinc-800</code> on hover only). Quiet yellow tints (<code className="text-primary font-mono">bg-primary/15 text-primary</code>) are reserved for the camera-focused multi-scene stop badge in <strong>ROOTS</strong> and <code className="text-primary font-mono">Pill tone=&quot;primary&quot;</code> metadata chips.</p>
                                     </div>
                                     <div className="space-y-1.5">
                                         <p className="text-zinc-200 font-semibold">Calm Neutral Containers</p>
@@ -2545,9 +2549,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-8 max-w-3xl leading-relaxed">
-                                    Canonical primitive for the top-left header <code className="text-zinc-300">&lt;BackButton /&gt;</code> (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;ArrowLeft size=&#123;18&#125; strokeWidth=&#123;2&#125; /&gt;</code>) on Projects and Subpages, panel expand/collapse toggles, and card menus. Completely flat at rest with zero border or fill, revealing a crisp <code className="text-zinc-300">bg-zinc-800</code> hover pill and deterministic in-app back routing (never raw <code className="text-zinc-300">window.history.back()</code>).
+                                    Canonical primitive for the top-left header <code className="text-zinc-300">&lt;BackButton /&gt;</code> (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;ArrowLeft size=&#123;18&#125; strokeWidth=&#123;2&#125; /&gt;</code>) on Projects and Subpages, panel expand/collapse toggles, collapsed rail scene jumps and steppers (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">RailGhostButtonStyles</code> / <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">RailGhostButtonSelectedStyles</code>), and card menus. Completely flat at rest with zero border or fill, revealing a crisp <code className="text-zinc-300">bg-zinc-800</code> pill only on hover, with selected toggles signaling focus solely via <code className="text-primary">text-primary</code>.
                                 </p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
                                     <div className="flex flex-col items-center gap-4">
                                         <BackButton onClick={() => {}} label="Back" />
                                         <div className="flex flex-col items-center gap-2">
@@ -2574,6 +2578,28 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
                                                     <span className="w-2 h-2 rounded-sm bg-white border border-zinc-300"></span>
                                                     text-white
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-col items-center gap-4">
+                                        <button type="button" className={`${RailGhostButtonSelectedStyles} font-mono text-xs font-semibold tabular-nums`} aria-label="Selected scene 1">
+                                            1
+                                        </button>
+                                        <div className="flex flex-col items-center gap-2">
+                                            <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Selected Toggle Status</p>
+                                            <div className="flex flex-wrap justify-center gap-1.5">
+                                                <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                                    <span className="w-2 h-2 rounded-sm bg-transparent border border-zinc-700"></span>
+                                                    bg-transparent
+                                                </span>
+                                                <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                                    <span className="w-2 h-2 rounded-sm bg-primary border border-primary/80"></span>
+                                                    text-primary
+                                                </span>
+                                                <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                                    <span className="w-2 h-2 rounded-sm bg-zinc-800 border border-transparent"></span>
+                                                    hover:bg-zinc-800
                                                 </span>
                                             </div>
                                         </div>
@@ -7217,7 +7243,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="space-y-2">
                                     <h3 className="text-xl font-medium text-white">Desktop Collapsed Rail Anatomy (64px)</h3>
                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                        In full-wide graph mode, both 64px collapsed rails share a symmetric 3-zone vertical rhythm: <strong>expand icon</strong> in the 48px header, <strong>vertically centered borderless ghost navigation controls</strong> in the flexible middle slot (with portaled <code className="text-xs text-primary font-mono">&lt;RailTooltip /&gt;</code> labels unclipped outside <code className="text-xs text-zinc-300 font-mono">overflow-hidden</code>), and a <strong>bordered passive count badge</strong> (<code className="text-xs text-primary font-mono">&lt;ContextualIndicator size=&quot;lg&quot; /&gt;</code>) pinned cleanly at the bottom. Library actions live strictly inside the open <strong>ROOTS</strong> panel.
+                                        In full-wide graph mode, both 64px collapsed rails share a symmetric 3-zone vertical rhythm: <strong>expand icon</strong> in the 48px header, <strong>top-aligned borderless ghost navigation controls</strong> directly below the header border (<code className="text-xs text-primary font-mono">pt-3</code>, with portaled <code className="text-xs text-primary font-mono">&lt;RailTooltip /&gt;</code> labels unclipped outside <code className="text-xs text-zinc-300 font-mono">overflow-hidden</code>; selected scene numeral stays flat <code className="text-xs text-primary font-mono">bg-transparent text-primary</code> with <code className="text-xs text-zinc-300 font-mono">bg-zinc-800</code> on hover only), and a <strong>bordered passive count badge</strong> (<code className="text-xs text-primary font-mono">&lt;ContextualIndicator size=&quot;lg&quot; /&gt;</code>) pinned cleanly at the bottom. Library actions live strictly inside the open <strong>ROOTS</strong> panel.
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap items-stretch gap-8">
@@ -7231,8 +7257,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </button>
                                                 </RailTooltip>
                                             </div>
-                                            <div className="flex-1 min-h-0 flex flex-col items-center py-4">
-                                                <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5">
+                                            <div className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-4">
+                                                <div className="flex-1 min-h-0 flex flex-col items-center justify-start gap-1.5">
                                                     {[
                                                         { stop: 1, label: 'NYCHC' },
                                                         { stop: 2, label: 'Bridge Scene' },
@@ -7244,7 +7270,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setDemoCollapsedLeftStop(stop)}
-                                                                    className={`${RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums ${isFocused ? RailGhostButtonActiveStyles : ''}`}
+                                                                    className={`${isFocused ? RailGhostButtonSelectedStyles : RailGhostButtonStyles} font-mono text-xs font-semibold tabular-nums`}
                                                                 >
                                                                     {stop}
                                                                 </button>
@@ -7273,8 +7299,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </button>
                                                 </RailTooltip>
                                             </div>
-                                            <div className="flex-1 min-h-0 flex flex-col items-center py-4">
-                                                <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5">
+                                            <div className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-4">
+                                                <div className="flex-1 min-h-0 flex flex-col items-center justify-start gap-1.5">
                                                     <RailTooltip content="Previous: Madball" placement="left">
                                                         <button type="button" className={RailGhostButtonStyles} aria-label="Previous: Madball">
                                                             <span className="material-symbols-outlined !text-[18px]">chevron_left</span>

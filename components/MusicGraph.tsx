@@ -332,6 +332,39 @@ export function computeCameraFraming({
     return { k, tx, ty };
 }
 
+/**
+ * Interpolates zoom views linearly in world-center (cx, cy) and geometrically in
+ * world extent (w = W / k), avoiding d3.interpolateZoom's double-eased hyperbolic
+ * whip-zoom on narrow mobile viewports while zooming straight into (cx1, cy1)
+ * with zero lateral drift on large scale changes (e.g. Fit -> Scene 1).
+ */
+export function interpolateWorldCenterZoom(
+    a: [number, number, number],
+    b: [number, number, number]
+): (t: number) => [number, number, number] {
+    const [cx0, cy0, w0] = a;
+    const [cx1, cy1, w1] = b;
+    const dx = cx1 - cx0;
+    const dy = cy1 - cy0;
+    const useGeoScale = w0 > 0 && w1 > 0;
+    const ratio = useGeoScale ? w1 / w0 : 1;
+    return (t: number): [number, number, number] => [
+        cx0 + dx * t,
+        cy0 + dy * t,
+        useGeoScale ? w0 * Math.pow(ratio, t) : w0 + (w1 - w0) * t,
+    ];
+}
+
+export function computeSceneJumpDuration(worldDistance: number, baseDuration: number = 700): number {
+    const clampedBase = Math.max(0, baseDuration);
+    if (!Number.isFinite(worldDistance) || worldDistance <= 1050) {
+        return Math.round(clampedBase);
+    }
+    const maxDuration = Math.max(clampedBase, 900);
+    const extra = Math.min(1, (worldDistance - 1050) / 2100) * (maxDuration - clampedBase);
+    return Math.round(clampedBase + extra);
+}
+
 export const INITIAL_RESIZE_REFRAME_WINDOW_MS = 600;
 
 export interface InitialResizeReframeParams {
@@ -2250,7 +2283,15 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (duration === 0) {
             zoomRef.current.transform(d3.select(svgRef.current), d3.zoomIdentity.translate(tx, ty).scale(k));
         } else {
-            d3.select(svgRef.current).interrupt().transition().duration(duration).ease(d3.easeCubicInOut).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
+            hasInitialCentered.current = true;
+            const currentTransform = d3.zoomTransform(svgRef.current);
+            const curCx = (width / 2 - currentTransform.x) / currentTransform.k;
+            const curCy = (height / 2 - currentTransform.y) / currentTransform.k;
+            const targetCx = (width / 2 - tx) / k;
+            const targetCy = (height / 2 - ty) / k;
+            const worldDist = Math.hypot(targetCx - curCx, targetCy - curCy);
+            const effectiveDuration = computeSceneJumpDuration(worldDist, duration === 750 ? 700 : duration);
+            d3.select(svgRef.current).interrupt().transition().duration(effectiveDuration).ease(d3.easeCubicInOut).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         }
         return true;
     }, [scenes, fitGraphToScreen]);
@@ -3135,6 +3176,11 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             const zoom = d3.zoom<SVGSVGElement, unknown>()
                 .clickDistance(6)
                 .scaleExtent([0.1, 4])
+                .extent(() => [
+                    [0, 0],
+                    [Math.max(1, dimensionsRef.current.width || 1), Math.max(1, dimensionsRef.current.height || 1)],
+                ])
+                .interpolate(interpolateWorldCenterZoom as any)
                 .on("zoom", (event) => {
                     container.attr("transform", event.transform);
 
@@ -4075,7 +4121,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         prevArtistIdsRef.current = currentArtistIds;
 
         // Check if layout or filters changed (ignoring pure dimension resizes)
-        const geometrySignature = `${visibleNodes.map(n => n.id).join(',')}|${visibleLinks.map(l => `${nodeId(l.source)}-${nodeId(l.target)}`).join(',')}|${seedArtists.join(',')}`;
+        const allArtistsHaveExplicitSeedFlag =
+            currentArtists.length > 0 && currentArtists.every(n => typeof n.isSceneSeed === 'boolean');
+        const seedSignature = allArtistsHaveExplicitSeedFlag
+            ? currentArtists.filter(n => n.isSceneSeed).map(n => n.id).join(',')
+            : seedArtists.join(',');
+        const geometrySignature = `${visibleNodes.map(n => n.id).join(',')}|${visibleLinks.map(l => `${nodeId(l.source)}-${nodeId(l.target)}`).join(',')}|${seedSignature}`;
         const isGeometryChange = prevGeometrySignatureRef.current !== geometrySignature;
         prevGeometrySignatureRef.current = geometrySignature;
 
@@ -5695,12 +5746,14 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                             aria-pressed={isFocused}
                                             onClick={(e) => {
                                                 e.stopPropagation();
-                                                setPinnedLensSync(null);
-                                                pendingMobileTapPanRef.current = null;
-                                                if (clearNodeHoverRef.current) {
-                                                    clearNodeHoverRef.current({ forceClearPin: true });
+                                                if (hoveredLinkRef.current || pinnedLensRef.current) {
+                                                    setPinnedLensSync(null);
+                                                    pendingMobileTapPanRef.current = null;
+                                                    if (clearNodeHoverRef.current) {
+                                                        clearNodeHoverRef.current({ forceClearPin: true });
+                                                    }
+                                                    setHoveredLink(null);
                                                 }
-                                                setHoveredLink(null);
                                                 if (onJumpToScene) {
                                                     onJumpToScene(item.sceneKey);
                                                 } else {

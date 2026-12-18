@@ -44,11 +44,16 @@ export const CanvasSceneJumpActiveStyles =
 
 // --- Collapsed Rail Ghost Controls ---
 
-export const RailGhostButtonStyles =
-  'w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 transition-[color,background-color,transform] leading-none cursor-pointer touch-manipulation disabled:opacity-25 disabled:pointer-events-none select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70';
+export const RailGhostButtonBaseStyles =
+  'w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-xl bg-transparent hover:bg-zinc-800 active:bg-zinc-800 active:scale-95 transition-[color,background-color,transform] leading-none cursor-pointer touch-manipulation disabled:opacity-25 disabled:pointer-events-none select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70';
 
-export const RailGhostButtonActiveStyles =
-  'bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary';
+export const RailGhostButtonStyles =
+  `${RailGhostButtonBaseStyles} text-zinc-400 hover:text-white active:text-white`;
+
+export const RailGhostButtonSelectedStyles =
+  `${RailGhostButtonBaseStyles} text-primary hover:text-primary active:text-primary`;
+
+export const RailGhostButtonActiveStyles = RailGhostButtonSelectedStyles;
 
 // --- Connections Legend & Scene Visibility Primitives ---
 

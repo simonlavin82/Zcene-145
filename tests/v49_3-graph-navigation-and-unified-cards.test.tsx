@@ -1,9 +1,16 @@
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
 import GraphPage from '../components/GraphPage';
-import MusicGraph, { computeCameraFraming, buildVisibleNavigableDeck } from '../components/MusicGraph';
+import MusicGraph, {
+  computeCameraFraming,
+  computeSceneJumpDuration,
+  interpolateWorldCenterZoom,
+  buildVisibleNavigableDeck,
+} from '../components/MusicGraph';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { createEmptyProjectScene } from '../shared/multiSceneUtils';
 import type { Node, GraphData, ProjectScene } from '../types';
@@ -292,9 +299,12 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
         />
       );
 
-      // Collapsed left rail present without Library / Import Library buttons
+      // Collapsed left rail present without Library / Import Library buttons, top-aligned at pt-3
       const leftRail = screen.getByTestId('roots-collapsed-rail');
       expect(leftRail).toBeInTheDocument();
+      expect(leftRail.className).toContain('pt-3');
+      expect(leftRail.className).toContain('pb-6');
+      expect(leftRail.firstElementChild?.className).toContain('justify-start');
       expect(screen.queryByTitle('Library')).not.toBeInTheDocument();
       expect(screen.queryByTitle('Import Library')).not.toBeInTheDocument();
       expect(screen.queryByTestId('roots-collapsed-scene-scene-1')).not.toBeInTheDocument();
@@ -326,11 +336,43 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
       expect(screen.getByRole('tooltip')).toHaveTextContent('Bridge Scene 1');
       fireEvent.mouseLeave(btn2.parentElement!);
 
-      // Clicking jumps camera & selects scene WITHOUT expanding ROOTS
+      // Clicking jumps camera & selects scene WITHOUT expanding ROOTS, flat borderless selected toggle (no bg-primary/15)
       fireEvent.click(btn2);
       expect(onSelectScene).toHaveBeenCalledWith('scene-2');
       expect(btn2.getAttribute('data-focused')).toBe('true');
+      expect(btn2.className).toContain('bg-transparent');
+      expect(btn2.className).toContain('text-primary');
+      expect(btn2.className).not.toContain('bg-primary/15');
+      expect(btn2.className).not.toContain('border-primary');
+      expect(btn2.className).not.toContain('text-zinc-400');
+      expect(btn2.className).not.toContain('hover:text-white');
       expect(screen.getByTestId('roots-collapsed-rail')).toBeInTheDocument();
+    });
+  });
+
+  describe('World-center camera glide interpolation & duration scaling', () => {
+    it('interpolates (cx, cy) linearly with constant scale on horizontal scene pans and zero drift on zoom-ins', () => {
+      // Horizontal pan with identical scale (k0 === k1 -> w0 === w1)
+      const pan = interpolateWorldCenterZoom([1000, 1000, 800], [3100, 1000, 800]);
+      const midPan = pan(0.5);
+      expect(midPan[0]).toBeCloseTo(2050, 5);
+      expect(midPan[1]).toBeCloseTo(1000, 5);
+      expect(midPan[2]).toBeCloseTo(800, 5);
+
+      // Large scale change (Fit -> Scene 1) zooms geometrically with exact linear center
+      const zoomIn = interpolateWorldCenterZoom([2050, 1000, 3200], [1000, 1000, 800]);
+      const midZoom = zoomIn(0.5);
+      expect(midZoom[0]).toBeCloseTo(1525, 5);
+      expect(midZoom[1]).toBeCloseTo(1000, 5);
+      expect(midZoom[2]).toBeCloseTo(1600, 5); // sqrt(3200 * 800) = 1600
+    });
+
+    it('scales scene jump duration from 700ms (adjacent) up to 900ms (multi-hop)', () => {
+      expect(computeSceneJumpDuration(0)).toBe(700);
+      expect(computeSceneJumpDuration(1050)).toBe(700);
+      expect(computeSceneJumpDuration(2100)).toBe(800);
+      expect(computeSceneJumpDuration(3150)).toBe(900);
+      expect(computeSceneJumpDuration(5000)).toBe(900);
     });
   });
 
@@ -352,9 +394,13 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
         />
       );
 
-      // Collapse right panel manually first (since selectedNode opened it on mount)
+      // Collapse right panel manually first (since selectedNode opened it on mount), top-aligned at pt-3
       fireEvent.click(screen.getByTitle('Collapse Deep Cuts'));
-      expect(screen.getByTestId('deep-cuts-collapsed-rail')).toBeInTheDocument();
+      const rightRail = screen.getByTestId('deep-cuts-collapsed-rail');
+      expect(rightRail).toBeInTheDocument();
+      expect(rightRail.className).toContain('pt-3');
+      expect(rightRail.className).toContain('pb-6');
+      expect(rightRail.firstElementChild?.className).toContain('justify-start');
 
       const prevBtn = screen.getByTestId('deep-cuts-collapsed-prev');
       const nextBtn = screen.getByTestId('deep-cuts-collapsed-next');
@@ -362,9 +408,9 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
       expect(nextBtn).not.toBeDisabled();
       expect(nextBtn.getAttribute('aria-label')).toContain('Madball');
 
-      // First > click in passive rest state activates index 0 (Madball) and keeps rail collapsed
+      // First > click in passive rest state activates index 0 (Madball), keeps rail collapsed, and suppresses Deep Cuts Opened analytics
       fireEvent.click(nextBtn);
-      expect(onNodeClick).toHaveBeenCalledWith(expect.objectContaining({ canonicalId: 'madball-us' }), true);
+      expect(onNodeClick).toHaveBeenCalledWith(expect.objectContaining({ canonicalId: 'madball-us' }), true, { trackDeepCutOpen: false });
 
       // Simulate App.tsx updating selectedNode & isPassiveSelection=false
       rerender(
@@ -381,9 +427,9 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
       );
       expect(screen.getByTestId('deep-cuts-collapsed-rail')).toBeInTheDocument();
 
-      // Next > advances to Sick Of It All
+      // Next > advances to Sick Of It All without firing Deep Cuts Opened analytics
       fireEvent.click(screen.getByTestId('deep-cuts-collapsed-next'));
-      expect(onNodeClick).toHaveBeenLastCalledWith(expect.objectContaining({ canonicalId: 'sick-of-it-all-us' }), true);
+      expect(onNodeClick).toHaveBeenLastCalledWith(expect.objectContaining({ canonicalId: 'sick-of-it-all-us' }), true, { trackDeepCutOpen: false });
 
       rerender(
         <GraphPage
@@ -627,6 +673,20 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
         expect(screen.getByTestId('scene-pill-scene-2').getAttribute('data-camera-focused')).toBe('false');
       });
       expect(screen.getByTestId('scene-stop-badge-scene-2').className).not.toContain('text-primary');
+    });
+  });
+
+  describe('Analytics guard & explicit seed signature parity', () => {
+    it('guards Deep Cuts Opened tracking behind trackDeepCutOpen !== false and passes false from rail & mobile banner steps', () => {
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
+      const graphPageSrc = fs.readFileSync(path.resolve(__dirname, '../components/GraphPage.tsx'), 'utf8');
+      const musicGraphSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf8');
+
+      expect(appSrc).toContain('options?: { trackDeepCutOpen?: boolean }');
+      expect((appSrc.match(/if \(options\?\.trackDeepCutOpen !== false\)/g) || []).length).toBeGreaterThanOrEqual(2);
+      expect(graphPageSrc).toContain('onNodeClick(node, true, { trackDeepCutOpen: false });');
+      expect((graphPageSrc.match(/\{ trackDeepCutOpen: false \}/g) || []).length).toBeGreaterThanOrEqual(2);
+      expect(musicGraphSrc).toContain('allArtistsHaveExplicitSeedFlag');
     });
   });
 });
