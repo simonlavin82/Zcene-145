@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 34 test suites (1010 unit/integration tests; backend subset: 11 suites, 278 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 35 test suites (1026 unit/integration tests; backend subset: 11 suites, 278 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (34 test files, 1010 offline deterministic tests)
+# Run entire full-stack regression test suite (35 test files, 1026 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 278 offline tests)
@@ -91,7 +91,7 @@ npx vitest run functions/tests/phase2AdminGrantAndTopUp.test.ts
 # Run V46.1–V46.3 Phase 2 frontend Admin Token Grant UI, flexible top-up modal (pinned errors, spinnerless inputs) & Terms/waiver legal tests
 npx vitest run tests/v46_1-phase2-admin-grant-topup-legal.test.tsx
 
-# Run V47.0–V47.1 Phase 3 Zine Save as PDF button, temporary PDF filename, @layer base @media print & Deep Cuts print pagination tests
+# Run V47.0-V47.1 Phase 3 Zine Save as PDF button, temporary PDF filename, @layer base @media print, Deep Cuts print pagination, and print-bleed isolation tests (print:hidden on portaled graph tooltips, mobile banners, and OnboardingTooltip; GraphPage isMagazineViewOpen wiring; active snippet cleanup on Zine entry)
 npx vitest run tests/v47-zine-print-pdf.test.tsx
 
 # Run V47.4 server-side deleteUserAccount, GDPR Art. 17 erasure, zero-PII deletedAccountTelemetry & Admin P&L reconciliation tests
@@ -114,6 +114,9 @@ npx vitest run tests/v49_1-ready-notifications.test.tsx
 
 # Run V49.2 Discovery Ledger Row 2 KPIs & GA4 Hesitation Funnel tests
 npx vitest run tests/v49_2-analytics-upgrade.test.tsx
+
+# Run V49.3 Graph Navigation Controls, unified ROOTS card states, world-center mobile scene glide, desktop snippet lock & non-occluding placement, and cross-scene focus sync tests
+npx vitest run tests/v49_3-graph-navigation-and-unified-cards.test.tsx
 
 # Or run with UI for visual tracing:
 npx vitest --ui
@@ -160,6 +163,7 @@ npx vitest --ui
 10. **Phase 3 Zine Save as PDF & Light Editorial \`@media print\` Engine (\`v47.0–v47.1\`):**
     *   *Assertion (PDF Filename & Toolbar Controls):* Validates \`formatZinePrintDocumentTitle\` (\`Zcene - <Title>\`), Desktop/Mobile Save as PDF buttons for both owners and shared \`/z/:id\` viewers, and temporary \`document.title\` swap/restoration around \`window.print()\`.
     *   *Assertion (Multi-Page Print Pagination & Deep Cuts):* Validates \`@layer base { @media print }\` unlocking all 6 nested viewport/fixed/scroll traps (without Tailwind \`!fixed\`/\`!h-screen\` cascade conflicts on \`GraphPage\`'s desktop magazine \`<aside>\`), light editorial palette, and Deep Cuts artist/label profile visibility in print DOM.
+    *   *Assertion (Print-Bleed Isolation & Zine Entry Cleanup - \`tests/v47-zine-print-pdf.test.tsx\`):* Validates \`print:hidden\` on portaled desktop graph tooltips (\`musicgraph-desktop-hover-tooltip\`), mobile top-drop banners (\`musicgraph-mobile-banner\`), and \`OnboardingTooltip\`, \`GraphPage.tsx\` passing \`isMagazineViewOpen\` into both mobile and desktop \`<MusicGraph>\` mounts, and immediate cleanup of pinned/hovered snippets and active mobile sheet gestures when Zine opens.
 11. **Server-Side Account Deletion, GDPR Art. 17 Erasure & Anonymised P&L Preservation (\`v47.4\`):**
     *   *Assertion (Recency, Concurrency, Sole Admin Protection & Rules Lockdown):* Validates \`deleteUserAccount\` fail-closed sole Admin self-deletion hard-block (\`isProtectedAdminIdentity\` -> \`permission-denied\` / \`ADMIN_ACCOUNT_PROTECTED\` before any DB/Auth calls, with \`Delete Account\` hidden for Admin in \`Header.tsx\` and guarded in \`App.tsx\`), \`auth_time <= 300s\` (\`REQUIRES_RECENT_LOGIN\` + seamless Google popup re-auth retry), active curation lock guard (\`ACTIVE_CURATION_IN_PROGRESS\`), Admin-only \`users/{userId}\` delete lock (excluding the sole Admin UID) in \`firestore.rules\`, and Admin-read/server-write-only \`adminLedger/system/deletedAccountTelemetry/{archiveId}\`.
     *   *Assertion (Full Erasure & Zero-PII P&L Reconciliation):* Validates chunk-deletion of all user subcollections, legacy projects, \`sharedZcenes\`, locks, \`curationCooldowns/{uid}\`, sessions, jobs, and Firebase Auth user, \`curationFailures\` PII scrubbing (\`uid\`, \`userEmail\`, \`projectName\`, \`seedArtists\`) to \`"deleted_account"\`, zero-PII financial archive creation, and exact \`computeAggregateMetrics\` P&L reconciliation excluding forfeited balances from active unspent float.
@@ -192,6 +196,9 @@ npx vitest --ui
     *   *Assertion (Release-Anchored Front-Door Proof, Storefront Trap Immunity, Option P2 Pre-Step-3 Peer Pruning & Primary-Seed Abort):* Validates \`verifySeedInItunesCatalogBackend\` enforcing \`$0.00\` iTunes catalog proof across BOTH Initial Pre-Flight and Escape Hatch (preserving Rule 11 Zero Search Grounding + the explicit single-tier Architectural Decision lock, exempting \`<1920\` pre-recording classical composers, rejecting generic placeholders via \`isGenericPlaceholderRelease\`, tolerating later iTunes reissue dates on distinctive album titles with an era floor, enforcing tight \`±1\` year or reissue markers for self-titled-only acts, accumulating \`rejectedItunesArtistIds\` across Escape Hatch retries to block the iTunes regional storefront availability trap, and cleanly separating \`unavailable\` outages from \`not-found\` rejections); zero premature \`upsertBareRouterStub\` calls before Step 6; post-hydration primary-seed fail-closed abort \`UNVERIFIED_SEED_ENTITY\` (automatic token refund, zero-em-dash \`translateError\` copy, Step 5 \`seedPassesWriteGate\` guard); **Option P2** (\`pruneUnverifiedPeerArtistsFromGraph\` evaluating every non-seed artist directly from \`detailsCacheEntries\` + \`transientScrapeFailureIds\`, excising clean Tier 4 unverified peers, dangling edges, and orphaned label/genre/country/founded nodes pre-Step-3 while preserving \`<1920\` classical composers, transient pacer/timeout failures, legacy \`_isReadOnly\` Apple CDN cached docs, and a \`>= 2\` artist floor guard for 100% Front-Door-to-Zine symmetry); Tier 1 Write Gate (\`isCatalogVerifiedArtist\` + \`requireVerifiedCatalog: true\` in \`processCurationJob.ts\` and \`healOrphanedAsset.ts\` returning \`persistedToTier1: false\`, while default \`requireVerifiedCatalog: false\` preserves legacy Read Gate compatibility and \`qualifyCacheEntry\` downgrades \`dataIntegrityStatus: 'degraded' | 'unverified' | 'failed'\` docs to \`STUB\`); and client multi-retry \`rejectedItunesArtistIds\` accumulation plus unified amber Box 4 notices (\`Couldn't verify\` / \`Still couldn't verify\`, zero em-dashes) with locked \`"Confirm & Generate"\`.
     *   *Assertion (Step 4 Artist-Only Narrative Edges, Step 6 Complex/Bridge Root Skip, Box 4 Origin/ETA & Print Header Glue):* Validates \`reconcileNarrativeEdges\` and Step 4 \`artistNodeIdSet\` restricting narrative edge injection strictly to \`artist <-> artist\` edges (never \`artist -> label\`), \`shouldSkipStep6ProactiveCacheUpdate\` skipping redundant Firestore updates and \`upsertBareRouterStub\` calls on verified \`_isReadOnly\` \`cacheVersion: 4\` complex/Bridge roots while preserving single-root write-back and incomplete/stale self-heal, \`extractDisambiguationCandidateMetadata\` prioritizing \`detailsCache\` origin/genre over scene-wide \`graphData\` nodes plus live \`computeUncachedScenesCount\` and Escape Hatch ETA recomputation in \`ConsolidatedValidationModal\`, and \`.zine-print-section-header\` keeping Zine eyebrow pill bars glued to their headings in PDF print.
     *   *Assertion (Global Archive \`searchTokens\` Surname/Word Autocomplete & ROOTS \`0 -> 1\` Auto-Collapse):* Validates \`buildArtistSearchTokens\` (\`shared/artistSearchTokens.ts\` mirrored to \`functions/src/shared/artistSearchTokens.ts\`, skipping \`"th"\` stopword bloat on \`"the"\`, normalizing dots/acronyms/diacritics for \`R.E.M.\`, \`J. S. Bach\`, \`H2O\`, \`Sigur Rós\`), \`searchGlobalArtistSuggestions\` \`array-contains\` queries with \`documentId()\` fallback and multi-word ranking, Step 6 / \`healOrphanedAsset\` / \`writeArtistCacheMany\` stamping on canonical non-stub \`/artists\` docs, and surgical \`0 -> 1\` ROOTS auto-collapse + blur on Scenes 2..5 (preserving input-first layout and intentional \`1 -> 2+\` multi-root edits).
+16. **Graph Navigation Controls, Unified \`ROOTS\` Card States & Desktop Snippet Lock (\`v49.3\`, \`tests/v49_3-graph-navigation-and-unified-cards.test.tsx\`):**
+    *   *Assertion (Collapsed Rails, Unified Cards & Selected Toggle Tokens):* Validates desktop collapsed right-rail mid-deck stepping parity with open Deep Cuts, unified \`ROOTS\` card states, and conformed bordered/canvas selected toggle tokens (dark container + \`text-primary\`, removing sticky touch-hover overrides) across mobile scene-jump buttons, \`DetailsPanel\` Pin, \`ExampleMusicGraph\`, and \`/design\`.
+    *   *Assertion (World-Center Mobile Glide, Intent-Based Snippet Lock & Cross-Scene Focus Sync):* Validates world-center mobile scene glide via \`interpolateWorldCenterZoom\`, intent-based desktop snippet lock persistence across \`< / >\` stepping with non-occluding \`computeDesktopTooltipPosition\` placement and resize re-anchoring, and cross-scene camera focus sync across Bridge Scene IDs.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 
