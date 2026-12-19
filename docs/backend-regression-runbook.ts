@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 35 test suites (1026 unit/integration tests; backend subset: 11 suites, 278 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 36 test suites (1036 unit/integration tests; backend subset: 11 suites, 278 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (35 test files, 1026 offline deterministic tests)
+# Run entire full-stack regression test suite (36 test files, 1036 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 278 offline tests)
@@ -118,6 +118,9 @@ npx vitest run tests/v49_2-analytics-upgrade.test.tsx
 # Run V49.3 Graph Navigation Controls, unified ROOTS card states, world-center mobile scene glide, desktop snippet lock & non-occluding placement, and cross-scene focus sync tests
 npx vitest run tests/v49_3-graph-navigation-and-unified-cards.test.tsx
 
+# Run V49.4 Shared Print System (/engine, /design, /terms, /help, /analytics) tests
+npx vitest run tests/v49_4-shared-print-system.test.tsx
+
 # Or run with UI for visual tracing:
 npx vitest --ui
 \`\`\`
@@ -199,6 +202,8 @@ npx vitest --ui
 16. **Graph Navigation Controls, Unified \`ROOTS\` Card States & Desktop Snippet Lock (\`v49.3\`, \`tests/v49_3-graph-navigation-and-unified-cards.test.tsx\`):**
     *   *Assertion (Collapsed Rails, Unified Cards & Selected Toggle Tokens):* Validates desktop collapsed right-rail mid-deck stepping parity with open Deep Cuts, unified \`ROOTS\` card states, and conformed bordered/canvas selected toggle tokens (dark container + \`text-primary\`, removing sticky touch-hover overrides) across mobile scene-jump buttons, \`DetailsPanel\` Pin, \`ExampleMusicGraph\`, and \`/design\`.
     *   *Assertion (World-Center Mobile Glide, Intent-Based Snippet Lock & Cross-Scene Focus Sync):* Validates world-center mobile scene glide via \`interpolateWorldCenterZoom\`, intent-based desktop snippet lock persistence across \`< / >\` stepping with non-occluding \`computeDesktopTooltipPosition\` placement and resize re-anchoring, and cross-scene camera focus sync across Bridge Scene IDs.
+17. **Shared Print System & Specimen Preservation (\`v49.4\`, \`tests/v49_4-shared-print-system.test.tsx\`):**
+    *   *Assertion (Reusable Primitives, Viewport Unlocks & Specimen Protection):* Validates \`components/ui/PrintSystem.tsx\` (\`SaveAsPdfButton\`, \`PrintMasthead\`, \`usePrintDocument\`, \`formatPrintDocumentTitle\`), \`.zcene-print-unlock\` across all 5 \`App.tsx\` subpage route wrappers and \`DocsPageShell\`, \`.zcene-print-root\` light-editorial CSS + \`.print-keep-semantic\` semantic exemptions, \`.print-preserve-surface\` dark specimen protection on \`/design\` and \`/help\`, collapsed \`RunbookAccordion\` print expansion and single-column portrait reflow on \`/engine\`, and \`/analytics\` Option A single-button placement, dynamic PDF filenames, forced desktop repeating-\`thead\` table rendering, and unpaginated statement export with \`isPrinting\` cleared strictly on \`afterprint\` or \`matchMedia('print')\` exit.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 
