@@ -7,6 +7,7 @@ import { Terminal, ChevronDown, ChevronRight } from 'lucide-react';
 import { BACKEND_REGRESSION_RUNBOOK } from '../docs/backend-regression-runbook';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { Pill } from './ui/Primitives';
+import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { extractBlockArtistChips, buildGoogleImagesSearchUrl, partitionBlockIndicesIntoThreeColumns, estimateEditorialBlockHeight } from './DetailsPanel';
 import { normalizeZineTitle } from '../shared/multiSceneUtils';
 
@@ -292,7 +293,7 @@ export const ARCHITECTURE_RULES = [
 const DiscoveryFlowDiagram: React.FC = () => (
     <div className="w-full py-6 px-4 bg-zinc-950/50 rounded-xl border border-zinc-800 mb-8">
         {/* Tier 1: 3-Column Core Pipeline */}
-        <div className="grid grid-cols-1 xl:grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch justify-center gap-3 px-1 mb-6">
+        <div className="grid grid-cols-1 xl:grid-cols-[1fr_auto_1fr_auto_1fr] print:grid-cols-1 print:gap-4 items-stretch justify-center gap-3 px-1 mb-6">
             
             {/* Column 1: React UI */}
             <div className="flex flex-col flex-1 min-w-0">
@@ -326,7 +327,7 @@ const DiscoveryFlowDiagram: React.FC = () => (
             </div>
 
             {/* Arrow */}
-            <div className="hidden xl:flex flex-col justify-center items-center">
+            <div className="hidden xl:flex print:hidden flex-col justify-center items-center">
                 <span className="material-symbols-outlined text-zinc-600 text-sm">arrow_forward</span>
             </div>
             
@@ -370,7 +371,7 @@ const DiscoveryFlowDiagram: React.FC = () => (
             </div>
 
             {/* Arrow */}
-            <div className="hidden xl:flex flex-col justify-center items-center">
+            <div className="hidden xl:flex print:hidden flex-col justify-center items-center">
                 <span className="material-symbols-outlined text-zinc-600 text-sm">arrow_forward</span>
             </div>
 
@@ -458,9 +459,9 @@ const DiscoveryFlowDiagram: React.FC = () => (
                 </div>
                 <span className="text-[10px] font-mono text-primary uppercase font-bold tracking-wider">50 Laws</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-1 gap-2.5">
                 {ARCHITECTURE_RULES.map(rule => (
-                    <div key={rule.id} className="p-2.5 bg-yellow-500/5 border border-yellow-500/15 rounded-lg flex flex-col justify-start">
+                    <div key={rule.id} className="p-2.5 bg-yellow-500/5 border border-yellow-500/15 rounded-lg flex flex-col justify-start zcene-print-keep">
                         <div className="text-[10px] font-bold text-yellow-500 uppercase tracking-tighter mb-0.5">[Rule {rule.id}] {rule.title}</div>
                         <div className="text-[10px] text-zinc-400 leading-relaxed">{rule.desc}</div>
                     </div>
@@ -471,7 +472,7 @@ const DiscoveryFlowDiagram: React.FC = () => (
 );
 
 const AsyncHydrationDiagram: React.FC = () => (
-    <div className="bg-zinc-900/30 p-6 rounded-xl border border-zinc-700/50 mb-8">
+    <div className="bg-zinc-900/30 p-6 rounded-xl border border-zinc-700/50 mb-8 zcene-print-keep">
         <h3 className="text-zinc-200 font-medium text-sm mb-4 uppercase tracking-wider">Async Hydration Decoupling</h3>
         <div className="flex flex-col gap-4">
             <div className="flex items-center gap-3">
@@ -512,9 +513,9 @@ const AsyncHydrationDiagram: React.FC = () => (
 const DataLifecycleMatrix: React.FC = () => (
     <div className="w-full py-6 px-6 bg-zinc-950/50 rounded-xl border border-zinc-800 mb-8">
         <h3 className="text-zinc-200 font-medium text-sm mb-4 uppercase tracking-wider">3-Tier Storage Matrix</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-1 gap-4">
             {/* Tier 1 */}
-            <div className="bg-zinc-900 border border-zinc-700 p-4 rounded-xl">
+            <div className="bg-zinc-900 border border-zinc-700 p-4 rounded-xl zcene-print-keep">
                 <div className="flex items-center gap-2 mb-2">
                     <div className="w-2 h-2 rounded-full bg-blue-500"></div>
                     <div className="text-blue-400 font-bold text-xs uppercase tracking-wider">Tier 1: Global Assets</div>
@@ -532,7 +533,7 @@ const DataLifecycleMatrix: React.FC = () => (
             </div>
 
             {/* Tier 2 */}
-            <div className="bg-zinc-900 border border-zinc-700 p-4 rounded-xl">
+            <div className="bg-zinc-900 border border-zinc-700 p-4 rounded-xl zcene-print-keep">
                 <div className="flex items-center gap-2 mb-2">
                     <div className="w-2 h-2 rounded-full bg-purple-500"></div>
                     <div className="text-purple-400 font-bold text-xs uppercase tracking-wider">Tier 2: Ephemeral</div>
@@ -550,7 +551,7 @@ const DataLifecycleMatrix: React.FC = () => (
             </div>
 
             {/* Tier 3: Owned */}
-            <div className="bg-zinc-900 border border-zinc-700 p-4 rounded-xl">
+            <div className="bg-zinc-900 border border-zinc-700 p-4 rounded-xl zcene-print-keep">
                 <div className="flex items-center gap-2 mb-2">
                     <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
                     <div className="text-emerald-400 font-bold text-xs uppercase tracking-wider">Tier 3: Owned (2-Stage Lifecycle)</div>
@@ -571,9 +572,9 @@ const DataLifecycleMatrix: React.FC = () => (
 );
 
 const SharingFlowDiagram: React.FC = () => (
-    <div className="w-full py-6 px-4 bg-zinc-950/50 rounded-xl border border-zinc-800 mb-8 overflow-x-auto">
+    <div className="w-full py-6 px-4 bg-zinc-950/50 rounded-xl border border-zinc-800 mb-8 overflow-x-auto print:overflow-visible zcene-print-keep">
         <h3 className="text-zinc-200 font-medium text-sm mb-4 uppercase tracking-wider">Collaboration & Sharing Flow</h3>
-        <div className="min-w-[640px] flex justify-between items-center gap-3 px-4">
+        <div className="min-w-[640px] flex justify-between items-center gap-3 px-4 print:min-w-0 print:grid print:grid-cols-4 print:gap-3 print:px-0">
             {/* Step 1: Share Link */}
             <div className="flex flex-col items-center gap-2 flex-1">
                 <div className="w-10 h-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center">
@@ -583,7 +584,7 @@ const SharingFlowDiagram: React.FC = () => (
                 <div className="px-2 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-[10px] font-mono text-zinc-500">/z/:shareId</div>
             </div>
 
-            <div><span className="material-symbols-outlined text-zinc-700 text-sm">arrow_forward</span></div>
+            <div className="print:hidden"><span className="material-symbols-outlined text-zinc-700 text-sm">arrow_forward</span></div>
 
             {/* Step 2: Guest/Auth Preview */}
             <div className="flex flex-col items-center gap-2 flex-1">
@@ -594,7 +595,7 @@ const SharingFlowDiagram: React.FC = () => (
                 <div className="text-zinc-500 text-[10px] text-center italic">Multi-Scene: canvasLayout &amp; settled coords preserved; Single-Scene: Coordinate Amnesia applied</div>
             </div>
 
-            <div><span className="material-symbols-outlined text-zinc-700 text-sm">arrow_forward</span></div>
+            <div className="print:hidden"><span className="material-symbols-outlined text-zinc-700 text-sm">arrow_forward</span></div>
 
             {/* Step 3: Trigger Save */}
             <div className="flex flex-col items-center gap-2 flex-1">
@@ -604,7 +605,7 @@ const SharingFlowDiagram: React.FC = () => (
                 <div className="text-zinc-400 text-[10px] text-center">1:1 Clone via Serializer (0 Tokens)</div>
             </div>
 
-            <div><span className="material-symbols-outlined text-zinc-700 text-sm">arrow_forward</span></div>
+            <div className="print:hidden"><span className="material-symbols-outlined text-zinc-700 text-sm">arrow_forward</span></div>
 
             {/* Step 4: Final Ownership */}
             <div className="flex flex-col items-center gap-2 flex-1">
@@ -757,7 +758,7 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
     }, []);
 
     return (
-        <div className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-6 p-5">
+        <div className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-6 p-5 zcene-print-keep">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary !text-[18px]">verified</span>
@@ -769,7 +770,7 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
                     {diagnosticResults.allPassed ? 'All Systems Operational' : 'Diagnostic Failure'}
                 </Pill>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono text-zinc-400">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-2 gap-4 text-xs font-mono text-zinc-400">
                 <div className="p-3 bg-zinc-950 rounded-lg border border-zinc-800 flex items-center justify-between">
                     <div>
                         <div className="text-zinc-300 font-medium">1. Google Images udm=2</div>
@@ -816,22 +817,27 @@ const RunbookAccordion: React.FC = () => {
     return (
         <div className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-8 overflow-hidden">
             <button 
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
+                aria-expanded={isOpen}
                 className="w-full flex items-center justify-between p-5 bg-zinc-900/50 hover:bg-zinc-800/50 transition-colors text-left"
             >
                 <div className="flex items-center gap-3 text-zinc-200 font-medium text-sm uppercase tracking-wider">
                     <Terminal className="w-4 h-4 text-primary" />
                     V49.0 Full-Stack Regression Runbook
                 </div>
-                {isOpen ? <ChevronDown className="w-4 h-4 text-zinc-400" /> : <ChevronRight className="w-4 h-4 text-zinc-400" />}
+                <span className="print:hidden">
+                    {isOpen ? <ChevronDown className="w-4 h-4 text-zinc-400" /> : <ChevronRight className="w-4 h-4 text-zinc-400" />}
+                </span>
             </button>
-            {isOpen && (
-                <div className="p-6 border-t border-zinc-700/50">
-                    <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-zinc-950 prose-pre:border prose-pre:border-zinc-800">
-                        <Markdown>{BACKEND_REGRESSION_RUNBOOK}</Markdown>
-                    </div>
+            <div
+                data-testid="engine-runbook-body"
+                className={isOpen ? 'p-6 border-t border-zinc-700/50' : 'hidden print:block p-6 border-t border-zinc-700/50'}
+            >
+                <div className="prose prose-invert prose-sm max-w-none prose-pre:bg-zinc-950 prose-pre:border prose-pre:border-zinc-800">
+                    <Markdown>{BACKEND_REGRESSION_RUNBOOK}</Markdown>
                 </div>
-            )}
+            </div>
         </div>
     );
 };
@@ -862,6 +868,10 @@ export const EnginePage: React.FC<SourcePageProps> = ({
     tokenBalance
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const { handlePrint } = usePrintDocument({
+        title: 'Engine V49.0',
+        fallbackTitle: 'Engine V49.0',
+    });
 
     const CodeBlock: React.FC<{ title: string; content: string }> = ({ title: blockTitle, content }) => (
         <div className="rounded-xl border border-zinc-700/50 bg-zinc-900/50 overflow-hidden mb-6">
@@ -869,7 +879,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                 <h4 className="text-zinc-200 font-medium text-xs tracking-wider uppercase">{blockTitle}</h4>
                 <span className="text-zinc-500 text-[10px] font-mono">Contract / Constants</span>
             </div>
-            <div className="p-5 overflow-x-auto">
+            <div className="p-5 overflow-x-auto print:overflow-visible">
                 <pre className="text-xs font-mono text-zinc-400 leading-relaxed whitespace-pre-wrap">
                     {content}
                 </pre>
@@ -904,6 +914,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
             sidebarAriaLabel="Engine Architectural Pillars"
             sheetTitle="Architectural Pillars"
             mainClassName="space-y-16"
+            printMasthead={<PrintMasthead documentTitle="ENGINE V49.0" testId="engine-print-masthead" />}
             sidebarFooter={
                 <div className="text-[10px] text-zinc-500 font-mono pl-2">
                     Zcene V49.0 Blueprint<br />
@@ -937,7 +948,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                 />
             }
             footer={
-                <footer className="w-full p-6 text-zinc-400 text-xs z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800">
+                <footer className="w-full p-6 text-zinc-400 text-xs z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800 print:hidden">
                     <div className="container mx-auto text-center">
                         <ZceneLogo className="h-6 w-auto text-primary mx-auto mb-2" />
                         <p className="text-zinc-600">© 2026 Zcene Admin Console. V49.0 Programmatic Architecture.</p>
@@ -947,9 +958,16 @@ export const EnginePage: React.FC<SourcePageProps> = ({
         >
                     {/* Header Banner */}
                     <div className="mb-8 border-b border-zinc-700/60 pb-6">
-                        <div className="flex items-center gap-3 mb-2">
-                            <h1 className="text-2xl sm:text-3xl font-medium text-white">Engine</h1>
-                            <Pill tone="primary" variant="outlined" size="sm" mono>V49.0 Locked</Pill>
+                        <div className="flex items-start justify-between gap-4 mb-2">
+                            <div className="flex items-center gap-3 flex-wrap min-w-0">
+                                <h1 className="text-2xl sm:text-3xl font-medium text-white">Engine</h1>
+                                <Pill tone="primary" variant="outlined" size="sm" mono>V49.0 Locked</Pill>
+                            </div>
+                            <SaveAsPdfButton
+                                onClick={handlePrint}
+                                testId="engine-save-pdf-btn"
+                                title="Save Engine V49.0 as PDF"
+                            />
                         </div>
                         <p className="text-zinc-400 leading-relaxed text-xs sm:text-sm max-w-3xl">
                             Visual mirror and execution interface for the Zcene curation pipeline. Defines behavioral laws, state orchestration, anti-pollution boundaries, and regression-proof contracts.

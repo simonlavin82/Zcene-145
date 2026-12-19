@@ -6,6 +6,7 @@ import Header from './Header';
 import { Button, ContextualIndicator, Pill } from './ui/Primitives';
 import { GravityDots } from './GravityReadout';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
+import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { GlobalFooter } from './GlobalFooter';
 import { nodeTypeColorMap } from '../utils/formatters';
 import {
@@ -21,7 +22,7 @@ import {
 // --- Visual Support Components ---
 
 const MockUIContainer: React.FC<{ children: React.ReactNode; title?: string }> = ({ children, title }) => (
-    <div className="border border-zinc-700 bg-zinc-900/30 rounded-xl overflow-hidden my-6">
+    <div className="border border-zinc-700 bg-zinc-900 rounded-xl overflow-hidden my-6 print-preserve-surface zcene-print-keep">
         {title && (
             <div className="px-4 py-2 border-b border-zinc-700 bg-zinc-800/50 flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">{title}</span>
@@ -40,22 +41,22 @@ const MockUIContainer: React.FC<{ children: React.ReactNode; title?: string }> =
 
 const InteractionVisual = () => (
     <div className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="flex flex-col items-center text-center p-6 bg-zinc-950/50 border border-zinc-800 rounded-xl">
+        <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-4 print:gap-3">
+            <div className="flex flex-col items-center text-center p-6 print:p-4 bg-zinc-950/50 border border-zinc-800 rounded-xl zcene-print-keep">
                 <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-zinc-800 text-primary mb-4">
                     <span className="material-symbols-outlined !text-3xl">drag_pan</span>
                 </div>
                 <h4 className="text-base font-medium text-zinc-200 mb-2">Pan &amp; Explore</h4>
                 <p className="text-sm text-zinc-500 leading-relaxed">Click and drag anywhere on the map to glide between scenes, clusters, and cross-scene bridge lines.</p>
             </div>
-            <div className="flex flex-col items-center text-center p-6 bg-zinc-950/50 border border-zinc-800 rounded-xl">
+            <div className="flex flex-col items-center text-center p-6 print:p-4 bg-zinc-950/50 border border-zinc-800 rounded-xl zcene-print-keep">
                 <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-zinc-800 text-primary mb-4">
                     <span className="material-symbols-outlined !text-3xl">pinch</span>
                 </div>
                 <h4 className="text-base font-medium text-zinc-200 mb-2">Zoom &amp; Fit</h4>
                 <p className="text-sm text-zinc-500 leading-relaxed">Scroll, pinch, or use the map controls to zoom in tightly or re-center the full view in one click.</p>
             </div>
-            <div className="flex flex-col items-center text-center p-6 bg-zinc-950/50 border border-zinc-800 rounded-xl">
+            <div className="flex flex-col items-center text-center p-6 print:p-4 bg-zinc-950/50 border border-zinc-800 rounded-xl zcene-print-keep">
                 <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-zinc-800 text-primary mb-4">
                     <span className="material-symbols-outlined !text-3xl">ads_click</span>
                 </div>
@@ -65,7 +66,7 @@ const InteractionVisual = () => (
         </div>
 
         {/* Live Canvas Controls & Legend Filter Preview */}
-        <div className="p-4 bg-zinc-950/60 border border-zinc-800 rounded-xl flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 bg-zinc-950 border border-zinc-800 rounded-xl flex flex-wrap items-center justify-between gap-3 print-preserve-surface zcene-print-keep">
             <div className="flex items-center gap-1.5">
                 <span className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-300" title="Fit to screen">
                     <span className="material-symbols-outlined !text-[18px]">center_focus_strong</span>
@@ -526,9 +527,9 @@ interface LegendItemProps {
 }
 
 const LegendItem: React.FC<LegendItemProps> = ({ icon, color, title, description }) => (
-    <div className="bg-zinc-900/50 p-6 flex flex-col gap-4 border border-zinc-800/50 hover:border-zinc-700 rounded-xl transition-colors">
+    <div className="bg-zinc-900/50 p-6 flex flex-col gap-4 border border-zinc-800/50 hover:border-zinc-700 rounded-xl transition-colors zcene-print-keep">
         <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center flex-shrink-0 print-preserve-surface">
                 <span
                     className="material-symbols-outlined !text-[24px]"
                     style={{ color, fontVariationSettings: "'FILL' 1" }}
@@ -599,6 +600,10 @@ const HelpPage: React.FC<HelpPageProps> = ({
     tokenBalance = 0
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const { handlePrint } = usePrintDocument({
+        title: 'Help',
+        fallbackTitle: 'Help',
+    });
 
     // Exact live parity with GraphPage.tsx legendConfig & legendOrder
     const legendItems: LegendItemProps[] = [
@@ -675,6 +680,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
             sidebarAriaLabel="Help Sections"
             sheetTitle="Help Sections"
             mainClassName="space-y-24"
+            printMasthead={<PrintMasthead documentTitle="HELP GUIDE" testId="help-print-masthead" />}
             header={
                 <Header
                     user={user}
@@ -707,14 +713,21 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* CHOOSING YOUR ROOTS */}
                     <section id="choose-artists" className="scroll-mt-6">
                         <div className="mb-10 border-b border-zinc-700 pb-8">
-                            <h1 className="text-3xl font-medium text-white mb-4">Help</h1>
+                            <div className="flex items-start justify-between gap-4 mb-4">
+                                <h1 className="text-3xl font-medium text-white">Help</h1>
+                                <SaveAsPdfButton
+                                    onClick={handlePrint}
+                                    testId="help-save-pdf-btn"
+                                    title="Save Help Guide as PDF"
+                                />
+                            </div>
                             <p className="text-zinc-400 leading-relaxed max-w-3xl text-base">
                                 Everything you need to build multi-scene connections maps, read Gravity signals, customize printable Zines, tune your Markers, and get the most out of Zcene on desktop and mobile.
                             </p>
                         </div>
 
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Choosing your roots</h2>
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <div className="space-y-8">
                                 <p className="text-zinc-400 text-base leading-relaxed">
                                     The artists you choose (your <strong>Roots</strong>) determine the musical DNA of your connections map. Build a focused single-root map, blend multiple roots together, or draft up to 5 scenes on one map.
@@ -781,7 +794,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                     {/* DIGGING FOR DETAILS */}
                     <HelpSection id="digging-details" title="Digging for details">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <MockUIContainer title="Deep Cuts Panel">
                                 <DeepCutMock />
                             </MockUIContainer>
@@ -837,8 +850,8 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             <strong>Gravity</strong> shows how closely any artist connects to your selected root on two independent 5-dot scales: <strong>Lineage</strong> (shared history on the map) and <strong>Sound</strong> (how alike their music feels). Hover or tap the info icon beside <strong>GRAVITY</strong> in Deep Cuts anytime for a quick reminder.
                         </p>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-8 mb-8">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep">
                                 <div>
                                     <h4 className="text-lg font-medium text-white mb-1.5">Lineage (0 to 5 Dots)</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
@@ -865,7 +878,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </div>
                             </div>
 
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep">
                                 <div>
                                     <h4 className="text-lg font-medium text-white mb-1.5">Sound (1 to 5 Dots)</h4>
                                     <p className="text-sm text-zinc-400 leading-relaxed">
@@ -910,7 +923,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                     {/* ZINE VIEW & SAVE AS PDF */}
                     <HelpSection id="magazine-view" title="Zine View & Save as PDF">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <div className="space-y-6">
                                 <p className="text-zinc-400 text-base leading-relaxed">
                                     Open <strong>Zine View</strong> on desktop or mobile to expand your scene essays, multi-scene Overarching Zines, and Deep Cuts profiles into a full-window editorial publication.
@@ -944,7 +957,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                     {/* MARKERS & MY STACK */}
                     <HelpSection id="curating-stack" title="Markers & My Stack">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <MockUIContainer title="Markers & My Stack">
                                 <MyStackMock />
                             </MockUIContainer>
@@ -972,7 +985,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                     {/* SHARING, FORKING & TRASH */}
                     <HelpSection id="sharing-settings" title="Sharing, Forking & Trash">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <div className="space-y-6">
                                 <p className="text-zinc-400 text-base leading-relaxed">
                                     Every Zcene you curate can be shared, forked, duplicated, or safely archived without risking accidental loss.
@@ -1006,7 +1019,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
 
                     {/* PRIVATE, PERSISTENT & MOBILE */}
                     <HelpSection id="private-persistent" title="Private, Persistent & Mobile">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <div className="order-2 lg:order-1">
                                 <MockUIContainer title="Cloud Sync & Privacy">
                                     <PersistenceMock />
@@ -1063,8 +1076,8 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             Zcene operates on a transparent, pay-as-you-go Token Economy with zero recurring subscriptions or surprise renewals. You only spend tokens when curating fresh scenes or unlocking Deep Web Q&amp;A passes, with an itemized cost confirmation before every debit.
                         </p>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 print:grid-cols-2 gap-6 print:gap-4 mb-8">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold uppercase tracking-wider text-primary">Single-Root</span>
                                     <span className="text-lg font-mono font-bold text-white">{TOKEN_PRICING.SINGLE_SEED}T</span>
@@ -1075,7 +1088,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </p>
                             </div>
 
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold uppercase tracking-wider text-primary">Multi-Root / Anchored</span>
                                     <span className="text-lg font-mono font-bold text-white">{TOKEN_PRICING.COMPLEX_QUERY}T</span>
@@ -1086,7 +1099,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </p>
                             </div>
 
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold uppercase tracking-wider text-primary">Multi-Scene</span>
                                     <span className="text-lg font-mono font-bold text-white">10T–50T</span>
@@ -1097,7 +1110,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </p>
                             </div>
 
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold uppercase tracking-wider text-primary">Deep Web Q&amp;A</span>
                                     <span className="text-lg font-mono font-bold text-white">{TOKEN_PRICING.DEEP_WEB_CONSULT}T</span>
@@ -1108,7 +1121,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </p>
                             </div>
 
-                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/50 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Pre-Flight Lookup</span>
                                     <span className="text-lg font-mono font-bold text-zinc-300">{TOKEN_PRICING.PREFLIGHT_FLASH_FEE}T</span>
@@ -1119,7 +1132,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </p>
                             </div>
 
-                            <div className="p-6 bg-zinc-900/50 border border-emerald-500/30 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/50 border border-emerald-500/30 rounded-xl space-y-3 zcene-print-keep">
                                 <div className="flex items-center justify-between">
                                     <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Shared Links &amp; Clones</span>
                                     <span className="text-lg font-mono font-bold text-emerald-300">0T</span>
@@ -1235,7 +1248,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         {ZCENE_SUPPORT_EMAIL}
                                     </p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex flex-wrap items-center gap-3 print:hidden">
                                     <a
                                         href={ZCENE_SUPPORT_MAILTO}
                                         className="inline-flex items-center gap-2 rounded-xl bg-white h-9 px-5 text-sm font-medium text-brand-black hover:opacity-90 transition-all active:scale-95 shadow-white/20 relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
@@ -1274,7 +1287,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                         {ZCENE_INSTAGRAM_HANDLE}
                                     </p>
                                 </div>
-                                <div>
+                                <div className="print:hidden">
                                     <a
                                         href={ZCENE_INSTAGRAM_URL}
                                         target="_blank"

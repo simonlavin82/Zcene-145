@@ -231,6 +231,7 @@ export interface DocsDesktopSidebarProps {
   ariaLabel?: string;
   className?: string;
   autoFollow?: boolean;
+  hideInPrint?: boolean;
 }
 
 export const DocsDesktopSidebar: React.FC<DocsDesktopSidebarProps> = ({
@@ -243,6 +244,7 @@ export const DocsDesktopSidebar: React.FC<DocsDesktopSidebarProps> = ({
   ariaLabel = 'Section Navigation',
   className,
   autoFollow = true,
+  hideInPrint = false,
 }) => {
   const navRef = useRef<HTMLElement>(null);
 
@@ -254,9 +256,10 @@ export const DocsDesktopSidebar: React.FC<DocsDesktopSidebarProps> = ({
     );
   }, [activeSectionId, autoFollow]);
 
-  const asideClasses =
+  const asideClasses = `${
     className ??
-    `${widthClassName} flex-shrink-0 sticky top-6 self-start max-h-[calc(100dvh-6.5rem)] hidden lg:flex lg:flex-col overflow-hidden pl-2`;
+    `${widthClassName} flex-shrink-0 sticky top-6 self-start max-h-[calc(100dvh-6.5rem)] hidden lg:flex lg:flex-col overflow-hidden pl-2`
+  }${hideInPrint ? ' print:hidden' : ''}`;
 
   return (
     <aside className={asideClasses} aria-label={ariaLabel}>
@@ -264,7 +267,7 @@ export const DocsDesktopSidebar: React.FC<DocsDesktopSidebarProps> = ({
 
       <nav
         ref={navRef}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 -mx-1 pr-2 space-y-5 pb-4 scrollbar-thin scrollbar-thumb-zinc-800"
+        className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-1 -mx-1 pr-2 space-y-5 pb-4 scrollbar-thin scrollbar-thumb-zinc-800${hideInPrint ? '' : ' print-keep-semantic'}`}
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label || `group-${groupIndex}`} className="space-y-1">
@@ -328,7 +331,7 @@ export const DocsMobileBreadcrumbBar: React.FC<DocsMobileBreadcrumbBarProps> = (
   activeTitle,
   isOpen,
   onOpen,
-  className = 'lg:hidden shrink-0 px-4 py-2.5 bg-background-dark/95 backdrop-blur-md z-[90] border-b border-zinc-800 flex items-center gap-2.5',
+  className = 'lg:hidden shrink-0 px-4 py-2.5 bg-background-dark/95 backdrop-blur-md z-[90] border-b border-zinc-800 flex items-center gap-2.5 print:hidden',
   triggerAriaLabel = 'Open section navigation',
   triggerTestId,
 }) => (
@@ -479,6 +482,7 @@ export const DocsSectionSheet: React.FC<DocsSectionSheetProps> = ({
 export interface DocsPageShellProps {
   header: React.ReactNode;
   footer?: React.ReactNode;
+  printMasthead?: React.ReactNode;
   groups: DocsNavGroup[];
   activeSectionId: string;
   onSelectSection: (sectionId: string) => void;
@@ -495,6 +499,7 @@ export interface DocsPageShellProps {
 export const DocsPageShell: React.FC<DocsPageShellProps> = ({
   header,
   footer,
+  printMasthead,
   groups,
   activeSectionId,
   onSelectSection,
@@ -514,9 +519,9 @@ export const DocsPageShell: React.FC<DocsPageShellProps> = ({
     flatItems.find((item) => item.id === activeSectionId) || flatItems[0];
 
   return (
-    <div className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative">
+    <div className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative zcene-print-unlock">
       {/* Pinned Top Header Shell (matches Dashboard & Graph) */}
-      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70">
+      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70 print:hidden">
         {header}
       </div>
 
@@ -531,9 +536,9 @@ export const DocsPageShell: React.FC<DocsPageShellProps> = ({
       {/* Dedicated Scroll Container strictly below pinned chrome */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col"
+        className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col zcene-print-unlock"
       >
-        <div className={`${LayoutSizes.subpageContainer} flex gap-12 flex-grow`}>
+        <div className={`${LayoutSizes.subpageContainer} flex gap-12 flex-grow print:block print:px-0 print:max-w-none`}>
           <DocsDesktopSidebar
             groups={groups}
             activeSectionId={activeSectionId}
@@ -542,9 +547,11 @@ export const DocsPageShell: React.FC<DocsPageShellProps> = ({
             footer={sidebarFooter}
             widthClassName={sidebarWidthClassName}
             ariaLabel={sidebarAriaLabel}
+            hideInPrint={true}
           />
 
-          <main className={`flex-1 py-8 lg:py-10 min-w-0 ${mainClassName}`}>
+          <main className={`flex-1 py-8 lg:py-10 min-w-0 zcene-print-root print:py-0 ${mainClassName}`}>
+            {printMasthead}
             {children}
           </main>
         </div>

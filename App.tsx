@@ -500,7 +500,7 @@ export const Toast: React.FC<ToastProps> = ({ message, onClose, action, duration
   const cleanMessage = message.replace(/^[⚠️⚡✅]\s?/, '').trim();
 
   return (
-    <div className="fixed top-4 inset-x-0 z-[10000] flex justify-center px-4 pointer-events-none">
+    <div className="fixed top-4 inset-x-0 z-[10000] flex justify-center px-4 pointer-events-none print:hidden">
       <motion.div
         data-testid="toast-banner"
         initial={{ opacity: 0, y: -20 }}
@@ -13962,7 +13962,7 @@ const App: React.FC = () => {
         </div>
         <React.Suspense fallback={<div className="absolute inset-0 z-10 flex h-full w-full items-center justify-center bg-[#111113]"><div className="w-8 h-8 border-4 border-zinc-800 border-t-primary rounded-full animate-spin"></div></div>}>
           {currentView === View.Help && (
-            <div className="absolute inset-0">
+            <div className="absolute inset-0 zcene-print-unlock">
               <HelpPage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -13990,7 +13990,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.Engine && (
-            <div className="absolute inset-0">
+            <div className="absolute inset-0 zcene-print-unlock">
               <EnginePage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -14019,7 +14019,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.StyleGuide && (
-            <div className="absolute inset-0">
+            <div className="absolute inset-0 zcene-print-unlock">
               <StyleGuidePage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -14049,7 +14049,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.Analytics && (
-            <div className="absolute inset-0">
+            <div className="absolute inset-0 zcene-print-unlock">
               <UsageAnalyticsPage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}
@@ -14111,7 +14111,7 @@ const App: React.FC = () => {
             </div>
           )}
           {currentView === View.Terms && (
-            <div className="absolute inset-0">
+            <div className="absolute inset-0 zcene-print-unlock">
               <TermsPage
                 onNavigate={handleViewChange}
                 onNavigateMenu={handleMenuNavigate}

@@ -224,7 +224,7 @@ export const InfoTooltip = ({
 
     return (
         <div
-            className={`group relative inline-flex items-center ml-1.5 select-none ${className}`.trim()}
+            className={`group relative inline-flex items-center ml-1.5 select-none print:hidden ${className}`.trim()}
             onMouseEnter={clampToViewport}
         >
             <button

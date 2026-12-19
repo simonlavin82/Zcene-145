@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import Header from './Header';
 import { LayoutSizes } from './ui/Primitives';
 import { GlobalFooter } from './GlobalFooter';
+import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import {
   ZCENE_SUPPORT_EMAIL,
   ZCENE_SUPPORT_MAILTO,
@@ -59,6 +60,10 @@ export const TermsPage: React.FC<TermsPageProps> = ({
   tokenBalance = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { handlePrint } = usePrintDocument({
+    title: 'Terms of Service',
+    fallbackTitle: 'Terms of Service',
+  });
 
   useEffect(() => {
     if (isActive && containerRef.current && typeof containerRef.current.scrollTo === 'function') {
@@ -69,9 +74,9 @@ export const TermsPage: React.FC<TermsPageProps> = ({
   return (
     <div
       data-testid="terms-page"
-      className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-sans flex flex-col relative"
+      className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-sans flex flex-col relative zcene-print-unlock"
     >
-      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70">
+      <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70 print:hidden">
         <Header
           user={user}
           onLogoClick={onLogoClick || (() => onNavigate(View.Home))}
@@ -101,17 +106,28 @@ export const TermsPage: React.FC<TermsPageProps> = ({
 
       <div
         ref={containerRef}
-        className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden relative flex flex-col"
+        className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden relative flex flex-col zcene-print-unlock"
       >
-        <main className={`${LayoutSizes.subpageContainer} py-10 flex-grow`}>
-        <div className="max-w-3xl mx-auto space-y-10">
-          <header className="border-b border-zinc-800 pb-6 space-y-2">
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-primary font-semibold">
-              Legal & Digital Goods Policy
-            </span>
-            <h1 className="text-3xl sm:text-4xl font-medium text-white tracking-tight">
-              Terms of Service &amp; Privacy
-            </h1>
+        <main className={`${LayoutSizes.subpageContainer} py-10 flex-grow zcene-print-root print:py-0 print:px-0 print:max-w-none`}>
+        <div className="max-w-3xl mx-auto space-y-10 print:max-w-none">
+          <PrintMasthead documentTitle="TERMS OF SERVICE" testId="terms-print-masthead" />
+          <header className="border-b border-zinc-800 pb-6 space-y-2 print-keep-semantic">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-2">
+                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-primary font-semibold block">
+                  Legal & Digital Goods Policy
+                </span>
+                <h1 className="text-3xl sm:text-4xl font-medium text-white tracking-tight">
+                  Terms of Service &amp; Privacy
+                </h1>
+              </div>
+              <SaveAsPdfButton
+                onClick={handlePrint}
+                testId="terms-save-pdf-btn"
+                title="Save Terms of Service as PDF"
+                className="mt-1"
+              />
+            </div>
             <p className="text-xs font-mono text-zinc-500">
               Last updated: December 2026 · Contact: {ZCENE_SUPPORT_EMAIL}
             </p>

@@ -84,7 +84,7 @@ export const ModalCloseButton: React.FC<{
 );
 
 export const ModalHeader: React.FC<{ children: React.ReactNode; className?: string; [key: string]: any }> = ({ children, className = '', ...rest }) => (
-  <header className={`p-3 bg-zinc-900 border-b border-zinc-700 flex justify-between items-center rounded-t-2xl sm:rounded-t-2xl ${className}`} {...rest}>
+  <header className={`p-3 bg-zinc-900 border-b border-zinc-700 flex justify-between items-center rounded-t-2xl sm:rounded-t-2xl print-keep-semantic ${className}`} {...rest}>
     {children}
   </header>
 );
@@ -213,7 +213,7 @@ export const ModalFooter: React.FC<{
   if (leftAction) {
     return (
       <footer
-        className={`p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex items-center justify-between gap-2 w-full sm:rounded-b-2xl ${className}`}
+        className={`p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex items-center justify-between gap-2 w-full sm:rounded-b-2xl print-keep-semantic ${className}`}
         {...rest}
       >
         {leftAction}
@@ -225,7 +225,7 @@ export const ModalFooter: React.FC<{
   }
   return (
     <footer
-      className={`p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex justify-end gap-2 sm:rounded-b-2xl ${className}`}
+      className={`p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3 bg-zinc-900 border-t border-zinc-700 flex justify-end gap-2 sm:rounded-b-2xl print-keep-semantic ${className}`}
       {...rest}
     >
       {children}

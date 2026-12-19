@@ -10,6 +10,7 @@ import { InfoTooltip } from './ui/InfoTooltip';
 import { AdminViewToggle } from './ui/AdminViewToggle';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
+import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { cleanArtistDisplayName } from '../services/artistCacheService';
 import {
     TokenTopUpTierId,
@@ -1283,7 +1284,7 @@ export const TokenEconomicsKeyStrip: React.FC<{ isNormalUserView: boolean }> = (
     return (
         <div
             data-testid="token-economics-key-strip"
-            className={`bg-zinc-900/35 border border-zinc-800/90 px-4 py-3 flex flex-col items-start gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1.5 text-xs text-zinc-400 ${RADIUS_TOKENS.frame}`}
+            className={`bg-zinc-900/35 border border-zinc-800/90 px-4 py-3 flex flex-col items-start gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1.5 text-xs text-zinc-400 zcene-print-keep ${RADIUS_TOKENS.frame}`}
         >
             <div className="flex flex-wrap items-center gap-2">
                 <Pill tone="primary" variant="outlined" size="sm">
@@ -1344,9 +1345,9 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
     const expectedListUsd = tokensToUsd(avgColdExpectedTokens);
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-2 print:gap-3 gap-4 sm:gap-6">
             {/* Card 1: Token Revenue (Earned) */}
-            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}>
+            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}>
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">Token Revenue (Earned)</span>
@@ -1385,7 +1386,7 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
             </div>
 
             {/* Card 2: Actual AI API Cost */}
-            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}>
+            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}>
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">Actual AI API Cost</span>
@@ -1415,7 +1416,7 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
             </div>
 
             {/* Card 3: Net Gross Profit & Margin */}
-            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between border-l-2 ${isProfitable ? 'border-l-primary' : 'border-l-red-400'} relative ${RADIUS_TOKENS.frame}`}>
+            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between border-l-2 ${isProfitable ? 'border-l-primary' : 'border-l-red-400'} relative zcene-print-keep ${RADIUS_TOKENS.frame}`}>
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary">Net Gross Profit & Margin</span>
@@ -1473,7 +1474,7 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
             </div>
 
             {/* Card 4: Cache Hit Efficiency */}
-            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}>
+            <div className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}>
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">Cache Hit Efficiency</span>
@@ -1522,12 +1523,12 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
     return (
         <div
             data-testid="product-discovery-overview-cards"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-2 print:gap-3 gap-4 sm:gap-6"
         >
             {/* Card 1: MULTI-SCENE ADOPTION */}
             <div
                 data-testid="kpi-multi-scene-adoption"
-                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}
             >
                 <div>
                     <div className="flex items-center justify-between mb-2">
@@ -1569,7 +1570,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
             {/* Card 2: MULTI-SCENE GRADUATION */}
             <div
                 data-testid="kpi-multi-scene-graduation"
-                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}
             >
                 <div>
                     <div className="flex items-center justify-between mb-2">
@@ -1624,7 +1625,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
             {/* Card 3: DISCOVERY DEPTH */}
             <div
                 data-testid="kpi-discovery-depth"
-                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}
             >
                 <div>
                     <div className="flex items-center justify-between mb-2">
@@ -1669,7 +1670,7 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
             {/* Card 4: TOP SEEDS & REPEAT PAIRS */}
             <div
                 data-testid="kpi-top-seeds-pairs"
-                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative ${RADIUS_TOKENS.frame}`}
+                className={`bg-zinc-900/30 border border-zinc-800 p-4 sm:p-5 flex flex-col justify-between relative zcene-print-keep ${RADIUS_TOKENS.frame}`}
             >
                 <div className="min-w-0">
                     <div className="flex items-center justify-between mb-2">
@@ -1734,6 +1735,7 @@ interface DeepConnectionsQueryLogProps {
     uid?: string;
     email: string;
     isSmallScreen?: boolean;
+    forceDesktop?: boolean;
 }
 
 interface DeepWebQueryItem {
@@ -1749,8 +1751,8 @@ interface DeepWebQueryItem {
     timestamp: any;
 }
 
-const DeepConnectionsQueryLog: React.FC<DeepConnectionsQueryLogProps> = ({ uid, isSmallScreen = false }) => {
-    const useCompact = useCompactTable(isSmallScreen);
+const DeepConnectionsQueryLog: React.FC<DeepConnectionsQueryLogProps> = ({ uid, isSmallScreen = false, forceDesktop = false }) => {
+    const useCompact = useCompactTable(isSmallScreen, 1024, forceDesktop);
     const [queries, setQueries] = useState<DeepWebQueryItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -1900,10 +1902,11 @@ const DeepConnectionsQueryLog: React.FC<DeepConnectionsQueryLogProps> = ({ uid, 
 interface AuthorUnifiedActivityTableProps {
     user: UserTelemetry;
     isSmallScreen?: boolean;
+    forceDesktop?: boolean;
 }
 
-const AuthorUnifiedActivityTable: React.FC<AuthorUnifiedActivityTableProps> = ({ user, isSmallScreen = false }) => {
-    const useCompact = useCompactTable(isSmallScreen);
+const AuthorUnifiedActivityTable: React.FC<AuthorUnifiedActivityTableProps> = ({ user, isSmallScreen = false, forceDesktop = false }) => {
+    const useCompact = useCompactTable(isSmallScreen, 1024, forceDesktop);
     const unifiedRows = useMemo(() => buildUnifiedActivityRows(user), [user]);
     const [visibleCount, setVisibleCount] = useState<number>(ADMIN_LOG_PAGE_SIZE);
 
@@ -2068,6 +2071,7 @@ export interface DiscoveryLedgerTableProps {
     onInspectUser?: (user: UserTelemetry) => void;
     getAuthorStackCounts?: (author: UserTelemetry) => AuthorStackCounts | null;
     isSmallScreen?: boolean;
+    forceDesktop?: boolean;
 }
 
 export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
@@ -2078,8 +2082,9 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
     onInspectUser,
     getAuthorStackCounts,
     isSmallScreen = false,
+    forceDesktop = false,
 }) => {
-    const useCompact = useCompactTable(isSmallScreen);
+    const useCompact = useCompactTable(isSmallScreen, 1024, forceDesktop);
     const renderExpandedDetails = (user: UserTelemetry, totalActions: number) => (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 text-sm">
             {/* Left Column: Curation Actions Summary */}
@@ -2167,12 +2172,12 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
 
             {/* Full Width: Consolidated Unified Token Activity, Curations & Top-Up Receipts */}
             <div className="col-span-1 md:col-span-2 pt-4 border-t border-zinc-800/80 mt-1 min-w-0">
-                <AuthorUnifiedActivityTable user={user} isSmallScreen={useCompact} />
+                <AuthorUnifiedActivityTable user={user} isSmallScreen={useCompact} forceDesktop={forceDesktop} />
             </div>
 
             {/* Full Width: Deep Connections Query Log (Admin Exclusive) */}
             <div className="col-span-1 md:col-span-2 pt-4 border-t border-zinc-800/80 mt-1 min-w-0">
-                <DeepConnectionsQueryLog uid={user.uid} email={user.email} isSmallScreen={useCompact} />
+                <DeepConnectionsQueryLog uid={user.uid} email={user.email} isSmallScreen={useCompact} forceDesktop={forceDesktop} />
             </div>
         </div>
     );
@@ -2332,7 +2337,7 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                         <th className={`${DATA_TABLE_TOKENS.th} text-right`}>Revenue (Spent)</th>
                         <th className={`${DATA_TABLE_TOKENS.th} text-right`}>AI Cost</th>
                         <th className={`${DATA_TABLE_TOKENS.th} text-right`}>Net Margin</th>
-                        <th className={`${DATA_TABLE_TOKENS.th} w-14`}></th>
+                        <th className={`${DATA_TABLE_TOKENS.th} w-14 print:hidden`}></th>
                     </tr>
                 </thead>
                 <tbody className={DATA_TABLE_TOKENS.tbody}>
@@ -2379,7 +2384,7 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                                                         e.stopPropagation();
                                                         onInspectUser(user);
                                                     }}
-                                                    className="select-none"
+                                                    className="select-none print:hidden"
                                                     title={`Inspect ${user.email}'s live wallet and curated zcenes`}
                                                 >
                                                     <span className="material-symbols-outlined !text-[13px]">visibility</span>
@@ -2435,7 +2440,7 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                                             </div>
                                         )}
                                     </td>
-                                    <td className="py-3.5 px-3.5 text-center">
+                                    <td className="py-3.5 px-3.5 text-center print:hidden">
                                         <span className={`material-symbols-outlined transition-colors ${isExpanded ? 'text-primary' : 'text-zinc-500'}`}>
                                             {isExpanded ? 'expand_less' : 'expand_more'}
                                         </span>
@@ -3077,7 +3082,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
     onPermanentDeleteStackItem,
     requestedLedgerTab = null,
 }) => {
-    const useCompact = useCompactTable(isSmallScreen);
+    const rawUseCompact = useCompactTable(isSmallScreen);
     const [searchTerm, setSearchTerm] = useState('');
     const [expandedRow, setExpandedRow] = useState<string | null>(null);
     const [simulateNormalUser, setSimulateNormalUser] = useState(false);
@@ -3652,11 +3657,6 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
         return unifiedUserRows.filter((r) => r.filterCategory === activityFilter);
     }, [unifiedUserRows, activityFilter]);
 
-    const visibleActivityRows = useMemo(
-        () => filteredUserRows.slice(0, activityVisibleCount),
-        [filteredUserRows, activityVisibleCount]
-    );
-
     const isInspectingOtherUser = Boolean(
         isAdmin &&
         simulateNormalUser &&
@@ -3665,6 +3665,43 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
             (currentUserTelemetry?.uid && currentUserTelemetry.uid !== user?.uid) ||
             (inspectedAuthor?.email && user?.email && inspectedAuthor.email.toLowerCase() !== user.email.toLowerCase())
         )
+    );
+
+    const inspectedIdentifier = isInspectingOtherUser
+        ? (inspectedAuthor?.email || currentUserTelemetry?.email || DEFAULT_CUSTOMER_EMAIL)
+        : null;
+    const activeTabLabel = activeLedgerTab === 'stack_archive' ? 'Stack Archive' : 'Token Activity';
+    const resolvedAnalyticsPrintTitle = !isNormalUserView
+        ? 'Discovery Ledger - Admin'
+        : inspectedIdentifier
+            ? `Discovery Ledger - ${inspectedIdentifier} - ${activeTabLabel}`
+            : `Discovery Ledger - ${activeTabLabel}`;
+    const activeFilterLabel = ACTIVITY_FILTER_PILLS.find((p) => p.id === activityFilter)?.label || 'All';
+    const printMastheadSubtitle = !isNormalUserView
+        ? 'EXECUTIVE P&L'
+        : inspectedIdentifier
+            ? `${inspectedIdentifier} · ${activeTabLabel.toUpperCase()}`
+            : activeLedgerTab === 'activity'
+                ? `${activeTabLabel.toUpperCase()} (${activeFilterLabel.toUpperCase()})`
+                : archiveSearchQuery.trim()
+                    ? `${activeTabLabel.toUpperCase()} · FILTERED`
+                    : activeTabLabel.toUpperCase();
+
+    const { isPrinting, handlePrint } = usePrintDocument({
+        title: resolvedAnalyticsPrintTitle,
+        fallbackTitle: 'Discovery Ledger',
+        flushStateBeforePrint: true,
+        onBeforePrint: () => {
+            setIsArchiveSearchOpen(false);
+            return true;
+        },
+    });
+
+    const useCompact = isPrinting ? false : rawUseCompact;
+
+    const visibleActivityRows = useMemo(
+        () => (isPrinting ? filteredUserRows : filteredUserRows.slice(0, activityVisibleCount)),
+        [filteredUserRows, activityVisibleCount, isPrinting]
     );
 
     const displayedArchivedStack = useMemo(() => {
@@ -3680,8 +3717,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
     );
 
     const visibleArchivedStack = useMemo(
-        () => filteredArchivedStack.slice(0, archiveVisibleCount),
-        [filteredArchivedStack, archiveVisibleCount]
+        () => (isPrinting ? filteredArchivedStack : filteredArchivedStack.slice(0, archiveVisibleCount)),
+        [filteredArchivedStack, archiveVisibleCount, isPrinting]
     );
 
     const failuresLast24hStats = useMemo(() => {
@@ -3773,8 +3810,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
     }, [user?.uid, stackCount, archivedStack.length, authorStackCache, loadingStackUids]);
 
     return (
-        <div className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative select-text">
-            <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70">
+        <div className="h-full w-full overflow-hidden bg-background-dark text-zinc-200 font-display flex flex-col relative select-text zcene-print-unlock">
+            <div className="shrink-0 relative z-[100] bg-background-dark border-b border-zinc-800/70 print:hidden">
                 <Header
                     user={user}
                     onLogoClick={onLogoClick}
@@ -3801,9 +3838,14 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                 />
             </div>
 
-            <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col">
-                <main className={`${LayoutSizes.subpageContainer} py-6 sm:py-8 flex-grow`}>
-                <div className="max-w-6xl mx-auto space-y-6">
+            <div ref={containerRef} className="flex-1 min-h-0 w-full overflow-y-auto relative flex flex-col zcene-print-unlock">
+                <main className={`${LayoutSizes.subpageContainer} py-6 sm:py-8 flex-grow zcene-print-root print:py-0 print:px-0 print:max-w-none`}>
+                <div className="max-w-6xl mx-auto space-y-6 print:max-w-none">
+                    <PrintMasthead
+                        documentTitle="DISCOVERY LEDGER"
+                        subtitle={printMastheadSubtitle}
+                        testId="analytics-print-masthead"
+                    />
                     {/* Header Info */}
                     <div className="border-b border-zinc-800 pb-4 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
                         <div>
@@ -3816,7 +3858,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             </p>
                         </div>
                         {isAdmin && (
-                            <div className="flex-shrink-0">
+                            <div className="flex items-center gap-2 flex-shrink-0 print:hidden">
                                 <AdminViewToggle 
                                     value={simulateNormalUser} 
                                     onChange={(nextVal) => {
@@ -3837,6 +3879,13 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         setSimulateNormalUser(nextVal);
                                     }} 
                                 />
+                                {!isNormalUserView && (
+                                    <SaveAsPdfButton
+                                        onClick={handlePrint}
+                                        testId="analytics-save-pdf-btn"
+                                        title="Save Discovery Ledger as PDF"
+                                    />
+                                )}
                             </div>
                         )}
                     </div>
@@ -3867,7 +3916,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     setArchiveSearchQuery('');
                                     setIsArchiveSearchOpen(false);
                                 }}
-                                className="h-8 px-3.5 inline-flex items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                                className="h-8 px-3.5 inline-flex items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto print:hidden"
                             >
                                 {isInspectingOtherUser ? 'Exit Inspection' : 'Return to Admin View'}
                             </button>
@@ -3903,7 +3952,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     : 'Low balance · Top up to curate new Zcenes';
 
                         return (
-                            <div data-testid="wallet-hero-card" className={`bg-zinc-900/40 border border-zinc-800 p-4 sm:p-5 space-y-3.5 ${RADIUS_TOKENS.frame}`}>
+                            <div data-testid="wallet-hero-card" className={`bg-zinc-900/40 border border-zinc-800 p-4 sm:p-5 space-y-3.5 zcene-print-keep ${RADIUS_TOKENS.frame}`}>
                                 <div className="flex items-center justify-between gap-4">
                                     <div className="min-w-0 space-y-1">
                                         <div className="flex items-baseline gap-2.5">
@@ -3929,7 +3978,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             size="md"
                                             data-testid="analytics-topup-btn"
                                             onClick={() => triggerTopUp()}
-                                            className="!px-4 sm:!px-5 whitespace-nowrap"
+                                            className="!px-4 sm:!px-5 whitespace-nowrap print:hidden"
                                         >
                                             + Top Up
                                         </Button>
@@ -4015,7 +4064,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     setIsGrantingTokens(false);
                                 }
                             }}
-                            className={`bg-zinc-900/40 border border-zinc-800 p-4 sm:p-5 space-y-3 ${RADIUS_TOKENS.frame}`}
+                            className={`bg-zinc-900/40 border border-zinc-800 p-4 sm:p-5 space-y-3 print:hidden ${RADIUS_TOKENS.frame}`}
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
@@ -4116,51 +4165,58 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                     {isNormalUserView ? (
                         <div ref={ledgerSectionRef} className="space-y-6 scroll-mt-6">
-                            {/* Top-Level Ledger Tab Switcher */}
-                            <div
-                                role="tablist"
-                                aria-label="Discovery Ledger sections"
-                                data-testid="ledger-section-tabs"
-                                className={`w-full sm:w-auto grid grid-cols-2 sm:inline-grid items-center bg-zinc-950 border border-zinc-700/80 p-0.5 h-9 select-none ${RADIUS_TOKENS.toggle}`}
-                            >
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={activeLedgerTab === 'activity'}
-                                    data-testid="ledger-tab-activity"
-                                    onClick={() => setActiveLedgerTab('activity')}
-                                    className={`relative h-full px-3 sm:px-4 flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap rounded-[10px] outline-none focus:outline-none ${
-                                        activeLedgerTab === 'activity' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
-                                    }`}
+                            {/* Top-Level Ledger Tab Switcher + Anchored Save as PDF Action (Option A) */}
+                            <div className="flex items-center justify-between gap-3 print:hidden">
+                                <div
+                                    role="tablist"
+                                    aria-label="Discovery Ledger sections"
+                                    data-testid="ledger-section-tabs"
+                                    className={`flex-1 sm:flex-none sm:w-auto grid grid-cols-2 sm:inline-grid items-center bg-zinc-950 border border-zinc-700/80 p-0.5 h-9 select-none ${RADIUS_TOKENS.toggle}`}
                                 >
-                                    {activeLedgerTab === 'activity' && (
-                                        <motion.span
-                                            layoutId="ledger-active-tab-pill"
-                                            transition={{ type: 'spring', stiffness: 480, damping: 38 }}
-                                            className="absolute inset-0 bg-zinc-800 rounded-[10px]"
-                                        />
-                                    )}
-                                    <span className="relative z-10">Token Activity</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={activeLedgerTab === 'stack_archive'}
-                                    data-testid="ledger-tab-stack-archive"
-                                    onClick={() => setActiveLedgerTab('stack_archive')}
-                                    className={`relative h-full px-3 sm:px-4 flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap rounded-[10px] outline-none focus:outline-none ${
-                                        activeLedgerTab === 'stack_archive' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
-                                    }`}
-                                >
-                                    {activeLedgerTab === 'stack_archive' && (
-                                        <motion.span
-                                            layoutId="ledger-active-tab-pill"
-                                            transition={{ type: 'spring', stiffness: 480, damping: 38 }}
-                                            className="absolute inset-0 bg-zinc-800 rounded-[10px]"
-                                        />
-                                    )}
-                                    <span className="relative z-10">Stack Archive</span>
-                                </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeLedgerTab === 'activity'}
+                                        data-testid="ledger-tab-activity"
+                                        onClick={() => setActiveLedgerTab('activity')}
+                                        className={`relative h-full px-3 sm:px-4 flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap rounded-[10px] outline-none focus:outline-none ${
+                                            activeLedgerTab === 'activity' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                                        }`}
+                                    >
+                                        {activeLedgerTab === 'activity' && (
+                                            <motion.span
+                                                layoutId="ledger-active-tab-pill"
+                                                transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+                                                className="absolute inset-0 bg-zinc-800 rounded-[10px]"
+                                            />
+                                        )}
+                                        <span className="relative z-10">Token Activity</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeLedgerTab === 'stack_archive'}
+                                        data-testid="ledger-tab-stack-archive"
+                                        onClick={() => setActiveLedgerTab('stack_archive')}
+                                        className={`relative h-full px-3 sm:px-4 flex items-center justify-center gap-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap rounded-[10px] outline-none focus:outline-none ${
+                                            activeLedgerTab === 'stack_archive' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                                        }`}
+                                    >
+                                        {activeLedgerTab === 'stack_archive' && (
+                                            <motion.span
+                                                layoutId="ledger-active-tab-pill"
+                                                transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+                                                className="absolute inset-0 bg-zinc-800 rounded-[10px]"
+                                            />
+                                        )}
+                                        <span className="relative z-10">Stack Archive</span>
+                                    </button>
+                                </div>
+                                <SaveAsPdfButton
+                                    onClick={handlePrint}
+                                    testId="analytics-save-pdf-btn"
+                                    title="Save Discovery Ledger as PDF"
+                                />
                             </div>
 
                             {activeLedgerTab === 'activity' ? (
@@ -4173,12 +4229,18 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             </p>
                                         </div>
 
+                                        {activityFilter !== 'all' && (
+                                            <span className="hidden print:inline-block text-xs font-mono text-zinc-600">
+                                                Filter: {activeFilterLabel}
+                                            </span>
+                                        )}
+
                                         {/* Filter Pills */}
                                         <div
                                             role="tablist"
                                             aria-label="Filter token activity"
                                             data-testid="activity-filter-pills"
-                                            className="flex flex-wrap items-center gap-1.5"
+                                            className="flex flex-wrap items-center gap-1.5 print:hidden"
                                         >
                                             {ACTIVITY_FILTER_PILLS.map((pill) => {
                                                 const isSelected = activityFilter === pill.id;
@@ -4286,8 +4348,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         </ResponsiveTableFrame>
                                     )}
 
-                                    {filteredUserRows.length > activityVisibleCount && (
-                                        <div className="flex justify-center pt-1">
+                                    {!isPrinting && filteredUserRows.length > activityVisibleCount && (
+                                        <div className="flex justify-center pt-1 print:hidden">
                                             <Button
                                                 type="button"
                                                 variant="secondary"
@@ -4342,19 +4404,27 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                             </p>
                                         </div>
 
-                                        <ToolbarSearch
-                                            value={archiveSearchQuery}
-                                            onChange={setArchiveSearchQuery}
-                                            placeholder="Find in archive..."
-                                            isMobile={isSmallScreen}
-                                            isMobileOpen={isArchiveSearchOpen}
-                                            onMobileOpenChange={setIsArchiveSearchOpen}
-                                            size="control"
-                                            overlayClassName="z-20"
-                                            triggerTestId="archive-search-trigger"
-                                            inputTestId="archive-search-input"
-                                            overlayTestId="archive-search-overlay"
-                                        />
+                                        {archiveSearchQuery.trim() && (
+                                            <span className="hidden print:block text-xs font-mono text-zinc-600">
+                                                Search filter: &ldquo;{archiveSearchQuery.trim()}&rdquo;
+                                            </span>
+                                        )}
+
+                                        <div className="print:hidden">
+                                            <ToolbarSearch
+                                                value={archiveSearchQuery}
+                                                onChange={setArchiveSearchQuery}
+                                                placeholder="Find in archive..."
+                                                isMobile={isSmallScreen}
+                                                isMobileOpen={isArchiveSearchOpen}
+                                                onMobileOpenChange={setIsArchiveSearchOpen}
+                                                size="control"
+                                                overlayClassName="z-20"
+                                                triggerTestId="archive-search-trigger"
+                                                inputTestId="archive-search-input"
+                                                overlayTestId="archive-search-overlay"
+                                            />
+                                        </div>
                                     </div>
 
                                     {isInspectingOtherUser && isLoadingInspectedStack && displayedArchivedStack.length === 0 ? (
@@ -4441,7 +4511,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                         </div>
 
                                                         {!isInspectingOtherUser && (
-                                                            <div className="flex items-center gap-2 pt-2 border-t border-zinc-800/60">
+                                                            <div className="flex items-center gap-2 pt-2 border-t border-zinc-800/60 print:hidden">
                                                                 <Button
                                                                     type="button"
                                                                     variant="secondary"
@@ -4482,7 +4552,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                         <th className={DATA_TABLE_TOKENS.th}>Saved</th>
                                                         <th className={DATA_TABLE_TOKENS.th}>Archived</th>
                                                         {!isInspectingOtherUser && (
-                                                            <th className={`${DATA_TABLE_TOKENS.th} text-right`}>Actions</th>
+                                                            <th className={`${DATA_TABLE_TOKENS.th} text-right print:hidden`}>Actions</th>
                                                         )}
                                                     </tr>
                                                 </thead>
@@ -4517,7 +4587,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                                     {item.archivedAt ? formatTxTimestamp(item.archivedAt) : '—'}
                                                                 </td>
                                                                 {!isInspectingOtherUser && (
-                                                                    <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
+                                                                    <td className="py-3.5 px-3.5 text-right whitespace-nowrap print:hidden">
                                                                         <div className="inline-flex items-center justify-end gap-2">
                                                                             <Button
                                                                                 type="button"
@@ -4554,8 +4624,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         </ResponsiveTableFrame>
                                     )}
 
-                                    {filteredArchivedStack.length > archiveVisibleCount && (
-                                        <div className="flex justify-center pt-1">
+                                    {!isPrinting && filteredArchivedStack.length > archiveVisibleCount && (
+                                        <div className="flex justify-center pt-1 print:hidden">
                                             <Button
                                                 type="button"
                                                 variant="secondary"
@@ -4600,7 +4670,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                 document.getElementById('admin-curation-failures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                             }
                                         }}
-                                        className="shrink-0 whitespace-nowrap"
+                                        className="shrink-0 whitespace-nowrap print:hidden"
                                     >
                                         Inspect Failures
                                     </Button>
@@ -4626,16 +4696,18 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         </p>
                                     </div>
 
-                                    <ToolbarSearch
-                                        value={searchTerm}
-                                        onChange={setSearchTerm}
-                                        placeholder="Search by Author identity..."
-                                        isMobile={false}
-                                        size="control"
-                                        width="wide"
-                                        maxLength={INPUT_LIMITS.EMAIL}
-                                        inputTestId="admin-author-search-input"
-                                    />
+                                    <div className="print:hidden">
+                                        <ToolbarSearch
+                                            value={searchTerm}
+                                            onChange={setSearchTerm}
+                                            placeholder="Search by Author identity..."
+                                            isMobile={false}
+                                            size="control"
+                                            width="wide"
+                                            maxLength={INPUT_LIMITS.EMAIL}
+                                            inputTestId="admin-author-search-input"
+                                        />
+                                    </div>
                                 </div>
 
                                 <DiscoveryLedgerTable
@@ -4645,6 +4717,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     toggleRow={toggleRow}
                                     getAuthorStackCounts={getAuthorStackCounts}
                                     isSmallScreen={isSmallScreen}
+                                    forceDesktop={isPrinting}
                                     onInspectUser={(inspected) => {
                                         setInspectedAuthor({ uid: inspected.uid || '', email: inspected.email });
                                         setActivityFilter('all');
@@ -4689,7 +4762,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                 disabled={isTogglingJit}
                                                 aria-label="Toggle JIT Auto-Healing status"
                                                 title={isJitEnabled ? "Click to disable JIT Auto-Healing" : "Click to enable JIT Auto-Healing"}
-                                                className="w-10 h-5 rounded-full relative transition-colors bg-zinc-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                                                className="w-10 h-5 rounded-full relative transition-colors bg-zinc-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 print:hidden"
                                             >
                                                 <div 
                                                     className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform duration-200 ${
@@ -4732,7 +4805,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     </div>
                                 ) : useCompact ? (
                                     <ResponsiveTableFrame mode="mobile" data-testid="jit-heals-mobile-list">
-                                        {jitHeals.slice(0, jitVisibleCount).map((heal, idx, arr) => {
+                                        {(isPrinting ? jitHeals : jitHeals.slice(0, jitVisibleCount)).map((heal, idx, arr) => {
                                             const d = new Date(heal.timestamp);
                                             const dateStr = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' +
                                                 d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -4784,7 +4857,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                 </tr>
                                             </thead>
                                             <tbody className={DATA_TABLE_TOKENS.tbody}>
-                                                {jitHeals.slice(0, jitVisibleCount).map((heal, idx) => {
+                                                {(isPrinting ? jitHeals : jitHeals.slice(0, jitVisibleCount)).map((heal, idx) => {
                                                     const d = new Date(heal.timestamp);
                                                     const dateStr = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' +
                                                         d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -4840,8 +4913,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     </ResponsiveTableFrame>
                                 )}
 
-                                {jitHeals.length > jitVisibleCount && (
-                                    <div className="flex justify-center pt-1">
+                                {!isPrinting && jitHeals.length > jitVisibleCount && (
+                                    <div className="flex justify-center pt-1 print:hidden">
                                         <Button
                                             type="button"
                                             variant="secondary"
@@ -4905,7 +4978,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     </div>
                                 ) : useCompact ? (
                                     <ResponsiveTableFrame mode="mobile" data-testid="curation-failures-mobile-list">
-                                        {curationFailures.slice(0, failuresVisibleCount).map((fail, idx, arr) => {
+                                        {(isPrinting ? curationFailures : curationFailures.slice(0, failuresVisibleCount)).map((fail, idx, arr) => {
                                             const d = new Date(fail.timestamp);
                                             const dateStr = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' +
                                                 d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -4985,7 +5058,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                                 </tr>
                                             </thead>
                                             <tbody className={DATA_TABLE_TOKENS.tbody}>
-                                                {curationFailures.slice(0, failuresVisibleCount).map((fail, idx) => {
+                                                {(isPrinting ? curationFailures : curationFailures.slice(0, failuresVisibleCount)).map((fail, idx) => {
                                                     const d = new Date(fail.timestamp);
                                                     const dateStr = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' +
                                                         d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -5054,8 +5127,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                     </ResponsiveTableFrame>
                                 )}
 
-                                {curationFailures.length > failuresVisibleCount && (
-                                    <div className="flex justify-center pt-1">
+                                {!isPrinting && curationFailures.length > failuresVisibleCount && (
+                                    <div className="flex justify-center pt-1 print:hidden">
                                         <Button
                                             type="button"
                                             variant="secondary"
@@ -5074,7 +5147,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                 </div>
             </main>
 
-            <footer className="w-full p-8 text-zinc-400 text-sm z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800 mt-10">
+            <footer className="w-full p-8 text-zinc-400 text-sm z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800 mt-10 print:hidden">
                 <div className="container mx-auto text-center">
                     <ZceneLogo className="h-8 w-auto text-primary mx-auto mb-4" />
                     <p className="text-zinc-600">

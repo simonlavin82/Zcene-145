@@ -14,6 +14,7 @@ import Header from './Header';
 import { AdminViewToggle } from './ui/AdminViewToggle';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
 import { InfoTooltip } from './ui/InfoTooltip';
+import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import {
   ModalContainer,
   ModalHeader,
@@ -126,9 +127,9 @@ import { extractInitials, generateDeterministicGradient, nodeTypeColorMap } from
 
 const ColorSwatch: React.FC<{ name: string; hex: string; className?: string; style?: React.CSSProperties; description?: string }> = ({ name, hex, className = "", style, description }) => {
     return (
-        <div className="group cursor-pointer">
+        <div className="group cursor-pointer zcene-print-keep">
             <div 
-                className={`w-full h-24 rounded-none border border-zinc-700 transition-transform group-hover:scale-[1.02] ${className}`}
+                className={`w-full h-24 rounded-none border border-zinc-700 transition-transform group-hover:scale-[1.02] print-preserve-surface ${className}`}
                 style={style}
             ></div>
             <div className="text-left mt-2">
@@ -148,8 +149,8 @@ const IconDisplay: React.FC<{
   implementation: string;
   overrideIconClass?: string;
 }> = ({ icon, name, pxSize, description, implementation, overrideIconClass = "!text-[20px]" }) => (
-    <div className="flex items-start gap-4 p-4 border border-zinc-700/50 rounded-none hover:border-zinc-500 transition-colors bg-zinc-900/20">
-        <div className={`text-zinc-300 w-12 h-12 flex items-center justify-center bg-zinc-800/50 rounded-none flex-shrink-0 [&_.material-symbols-outlined]:${overrideIconClass} [&_svg]:w-5 [&_svg]:h-5`}>
+    <div className="flex items-start gap-4 p-4 border border-zinc-700/50 rounded-none hover:border-zinc-500 transition-colors bg-zinc-900/20 zcene-print-keep">
+        <div className={`text-zinc-300 w-12 h-12 flex items-center justify-center bg-zinc-800 rounded-none flex-shrink-0 print-preserve-surface [&_.material-symbols-outlined]:${overrideIconClass} [&_svg]:w-5 [&_svg]:h-5`}>
             {icon}
         </div>
         <div className="min-w-0 flex-1">
@@ -550,7 +551,7 @@ const InteractiveLegendConsoleDemo: React.FC = () => {
                     <p className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Desktop Expandable Bar (h-8 Compound Pills)</p>
                     <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">Interactive Demo</span>
                 </div>
-                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-center overflow-x-auto">
+                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-center overflow-x-auto print-preserve-surface">
                     <div className={LegendPillTokens.container}>
                         <div className={LegendPillTokens.row}>
                             {DEMO_LEGEND_ENTITY_ITEMS.map(item => (
@@ -613,7 +614,7 @@ const InteractiveLegendConsoleDemo: React.FC = () => {
 
             <div className="space-y-3">
                 <p className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Compact / Mobile Drawer (Slimline Secondary More / Less)</p>
-                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-center">
+                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl flex justify-center print-preserve-surface">
                     <div className={LegendPillTokens.compactDrawer}>
                         <div className={LegendPillTokens.compactEntityGrid}>
                             {DEMO_LEGEND_ENTITY_ITEMS.map(item => (
@@ -887,6 +888,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
         syncHash: true,
     });
 
+    const { handlePrint } = usePrintDocument({
+        title: 'Design System',
+        fallbackTitle: 'Design System',
+    });
+
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
         e.preventDefault();
         scrollToSection(sectionId);
@@ -902,6 +908,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
             sidebarAriaLabel="Design System Sections"
             sheetTitle="Design System Sections"
             mainClassName="space-y-24"
+            printMasthead={<PrintMasthead documentTitle="DESIGN SYSTEM" testId="design-print-masthead" />}
             header={
                 <Header
                     user={user}
@@ -929,7 +936,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                 />
             }
             footer={
-                <footer className="w-full p-8 text-zinc-400 text-sm z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800">
+                <footer className="w-full p-8 text-zinc-400 text-sm z-10 relative bg-neutral-900 flex-shrink-0 border-t border-neutral-800 print:hidden">
                     <div className="container mx-auto text-center">
                         <ZceneLogo className="h-8 w-auto text-primary mx-auto mb-4" />
                         <p className="text-zinc-600">© 2026 Zcene Admin Console. Restricted access authorization design system.</p>
@@ -942,7 +949,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     <section id="introduction">
                         <div className="mb-10 border-b border-zinc-700 pb-8">
-                            <h1 className="text-3xl font-medium text-white mb-4">Design System</h1>
+                            <div className="flex items-start justify-between gap-4 mb-4">
+                                <h1 className="text-3xl font-medium text-white">Design System</h1>
+                                <SaveAsPdfButton
+                                    onClick={handlePrint}
+                                    testId="design-save-pdf-btn"
+                                    title="Save Design System as PDF"
+                                />
+                            </div>
                             <p className="text-zinc-400 leading-relaxed max-w-3xl text-base">
                                 This style guide documents the layout patterns, visual tokens, and UI components that form the Zcene experience. It is our unified language for blending retro underground authenticity with modern, softened architectural geometry and premium interaction.
                                 <br /><br />
@@ -1118,7 +1132,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-4">
+                            <div className="p-6 bg-zinc-950 rounded-xl border border-zinc-800 space-y-4 print-preserve-surface">
                                 <div className="flex items-center gap-2">
                                     <span className="w-2 h-2 rounded-full bg-primary" />
                                     <h3 className="text-sm font-semibold text-white uppercase tracking-widest">Yellow Accent (#F6E468) Restraint &amp; Usage Contract</h3>
@@ -1324,7 +1338,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     <section id="logo">
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Logo</h2>
-                        <div className="grid grid-cols-1 gap-12 bg-zinc-900/30 p-8 sm:p-12 rounded-xl border border-zinc-800">
+                        <div className="grid grid-cols-1 gap-12 bg-zinc-900 p-8 sm:p-12 rounded-xl border border-zinc-800 print-preserve-surface print-allow-break">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-4">
                                     <ZceneLogo className="h-10 w-auto text-primary" />
@@ -1718,8 +1732,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </p>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
                                             <Pill tone="neutral" variant="soft" size="sm">ARTIST</Pill>
                                             <Pill tone="neutral" variant="soft" size="sm">LABEL</Pill>
                                             <Pill tone="neutral" variant="soft" size="sm">SCENE 1</Pill>
@@ -1729,8 +1743,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-xs text-zinc-400 leading-relaxed">Base entity types, Deep Cuts / Zine scene tags, UNMAPPED / ARCHIVED statuses, and neutral ledger scopes.</p>
                                     </div>
 
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
-                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-700/80 px-3 py-2 rounded-lg">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-700/80 px-3 py-2 rounded-lg print-preserve-surface">
                                             <Pill tone="neutral" variant="recessed" size="sm" preserveCase>Groove Hardcore</Pill>
                                             <Pill tone="neutral" variant="recessed" size="sm" preserveCase>Scene 1 &amp; Bridge Scene</Pill>
                                         </div>
@@ -1738,8 +1752,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-xs text-zinc-400 leading-relaxed">Single joined normal-case live scene pill right-aligned left of the yellow check on checked Library rows (via <code>variant=&quot;recessed&quot; preserveCase</code>).</p>
                                     </div>
 
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
                                             <Pill tone="primary" variant="soft" size="sm">ROOT</Pill>
                                             <Pill tone="primary" variant="outlined" size="xs" mono>ESSENTIAL</Pill>
                                             <Pill tone="primary" variant="soft" size="xs">CACHE HIT</Pill>
@@ -1749,8 +1763,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-xs text-zinc-400 leading-relaxed">Root anchor nodes, Discography <code>ESSENTIAL</code> callouts (monochrome in print), Cache Hit, and Mapped status.</p>
                                     </div>
 
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
                                             <Pill tone="success" variant="soft" size="sm">LIBRARY</Pill>
                                             <Pill tone="success" variant="outlined" size="xs">ACTIVE</Pill>
                                             <Pill tone="success" variant="outlined" size="sm" mono>ADMIN · 0T</Pill>
@@ -1760,8 +1774,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-xs text-zinc-400 leading-relaxed">Uploaded Library match badge, Active status, Admin 0T bypass, and positive Top-Up / Refund telemetry.</p>
                                     </div>
 
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
                                             <Pill tone="warning" variant="outlined" size="sm">COLLISION DETECTED</Pill>
                                             <Pill tone="warning" variant="outlined" size="sm" className="animate-pulse">MAPPING...</Pill>
                                             <Pill tone="warning" variant="outlined" size="xs" mono>24 DAYS LEFT</Pill>
@@ -1770,8 +1784,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-xs text-zinc-400 leading-relaxed">Disambiguation warnings, active Mapping pulse, Trash retention countdowns, and Stale Reaper alerts.</p>
                                     </div>
 
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3">
-                                        <div className="flex flex-wrap items-center gap-1.5">
+                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
+                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
                                             <Pill tone="danger" variant="outlined" size="sm">FAILED</Pill>
                                             <Pill tone="danger" variant="soft" size="sm">DISABLED</Pill>
                                             <Pill tone="danger" variant="outlined" size="sm" mono>SUNK COST AUDIT</Pill>
@@ -1855,8 +1869,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </p>
                                 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                                    <div className="space-y-4 min-w-0">
-                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
+                                    <div className="space-y-4 min-w-0 zcene-print-keep">
+                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800 print-preserve-surface">
                                             <Button variant="secondary" size="sm">Small Utility</Button>
                                         </div>
                                         <div>
@@ -1866,8 +1880,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
 
-                                    <div className="space-y-4 min-w-0">
-                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
+                                    <div className="space-y-4 min-w-0 zcene-print-keep">
+                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800 print-preserve-surface">
                                             <Button variant="primary" size="md">Standard CTA</Button>
                                         </div>
                                         <div>
@@ -1877,8 +1891,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                     </div>
 
-                                    <div className="space-y-4 min-w-0">
-                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800">
+                                    <div className="space-y-4 min-w-0 zcene-print-keep">
+                                        <div className="h-20 flex items-center justify-center bg-zinc-950 rounded-xl border border-zinc-800 print-preserve-surface">
                                             <button type="button" className="bg-white text-brand-black px-8 py-4 text-base sm:text-lg rounded-xl font-medium">Hero Action</button>
                                         </div>
                                         <div>
@@ -1924,7 +1938,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed">
                                     Buttons sitting inside unified toolbars alongside <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">ToolbarSearch</code>, <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">&lt;ZineViewMenu /&gt;</code>, or desktop controls use <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">size="toolbar"</code> (<code className="text-zinc-300">h-9</code>) for exact 36px baseline alignment, while standalone form and modal inputs remain <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">InputSizes.md</code> (<code className="text-zinc-300">h-10</code>). Because open-stroke icons (<code className="text-zinc-300">check</code>, <code className="text-zinc-300">edit</code>, <code className="text-zinc-300">close</code>) carry internal em-box side-bearing, pass <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">iconPosition="left"</code> or <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">"right"</code> to trim 4px from the icon edge. Mode toggles (<code className="text-zinc-300">Edit</code> / <code className="text-zinc-300">Done</code>) omit numeric badges and apply <code className="text-zinc-300">-ml-0.5</code> on the leading glyph when centered inside fixed-width mobile buttons (<code className="text-zinc-300">w-[88px]</code>). Floating overlay CTAs (<code className="text-zinc-300">Zine</code> in Deep Cuts and mobile Zine <code className="text-zinc-300">Close</code>) also use <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">size="toolbar"</code> (<code className="text-zinc-300">h-9</code>) with <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">iconPosition="left"</code> (<code className="text-zinc-300">pl-3 pr-4 gap-1.5</code>) and <code className="text-zinc-300">relative before:absolute before:inset-[-4px] before:content-['']</code> to stay visually sleek at 36px while preserving a full 44px mobile touch target.
                                 </p>
-                                <div className="flex flex-wrap items-center gap-3 bg-zinc-950 p-5 rounded-xl border border-zinc-800">
+                                <div className="flex flex-wrap items-center gap-3 bg-zinc-950 p-5 rounded-xl border border-zinc-800 print-preserve-surface">
                                     <Button variant="secondary" size="toolbar" iconPosition="left" className="min-w-[88px]">
                                         <span className="material-symbols-outlined !text-[18px] -ml-0.5">edit</span>
                                         <span>Edit</span>
@@ -1937,6 +1951,40 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <span>Close</span>
                                         <span className="material-symbols-outlined !text-[18px]">close</span>
                                     </Button>
+                                </div>
+                            </div>
+
+                            {/* Save as PDF Action (<SaveAsPdfButton />) */}
+                            <div className="p-8 bg-zinc-900/30 rounded-xl border border-zinc-800 space-y-6 zcene-print-keep" data-testid="design-system-save-pdf-spec">
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+                                    <h3 className="text-xl font-medium text-zinc-200">Save as PDF Action (&lt;SaveAsPdfButton /&gt;)</h3>
+                                    <div className="flex flex-wrap gap-2">
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">components/ui/PrintSystem.tsx</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Always print:hidden</span>
+                                        <span className="text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-0.5 border border-zinc-800 rounded-full">Secondary · h-9</span>
+                                    </div>
+                                </div>
+                                <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed">
+                                    Shared secondary PDF export control matching Zine View across documentation, legal, and statement pages. Desktop renders the full bordered button with <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">picture_as_pdf</code> and <code className="text-zinc-300">Save as PDF</code> label; mobile below <code className="text-zinc-300">sm</code> (640px) compacts to a <code className="text-zinc-300">36x36</code> icon button with a 44px touch halo. Never placed inside the global <code className="text-zinc-300">&lt;Header /&gt;</code>: place right-aligned opposite the page <code className="text-zinc-300">H1</code> on <code className="text-zinc-300">/engine</code>, <code className="text-zinc-300">/design</code>, <code className="text-zinc-300">/help</code>, and <code className="text-zinc-300">/terms</code>; on <code className="text-zinc-300">/analytics</code> place it alongside <code className="text-zinc-300">Admin | Preview</code> in Admin view and right-aligned on the <code className="text-zinc-300">Token Activity | Stack Archive</code> row in User and Preview views.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-6 bg-zinc-950 p-5 rounded-xl border border-zinc-800 print-preserve-surface">
+                                    <div className="space-y-2">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Desktop (sm+)</p>
+                                        <Button variant="secondary" size="toolbar" iconPosition="left" type="button" tabIndex={-1} className="pointer-events-none">
+                                            <span className="material-symbols-outlined !text-[18px] -ml-0.5">picture_as_pdf</span>
+                                            <span>Save as PDF</span>
+                                        </Button>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Mobile (&lt; 640px)</p>
+                                        <Button variant="secondary" size="toolbar" type="button" tabIndex={-1} className="w-9 !px-0 justify-center pointer-events-none">
+                                            <span className="material-symbols-outlined !text-[18px]">picture_as_pdf</span>
+                                        </Button>
+                                    </div>
+                                    <div className="text-[11px] font-mono text-zinc-400 space-y-1">
+                                        <div>Production primitive: <code className="text-primary">&lt;SaveAsPdfButton onClick=&#123;handlePrint&#125; /&gt;</code></div>
+                                        <div>Print preview note: live button instances always carry <code className="text-zinc-200">print:hidden</code>.</div>
+                                    </div>
                                 </div>
                             </div>
 
@@ -1954,7 +2002,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
                                     High-impact buttons used for definitive system actions like generating or updating a graph. To ensure maximum visual hierarchy, primary CTAs use pure White, isolating the Brand Yellow for identity and selection states.
                                 </p>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900 p-8 rounded-xl border border-zinc-800 print-preserve-surface">
                                      <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
                                         <Button type="button" variant="primary" size="md" fullWidth>
@@ -2016,7 +2064,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <p className="text-sm text-zinc-400 mb-8 max-w-2xl leading-relaxed">
                                     Sits between <strong>Primary</strong> (pure White definitive submits such as <strong>Create Zcene</strong>, <strong>Save</strong>, and active <strong>+</strong> / <strong>&uarr;</strong> submit icons) and <strong>Secondary</strong> (dark zinc supporting controls). Uses a yellow-outlined tinted surface via <code className="text-xs text-primary bg-zinc-950 px-1.5 py-0.5 rounded font-mono">variant="accent"</code> to spotlight active modes and signature discovery actions (<strong>Done</strong> in Edit Zine, active <strong>Filter</strong>, active mobile Search, <strong>Added</strong> tags, and the 32x32 dismissed-gap <strong>Add Bridge Scene</strong> <code className="text-xs text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">+</code> fallback action).
                                 </p>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900 p-8 rounded-xl border border-zinc-800 print-preserve-surface">
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Active Mode (Toolbar)</p>
                                         <div className="flex items-center gap-2.5">
@@ -2088,7 +2136,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <br /><br />
                                     While these buttons default to center alignment, they fully support structural overrides (e.g., <code className="text-zinc-300">w-full justify-start</code>) for contextual uses like vertical catalog menus. This ensures layout flexibility without creating bespoke tokens.
                                 </p>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900 p-8 rounded-xl border border-zinc-800 print-preserve-surface">
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
                                         <Button variant="secondary" className="w-full justify-start">
@@ -2785,7 +2833,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Live Colored Crate Compartment Visual Preview */}
                                     <div className="space-y-3">
                                         <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Live Colored Crate Preview</p>
-                                        <div className="p-8 bg-zinc-900/30 rounded-2xl border border-zinc-800 flex justify-center">
+                                        <div className="p-8 bg-zinc-900 rounded-2xl border border-zinc-800 flex justify-center print-preserve-surface">
                                             <div
                                                 className="w-full md:w-fit max-w-full rounded-tr-[28px] rounded-b-[28px] rounded-tl-none border border-zinc-800 p-3 relative mt-6 min-w-0"
                                                 style={{ backgroundColor: '#ec489933' }}
@@ -2860,7 +2908,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Live Popover Specimen */}
                                     <div className="space-y-3">
                                         <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Live Popover Specimen</p>
-                                        <div className="p-8 bg-zinc-900/30 rounded-2xl border border-zinc-800 flex justify-center">
+                                        <div className="p-8 bg-zinc-900 rounded-2xl border border-zinc-800 flex justify-center print-preserve-surface">
                                             <div className="relative pt-6">
                                                 {/* Specimen Index Tab */}
                                                 <div className="w-[160px] bg-[#ec4899] text-white border-t border-l border-r border-zinc-800 rounded-t-xl text-[9px] font-mono absolute top-0 left-0 pl-3 pr-1.5 py-1 flex items-center justify-between h-[25px] select-none">
@@ -2971,7 +3019,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Visual Anatomy</h3>
-                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-8">
+                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-8 print-preserve-surface print-allow-break">
                                         <div>
                                             <h4 className="text-sm font-medium text-zinc-400 mb-3">Desktop (Centered)</h4>
                                             <div className="bg-zinc-900/50 p-4 rounded-lg border border-zinc-800 flex items-center justify-center min-h-[200px]">
@@ -3362,7 +3410,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
 
                                     {/* Variant 5 (Full-Width): Confirm Your Artists + Searchable Escape Hatch */}
-                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4" data-testid="design-system-validation-modal-preview">
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4 print-preserve-surface print-allow-break" data-testid="design-system-validation-modal-preview">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Confirm Your Artists (max-w-lg)</span>
@@ -3490,7 +3538,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
 
                                     {/* Variant 6 (Full-Width): Curation Failure & Refund */}
-                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4" data-testid="design-system-failure-modal-preview">
+                                    <div className="bg-zinc-950 p-5 sm:p-6 rounded-xl border border-zinc-800 space-y-4 print-preserve-surface print-allow-break" data-testid="design-system-failure-modal-preview">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Curation Failure &amp; Refund (max-w-lg)</span>
@@ -3667,7 +3715,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         Pinned directly beneath <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;Header /&gt;</code> outside the scroll pane (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">z-[90]</code>) and spans full width once navigation moves into the top-left header <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&larr;</code> button. Tap the live breadcrumb trigger below to open <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">&lt;DocsSectionSheet /&gt;</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">z-[200]</code>).
                                     </p>
-                                    <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center">
+                                    <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center print-preserve-surface">
                                         <div className="w-full max-w-[375px] rounded-2xl border border-zinc-800 bg-background-dark overflow-hidden shadow-xl">
                                             <div className="h-12 px-4 border-b border-zinc-800/70 flex items-center justify-between bg-background-dark">
                                                 <div className="flex items-center gap-2 min-w-0">
@@ -3711,7 +3759,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <p className="text-sm text-zinc-400 leading-relaxed">
                                         Flex-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;aside&gt;</code> (<code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">sticky top-6 self-start</code>) keeps section links clean without redundant in-page back buttons while the inner <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">&lt;nav&gt;</code> scrolls with container-scoped auto-follow, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">px-1 -mx-1</code> horizontal gutter, and <code className="text-xs bg-zinc-950 text-primary px-1 py-0.5 rounded font-mono">focus-visible:ring-inset</code> keyboard focus rings so outlines never crop against the left scroll edge.
                                     </p>
-                                    <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center">
+                                    <div className="p-6 bg-zinc-950 rounded-2xl border border-zinc-800 flex justify-center print-preserve-surface">
                                         <DocsDesktopSidebar
                                             groups={demoDocsGroups}
                                             activeSectionId={demoDocsActiveId}
@@ -3743,11 +3791,33 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         Container-scoped section queries, <code className="text-zinc-300">rAF</code>-throttled passive scroll + resize listeners, <code className="text-zinc-300">700ms</code> programmatic-scroll lock (released immediately on <code className="text-zinc-300">wheel</code>/<code className="text-zinc-300">touchstart</code>), bottom-of-container clamp, and 2× <code className="text-zinc-300">rAF</code> hash sync (<code className="text-zinc-300">/help#token-economy</code>).
                                     </p>
                                 </div>
-                                <div className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-2">
+                                <div className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-2 zcene-print-keep">
                                     <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Zero Duplicate Controls</p>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
                                         <code className="text-zinc-300">&lt;Header /&gt;</code> owns the sole top-left <code className="text-primary">&larr;</code> Back control across all subpages (<code className="text-zinc-300">/design</code>, <code className="text-zinc-300">/engine</code>, <code className="text-zinc-300">/help</code>, <code className="text-zinc-300">/analytics</code>, <code className="text-zinc-300">/trash</code>, <code className="text-zinc-300">/terms</code>), eliminating redundant in-page back buttons while keeping <code className="text-zinc-300">navRef.scrollTop</code> auto-follow isolated from <code className="text-zinc-300">&lt;main&gt;</code> scroll.
                                     </p>
+                                </div>
+                            </div>
+
+                            {/* Shared Print System & Specimen Preservation Contract */}
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-4 zcene-print-keep" data-testid="design-system-print-contract">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-bold uppercase tracking-widest text-primary">Shared Print System &amp; Specimen Preservation</p>
+                                    <code className="text-[11px] font-mono text-zinc-300 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">components/ui/PrintSystem.tsx</code>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-zinc-400 leading-relaxed">
+                                    <div className="space-y-1">
+                                        <p className="text-zinc-200 font-semibold">Viewport Unlock &amp; Editorial Root</p>
+                                        <p>Apply <code className="text-zinc-300">.zcene-print-unlock</code> on route and scroll wrappers so PDF export paginates naturally across pages, and <code className="text-zinc-300">.zcene-print-root</code> on <code className="text-zinc-300">&lt;main&gt;</code> for ink-friendly light editorial output with <code className="text-zinc-300">&lt;PrintMasthead /&gt;</code> (<code className="text-zinc-300">ZCENE · DOCUMENT</code>).</p>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <p className="text-zinc-200 font-semibold">Dark Specimen Protection</p>
+                                        <p>Wrap color swatches, dark button trays, inline modal previews, and UI mockups in <code className="text-primary">.print-preserve-surface</code> (<code className="text-zinc-300">print-color-adjust: exact</code>) so visual specimens stay faithful while surrounding documentation prose prints crisp black-on-white.</p>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <p className="text-zinc-200 font-semibold">Print Lifecycle Guardrails</p>
+                                        <p><code className="text-zinc-300">usePrintDocument</code> swaps <code className="text-zinc-300">document.title</code> for clean PDF filenames and flushes unpaginated statement rows via <code className="text-zinc-300">isPrinting</code>, clearing strictly on <code className="text-zinc-300">afterprint</code> or <code className="text-zinc-300">matchMedia(&apos;print&apos;)</code> exit without short timers.</p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -5551,7 +5621,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <p className="text-base text-zinc-400 mb-8 leading-relaxed max-w-3xl">
                                     The legend provides visual decoding of node types and acts as a non-destructive behavioral filter for the connections map. All 6 pills apply unified <strong>0.05 opacity + <code className="text-zinc-300">pointer-events: none</code> knockback</strong> with zero DOM pruning and zero D3 physics wake. It is <strong>fully responsive</strong>, automatically switching to a compact mobile panel if the viewport or container becomes too narrow for the horizontal bar.
                                 </p>
-                                <div className="grid grid-cols-2 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-none border border-zinc-800">
+                                <div className="grid grid-cols-2 md:grid-cols-3 gap-8 bg-zinc-900 p-8 rounded-none border border-zinc-800 print-preserve-surface">
                                      <div className="flex items-center gap-3 group cursor-pointer">
                                          <div className="w-10 h-10 bg-zinc-800 rounded-xl flex items-center justify-center group-hover:bg-zinc-700 transition-colors" style={{ color: nodeTypeColorMap.seed }}>
                                              <span className="material-symbols-outlined text-[28px]" style={{ fontVariationSettings: "'FILL' 1" }}>album</span>
@@ -5615,7 +5685,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             {/* Desktop Variant */}
                                             <div className="space-y-3">
                                                 <h5 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Desktop Variant (Floating Card, Pinned State)</h5>
-                                                <div className="p-8 bg-zinc-900/30 border border-zinc-800 flex items-center justify-center min-h-[260px] rounded-lg">
+                                                <div className="p-8 bg-zinc-900 border border-zinc-800 flex items-center justify-center min-h-[260px] rounded-lg print-preserve-surface">
                                                      <div className="w-[320px] bg-zinc-950/95 border border-zinc-700/80 backdrop-blur-md rounded-xl flex flex-col text-left shadow-[0_8px_30px_rgb(0,0,0,0.8)] overflow-hidden">
                                                          <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
                                                              <div className="min-w-0 w-full shrink-0">
@@ -6029,7 +6099,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-3">
                                         <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Live Specimen Preview</p>
                                         <div 
-                                            className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center min-h-[220px] relative overflow-hidden cursor-pointer select-none group"
+                                            className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center min-h-[220px] relative overflow-hidden cursor-pointer select-none group print-preserve-surface"
                                             onClick={() => setDemoGraphLinkActive(prev => !prev)}
                                             title="Click to toggle between Resting and Active states"
                                         >
@@ -6165,7 +6235,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-3">
                                         <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Live Specimen Preview</p>
                                         <div 
-                                            className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center min-h-[220px] relative overflow-hidden cursor-pointer select-none group"
+                                            className="p-8 bg-zinc-950 border border-zinc-800 rounded-2xl flex flex-col items-center justify-center min-h-[220px] relative overflow-hidden cursor-pointer select-none group print-preserve-surface"
                                             onClick={() => setDemoBridgeLineActive(prev => !prev)}
                                             title="Click to toggle between Resting and Active states"
                                         >
@@ -6443,7 +6513,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     Click any tab segment below to test active/inactive state transitions, tactile button depression (<code className="text-primary bg-zinc-950 px-1 py-0.5 rounded">active:scale-95</code>), and status counter badges.
                                 </p>
 
-                                <div className="p-12 bg-zinc-950 border border-zinc-800 flex flex-col items-center justify-center min-h-[220px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center">
+                                <div className="p-12 bg-zinc-950 border border-zinc-800 flex flex-col items-center justify-center min-h-[220px] relative overflow-hidden bg-[url('https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg')] bg-cover bg-center print-preserve-surface">
                                     <div className="absolute inset-0 bg-zinc-900/80 backdrop-blur-sm"></div>
                                     
                                     {/* Mock background bleed indicators */}
@@ -6454,7 +6524,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     {/* Floating Nav Preview */}
                                     <div className="relative z-10 w-full max-w-sm">
-                                        <nav className="flex items-center justify-between gap-1 p-1 bg-zinc-950/95 backdrop-blur-md border border-zinc-700/90 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]">
+                                        <nav className="print-keep-semantic flex items-center justify-between gap-1 p-1 bg-zinc-950/95 backdrop-blur-md border border-zinc-700/90 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)]">
                                             {(['artists', 'spiderweb', 'details'] as const).map(tab => {
                                                 const isActive = demoMobileNavTab === tab;
                                                 const label = tab === 'details' ? 'Deep Cuts' : tab === 'artists' ? 'Roots' : 'Connections';
@@ -6632,7 +6702,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
                                             {/* Visual Mockup Container (7 cols) */}
-                                            <div className="lg:col-span-7 bg-zinc-950 rounded-xl border border-zinc-800 p-8 min-h-[260px] flex items-center justify-center relative overflow-hidden">
+                                            <div className="lg:col-span-7 bg-zinc-950 rounded-xl border border-zinc-800 p-8 min-h-[260px] flex items-center justify-center relative overflow-hidden print-preserve-surface">
                                                 <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(246,228,104,0.03),transparent_60%)]"></div>
                                                 <div className="relative w-72 bg-primary text-brand-black p-4 rounded-xl z-10 transition-all duration-300">
                                                     <div className="text-sm font-medium leading-relaxed">
@@ -6755,7 +6825,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </ul>
                                 </div>
 
-                                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-5">
+                                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-5 print-preserve-surface">
                                     <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Live Gravity Reference Specimen</h4>
                                     <div className="@container rounded-xl bg-zinc-900/90 border border-zinc-800 p-4 space-y-2">
                                         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -6844,7 +6914,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </ul>
                                 </div>
 
-                                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-6">
+                                <div className="p-6 bg-zinc-950 border border-zinc-800 rounded-xl space-y-6 print-preserve-surface">
                                     <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest">Visual States &amp; Color Coding</h4>
                                     <div className="space-y-4">
                                         <div className="flex items-center gap-3">
@@ -6958,7 +7028,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     Executive P&amp;L summary cards illustrating earned token revenue, real Gemini API expenditure, gross margin, and cache hit efficiency with hover-activated micro-explanation tooltips.
                                 </p>
                                 <div className="space-y-6">
-                                    <div className="p-8 bg-zinc-900/40 border border-zinc-850">
+                                    <div className="p-8 bg-zinc-900 border border-zinc-850 print-preserve-surface print-allow-break">
                                         <TelemetryOverviewCards
                                             aggregateMetrics={{
                                                 customerTokensSpent: 65,

@@ -67,7 +67,7 @@ export const GlobalFooter: React.FC<GlobalFooterProps> = ({
   };
 
   return (
-    <footer className={`w-full bg-zinc-950 border-t border-zinc-800/60 text-zinc-400 text-sm z-10 relative ${className}`}>
+    <footer className={`w-full bg-zinc-950 border-t border-zinc-800/60 text-zinc-400 text-sm z-10 relative print:hidden ${className}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
         {/* Multi-Column Desktop Grid / Mobile Stack */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-12 items-center md:items-start text-center md:text-left">

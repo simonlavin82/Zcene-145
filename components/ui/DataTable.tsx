@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
  * so narrow tablets (768px–1023px, where Tailwind `container` caps at 720px usable width) never clip columns,
  * while leaving global `isSmallScreen` (< 768px) untouched for Header, ToolbarSearch, and GraphPage.
  */
-export function useCompactTable(isSmallScreen: boolean, breakpoint = 1024): boolean {
+export function useCompactTable(isSmallScreen: boolean, breakpoint = 1024, forceDesktop = false): boolean {
   const [isBelowBreakpoint, setIsBelowBreakpoint] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < breakpoint : false
   );
@@ -18,6 +18,7 @@ export function useCompactTable(isSmallScreen: boolean, breakpoint = 1024): bool
     return () => window.removeEventListener('resize', handleResize);
   }, [breakpoint]);
 
+  if (forceDesktop) return false;
   return isSmallScreen || isBelowBreakpoint;
 }
 
@@ -98,9 +99,12 @@ export const ResponsiveTableFrame: React.FC<ResponsiveTableFrameProps> = ({
   ...rest
 }) => {
   const baseFrame = variant === 'nested' ? DATA_TABLE_TOKENS.nestedFrame : DATA_TABLE_TOKENS.frame;
-  const overflowClass = mode === 'desktop' ? 'overflow-x-auto' : '';
+  const modeClass =
+    mode === 'desktop'
+      ? 'overflow-x-auto print:block print:overflow-visible'
+      : 'print:hidden';
   return (
-    <div className={`${baseFrame} ${overflowClass} ${className}`.trim()} {...rest}>
+    <div className={`${baseFrame} ${modeClass} ${className}`.trim()} {...rest}>
       {children}
     </div>
   );

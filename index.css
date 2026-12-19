@@ -285,8 +285,9 @@
       print-color-adjust: economy;
     }
 
-    /* Unlock all 6 nested viewport/fixed/scroll traps from App -> GraphPage -> DetailsPanel */
+    /* Unlock all nested viewport/fixed/scroll traps from App -> GraphPage -> DetailsPanel and subpage shells */
     .zine-print-unlock,
+    .zcene-print-unlock,
     #magazine-scroll-container {
       position: static !important;
       inset: auto !important;
@@ -310,10 +311,11 @@
       box-shadow: none !important;
     }
 
-    /* Suppress non-editorial chrome, modals, audio previews, and edit controls */
-    header,
-    footer,
-    nav,
+    /* Suppress non-editorial chrome, modals, audio previews, and edit controls.
+       Elements marked .print-keep-semantic (e.g. Terms hero <header> and DesignSystem modal/nav specimens) remain printable. */
+    header:not(.print-keep-semantic),
+    footer:not(.print-keep-semantic),
+    nav:not(.print-keep-semantic),
     audio,
     [role="dialog"],
     [data-testid="audio-preview-button"],
@@ -527,6 +529,298 @@
     }
 
     .zine-print-root img {
+      opacity: 1 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      max-width: 100% !important;
+    }
+
+    /* ========================================================================
+       Shared Print System (.zcene-print-root) & Specimen Protection
+       Covers /engine, /design, /terms, /help, and /analytics without altering
+       Zine's isolated .zine-print-root rules above.
+       ======================================================================== */
+    .zcene-print-root {
+      background: #ffffff !important;
+      background-image: none !important;
+      color: #111113 !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    .zcene-print-root *:not(.print-preserve-surface, .print-preserve-surface *) {
+      box-shadow: none !important;
+      text-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    .zcene-print-root :is(h1, h2, h3, strong, b):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #111113 !important;
+    }
+
+    .zcene-print-root :is(h1, h2, h3, h4):not(.print-preserve-surface, .print-preserve-surface *) {
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    .zcene-print-root :is(p, li, blockquote):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #27272a !important;
+      orphans: 3;
+      widows: 3;
+    }
+
+    .zcene-print-root :is(h4, figcaption, .text-zinc-400, .text-zinc-500, .text-zinc-600):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #52525b !important;
+    }
+
+    .zcene-print-root :is(.text-white, .text-zinc-100, .text-zinc-200, .text-zinc-300):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #18181b !important;
+    }
+
+    /* High-contrast light-editorial ink accents for deltas, statuses, and headings */
+    .zcene-print-root :is(.text-primary, .text-yellow-500, .text-yellow-400, .text-amber-400, .text-amber-300, .text-amber-200):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #92400e !important;
+    }
+
+    .zcene-print-root :is(.text-emerald-400, .text-emerald-300, .text-green-400):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #047857 !important;
+    }
+
+    .zcene-print-root :is(.text-red-400, .text-red-500, .text-rose-400, .text-rose-300, .text-rose-200, .text-rose-100):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #b91c1c !important;
+    }
+
+    .zcene-print-root .text-blue-400:not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #1d4ed8 !important;
+    }
+
+    .zcene-print-root .text-purple-400:not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #6d28d9 !important;
+    }
+
+    .zcene-print-root .text-orange-400:not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #c2410c !important;
+    }
+
+    /* Neutral light card & code surfaces outside preserved dark specimens */
+    .zcene-print-root :is(
+      .bg-background-dark,
+      .bg-zinc-950,
+      .bg-zinc-950\/20,
+      .bg-zinc-950\/30,
+      .bg-zinc-950\/40,
+      .bg-zinc-950\/50,
+      .bg-zinc-950\/75,
+      .bg-zinc-950\/80,
+      .bg-zinc-950\/90,
+      .bg-zinc-900,
+      .bg-zinc-900\/20,
+      .bg-zinc-900\/30,
+      .bg-zinc-900\/35,
+      .bg-zinc-900\/40,
+      .bg-zinc-900\/50,
+      .bg-zinc-900\/60,
+      .bg-zinc-900\/80,
+      .bg-zinc-800,
+      .bg-zinc-800\/45,
+      .bg-zinc-800\/50,
+      .bg-zinc-800\/60,
+      .bg-zinc-800\/70
+    ):not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: #f4f4f5 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root :is(
+      .bg-primary\/5,
+      .bg-primary\/10,
+      .bg-primary\/15,
+      .bg-primary\/20,
+      .bg-yellow-500\/5,
+      .bg-amber-500\/10,
+      .bg-amber-500\/15,
+      .bg-amber-500\/20
+    ):not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: #fefce8 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root :is(.bg-emerald-500\/15, .bg-emerald-500\/20):not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: #ecfdf5 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root :is(.bg-rose-500\/15, .bg-rose-500\/20, .bg-rose-950\/20):not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: #fef2f2 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root :is(
+      .border-zinc-800,
+      .border-zinc-800\/30,
+      .border-zinc-800\/50,
+      .border-zinc-800\/60,
+      .border-zinc-800\/70,
+      .border-zinc-800\/80,
+      .border-zinc-800\/90,
+      .border-zinc-700,
+      .border-zinc-700\/50,
+      .border-zinc-700\/60,
+      .border-zinc-700\/70,
+      .border-zinc-700\/80,
+      .border-zinc-600
+    ):not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #d4d4d8 !important;
+    }
+
+    .zcene-print-root :is(
+      .border-primary\/20,
+      .border-primary\/30,
+      .border-primary\/50,
+      .border-primary\/80,
+      .border-yellow-500\/15
+    ):not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #ca8a04 !important;
+    }
+
+    .zcene-print-root .border-emerald-500\/30:not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #10b981 !important;
+    }
+
+    .zcene-print-root :is(.border-rose-500\/30, .border-rose-500\/35):not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #f43f5e !important;
+    }
+
+    .zcene-print-root :is(.border-amber-500\/30, .border-amber-500\/50):not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #d97706 !important;
+    }
+
+    /* Engine Markdown Runbook prose overrides */
+    .zcene-print-root .prose {
+      color: #27272a !important;
+      max-width: 100% !important;
+    }
+
+    .zcene-print-root .prose :is(h1, h2, h3, h4, strong, b, th) {
+      color: #111113 !important;
+    }
+
+    .zcene-print-root .prose :is(pre, code) {
+      background-color: #f4f4f5 !important;
+      color: #18181b !important;
+      border-color: #d4d4d8 !important;
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere !important;
+      word-break: break-word !important;
+    }
+
+    .zcene-print-root pre {
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere !important;
+      word-break: break-word !important;
+    }
+
+    .zcene-print-root code {
+      overflow-wrap: anywhere !important;
+    }
+
+    /* Preserve Gravity 5-dot meters inside shared doc pages (e.g. /help#gravity) */
+    .zcene-print-root .zine-print-gravity-dot-lineage:not(.print-preserve-surface, .print-preserve-surface *),
+    .zcene-print-root .zine-print-gravity-dot-sound:not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: #27272a !important;
+      border-color: #27272a !important;
+    }
+
+    .zcene-print-root .zine-print-gravity-dot-empty:not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: transparent !important;
+      border-color: #a1a1aa !important;
+    }
+
+    /* Dark specimen protection for /design swatches, buttons, modals, and /help UI mockups */
+    .print-preserve-surface,
+    .print-preserve-surface * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .print-preserve-surface {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .print-preserve-surface.print-allow-break {
+      break-inside: auto;
+      page-break-inside: auto;
+    }
+
+    .zcene-print-keep {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    /* Shared tabular print reflow & repeating headers across portrait PDF pages */
+    .zcene-print-root .overflow-x-auto {
+      overflow-x: visible !important;
+    }
+
+    .zcene-print-root table {
+      width: 100% !important;
+      min-width: 0 !important;
+      border-collapse: collapse !important;
+      font-size: 9pt !important;
+    }
+
+    .zcene-print-root thead {
+      display: table-header-group !important;
+    }
+
+    .zcene-print-root thead tr {
+      background-color: #f4f4f5 !important;
+      border-bottom: 1.5px solid #a1a1aa !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root tbody {
+      background-color: #ffffff !important;
+    }
+
+    .zcene-print-root tr {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+
+    .zcene-print-root tbody tr {
+      background-color: #ffffff !important;
+      border-bottom: 1px solid #e4e4e7 !important;
+    }
+
+    .zcene-print-root tbody tr:nth-child(even) {
+      background-color: #fafafa !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root th,
+    .zcene-print-root td {
+      padding: 6px 8px !important;
+    }
+
+    .zcene-print-root td .truncate {
+      overflow: visible !important;
+      text-overflow: clip !important;
+      white-space: normal !important;
+      max-width: none !important;
+    }
+
+    .zcene-print-root img {
       opacity: 1 !important;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
