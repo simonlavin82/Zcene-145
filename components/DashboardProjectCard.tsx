@@ -65,7 +65,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
   return (
     <div
       onClick={() => onSelectProject(project.id)}
-      className={`group relative border border-transparent hover:border-primary rounded-2xl p-5 transition-colors cursor-pointer flex flex-col justify-between w-full md:w-[350px] h-[180px] shadow-[0_0_40px_rgba(0,0,0,0.7)] ${activeMenuId === project.id ? 'z-50' : 'overflow-hidden z-0'}`}
+      className={`group relative border border-transparent hover:border-primary rounded-2xl p-4 transition-colors cursor-pointer flex flex-col justify-between w-full md:w-[276px] h-[212px] md:h-[220px] shadow-[0_0_40px_rgba(0,0,0,0.7)] ${activeMenuId === project.id ? 'z-50' : 'overflow-hidden z-0'}`}
       style={{
         ...(hasAccentColor ? {
           '--scene-accent': dominantColor,

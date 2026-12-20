@@ -40,6 +40,7 @@ import {
 import {
   ToolbarSearch,
   ZineViewMenu,
+  PinSlotPopover,
   LayoutSizes,
   CanvasControlBaseStyles,
   CanvasControlStyles,
@@ -77,6 +78,8 @@ export {
   type ToolbarSearchProps,
   ZineViewMenu,
   type ZineViewMenuProps,
+  PinSlotPopover,
+  type PinSlotPopoverProps,
   type ZineSortBy,
   type ZineTypeFilter,
   type ZineTypeCounts,
@@ -731,6 +734,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoMobileZineScope, setDemoMobileZineScope] = useState<string>('all');
     const [demoMobileZineType, setDemoMobileZineType] = useState<ZineTypeFilter>('all');
     const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('default');
+    const [demoPinSlot, setDemoPinSlot] = useState<number>(3);
+    const [demoPinRemoved, setDemoPinRemoved] = useState<boolean>(false);
 
     const demoZineScenes: ZineSceneOption[] = useMemo(
         () => [
@@ -2807,7 +2812,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             The folder compartment relies on absolute positioning of the index tab relative to the compartment container. The left edge of the tab is offset by <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">left-[-1px]</code>, overlaying and hiding the container&apos;s top-left corner border. By enforcing a solid <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">border-zinc-800</code> on both components, the seam merges cleanly.
                                         </p>
                                         <p className="text-sm text-zinc-400 leading-relaxed mt-3">
-                                            To prevent trailing voids on ultra-wide desktop monitors while guaranteeing strict container margins on mobile and tablet screens, crate folders use <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-fit max-w-full min-w-0</code>. Card grid columns map responsively (1 column on mobile, 2 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:</code> 768px+, 3 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:</code> 1280px+) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-[350px]</code> card bounds to eliminate edge clipping. Concentric corner math holds cleanly across both mobile and desktop: 16px card (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-2xl</code>) + 12px bezel padding (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-3</code>) yields exact 28px outer crate corners (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tr-[28px] rounded-b-[28px]</code>), keeping <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tl-none</code> under the 12px (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-t-xl</code>) genre tab.
+                                            To prevent trailing voids on ultra-wide desktop monitors while guaranteeing strict container margins on mobile and tablet screens, crate folders use <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-fit max-w-full min-w-0</code>. Card grid columns map responsively and stay capped at 3 columns inside crates (1 column on mobile, 2 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:</code> 768px+, 3 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:</code> 1280px+) with balanced vinyl-sleeve card bounds: single-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full h-[212px]</code> (~3:2) on mobile and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:w-[276px] md:h-[220px]</code> (~5:4) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-4</code> padding and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">!px-1.5</code> card metric pills on desktop so all 5 pills wrap cleanly onto 2 balanced rows (2 + 3). At 1280px and 1440px, two 2-card crates (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">594px</code> each) or a 3-card + 1-card crate (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">886px + 302px</code>) pair side-by-side cleanly (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">1220px</code> total). <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">&lt;CreateProjectCard /&gt;</code> mirrors the 1-card crate silhouette (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">h-[236px] md:h-[244px] w-full md:w-[300px]</code>), and Trash Grid View matches card spacing with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:grid-cols-4 gap-4 w-full md:w-fit</code>. Concentric corner math holds cleanly across both mobile and desktop: 16px card (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-2xl</code>) + 12px bezel padding (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-3</code>) yields exact 28px outer crate corners (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tr-[28px] rounded-b-[28px]</code>), keeping <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tl-none</code> under the 12px (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-t-xl</code>) genre tab.
                                         </p>
                                         <div className="space-y-4 pt-2">
                                             <div>
@@ -4282,6 +4287,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 showTypeFilter={true}
                                                 sortBy={demoZineSort}
                                                 onSelectSort={setDemoZineSort}
+                                                showLineageSort={true}
+                                                showSoundSort={true}
                                                 onReset={() => {
                                                     setDemoZineScope('all');
                                                     setDemoZineType('all');
@@ -4305,6 +4312,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 showTypeFilter={false}
                                                 sortBy={demoSingleZineSort}
                                                 onSelectSort={setDemoSingleZineSort}
+                                                showLineageSort={true}
+                                                showSoundSort={true}
                                                 onReset={() => setDemoSingleZineSort('default')}
                                                 isMobile={false}
                                                 isOpen={demoSingleZineMenuOpen}
@@ -4312,8 +4321,59 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             />
                                         </div>
                                         <p className="text-xs text-zinc-500 leading-relaxed">
-                                            Left: Live inline <strong className="text-zinc-300">Filter</strong> preview (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-72</code>, <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">inlinePreview</code>) rendering <strong className="text-zinc-300">Scenes</strong>, dynamic <strong className="text-zinc-300">Cross-Scenes</strong>, scoped <strong className="text-zinc-300">Type</strong> (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">All / Artists / Labels</code>), and tiered <strong className="text-zinc-300">Sort Order</strong> (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">Default / A–Z / Z–A</code>) as consistent checkmark rows. Right: Automatic <strong className="text-zinc-300">Sort</strong> adaptation (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-60</code>) when no filter sections apply.
+                                            Left: Live inline <strong className="text-zinc-300">Filter</strong> preview (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-72</code>, <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">inlinePreview</code>) leading with <strong className="text-zinc-300">Sort Order</strong> (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">Default / Lineage (Closest) / Sound (Closest) / A–Z / Z–A</code>) above the fold, followed by <strong className="text-zinc-300">Scenes</strong>, dynamic <strong className="text-zinc-300">Cross-Scenes</strong>, and scoped <strong className="text-zinc-300">Type</strong> (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">All / Artists / Labels</code>) as consistent checkmark rows. Right: Automatic <strong className="text-zinc-300">Sort</strong> adaptation (<code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">w-60</code>) when no filter sections apply.
                                         </p>
+                                    </div>
+
+                                    <h3 className="text-xl font-medium text-zinc-200 mt-12 mb-6">Pinned Card Slot-Picker Popover</h3>
+                                    <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-5 w-full overflow-visible">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <span className="text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5 border border-primary/20 rounded-full">Component: PinSlotPopover</span>
+                                            <span className="text-[10px] font-mono text-zinc-500">w-[156px] (4 cols) / w-[192px] (5 cols) · z-[10050]</span>
+                                        </div>
+                                        <div className="flex flex-wrap items-start gap-6">
+                                            <div className="space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <div className="relative w-8 h-8 flex items-center justify-center border border-zinc-700/50 text-primary bg-zinc-900 rounded-xl">
+                                                        <Pin className="w-[18px] h-[18px]" />
+                                                        {!demoPinRemoved && (
+                                                            <div className="absolute -top-1 -right-1 flex items-center justify-center w-4 h-4 bg-zinc-900 border border-zinc-700 text-[9px] font-bold text-white rounded-full">
+                                                                {demoPinSlot}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-xs text-zinc-400">
+                                                        {demoPinRemoved ? 'Card unpinned (demo).' : `Currently pinned at slot #${demoPinSlot} of 6.`}
+                                                    </span>
+                                                    {demoPinRemoved && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setDemoPinRemoved(false);
+                                                                setDemoPinSlot(3);
+                                                            }}
+                                                            className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                                                        >
+                                                            Restore pin
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                <PinSlotPopover
+                                                    isOpen={!demoPinRemoved}
+                                                    onClose={() => {}}
+                                                    currentSlot={demoPinSlot}
+                                                    totalSlots={6}
+                                                    onSelectSlot={(idx) => setDemoPinSlot(idx + 1)}
+                                                    onUnpin={() => setDemoPinRemoved(true)}
+                                                    inlinePreview={true}
+                                                    popoverTestId="design-system-pin-slot-popover"
+                                                />
+                                            </div>
+                                            <div className="space-y-2 text-xs text-zinc-400 max-w-sm leading-relaxed">
+                                                <p><strong className="text-zinc-200">Interaction Rules:</strong> Unpinned cards pin in 1 click. When exactly 1 card is pinned, clicking the badge unpins immediately. When 2+ cards are pinned, clicking the badge opens this <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">document.body</code>-portaled popover in both Deep Cuts and Zine View.</p>
+                                                <p><strong className="text-zinc-200">Tokens &amp; Safety:</strong> <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">rounded-xl bg-zinc-950/95 border-zinc-700/80 shadow-2xl z-[10050]</code>, adaptive <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">grid-cols-4</code> (2 to 8 pins) or <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">grid-cols-5</code> (9+ pins, <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">max-h-[200px]</code>), viewport-clamped with auto flip-up, closes on outside click, Escape, or scroll, and never dispatches <code className="text-[11px] bg-zinc-900 text-zinc-300 px-1 py-0.5 rounded font-mono">zcene:stop-audio</code>.</p>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="space-y-6">
@@ -4361,7 +4421,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Zine Sectioned Popover &amp; Audio-Safe Mobile Sheet</h4>
-                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> using a consistent single-word <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter</code> (when multi-scene or mixed Artists &amp; Labels exist) or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> (sort-only) <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-9</code> trigger across both desktop and mobile. On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-60</code> sort-only) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code> and one unified scrollable checkmark-row list covering strict exclusive <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Cross-Scenes</code>, scoped <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Type</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">All / Artists / Labels</code>), and tiered <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Default / A–Z / Z–A</code> sorting (preserving pinned numbers from <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">pinnedNodes</code>), with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> count pills and a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> action (use <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> for default-restoring menus and sliders, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Clear</code> for emptyable checkbox or text filters like <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter by Genre</code>). Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), the same trigger portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch rows, zero sticky footer). Modals and sheets across the app preserve active 30-second audio previews.</p>
+                                            <p className="text-sm text-zinc-400">Zine toolbars replace native OS selects with <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">&lt;ZineViewMenu /&gt;</code> using a consistent single-word <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter</code> (when multi-scene or mixed Artists &amp; Labels exist) or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort</code> (sort-only) <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">h-9</code> trigger across both desktop and mobile. On desktop, it opens a <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">w-72</code> (or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">w-60</code> sort-only) dark popover with zero outer <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">overflow-hidden</code> and one unified scrollable checkmark-row list leading with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Sort Order</code> above the fold (tiered <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Default / A–Z / Z–A</code> plus conditional <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">Lineage (Closest) / Sound (Closest)</code> Gravity sorting placed directly after <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Default</code>, auto-hidden when <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Type: Labels</code> or unscored, preserving pinned numbers from <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">pinnedNodes</code>), followed by strict exclusive <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Scenes</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Cross-Scenes</code>, and scoped <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Type</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">All / Artists / Labels</code>), with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">whitespace-nowrap shrink-0</code> count pills and a header <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> action (use <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Reset</code> for default-restoring menus and sliders, and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Clear</code> for emptyable checkbox or text filters like <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">Filter by Genre</code>). Below <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">md:</code> (&lt;768px), the same trigger portals an audio-safe dark bottom sheet to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">document.body</code> at <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">z-[10050]</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 font-mono">min-h-[44px]</code> touch rows, zero sticky footer). Modals and sheets across the app preserve active 30-second audio previews.</p>
                                         </div>
                                     </div>
                                 </div>
@@ -6822,6 +6882,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <li>
                                             <span className="text-white font-semibold block">Map Snippet Zone 1.5</span>
                                             Desktop <code>320px</code> tooltips and mobile top-drop banners display a quiet, read-only <code>&lt;SnippetGravityStrip /&gt;</code> between the editorial hook and connection bullets across all artist nodes (including Root Artists on multi-root boards, excluding self, capped at <code>&lt;= 2</code> rows): active/own scene root(s) appear first, with any remaining slot filled by the strongest cross-scene root (ranked by Lineage, then Sound, then scene order). Each row sits strictly on one single line with no <code>vs.</code> prefix, a truncated root label on the left (<code>min-w-0 flex-1 truncate</code>), and right-aligned fixed-width <code>LINEAGE</code> and <code>SOUND</code> 5-dot columns (<code>w-[90px]</code> and <code>w-[78px]</code>) that stay vertically aligned across rows. In Deep Cuts (omitted in Zine View and PDF print), a subtle <code>14px</code> portaled <code>&lt;InfoTooltip placement=&quot;bottom&quot; /&gt;</code> next to <code>GRAVITY</code> explains Lineage and Sound in plain English on hover, focus, or tap.
+                                        </li>
+                                        <li>
+                                            <span className="text-white font-semibold block">Zine Gravity Sorting (Lineage &amp; Sound)</span>
+                                            <code>&lt;ZineViewMenu /&gt;</code> adds conditional <code>Lineage (Closest)</code> and <code>Sound (Closest)</code> options under <code>SORT ORDER</code> (both desktop popover and mobile <code>z-[10050]</code> sheet). Sorting evaluates each artist&apos;s currently displayed Gravity score via the shared <code>resolveDisplayedCardGravity</code> helper (honoring per-card <code>gravityRootOverrides</code> so rendered dots flow cleanly <code>5 &rarr; 4 &rarr; 3 &rarr; 2 &rarr; 1</code>), breaks ties using continuous strength or similarity, the secondary Gravity metric, then A–Z. Pinned cards remain locked at the top in exact <code>1, 2, 3...</code> pin order. Unscored or unhydrated artists settle below scored artists, followed by single-root Root Artists (hidden Gravity), then Labels. Options hide automatically (and reset to <code>Default</code>) when <code>Type: Labels</code> is selected or when no matching Gravity scores exist.
                                         </li>
                                     </ul>
                                 </div>

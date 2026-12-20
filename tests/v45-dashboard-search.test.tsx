@@ -547,6 +547,12 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(cardRoot!.className).not.toContain('rounded-lg');
     expect(cardRoot!.querySelectorAll('.rounded-\\[15px\\]')).toHaveLength(2);
 
+    // Inner DashboardProjectCard uses balanced ~5:4 desktop (276x220, p-4) and ~3:2 mobile (h-212) proportions
+    expect(cardRoot!.className).toContain('md:w-[276px]');
+    expect(cardRoot!.className).toContain('md:h-[220px]');
+    expect(cardRoot!.className).toContain('h-[212px]');
+    expect(cardRoot!.className).toContain('p-4');
+
     // Card Grid wrapper uses gap-3 md:gap-4
     const cardGrid = cardRoot!.parentElement;
     expect(cardGrid).not.toBeNull();
@@ -569,11 +575,12 @@ describe('Architecture V45: Dashboard Search Parity (Artist & Label Nodes, Multi
     expect(gridTab!.className).toContain('rounded-t-xl');
     expect(gridTab!.className).not.toContain('rounded-t-lg');
 
-    // Standalone CreateProjectCard echoes 1-card Crate silhouette (28px, 204px height, 374px desktop width)
+    // Standalone CreateProjectCard echoes 1-card Crate silhouette (28px, 236px mobile / 244px desktop height, 300px desktop width)
     const createBtn = screen.getByTestId('create-project-card');
     expect(createBtn.className).toContain('rounded-[28px]');
-    expect(createBtn.className).toContain('h-[204px]');
-    expect(createBtn.className).toContain('md:w-[374px]');
+    expect(createBtn.className).toContain('h-[236px]');
+    expect(createBtn.className).toContain('md:h-[244px]');
+    expect(createBtn.className).toContain('md:w-[300px]');
 
     // List View (Desktop & Mobile) inline Genre Divider Tabs also use rounded-t-xl
     fireEvent.click(screen.getByRole('button', { name: 'List View' }));

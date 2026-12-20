@@ -21,14 +21,14 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover } from './ui/Primitives';
 import { buildVisibleNavigableDeck } from './MusicGraph';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
-import { GravityReadout } from './GravityReadout';
+import { GravityReadout, resolveDisplayedCardGravity, type DisplayedCardGravity } from './GravityReadout';
 import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../shared/gravity';
 const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
 const SENTINEL_INSIGHT = 'No insight provided.';
@@ -605,6 +605,8 @@ interface NodeDetailsCardProps {
     isSmallScreen: boolean;
     onTogglePin?: () => void;
     onTogglePinById?: (nodeId: string) => void;
+    onReorderPinById?: (nodeId: string, targetIndex: number) => void;
+    totalPinnedCount?: number;
     isPinned: boolean;
     pinSequence?: number;
     onNodeClick: (node: Node | null, forceActionState?: boolean) => void;
@@ -871,7 +873,7 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
 
 const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     node, details, isLoading, isGlobalLoading, graphData, libraryArtists, seedArtists, onAddArtist, isSmallScreen,
-    onTogglePin, onTogglePinById, isPinned, pinSequence, onNodeClick, onNavigate,
+    onTogglePin, onTogglePinById, onReorderPinById, totalPinnedCount, isPinned, pinSequence, onNodeClick, onNavigate,
     chatHistory, onSendMessage, onSendMessageById, isChatLoading, chatMode, onChatModeChange, onChatModeChangeById, liveMessageCount, hasActiveDeepWebSession = false, onDeleteMessage, onDeleteMessageById, onClearChat, onClearChatById, isFullScreenMode = false, isHero = false, onAddToStack, onToggleMagazineView, searchQuery, isGuest = false, onAuthRequest, user, userTaste, isAdmin = false,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, isActive = true, onStashArtist, onOpenStackDrawer,
     isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
@@ -1603,10 +1605,32 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     }, [chatHistory, isChatLoading]);
 
     const wasPinnedRef = useRef(isPinned);
+    const justReorderedSelfRef = useRef(false);
+    const pinBtnRef = useRef<HTMLButtonElement>(null);
+    const [isPinPopoverOpen, setIsPinPopoverOpen] = useState(false);
+
+    const canOpenSlotPicker = Boolean(
+        isPinned &&
+        (totalPinnedCount ?? 0) >= 2 &&
+        onReorderPinById &&
+        pinSequence !== undefined
+    );
 
     useEffect(() => {
-        if (isFullScreenMode && isPinned && !wasPinnedRef.current) {
-            // Card was just pinned in Magazine View — anchor viewport to its top
+        if (!canOpenSlotPicker) {
+            setIsPinPopoverOpen(false);
+        }
+    }, [node.id, canOpenSlotPicker]);
+
+    useEffect(() => {
+        const shouldScroll =
+            isFullScreenMode &&
+            isPinned &&
+            (!wasPinnedRef.current || justReorderedSelfRef.current);
+        wasPinnedRef.current = isPinned;
+        if (shouldScroll) {
+            justReorderedSelfRef.current = false;
+            // Card was just pinned or reordered in Magazine View — anchor viewport to its top
             const SCROLL_PADDING = 40; // Same padding used elsewhere for floating headers
             const timeoutId = setTimeout(() => {
                 const container = document.getElementById('magazine-scroll-container');
@@ -1620,8 +1644,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             }, 50); // Small delay to allow the React DOM to re-order the cards first
             return () => clearTimeout(timeoutId);
         }
-        wasPinnedRef.current = isPinned;
-    }, [isPinned, isFullScreenMode, node.id]);
+    }, [isPinned, pinSequence, isFullScreenMode, node.id]);
 
     const handleChatFinalTranscript = useCallback((chunk: string) => {
         setChatInput((prev) => combineDictationText(prev, chunk, INPUT_LIMITS.DEEP_WEB_CHAT));
@@ -1739,7 +1762,17 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             )}
 
             <button
+                ref={pinBtnRef}
+                type="button"
+                data-testid="card-pin-btn"
+                aria-haspopup={canOpenSlotPicker ? 'dialog' : undefined}
+                aria-expanded={canOpenSlotPicker ? isPinPopoverOpen : undefined}
                 onClick={(e) => {
+                    if (canOpenSlotPicker) {
+                        e.stopPropagation();
+                        setIsPinPopoverOpen((prev) => !prev);
+                        return;
+                    }
                     e.currentTarget.blur();
                     if (onTogglePinById) {
                         onTogglePinById(node.id);
@@ -1751,7 +1784,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     ? 'border-zinc-700/50 text-primary bg-zinc-900 hover:border-zinc-500 hover:bg-zinc-800'
                     : 'border-zinc-800/80 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800'
                     }`}
-                title={isPinned ? "Unpin Card" : "Pin Card"}
+                title={
+                    !isPinned
+                        ? 'Pin Card'
+                        : canOpenSlotPicker
+                            ? `Pin #${pinSequence} · Move or Unpin`
+                            : 'Unpin Card'
+                }
             >
                 <Pin className="w-[18px] h-[18px]" />
                 {pinSequence !== undefined && (
@@ -1760,6 +1799,29 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     </div>
                 )}
             </button>
+            {canOpenSlotPicker && pinSequence !== undefined && (
+                <PinSlotPopover
+                    anchorRef={pinBtnRef}
+                    isOpen={isPinPopoverOpen}
+                    onClose={() => setIsPinPopoverOpen(false)}
+                    currentSlot={pinSequence}
+                    totalSlots={totalPinnedCount ?? 0}
+                    onSelectSlot={(targetIdx) => {
+                        justReorderedSelfRef.current = true;
+                        onReorderPinById?.(node.id, targetIdx);
+                        if (!isFullScreenMode) {
+                            onNodeClick(node, true);
+                        }
+                    }}
+                    onUnpin={() => {
+                        if (onTogglePinById) {
+                            onTogglePinById(node.id);
+                        } else {
+                            onTogglePin?.();
+                        }
+                    }}
+                />
+            )}
         </>
     );
 
@@ -4700,6 +4762,7 @@ interface DetailsPanelProps {
     onUpdateDetailsCache?: (cache: Map<string, NodeDetails>) => void;
     loadingNodeIds: Set<string>;
     onTogglePinNode: (nodeId: string) => void;
+    onReorderPinNode?: (nodeId: string, targetIndex: number) => void;
     pinnedNodes: Set<string>;
     onRefreshNode: (nodeId: string) => void;
     error: string | null;
@@ -4762,7 +4825,7 @@ interface DetailsPanelProps {
 }
 
 const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
-    selectedNode, activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, pinnedNodes, onRefreshNode,
+    selectedNode, activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, onReorderPinNode, pinnedNodes, onRefreshNode,
     error, systemError, graphData, libraryArtists, seedArtists, onAddArtist, isCollapsed, onToggleCollapse,
     isSmallScreen, onNodeClick, onNavigate, isGlobalLoading, onCancelGlobalLoading, unreadCount, isActive, collapseBtnRef,
     isMagazineViewOpen, onMagazineViewToggle, chatHistories, onUpdateChatHistories, onAddToStack,
@@ -5014,6 +5077,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     useEffect(() => {
         setSelectedZineSceneId('all');
         setZineTypeFilter('all');
+        setMagazineSortBy('default');
         setIsViewMenuOpen(false);
         setLocalGravityRootOverrides({});
     }, [zineBoardResetKey]);
@@ -5768,6 +5832,119 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         });
     }, [onUpdateChatHistories]);
 
+    const allScenesSeedArtists = useMemo(() => {
+        const set = new Set<string>();
+        const list: string[] = [];
+        const register = (s: string) => {
+            const clean = s?.trim();
+            if (!clean) return;
+            const norm = normalizeArtistId(clean);
+            if (!set.has(norm)) {
+                set.add(norm);
+                list.push(clean);
+            }
+        };
+        toSeedArtistsArray(seedArtists).forEach(register);
+        (scenes || []).forEach(sc => toSeedArtistsArray(sc?.seedArtists).forEach(register));
+        return list;
+    }, [seedArtists, scenes]);
+
+    const allScenesSeedArtistsKey = allScenesSeedArtists.join('::');
+
+    const gravityTargetRootsCache = useMemo(
+        () => new Map<string, RankedGravityTargetRoot[]>(),
+        [graphData, scenes, allScenesSeedArtistsKey, crossSceneLinks]
+    );
+
+    const { zineGravityByNodeId, hasZineLineageSort, hasZineSoundSort } = useMemo(() => {
+        const map = new Map<string, DisplayedCardGravity | null>();
+        if (!isMagazineViewOpen) {
+            return { zineGravityByNodeId: map, hasZineLineageSort: false, hasZineSoundSort: false };
+        }
+        let scopedNodes = activeNodes;
+        if (isZineScopeFiltered) {
+            scopedNodes = activeNodes.filter(node => {
+                const memberKeys = nodeSceneMemberships.get(node.id)
+                    ?? populatedZineScenes.filter(e => isNodeInPopulatedScene(node, e.scene)).map(e => e.sceneKey);
+                if (activeSceneFilterEntry) {
+                    return memberKeys.length === 1 && memberKeys[0] === activeSceneFilterEntry.sceneKey;
+                }
+                if (activeOverlapFilterEntry) {
+                    return memberKeys.length === activeOverlapFilterEntry.sceneKeys.length &&
+                        `overlap:${memberKeys.join('+')}` === activeOverlapFilterEntry.overlapKey;
+                }
+                if (isAllBridgesFilterActive) {
+                    return memberKeys.length >= 2;
+                }
+                return true;
+            });
+        }
+        if (isZineTypeFiltered) {
+            scopedNodes = scopedNodes.filter(node =>
+                zineTypeFilter === 'label' ? node.type === 'label' : node.type !== 'label'
+            );
+        }
+        let anyLineage = false;
+        let anySound = false;
+        for (const node of scopedNodes) {
+            if (node.type !== 'artist') {
+                map.set(node.id, null);
+                continue;
+            }
+            const details = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normalizeArtistId(node.id)) || null;
+            const overrideRootId = effectiveGravityRootOverrides[normalizeGravityEntityId(node.canonicalId || node.id)] ?? null;
+            const g = resolveDisplayedCardGravity({
+                artistNode: node,
+                artistDetails: details,
+                graphData,
+                detailsCache,
+                scenes,
+                seedArtists: allScenesSeedArtists,
+                crossSceneLinks,
+                activeSceneId,
+                selectedRootId: overrideRootId,
+                gravityTargetRootsCache,
+            });
+            map.set(node.id, g);
+            if (g && g.lineageDots > 0) anyLineage = true;
+            if (g && g.soundDots !== null) anySound = true;
+        }
+        return {
+            zineGravityByNodeId: map,
+            hasZineLineageSort: zineTypeFilter !== 'label' && anyLineage,
+            hasZineSoundSort: zineTypeFilter !== 'label' && anySound,
+        };
+    }, [
+        isMagazineViewOpen,
+        activeNodes,
+        isZineScopeFiltered,
+        nodeSceneMemberships,
+        populatedZineScenes,
+        activeSceneFilterEntry,
+        activeOverlapFilterEntry,
+        isAllBridgesFilterActive,
+        isZineTypeFiltered,
+        zineTypeFilter,
+        detailsCache,
+        effectiveGravityRootOverrides,
+        graphData,
+        scenes,
+        allScenesSeedArtists,
+        crossSceneLinks,
+        activeSceneId,
+        gravityTargetRootsCache,
+    ]);
+
+    useEffect(() => {
+        if (!isMagazineViewOpen) return;
+        if (
+            (magazineSortBy === 'lineage' && !hasZineLineageSort) ||
+            (magazineSortBy === 'sound' && !hasZineSoundSort)
+        ) {
+            setMagazineSortBy('default');
+        }
+    }, [isMagazineViewOpen, magazineSortBy, hasZineLineageSort, hasZineSoundSort]);
+
     const filteredAndSortedNodes = useMemo(() => {
         if (systemError) return [];
         let result = [...activeNodes];
@@ -5865,6 +6042,48 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 return getSortLabel(b).localeCompare(getSortLabel(a), undefined, { sensitivity: 'base' });
             }
 
+            // 2b. Unpinned Gravity Sort (Zine View Lineage / Sound)
+            if (isMagazineViewOpen && (magazineSortBy === 'lineage' || magazineSortBy === 'sound')) {
+                const gA = zineGravityByNodeId.get(a.id) ?? null;
+                const gB = zineGravityByNodeId.get(b.id) ?? null;
+                const getBucketRank = (node: Node, g: DisplayedCardGravity | null) => {
+                    if (node.type === 'label') return 3;
+                    if (!g) return 2; // Single-root Root Artist (hidden Gravity)
+                    if (magazineSortBy === 'lineage') {
+                        return g.lineageDots > 0 ? 0 : 1; // Unlinked/unscored artists
+                    }
+                    return g.soundDots !== null ? 0 : 1; // Unscored/unhydrated artists
+                };
+                const rankA = getBucketRank(a, gA);
+                const rankB = getBucketRank(b, gB);
+                if (rankA !== rankB) return rankA - rankB;
+                if (rankA === 0 && gA && gB) {
+                    if (magazineSortBy === 'lineage') {
+                        if (gB.lineageDots !== gA.lineageDots) return gB.lineageDots - gA.lineageDots;
+                        if (Math.abs(gB.lineageStrength - gA.lineageStrength) > 1e-9) {
+                            return gB.lineageStrength - gA.lineageStrength;
+                        }
+                        const sDotsDiff = (gB.soundDots ?? -1) - (gA.soundDots ?? -1);
+                        if (sDotsDiff !== 0) return sDotsDiff;
+                        const sSimA = gA.soundSimilarity ?? -1;
+                        const sSimB = gB.soundSimilarity ?? -1;
+                        if (Math.abs(sSimB - sSimA) > 1e-9) return sSimB - sSimA;
+                    } else {
+                        const sDotsDiff = (gB.soundDots ?? -1) - (gA.soundDots ?? -1);
+                        if (sDotsDiff !== 0) return sDotsDiff;
+                        const sSimA = gA.soundSimilarity ?? -1;
+                        const sSimB = gB.soundSimilarity ?? -1;
+                        if (Math.abs(sSimB - sSimA) > 1e-9) return sSimB - sSimA;
+                        if (gB.lineageDots !== gA.lineageDots) return gB.lineageDots - gA.lineageDots;
+                        if (Math.abs(gB.lineageStrength - gA.lineageStrength) > 1e-9) {
+                            return gB.lineageStrength - gA.lineageStrength;
+                        }
+                    }
+                    return getSortLabel(a).localeCompare(getSortLabel(b), undefined, { sensitivity: 'base' });
+                }
+                return 0;
+            }
+
             // 3. Default Canonical Presentation Sort (Audio Flow):
             // Artists strictly precede Record Labels while preserving the original
             // traversal sequence (stable sort returning 0 for identical entity types).
@@ -5877,7 +6096,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         });
 
         return result;
-    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, isZineTypeFiltered, zineTypeFilter, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes]);
+    }, [activeNodes, isMagazineViewOpen, isZineScopeFiltered, nodeSceneMemberships, populatedZineScenes, activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, isZineTypeFiltered, zineTypeFilter, magazineSortBy, magazineSearchQuery, detailsCache, pinnedNodes, zineGravityByNodeId]);
 
     useEffect(() => {
         if (!trackRef.current || !activeDotRef.current) return;
@@ -6151,23 +6370,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         return Math.max(0, count);
     }, [loadingNodeIds, viewedNode]);
 
-    const allScenesSeedArtists = useMemo(() => {
-        const set = new Set<string>();
-        const list: string[] = [];
-        const register = (s: string) => {
-            const clean = s?.trim();
-            if (!clean) return;
-            const norm = normalizeArtistId(clean);
-            if (!set.has(norm)) {
-                set.add(norm);
-                list.push(clean);
-            }
-        };
-        toSeedArtistsArray(seedArtists).forEach(register);
-        (scenes || []).forEach(sc => toSeedArtistsArray(sc?.seedArtists).forEach(register));
-        return list;
-    }, [seedArtists, scenes]);
-
     const seedCount = allScenesSeedArtists.length || 1;
     const aiArtistsCount = useMemo(() => {
         return activeNodes.filter(n => n.type === 'artist' && !isNodeInSeedList(stripSceneNamespace(n.canonicalId || n.id || n.label || ''), allScenesSeedArtists)).length;
@@ -6233,13 +6435,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const artistGraphNodes = useMemo(
         () => (graphData?.nodes || []).filter(n => n.type === 'artist'),
         [graphData?.nodes]
-    );
-
-    const allScenesSeedArtistsKey = allScenesSeedArtists.join('::');
-
-    const gravityTargetRootsCache = useMemo(
-        () => new Map<string, RankedGravityTargetRoot[]>(),
-        [graphData, scenes, allScenesSeedArtistsKey, crossSceneLinks]
     );
 
     const zineMarkdownComponents = useMemo(() => {
@@ -6389,6 +6584,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     showTypeFilter={hasMultipleZineTypes}
                                     sortBy={magazineSortBy}
                                     onSelectSort={setMagazineSortBy}
+                                    showLineageSort={hasZineLineageSort}
+                                    showSoundSort={hasZineSoundSort}
                                     onReset={handleResetZineView}
                                     isMobile={true}
                                     isOpen={isViewMenuOpen}
@@ -6466,6 +6663,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     showTypeFilter={hasMultipleZineTypes}
                                     sortBy={magazineSortBy}
                                     onSelectSort={setMagazineSortBy}
+                                    showLineageSort={hasZineLineageSort}
+                                    showSoundSort={hasZineSoundSort}
                                     onReset={handleResetZineView}
                                     isMobile={false}
                                     isOpen={isViewMenuOpen}
@@ -7240,6 +7439,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     onAddArtist={onAddArtist}
                                                     isSmallScreen={isSmallScreen}
                                                     onTogglePinById={onTogglePinNode}
+                                                    onReorderPinById={onReorderPinNode}
+                                                    totalPinnedCount={pinnedArray.length}
                                                     isPinned={pinnedNodes.has(node.id) || pinnedNodes.has(node.id.toLowerCase())}
                                                     pinSequence={pinSequence}
                                                     onNodeClick={onNodeClick}

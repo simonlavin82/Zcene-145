@@ -88,6 +88,7 @@ interface GraphPageProps {
   isHydrating?: boolean;
   isPreFlightChecking?: boolean;
   onTogglePinNode: (nodeId: string) => void;
+  onReorderPinNode?: (nodeId: string, targetIndex: number) => void;
   pinnedNodes: Set<string>;
   onRefreshNode: (nodeId: string) => void;
   detailsError: string | null;
@@ -1337,7 +1338,7 @@ const LibraryDialog: React.FC<{
 const GraphPage: React.FC<GraphPageProps> = ({
   data, baseGraph, libraryArtists, seedArtists, onUpdateSeedArtists, onRemoveRootArtistFromScenes, onRegenerate, onFork, isLoading,
   onCancelGeneration, onFileUpload, onNodeClick, selectedNode, peekedNode,
-  activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, pinnedNodes, onRefreshNode, detailsError, systemError, onLogoClick, onNavigate, onClearLibrary, onClearZcene, isActive,
+  activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, onReorderPinNode, pinnedNodes, onRefreshNode, detailsError, systemError, onLogoClick, onNavigate, onClearLibrary, onClearZcene, isActive,
   chatHistories, onUpdateChatHistories, onShowToast, onRefreshUI, onAddToStack,
   stackCount, lastViewedStackCount, onUpdateLastViewedStackCount,
   discoveryFilters, onUpdateDiscoveryFilters, areFiltersChanged = false,
@@ -4540,6 +4541,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
           detailsCache={detailsCache} onUpdateDetailsCache={onUpdateDetailsCache}
           loadingNodeIds={loadingNodeIds} 
           onTogglePinNode={onTogglePinNode} 
+          onReorderPinNode={onReorderPinNode}
           pinnedNodes={pinnedNodes} 
           onRefreshNode={onRefreshNode} 
 

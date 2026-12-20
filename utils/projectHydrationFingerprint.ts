@@ -155,7 +155,7 @@ export const computeAutosaveDocSnapshot = (data: any): string => {
   };
 
   const activeNodes = Array.isArray(data.activeNodes) ? [...data.activeNodes].map(String).sort() : [];
-  const pinnedNodes = Array.isArray(data.pinnedNodes) ? [...data.pinnedNodes].map(String).sort() : [];
+  const pinnedNodes = Array.isArray(data.pinnedNodes) ? data.pinnedNodes.map(String) : [];
   const gravityRootOverrides = normalizeGravityRootOverrides(data.gravityRootOverrides);
   const rawSeedImageUrls = Array.isArray(data.seedImageUrls)
     ? data.seedImageUrls.map((u: any) => (typeof u === 'string' && u.trim() ? u.trim() : null))

@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 36 test suites (1040 unit/integration tests; backend subset: 11 suites, 278 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 37 test suites (1049 unit/integration tests; backend subset: 11 suites, 278 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (36 test files, 1040 offline deterministic tests)
+# Run entire full-stack regression test suite (37 test files, 1049 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 278 offline tests)
@@ -121,6 +121,9 @@ npx vitest run tests/v49_3-graph-navigation-and-unified-cards.test.tsx
 # Run V49.4 Shared Print System (/engine, /design, /terms, /help, /analytics) tests
 npx vitest run tests/v49_4-shared-print-system.test.tsx
 
+# Run V49.5 Pin Slot Reordering, Zine Gravity Sort (Lineage & Sound), and Balanced Dashboard Cards tests
+npx vitest run tests/v49_5-ux-layout-sprint.test.tsx
+
 # Or run with UI for visual tracing:
 npx vitest --ui
 \`\`\`
@@ -204,6 +207,8 @@ npx vitest --ui
     *   *Assertion (World-Center Mobile Glide, Intent-Based Snippet Lock & Cross-Scene Focus Sync):* Validates world-center mobile scene glide via \`interpolateWorldCenterZoom\`, intent-based desktop snippet lock persistence across \`< / >\` stepping with non-occluding \`computeDesktopTooltipPosition\` placement and resize re-anchoring, and cross-scene camera focus sync across Bridge Scene IDs.
 17. **Shared Print System & Specimen Preservation (\`v49.4\`, \`tests/v49_4-shared-print-system.test.tsx\`):**
     *   *Assertion (Reusable Primitives, Viewport Unlocks & Specimen Protection):* Validates \`components/ui/PrintSystem.tsx\` (\`SaveAsPdfButton\`, \`PrintMasthead\`, \`usePrintDocument\`, \`formatPrintDocumentTitle\`), \`.zcene-print-unlock\` across all 5 \`App.tsx\` subpage route wrappers and \`DocsPageShell\`, \`.zcene-print-root\` light-editorial CSS + \`.print-keep-semantic\` semantic exemptions, \`.print-preserve-surface\` dark specimen protection on \`/design\` and \`/help\`, collapsed \`RunbookAccordion\` print expansion and single-column portrait reflow on \`/engine\`, and \`/analytics\` Option A single-button placement, dynamic PDF filenames, forced desktop repeating-\`thead\` table rendering, and unpaginated statement export with \`isPrinting\` cleared strictly on \`afterprint\` or \`matchMedia('print')\` exit.
+18. **Pin Slot Reordering, Zine Gravity Sort & Balanced Dashboard Cards (\`v49.5\`, \`tests/v49_5-ux-layout-sprint.test.tsx\`):**
+    *   *Assertion (Order-Fidelity Persistence, Above-the-Fold Gravity Sort & Vinyl-Sleeve Grid Proportions):* Validates \`PinSlotPopover\` (1-click pin/unpin for 0-1 pins, \`document.body\`-portaled \`z-[10050]\` adaptive 4-col/5-col slot picker for 2+ pins, audio-safe capture-phase dismissals, and exact pin-order fidelity in \`computeAutosaveDocSnapshot\` and \`App.tsx\` hydration), \`ZineViewMenu\` top-promoted \`SORT ORDER\` (\`Default\`, \`Lineage (Closest)\`, \`Sound (Closest)\`, \`A–Z\`, \`Z–A\`) sharing \`resolveDisplayedCardGravity\` with per-card \`gravityRootOverrides\`, exact pinned-first order, A–Z tie-breakers, bottom-bucket settling, and \`Type: Labels\` auto-reset, plus balanced \`~5:4\` desktop (\`276x220\`, \`p-4\`, \`!px-1.5\` 2+3 pills) and \`~3:2\` mobile (\`h-[212px]\`) \`DashboardProjectCard\` proportions with \`CreateProjectCard\`, \`xl:grid-cols-3\` crates, and \`TrashPage\` \`xl:grid-cols-4\` parity.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 

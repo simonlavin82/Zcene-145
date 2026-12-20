@@ -1720,7 +1720,9 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('Cards &amp; Crates');
     expect(dsSrc).toContain('rounded-tr-[28px] rounded-b-[28px] rounded-tl-none border border-zinc-800 p-3');
     expect(dsSrc).toContain('rounded-t-xl');
-    expect(dsSrc).toContain('md:w-[350px]');
+    expect(dsSrc).toContain('md:w-[276px]');
+    expect(dsSrc).toContain('md:h-[220px]');
+    expect(dsSrc).toContain('h-[212px]');
     expect(dsSrc).toContain('w-fit max-w-full sm:max-w-[560px]');
     expect(dsSrc).not.toContain('md:w-[360px]');
     expect(dsSrc).toContain('DocsPageShell');
@@ -1748,6 +1750,9 @@ describe('V47.19 Stack Archive, Two-Tab Discovery Ledger & Legacy Link Housekeep
     expect(dsSrc).toContain('Cross-Scenes');
     expect(dsSrc).toContain('z-[10050]');
     expect(dsSrc).toContain('Default / A–Z / Z–A');
+    expect(dsSrc).toContain('Lineage (Closest)');
+    expect(dsSrc).toContain('Sound (Closest)');
+    expect(dsSrc).toContain('PinSlotPopover');
     expect(dsSrc).toContain('All / Artists / Labels');
     expect(dsSrc).toContain('focus-visible:ring-inset');
     expect(dsSrc).toContain('Legacy · Non-Toolbar');

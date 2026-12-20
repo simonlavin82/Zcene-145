@@ -2429,7 +2429,7 @@ describe('DetailsPanel', () => {
 
                 const getCardPinNumber = (nodeId: string) => {
                     const card = document.querySelector(`[data-node-id="${nodeId}"]`);
-                    const pinBtn = card?.querySelector('button[title="Unpin Card"]');
+                    const pinBtn = card?.querySelector('button[data-testid="card-pin-btn"]');
                     return pinBtn?.textContent?.trim();
                 };
 

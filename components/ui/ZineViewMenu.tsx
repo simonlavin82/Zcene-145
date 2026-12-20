@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
-export type ZineSortBy = 'default' | 'az' | 'za';
+export type ZineSortBy = 'default' | 'az' | 'za' | 'lineage' | 'sound';
 export type ZineTypeFilter = 'all' | 'artist' | 'label';
 
 export interface ZineTypeCounts {
@@ -36,6 +36,8 @@ export interface ZineViewMenuProps {
   showTypeFilter: boolean;
   sortBy: ZineSortBy;
   onSelectSort: (nextSort: ZineSortBy) => void;
+  showLineageSort?: boolean;
+  showSoundSort?: boolean;
   onReset: () => void;
   isMobile: boolean;
   isOpen: boolean;
@@ -51,10 +53,12 @@ const TYPE_OPTIONS: Array<{ value: ZineTypeFilter; label: string; countKey: keyo
   { value: 'label', label: 'Labels', countKey: 'labels' },
 ];
 
-const SORT_OPTIONS: Array<{ value: ZineSortBy; label: string }> = [
-  { value: 'default', label: 'Default' },
-  { value: 'az', label: 'A–Z' },
-  { value: 'za', label: 'Z–A' },
+const SORT_OPTIONS: Array<{ value: ZineSortBy; label: string; triggerLabel: string }> = [
+  { value: 'default', label: 'Default', triggerLabel: 'Default' },
+  { value: 'lineage', label: 'Lineage (Closest)', triggerLabel: 'Lineage' },
+  { value: 'sound', label: 'Sound (Closest)', triggerLabel: 'Sound' },
+  { value: 'az', label: 'A–Z', triggerLabel: 'A–Z' },
+  { value: 'za', label: 'Z–A', triggerLabel: 'Z–A' },
 ];
 
 export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
@@ -70,6 +74,8 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   showTypeFilter,
   sortBy,
   onSelectSort,
+  showLineageSort = false,
+  showSoundSort = false,
   onReset,
   isMobile,
   isOpen,
@@ -92,8 +98,14 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   const isTypeFiltered = showTypeFilter && typeFilter !== 'all';
   const isSorted = sortBy !== 'default';
 
+  const visibleSortOptions = SORT_OPTIONS.filter((opt) => {
+    if (opt.value === 'lineage') return showLineageSort;
+    if (opt.value === 'sound') return showSoundSort;
+    return true;
+  });
+
   const activeTypeOption = TYPE_OPTIONS.find((opt) => opt.value === typeFilter) || TYPE_OPTIONS[0];
-  const activeSortOption = SORT_OPTIONS.find((opt) => opt.value === sortBy) || SORT_OPTIONS[0];
+  const activeSortOption = visibleSortOptions.find((opt) => opt.value === sortBy) || SORT_OPTIONS[0];
   const activeCount = (isScopeFiltered ? 1 : 0) + (isTypeFiltered ? 1 : 0) + (isSorted ? 1 : 0);
   const hasAnyActive = activeCount > 0;
 
@@ -120,7 +132,7 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
   } else if (isTypeFiltered) {
     triggerLabel = activeTypeOption.label;
   } else if (isSorted) {
-    triggerLabel = activeSortOption.label;
+    triggerLabel = activeSortOption.triggerLabel;
   } else {
     triggerLabel = hasAnyFilterSection ? 'Filter' : 'Sort';
   }
@@ -193,9 +205,40 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
 
   const renderMenuSections = () => (
     <div role="listbox" aria-label={hasAnyFilterSection ? 'Filter & Sort Zine' : 'Sort Zine'}>
+      <div className="space-y-0.5">
+        {hasAnyFilterSection && (
+          <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+            Sort Order
+          </p>
+        )}
+        {visibleSortOptions.map((option) => {
+          const isSelected = sortBy === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              data-testid={`zine-sort-option-${option.value}`}
+              onClick={() => handleSelectSortAndClose(option.value)}
+              className={rowClassName(isSelected)}
+            >
+              <span className="min-w-0 truncate">{option.label}</span>
+              {isSelected && (
+                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
+                  check
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {hasAnyFilterSection && <div className="my-2 border-t border-zinc-800/80" />}
+
       {isMultiScene && (
         <div className="space-y-0.5">
-          <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+          <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
             Scenes
           </p>
           <button
@@ -338,37 +381,6 @@ export const ZineViewMenu: React.FC<ZineViewMenuProps> = ({
           </div>
         </>
       )}
-
-      {hasAnyFilterSection && <div className="my-2 border-t border-zinc-800/80" />}
-
-      <div className="space-y-0.5">
-        {hasAnyFilterSection && (
-          <p className="px-3 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-            Sort Order
-          </p>
-        )}
-        {SORT_OPTIONS.map((option) => {
-          const isSelected = sortBy === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              data-testid={`zine-sort-option-${option.value}`}
-              onClick={() => handleSelectSortAndClose(option.value)}
-              className={rowClassName(isSelected)}
-            >
-              <span className="min-w-0 truncate">{option.label}</span>
-              {isSelected && (
-                <span className="material-symbols-outlined !text-[16px] text-primary shrink-0">
-                  check
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 

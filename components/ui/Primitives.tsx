@@ -15,6 +15,8 @@ export type {
   ZineSceneOption,
   ZineOverlapOption,
 } from './ZineViewMenu';
+export { PinSlotPopover } from './PinSlotPopover';
+export type { PinSlotPopoverProps } from './PinSlotPopover';
 
 // --- Layout Primitives & Sizings ---
 

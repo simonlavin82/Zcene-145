@@ -10670,10 +10670,16 @@ const App: React.FC = () => {
 
       const incomingPinnedArr: string[] = Array.isArray(data.pinnedNodes) ? data.pinnedNodes : [];
       setPinnedNodes((prev) => {
-        if (prev.size === incomingPinnedArr.length && incomingPinnedArr.every((id) => prev.has(id))) {
+        const prevArr = Array.from(prev);
+        if (
+          prevArr.length === incomingPinnedArr.length &&
+          incomingPinnedArr.every((id, idx) => prevArr[idx] === id)
+        ) {
           return prev;
         }
-        return new Set(incomingPinnedArr);
+        const next = new Set(incomingPinnedArr);
+        pinnedNodesRef.current = next;
+        return next;
       });
 
       const incomingGravityOverrides = normalizeGravityRootOverrides(data.gravityRootOverrides);
@@ -12421,6 +12427,25 @@ const App: React.FC = () => {
       } else {
         next.add(searchId);
       }
+      pinnedNodesRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handleReorderPinNode = useCallback((nodeId: string, targetIndex: number) => {
+    setPinnedNodes((prev) => {
+      const arr = Array.from(prev);
+      const searchId = nodeId.toLowerCase();
+      const currentIndex = arr.findIndex(
+        (id) => typeof id === 'string' && id.toLowerCase() === searchId
+      );
+      if (currentIndex === -1) return prev;
+      const clampedTarget = Math.max(0, Math.min(arr.length - 1, targetIndex));
+      if (clampedTarget === currentIndex) return prev;
+      const [moved] = arr.splice(currentIndex, 1);
+      arr.splice(clampedTarget, 0, moved);
+      const next = new Set(arr);
+      pinnedNodesRef.current = next;
       return next;
     });
   }, []);
@@ -13925,7 +13950,7 @@ const App: React.FC = () => {
               isPreFlightChecking={isPreFlightChecking}
               onCancelGeneration={handleCancel} onFileUpload={handleGraphFileUpload}
               onNodeClick={handleNodeClick} selectedNode={formattedSelectedNode} peekedNode={formattedPeekedNode} activeNodes={formattedActiveNodes}
-              detailsCache={detailsCache} onUpdateDetailsCache={setDetailsCache} loadingNodeIds={loadingNodeIds} onTogglePinNode={handleTogglePinNode} pinnedNodes={pinnedNodes}
+              detailsCache={detailsCache} onUpdateDetailsCache={setDetailsCache} loadingNodeIds={loadingNodeIds} onTogglePinNode={handleTogglePinNode} onReorderPinNode={handleReorderPinNode} pinnedNodes={pinnedNodes}
               onRefreshNode={handleRefreshNode} detailsError={detailsError} systemError={error}
               onLogoClick={handleGraphLogoClick}
               onNavigate={handleMenuNavigate} onClearLibrary={handleClearLib} onClearZcene={handleClearZcene}

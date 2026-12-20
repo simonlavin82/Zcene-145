@@ -319,6 +319,143 @@ export interface GravityReadoutProps {
 const GRAVITY_EXPLAINER_ARIA_LABEL =
   'Lineage: How closely their histories connect on the map (e.g. shared members, tours, or direct influence). Sound: How alike their music actually feels across energy, mood, melody, and instrumentation, even across different genres.';
 
+export interface DisplayedCardGravity {
+  activeRoot: RankedGravityTargetRoot;
+  lineageDots: 0 | 1 | 2 | 3 | 4 | 5;
+  lineageStrength: number;
+  soundDots: 1 | 2 | 3 | 4 | 5 | null;
+  soundSimilarity: number | null;
+}
+
+/**
+ * Infers the best default scene ID for an artist card across Deep Cuts and multi-scene Zine.
+ */
+export function resolveCardEffectiveSceneId(
+  artistNode: Node,
+  scenes: ProjectScene[] = [],
+  activeSceneId?: string
+): string | undefined {
+  const nodeCanon = normalizeCanonicalEntityId(artistNode.canonicalId || artistNode.id);
+  const matchedScenes: string[] = [];
+
+  const directScene =
+    artistNode.sceneId ||
+    (typeof artistNode.id === 'string' && artistNode.id.includes('::')
+      ? artistNode.id.split('::')[0]
+      : undefined);
+  if (directScene) {
+    matchedScenes.push(directScene.toLowerCase());
+  }
+
+  for (const s of scenes || []) {
+    const sId = (s.sceneId || s.id || '').toLowerCase();
+    if (!sId || matchedScenes.includes(sId)) continue;
+    const hasArtist = (s.graphData?.nodes || []).some(
+      (n) =>
+        n.type === 'artist' &&
+        normalizeCanonicalEntityId(n.canonicalId || n.id) === nodeCanon
+    );
+    if (hasArtist) {
+      matchedScenes.push(sId);
+    }
+  }
+
+  const normActive = (activeSceneId || '').toLowerCase();
+  if (normActive && matchedScenes.includes(normActive)) {
+    return normActive;
+  }
+  if (matchedScenes.length > 0) {
+    return matchedScenes[0];
+  }
+  return normActive || undefined;
+}
+
+/**
+ * Single-source-of-truth resolver returning the currently displayed Gravity scores for an
+ * artist card (respecting any active root override and sharing `gravityTargetRootsCache`).
+ * Returns `null` for non-artist nodes or when `excludeSelf` yields zero roots (e.g. sole root).
+ */
+export function resolveDisplayedCardGravity(params: {
+  artistNode: Node;
+  artistDetails?: NodeDetails | null;
+  graphData: GraphData;
+  detailsCache?: Map<string, NodeDetails>;
+  scenes?: ProjectScene[];
+  seedArtists?: string[];
+  crossSceneLinks?: CrossSceneLink[];
+  activeSceneId?: string;
+  selectedRootId?: string | null;
+  gravityTargetRootsCache?: Map<string, RankedGravityTargetRoot[]>;
+}): DisplayedCardGravity | null {
+  const {
+    artistNode,
+    artistDetails,
+    graphData,
+    detailsCache,
+    scenes = [],
+    seedArtists = [],
+    crossSceneLinks,
+    activeSceneId,
+    selectedRootId,
+    gravityTargetRootsCache,
+  } = params;
+
+  if (!artistNode || artistNode.type !== 'artist') return null;
+
+  const effectiveSceneId = resolveCardEffectiveSceneId(artistNode, scenes, activeSceneId);
+  const artistKey = String(artistNode.canonicalId || artistNode.id || '').trim().toLowerCase();
+  const sceneKey = String(effectiveSceneId || '').trim().toLowerCase();
+  const cacheKey = `${artistKey}::${sceneKey}::1`;
+
+  let targetRoots: RankedGravityTargetRoot[];
+  const cached = gravityTargetRootsCache?.get(cacheKey);
+  if (cached) {
+    targetRoots = cached;
+  } else {
+    targetRoots = resolveGravityTargetRoots({
+      artistId: artistNode.canonicalId || artistNode.id,
+      activeSceneId: effectiveSceneId,
+      nodes: graphData?.nodes || [],
+      links: graphData?.links || [],
+      crossSceneLinks,
+      scenes,
+      seedArtists,
+      excludeSelf: true,
+    });
+    if (gravityTargetRootsCache) {
+      gravityTargetRootsCache.set(cacheKey, targetRoots);
+    }
+  }
+
+  if (targetRoots.length === 0) return null;
+
+  const activeRoot =
+    (selectedRootId && targetRoots.find((r) => r.canonicalId === selectedRootId)) ||
+    targetRoots[0];
+
+  const artistSonicDna =
+    sanitizeSonicDna(artistDetails?.sonicDna) ||
+    resolveArtistSonicDnaFromCache(
+      detailsCache,
+      artistNode.canonicalId || artistNode.id,
+      [artistNode.id]
+    );
+  const rootSonicDna = resolveArtistSonicDnaFromCache(
+    detailsCache,
+    activeRoot.canonicalId,
+    activeRoot.nodeIds
+  );
+  const soundSimilarity = computeSoundSimilarity(artistSonicDna, rootSonicDna);
+
+  return {
+    activeRoot,
+    lineageDots: activeRoot.lineage.dots,
+    lineageStrength: activeRoot.lineage.strength,
+    soundDots: soundSimilarity ? soundSimilarity.dots : null,
+    soundSimilarity: soundSimilarity ? soundSimilarity.similarity : null,
+  };
+}
+
 export const GravityReadout = React.memo<GravityReadoutProps>(({
   artistNode,
   artistDetails,
@@ -399,41 +536,10 @@ export const GravityReadout = React.memo<GravityReadoutProps>(({
   }, [isControlled, selectedRootId]);
 
   // Infer the best default scene ID for this card (handles both Deep Cuts and multi-scene Zine)
-  const effectiveSceneId = useMemo(() => {
-    const nodeCanon = normalizeCanonicalEntityId(artistNode.canonicalId || artistNode.id);
-    const matchedScenes: string[] = [];
-
-    const directScene =
-      artistNode.sceneId ||
-      (typeof artistNode.id === 'string' && artistNode.id.includes('::')
-        ? artistNode.id.split('::')[0]
-        : undefined);
-    if (directScene) {
-      matchedScenes.push(directScene.toLowerCase());
-    }
-
-    for (const s of scenes || []) {
-      const sId = (s.sceneId || s.id || '').toLowerCase();
-      if (!sId || matchedScenes.includes(sId)) continue;
-      const hasArtist = (s.graphData?.nodes || []).some(
-        (n) =>
-          n.type === 'artist' &&
-          normalizeCanonicalEntityId(n.canonicalId || n.id) === nodeCanon
-      );
-      if (hasArtist) {
-        matchedScenes.push(sId);
-      }
-    }
-
-    const normActive = (activeSceneId || '').toLowerCase();
-    if (normActive && matchedScenes.includes(normActive)) {
-      return normActive;
-    }
-    if (matchedScenes.length > 0) {
-      return matchedScenes[0];
-    }
-    return normActive || undefined;
-  }, [artistNode.id, artistNode.canonicalId, artistNode.sceneId, scenes, activeSceneId]);
+  const effectiveSceneId = useMemo(
+    () => resolveCardEffectiveSceneId(artistNode, scenes, activeSceneId),
+    [artistNode, scenes, activeSceneId]
+  );
 
   const targetRoots: RankedGravityTargetRoot[] = useMemo(() => {
     if (!artistNode || artistNode.type !== 'artist') return [];
