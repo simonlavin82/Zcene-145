@@ -609,6 +609,65 @@ function normalizeArtistId(name) {
     .substring(0, 256);
 }
 
+// Single source of truth for canonical label normalization (shared with frontend & Cloud Functions)
+const LABEL_RULES = JSON.parse(
+  fs.readFileSync(new URL('./shared/labelRules.json', import.meta.url), 'utf8')
+);
+const LABEL_MIN_ROOT_LENGTH = Number(LABEL_RULES.minRootLength) || 2;
+const LABEL_STOPWORD_ROOTS = new Set((LABEL_RULES.stopwordRoots || []).map((s) => String(s).toLowerCase()));
+const LABEL_SLUG_SUFFIXES = [...(LABEL_RULES.slugSuffixes || [])]
+  .map((s) => String(s).toLowerCase())
+  .filter(Boolean)
+  .sort((a, b) => b.length - a.length);
+const LABEL_SLUG_SUFFIX_SET = new Set(LABEL_SLUG_SUFFIXES);
+const LABEL_ALIASES = LABEL_RULES.aliases || {};
+
+function isValidLabelRootSlug(candidate) {
+  if (!candidate) return false;
+  if (candidate.length < LABEL_MIN_ROOT_LENGTH) return false;
+  if (LABEL_STOPWORD_ROOTS.has(candidate)) return false;
+  if (LABEL_SLUG_SUFFIX_SET.has(candidate)) return false;
+  return true;
+}
+
+function normalizeCanonicalLabelId(name) {
+  if (!name || typeof name !== 'string') return '';
+  let id = name
+    .replace(/^scene-\d+::/i, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .substring(0, 256);
+  if (!id) return '';
+
+  let strippedAny = true;
+  while (strippedAny) {
+    strippedAny = false;
+    for (const suffix of LABEL_SLUG_SUFFIXES) {
+      const token = `-${suffix}`;
+      if (id.endsWith(token)) {
+        const next = id.slice(0, -token.length);
+        if (isValidLabelRootSlug(next)) {
+          id = next;
+          strippedAny = true;
+          break;
+        }
+        return Object.prototype.hasOwnProperty.call(LABEL_ALIASES, id)
+          ? LABEL_ALIASES[id]
+          : id;
+      }
+    }
+  }
+
+  return Object.prototype.hasOwnProperty.call(LABEL_ALIASES, id)
+    ? LABEL_ALIASES[id]
+    : id;
+}
+
 /**
  * Enforces schema validation for artist documents written to Firestore.
  * Ensures detailsCache is valid, non-empty, and contains biography/summary and discography to prevent data rot.
@@ -760,8 +819,11 @@ async function triggerReSynthesis(artistId, originalData, collectionName = 'arti
     }
   }
 
+  const isLabelCollection = collectionName === 'labels';
   const artistName = details?.details?.artist || originalData.seedArtists || artistId;
-  const canonicalId = originalData.cacheKey || originalData.artistId || normalizeArtistId(artistName);
+  const canonicalId = isLabelCollection
+    ? (normalizeCanonicalLabelId(originalData.cacheKey || originalData.labelId || artistName) || artistId)
+    : (originalData.cacheKey || originalData.artistId || normalizeArtistId(artistName));
   const isAlias = canonicalId !== artistId;
   const genre = details?.details?.genre || '';
   const seedArtists = artistName;
@@ -922,9 +984,10 @@ async function triggerReSynthesis(artistId, originalData, collectionName = 'arti
       youtubeVideoId: isPlayable ? synthesizedDetails.youtubeVideoId : null,
     };
 
+    const idFieldKey = isLabelCollection ? 'labelId' : 'artistId';
     const finalPayload = {
       ...originalData, // preserve original properties
-      artistId: canonicalId,
+      [idFieldKey]: canonicalId,
       cacheKey: canonicalId,
       seedArtists: artistName,
       detailsCache: updatedDetails,
@@ -942,7 +1005,7 @@ async function triggerReSynthesis(artistId, originalData, collectionName = 'arti
         // Write alias redirect doc
         await db.collection(collectionName).doc(artistId).set({
           cacheKey: artistId,
-          artistId: artistId,
+          [idFieldKey]: artistId,
           seedArtists: originalData.seedArtists || artistId,
           cacheVersion: 2,
           cachedAt: FieldValue.serverTimestamp(),
@@ -963,18 +1026,39 @@ async function triggerReSynthesis(artistId, originalData, collectionName = 'arti
 
 // Shared helper to retrieve entity cache from proxy with playability check
 async function handleEntityGet(req, res, collectionName = 'artists') {
-  const entityId = req.params.id;
+  const rawEntityId = req.params.id;
+  const isLabelCollection = collectionName === 'labels';
+  const entityId = isLabelCollection
+    ? (normalizeCanonicalLabelId(rawEntityId) || rawEntityId)
+    : rawEntityId;
   try {
     const docRef = db.collection(collectionName).doc(entityId);
     const docSnap = await docRef.get();
     
     if (!docSnap.exists) {
-      // Fuzzy Fallback: If the exact ID doesn't exist (e.g. 'slam-coke-at'),
+      if (isLabelCollection) {
+        try {
+          const labelQuerySnap = await db.collection('labels')
+            .where('labelId', '==', entityId)
+            .limit(1)
+            .get();
+          if (!labelQuerySnap.empty) {
+            const altData = labelQuerySnap.docs[0].data();
+            if (altData && !altData._isStub && !altData.isAmbiguous && altData.detailsCache) {
+              console.log(`[Proxy Label Lookup] ${rawEntityId} (${entityId}) resolved via labelId query: ${labelQuerySnap.docs[0].id}`);
+              return res.json(altData);
+            }
+          }
+        } catch (queryErr) {
+          console.warn(`[Proxy Label Lookup] Query for labelId=${entityId} failed:`, queryErr.message);
+        }
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+        return res.status(200).json({ found: false });
+      }
+
+      // Fuzzy Fallback (artists only): If the exact ID doesn't exist (e.g. 'slam-coke-at'),
       // strip any country suffix (full name or ISO 2-letter code) and query for
-      // any document whose artistId matches the bare slug. This resolves country
-      // mismatch cases where the graph assigned one country suffix but the cache
-      // was stored under a different country (e.g. node is 'slam-coke-at' but
-      // the artist profile was saved as 'slam-coke-jp').
+      // any document whose artistId matches the bare slug.
       const suffixStripMatch = entityId.match(
         /^(.+)-(?:usa|uk|united-states|united-kingdom|canada|australia|germany|france|sweden|norway|italy|spain|brazil|mexico|japan|south-korea|[a-z]{2})$/i
       );

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_CURATED_SCENE_NAME_LENGTH = exports.MAX_ZINE_IMAGE_SLOTS = exports.CANONICAL_LABEL_SLUG_ALIASES = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = void 0;
+exports.MAX_OVERARCHING_HISTORY_ENTRIES = exports.createEmptyScene = exports.MAX_CURATED_SCENE_NAME_LENGTH = exports.MAX_ZINE_IMAGE_SLOTS = exports.SCENE_MULTI_SEED_CENTROID_MAX_D = exports.SCENE_MULTI_SEED_MAX_DY = exports.SCENE_MULTI_SEED_MAX_DX = exports.SCENE_SEED_MAX_DY = exports.SCENE_SEED_MAX_DX = exports.SCENE_TERRITORY_MAX_DY = exports.SCENE_TERRITORY_MAX_DX = exports.LEGACY_SCENE_HORIZONTAL_STRIDE = exports.PREV_SCENE_HORIZONTAL_STRIDE = exports.SCENE_HORIZONTAL_STRIDE = exports.MAX_SCENES_PER_PROJECT = exports.SCENE_BASE_CENTER_Y = exports.SCENE_BASE_CENTER_X = exports.normalizeCanonicalLabelId = exports.CANONICAL_LABEL_SLUG_ALIASES = void 0;
 exports.getSceneCenterOffset = getSceneCenterOffset;
 exports.detectLegacyStrideShiftX = detectLegacyStrideShiftX;
 exports.migrateLegacyCanvasLayout = migrateLegacyCanvasLayout;
@@ -11,7 +11,6 @@ exports.namespaceSceneNodeId = namespaceSceneNodeId;
 exports.stripSceneNamespace = stripSceneNamespace;
 exports.extractSceneIdFromNodeId = extractSceneIdFromNodeId;
 exports.normalizeCanonicalEntityId = normalizeCanonicalEntityId;
-exports.normalizeCanonicalLabelId = normalizeCanonicalLabelId;
 exports.toSeedArtistsArray = toSeedArtistsArray;
 exports.toSeedArtistsString = toSeedArtistsString;
 exports.isCanonicalSeedMatch = isCanonicalSeedMatch;
@@ -64,6 +63,9 @@ exports.isCrossoverSceneOnBoard = isCrossoverSceneOnBoard;
 exports.isAutoBridgeSceneForPricing = isAutoBridgeSceneForPricing;
 exports.computeDefaultDimmedCrossoverSceneIds = computeDefaultDimmedCrossoverSceneIds;
 const isoCountries_1 = require("./isoCountries");
+const labelNormalization_1 = require("./labelNormalization");
+Object.defineProperty(exports, "CANONICAL_LABEL_SLUG_ALIASES", { enumerable: true, get: function () { return labelNormalization_1.CANONICAL_LABEL_SLUG_ALIASES; } });
+Object.defineProperty(exports, "normalizeCanonicalLabelId", { enumerable: true, get: function () { return labelNormalization_1.normalizeCanonicalLabelId; } });
 exports.SCENE_BASE_CENTER_X = 1000;
 exports.SCENE_BASE_CENTER_Y = 1000;
 exports.MAX_SCENES_PER_PROJECT = 5;
@@ -285,35 +287,6 @@ function normalizeCanonicalEntityId(id) {
         .replace(/[^a-z0-9-]+/g, '-')
         .replace(/-+/g, '-')
         .replace(/^-|-$/g, '');
-}
-exports.CANONICAL_LABEL_SLUG_ALIASES = {
-    century: 'century-media',
-    warner: 'warner-bros',
-    'warner-brothers': 'warner-bros',
-    'rca-victor': 'rca',
-};
-/**
- * Single-source canonical label slug normalizer shared across frontend, client cache,
- * and backend curation ([Law 49]). Collapses diacritics, apostrophes, structural suffixes
- * (`Records`, `Recordings`, `Music`, `Inc`, etc.), and verified exact-slug corporate rebrand aliases.
- */
-function normalizeCanonicalLabelId(name) {
-    if (!name || typeof name !== 'string')
-        return '';
-    let id = stripSceneNamespace(name)
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/['’]/g, '')
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .substring(0, 256);
-    id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
-    if (Object.prototype.hasOwnProperty.call(exports.CANONICAL_LABEL_SLUG_ALIASES, id)) {
-        return exports.CANONICAL_LABEL_SLUG_ALIASES[id];
-    }
-    return id;
 }
 /**
  * Defensive universal normalizer that converts any `seedArtists` representation
@@ -1013,7 +986,7 @@ function computeDeterministicIdentityBridges(scenes) {
                     continue;
                 const canonA = stripSceneNamespace(nodeA.canonicalId || nodeA.id);
                 const normA = nodeA.type === 'label'
-                    ? normalizeCanonicalLabelId(nodeA.label || canonA)
+                    ? (0, labelNormalization_1.normalizeCanonicalLabelId)(nodeA.label || canonA)
                     : normalizeCanonicalEntityId(canonA);
                 const bareA = (0, isoCountries_1.stripCountrySlug)(normA);
                 const matchingNodeB = nodesB.find((nodeB) => {
@@ -1021,7 +994,7 @@ function computeDeterministicIdentityBridges(scenes) {
                         return false;
                     const canonB = stripSceneNamespace(nodeB.canonicalId || nodeB.id);
                     const normB = nodeB.type === 'label'
-                        ? normalizeCanonicalLabelId(nodeB.label || canonB)
+                        ? (0, labelNormalization_1.normalizeCanonicalLabelId)(nodeB.label || canonB)
                         : normalizeCanonicalEntityId(canonB);
                     if (normA === normB)
                         return true;
@@ -1977,7 +1950,7 @@ function buildCompositeCanvasGraph(scenes, crossSceneLinks = [], savedLayout) {
                 wasCompositeLayoutHealed = true;
             }
             const labelSnippetKey = rawNode.type === 'label'
-                ? normalizeCanonicalLabelId(rawNode.label || canonicalId)
+                ? (0, labelNormalization_1.normalizeCanonicalLabelId)(rawNode.label || canonicalId)
                 : '';
             const snippetFromScene = scene.artistSnippets?.[canonicalId] ||
                 scene.artistSnippets?.[canonicalId.toLowerCase()] ||
@@ -2173,7 +2146,7 @@ function computeDeduplicatedActiveNodes(scenes) {
             if (node.type !== 'label')
                 continue;
             const canonId = stripSceneNamespace(node.canonicalId || node.id);
-            const labelNorm = normalizeCanonicalLabelId(node.label || canonId) || normalizeCanonicalEntityId(canonId);
+            const labelNorm = (0, labelNormalization_1.normalizeCanonicalLabelId)(node.label || canonId) || normalizeCanonicalEntityId(canonId);
             const dedupKey = labelNorm ? `label:${labelNorm}` : '';
             if (dedupKey && !seenCanonicalNorms.has(dedupKey)) {
                 seenCanonicalNorms.add(dedupKey);
@@ -2201,7 +2174,7 @@ function buildCanonicalDeduplicatedNodesFromScenes(scenes) {
             return;
         const canonId = stripSceneNamespace(rawNode.canonicalId || rawNode.id);
         const entityNorm = normalizeCanonicalEntityId(canonId);
-        const labelNorm = isLabel ? (normalizeCanonicalLabelId(rawNode.label || canonId) || entityNorm) : '';
+        const labelNorm = isLabel ? ((0, labelNormalization_1.normalizeCanonicalLabelId)(rawNode.label || canonId) || entityNorm) : '';
         const mapKey = isLabel
             ? (labelNorm ? `label:${labelNorm}` : '')
             : (entityNorm ? `artist:${entityNorm}` : '');
@@ -2426,10 +2399,10 @@ function computeProjectCardMetrics(project) {
         if (!canon)
             continue;
         if (n.type === 'label') {
-            const labelKey = normalizeCanonicalLabelId(n.label || strippedId) || canon;
+            const labelKey = (0, labelNormalization_1.normalizeCanonicalLabelId)(n.label || strippedId) || canon;
             labelCanon.add(labelKey);
             rawLabelToCanon.set(canon, labelKey);
-            const idLabelKey = normalizeCanonicalLabelId(strippedId);
+            const idLabelKey = (0, labelNormalization_1.normalizeCanonicalLabelId)(strippedId);
             if (idLabelKey)
                 rawLabelToCanon.set(idLabelKey, labelKey);
             rawLabelToCanon.set(labelKey, labelKey);
@@ -2463,7 +2436,7 @@ function computeProjectCardMetrics(project) {
                 continue;
             }
             const labelCandidate = (entityCanon && rawLabelToCanon.get(entityCanon)) ||
-                normalizeCanonicalLabelId(rawId);
+                (0, labelNormalization_1.normalizeCanonicalLabelId)(rawId);
             if (labelCandidate && labelCanon.has(labelCandidate)) {
                 matchedKeys.add(`label:${labelCandidate}`);
             }
@@ -2801,7 +2774,7 @@ function compactDetailsCacheToCanonical(rawCache, nodes) {
             const cleanId = stripSceneNamespace(n.id || '').trim().toLowerCase();
             const cleanCanon = stripSceneNamespace(n.canonicalId || '').trim().toLowerCase();
             const cleanName = isLbl
-                ? normalizeCanonicalLabelId(n.name || n.label || n.details?.artist || '')
+                ? (0, labelNormalization_1.normalizeCanonicalLabelId)(n.name || n.label || n.details?.artist || '')
                 : normalizeCanonicalEntityId(n.name || n.details?.artist || '');
             if (cleanId)
                 targetSet.add(cleanId);
@@ -2843,9 +2816,9 @@ function compactDetailsCacheToCanonical(rawCache, nodes) {
         const activeNodeCanonMap = isLabelEntry ? labelNodeCanonicalMap : artistNodeCanonicalMap;
         // Base slug stripped of ISO suffix for artists, or canonical label slug for labels
         const baseSlug = isLabelEntry
-            ? (normalizeCanonicalLabelId(cleanKey) || lowerKey.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
+            ? ((0, labelNormalization_1.normalizeCanonicalLabelId)(cleanKey) || lowerKey.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''))
             : lowerKey.replace(ISO_SUFFIX_REGEX, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        const labelNameNorm = isLabelEntry ? normalizeCanonicalLabelId(artistName) : nameNorm;
+        const labelNameNorm = isLabelEntry ? (0, labelNormalization_1.normalizeCanonicalLabelId)(artistName) : nameNorm;
         const canonicalOverride = activeNodeCanonMap.get(lowerKey) ||
             activeNodeCanonMap.get(baseSlug) ||
             (labelNameNorm ? activeNodeCanonMap.get(labelNameNorm) : undefined);

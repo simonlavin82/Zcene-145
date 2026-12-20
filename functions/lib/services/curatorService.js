@@ -10,6 +10,7 @@ const types_1 = require("../types");
 const isoCountries_1 = require("../shared/isoCountries");
 const linkContext_1 = require("../shared/linkContext");
 const genreNormalization_1 = require("../shared/genreNormalization");
+const labelNormalization_1 = require("../shared/labelNormalization");
 const multiSceneUtils_1 = require("../shared/multiSceneUtils");
 const gravity_1 = require("../shared/gravity");
 const cacheQualification_1 = require("./cacheQualification");
@@ -41,7 +42,7 @@ const normalizeArtistId = (name) => {
         .substring(0, 256);
 };
 exports.normalizeArtistId = normalizeArtistId;
-const normalizeLabelId = (name) => (0, multiSceneUtils_1.normalizeCanonicalLabelId)(name);
+const normalizeLabelId = (name) => (0, labelNormalization_1.normalizeCanonicalLabelId)(name);
 exports.normalizeLabelId = normalizeLabelId;
 const titleCaseArtistId = (id) => {
     if (!id)
@@ -68,8 +69,10 @@ const cleanArtistDisplayName = (name) => {
 };
 exports.cleanArtistDisplayName = cleanArtistDisplayName;
 /**
- * Normalizes a label display name by stripping trailing structural suffixes
- * like "Records" / "Recordings" and guaranteeing title casing for database slugs.
+ * Normalizes a label display name by stripping trailing structural/imprint suffixes
+ * (`Recording Company`, `Recording Co.`, `Record Company`, `Record Co.`, `Records`,
+ * `Recordings`, `Inc.`, `Ltd.`, `LLC`) when a valid root remains, and guaranteeing
+ * title casing for database slugs.
  */
 const cleanLabelDisplayName = (rawIdOrName) => {
     if (!rawIdOrName || typeof rawIdOrName !== 'string')
@@ -80,17 +83,7 @@ const cleanLabelDisplayName = (rawIdOrName) => {
     const base = (0, exports.cleanArtistDisplayName)((0, exports.applyCanonicalAlias)(trimmed));
     if (!base)
         return '';
-    const stripped = base
-        .replace(/(?:[-_\s]+(?:records|recordings))+$/i, '')
-        .trim();
-    const candidate = stripped || base;
-    if (/^[a-z0-9\s-_]+$/.test(candidate) && !/[A-Z]/.test(candidate)) {
-        return (0, exports.titleCaseArtistId)(candidate);
-    }
-    if (candidate.includes('-') || candidate.includes('_')) {
-        return (0, exports.titleCaseArtistId)(candidate);
-    }
-    return candidate;
+    return (0, labelNormalization_1.cleanCanonicalLabelDisplayName)(base);
 };
 exports.cleanLabelDisplayName = cleanLabelDisplayName;
 const extractValidYoutubeId = (rawUrlOrId) => {

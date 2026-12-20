@@ -30,11 +30,14 @@ import {
   sortDiscographyChronologically,
 } from "../shared/genreNormalization";
 import {
+  normalizeCanonicalLabelId,
+  cleanCanonicalLabelDisplayName,
+} from "../shared/labelNormalization";
+import {
   computeDeterministicIdentityBridges,
   mergeCrossSceneLinks,
   namespaceSceneNodeId,
   normalizeCanonicalEntityId,
-  normalizeCanonicalLabelId,
   normalizeCuratedSceneName,
   stripSceneNamespace,
 } from "../shared/multiSceneUtils";
@@ -111,8 +114,10 @@ export const cleanArtistDisplayName = (name?: string): string => {
 };
 
 /**
- * Normalizes a label display name by stripping trailing structural suffixes
- * like "Records" / "Recordings" and guaranteeing title casing for database slugs.
+ * Normalizes a label display name by stripping trailing structural/imprint suffixes
+ * (`Recording Company`, `Recording Co.`, `Record Company`, `Record Co.`, `Records`,
+ * `Recordings`, `Inc.`, `Ltd.`, `LLC`) when a valid root remains, and guaranteeing
+ * title casing for database slugs.
  */
 export const cleanLabelDisplayName = (rawIdOrName?: string | null): string => {
   if (!rawIdOrName || typeof rawIdOrName !== 'string') return '';
@@ -122,21 +127,7 @@ export const cleanLabelDisplayName = (rawIdOrName?: string | null): string => {
   const base = cleanArtistDisplayName(applyCanonicalAlias(trimmed));
   if (!base) return '';
 
-  const stripped = base
-    .replace(/(?:[-_\s]+(?:records|recordings))+$/i, '')
-    .trim();
-
-  const candidate = stripped || base;
-
-  if (/^[a-z0-9\s-_]+$/.test(candidate) && !/[A-Z]/.test(candidate)) {
-    return titleCaseArtistId(candidate);
-  }
-
-  if (candidate.includes('-') || candidate.includes('_')) {
-    return titleCaseArtistId(candidate);
-  }
-
-  return candidate;
+  return cleanCanonicalLabelDisplayName(base);
 };
 
 export const extractValidYoutubeId = (rawUrlOrId?: string | null): string | undefined => {

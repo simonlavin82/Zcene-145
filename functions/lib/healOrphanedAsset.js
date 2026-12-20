@@ -136,15 +136,12 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
         canonicalId = (0, isoCountries_1.canonicalizeEntitySlugWithCountry)(canonicalId, countrySlug) || canonicalId;
     }
     if (isLabel) {
-        canonicalId = (0, curatorService_1.normalizeLabelId)(entityId); // Strips -records, -music, -group, etc. (preserves -media)
+        canonicalId = (0, curatorService_1.normalizeLabelId)(entityId); // Strips corporate/imprint suffixes (preserves -media, minRootLength=2)
         if (displayName) {
             const displayNorm = (0, curatorService_1.normalizeLabelId)(displayName);
             if (displayNorm && (displayNorm === 'century-media' || displayNorm.startsWith(canonicalId + '-'))) {
                 canonicalId = displayNorm;
             }
-        }
-        if (canonicalId === 'century') {
-            canonicalId = 'century-media';
         }
     }
     const collectionName = isLabel ? 'labels' : 'artists';

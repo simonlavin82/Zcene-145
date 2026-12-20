@@ -12,6 +12,11 @@ import {
   OverarchingHistoryEntry,
 } from '../types';
 import { stripCountrySlug, extractTrailingCountryIso, areCountryIsosCompatible, stripLeadingTheFromSlug, extractCountrySlug, normalizeIsoCode } from './isoCountries';
+import {
+  CANONICAL_LABEL_SLUG_ALIASES,
+  normalizeCanonicalLabelId,
+} from './labelNormalization';
+export { CANONICAL_LABEL_SLUG_ALIASES, normalizeCanonicalLabelId };
 
 export const SCENE_BASE_CENTER_X = 1000;
 export const SCENE_BASE_CENTER_Y = 1000;
@@ -236,36 +241,6 @@ export function normalizeCanonicalEntityId(id: string): string {
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-}
-
-export const CANONICAL_LABEL_SLUG_ALIASES: Record<string, string> = {
-  century: 'century-media',
-  warner: 'warner-bros',
-  'warner-brothers': 'warner-bros',
-  'rca-victor': 'rca',
-};
-
-/**
- * Single-source canonical label slug normalizer shared across frontend, client cache,
- * and backend curation ([Law 49]). Collapses diacritics, apostrophes, structural suffixes
- * (`Records`, `Recordings`, `Music`, `Inc`, etc.), and verified exact-slug corporate rebrand aliases.
- */
-export function normalizeCanonicalLabelId(name: string): string {
-  if (!name || typeof name !== 'string') return '';
-  let id = stripSceneNamespace(name)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/['’]/g, '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .substring(0, 256);
-  id = id.replace(/(?:-(?:records|recordings|music|company|recording-company|entertainment|group|productions|inc|ltd))+$/, '');
-  if (Object.prototype.hasOwnProperty.call(CANONICAL_LABEL_SLUG_ALIASES, id)) {
-    return CANONICAL_LABEL_SLUG_ALIASES[id];
-  }
-  return id;
 }
 
 /**

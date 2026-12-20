@@ -155,15 +155,12 @@ export const healOrphanedAsset = onCall({
     canonicalId = canonicalizeEntitySlugWithCountry(canonicalId, countrySlug) || canonicalId;
   }
   if (isLabel) {
-    canonicalId = normalizeLabelId(entityId); // Strips -records, -music, -group, etc. (preserves -media)
+    canonicalId = normalizeLabelId(entityId); // Strips corporate/imprint suffixes (preserves -media, minRootLength=2)
     if (displayName) {
       const displayNorm = normalizeLabelId(displayName);
       if (displayNorm && (displayNorm === 'century-media' || displayNorm.startsWith(canonicalId + '-'))) {
         canonicalId = displayNorm;
       }
-    }
-    if (canonicalId === 'century') {
-      canonicalId = 'century-media';
     }
   }
 

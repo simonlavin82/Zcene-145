@@ -101,6 +101,11 @@ import {
 } from "./shared/multiSceneUtils";
 import { sanitizeSonicDna } from "./shared/gravity";
 import {
+  extractSiblingSceneLabelEdges,
+  reconcileSceneLabelLinks,
+  reconcileMultiSceneLabelLinks,
+} from "./shared/labelNormalization";
+import {
   refundProjectSettlementOnError,
   refreshCurationLock,
   releaseCurationLock,
@@ -1870,6 +1875,16 @@ export const processCurationJob = onDocumentCreated({
           } catch (e) {
             console.warn('[Curation Backend] Non-fatal batch hydrate catch-all for labels failed:', e);
           }
+        }
+
+        const reconciledOverarchingEdges = reconcileMultiSceneLabelLinks(
+          existingProjectScenes,
+          existingProjectDetailsMap
+        );
+        if (reconciledOverarchingEdges > 0) {
+          console.log(
+            `[Curation Backend] [Step 3B Direct Hit / Overarching] Reconciled ${reconciledOverarchingEdges} missing artist<->label edge(s) across existing scenes (zero new nodes).`
+          );
         }
 
         const detailsLookupObj = Object.fromEntries(existingProjectDetailsMap.entries());
@@ -3831,6 +3846,38 @@ export const processCurationJob = onDocumentCreated({
               }
             });
 
+            // 4. Deterministic Multi-Label Edge Reconciliation (Strict Zero-New-Nodes Contract, $0 AI cost)
+            const step4bSiblingScenes = existingProjectScenes.filter(
+              (s) => (s.sceneId || s.id) !== targetSceneId
+            );
+            const step4bSiblingLabelEdges = extractSiblingSceneLabelEdges(step4bSiblingScenes);
+            const step4bLabelReconcile = reconcileSceneLabelLinks({
+              nodes: finalGraph.nodes,
+              links: finalGraph.links,
+              siblingSceneLabelEdges: step4bSiblingLabelEdges,
+              detailsLookup: (id: string, isLabel: boolean) => {
+                const targetNorm = isLabel ? normalizeLabelId(id) : normalizeArtistId(id);
+                const stagedHit = stagedEntries.find((staged) => {
+                  if (staged.isLabel !== isLabel) return false;
+                  const pairKey = staged.pair[0];
+                  return (
+                    pairKey === id ||
+                    (isLabel
+                      ? normalizeLabelId(pairKey) === targetNorm
+                      : isEntitySeedMatch(targetNorm, pairKey))
+                  );
+                });
+                if (stagedHit?.pair?.[1]) return stagedHit.pair[1];
+                const typedMap = isLabel ? existingLabelDetailsMap : existingArtistDetailsMap;
+                return typedMap.get(id) || (targetNorm ? typedMap.get(targetNorm) : undefined);
+              },
+            });
+            if (step4bLabelReconcile.addedCount > 0) {
+              console.log(
+                `[Curation Backend] Step 4B: Reconciled ${step4bLabelReconcile.addedCount} missing artist<->label edge(s) against existing scene Label nodes (zero new nodes).`
+              );
+            }
+
             // --- Step 4B Level 2 Post-Hydration Boundary Audit (Architecture V30 / Rule 41) ---
             if (hasActiveTier2Filters(inputPayload.filters) && inputPayload.filters) {
               const activeFilters = inputPayload.filters;
@@ -4847,6 +4894,11 @@ export const processCurationJob = onDocumentCreated({
               if (cleanName) {
                 node.label = cleanName;
               }
+            } else if (node.type === 'label') {
+              const cleanLbl = cleanLabelDisplayName(node.label || node.id);
+              if (cleanLbl) {
+                node.label = cleanLbl;
+              }
             }
           });
         }
@@ -4940,6 +4992,15 @@ export const processCurationJob = onDocumentCreated({
           console.log(
             `[Curation Backend] [Final Hop / Step 3B: Overarching Zine Synthesis] All scenes populated! Synthesizing Master Editorial & Cross-Scene Bridges across ${updatedScenes.length} scenes...`
           );
+          const reconciledFinalHopEdges = reconcileMultiSceneLabelLinks(
+            updatedScenes,
+            mergedDetailsMap
+          );
+          if (reconciledFinalHopEdges > 0) {
+            console.log(
+              `[Curation Backend] [Final Hop / Step 3B] Reconciled ${reconciledFinalHopEdges} missing artist<->label edge(s) across ${updatedScenes.length} scenes (zero new nodes).`
+            );
+          }
           const unifiedDetailsObj = Object.fromEntries(unifiedDetailsCacheEntries);
           const overarchingPayload = await generateOverarchingZineBackend(
             updatedScenes,

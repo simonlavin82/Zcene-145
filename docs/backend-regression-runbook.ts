@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 37 test suites (1049 unit/integration tests; backend subset: 11 suites, 278 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 38 test suites (1056 unit/integration tests; backend subset: 11 suites, 278 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (37 test files, 1049 offline deterministic tests)
+# Run entire full-stack regression test suite (38 test files, 1056 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 278 offline tests)
@@ -124,6 +124,9 @@ npx vitest run tests/v49_4-shared-print-system.test.tsx
 # Run V49.5 Pin Slot Reordering, Zine Gravity Sort (Lineage & Sound), and Balanced Dashboard Cards tests
 npx vitest run tests/v49_5-ux-layout-sprint.test.tsx
 
+# Run V49.6 Shared Label Canonicalization & Zero-New-Nodes Multi-Label Edge Reconciliation tests
+npx vitest run tests/v49_6-label-canonicalization-and-reconciliation.test.tsx
+
 # Or run with UI for visual tracing:
 npx vitest --ui
 \`\`\`
@@ -209,6 +212,9 @@ npx vitest --ui
     *   *Assertion (Reusable Primitives, Viewport Unlocks & Specimen Protection):* Validates \`components/ui/PrintSystem.tsx\` (\`SaveAsPdfButton\`, \`PrintMasthead\`, \`usePrintDocument\`, \`formatPrintDocumentTitle\`), \`.zcene-print-unlock\` across all 5 \`App.tsx\` subpage route wrappers and \`DocsPageShell\`, \`.zcene-print-root\` light-editorial CSS + \`.print-keep-semantic\` semantic exemptions, \`.print-preserve-surface\` dark specimen protection on \`/design\` and \`/help\`, collapsed \`RunbookAccordion\` print expansion and single-column portrait reflow on \`/engine\`, and \`/analytics\` Option A single-button placement, dynamic PDF filenames, forced desktop repeating-\`thead\` table rendering, and unpaginated statement export with \`isPrinting\` cleared strictly on \`afterprint\` or \`matchMedia('print')\` exit.
 18. **Pin Slot Reordering, Zine Gravity Sort & Balanced Dashboard Cards (\`v49.5\`, \`tests/v49_5-ux-layout-sprint.test.tsx\`):**
     *   *Assertion (Order-Fidelity Persistence, Above-the-Fold Gravity Sort & Vinyl-Sleeve Grid Proportions):* Validates \`PinSlotPopover\` (1-click pin/unpin for 0-1 pins, \`document.body\`-portaled \`z-[10050]\` adaptive 4-col/5-col slot picker for 2+ pins, audio-safe capture-phase dismissals, and exact pin-order fidelity in \`computeAutosaveDocSnapshot\` and \`App.tsx\` hydration), \`ZineViewMenu\` top-promoted \`SORT ORDER\` (\`Default\`, \`Lineage (Closest)\`, \`Sound (Closest)\`, \`A–Z\`, \`Z–A\`) sharing \`resolveDisplayedCardGravity\` with per-card \`gravityRootOverrides\`, exact pinned-first order, A–Z tie-breakers, bottom-bucket settling, and \`Type: Labels\` auto-reset, plus balanced \`~5:4\` desktop (\`276x220\`, \`p-4\`, \`!px-1.5\` 2+3 pills) and \`~3:2\` mobile (\`h-[212px]\`) \`DashboardProjectCard\` proportions with \`CreateProjectCard\`, \`xl:grid-cols-3\` crates, and \`TrashPage\` \`xl:grid-cols-4\` parity.
+19. **Unified Label Canonicalization & Zero-New-Nodes Multi-Label Edge Reconciliation (\`v49.6\`, \`tests/v49_6-label-canonicalization-and-reconciliation.test.tsx\`):**
+    *   *Assertion (Single-Source \`shared/labelRules.json\` Parity Across Cloud Run, Functions & Frontend):* Validates \`shared/labelRules.json\` + \`shared/labelNormalization.ts\` (\`normalizeCanonicalLabelId\`, \`cleanCanonicalLabelDisplayName\`, \`minRootLength: 2\`, stopword root guardrails, and exact \`CANONICAL_LABEL_SLUG_ALIASES\` lockstep across \`shared\`, \`shared/multiSceneUtils.ts\`, \`services/artistCacheService.ts\`, \`functions/src/services/curatorService.ts\`, and \`server.js\`), fixing \`readLabelCacheMany\` (\`normalizeLabelId\`), \`getEntityDocWithRedirect\` upfront label canonicalization, and Cloud Run \`/api/label/:id\` + \`triggerReSynthesis\` (\`labelId\` lookup, never \`artistId\`), plus strictly read-only \`scripts/auditDuplicateLabels.cjs\`.
+    *   *Assertion (Backend Step 4B & Dual Step 3B Final Hop Multi-Label Edge Reconciliation):* Validates \`reconcileSceneLabelLinks\` (Step 4B) and \`reconcileMultiSceneLabelLinks\` (wired on both Step 3B Direct Hit / \`overarching_only\` and live Final Hop assembly branches in \`processCurationJob.ts\`) deterministically linking artists to all matching existing scene Label nodes at \`$0\` AI cost (\`weight: 0.7\`) across 3 high-precision signals (ISO-guarded cross-scene sibling label edges inheriting Column 2 directional copy, explicit artist label metadata, and hydrated Label \`notableArtists\` / structured \`discography\` exact artist matching without substring bleed or \`artist.summary\` prose scanning), strictly enforcing the zero-new-nodes contract, frozen coordinates, and 100% Gravity \`Lineage\` invariance.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 
