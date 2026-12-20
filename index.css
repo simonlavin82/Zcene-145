@@ -319,6 +319,8 @@
     audio,
     [role="dialog"],
     [data-testid="audio-preview-button"],
+    [data-testid="artist-artwork-swap-btn"],
+    [data-testid="artwork-switcher-popover"],
     [data-testid^="album-audio-preview"],
     [data-testid^="album-preview-btn-"],
     [data-testid^="zine-heading-edit-btn-"],

@@ -3000,8 +3000,12 @@ describe('DetailsPanel', () => {
                     expect(screen.getByTestId('zine-edit-toggle-btn')).toHaveTextContent('Edit');
                 });
 
-                it('launches Google Images udm=2, opens URL editor, and pre-fills editable caption upon chip click', () => {
+                it('opens inline Wikimedia picker, pre-fills editable caption upon chip click, and launches Google Images udm=2 from fallback button', async () => {
                     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+                    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+                        ok: true,
+                        json: async () => ({ query: { pages: {} } }),
+                    } as any);
                     const mockNodes: any[] = [
                         { id: 'harms-way-us', label: "Harm's Way", type: 'artist' },
                         { id: 'xibalba-us', label: 'Xibalba', type: 'artist' },
@@ -3027,32 +3031,36 @@ describe('DetailsPanel', () => {
                     // Enter edit mode
                     fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
 
-                    // Block 1 should have Harm's Way search chip
+                    // Block 1 should have Harm's Way chip
                     const harmsWayChip = screen.getByTestId('zine-chip-search-overarching-0-harms-way-us');
                     expect(harmsWayChip).toBeInTheDocument();
                     expect(harmsWayChip).toHaveTextContent("Harm's Way");
 
-                    // Click the chip
+                    // Click the chip -> opens inline picker WITHOUT jumping immediately to Google Images
                     fireEvent.click(harmsWayChip);
+                    expect(openSpy).not.toHaveBeenCalled();
 
-                    // 1. window.open called with udm=2 URL
+                    // Inline Wikimedia picker & URL editor open for Block 1
+                    expect(screen.getByTestId('zine-slot-form-overarching-0')).toBeInTheDocument();
+                    expect(screen.getByTestId('zine-wikimedia-picker-overarching-0')).toBeInTheDocument();
+                    const captionInput = screen.getByTestId('zine-slot-caption-input-overarching-0') as HTMLInputElement;
+
+                    // Caption pre-filled with clicked artist name
+                    expect(captionInput.value).toBe("Harm's Way");
+
+                    // Caption remains 100% editable
+                    fireEvent.change(captionInput, { target: { value: "Harm's Way Live at Sound and Fury" } });
+                    expect(captionInput.value).toBe("Harm's Way Live at Sound and Fury");
+
+                    // Clicking the Google Images fallback button opens udm=2 URL
+                    fireEvent.click(screen.getByTestId('zine-google-images-fallback-overarching-0'));
                     expect(openSpy).toHaveBeenCalledWith(
                         expect.stringContaining('https://www.google.com/search?udm=2&q='),
                         '_blank',
                         'noopener,noreferrer'
                     );
 
-                    // 2. URL editor opens for Block 1
-                    expect(screen.getByTestId('zine-slot-form-overarching-0')).toBeInTheDocument();
-                    const captionInput = screen.getByTestId('zine-slot-caption-input-overarching-0') as HTMLInputElement;
-
-                    // 3. Caption pre-filled with clicked artist name
-                    expect(captionInput.value).toBe("Harm's Way");
-
-                    // 4. Caption remains 100% editable
-                    fireEvent.change(captionInput, { target: { value: "Harm's Way — Live at Sound and Fury" } });
-                    expect(captionInput.value).toBe("Harm's Way — Live at Sound and Fury");
-
+                    fetchSpy.mockRestore();
                     openSpy.mockRestore();
                 });
             });

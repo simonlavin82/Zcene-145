@@ -319,15 +319,23 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
   const onPreviewResolvedRef = useRef(onPreviewResolved);
   const hasForceRefreshedRef = useRef(false);
   const pendingPlayRef = useRef(false);
+  const prevHeroCollectionIdRef = useRef(heroCollectionId);
 
   useEffect(() => {
     onPreviewResolvedRef.current = onPreviewResolved;
   }, [onPreviewResolved]);
 
-  // Sync state if props update from cache or when nodeId changes
+  // Sync state if props update from cache or when nodeId / heroCollectionId changes
   useEffect(() => {
     const activeState = audioController.getPlaybackState();
     const matchesActiveHero = isMatchingHeroTrackId(activeState.trackId, nodeId);
+    const didHeroCollectionChange =
+      prevHeroCollectionIdRef.current !== heroCollectionId;
+    prevHeroCollectionIdRef.current = heroCollectionId;
+
+    if (didHeroCollectionChange && matchesActiveHero) {
+      audioController.stop();
+    }
 
     if (canUseInitialPreview(initialPreviewUrl, initialPreviewCollectionId, heroCollectionId) && initialPreviewUrl) {
       setPreview({
@@ -336,7 +344,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
         itunesArtistId: Number(itunesArtistId) || 0,
       });
       setHasResolved(true);
-    } else if (matchesActiveHero && activeState.previewUrl) {
+    } else if (!didHeroCollectionChange && matchesActiveHero && activeState.previewUrl) {
       setPreview({
         previewUrl: activeState.previewUrl,
         previewTrackName: activeState.trackName || initialTrackName || 'Preview',

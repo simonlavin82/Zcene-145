@@ -147,6 +147,118 @@ export const USE_CLOUD_CURATION: boolean = import.meta.env.VITE_USE_CLOUD_CURATI
  * (`previousSeedNames` ↔ `previousUrls`) are reused when the detailsCache lacks an entry, so a
  * settled scene's artwork is never dropped while another scene is mapping.
  */
+export const applyArtistArtworkSwapToDetailsCache = (
+  prevCache: Map<string, NodeDetails>,
+  nodeId: string,
+  canonicalId: string,
+  selection: { imageUrl: string; heroItunesCollectionId: number } | null,
+  graphNodes?: Array<{ id?: string; canonicalId?: string; type?: string; label?: string }>
+): { nextCache: Map<string, NodeDetails>; updated: boolean } => {
+  const cleanCanon = stripSceneNamespace(canonicalId || nodeId || '').trim();
+  const cleanNodeId = (nodeId || '').trim();
+  const targetNorm = normalizeArtistId(cleanCanon || cleanNodeId).toLowerCase();
+  const targetBare = stripCountrySlug(targetNorm).toLowerCase();
+  if (!targetNorm) {
+    return { nextCache: prevCache, updated: false };
+  }
+
+  const labelOnlyKeys = new Set<string>();
+  const artistAliasKeys = new Set<string>();
+  if (Array.isArray(graphNodes)) {
+    for (const n of graphNodes) {
+      if (!n) continue;
+      const nCanon = stripSceneNamespace(n.canonicalId || n.id || '').trim().toLowerCase();
+      const nId = (n.id || '').trim().toLowerCase();
+      if (n.type === 'label') {
+        if (nCanon) labelOnlyKeys.add(nCanon);
+        if (nId) labelOnlyKeys.add(nId);
+      } else if (n.type === 'artist') {
+        const nNorm = normalizeArtistId(nCanon || nId).toLowerCase();
+        const nBare = stripCountrySlug(nNorm).toLowerCase();
+        if (nNorm === targetNorm || (targetBare && nBare === targetBare)) {
+          if (nCanon) artistAliasKeys.add(nCanon);
+          if (nId) artistAliasKeys.add(nId);
+          if (nNorm) artistAliasKeys.add(nNorm);
+          if (nBare) artistAliasKeys.add(nBare);
+        }
+      }
+    }
+  }
+
+  const isLabelProfile = (entry: any, keyLower: string): boolean => {
+    if (!entry || typeof entry !== 'object') return false;
+    const hasArtistMarkers = Boolean(
+      entry.sonicDna ||
+      (typeof entry.details?.style === 'string' && entry.details.style.trim().length > 0) ||
+      (typeof entry.imageUrl === 'string' && entry.imageUrl.trim().length > 0) ||
+      Number(entry.itunesArtistId) > 0
+    );
+    if (hasArtistMarkers) return false;
+    if (entry.type === 'label' || entry.entityType === 'label' || entry.imageUrl === null) return true;
+    return labelOnlyKeys.has(keyLower) && !artistAliasKeys.has(keyLower);
+  };
+
+  const nextCache = new Map(prevCache);
+  let updated = false;
+
+  for (const [k, rawEntry] of prevCache.entries()) {
+    if (!rawEntry || typeof rawEntry !== 'object') continue;
+    const keyLower = String(k).trim().toLowerCase();
+    const keyStripped = stripSceneNamespace(keyLower);
+    const keyNorm = normalizeArtistId(keyStripped).toLowerCase();
+    const keyBare = stripCountrySlug(keyNorm).toLowerCase();
+
+    const keyMatches =
+      keyLower === cleanNodeId.toLowerCase() ||
+      keyLower === cleanCanon.toLowerCase() ||
+      keyStripped === cleanCanon.toLowerCase() ||
+      keyNorm === targetNorm ||
+      (Boolean(targetBare) && keyBare === targetBare) ||
+      artistAliasKeys.has(keyLower) ||
+      artistAliasKeys.has(keyStripped);
+
+    if (!keyMatches) continue;
+    if (isLabelProfile(rawEntry, keyStripped)) continue;
+
+    const existing = rawEntry as NodeDetails;
+    if (selection) {
+      const nextEntry: NodeDetails = {
+        ...existing,
+        defaultImageUrl:
+          existing.defaultImageUrl !== undefined
+            ? existing.defaultImageUrl
+            : (typeof existing.imageUrl === 'string' ? existing.imageUrl : null),
+        defaultHeroItunesCollectionId:
+          existing.defaultHeroItunesCollectionId !== undefined
+            ? existing.defaultHeroItunesCollectionId
+            : (existing.heroItunesCollectionId ?? null),
+        imageUrl: selection.imageUrl,
+        heroItunesCollectionId: selection.heroItunesCollectionId,
+        previewUrl: null,
+        previewTrackName: null,
+        previewCollectionId: null,
+      };
+      nextCache.set(k, nextEntry);
+      updated = true;
+    } else if (existing.defaultImageUrl !== undefined || existing.defaultHeroItunesCollectionId !== undefined) {
+      const nextEntry: NodeDetails = { ...existing };
+      const restoredUrl =
+        typeof existing.defaultImageUrl === 'string' ? existing.defaultImageUrl : '';
+      nextEntry.imageUrl = restoredUrl;
+      nextEntry.heroItunesCollectionId = existing.defaultHeroItunesCollectionId ?? null;
+      nextEntry.previewUrl = null;
+      nextEntry.previewTrackName = null;
+      nextEntry.previewCollectionId = null;
+      delete nextEntry.defaultImageUrl;
+      delete nextEntry.defaultHeroItunesCollectionId;
+      nextCache.set(k, nextEntry);
+      updated = true;
+    }
+  }
+
+  return { nextCache, updated };
+};
+
 export const resolveMultiSceneSeedImageUrls = (
   allSeedNames: string[],
   cache: Map<string, any>,
@@ -5842,6 +5954,94 @@ const App: React.FC = () => {
     return basePayload;
   }, [graphData, activeNodeIds, pinnedNodes, gravityRootOverrides, persistedChatHistoriesJson, lastViewedStackCount, projectName, detailsCache, user, currentCacheKey, scenes, overarchingZineTitle, overarchingZineIntro, overarchingZineImages, overarchingRationale]);
 
+  const handleSwapArtistArtwork = useCallback(async (
+    nodeId: string,
+    canonicalId: string,
+    selection: { imageUrl: string; heroItunesCollectionId: number } | null
+  ) => {
+    if (isGuest || !user) return;
+    if (selection && (!selection.imageUrl || !selection.imageUrl.startsWith('https://') || !(Number(selection.heroItunesCollectionId) > 0))) {
+      return;
+    }
+
+    const { nextCache, updated } = applyArtistArtworkSwapToDetailsCache(
+      detailsCacheRef.current,
+      nodeId,
+      canonicalId,
+      selection,
+      graphDataRef.current?.nodes
+    );
+    if (!updated) return;
+
+    detailsCacheRef.current = nextCache;
+    setDetailsCache(nextCache);
+
+    const curatedScenes = (scenesRef.current || []).filter((s) => (s.graphData?.nodes?.length ?? 0) > 0);
+    const allProjectSeedList: string[] = (() => {
+      const byNorm = new Map<string, string>();
+      if (curatedScenes.length > 0) {
+        curatedScenes.forEach((scene) => {
+          toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists).forEach((name) => {
+            const norm = normalizeArtistId(name);
+            if (norm && !byNorm.has(norm)) byNorm.set(norm, name);
+          });
+        });
+      } else {
+        toSeedArtistsArray(seedArtists).forEach((name) => {
+          const norm = normalizeArtistId(name);
+          if (norm && !byNorm.has(norm)) byNorm.set(norm, name);
+        });
+      }
+      return Array.from(byNorm.values());
+    })();
+
+    const nextSeedImageUrls = resolveMultiSceneSeedImageUrls(
+      allProjectSeedList,
+      nextCache as Map<string, any>,
+      projectSeedImageSnapshotRef.current.names,
+      projectSeedImageSnapshotRef.current.urls,
+      sharedSeedImageUrlRef.current
+    );
+    const nextPrimarySeedImageUrl = nextSeedImageUrls.find((u) => Boolean(u)) || null;
+    projectSeedImageSnapshotRef.current = { names: allProjectSeedList, urls: nextSeedImageUrls };
+    if (nextPrimarySeedImageUrl) {
+      sharedSeedImageUrlRef.current = nextPrimarySeedImageUrl;
+    }
+
+    const activeProjectId = currentProjectIdRef.current;
+    if (activeProjectId && isFirebaseReady) {
+      const projectPath = `users/${user.uid}/projects/${activeProjectId}`;
+      try {
+        isSavingDocRef.current = true;
+        const compactedDetailsCache = JSON.stringify(
+          compactDetailsCacheToCanonical(nextCache, graphDataRef.current?.nodes)
+        );
+        const updatePayload: Record<string, any> = {
+          detailsCache: compactedDetailsCache,
+          seedImageUrls: nextSeedImageUrls,
+          ...(nextPrimarySeedImageUrl ? { seedImageUrl: nextPrimarySeedImageUrl } : {}),
+          updatedAt: serverTimestamp(),
+        };
+        await updateDoc(doc(db, projectPath), updatePayload);
+        const syncedBase = buildBaseProjectPayload({
+          preserveCuratedScenesOnly: projectStatus !== 'curating',
+          includeDetailsCache: false,
+        });
+        if (syncedBase) {
+          syncedBase.seedImageUrls = nextSeedImageUrls;
+          if (nextPrimarySeedImageUrl) syncedBase.seedImageUrl = nextPrimarySeedImageUrl;
+          lastSyncedDocRef.current = computeAutosaveDocSnapshot(syncedBase);
+        }
+        setTimeout(() => { isSavingDocRef.current = false; }, 1000);
+      } catch (err) {
+        console.error(`[ArtworkSwitcher] Failed to persist cover swap for ${projectPath}:`, err);
+        isSavingDocRef.current = false;
+      }
+    }
+
+    showToast(selection ? 'Album cover updated.' : 'Album cover reset to default.');
+  }, [isGuest, user, seedArtists, isFirebaseReady, buildBaseProjectPayload, projectStatus, showToast]);
+
   const handleSaveToDashboard = useCallback(async () => {
     if (!user) {
       // Phase 4A — Auth Handoff Preserver:
@@ -5875,8 +6075,7 @@ const App: React.FC = () => {
       docPayload.generationType = 'Clone';
       docPayload.status = 'completed';
 
-      // For saved projects, we rely on the global cache and don't need to bloat the doc with inline detailsCache
-      delete docPayload.detailsCache;
+      // Preserve compacted detailsCache on saved /z/:id clones so swapped Deep Cut artwork stays self-contained (Rules 5 & 29).
 
       if (currentCacheKey) {
         // Legacy path: if a compound cacheKey is still present in state, drop redundant inline graphData blob
@@ -13965,6 +14164,7 @@ const App: React.FC = () => {
               onSwapZineImages={handleSwapZineImages}
               onUpdateZineTitle={handleUpdateZineTitle}
               onUpdateZineIntro={handleUpdateZineIntro}
+              onSwapArtistArtwork={handleSwapArtistArtwork}
               crossSceneLinks={crossSceneLinks}
               isPassiveSelection={isPassiveSelection}
               onRegenerate={handleGraphRegenerate}

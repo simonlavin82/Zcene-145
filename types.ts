@@ -102,6 +102,8 @@ export interface NodeDetails {
   _isSentinel?: boolean;
   itunesArtistId?: number | null;
   heroItunesCollectionId?: number | null;
+  defaultImageUrl?: string | null;
+  defaultHeroItunesCollectionId?: number | null;
   itunesScrapeVersion?: number;
   previewUrl?: string | null;
   previewTrackName?: string | null;

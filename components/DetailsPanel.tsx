@@ -4,7 +4,7 @@ import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
 import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
-import { ISO_TO_COUNTRY_NAME, extractCountrySlug } from '../shared/isoCountries';
+import { ISO_TO_COUNTRY_NAME, extractCountrySlug, extractTrailingCountryIso } from '../shared/isoCountries';
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
 import { streamNodeChat, streamLocalHeuristicChat, fetchNodeDetails } from '../services/geminiService';
 import { QaChatMessage, buildQaChipPlan, buildConnectionDropdownGroups } from '../services/qaContextBuilder';
@@ -27,7 +27,9 @@ import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOpti
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
-import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController } from './AudioPreviewPlayer';
+import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId } from './AudioPreviewPlayer';
+import { ArtworkSwitcherPopover } from './ArtworkSwitcherPopover';
+import { searchWikimediaEditorialPhotos, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
 import { GravityReadout, resolveDisplayedCardGravity, type DisplayedCardGravity } from './GravityReadout';
 import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../shared/gravity';
 const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
@@ -236,8 +238,19 @@ export const buildGoogleImagesSearchUrl = (artistName: string, rawGenre?: string
     return `https://www.google.com/search?udm=2&q=${encodeURIComponent(query)}`;
 };
 
+const isLikelyLabelDetails = (d?: NodeDetails | null): boolean => {
+    if (!d || typeof d !== 'object') return false;
+    const raw = d as Record<string, any>;
+    if (raw.type === 'label' || raw.entityType === 'label') return true;
+    const hasArtistMarkers = Boolean(
+        raw.sonicDna ||
+        (typeof raw.details?.style === 'string' && raw.details.style.trim().length > 0)
+    );
+    return !hasArtistMarkers && raw.imageUrl === null;
+};
+
 /**
- * Extracts 1–3 artist entities for a specific editorial markdown block.
+ * Extracts 1-3 artist entities for a specific editorial markdown block.
  * Bolded entities (**Entity**) are extracted and matched case-insensitively strictly against artistNodes
  * where node.type === 'artist' (excluding bolded genres and record labels).
  * When slotIndex === 0 (Block 1), the section's Root Artist(s) are anchored first in the chip list.
@@ -254,6 +267,7 @@ export const extractBlockArtistChips = (
         const trimmed = (rawName || '').trim();
         if (!trimmed) return null;
         const norm = normalizeArtistId(trimmed).toLowerCase();
+        const labelNorm = normalizeLabelId(trimmed).toLowerCase();
         const strippedNorm = stripCountrySlug(norm).toLowerCase();
 
         // Match against valid artist nodes
@@ -276,10 +290,22 @@ export const extractBlockArtistChips = (
             const nodeLabelNorm = normalizeArtistId(n.label || '').toLowerCase();
             const nodeCanonRaw = stripSceneNamespace(n.canonicalId || n.id || '');
             const nodeCanonNorm = normalizeArtistId(nodeCanonRaw).toLowerCase();
-            return nodeLabelNorm === norm || nodeCanonNorm === norm;
+            if (nodeLabelNorm === norm || nodeCanonNorm === norm) return true;
+            if (n.type === 'label') {
+                const nodeLblId = normalizeLabelId(n.label || '').toLowerCase();
+                const nodeCanonLblId = normalizeLabelId(nodeCanonRaw).toLowerCase();
+                return Boolean(labelNorm && (nodeLblId === labelNorm || nodeCanonLblId === labelNorm));
+            }
+            return false;
         });
 
         if (nonArtistMatch && !matchedNode) {
+            return null;
+        }
+
+        // When the graph provides artist nodes, require a verified artist node match
+        // so bolded labels/genres cached in detailsCache can never leak in as chips.
+        if (!matchedNode && validArtistNodes.length > 0) {
             return null;
         }
 
@@ -301,8 +327,8 @@ export const extractBlockArtistChips = (
             }
         }
 
-        // If neither node nor details found, this is not an artist in our scene
-        if (!matchedNode && !details) {
+        // If neither node nor details found (or isolated details entry looks like a label), skip it.
+        if (!matchedNode && (!details || isLikelyLabelDetails(details))) {
             return null;
         }
 
@@ -658,6 +684,12 @@ interface NodeDetailsCardProps {
     activeFilters?: Record<string, boolean>;
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
+    isEditingZine?: boolean;
+    onSwapArtistArtwork?: (
+        nodeId: string,
+        canonicalId: string,
+        selection: { imageUrl: string; heroItunesCollectionId: number } | null
+    ) => void;
 }
 
 const parseTourDates = (text: string): { isTouring: boolean; dates: string[] } => {
@@ -879,7 +911,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     isStaticMockup = false, scenes, detailsCache, activeSceneId, crossSceneLinks,
     selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
-    dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters
+    dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
+    isEditingZine = false, onSwapArtistArtwork
 }) => {
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
@@ -1293,6 +1326,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const [isHeaderStuck, setIsHeaderStuck] = useState(!isStaticMockup && !isFullScreenMode && isLocked);
     const [expandedHeaderHeight, setExpandedHeaderHeight] = useState(0);
     const imgRef = useRef<HTMLImageElement>(null);
+    const artworkSwapBtnRef = useRef<HTMLButtonElement>(null);
+    const [isArtworkSwitcherOpen, setIsArtworkSwitcherOpen] = useState(false);
+
+    useEffect(() => {
+        setIsArtworkSwitcherOpen(false);
+    }, [node.id, isFullScreenMode, isEditingZine]);
 
     const currentImageUrl = useMemo(() => {
         if (isLabelNode) return null;
@@ -2155,7 +2194,52 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 />
                             )}
 
-                            {!isLabelNode && (
+                            {!isLabelNode && (() => {
+                                const heroTarget = resolveHeroPreviewTarget(details);
+                                const canSwapArtistArtwork = Boolean(
+                                    !isLabelNode &&
+                                    !isGuest &&
+                                    !isStaticMockup &&
+                                    user &&
+                                    onSwapArtistArtwork &&
+                                    details &&
+                                    Number(details.itunesArtistId) > 0 &&
+                                    (!isFullScreenMode || isEditingZine)
+                                );
+                                const handleSwapSelection = (selection: { imageUrl: string; heroItunesCollectionId: number } | null) => {
+                                    if (!onSwapArtistArtwork) return;
+                                    if (isMatchingHeroTrackId(audioController.getCurrentTrackId(), node.id)) {
+                                        audioController.stop();
+                                    }
+                                    onSwapArtistArtwork(
+                                        node.id,
+                                        stripSceneNamespace(node.canonicalId || node.id),
+                                        selection
+                                    );
+                                };
+                                const swapTriggerButton = canSwapArtistArtwork ? (
+                                    <button
+                                        ref={artworkSwapBtnRef}
+                                        type="button"
+                                        data-testid="artist-artwork-swap-btn"
+                                        aria-label="Choose album cover"
+                                        title="Choose album cover"
+                                        onPointerDown={(e) => e.stopPropagation()}
+                                        onKeyDown={(e) => e.stopPropagation()}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setIsArtworkSwitcherOpen((prev) => !prev);
+                                        }}
+                                        className={`absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-lg bg-zinc-950/80 border border-white/15 backdrop-blur-sm text-zinc-200 hover:text-white hover:bg-zinc-900 hover:border-primary/60 flex items-center justify-center transition-opacity duration-150 cursor-pointer touch-manipulation print:hidden ${
+                                            isArtworkSwitcherOpen
+                                                ? 'opacity-100'
+                                                : 'opacity-75 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100'
+                                        }`}
+                                    >
+                                        <span className="material-symbols-outlined !text-[15px] leading-none">photo_library</span>
+                                    </button>
+                                ) : null;
+                                return (
                                 <div className="relative mx-auto w-fit zine-print-keep">
                                     {imageTier !== 'placeholder' && currentImageUrl ? (
                                         <>
@@ -2198,35 +2282,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                 />
 
                                                 {/* Architecture V40/V45.19: 30-Second iTunes Audio Preview Player (Aligned with displayed hero album when collectionId is verified; guarded off on static landing mockups to prevent mount-time fetches) */}
-                                                {!isStaticMockup && (() => {
-                                                    const heroTarget = resolveHeroPreviewTarget(details);
-                                                    return (
-                                                        <AudioPreviewPlayer
-                                                            key={node.id}
-                                                            nodeId={node.id}
-                                                            artistName={getArtistDisplayName(details, node)}
-                                                            previewUrl={details?.previewUrl}
-                                                            previewTrackName={details?.previewTrackName}
-                                                            previewCollectionId={details?.previewCollectionId}
-                                                            itunesArtistId={details?.itunesArtistId}
-                                                            heroCollectionId={heroTarget.collectionId}
-                                                            heroAlbumName={heroTarget.albumName}
-                                                            onPreviewResolved={handlePreviewResolved}
-                                                            className="print:hidden"
-                                                        />
-                                                    );
-                                                })()}
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <div className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 overflow-hidden relative ring-1 ring-white/10 ring-inset rounded-lg z-10 flex items-center justify-center ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}>
-                                            <span className="text-8xl font-black text-white/5 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">
-                                                {extractInitials(getArtistDisplayName(details, node))}
-                                            </span>
-                                            {/* Architecture V40: 30-Second iTunes Audio Preview Player (Overlaid on initials; guarded off on static landing mockups) */}
-                                            {!isStaticMockup && (() => {
-                                                const heroTarget = resolveHeroPreviewTarget(details);
-                                                return (
+                                                {!isStaticMockup && (
                                                     <AudioPreviewPlayer
                                                         key={node.id}
                                                         nodeId={node.id}
@@ -2240,12 +2296,55 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                         onPreviewResolved={handlePreviewResolved}
                                                         className="print:hidden"
                                                     />
-                                                );
-                                            })()}
+                                                )}
+                                                {swapTriggerButton}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 overflow-hidden relative group ring-1 ring-white/10 ring-inset rounded-lg z-10 flex items-center justify-center ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}>
+                                            <span className="text-8xl font-black text-white/5 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">
+                                                {extractInitials(getArtistDisplayName(details, node))}
+                                            </span>
+                                            {/* Architecture V40: 30-Second iTunes Audio Preview Player (Overlaid on initials; guarded off on static landing mockups) */}
+                                            {!isStaticMockup && (
+                                                <AudioPreviewPlayer
+                                                    key={node.id}
+                                                    nodeId={node.id}
+                                                    artistName={getArtistDisplayName(details, node)}
+                                                    previewUrl={details?.previewUrl}
+                                                    previewTrackName={details?.previewTrackName}
+                                                    previewCollectionId={details?.previewCollectionId}
+                                                    itunesArtistId={details?.itunesArtistId}
+                                                    heroCollectionId={heroTarget.collectionId}
+                                                    heroAlbumName={heroTarget.albumName}
+                                                    onPreviewResolved={handlePreviewResolved}
+                                                    className="print:hidden"
+                                                />
+                                            )}
+                                            {swapTriggerButton}
                                         </div>
                                     )}
+                                    {canSwapArtistArtwork && (
+                                        <ArtworkSwitcherPopover
+                                            anchorRef={artworkSwapBtnRef}
+                                            isOpen={isArtworkSwitcherOpen}
+                                            onClose={() => setIsArtworkSwitcherOpen(false)}
+                                            artistName={getArtistDisplayName(details, node)}
+                                            itunesArtistId={details?.itunesArtistId}
+                                            countryIso={extractTrailingCountryIso(node.canonicalId || node.id)}
+                                            founded={details?.details?.founded}
+                                            discography={details?.discography}
+                                            currentCollectionId={heroTarget.collectionId}
+                                            currentImageUrl={details?.imageUrl}
+                                            canResetToDefault={details?.defaultImageUrl !== undefined}
+                                            isSmallScreen={isSmallScreen}
+                                            onSelectCover={(sel) => handleSwapSelection(sel)}
+                                            onResetToDefault={() => handleSwapSelection(null)}
+                                        />
+                                    )}
                                 </div>
-                            )}
+                                );
+                            })()}
 
                             {(() => {
                                 const hasInsight = details.recommendationReason &&
@@ -4153,7 +4252,12 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     const [draftUrl, setDraftUrl] = useState(url);
     const [draftCaption, setDraftCaption] = useState(caption);
     const [validationError, setValidationError] = useState<string | null>(null);
+    const [activeChip, setActiveChip] = useState<BlockArtistChip | null>(null);
+    const [wikimediaResults, setWikimediaResults] = useState<WikimediaPhotoCandidate[]>([]);
+    const [isLoadingWikimedia, setIsLoadingWikimedia] = useState(false);
+    const [failedCandidateUrls, setFailedCandidateUrls] = useState<Set<string>>(() => new Set());
     const urlInputRef = useRef<HTMLInputElement | null>(null);
+    const wikimediaAbortRef = useRef<AbortController | null>(null);
 
     const chips = blockChips || [];
     const isTouchViewport =
@@ -4162,32 +4266,113 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             typeof window.matchMedia === 'function' &&
             window.matchMedia('(pointer: coarse)').matches);
 
-    useEffect(() => {
-        if (!isEditingZine) {
-            setIsInputOpen(false);
-            setValidationError(null);
+    const cancelWikimediaLookup = useCallback(() => {
+        if (wikimediaAbortRef.current) {
+            wikimediaAbortRef.current.abort();
+            wikimediaAbortRef.current = null;
         }
-    }, [isEditingZine]);
+    }, []);
+
+    useEffect(() => {
+        return () => cancelWikimediaLookup();
+    }, [cancelWikimediaLookup]);
+
+    useEffect(() => {
+        if (!isEditingZine || !isInputOpen) {
+            cancelWikimediaLookup();
+            setIsLoadingWikimedia(false);
+            if (!isEditingZine) {
+                setIsInputOpen(false);
+                setValidationError(null);
+                setActiveChip(null);
+                setWikimediaResults([]);
+                setFailedCandidateUrls(new Set());
+            }
+        }
+    }, [isEditingZine, isInputOpen, cancelWikimediaLookup]);
 
     useEffect(() => {
         setDraftUrl(url);
         setDraftCaption(caption);
     }, [url, caption]);
 
+    const loadWikimediaForChip = useCallback((chip: BlockArtistChip, autoFillCaption = true) => {
+        cancelWikimediaLookup();
+        const ac = new AbortController();
+        wikimediaAbortRef.current = ac;
+
+        setActiveChip(chip);
+        setValidationError(null);
+        if (autoFillCaption) {
+            setDraftCaption(chip.name);
+        }
+        setIsInputOpen(true);
+        setIsLoadingWikimedia(true);
+        setWikimediaResults([]);
+        setFailedCandidateUrls(new Set());
+
+        searchWikimediaEditorialPhotos(chip.name, chip.genre, ac.signal)
+            .then((results) => {
+                if (!ac.signal.aborted) {
+                    setWikimediaResults(results);
+                    setIsLoadingWikimedia(false);
+                }
+            })
+            .catch(() => {
+                if (!ac.signal.aborted) {
+                    setWikimediaResults([]);
+                    setIsLoadingWikimedia(false);
+                }
+            });
+    }, [cancelWikimediaLookup]);
+
     const handleChipClick = (chip: BlockArtistChip, e?: React.MouseEvent) => {
         if (e) {
             e.stopPropagation();
         }
-        const searchUrl = buildGoogleImagesSearchUrl(chip.name, chip.genre);
+        loadWikimediaForChip(chip, true);
+    };
+
+    const handleGoogleImagesFallback = (chip?: BlockArtistChip | null) => {
+        const target = chip || activeChip || chips[0];
+        if (!target) return;
+        const searchUrl = buildGoogleImagesSearchUrl(target.name, target.genre);
         window.open(searchUrl, '_blank', 'noopener,noreferrer');
         setValidationError(null);
-        setDraftCaption(chip.name);
-        setIsInputOpen(true);
+        setDraftCaption((prev) => (prev.trim() ? prev : target.name));
         if (!isTouchViewport) {
             setTimeout(() => {
                 urlInputRef.current?.focus();
             }, 0);
         }
+    };
+
+    const handleSelectWikimediaCandidate = (candidate: WikimediaPhotoCandidate) => {
+        const validated = validateZineImageUrl(candidate.url);
+        if (!validated) {
+            setValidationError('Could not use that image URL. Try another photo or paste an https:// link.');
+            return;
+        }
+        const rawCaption = draftCaption.trim() || activeChip?.name || '';
+        const cleanCaption = rawCaption.replace(/\s+/g, ' ').trim().slice(0, INPUT_LIMITS.ZINE_CAPTION);
+        cancelWikimediaLookup();
+        setValidationError(null);
+        setIsInputOpen(false);
+        onSaveSlot(
+            serializeZineImageEntry({
+                url: validated,
+                ...(cleanCaption ? { caption: cleanCaption } : {}),
+            })
+        );
+    };
+
+    const markCandidateFailed = (failedUrl: string) => {
+        setFailedCandidateUrls((prev) => {
+            if (prev.has(failedUrl)) return prev;
+            const next = new Set(prev);
+            next.add(failedUrl);
+            return next;
+        });
     };
 
     const handlePasteFromClipboard = async () => {
@@ -4251,6 +4436,9 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         setDraftCaption(caption);
         setValidationError(null);
         setIsInputOpen(true);
+        if (!url && chips.length > 0) {
+            loadWikimediaForChip(chips[0], false);
+        }
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -4277,6 +4465,10 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     };
 
     if (isInputOpen) {
+        const visibleCandidates = wikimediaResults.filter(
+            (cand) => !failedCandidateUrls.has(cand.thumbUrl)
+        );
+        const fallbackChip = activeChip || chips[0] || null;
         return (
             <form
                 onSubmit={handleSubmit}
@@ -4287,7 +4479,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                         Block {slotIndex + 1} Photo
                     </span>
-                    <span className="text-[10px] font-mono text-zinc-500">https:// only</span>
+                    <span className="text-[10px] font-mono text-zinc-500">1-tap or https://</span>
                 </div>
                 {chips.length > 0 && (
                     <div
@@ -4295,22 +4487,95 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         className="flex items-center gap-1.5 flex-wrap pt-0.5"
                     >
                         <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-500">
-                            Search:
+                            Artist:
                         </span>
-                        {chips.map((chip) => (
-                            <button
-                                key={chip.canonicalId}
-                                type="button"
-                                data-testid={`zine-chip-search-${sectionKey}-${slotIndex}-${chip.canonicalId}`}
-                                onClick={(e) => handleChipClick(chip, e)}
-                                title={`Open Google Images for ${chip.name} and pre-fill caption`}
-                                className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 hover:text-white text-zinc-300 text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer"
-                            >
-                                <span className="material-symbols-outlined !text-[12px] text-zinc-400">search</span>
-                                <span>{chip.name}</span>
-                            </button>
-                        ))}
+                        {chips.map((chip) => {
+                            const isChipActive = activeChip?.canonicalId === chip.canonicalId;
+                            return (
+                                <button
+                                    key={chip.canonicalId}
+                                    type="button"
+                                    data-testid={`zine-chip-search-${sectionKey}-${slotIndex}-${chip.canonicalId}`}
+                                    onClick={(e) => handleChipClick(chip, e)}
+                                    title={`Find free Wikimedia photos for ${chip.name}`}
+                                    className={`h-6 px-2.5 rounded-lg border text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer touch-manipulation ${
+                                        isChipActive
+                                            ? 'border-primary/60 bg-zinc-800 text-white'
+                                            : 'border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 hover:text-white text-zinc-300'
+                                    }`}
+                                >
+                                    <span className="material-symbols-outlined !text-[12px] text-zinc-400">photo_library</span>
+                                    <span>{chip.name}</span>
+                                </button>
+                            );
+                        })}
                     </div>
+                )}
+                {(activeChip || isLoadingWikimedia) && (
+                    <div
+                        data-testid={`zine-wikimedia-picker-${sectionKey}-${slotIndex}`}
+                        className="space-y-1.5 pt-0.5"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                                {activeChip ? `Tap a photo for ${activeChip.name}` : 'Loading suggestions'}
+                            </span>
+                            <span className="text-[9px] font-mono text-zinc-500">Wikimedia</span>
+                        </div>
+                        {isLoadingWikimedia ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" data-testid={`zine-wikimedia-loading-${sectionKey}-${slotIndex}`}>
+                                {Array.from({ length: 3 }).map((_, idx) => (
+                                    <div key={idx} className="aspect-[16/10] w-full rounded-lg bg-zinc-800/80 animate-pulse" />
+                                ))}
+                            </div>
+                        ) : visibleCandidates.length > 0 ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                {visibleCandidates.map((cand, idx) => (
+                                    <button
+                                        key={cand.thumbUrl}
+                                        type="button"
+                                        data-testid={`zine-wikimedia-option-${sectionKey}-${slotIndex}-${idx}`}
+                                        onClick={() => handleSelectWikimediaCandidate(cand)}
+                                        title={cand.attribution ? `${cand.title} (${cand.attribution})` : cand.title}
+                                        className="group/thumb relative aspect-[16/10] w-full rounded-lg overflow-hidden border border-zinc-700/80 hover:border-primary/80 bg-zinc-950 transition-colors cursor-pointer touch-manipulation focus:outline-none focus-visible:border-primary"
+                                    >
+                                        <img
+                                            src={cand.thumbUrl}
+                                            alt={cand.title || activeChip?.name || 'Wikimedia photo'}
+                                            referrerPolicy="no-referrer"
+                                            loading="lazy"
+                                            decoding="async"
+                                            onError={() => markCandidateFailed(cand.thumbUrl)}
+                                            className="w-full h-full object-cover block group-hover/thumb:scale-105 transition-transform duration-200"
+                                        />
+                                        {cand.license && (
+                                            <span className="absolute bottom-0 inset-x-0 px-1.5 py-0.5 bg-zinc-950/75 text-[9px] font-mono text-zinc-300 truncate text-left">
+                                                {cand.license}
+                                            </span>
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            <p
+                                data-testid={`zine-wikimedia-empty-${sectionKey}-${slotIndex}`}
+                                className="text-[11px] text-zinc-400 leading-snug rounded-lg border border-zinc-800 bg-zinc-950/50 px-2.5 py-2"
+                            >
+                                No free Wikimedia photos found for {activeChip?.name || 'this artist'}. Try Google Images below or paste an https:// URL.
+                            </p>
+                        )}
+                    </div>
+                )}
+                {fallbackChip && (
+                    <button
+                        type="button"
+                        data-testid={`zine-google-images-fallback-${sectionKey}-${slotIndex}`}
+                        onClick={() => handleGoogleImagesFallback(fallbackChip)}
+                        className="w-full h-8 px-3 rounded-lg border border-zinc-700/80 bg-zinc-800/60 hover:bg-zinc-800 hover:border-zinc-500 text-zinc-200 hover:text-white text-[11px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer touch-manipulation"
+                    >
+                        <span>More on Google Images</span>
+                        <span className="material-symbols-outlined !text-[13px] text-zinc-400">open_in_new</span>
+                    </button>
                 )}
                 <div className="relative">
                     <Input
@@ -4319,7 +4584,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         type="url"
                         inputMode="url"
                         maxLength={INPUT_LIMITS.IMAGE_URL}
-                        autoFocus={!isTouchViewport}
+                        autoFocus={!isTouchViewport && !activeChip}
                         className={`${draftUrl ? 'pr-10' : 'pr-20'} select-text touch-auto`}
                         data-testid={`zine-slot-input-${sectionKey}-${slotIndex}`}
                         placeholder="https://example.com/press-photo.jpg"
@@ -4600,10 +4865,10 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                             type="button"
                             data-testid={`zine-chip-search-${sectionKey}-${slotIndex}-${chip.canonicalId}`}
                             onClick={(e) => handleChipClick(chip, e)}
-                            title={`Open Google Images for ${chip.name} and pre-fill caption`}
-                            className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 hover:text-white text-zinc-300 text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer"
+                            title={`Find free Wikimedia photos for ${chip.name}`}
+                            className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 hover:text-white text-zinc-300 text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer touch-manipulation"
                         >
-                            <span className="material-symbols-outlined !text-[12px] text-zinc-400">search</span>
+                            <span className="material-symbols-outlined !text-[12px] text-zinc-400">photo_library</span>
                             <span>{chip.name}</span>
                         </button>
                     ))}
@@ -4838,6 +5103,11 @@ interface DetailsPanelProps {
     onCollapsedStepNode?: (node: Node) => void;
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
+    onSwapArtistArtwork?: (
+        nodeId: string,
+        canonicalId: string,
+        selection: { imageUrl: string; heroItunesCollectionId: number } | null
+    ) => void;
 }
 
 const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
@@ -4852,7 +5122,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
     isPassiveSelection = false, onCollapsedStepNode,
-    gravityRootOverrides, onSelectGravityRootOverride
+    gravityRootOverrides, onSelectGravityRootOverride, onSwapArtistArtwork
 }) => {
     const [viewedIndex, setViewedIndex] = useState(0);
     const [chatLoadingMap, setChatLoadingMap] = useState<Map<string, boolean>>(new Map());
@@ -6412,16 +6682,19 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         return sanitizeRationaleMarkdown(overarchingRationale);
     }, [overarchingRationale, sanitizeRationaleMarkdown]);
 
-    const allZineArtistNodes = useMemo(() => {
+    const allZineEntityNodes = useMemo(() => {
         const nodeMap = new Map<string, Node>();
         const ingestNodes = (nodes?: Node[]) => {
             if (!nodes) return;
             for (const n of nodes) {
-                if (n && n.type === 'artist') {
-                    const id = n.id || n.canonicalId || n.label;
-                    if (id && !nodeMap.has(id)) {
-                        nodeMap.set(id, n);
-                    }
+                if (!n) continue;
+                const rawType = String(n.type || '').toLowerCase();
+                if (rawType !== 'artist' && rawType !== 'label' && rawType !== 'genre') continue;
+                const id = n.id || n.canonicalId || n.label;
+                if (!id) continue;
+                const dedupKey = `${rawType}::${id}`;
+                if (!nodeMap.has(dedupKey)) {
+                    nodeMap.set(dedupKey, n);
                 }
             }
         };
@@ -6989,7 +7262,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             isEditingZine={isEditingZine}
                                             isSmallScreen={isSmallScreen}
                                             failedUrls={failedZineImageUrls}
-                                            artistNodes={allZineArtistNodes}
+                                            artistNodes={allZineEntityNodes}
                                             detailsCache={detailsCache}
                                             priorityArtistNames={allScenesSeedArtists}
                                             onMarkFailed={handleMarkZineImageFailed}
@@ -7142,7 +7415,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         isEditingZine={isEditingZine}
                                                         isSmallScreen={isSmallScreen}
                                                         failedUrls={failedZineImageUrls}
-                                                        artistNodes={allZineArtistNodes}
+                                                        artistNodes={allZineEntityNodes}
                                                         detailsCache={detailsCache}
                                                         priorityArtistNames={sceneSeeds}
                                                         onMarkFailed={handleMarkZineImageFailed}
@@ -7262,7 +7535,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     isEditingZine={isEditingZine}
                                     isSmallScreen={isSmallScreen}
                                     failedUrls={failedZineImageUrls}
-                                    artistNodes={allZineArtistNodes}
+                                    artistNodes={allZineEntityNodes}
                                     detailsCache={detailsCache}
                                     priorityArtistNames={allScenesSeedArtists.length > 0 ? allScenesSeedArtists : toSeedArtistsArray(seedArtists)}
                                     onMarkFailed={handleMarkZineImageFailed}
@@ -7502,6 +7775,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     dimmedSceneIds={dimmedSceneIds}
                                                     dimmedDuplicateNodeIds={dimmedDuplicateNodeIds}
                                                     activeFilters={activeFilters}
+                                                    isEditingZine={isMagazineViewOpen ? isEditingZine : false}
+                                                    onSwapArtistArtwork={onSwapArtistArtwork}
                                                 />
                                             </div>
                                         );

@@ -10,6 +10,7 @@ exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
 exports.validateArtistDetailsSchema = validateArtistDetailsSchema;
 exports.sanitizeUndefinedProperties = sanitizeUndefinedProperties;
 exports.normalizeDetailsForWrite = normalizeDetailsForWrite;
+exports.stripTier3ArtworkCustomizationForTier1Write = stripTier3ArtworkCustomizationForTier1Write;
 exports.pruneUnverifiedPeerArtistsFromGraph = pruneUnverifiedPeerArtistsFromGraph;
 exports.evaluatePostHydrationFailClosedGate = evaluatePostHydrationFailClosedGate;
 exports.shouldSkipStep6ProactiveCacheUpdate = shouldSkipStep6ProactiveCacheUpdate;
@@ -658,6 +659,28 @@ function normalizeDetailsForWrite(details) {
         ...rest,
         imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
     };
+}
+/**
+ * Tier 1 Write-Back Immunity Guard (V49.7):
+ * Restores an artist's original Tier 1 artwork & heroItunesCollectionId when a Tier 3
+ * user project has swapped the Deep Cut cover, and strips Tier 3-only customization keys
+ * (`defaultImageUrl`, `defaultHeroItunesCollectionId`) before writing to global `/artists/{id}`.
+ */
+function stripTier3ArtworkCustomizationForTier1Write(details) {
+    if (!details || typeof details !== 'object' || Array.isArray(details))
+        return details;
+    const { defaultImageUrl, defaultHeroItunesCollectionId, ...rest } = details;
+    if (defaultImageUrl !== undefined || defaultHeroItunesCollectionId !== undefined) {
+        return {
+            ...rest,
+            imageUrl: typeof defaultImageUrl === 'string' ? defaultImageUrl : '',
+            heroItunesCollectionId: defaultHeroItunesCollectionId ?? null,
+            previewUrl: null,
+            previewTrackName: null,
+            previewCollectionId: null,
+        };
+    }
+    return rest;
 }
 /**
  * Option P2 (100% Front-Door-to-Zine Symmetry):
@@ -4220,9 +4243,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         continue;
                     }
                     if (!recSnap.exists) {
-                        const finalRecDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+                        const tier3ProjectDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+                        const finalRecDetails = isLabel
+                            ? tier3ProjectDetails
+                            : sanitizeUndefinedProperties(normalizeDetailsForWrite(stripTier3ArtworkCustomizationForTier1Write(recDetails)));
                         if (recDetailsEntry) {
-                            recDetailsEntry[1] = finalRecDetails;
+                            recDetailsEntry[1] = tier3ProjectDetails;
                         }
                         let safeExtractedGraph = null;
                         if (matchingSeedNorm && !isLabel && !isComplexGeneration) {
@@ -4283,9 +4309,12 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         console.log(`[Curation Backend] Proactively created DEEP entry for recommendation (${collName}): ${cleanCanonicalId}`);
                     }
                     else {
-                        const finalRecDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+                        const tier3ProjectDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+                        const finalRecDetails = isLabel
+                            ? tier3ProjectDetails
+                            : sanitizeUndefinedProperties(normalizeDetailsForWrite(stripTier3ArtworkCustomizationForTier1Write(recDetails)));
                         if (recDetailsEntry) {
-                            recDetailsEntry[1] = finalRecDetails;
+                            recDetailsEntry[1] = tier3ProjectDetails;
                         }
                         const updatePayload = {
                             detailsCache: finalRecDetails,

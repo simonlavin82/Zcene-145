@@ -828,7 +828,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             30-Second Audio Previews &amp; Discography
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Preview artists directly from their Deep Cuts header or play 30-second iTunes track snippets on individual albums under Discography (with Essential badges highlighting 1 to 2 standout entry points on deeper catalogs, or Selected Works for classical composers), alongside direct Bandcamp and official links.
+                                            Preview artists directly from their Deep Cuts header or play 30-second iTunes track snippets on individual albums under Discography (with Essential badges highlighting 1 to 2 standout entry points on deeper catalogs, or Selected Works for classical composers), alongside direct Bandcamp and official links. Owners can also tap the cover switcher icon on any verified artist in Deep Cuts (or in Zine Edit Mode) to pick another verified album cover and sync its 30-second audio preview for that Zcene.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -954,7 +954,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Custom Headlines, Voice Dictation &amp; Photo Slots
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Click <strong>Edit</strong> in the Zine toolbar to customize section titles and write Curator&apos;s Notes (including hands-free browser voice dictation via the mic button). Curate up to <strong>8 custom https:// editorial photos per section</strong> with captions, reorder slots, or click built-in Google Images artist chips to find press photos and pre-fill captions.
+                                            Click <strong>Edit</strong> in the Zine toolbar to customize section titles and write Curator&apos;s Notes (including hands-free browser voice dictation via the mic button). Curate up to <strong>8 custom https:// editorial photos per section</strong> with captions and slot reordering. Tap any artist chip to pick from 1-tap free Wikimedia Commons photo suggestions inline, or use <strong>More on Google Images</strong> and manual URL paste underneath.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-primary/10 border border-primary/20 rounded-xl space-y-2">

@@ -821,6 +821,28 @@ export function normalizeDetailsForWrite(details: any): any {
   };
 }
 
+/**
+ * Tier 1 Write-Back Immunity Guard (V49.7):
+ * Restores an artist's original Tier 1 artwork & heroItunesCollectionId when a Tier 3
+ * user project has swapped the Deep Cut cover, and strips Tier 3-only customization keys
+ * (`defaultImageUrl`, `defaultHeroItunesCollectionId`) before writing to global `/artists/{id}`.
+ */
+export function stripTier3ArtworkCustomizationForTier1Write(details: any): any {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return details;
+  const { defaultImageUrl, defaultHeroItunesCollectionId, ...rest } = details;
+  if (defaultImageUrl !== undefined || defaultHeroItunesCollectionId !== undefined) {
+    return {
+      ...rest,
+      imageUrl: typeof defaultImageUrl === 'string' ? defaultImageUrl : '',
+      heroItunesCollectionId: defaultHeroItunesCollectionId ?? null,
+      previewUrl: null,
+      previewTrackName: null,
+      previewCollectionId: null,
+    };
+  }
+  return rest;
+}
+
 export interface PruneUnverifiedPeerArtistsParams {
   finalGraph: { nodes?: any[]; links?: any[] } | null | undefined;
   detailsCacheEntries: [string, any][];
@@ -4805,10 +4827,13 @@ export const processCurationJob = onDocumentCreated({
           }
 
           if (!recSnap.exists) {
-            const finalRecDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+            const tier3ProjectDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+            const finalRecDetails = isLabel
+              ? tier3ProjectDetails
+              : sanitizeUndefinedProperties(normalizeDetailsForWrite(stripTier3ArtworkCustomizationForTier1Write(recDetails)));
 
             if (recDetailsEntry) {
-              (recDetailsEntry as any)[1] = finalRecDetails;
+              (recDetailsEntry as any)[1] = tier3ProjectDetails;
             }
 
             let safeExtractedGraph = null;
@@ -4871,10 +4896,13 @@ export const processCurationJob = onDocumentCreated({
             });
             console.log(`[Curation Backend] Proactively created DEEP entry for recommendation (${collName}): ${cleanCanonicalId}`);
           } else {
-            const finalRecDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+            const tier3ProjectDetails = isLabel ? sanitizeLabelProfile(recDetails) : sanitizeUndefinedProperties(normalizeDetailsForWrite(recDetails));
+            const finalRecDetails = isLabel
+              ? tier3ProjectDetails
+              : sanitizeUndefinedProperties(normalizeDetailsForWrite(stripTier3ArtworkCustomizationForTier1Write(recDetails)));
 
             if (recDetailsEntry) {
-              (recDetailsEntry as any)[1] = finalRecDetails;
+              (recDetailsEntry as any)[1] = tier3ProjectDetails;
             }
 
             const updatePayload: any = {

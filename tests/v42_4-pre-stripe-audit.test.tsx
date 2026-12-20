@@ -312,7 +312,7 @@ describe('Architecture V42.4: Pre-Stripe Copy Audit, Ad-Hoc T-Shirt Ordering & S
     expect(deepCutsSrc).toContain('itunesCollectionId: 1450931751');
 
     // DetailsPanel AudioPreviewPlayer guarded off on static landing mockups
-    expect(detailsPanelSrc).toContain('{!isStaticMockup && (() => {');
+    expect(detailsPanelSrc).toMatch(/\{!isStaticMockup && \(\s*<AudioPreviewPlayer/);
 
     // Real render assertion: Members, Scene Circle, 6 Essential Listening rows & ZERO mount-time fetch calls
     const originalFetch = global.fetch;

@@ -167,6 +167,11 @@ interface GraphPageProps {
   curationCompleteFocusSignal?: { sceneId: string; timestamp: number };
   gravityRootOverrides?: Record<string, string>;
   onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
+  onSwapArtistArtwork?: (
+    nodeId: string,
+    canonicalId: string,
+    selection: { imageUrl: string; heroItunesCollectionId: number } | null
+  ) => void;
 }
 
 const DEFAULT_LEFT_PANEL_WIDTH = 320;
@@ -1387,6 +1392,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   curationCompleteFocusSignal,
   gravityRootOverrides,
   onSelectGravityRootOverride,
+  onSwapArtistArtwork,
 }) => {
   const [isLeftPanelCollapsed, setIsLeftPanelCollapsed] = useState(() => {
     const seedCount = seedArtists.split('::').filter(Boolean).length;
@@ -4578,6 +4584,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
           dimmedSceneIds={dimmedSceneIds}
           dimmedDuplicateNodeIds={liveDuplicateState.dimmedNodeIdsSet}
           activeFilters={activeFilters}
+          onSwapArtistArtwork={onSwapArtistArtwork}
           isPassiveSelection={isPassiveSelection}
           onCollapsedStepNode={handleCollapsedStepNode}
           gravityRootOverrides={gravityRootOverrides}

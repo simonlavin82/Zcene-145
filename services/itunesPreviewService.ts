@@ -6,6 +6,7 @@
  * falling back to the default US storefront.
  */
 import { normalizeIsoCode } from '../shared/isoCountries';
+import { isDisallowedArtistImageHost } from './cacheQualification';
 
 export interface AudioPreviewResult {
   previewUrl: string;
@@ -32,12 +33,36 @@ const previewMemoryCache = new Map<number, AudioPreviewResult | null>();
 // Deduplication for concurrent in-flight requests
 const inFlightRequests = new Map<number, Promise<AudioPreviewResult | null>>();
 
+export interface VerifiedArtistAlbumCover {
+  collectionId: number;
+  collectionName: string;
+  cleanTitle: string;
+  releaseYear: string;
+  artworkUrl300: string;
+  artworkUrl600: string;
+  primaryGenreName?: string;
+  trackCount?: number;
+  isEssential?: boolean;
+  isInDiscography?: boolean;
+}
+
+interface CachedArtistCatalogEntry {
+  normName: string;
+  rawName: string;
+  collectionId: number;
+  artworkUrl100?: string;
+  releaseDate?: string;
+  primaryGenreName?: string;
+  trackCount?: number;
+  collectionType?: string;
+}
+
 // Per-album JIT preview session cache & deduplication (V45.17)
 const albumPreviewCache = new Map<string, AudioPreviewResult | null>();
 const albumInFlightRequests = new Map<string, Promise<AudioPreviewResult | null>>();
-// Lazy per-artist album catalog cache (normalized collectionName -> collectionId) for legacy cached artists lacking itunesCollectionId
-const artistAlbumCatalogCache = new Map<string, Array<{ normName: string; rawName: string; collectionId: number }>>();
-const artistAlbumCatalogInFlight = new Map<string, Promise<Array<{ normName: string; rawName: string; collectionId: number }> | null>>();
+// Lazy per-artist album catalog cache (shared by Path 2B audio preview lookup and Artwork Switcher)
+const artistAlbumCatalogCache = new Map<string, CachedArtistCatalogEntry[]>();
+const artistAlbumCatalogInFlight = new Map<string, Promise<CachedArtistCatalogEntry[] | null>>();
 
 const normalizeForAlbumMatch = (raw: string): string =>
   (raw || '')
@@ -115,7 +140,7 @@ const fetchArtistAlbumCatalog = async (
   numericArtistId: number,
   storefront: string | undefined,
   signal?: AbortSignal
-): Promise<{ entries: Array<{ normName: string; rawName: string; collectionId: number }> | null; ok: boolean; aborted: boolean }> => {
+): Promise<{ entries: CachedArtistCatalogEntry[] | null; ok: boolean; aborted: boolean }> => {
   const catalogKey = `${numericArtistId}::${storefront || 'US'}`;
   if (artistAlbumCatalogCache.has(catalogKey)) {
     return { entries: artistAlbumCatalogCache.get(catalogKey)!, ok: true, aborted: false };
@@ -136,7 +161,7 @@ const fetchArtistAlbumCatalog = async (
       lastOk = res.ok;
       lastAborted = res.aborted;
       if (!res.ok || !res.data) return null;
-      const entries: Array<{ normName: string; rawName: string; collectionId: number }> = [];
+      const entries: CachedArtistCatalogEntry[] = [];
       for (const item of res.data.results || []) {
         if (item?.wrapperType !== 'collection') continue;
         if (String(item.artistId) !== String(numericArtistId)) continue;
@@ -144,7 +169,16 @@ const fetchArtistAlbumCatalog = async (
         const rawName = String(item.collectionName || '');
         const normName = normalizeForAlbumMatch(rawName);
         if (colId > 0 && !isNaN(colId) && normName) {
-          entries.push({ normName, rawName, collectionId: colId });
+          entries.push({
+            normName,
+            rawName,
+            collectionId: colId,
+            artworkUrl100: typeof item.artworkUrl100 === 'string' ? item.artworkUrl100.trim() : undefined,
+            releaseDate: typeof item.releaseDate === 'string' ? item.releaseDate : undefined,
+            primaryGenreName: typeof item.primaryGenreName === 'string' ? item.primaryGenreName : undefined,
+            trackCount: typeof item.trackCount === 'number' ? item.trackCount : undefined,
+            collectionType: typeof item.collectionType === 'string' ? item.collectionType : undefined,
+          });
         }
       }
       artistAlbumCatalogCache.set(catalogKey, entries);
@@ -158,6 +192,214 @@ const fetchArtistAlbumCatalog = async (
   const entries = await promise;
   return { entries, ok: lastOk, aborted: lastAborted };
 };
+
+const SECONDARY_SWITCHER_ALBUM_RE =
+  /\b(soundtrack|score|holiday|christmas|xmas|greatest hits|best of|anthology|compilation|live at|live in|live from)\b|\(\s*live\s*\)|\[\s*live\s*\]|-\s*live\b/i;
+
+const cleanAlbumDisplayTitle = (raw: string): string =>
+  (raw || '')
+    .replace(/\s+-\s+(ep|single)$/i, '')
+    .replace(/\s*\((?:deluxe|expanded|remastered|special|bonus track|anniversary)[^)]*\)/gi, '')
+    .replace(/\s*\[(?:deluxe|expanded|remastered|special|bonus track|anniversary)[^\]]*\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const parseFourDigitYear = (raw?: string | null): number | null => {
+  if (!raw || typeof raw !== 'string') return null;
+  const match = raw.match(/\b(19\d{2}|20\d{2})\b/);
+  if (!match) return null;
+  const yr = parseInt(match[1], 10);
+  return yr >= 1900 && yr <= 2100 ? yr : null;
+};
+
+const upgradeItunesArtworkUrl = (rawUrl: string | undefined, size: 300 | 600): string | null => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('https://')) return null;
+  const upgraded = trimmed.replace(/\d+x\d+bb/i, `${size}x${size}bb`);
+  if (isDisallowedArtistImageHost(upgraded)) return null;
+  return upgraded;
+};
+
+/**
+ * Fetches verified album covers strictly scoped to `itunesArtistId` (homonym-proof)
+ * for the Tier 3 Deep Cut 1-Tap Album Artwork Switcher.
+ * Returns [] immediately if `itunesArtistId` is absent or invalid.
+ */
+export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
+  itunesArtistId?: number | null;
+  countryIso?: string | null;
+  founded?: string | null;
+  discography?: Array<{
+    albumName: string;
+    releaseYear?: string;
+    itunesCollectionId?: number;
+    isEssential?: boolean;
+  }>;
+  currentCollectionId?: number | null;
+  currentImageUrl?: string | null;
+  signal?: AbortSignal;
+}): Promise<VerifiedArtistAlbumCover[]> {
+  const numericArtistId = Number(params.itunesArtistId);
+  if (!numericArtistId || isNaN(numericArtistId) || numericArtistId <= 0) {
+    return [];
+  }
+
+  const normIso = normalizeIsoCode(params.countryIso);
+  const storefrontsToTry: Array<string | undefined> =
+    normIso && normIso !== 'us' ? [normIso.toUpperCase(), undefined] : [undefined];
+
+  let chosenEntries: CachedArtistCatalogEntry[] = [];
+  for (const storefront of storefrontsToTry) {
+    if (params.signal?.aborted) return [];
+    const catalog = await fetchArtistAlbumCatalog(numericArtistId, storefront, params.signal);
+    if (catalog.aborted) return [];
+    if (catalog.ok && Array.isArray(catalog.entries) && catalog.entries.length > 0) {
+      if (chosenEntries.length === 0) {
+        chosenEntries = catalog.entries;
+      } else {
+        const seenIds = new Set(chosenEntries.map((e) => e.collectionId));
+        for (const entry of catalog.entries) {
+          if (!seenIds.has(entry.collectionId)) {
+            seenIds.add(entry.collectionId);
+            chosenEntries.push(entry);
+          }
+        }
+      }
+      const multiTrackCount = chosenEntries.filter((e) => (e.trackCount ?? 0) >= 4).length;
+      if (multiTrackCount >= 2 || storefrontsToTry.length === 1) {
+        break;
+      }
+    }
+  }
+
+  if (chosenEntries.length === 0) return [];
+
+  const foundedYear = parseFourDigitYear(params.founded);
+  const validArtworkEntries = chosenEntries.filter((e) => {
+    const art600 = upgradeItunesArtworkUrl(e.artworkUrl100, 600);
+    return Boolean(art600);
+  });
+
+  if (validArtworkEntries.length === 0) return [];
+
+  let filteredEntries = validArtworkEntries;
+  if (foundedYear !== null) {
+    const postFormation = validArtworkEntries.filter((e) => {
+      const releaseYr = parseFourDigitYear(e.releaseDate);
+      return releaseYr !== null && releaseYr >= foundedYear - 1;
+    });
+    if (postFormation.length > 0) {
+      filteredEntries = postFormation;
+    }
+  }
+
+  const discog = Array.isArray(params.discography) ? params.discography : [];
+  const discogByColId = new Map<number, { isEssential?: boolean }>();
+  const discogByNormTitle = new Map<string, { isEssential?: boolean }>();
+  for (const item of discog) {
+    if (!item) continue;
+    if (typeof item.itunesCollectionId === 'number' && item.itunesCollectionId > 0) {
+      discogByColId.set(item.itunesCollectionId, { isEssential: item.isEssential });
+    }
+    const normTitle = normalizeForAlbumMatch(item.albumName || '');
+    if (normTitle) {
+      const prev = discogByNormTitle.get(normTitle);
+      discogByNormTitle.set(normTitle, { isEssential: Boolean(prev?.isEssential || item.isEssential) });
+    }
+  }
+
+  const activeCollectionId = Number(params.currentCollectionId) > 0 ? Number(params.currentCollectionId) : null;
+  const activeImageUrl = typeof params.currentImageUrl === 'string' ? params.currentImageUrl.trim() : '';
+
+  const dedupedByNorm = new Map<string, CachedArtistCatalogEntry>();
+  for (const entry of filteredEntries) {
+    const existing = dedupedByNorm.get(entry.normName);
+    if (!existing) {
+      dedupedByNorm.set(entry.normName, entry);
+      continue;
+    }
+    const isEntryActive = activeCollectionId !== null && entry.collectionId === activeCollectionId;
+    const isExistingActive = activeCollectionId !== null && existing.collectionId === activeCollectionId;
+    if (isEntryActive && !isExistingActive) {
+      dedupedByNorm.set(entry.normName, entry);
+      continue;
+    }
+    if (isExistingActive && !isEntryActive) {
+      continue;
+    }
+    const entryInDiscog = discogByColId.has(entry.collectionId);
+    const existingInDiscog = discogByColId.has(existing.collectionId);
+    if (entryInDiscog && !existingInDiscog) {
+      dedupedByNorm.set(entry.normName, entry);
+      continue;
+    }
+    if (existingInDiscog && !entryInDiscog) {
+      continue;
+    }
+    const entryTracks = entry.trackCount ?? 0;
+    const existingTracks = existing.trackCount ?? 0;
+    if (entryTracks > existingTracks) {
+      dedupedByNorm.set(entry.normName, entry);
+    }
+  }
+
+  const covers: Array<VerifiedArtistAlbumCover & { sortBucket: number; yearNum: number; isSecondary: boolean }> = [];
+  for (const entry of dedupedByNorm.values()) {
+    const artworkUrl300 = upgradeItunesArtworkUrl(entry.artworkUrl100, 300);
+    const artworkUrl600 = upgradeItunesArtworkUrl(entry.artworkUrl100, 600);
+    if (!artworkUrl300 || !artworkUrl600) continue;
+
+    const yearNum = parseFourDigitYear(entry.releaseDate) ?? 0;
+    const releaseYear = yearNum > 0 ? String(yearNum) : '';
+    const discogMatch = discogByColId.get(entry.collectionId) || discogByNormTitle.get(entry.normName);
+    const isInDiscography = Boolean(discogMatch);
+    const isEssential = Boolean(discogMatch?.isEssential);
+    const isCurrent =
+      (activeCollectionId !== null && entry.collectionId === activeCollectionId) ||
+      (Boolean(activeImageUrl) && artworkUrl600 === activeImageUrl);
+    const isSecondary = SECONDARY_SWITCHER_ALBUM_RE.test(entry.rawName);
+    const isMultiTrack = (entry.trackCount ?? 0) >= 4;
+
+    let sortBucket = 5;
+    if (isCurrent) {
+      sortBucket = 0;
+    } else if (isEssential) {
+      sortBucket = 1;
+    } else if (isInDiscography) {
+      sortBucket = 2;
+    } else if (isMultiTrack && !isSecondary) {
+      sortBucket = 3;
+    } else if (isMultiTrack) {
+      sortBucket = 4;
+    }
+
+    covers.push({
+      collectionId: entry.collectionId,
+      collectionName: entry.rawName,
+      cleanTitle: cleanAlbumDisplayTitle(entry.rawName) || entry.rawName,
+      releaseYear,
+      artworkUrl300,
+      artworkUrl600,
+      ...(entry.primaryGenreName ? { primaryGenreName: entry.primaryGenreName } : {}),
+      ...(entry.trackCount !== undefined ? { trackCount: entry.trackCount } : {}),
+      ...(isEssential ? { isEssential: true } : {}),
+      ...(isInDiscography ? { isInDiscography: true } : {}),
+      sortBucket,
+      yearNum,
+      isSecondary,
+    });
+  }
+
+  covers.sort((a, b) => {
+    if (a.sortBucket !== b.sortBucket) return a.sortBucket - b.sortBucket;
+    if (a.isSecondary !== b.isSecondary) return a.isSecondary ? 1 : -1;
+    if (b.yearNum !== a.yearNum) return b.yearNum - a.yearNum;
+    return a.cleanTitle.localeCompare(b.cleanTitle);
+  });
+
+  return covers.slice(0, 24).map(({ sortBucket: _sb, yearNum: _yn, isSecondary: _is, ...pub }) => pub);
+}
 
 /**
  * Resolves an instant 30-second audio preview for an artist via verified iTunes Artist ID.

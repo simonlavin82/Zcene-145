@@ -2216,5 +2216,47 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             }).totalProjectCost).toBe(10);
         });
     });
+    (0, vitest_1.describe)('V49.7 Tier 1 Artwork Customization Write-Back Immunity', () => {
+        (0, vitest_1.it)('restores original defaultImageUrl/defaultHeroItunesCollectionId and strips Tier 3 keys before Tier 1 writes while leaving Tier 3 intact', () => {
+            const tier3SwappedProfile = {
+                summary: 'Post-hardcore pioneers from Long Island.',
+                imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/custom-worship/600x600bb.jpg',
+                heroItunesCollectionId: 999002,
+                defaultImageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/default-eye/600x600bb.jpg',
+                defaultHeroItunesCollectionId: 999001,
+                previewUrl: 'https://audio-ssl.itunes.apple.com/custom-preview.m4a',
+                previewTrackName: 'Ape Dos Mil',
+                previewCollectionId: 999002,
+                itunesArtistId: 123456,
+                details: { artist: 'Glassjaw', genre: 'Post-Hardcore' },
+            };
+            const tier3Written = (0, processCurationJob_1.normalizeDetailsForWrite)(tier3SwappedProfile);
+            (0, vitest_1.expect)(tier3Written.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/custom-worship/600x600bb.jpg');
+            (0, vitest_1.expect)(tier3Written.heroItunesCollectionId).toBe(999002);
+            (0, vitest_1.expect)(tier3Written.defaultImageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/default-eye/600x600bb.jpg');
+            (0, vitest_1.expect)(tier3Written.defaultHeroItunesCollectionId).toBe(999001);
+            const tier1Written = (0, processCurationJob_1.normalizeDetailsForWrite)((0, processCurationJob_1.stripTier3ArtworkCustomizationForTier1Write)(tier3SwappedProfile));
+            (0, vitest_1.expect)(tier1Written.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/default-eye/600x600bb.jpg');
+            (0, vitest_1.expect)(tier1Written.heroItunesCollectionId).toBe(999001);
+            (0, vitest_1.expect)(tier1Written.previewUrl).toBeNull();
+            (0, vitest_1.expect)(tier1Written.previewTrackName).toBeNull();
+            (0, vitest_1.expect)(tier1Written.previewCollectionId).toBeNull();
+            (0, vitest_1.expect)(tier1Written).not.toHaveProperty('defaultImageUrl');
+            (0, vitest_1.expect)(tier1Written).not.toHaveProperty('defaultHeroItunesCollectionId');
+        });
+        (0, vitest_1.it)('passes unmodified profiles straight through stripTier3ArtworkCustomizationForTier1Write', () => {
+            const regularProfile = {
+                summary: 'Swedish hardcore punk band.',
+                imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/shape/600x600bb.jpg',
+                heroItunesCollectionId: 777001,
+                previewUrl: 'https://audio-ssl.itunes.apple.com/new-noise.m4a',
+                previewTrackName: 'New Noise',
+                previewCollectionId: 777001,
+                itunesArtistId: 654321,
+            };
+            const result = (0, processCurationJob_1.stripTier3ArtworkCustomizationForTier1Write)(regularProfile);
+            (0, vitest_1.expect)(result).toEqual(regularProfile);
+        });
+    });
 });
 //# sourceMappingURL=v43MultiScenePipeline.test.js.map

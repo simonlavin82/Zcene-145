@@ -1,15 +1,15 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 38 test suites (1081 unit/integration tests; backend subset: 11 suites, 293 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 39 test suites (1095 unit/integration tests; backend subset: 11 suites, 295 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (38 test files, 1081 offline deterministic tests)
+# Run entire full-stack regression test suite (39 test files, 1095 offline deterministic tests)
 npm test
 
-# Run Cloud Functions backend regression suite (11 test files, 293 offline tests)
+# Run Cloud Functions backend regression suite (11 test files, 295 offline tests)
 cd functions && npm test
 
 # Run backend pipeline tests
@@ -127,6 +127,9 @@ npx vitest run tests/v49_5-ux-layout-sprint.test.tsx
 
 # Run V49.6 Shared Label Canonicalization & Zero-New-Nodes Multi-Label Edge Reconciliation tests
 npx vitest run tests/v49_6-label-canonicalization-and-reconciliation.test.tsx
+
+# Run V49.7 Zine 1-Tap Wikimedia Commons Image Picker, Artist-Only Chip Fix & Deep Cut 1-Tap Album Artwork Switcher tests
+npx vitest run tests/v49_7-zine-media-and-artwork-switcher.test.tsx
 
 # Or run with UI for visual tracing:
 npx vitest --ui
