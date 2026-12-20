@@ -60,14 +60,17 @@ vi.mock('firebase-admin/firestore', () => ({
 import {
   pruneUnverifiedPeerArtistsFromGraph,
   shouldSkipStep6ProactiveCacheUpdate,
+  resolveLabelLeadingTheAdoptionCandidate,
 } from '../src/processCurationJob';
 import {
   ISO_TO_COUNTRY_NAME,
   extractCountrySlug,
   extractTrailingCountryIso,
   stripCountrySlug,
+  isGrammaticalCountryNamePrefix,
   doesOriginMatchExpectedIso,
   areCountryIsosCompatible,
+  canonicalizeEntitySlugWithCountry,
   canonicalizeArtistSlugWithOrigin,
   shouldAdoptCanonicalSlugCandidate,
   inferNodeOriginsFromCountryLinks,
@@ -95,6 +98,8 @@ import {
   doesLabelProfileMatchSceneContext,
   areLabelProfilesGenreCompatible,
   normalizeGraphData,
+  fetchNodeDetailsBackend,
+  generateGraphDataBackend,
   scrapeImageUrlBackend,
   verifySeedInItunesCatalogBackend,
   isGenericPlaceholderRelease,
@@ -2420,6 +2425,215 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
       expect(Array.from(prunedIds)).toEqual(['other-people']);
       expect(finalGraph.nodes.map((n) => n.id)).toEqual(['spaced-us', 'soul-blind-us']);
       expect(finalGraph.links).toHaveLength(1);
+    });
+  });
+
+  describe('Production Pipeline Fixes (Items 1, 2 & 5B)', () => {
+    it('Item 1: fetchNodeDetailsBackend and generateGraphDataBackend preserve $$, $uicideboy$, A$AP Rocky, and $& verbatim', async () => {
+      const capturedContents: string[] = [];
+      const capturedSystems: string[] = [];
+      mockGenerateContent.mockImplementation(async (req: any) => {
+        capturedContents.push(String(req?.contents || ''));
+        capturedSystems.push(String(req?.config?.systemInstruction || ''));
+        return {
+          text: JSON.stringify({
+            summary: 'Brooklyn hip-hop artist whose lyrical craft revived golden-era East Coast boom bap across acclaimed studio albums.',
+            members: ['Jo-Vaughn Virginie Scott (Lead Vocals)'],
+            details: {
+              artist: 'Joey Bada$$',
+              genre: 'Hip-Hop',
+              style: 'Boom Bap',
+              origin: 'Brooklyn, New York, USA',
+              founded: '2010',
+              notableArtists: ['Flatbush Zombies', 'The Underachievers'],
+            },
+            discography: [{ albumName: 'B4.DA.$$', releaseYear: '2015' }],
+            recommendationReason: 'Essential Brooklyn boom-bap peer alongside Flatbush Zombies.',
+            sonicDna: { aggression: 5, atmosphere: 7, melody: 6, experimentation: 6, electronic: 2, drive: 7 },
+            nodes: [
+              { id: 'joey-badass-us', label: 'Joey Bada$$', type: 'artist', group: 1, origin: 'USA' },
+              { id: 'flatbush-zombies-us', label: 'Flatbush Zombies', type: 'artist', group: 1, origin: 'USA' },
+            ],
+            links: [
+              { source: 'joey-badass-us', target: 'flatbush-zombies-us', value: 1, forwardContext: 'shared Beast Coast tours with', inverseContext: 'collaborated in Brooklyn cyphers with' },
+            ],
+          }),
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10, totalTokenCount: 20 },
+        };
+      });
+
+      const prevKey = process.env.GEMINI_API_KEY;
+      process.env.GEMINI_API_KEY = 'mock-key';
+      try {
+        const specialNames = ['Joey Bada$$', '$uicideboy$', 'A$AP Rocky', 'Test $& Act'];
+        for (const name of specialNames) {
+          capturedContents.length = 0;
+          capturedSystems.length = 0;
+          await fetchNodeDetailsBackend(
+            { id: 'test-us', label: name, type: 'artist', group: 1 } as any,
+            { nodes: [{ id: 'test-us', label: name, type: 'artist', group: 1 } as any], links: [] },
+            'mock-key',
+            { originHint: 'New York, USA', countryIso: 'us', genreHint: 'Hip-Hop' }
+          );
+          expect(capturedContents.length).toBeGreaterThanOrEqual(1);
+          expect(capturedContents[0]).toContain(`"${name}"`);
+          expect(capturedContents[0]).toContain(`MANDATORY IDENTITY LOCK (ZERO FOREIGN HOMONYMS):`);
+          expect(capturedContents[0]).toContain(name);
+          if (name === 'Joey Bada$$') {
+            expect(capturedContents[0]).not.toMatch(/Joey Bada\$(?!\$)/);
+          }
+        }
+
+        capturedContents.length = 0;
+        capturedSystems.length = 0;
+        await generateGraphDataBackend(
+          'Joey Bada$$, Flatbush Zombies',
+          undefined,
+          'mock-key',
+          undefined,
+          { 'joey-badass-us': 'Joey Bada$$: USA | Hip-Hop' }
+        );
+        expect(capturedSystems.length).toBeGreaterThanOrEqual(1);
+        expect(capturedSystems[0]).toContain('Joey Bada$$');
+        expect(capturedSystems[0]).not.toMatch(/Joey Bada\$(?!\$)/);
+      } finally {
+        if (prevKey === undefined) {
+          delete process.env.GEMINI_API_KEY;
+        } else {
+          process.env.GEMINI_API_KEY = prevKey;
+        }
+      }
+    });
+
+    it('Item 2: grammatical prefix guard & ISO compatibility preserve Boards of Canada, Presidents of the USA, Made in Japan, Trash Can, and Young Canada', () => {
+      expect(isGrammaticalCountryNamePrefix('boards-of')).toBe(true);
+      expect(isGrammaticalCountryNamePrefix('the-presidents-of-the')).toBe(true);
+      expect(isGrammaticalCountryNamePrefix('made-in')).toBe(true);
+      expect(isGrammaticalCountryNamePrefix('klear')).toBe(false);
+
+      expect(extractTrailingCountryIso('boards-of-canada')).toBeNull();
+      expect(extractTrailingCountryIso('the-presidents-of-the-united-states-of-america')).toBeNull();
+      expect(extractTrailingCountryIso('made-in-japan')).toBeNull();
+      expect(extractTrailingCountryIso('the-boys-of-northern-ireland')).toBeNull();
+      expect(extractTrailingCountryIso('klear-thailand')).toBe('th');
+      expect(extractTrailingCountryIso('mogwai-scotland')).toBe('gb');
+      expect(extractTrailingCountryIso('architects-uk')).toBe('gb');
+
+      expect(canonicalizeArtistSlugWithOrigin('boards-of-canada', 'Edinburgh, Scotland, United Kingdom')).toBe('boards-of-canada-gb');
+      expect(
+        canonicalizeArtistSlugWithOrigin('the-presidents-of-the-united-states-of-america', 'Seattle, WA, USA')
+      ).toBe('the-presidents-of-the-united-states-of-america-us');
+      expect(canonicalizeArtistSlugWithOrigin('trash-can', 'New York, USA')).toBe('trash-can-us');
+      expect(canonicalizeArtistSlugWithOrigin('young-canada', 'Toronto, Canada', 'Young Canada')).toBe('young-canada-ca');
+      expect(canonicalizeEntitySlugWithCountry('young-canada', 'ca', 'Young Canada')).toBe('young-canada-ca');
+      expect(canonicalizeArtistSlugWithOrigin('klear-thailand', 'Bangkok, Thailand')).toBe('klear-th');
+      expect(canonicalizeArtistSlugWithOrigin('dashboard-confessional-usa-us', 'us')).toBe('dashboard-confessional-us');
+
+      expect(stripCountrySlug('boards-of-canada-gb', 'gb')).toBe('boards-of-canada');
+      expect(stripCountrySlug('boards-of-canada-gb')).toBe('boards-of-canada');
+      expect(stripCountrySlug('neon-canada-gb')).toBe('neon-canada');
+      expect(
+        stripCountrySlug('the-presidents-of-the-united-states-of-america-us', 'us')
+      ).toBe('the-presidents-of-the-united-states-of-america');
+      expect(stripCountrySlug('dashboard-confessional-usa-us')).toBe('dashboard-confessional');
+
+      const bocNodes: any[] = [
+        { id: 'boards-of-canada', label: 'Boards of Canada', type: 'artist', group: 1 },
+        { id: 'scotland', label: 'Scotland', type: 'country', group: 1 },
+      ];
+      const bocLinks: any[] = [{ source: 'boards-of-canada', target: 'scotland', value: 1 }];
+      expect(inferNodeOriginsFromCountryLinks(bocNodes, bocLinks)).toBe(1);
+      expect(bocNodes[0].origin).toBe('United Kingdom');
+    });
+
+    it('Item 5B: resolveLabelLeadingTheAdoptionCandidate adopts genre-compatible counterparts and isolates disjoint-genre homonyms', async () => {
+      const pinkProfile = {
+        summary: 'Independent British label associated with 1980s indie pop, post-punk, and C86 guitar singles.',
+        members: ['Label Founder (Founder)'],
+        details: {
+          artist: 'Pink',
+          genre: 'Indie Pop',
+          origin: 'Bristol, United Kingdom',
+          founded: '1984',
+          notableArtists: ['The Chesterfields', 'Talulah Gosh', 'Shop Assistants'],
+        },
+        discography: [{ albumName: 'Pink Sampler', releaseYear: '1985' }],
+        recommendationReason: 'Key UK indie-pop imprint tied to the Bristol C86 circuit.',
+        imageUrl: null,
+      };
+      const flenserProfile = {
+        summary: 'San Francisco extreme music and atmospheric metal imprint releasing blackgaze and experimental heavy LPs.',
+        members: ['Jonathan Tuite (Founder)'],
+        details: {
+          artist: 'The Flenser',
+          genre: 'Blackgaze',
+          origin: 'San Francisco, USA',
+          founded: '2009',
+          notableArtists: ['Have a Nice Life', 'Deafheaven', 'Chat Pile'],
+        },
+        discography: [{ albumName: 'Deathconsciousness', releaseYear: '2008' }],
+        recommendationReason: 'Core heavy atmospheric independent label.',
+        imageUrl: null,
+      };
+      const endDooWopProfile = {
+        summary: 'Classic 1950s New York doo-wop and rhythm-and-blues imprint founded by George Goldner.',
+        members: ['George Goldner (Founder)'],
+        details: {
+          artist: 'End Records',
+          genre: 'Doo-Wop, R&B',
+          origin: 'New York, USA',
+          founded: '1957',
+          notableArtists: ['The Chantels', 'The Flamingos', 'Little Anthony'],
+        },
+        discography: [{ albumName: 'Maybe', releaseYear: '1957' }],
+        recommendationReason: 'Historic New York vocal-group R&B label.',
+        imageUrl: null,
+      };
+
+      const docsById = new Map<string, any>([
+        ['pink', { labelId: 'pink', detailsCache: pinkProfile }],
+        ['the-flenser', { labelId: 'the-flenser', detailsCache: flenserProfile }],
+        ['end', { labelId: 'end', detailsCache: endDooWopProfile }],
+      ]);
+      const mockDb = {
+        collection: (name: string) => ({
+          doc: (id: string) => ({
+            get: async () => {
+              if (name !== 'labels' || !docsById.has(id)) {
+                return { exists: false, data: () => undefined };
+              }
+              return { exists: true, data: () => docsById.get(id) };
+            },
+          }),
+        }),
+      };
+
+      // "The Pink Label" -> adopts existing /labels/pink
+      const adoptedPink = await resolveLabelLeadingTheAdoptionCandidate({
+        db: mockDb,
+        primaryLabelId: 'the-pink',
+        connectedArtists: ['The Chesterfields'],
+        connectedGenres: ['Indie Pop'],
+      });
+      expect(adoptedPink?.adoptedLabelId).toBe('pink');
+
+      // Reverse: "Flenser" -> adopts existing /labels/the-flenser
+      const adoptedFlenser = await resolveLabelLeadingTheAdoptionCandidate({
+        db: mockDb,
+        primaryLabelId: 'flenser',
+        connectedArtists: ['Chat Pile'],
+        connectedGenres: ['Blackgaze'],
+      });
+      expect(adoptedFlenser?.adoptedLabelId).toBe('the-flenser');
+
+      // Homonym isolation: "The End Records" (Metal) rejects Doo-Wop /labels/end
+      const rejectedEnd = await resolveLabelLeadingTheAdoptionCandidate({
+        db: mockDb,
+        primaryLabelId: 'the-end',
+        connectedArtists: ['Agalloch', 'Ulver'],
+        connectedGenres: ['Black Metal'],
+      });
+      expect(rejectedEnd).toBeNull();
     });
   });
 });

@@ -13,6 +13,7 @@ exports.normalizeDetailsForWrite = normalizeDetailsForWrite;
 exports.pruneUnverifiedPeerArtistsFromGraph = pruneUnverifiedPeerArtistsFromGraph;
 exports.evaluatePostHydrationFailClosedGate = evaluatePostHydrationFailClosedGate;
 exports.shouldSkipStep6ProactiveCacheUpdate = shouldSkipStep6ProactiveCacheUpdate;
+exports.resolveLabelLeadingTheAdoptionCandidate = resolveLabelLeadingTheAdoptionCandidate;
 const firestore_1 = require("firebase-functions/v2/firestore");
 const app_1 = require("firebase-admin/app");
 const firestore_2 = require("firebase-admin/firestore");
@@ -1051,6 +1052,56 @@ function shouldSkipStep6ProactiveCacheUpdate(params) {
     const hasCanonicalParity = existingDocData.cacheKey === cleanCanonicalId &&
         existingDocData[idFieldKey] === canonicalBareIdForWrite;
     return hasStructuredDetails && isDeepV4 && hasCanonicalParity;
+}
+/**
+ * Option B Leading-"The " Label Counterpart Adoption (Step 2 Read Gate):
+ * Keeps `normalizeCanonicalLabelId` lossless so genuine `"The X"` vs. `"X"` label homonyms
+ * (e.g. `"The End Records"` [Metal] vs. `"End Records"` [Doo-Wop]) stay isolated, while allowing
+ * a cold label miss like `"The Pink Label"` (`/labels/the-pink`) to adopt an existing qualified,
+ * scene-compatible `/labels/pink` doc at $0.00 (and vice versa: `"Flenser"` -> `/labels/the-flenser`).
+ */
+async function resolveLabelLeadingTheAdoptionCandidate(params) {
+    const { db, primaryLabelId, connectedArtists, connectedGenres } = params;
+    const altLabelId = (0, labelNormalization_1.resolveLeadingTheLabelCounterpart)(primaryLabelId);
+    if (!altLabelId || altLabelId === primaryLabelId)
+        return null;
+    const altDoc = await db.collection("labels").doc(altLabelId).get();
+    if (!altDoc?.exists)
+        return null;
+    const altData = altDoc.data();
+    if (!altData || altData._isStub || altData.redirectTo || altData.isAmbiguous || !altData.detailsCache) {
+        return null;
+    }
+    let altCachedDetails = altData.detailsCache;
+    if (typeof altCachedDetails === 'string') {
+        try {
+            altCachedDetails = JSON.parse(altCachedDetails);
+        }
+        catch {
+            return null;
+        }
+    }
+    if (!altCachedDetails)
+        return null;
+    if (Array.isArray(altCachedDetails) && altCachedDetails.length > 0) {
+        const match = altCachedDetails.find((item) => (0, curatorService_1.normalizeLabelId)(item[0]) === altLabelId);
+        if (match && match[1]) {
+            altCachedDetails = match[1];
+        }
+        else {
+            altCachedDetails = Array.isArray(altCachedDetails[0]) ? altCachedDetails[0][1] : altCachedDetails[0];
+        }
+    }
+    if (!(0, cacheQualification_1.isFullyQualifiedEntityProfile)(altCachedDetails, true, null, { requireMembersAndPeers: true })) {
+        return null;
+    }
+    if (!(0, curatorService_1.doesLabelProfileMatchSceneContext)(altCachedDetails, connectedArtists, connectedGenres)) {
+        return null;
+    }
+    return {
+        adoptedLabelId: altLabelId,
+        details: altCachedDetails,
+    };
 }
 exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
     document: "curationJobs/{jobId}",
@@ -2166,6 +2217,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         if (!details) {
                             try {
                                 const collName = isLabel ? "labels" : "artists";
+                                let hadLabelHomonymBypass = false;
                                 const cacheDoc = await db.collection(collName).doc(artistNormId).get();
                                 if (cacheDoc.exists) {
                                     const cacheData = cacheDoc.data();
@@ -2213,6 +2265,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                                 if (isLabel &&
                                                     !(0, curatorService_1.doesLabelProfileMatchSceneContext)(cachedDetails, entityObj.connectedArtists, entityObj.connectedGenres)) {
                                                     console.warn(`[Curation Backend] [Label Homonym Read Bypass] Cached /labels/${artistNormId} (genre='${cachedDetails?.details?.genre || ''}') does not match scene context (artists=[${(entityObj.connectedArtists || []).join(', ')}], genres=[${(entityObj.connectedGenres || []).join(', ')}]). Bypassing Tier 1 cache for scene-local hydration without overwriting Tier 1.`);
+                                                    hadLabelHomonymBypass = true;
                                                     skipTier1LabelKeys.add(artistNormId);
                                                     const normLblKey = (0, curatorService_1.normalizeLabelId)(artistNormId);
                                                     if (normLblKey)
@@ -2227,6 +2280,22 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                                 console.log(`[Curation Backend] Cache doc found but failed V33 qualification gate for: ${artistNormId}. Routing to full hydration.`);
                                             }
                                         }
+                                    }
+                                }
+                                if (isLabel && !details && !hadLabelHomonymBypass) {
+                                    const adopted = await resolveLabelLeadingTheAdoptionCandidate({
+                                        db,
+                                        primaryLabelId: artistNormId,
+                                        connectedArtists: entityObj.connectedArtists,
+                                        connectedGenres: entityObj.connectedGenres,
+                                    });
+                                    if (adopted) {
+                                        const prevLabelId = artistNormId;
+                                        artistNormId = adopted.adoptedLabelId;
+                                        entityObj.id = adopted.adoptedLabelId;
+                                        hadExistingCachedDoc = true;
+                                        details = adopted.details;
+                                        console.log(`[Curation Backend] [Label Leading-The Adoption] Adopted existing /labels/${adopted.adoptedLabelId} for "${rawName}" instead of minting /labels/${prevLabelId}`);
                                     }
                                 }
                             }
@@ -2397,7 +2466,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         const preservedDiscography = (isSeedEntity || isJobWideTimeoutOrRateLimit)
                                             ? (Array.isArray(scrapeResult?.reconciledDiscography)
                                                 ? scrapeResult.reconciledDiscography
-                                                : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums))
+                                                : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography, searchArtistName), details.essentialAlbums))
                                             : [];
                                         const skipReason = scrapeResult?.rateLimited
                                             ? 'rate-limited'
@@ -2435,7 +2504,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                         console.warn(`[Image Scraper / Rule 38] Timeout/Error for ${searchArtistName}. Setting not-found and preserving peer under transient error guard.`);
                                         details.imageUrl = 'not-found';
                                         details.discography = isSeedEntity
-                                            ? (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography), details.essentialAlbums)
+                                            ? (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(details.discography, searchArtistName), details.essentialAlbums)
                                             : [];
                                         details.itunesArtistId = null;
                                         details.heroItunesCollectionId = null;
@@ -2946,9 +3015,19 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         const entryKeyNorm = recDetailsEntry
                             ? (isLabel ? (0, curatorService_1.normalizeLabelId)(recDetailsEntry[0]) : (0, curatorService_1.normalizeArtistId)(recDetailsEntry[0]))
                             : recNorm;
+                        const entryDisplayName = !isLabel
+                            ? (recDetailsEntry?.[1]?.details?.artist || entityObj.label || undefined)
+                            : undefined;
+                        const normEntryDisplay = entryDisplayName ? (0, curatorService_1.normalizeArtistId)(entryDisplayName) : '';
                         const entryTrailingIso = !isLabel ? (0, isoCountries_1.extractTrailingCountryIso)(entryKeyNorm) : null;
+                        const entryMatchesDisplayExactly = !isLabel &&
+                            !/-[a-z]{2}$/i.test(entryKeyNorm) &&
+                            Boolean(normEntryDisplay) &&
+                            entryKeyNorm === normEntryDisplay;
                         const entryBareNorm = !isLabel
-                            ? (entryTrailingIso ? (0, isoCountries_1.stripCountrySlug)(entryKeyNorm, entryTrailingIso) : (0, isoCountries_1.stripCountrySlug)(entryKeyNorm)) || recNorm
+                            ? (entryMatchesDisplayExactly
+                                ? entryKeyNorm
+                                : (entryTrailingIso ? (0, isoCountries_1.stripCountrySlug)(entryKeyNorm, entryTrailingIso) : (0, isoCountries_1.stripCountrySlug)(entryKeyNorm)) || recNorm)
                             : recNorm;
                         let disambiguatedCanonicalId = entryKeyNorm;
                         if (isLabel) {
@@ -2956,7 +3035,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         }
                         else if (recDetailsEntry && !matchingSeedNorm) {
                             const originStr = recDetailsEntry[1]?.details?.origin;
-                            disambiguatedCanonicalId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(entryBareNorm, originStr || entryTrailingIso || undefined);
+                            disambiguatedCanonicalId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(entryBareNorm, originStr || entryTrailingIso || undefined, entryDisplayName);
                         }
                         const finalCanonicalId = disambiguatedCanonicalId;
                         const targetRewriteMap = isLabel ? labelIdRewriteMap : artistIdRewriteMap;

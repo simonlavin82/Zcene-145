@@ -831,10 +831,10 @@ async function triggerReSynthesis(artistId, originalData, collectionName = 'arti
   const currentDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
   const prompt = FETCH_NODE_DETAILS_PROMPT_TEMPLATE
-    .replace('{{nodeIdentifier}}', artistName)
+    .replace('{{nodeIdentifier}}', () => artistName)
     .replace('{{nodeType}}', 'artist')
-    .replace('{{contextNodes}}', contextNodes)
-    .replace(/{{currentDate}}/g, currentDate)
+    .replace('{{contextNodes}}', () => contextNodes)
+    .replace(/{{currentDate}}/g, () => currentDate)
     .replace(/{{#if originHint}}[\s\S]*?{{\/if}}/g, ''); // strip origin hint
 
   const requestBody = {
@@ -1720,7 +1720,7 @@ app.use(async (req, res) => {
     <meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}" />
     <meta name="twitter:image" content="${imageUrl}" />
   `;
-          html = html.replace('</head>', `${ogTags}</head>`);
+          html = html.replace('</head>', () => `${ogTags}</head>`);
         }
       }
     

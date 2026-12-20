@@ -5,6 +5,7 @@ import {
   CANONICAL_LABEL_SLUG_ALIASES,
   normalizeCanonicalLabelId,
   cleanCanonicalLabelDisplayName,
+  resolveLeadingTheLabelCounterpart,
   extractSiblingSceneLabelEdges,
   reconcileSceneLabelLinks,
   reconcileMultiSceneLabelLinks,
@@ -527,6 +528,65 @@ describe('V49.6 Label Canonicalization & Multi-Label Edge Reconciliation', () =>
       };
 
       expect(isFullyQualifiedEntityProfile(legacyProfileWithoutLabels, false, 'gb')).toBe(true);
+    });
+
+    it('Option B: resolves leading-"The " label counterparts losslessly and reconciles "The Pink Label" <-> "Pink" edges across scenes', () => {
+      // Lossless canonicalization preserved
+      expect(normalizeCanonicalLabelId('The Pink Label')).toBe('the-pink');
+      expect(normalizeCanonicalLabelId('Pink Label')).toBe('pink');
+      expect(normalizeCanonicalLabelId('The End Records')).toBe('the-end');
+      expect(normalizeCanonicalLabelId('End Records')).toBe('end');
+
+      // Counterpart helper matrix
+      expect(resolveLeadingTheLabelCounterpart('the-pink')).toBe('pink');
+      expect(resolveLeadingTheLabelCounterpart('pink')).toBe('the-pink');
+      expect(resolveLeadingTheLabelCounterpart('the-flenser')).toBe('flenser');
+      expect(resolveLeadingTheLabelCounterpart('flenser')).toBe('the-flenser');
+      expect(resolveLeadingTheLabelCounterpart('the-records')).toBeNull();
+      expect(resolveLeadingTheLabelCounterpart('the-label')).toBeNull();
+      expect(resolveLeadingTheLabelCounterpart('the-x')).toBeNull();
+      expect(resolveLeadingTheLabelCounterpart('the-the')).toBeNull();
+      expect(resolveLeadingTheLabelCounterpart('xl')).toBeNull();
+
+      // Cross-scene reconciliation bridges "The Pink Label" <-> "Pink"
+      const scene1 = {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        graphData: {
+          nodes: [
+            { id: 'the-chesterfields-gb', type: 'artist', label: 'The Chesterfields', group: 1 },
+            { id: 'pink', type: 'label', label: 'Pink', group: 1 },
+          ],
+          links: [
+            {
+              source: 'the-chesterfields-gb',
+              target: 'pink',
+              value: 1,
+              weight: 0.7,
+              forwardContext: 'issued formative C86 singles on',
+              inverseContext: 'championed early jangle-pop by',
+            },
+          ],
+        },
+      };
+      const scene2 = {
+        sceneId: 'scene-2',
+        sceneIndex: 1,
+        graphData: {
+          nodes: [
+            { id: 'the-chesterfields-gb', type: 'artist', label: 'The Chesterfields', group: 1 },
+            { id: 'the-pink', type: 'label', label: 'The Pink Label', group: 1 },
+          ],
+          links: [],
+        },
+      };
+
+      const added = reconcileMultiSceneLabelLinks([scene1, scene2]);
+      expect(added).toBe(1);
+      expect(scene2.graphData.links).toHaveLength(1);
+      expect(scene2.graphData.links[0].source).toBe('the-chesterfields-gb');
+      expect(scene2.graphData.links[0].target).toBe('the-pink');
+      expect(scene2.graphData.links[0].forwardContext).toBe('issued formative C86 singles on');
     });
   });
 });

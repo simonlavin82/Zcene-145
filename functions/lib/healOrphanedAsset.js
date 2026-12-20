@@ -332,7 +332,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
                     synthesizedDetails.discography = isTransientPacerAbort
                         ? (Array.isArray(scrapeResult?.reconciledDiscography)
                             ? scrapeResult.reconciledDiscography
-                            : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography), synthesizedDetails.essentialAlbums))
+                            : (0, curatorService_1.applyEssentialAlbumBadges)((0, curatorService_1.sanitizeTextOnlyDiscography)(synthesizedDetails.discography, searchArtistName), synthesizedDetails.essentialAlbums))
                         : [];
                     synthesizedDetails.itunesArtistId = null;
                     synthesizedDetails.heroItunesCollectionId = null;

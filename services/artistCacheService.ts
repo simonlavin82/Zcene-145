@@ -318,6 +318,13 @@ export const cleanArtistDisplayName = (rawIdOrName?: string | null, graphNodes?:
       ...Object.keys(ISO_TO_COUNTRY_NAME)
     ].sort((a, b) => b.length - a.length);
 
+    const DISPLAY_GRAMMATICAL_COUNTRY_PREFIX_WORDS = new Set([
+      'of', 'in', 'from', 'to', 'for', 'on', 'at', 'by', 'with', 'without',
+      'into', 'onto', 'over', 'under', 'near', 'across', 'through', 'around',
+      'against', 'versus', 'vs', 'and', 'or', 'the', 'a', 'an',
+      'de', 'del', 'du', 'des', 'da', 'di', 'la', 'le', 'les', 'el', 'los', 'las', 'van', 'von',
+    ]);
+
     for (const suffix of fullCountryNames) {
       if (lowerSpaced.endsWith(` ${suffix}`)) {
         // BOUNDARY CHECK: Short ISO/country codes (<= 3 chars, e.g. "TH", "US", "UK", "IN", "IT", "FI", "ME")
@@ -334,12 +341,23 @@ export const cleanArtistDisplayName = (rawIdOrName?: string | null, graphNodes?:
         const trailingRe = new RegExp(`(?:\\s+-\\s+|[\\s\\-_]+)${escapedSuffix}$`, 'i');
         const baseOriginal = trimmed.replace(trailingRe, '').trim();
         if (baseOriginal.length > 0 && baseOriginal !== trimmed) {
+          // Grammatical preposition/article guard: preserve band names like "Boards of Canada" or
+          // "The Presidents of the United States of America" while keeping "At the Drive-In United States"
+          // stripping cleanly (its trailing whitespace token is "drive-in", not "in").
+          const trailingWord = baseOriginal.split(/\s+/).pop()?.toLowerCase() || '';
+          if (DISPLAY_GRAMMATICAL_COUNTRY_PREFIX_WORDS.has(trailingWord)) {
+            break;
+          }
           cleaned = baseOriginal;
           break;
         }
         const suffixLen = suffix.length;
         const baseSpaced = spaced.slice(0, spaced.length - suffixLen).trim().replace(/[-_]$/, '').trim();
         if (baseSpaced.length > 0) {
+          const trailingWord = baseSpaced.split(/\s+/).pop()?.toLowerCase() || '';
+          if (DISPLAY_GRAMMATICAL_COUNTRY_PREFIX_WORDS.has(trailingWord)) {
+            break;
+          }
           cleaned = baseSpaced;
           break;
         }

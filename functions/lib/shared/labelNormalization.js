@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CANONICAL_LABEL_SLUG_ALIASES = void 0;
+exports.resolveLeadingTheLabelCounterpart = resolveLeadingTheLabelCounterpart;
 exports.normalizeCanonicalLabelId = normalizeCanonicalLabelId;
 exports.cleanCanonicalLabelDisplayName = cleanCanonicalLabelDisplayName;
 exports.extractSiblingSceneLabelEdges = extractSiblingSceneLabelEdges;
@@ -59,6 +60,36 @@ function isValidLabelRootSlug(candidateSlug) {
     if (SLUG_SUFFIX_SET.has(candidateSlug))
         return false;
     return true;
+}
+/**
+ * Returns the leading-`"the-"` counterpart slug for a canonical label ID
+ * (e.g. `"the-pink"` -> `"pink"`, `"flenser"` -> `"the-flenser"`), while returning
+ * `null` for protected/stopword/short roots (`"the-records"`, `"the-label"`, `"the-x"`, `"the-the"`, `"xl"`).
+ * Keeps `normalizeCanonicalLabelId` lossless so genuine `"The X"` vs. `"X"` homonyms remain isolated.
+ */
+function resolveLeadingTheLabelCounterpart(slug) {
+    if (!slug || typeof slug !== 'string')
+        return null;
+    const clean = toAsciiKebabSlug(slug);
+    if (!clean)
+        return null;
+    if (clean.startsWith('the-')) {
+        const rest = (0, isoCountries_1.stripLeadingTheFromSlug)(clean);
+        return rest && rest !== clean && isValidLabelRootSlug(rest) ? rest : null;
+    }
+    return clean.length >= 3 && isValidLabelRootSlug(clean) ? `the-${clean}` : null;
+}
+function getLabelMatchKeyForReconciliation(rawOrCanon) {
+    const canon = normalizeCanonicalLabelId(rawOrCanon);
+    if (!canon)
+        return '';
+    if (canon.startsWith('the-')) {
+        const rest = (0, isoCountries_1.stripLeadingTheFromSlug)(canon);
+        if (rest && rest !== canon && isValidLabelRootSlug(rest)) {
+            return rest;
+        }
+    }
+    return canon;
 }
 function escapeRegExp(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -299,7 +330,7 @@ function extractSiblingSceneLabelEdges(scenes) {
                 continue;
             }
             const { artistIso, artistBareNoThe } = getArtistMatchKeys(artistNode);
-            const labelCanon = getLabelCanonicalKey(labelNode);
+            const labelCanon = getLabelMatchKeyForReconciliation(String(labelNode?.label || labelNode?.canonicalId || labelNode?.id || ''));
             if (!artistBareNoThe || !labelCanon)
                 continue;
             const key = `${artistBareNoThe}::${labelCanon}`;
@@ -385,6 +416,7 @@ function reconcileSceneLabelLinks(params) {
         return {
             node: labelNode,
             labelCanon,
+            labelMatchKey: getLabelMatchKeyForReconciliation(labelCanon),
             rosterNameKeys,
         };
     });
@@ -398,7 +430,7 @@ function reconcileSceneLabelLinks(params) {
             : null;
         const explicitLabelSlugs = new Set();
         for (const token of extractExplicitLabelTokensFromArtist(artistProfile, artistNode)) {
-            const slug = normalizeCanonicalLabelId(token);
+            const slug = getLabelMatchKeyForReconciliation(token);
             if (slug)
                 explicitLabelSlugs.add(slug);
         }
@@ -413,7 +445,7 @@ function reconcileSceneLabelLinks(params) {
             let inverseContext;
             // Signal 1: Cross-scene sibling label edges (ISO-compatible)
             if (siblingSceneLabelEdges && artistKeys.artistBareNoThe) {
-                const siblingKey = `${artistKeys.artistBareNoThe}::${labelEntry.labelCanon}`;
+                const siblingKey = `${artistKeys.artistBareNoThe}::${labelEntry.labelMatchKey}`;
                 const siblingEntries = siblingSceneLabelEdges.get(siblingKey);
                 if (siblingEntries && siblingEntries.length > 0) {
                     const compatibleEntry = siblingEntries.find((e) => (0, isoCountries_1.areCountryIsosCompatible)(artistKeys.artistIso, e.artistIso) &&
@@ -427,7 +459,7 @@ function reconcileSceneLabelLinks(params) {
                 }
             }
             // Signal 2: Explicit artist label metadata
-            if (!matched && explicitLabelSlugs.has(labelEntry.labelCanon)) {
+            if (!matched && explicitLabelSlugs.has(labelEntry.labelMatchKey)) {
                 matched = true;
             }
             // Signal 3: Hydrated Label roster corroboration (notableArtists / structured discography)

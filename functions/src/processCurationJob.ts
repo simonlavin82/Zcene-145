@@ -104,6 +104,7 @@ import {
   extractSiblingSceneLabelEdges,
   reconcileSceneLabelLinks,
   reconcileMultiSceneLabelLinks,
+  resolveLeadingTheLabelCounterpart,
 } from "./shared/labelNormalization";
 import {
   refundProjectSettlementOnError,
@@ -1308,6 +1309,68 @@ export function shouldSkipStep6ProactiveCacheUpdate(params: {
     existingDocData[idFieldKey] === canonicalBareIdForWrite;
 
   return hasStructuredDetails && isDeepV4 && hasCanonicalParity;
+}
+
+export interface LabelLeadingTheAdoptionResult {
+  adoptedLabelId: string;
+  details: any;
+}
+
+/**
+ * Option B Leading-"The " Label Counterpart Adoption (Step 2 Read Gate):
+ * Keeps `normalizeCanonicalLabelId` lossless so genuine `"The X"` vs. `"X"` label homonyms
+ * (e.g. `"The End Records"` [Metal] vs. `"End Records"` [Doo-Wop]) stay isolated, while allowing
+ * a cold label miss like `"The Pink Label"` (`/labels/the-pink`) to adopt an existing qualified,
+ * scene-compatible `/labels/pink` doc at $0.00 (and vice versa: `"Flenser"` -> `/labels/the-flenser`).
+ */
+export async function resolveLabelLeadingTheAdoptionCandidate(params: {
+  db: any;
+  primaryLabelId: string;
+  connectedArtists?: string[];
+  connectedGenres?: string[];
+}): Promise<LabelLeadingTheAdoptionResult | null> {
+  const { db, primaryLabelId, connectedArtists, connectedGenres } = params;
+  const altLabelId = resolveLeadingTheLabelCounterpart(primaryLabelId);
+  if (!altLabelId || altLabelId === primaryLabelId) return null;
+
+  const altDoc = await db.collection("labels").doc(altLabelId).get();
+  if (!altDoc?.exists) return null;
+
+  const altData = altDoc.data();
+  if (!altData || altData._isStub || altData.redirectTo || altData.isAmbiguous || !altData.detailsCache) {
+    return null;
+  }
+
+  let altCachedDetails = altData.detailsCache;
+  if (typeof altCachedDetails === 'string') {
+    try {
+      altCachedDetails = JSON.parse(altCachedDetails);
+    } catch {
+      return null;
+    }
+  }
+  if (!altCachedDetails) return null;
+
+  if (Array.isArray(altCachedDetails) && altCachedDetails.length > 0) {
+    const match = altCachedDetails.find((item: any) => normalizeLabelId(item[0]) === altLabelId);
+    if (match && match[1]) {
+      altCachedDetails = match[1];
+    } else {
+      altCachedDetails = Array.isArray(altCachedDetails[0]) ? altCachedDetails[0][1] : altCachedDetails[0];
+    }
+  }
+
+  if (!isFullyQualifiedEntityProfile(altCachedDetails, true, null, { requireMembersAndPeers: true })) {
+    return null;
+  }
+  if (!doesLabelProfileMatchSceneContext(altCachedDetails, connectedArtists, connectedGenres)) {
+    return null;
+  }
+
+  return {
+    adoptedLabelId: altLabelId,
+    details: altCachedDetails,
+  };
 }
 
 export const processCurationJob = onDocumentCreated({
@@ -2520,6 +2583,7 @@ export const processCurationJob = onDocumentCreated({
               if (!details) {
                 try {
                   const collName = isLabel ? "labels" : "artists";
+                  let hadLabelHomonymBypass = false;
                   const cacheDoc = await db.collection(collName).doc(artistNormId).get();
                   if (cacheDoc.exists) {
                     const cacheData = cacheDoc.data();
@@ -2577,6 +2641,7 @@ export const processCurationJob = onDocumentCreated({
                             console.warn(
                               `[Curation Backend] [Label Homonym Read Bypass] Cached /labels/${artistNormId} (genre='${cachedDetails?.details?.genre || ''}') does not match scene context (artists=[${(entityObj.connectedArtists || []).join(', ')}], genres=[${(entityObj.connectedGenres || []).join(', ')}]). Bypassing Tier 1 cache for scene-local hydration without overwriting Tier 1.`
                             );
+                            hadLabelHomonymBypass = true;
                             skipTier1LabelKeys.add(artistNormId);
                             const normLblKey = normalizeLabelId(artistNormId);
                             if (normLblKey) skipTier1LabelKeys.add(normLblKey);
@@ -2588,6 +2653,24 @@ export const processCurationJob = onDocumentCreated({
                           console.log(`[Curation Backend] Cache doc found but failed V33 qualification gate for: ${artistNormId}. Routing to full hydration.`);
                         }
                       }
+                    }
+                  }
+                  if (isLabel && !details && !hadLabelHomonymBypass) {
+                    const adopted = await resolveLabelLeadingTheAdoptionCandidate({
+                      db,
+                      primaryLabelId: artistNormId,
+                      connectedArtists: entityObj.connectedArtists,
+                      connectedGenres: entityObj.connectedGenres,
+                    });
+                    if (adopted) {
+                      const prevLabelId = artistNormId;
+                      artistNormId = adopted.adoptedLabelId;
+                      entityObj.id = adopted.adoptedLabelId;
+                      hadExistingCachedDoc = true;
+                      details = adopted.details;
+                      console.log(
+                        `[Curation Backend] [Label Leading-The Adoption] Adopted existing /labels/${adopted.adoptedLabelId} for "${rawName}" instead of minting /labels/${prevLabelId}`
+                      );
                     }
                   }
                 } catch (cacheErr) {
@@ -2780,7 +2863,7 @@ export const processCurationJob = onDocumentCreated({
                         ? (Array.isArray(scrapeResult?.reconciledDiscography)
                             ? scrapeResult.reconciledDiscography
                             : applyEssentialAlbumBadges(
-                                sanitizeTextOnlyDiscography(details.discography),
+                                sanitizeTextOnlyDiscography(details.discography, searchArtistName),
                                 details.essentialAlbums
                               ))
                         : [];
@@ -2818,7 +2901,7 @@ export const processCurationJob = onDocumentCreated({
                       details.imageUrl = 'not-found';
                       details.discography = isSeedEntity
                         ? applyEssentialAlbumBadges(
-                            sanitizeTextOnlyDiscography(details.discography),
+                            sanitizeTextOnlyDiscography(details.discography, searchArtistName),
                             details.essentialAlbums
                           )
                         : [];
@@ -3407,9 +3490,20 @@ export const processCurationJob = onDocumentCreated({
             const entryKeyNorm = recDetailsEntry
               ? (isLabel ? normalizeLabelId((recDetailsEntry as any)[0]) : normalizeArtistId((recDetailsEntry as any)[0]))
               : recNorm;
+            const entryDisplayName = !isLabel
+              ? ((recDetailsEntry as any)?.[1]?.details?.artist || entityObj.label || undefined)
+              : undefined;
+            const normEntryDisplay = entryDisplayName ? normalizeArtistId(entryDisplayName) : '';
             const entryTrailingIso = !isLabel ? extractTrailingCountryIso(entryKeyNorm) : null;
+            const entryMatchesDisplayExactly =
+              !isLabel &&
+              !/-[a-z]{2}$/i.test(entryKeyNorm) &&
+              Boolean(normEntryDisplay) &&
+              entryKeyNorm === normEntryDisplay;
             const entryBareNorm = !isLabel
-              ? (entryTrailingIso ? stripCountrySlug(entryKeyNorm, entryTrailingIso) : stripCountrySlug(entryKeyNorm)) || recNorm
+              ? (entryMatchesDisplayExactly
+                  ? entryKeyNorm
+                  : (entryTrailingIso ? stripCountrySlug(entryKeyNorm, entryTrailingIso) : stripCountrySlug(entryKeyNorm)) || recNorm)
               : recNorm;
 
             let disambiguatedCanonicalId = entryKeyNorm;
@@ -3419,7 +3513,8 @@ export const processCurationJob = onDocumentCreated({
               const originStr = (recDetailsEntry as any)[1]?.details?.origin;
               disambiguatedCanonicalId = canonicalizeArtistSlugWithOrigin(
                 entryBareNorm,
-                originStr || entryTrailingIso || undefined
+                originStr || entryTrailingIso || undefined,
+                entryDisplayName
               );
             }
 

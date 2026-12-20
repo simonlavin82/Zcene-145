@@ -59,6 +59,35 @@ function isValidLabelRootSlug(candidateSlug: string): boolean {
   return true;
 }
 
+/**
+ * Returns the leading-`"the-"` counterpart slug for a canonical label ID
+ * (e.g. `"the-pink"` -> `"pink"`, `"flenser"` -> `"the-flenser"`), while returning
+ * `null` for protected/stopword/short roots (`"the-records"`, `"the-label"`, `"the-x"`, `"the-the"`, `"xl"`).
+ * Keeps `normalizeCanonicalLabelId` lossless so genuine `"The X"` vs. `"X"` homonyms remain isolated.
+ */
+export function resolveLeadingTheLabelCounterpart(slug: string): string | null {
+  if (!slug || typeof slug !== 'string') return null;
+  const clean = toAsciiKebabSlug(slug);
+  if (!clean) return null;
+  if (clean.startsWith('the-')) {
+    const rest = stripLeadingTheFromSlug(clean);
+    return rest && rest !== clean && isValidLabelRootSlug(rest) ? rest : null;
+  }
+  return clean.length >= 3 && isValidLabelRootSlug(clean) ? `the-${clean}` : null;
+}
+
+function getLabelMatchKeyForReconciliation(rawOrCanon: string): string {
+  const canon = normalizeCanonicalLabelId(rawOrCanon);
+  if (!canon) return '';
+  if (canon.startsWith('the-')) {
+    const rest = stripLeadingTheFromSlug(canon);
+    if (rest && rest !== canon && isValidLabelRootSlug(rest)) {
+      return rest;
+    }
+  }
+  return canon;
+}
+
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -319,7 +348,9 @@ export function extractSiblingSceneLabelEdges(scenes: any[]): SiblingSceneLabelE
       }
 
       const { artistIso, artistBareNoThe } = getArtistMatchKeys(artistNode);
-      const labelCanon = getLabelCanonicalKey(labelNode);
+      const labelCanon = getLabelMatchKeyForReconciliation(
+        String(labelNode?.label || labelNode?.canonicalId || labelNode?.id || '')
+      );
       if (!artistBareNoThe || !labelCanon) continue;
 
       const key = `${artistBareNoThe}::${labelCanon}`;
@@ -427,6 +458,7 @@ export function reconcileSceneLabelLinks(
     return {
       node: labelNode,
       labelCanon,
+      labelMatchKey: getLabelMatchKeyForReconciliation(labelCanon),
       rosterNameKeys,
     };
   });
@@ -443,7 +475,7 @@ export function reconcileSceneLabelLinks(
 
     const explicitLabelSlugs = new Set<string>();
     for (const token of extractExplicitLabelTokensFromArtist(artistProfile, artistNode)) {
-      const slug = normalizeCanonicalLabelId(token);
+      const slug = getLabelMatchKeyForReconciliation(token);
       if (slug) explicitLabelSlugs.add(slug);
     }
 
@@ -458,7 +490,7 @@ export function reconcileSceneLabelLinks(
 
       // Signal 1: Cross-scene sibling label edges (ISO-compatible)
       if (siblingSceneLabelEdges && artistKeys.artistBareNoThe) {
-        const siblingKey = `${artistKeys.artistBareNoThe}::${labelEntry.labelCanon}`;
+        const siblingKey = `${artistKeys.artistBareNoThe}::${labelEntry.labelMatchKey}`;
         const siblingEntries = siblingSceneLabelEdges.get(siblingKey);
         if (siblingEntries && siblingEntries.length > 0) {
           const compatibleEntry =
@@ -479,7 +511,7 @@ export function reconcileSceneLabelLinks(
       }
 
       // Signal 2: Explicit artist label metadata
-      if (!matched && explicitLabelSlugs.has(labelEntry.labelCanon)) {
+      if (!matched && explicitLabelSlugs.has(labelEntry.labelMatchKey)) {
         matched = true;
       }
 

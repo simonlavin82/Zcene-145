@@ -5278,6 +5278,9 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(cleanArtistDisplayName('Vein.fm')).toBe('Vein.fm');
       expect(cleanArtistDisplayName('Klear - TH')).toBe('Klear');
       expect(cleanArtistDisplayName('Buggin United States')).toBe('Buggin');
+      expect(cleanArtistDisplayName('Boards of Canada')).toBe('Boards of Canada');
+      expect(cleanArtistDisplayName('The Presidents of the United States of America')).toBe('The Presidents of the United States of America');
+      expect(cleanArtistDisplayName('Made in Japan')).toBe('Made in Japan');
 
       const atdiNode = {
         id: 'scene-1::at-the-drive-in-us',

@@ -826,11 +826,24 @@ export const resolveExpectedOriginIsos = (expectedOriginOrIso?: string | null): 
   return extractAllOriginIsos(trimmed);
 };
 
+export const GRAMMATICAL_COUNTRY_PREFIX_RE =
+  /(?:^|[-_])(of|in|from|to|for|on|at|by|with|without|into|onto|over|under|near|across|through|around|against|versus|vs|and|or|the|a|an|de|del|du|des|da|di|la|le|les|el|los|las|van|von)$/i;
+
+/**
+ * Returns true when the slug prefix immediately preceding a trailing country-name word
+ * ends with a grammatical preposition, article, or connector (e.g. `"boards-of"` in
+ * `"boards-of-canada"`, `"the-presidents-of-the"` in `"the-presidents-of-the-united-states-of-america"`),
+ * indicating the country word is part of the artist's name rather than an origin routing suffix.
+ */
+export const isGrammaticalCountryNamePrefix = (prefix?: string | null): boolean =>
+  Boolean(prefix && GRAMMATICAL_COUNTRY_PREFIX_RE.test(prefix.trim()));
+
 /**
  * Extracts the trailing ISO-3166-1 alpha-2 code from an entity ID, supporting both
  * canonical 2-letter suffixes (`klear-th` -> `'th'`, `architects-uk` -> `'gb'`) AND
  * legacy full-country-word recovery (`klear-thailand` -> `'th'`, `buggin-united-states` -> `'us'`).
- * Never extracts a 2-letter suffix from a human display name containing spaces or uppercase letters.
+ * Never extracts a 2-letter suffix from a human display name containing spaces or uppercase letters,
+ * and never treats country words preceded by grammatical tokens (`boards-of-canada`) as suffixes.
  */
 export const extractTrailingCountryIso = (id?: string | null): string | null => {
   if (!id || typeof id !== 'string') return null;
@@ -851,6 +864,10 @@ export const extractTrailingCountryIso = (id?: string | null): string | null => 
   // 2. Check legacy full-country-word suffix (-thailand, -united-states, -south-korea, etc.)
   for (const { suffix, iso } of FULL_WORD_COUNTRY_SUFFIXES) {
     if (clean.length > suffix.length && clean.endsWith(suffix)) {
+      const prefix = clean.slice(0, clean.length - suffix.length);
+      if (isGrammaticalCountryNamePrefix(prefix)) {
+        return null;
+      }
       return iso;
     }
   }
@@ -871,7 +888,18 @@ const stripSingleCountrySlugPass = (
   for (const { suffix, iso } of FULL_WORD_COUNTRY_SUFFIXES) {
     const underscoreVariant = `_${suffix.slice(1)}`;
     if (lower.length > suffix.length && (lower.endsWith(suffix) || lower.endsWith(underscoreVariant))) {
-      return { prefix: cleanName.slice(0, cleanName.length - suffix.length), strippedIso: iso };
+      const prefix = cleanName.slice(0, cleanName.length - suffix.length);
+      if (isGrammaticalCountryNamePrefix(prefix)) {
+        break;
+      }
+      if (
+        !allowedIsos ||
+        allowedIsos.length === 0 ||
+        allowedIsos.some((allowedIso) => areCountryIsosCompatible(iso, allowedIso))
+      ) {
+        return { prefix, strippedIso: iso };
+      }
+      break;
     }
   }
 
@@ -924,8 +952,7 @@ export const stripCountrySlug = (
   while (guard++ < 3) {
     const nextPass = stripSingleCountrySlugPass(current, allowedIsos);
     if (!nextPass.strippedIso || nextPass.prefix === current) break;
-    const isNonTwoLetter = !/[-_][a-zA-Z]{2}$/.test(current);
-    if (nextPass.strippedIso === targetIso || targetIso === 'global' || isNonTwoLetter) {
+    if (nextPass.strippedIso === targetIso || targetIso === 'global') {
       current = nextPass.prefix;
     } else {
       break;
@@ -1204,7 +1231,8 @@ export function isEntitySeedMatch(seedNorm: string, candidateNorm: string): bool
  */
 export const canonicalizeEntitySlugWithCountry = (
   rawId: string,
-  countrySlugOrOrigin?: string | null
+  countrySlugOrOrigin?: string | null,
+  displayName?: string | null
 ): string => {
   const normId = normalizeEntitySlugInternal(rawId);
   if (!normId) return '';
@@ -1212,13 +1240,16 @@ export const canonicalizeEntitySlugWithCountry = (
   const resolvedIso = explicitIso || extractTrailingCountryIso(normId);
   if (!resolvedIso) return normId;
 
+  const normDisplay = displayName ? normalizeEntitySlugInternal(displayName) : '';
   let baseId = normId;
   let guard = 0;
   while (guard++ < 4) {
     const trailingIso = extractTrailingCountryIso(baseId);
-    const isLegacyOrNonCanonicalSuffix = Boolean(trailingIso) && (!/-[a-z]{2}$/i.test(baseId) || baseId.endsWith('-uk'));
-    if (trailingIso && (areCountryIsosCompatible(trailingIso, resolvedIso) || isLegacyOrNonCanonicalSuffix)) {
-      const pass = stripSingleCountrySlugPass(baseId);
+    if (trailingIso && areCountryIsosCompatible(trailingIso, resolvedIso)) {
+      if (!/-[a-z]{2}$/i.test(baseId) && normDisplay && baseId === normDisplay) {
+        break;
+      }
+      const pass = stripSingleCountrySlugPass(baseId, [resolvedIso]);
       if (!pass.strippedIso || pass.prefix === baseId) break;
       baseId = pass.prefix;
     } else {
@@ -1232,15 +1263,21 @@ export const canonicalizeEntitySlugWithCountry = (
  * Canonicalizes an artist slug with an origin hint ([Rule 2] & [Rule 36]):
  * - Preserves spaced/hyphenated band names ending in 2-letter ISO words when origin differs
  *   (e.g., `"end-it"` + `"Baltimore, MD, USA"` -> `"end-it-us"`).
+ * - Preserves country words that belong to the band's actual name (`"boards-of-canada"` + UK -> `"boards-of-canada-gb"`,
+ *   `"young-canada"` + Canada with displayName `"Young Canada"` -> `"young-canada-ca"`).
  * - Replaces legacy full-country-word suffixes, 3-letter suffixes, stacked `-usa-us`, or `-uk` aliases cleanly
  *   (e.g., `"klear-thailand"` + `"Bangkok, Thailand"` -> `"klear-th"`, `"brand-new-usa-us"` + `"USA"` -> `"brand-new-us"`).
  */
-export const canonicalizeArtistSlugWithOrigin = (rawId: string, origin?: string | null): string => {
+export const canonicalizeArtistSlugWithOrigin = (
+  rawId: string,
+  origin?: string | null,
+  displayName?: string | null
+): string => {
   const normId = normalizeEntitySlugInternal(rawId);
   if (!origin) return normId;
   const originSlug = extractCountrySlug(origin);
   if (!originSlug || originSlug === 'global') return normId;
-  return canonicalizeEntitySlugWithCountry(normId, originSlug);
+  return canonicalizeEntitySlugWithCountry(normId, originSlug, displayName);
 };
 
 export interface SlugDedupGuardOptions {

@@ -393,7 +393,7 @@ export const healOrphanedAsset = onCall({
             ? (Array.isArray(scrapeResult?.reconciledDiscography)
                 ? scrapeResult.reconciledDiscography
                 : applyEssentialAlbumBadges(
-                    sanitizeTextOnlyDiscography(synthesizedDetails.discography),
+                    sanitizeTextOnlyDiscography(synthesizedDetails.discography, searchArtistName),
                     synthesizedDetails.essentialAlbums
                   ))
             : [];

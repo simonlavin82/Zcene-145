@@ -1975,13 +1975,13 @@ const generateGraphDataBackend = async (artists, filters, cachedSubgraphsContext
     }
     if (isMultiSeed) {
         systemInstruction = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE
-            .replace('{{artists}}', artists);
+            .replace(/{{artists}}/g, () => artists);
         userPrompt = `Explore the genuine cultural, historical, and musical intersection of these seed artists: ${artists} from a blank slate. Map their crossover bridge and native scene ecosystems.`;
     }
     else if (isEnhancement) {
         const existingNodeIds = baseGraph.nodes.map(n => `"${n.id}" (${n.type})`).join(', ');
         systemInstruction = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE
-            .replace('{{existingNodeIds}}', existingNodeIds);
+            .replace('{{existingNodeIds}}', () => existingNodeIds);
         userPrompt = `Enhance the graph for these seed artists: ${artists}.`;
     }
     else {
@@ -2051,7 +2051,7 @@ const generateGraphDataBackend = async (artists, filters, cachedSubgraphsContext
         systemInstruction += `\n\nDISAMBIGUATION CONSTRAINTS (MANDATORY — DO NOT OVERRIDE):\n${scopedHintLines.join('\n')}`;
     }
     // Apply system instruction to the prompt template artists
-    const finalizedSystemInstruction = systemInstruction.replace(/{{artists}}/g, artists);
+    const finalizedSystemInstruction = systemInstruction.replace(/{{artists}}/g, () => artists);
     let jsonText = "";
     let data = null;
     let finalApiUsage = null;
@@ -3074,12 +3074,12 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
         rawLabelName: isLabelNode ? (structuredHints.rawLabelName || searchArtistName) : undefined,
     });
     let basePrompt = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE
-        .replace('{{nodeIdentifier}}', searchArtistName)
-        .replace('{{nodeType}}', node.type)
-        .replace('{{contextNodes}}', contextNodes)
-        .replace(/{{currentDate}}/g, currentDate);
+        .replace('{{nodeIdentifier}}', () => searchArtistName)
+        .replace('{{nodeType}}', () => node.type)
+        .replace('{{contextNodes}}', () => contextNodes)
+        .replace(/{{currentDate}}/g, () => currentDate);
     if (identityLockBlock) {
-        basePrompt = basePrompt.replace(/{{#if originHint}}[\s\S]*?{{\/if}}/g, identityLockBlock);
+        basePrompt = basePrompt.replace(/{{#if originHint}}[\s\S]*?{{\/if}}/g, () => identityLockBlock);
     }
     else {
         basePrompt = basePrompt.replace(/{{#if originHint}}[\s\S]*?{{\/if}}/g, '');
@@ -3408,7 +3408,9 @@ const GENRE_TAXONOMY = {
         'electronic rock', 'electro rock', 'synth rock', 'industrial rock', 'rap rock',
         'emo', 'midwest emo', 'screamo', 'skramz', 'emoviolence', 'post hardcore', 'hardcore punk',
         'pop punk', 'skate punk', 'melodic hardcore', 'shoegaze', 'math rock', 'post punk',
-        'dream pop', 'slowcore', 'britpop', 'new wave', 'no wave', 'darkwave', 'coldwave',
+        'dream pop', 'twee', 'twee pop', 'c86', 'jangle pop', 'noise pop', 'power pop',
+        'chamber pop', 'baroque pop', 'bedroom pop', 'mod revival', 'neo psychedelia', 'psychedelia',
+        'slowcore', 'britpop', 'new wave', 'no wave', 'darkwave', 'coldwave',
         'goth', 'gothic', 'industrial', 'krautrock', 'stoner', 'sludge', 'doom', 'thrash',
         'crust', 'powerviolence', 'metalcore', 'deathcore', 'mathcore', 'post metal', 'blackgaze',
         'riot grrrl', 'queercore', 'psychobilly', 'digital hardcore', 'new york hardcore', 'nyhc',
@@ -3417,7 +3419,9 @@ const GENRE_TAXONOMY = {
     ],
     'alternative': [
         'alternative', 'alternative rock', 'indie', 'indie rock', 'indie pop', 'grunge',
-        'post punk', 'new wave', 'no wave', 'shoegaze', 'dream pop', 'slowcore', 'britpop',
+        'post punk', 'new wave', 'no wave', 'shoegaze', 'dream pop', 'twee', 'twee pop', 'c86',
+        'jangle pop', 'noise pop', 'power pop', 'chamber pop', 'baroque pop', 'bedroom pop',
+        'mod revival', 'neo psychedelia', 'psychedelia', 'slowcore', 'britpop',
         'emo', 'midwest emo', 'post hardcore', 'math rock', 'noise rock', 'goth', 'darkwave',
         'industrial', 'art rock', 'krautrock', 'post rock', 'college rock'
     ],
@@ -3541,7 +3545,28 @@ const COMPOUND_GENRE_PHRASES = [
     ['ska punk', ['punk', 'rock', 'reggae']],
     ['soul punk', ['punk', 'rock', 'r b soul']],
     ['dream pop', ['rock', 'alternative', 'pop']],
+    ['dreampop', ['rock', 'alternative', 'pop']],
     ['indie pop', ['rock', 'alternative', 'pop']],
+    ['indiepop', ['rock', 'alternative', 'pop']],
+    ['twee pop', ['rock', 'alternative', 'pop']],
+    ['jangle pop', ['rock', 'alternative', 'pop']],
+    ['noise pop', ['rock', 'alternative', 'pop']],
+    ['power pop', ['rock', 'alternative', 'pop']],
+    ['chamber pop', ['rock', 'alternative', 'pop']],
+    ['baroque pop', ['rock', 'alternative', 'pop']],
+    ['psychedelic pop', ['rock', 'alternative', 'pop']],
+    ['psych pop', ['rock', 'alternative', 'pop']],
+    ['bedroom pop', ['rock', 'alternative', 'pop']],
+    ['lo fi pop', ['rock', 'alternative', 'pop']],
+    ['lofi pop', ['rock', 'alternative', 'pop']],
+    ['garage pop', ['rock', 'alternative', 'pop']],
+    ['fuzz pop', ['rock', 'alternative', 'pop']],
+    ['sunshine pop', ['rock', 'alternative', 'pop']],
+    ['alt pop', ['rock', 'alternative', 'pop']],
+    ['altpop', ['rock', 'alternative', 'pop']],
+    ['alternative pop', ['rock', 'alternative', 'pop']],
+    ['hypnagogic pop', ['rock', 'alternative', 'pop', 'electronic']],
+    ['sophisti pop', ['pop', 'alternative', 'rock']],
     ['art pop', ['pop', 'rock', 'alternative']],
     ['singer songwriter', ['singer songwriter']],
     ['drum and bass', ['electronic']],
@@ -5313,14 +5338,13 @@ const cleanSongQueryAlbumTitle = (title) => {
 };
 exports.cleanSongQueryAlbumTitle = cleanSongQueryAlbumTitle;
 /**
- * V47.14: Year-Aware Deterministic Discography Deduplication.
+ * V47.14 / V49: Year-Aware Deterministic Discography Deduplication.
  * Deduplicates Discography items by:
  * 1. `itunesCollectionId` (when present and > 0)
- * 2. `${normClean}::${releaseYear}` (clean normalized title + release year, preserving multi-year self-titled albums)
- * 3. Empty-year guard: prevents a yearless duplicate from slipping past a dated item of the same title
- *    (and upgrades a prior yearless item in-place if a dated duplicate arrives later).
+ * 2. When `isBareSelfTitled` (requires `cleanArtistName`): `${normClean}::${releaseYear}` (preserving multi-year self-titled albums like Weezer / American Football)
+ * 3. For all non-self-titled titles (or when `cleanArtistName` is omitted): strict `normClean` collapsing reissue duplicates across release years while upgrading empty `releaseYear` / missing `itunesCollectionId` and merging `isEssential`.
  */
-const deduplicateDiscographyItems = (items) => {
+const deduplicateDiscographyItems = (items, cleanArtistName) => {
     if (!Array.isArray(items) || items.length === 0)
         return [];
     const seenCollectionIds = new Set();
@@ -5346,7 +5370,37 @@ const deduplicateDiscographyItems = (items) => {
         const normClean = normalizeAlbumTitle(cleanName) || cleanName.toLowerCase().trim();
         const year = String(item.releaseYear || '').trim();
         const titleYearKey = `${normClean}::${year}`;
-        if (year.length > 0) {
+        const isBareST = Boolean(cleanArtistName) &&
+            isSelfTitledAlbumMatch(normClean, cleanArtistName) &&
+            !hasQualifyingDescriptor(item.albumName);
+        if (!isBareST) {
+            const prevIdx = seenNormToIndex.get(normClean);
+            if (prevIdx !== undefined) {
+                const existing = deduped[prevIdx];
+                const needsYearUpgrade = !existing.releaseYear && year.length > 0;
+                const needsCidUpgrade = !existing.itunesCollectionId && cid !== undefined;
+                const needsEssentialUpgrade = Boolean(item.isEssential && !existing.isEssential);
+                if (needsYearUpgrade || needsCidUpgrade || needsEssentialUpgrade) {
+                    deduped[prevIdx] = {
+                        ...existing,
+                        ...(needsYearUpgrade ? { releaseYear: year } : {}),
+                        ...(needsCidUpgrade ? { itunesCollectionId: cid } : {}),
+                        ...(needsEssentialUpgrade ? { isEssential: true } : {}),
+                    };
+                    if (needsYearUpgrade) {
+                        seenTitleYearKeys.delete(`${normClean}::`);
+                        seenTitleYearKeys.add(titleYearKey);
+                        titleYearToIndex.set(titleYearKey, prevIdx);
+                    }
+                    if (needsCidUpgrade && cid !== undefined) {
+                        seenCollectionIds.add(cid);
+                        cidToIndex.set(cid, prevIdx);
+                    }
+                }
+                continue;
+            }
+        }
+        else if (year.length > 0) {
             if (seenTitleYearKeys.has(titleYearKey)) {
                 const existingIdx = titleYearToIndex.get(titleYearKey);
                 if (existingIdx !== undefined && item.isEssential && !deduped[existingIdx].isEssential) {
@@ -5406,7 +5460,7 @@ exports.deduplicateDiscographyItems = deduplicateDiscographyItems;
  * Sanitizes and deduplicates Gemini's text-only discography on Tier 4 iTunes misses,
  * stripping any unverified `itunesCollectionId` fields while preserving `{ albumName, releaseYear }`.
  */
-const sanitizeTextOnlyDiscography = (discography) => {
+const sanitizeTextOnlyDiscography = (discography, cleanArtistName) => {
     if (!Array.isArray(discography) || discography.length === 0)
         return [];
     const stripped = [];
@@ -5422,7 +5476,7 @@ const sanitizeTextOnlyDiscography = (discography) => {
             ...(item.isEssential ? { isEssential: true } : {}),
         });
     }
-    return (0, genreNormalization_1.sortDiscographyChronologically)((0, exports.deduplicateDiscographyItems)(stripped));
+    return (0, genreNormalization_1.sortDiscographyChronologically)((0, exports.deduplicateDiscographyItems)(stripped, cleanArtistName));
 };
 exports.sanitizeTextOnlyDiscography = sanitizeTextOnlyDiscography;
 /**
@@ -5577,7 +5631,7 @@ const diagnoseDroppedLlmAlbum = (item, rawItunesCollections, sanityAlbumSet, ite
 const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cleanArtistName, context, options) => {
     const emitDropLogs = options?.emitDropLogs !== false;
     if (!Array.isArray(itunesAlbums) || itunesAlbums.length === 0) {
-        const deduped = (0, exports.deduplicateDiscographyItems)(llmDiscography || []);
+        const deduped = (0, exports.deduplicateDiscographyItems)(llmDiscography || [], cleanArtistName);
         return {
             reconciled: deduped,
             matchedLlmCount: deduped.length,
@@ -5658,11 +5712,15 @@ const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cl
     }
     const consumedCollectionIds = new Set();
     const consumedTitleYearKeys = new Set();
+    const consumedNonSelfTitledKeys = new Set();
     const getAlbumKeyBase = (alb) => alb.isSymbolOnly ? `sym:${alb.symbolKey}` : alb.normTitle;
+    const isAnySelfTitled = (alb) => alb.isBareSelfTitled || (!alb.isSymbolOnly && isSelfTitledAlbumMatch(alb.normTitle, cleanArtistName));
     const isItunesAlbConsumed = (alb) => {
         if (alb.collectionId !== undefined && consumedCollectionIds.has(alb.collectionId))
             return true;
         const keyBase = getAlbumKeyBase(alb);
+        if (!isAnySelfTitled(alb) && consumedNonSelfTitledKeys.has(keyBase))
+            return true;
         const key = `${keyBase}::${alb.year || ''}`;
         if (consumedTitleYearKeys.has(key))
             return true;
@@ -5674,7 +5732,11 @@ const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cl
     const markItunesAlbConsumed = (alb) => {
         if (alb.collectionId !== undefined)
             consumedCollectionIds.add(alb.collectionId);
-        consumedTitleYearKeys.add(`${getAlbumKeyBase(alb)}::${alb.year || ''}`);
+        const keyBase = getAlbumKeyBase(alb);
+        consumedTitleYearKeys.add(`${keyBase}::${alb.year || ''}`);
+        if (!isAnySelfTitled(alb)) {
+            consumedNonSelfTitledKeys.add(keyBase);
+        }
     };
     const validLlmEntries = [];
     if (Array.isArray(llmDiscography)) {
@@ -5820,9 +5882,12 @@ const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cl
                 const titleYearKey = `${albNorm}::${albYear}`;
                 if (consumedTitleYearKeys.has(titleYearKey))
                     continue;
+                if (consumedNonSelfTitledKeys.has(albNorm))
+                    continue;
                 if (validCollectionId !== undefined)
                     consumedCollectionIds.add(validCollectionId);
                 consumedTitleYearKeys.add(titleYearKey);
+                consumedNonSelfTitledKeys.add(albNorm);
                 matchedByIndex[i] = {
                     albumName: cleanTitle || rawTitle,
                     releaseYear: String(albYear),
@@ -5957,7 +6022,7 @@ const reconcileDiscographyWithITunesDetailed = (llmDiscography, itunesAlbums, cl
         }
     }
     return {
-        reconciled: (0, exports.deduplicateDiscographyItems)(reconciled),
+        reconciled: (0, exports.deduplicateDiscographyItems)(reconciled, cleanArtistName),
         matchedLlmCount,
         unmatchedLlmCount,
         dropWarnings,
@@ -6460,7 +6525,7 @@ const createArtistScopedRateControl = (options) => {
 };
 const scrapeClassicalComposerArtworkBackend = async (artistName, genre, discography, foundedYear, options) => {
     const cleanArtistName = (0, isoCountries_1.stripCountrySlug)(artistName).trim();
-    const decoratedTextDiscography = (0, exports.applyEssentialAlbumBadges)((0, exports.sanitizeTextOnlyDiscography)(discography), options?.essentialAlbums, 2);
+    const decoratedTextDiscography = (0, exports.applyEssentialAlbumBadges)((0, exports.sanitizeTextOnlyDiscography)(discography, cleanArtistName), options?.essentialAlbums, 2);
     const identity = (0, exports.parseClassicalComposerIdentity)(cleanArtistName);
     if (!identity.surname) {
         return {
@@ -7529,7 +7594,7 @@ const scrapeImageUrlBackend = async (artistName, type, genre, summary, origin, d
         }
     }
     // --- Tier 4: Reject Unverified Lone Wolves / Fail-Fast (Rule 38 Text-Only Discography Preservation) ---
-    const preservedTextDiscography = (0, exports.sanitizeTextOnlyDiscography)(discography);
+    const preservedTextDiscography = (0, exports.sanitizeTextOnlyDiscography)(discography, cleanArtistName);
     const tier4ReasonTag = artistRateState.rateLimited
         ? ' (rate-limited)'
         : artistRateState.deadlineReached

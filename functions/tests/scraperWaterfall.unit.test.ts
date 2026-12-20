@@ -2891,11 +2891,14 @@ describe('Rule 38: Offline Unit Tests — Scraper Waterfall, Artwork Priority & 
       ).toEqual([{ albumName: 'Horizon', releaseYear: '2002', itunesCollectionId: 493669654 }]);
 
       // Case E: Multi-year self-titled / same-title albums (American Football 1999 vs 2016 vs 2019; Weezer 1994 vs 2001) are preserved!
-      const multiYearSelfTitled = deduplicateDiscographyItems([
-        { albumName: 'American Football', releaseYear: '1999', itunesCollectionId: 3001 },
-        { albumName: 'American Football', releaseYear: '2016', itunesCollectionId: 3002 },
-        { albumName: 'American Football', releaseYear: '2019', itunesCollectionId: 3003 },
-      ]);
+      const multiYearSelfTitled = deduplicateDiscographyItems(
+        [
+          { albumName: 'American Football', releaseYear: '1999', itunesCollectionId: 3001 },
+          { albumName: 'American Football', releaseYear: '2016', itunesCollectionId: 3002 },
+          { albumName: 'American Football', releaseYear: '2019', itunesCollectionId: 3003 },
+        ],
+        'American Football'
+      );
       expect(multiYearSelfTitled).toHaveLength(3);
       expect(multiYearSelfTitled.map((d) => d.releaseYear)).toEqual(['1999', '2016', '2019']);
 
@@ -7567,6 +7570,166 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
       } finally {
         fetchSpy.mockRestore();
       }
+    });
+  });
+
+  describe('Production Pipeline Fixes (Items 1, 3 & 4)', () => {
+    it('Item 1: static guard ensures dynamic template .replace() interpolations use callback replacements', () => {
+      const curatorSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/curatorService.ts'), 'utf8');
+      const geminiSrc = fs.readFileSync(path.resolve(__dirname, '../../services/geminiService.ts'), 'utf8');
+      const serverSrc = fs.readFileSync(path.resolve(__dirname, '../../server.js'), 'utf8');
+
+      expect(curatorSrc).toContain(".replace('{{nodeIdentifier}}', () => searchArtistName)");
+      expect(curatorSrc).toContain(".replace(/{{#if originHint}}[\\s\\S]*?{{\\/if}}/g, () => identityLockBlock)");
+      expect(curatorSrc).toContain(".replace(/{{artists}}/g, () => artists)");
+      expect(curatorSrc).toContain(".replace('{{existingNodeIds}}', () => existingNodeIds)");
+
+      expect(geminiSrc).toContain(".replace('{{nodeIdentifier}}', () => node.id)");
+      expect(geminiSrc).toContain(".replace(/{{artists}}/g, () => artists)");
+      expect(geminiSrc).toContain(".replace('{{existingNodeIds}}', () => existingNodeIds)");
+
+      expect(serverSrc).toContain(".replace('{{nodeIdentifier}}', () => artistName)");
+      expect(serverSrc).toContain("html.replace('</head>', () => `${ogTags}</head>`)");
+    });
+
+    it('Item 3: indie/alt/guitar Pop compounds overlap Alternative & Rock while pure mainstream Pop stays isolated, rescuing Talulah Gosh at Tier 1', async () => {
+      const altPopSubgenres = [
+        'Twee Pop', 'Jangle Pop', 'Noise Pop', 'Power Pop', 'Chamber Pop',
+        'Baroque Pop', 'Bedroom Pop', 'Psychedelic Pop', 'Psych Pop',
+        'Dream Pop', 'Indie Pop', 'Alt-Pop', 'C86',
+      ];
+      for (const g of altPopSubgenres) {
+        expect(evaluateGenreMatch('Alternative', g, ''), `Alternative vs ${g}`).toBe(true);
+        expect(evaluateGenreMatch('Rock', g, ''), `Rock vs ${g}`).toBe(true);
+      }
+
+      const purePopSubgenres = ['Pop', 'Teen Pop', 'K-Pop', 'J-Pop', 'C-Pop', 'Europop', 'Dance Pop'];
+      for (const g of purePopSubgenres) {
+        expect(evaluateGenreMatch('Alternative', g, ''), `Alternative must reject ${g}`).toBe(false);
+      }
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('term=Talulah%20Gosh&entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 259777592, artistName: 'Talulah Gosh', primaryGenreName: 'Alternative' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=259777592&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 259777592,
+                  artistName: 'Talulah Gosh',
+                  collectionId: 259777600,
+                  collectionName: 'Backwash',
+                  primaryGenreName: 'Alternative',
+                  releaseDate: '1996-01-01T08:00:00Z',
+                  trackCount: 24,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/talulah/backwash/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Talulah Gosh',
+          'artist',
+          'Twee Pop',
+          'Oxford twee pop band central to the C86 scene.',
+          'Oxford, United Kingdom',
+          [{ albumName: 'Backwash', releaseYear: '1996' }],
+          'gb',
+          '1986'
+        );
+        expect(res.itunesArtistId).toBe(259777592);
+        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/talulah/backwash/600x600bb.jpg');
+        expect(res.reconciledDiscography).toEqual([
+          { albumName: 'Backwash', releaseYear: '1996', itunesCollectionId: 259777600 },
+        ]);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('Item 4: deduplicateDiscographyItems collapses non-self-titled reissues while preserving multi-year bare self-titled LPs, and backfill skips duplicate reissues', () => {
+      // Non-self-titled reissues collapse to 1 item while preserving isEssential
+      const flatmatesDeduped = deduplicateDiscographyItems(
+        [
+          { albumName: "Potpourri: Hits, Mixes and Demos '85-'74", releaseYear: '1988', itunesCollectionId: 1001 },
+          { albumName: "Potpourri: Hits, Mixes and Demos '85-'74", releaseYear: '2005', itunesCollectionId: 2002, isEssential: true },
+        ],
+        'The Flatmates'
+      );
+      expect(flatmatesDeduped).toEqual([
+        { albumName: "Potpourri: Hits, Mixes and Demos '85-'74", releaseYear: '1988', itunesCollectionId: 1001, isEssential: true },
+      ]);
+
+      const shopDeduped = deduplicateDiscographyItems(
+        [
+          { albumName: 'Will Anything Happen', releaseYear: '1986', itunesCollectionId: 101 },
+          { albumName: 'Will Anything Happen', releaseYear: '2006', itunesCollectionId: 202 },
+        ],
+        'Shop Assistants'
+      );
+      expect(shopDeduped).toHaveLength(1);
+      expect(shopDeduped[0].releaseYear).toBe('1986');
+
+      // Bare self-titled albums stay distinct across release years
+      const weezerDeduped = deduplicateDiscographyItems(
+        [
+          { albumName: 'Weezer', releaseYear: '1994', itunesCollectionId: 1 },
+          { albumName: 'Weezer', releaseYear: '2001', itunesCollectionId: 2 },
+          { albumName: 'Weezer', releaseYear: '2008', itunesCollectionId: 3 },
+        ],
+        'Weezer'
+      );
+      expect(weezerDeduped.map((d) => d.releaseYear)).toEqual(['1994', '2001', '2008']);
+
+      const afDeduped = deduplicateDiscographyItems(
+        [
+          { albumName: 'American Football', releaseYear: '1999', itunesCollectionId: 11 },
+          { albumName: 'American Football', releaseYear: '2016', itunesCollectionId: 22 },
+          { albumName: 'American Football', releaseYear: '2019', itunesCollectionId: 33 },
+        ],
+        'American Football'
+      );
+      expect(afDeduped.map((d) => d.releaseYear)).toEqual(['1999', '2016', '2019']);
+
+      // Reconcile backfill skips the 2006 duplicate reissue (cid 202) and pulls 2 genuinely distinct albums
+      const shopReconciled = reconcileDiscographyWithITunes(
+        [{ albumName: 'Will Anything Happen', releaseYear: '1986' }],
+        [
+          { wrapperType: 'collection', artistId: 500, collectionId: 101, collectionName: 'Will Anything Happen', primaryGenreName: 'Alternative', releaseDate: '1986-01-01T08:00:00Z', trackCount: 12 },
+          { wrapperType: 'collection', artistId: 500, collectionId: 202, collectionName: 'Will Anything Happen', primaryGenreName: 'Alternative', releaseDate: '2006-01-01T08:00:00Z', trackCount: 12 },
+          { wrapperType: 'collection', artistId: 500, collectionId: 303, collectionName: 'Safety Net', primaryGenreName: 'Alternative', releaseDate: '1986-04-01T08:00:00Z', trackCount: 4 },
+          { wrapperType: 'collection', artistId: 500, collectionId: 404, collectionName: "I Don't Wanna Be Friends With You", primaryGenreName: 'Alternative', releaseDate: '1986-09-01T08:00:00Z', trackCount: 4 },
+        ],
+        'Shop Assistants',
+        { genre: 'Indie Pop', summary: 'Scottish indie-pop band.', foundedYear: '1984' }
+      );
+      expect(shopReconciled.map((d) => d.itunesCollectionId)).toEqual([101, 303, 404]);
+      expect(shopReconciled.map((d) => d.albumName)).toEqual([
+        'Will Anything Happen',
+        'Safety Net',
+        "I Don't Wanna Be Friends With You",
+      ]);
     });
   });
 });

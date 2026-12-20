@@ -1171,12 +1171,12 @@ export const generateGraphData = async (
 
       if (isMultiSeed) {
           systemInstruction = GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE
-              .replace('{{artists}}', artists);
+              .replace(/{{artists}}/g, () => artists);
           userPrompt = `Explore the genuine cultural, historical, and musical intersection of these seed artists: ${artists} from a blank slate. Map their crossover bridge and native scene ecosystems.`;
       } else if (isEnhancement) {
           const existingNodeIds = baseGraph.nodes.map(n => `"${n.id}" (${n.type})`).join(', ');
           systemInstruction = GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE
-              .replace('{{existingNodeIds}}', existingNodeIds);
+              .replace('{{existingNodeIds}}', () => existingNodeIds);
           userPrompt = `Enhance the graph for these seed artists: ${artists}.`;
       } else {
           systemInstruction = GENERATE_GRAPH_PROMPT_TEMPLATE;
@@ -1261,7 +1261,7 @@ export const generateGraphData = async (
         systemInstruction: {
           parts: [
             {
-              text: systemInstruction.replace(/{{artists}}/g, artists)
+              text: systemInstruction.replace(/{{artists}}/g, () => artists)
             }
           ]
         },
@@ -1922,15 +1922,15 @@ export const fetchNodeDetails = async (node: Node, graphData: GraphData, seedArt
     const currentDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
     let prompt = FETCH_NODE_DETAILS_PROMPT_TEMPLATE
-        .replace('{{nodeIdentifier}}', node.id)
-        .replace('{{nodeType}}', node.type)
-        .replace('{{seedArtists}}', seedArtists)
-        .replace('{{contextNodes}}', contextNodes)
-        .replace(/{{currentDate}}/g, currentDate);
+        .replace('{{nodeIdentifier}}', () => node.id)
+        .replace('{{nodeType}}', () => node.type)
+        .replace('{{seedArtists}}', () => seedArtists)
+        .replace('{{contextNodes}}', () => contextNodes)
+        .replace(/{{currentDate}}/g, () => currentDate);
         
     if (originHint) {
         prompt = prompt.replace(/{{#if originHint}}[\s\S]*?{{originHint}}[\s\S]*?{{\/if}}/g, 
-            `- **Origin Hint (CRITICAL):** Details for: ${originHint}.`);
+            () => `- **Origin Hint (CRITICAL):** Details for: ${originHint}.`);
     } else {
         prompt = prompt.replace(/{{#if originHint}}[\s\S]*?{{\/if}}/g, '');
     }
