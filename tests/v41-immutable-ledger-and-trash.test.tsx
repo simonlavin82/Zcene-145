@@ -25,6 +25,10 @@ import {
   tokensToUsd,
   usdToGbp,
 } from '../shared/tokenEconomy';
+import {
+  GENRE_COVERAGE_ROWS,
+  POSITIVE_TAXONOMY_KEYS,
+} from '../shared/genreSmokeCanaries';
 
 const mockHttpsCallable = vi.fn();
 const mockGetDocs = vi.fn();
@@ -754,7 +758,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('38 test suites (1075 unit/integration tests');
+      expect(runbookContent).toContain('38 test suites (1076 unit/integration tests');
+      expect(runbookContent).not.toContain('38 test suites (1075 unit/integration tests');
+      expect(runbookContent).not.toContain('1075 unit/integration tests');
       expect(runbookContent).not.toContain('38 test suites (1068 unit/integration tests');
       expect(runbookContent).not.toContain('1068 unit/integration tests');
       expect(runbookContent).not.toContain('38 test suites (1064 unit/integration tests');
@@ -979,6 +985,52 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(truthContent).toContain('status: \'deleted\'');
       expect(engineContent).toContain('status: \'trashed\'');
       expect(engineContent).toContain('status: \'deleted\'');
+    });
+
+    it('enforces GENRE_TAXONOMY-to-canary parity, zero em-dashes, and opt-in live smoke isolation', () => {
+      const curatorSrc = fs.readFileSync(
+        path.resolve(__dirname, '../functions/src/services/curatorService.ts'),
+        'utf8'
+      );
+      const canariesSrc = fs.readFileSync(
+        path.resolve(__dirname, '../shared/genreSmokeCanaries.ts'),
+        'utf8'
+      );
+      const rootPkg = JSON.parse(
+        fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8')
+      );
+      const fnPkg = JSON.parse(
+        fs.readFileSync(path.resolve(__dirname, '../functions/package.json'), 'utf8')
+      );
+
+      // Extract top-level keys from GENRE_TAXONOMY in curatorService.ts
+      const taxonomyBlockMatch = curatorSrc.match(
+        /const\s+GENRE_TAXONOMY:\s*Record<string,\s*string\[\]>\s*=\s*\{([\s\S]*?)\n\};/
+      );
+      expect(taxonomyBlockMatch).not.toBeNull();
+      const taxonomyKeys = Array.from(
+        taxonomyBlockMatch![1].matchAll(/^\s*'([^']+)':\s*\[/gm)
+      ).map((m) => m[1]);
+
+      expect(taxonomyKeys.length).toBeGreaterThan(0);
+      expect(new Set(POSITIVE_TAXONOMY_KEYS)).toEqual(new Set(taxonomyKeys));
+      expect(POSITIVE_TAXONOMY_KEYS).toHaveLength(taxonomyKeys.length);
+
+      // Fail-closed negative bouncer row must exist with reject canaries
+      const bouncerRow = GENRE_COVERAGE_ROWS.find((r) => r.taxonomyKey === 'negative_bouncer');
+      expect(bouncerRow).toBeDefined();
+      expect(bouncerRow!.canaries.length).toBeGreaterThanOrEqual(2);
+      expect(bouncerRow!.canaries.every((c) => c.expectedOutcome === 'reject')).toBe(true);
+
+      // Zero em-dashes in shared canary registry
+      expect(canariesSrc).not.toContain('\u2014');
+
+      // Opt-in live smoke test must stay isolated from npm test & deploy:safe
+      expect(rootPkg.scripts['test:live-itunes']).toContain('functions/tests/scraperWaterfall.test.ts');
+      expect(rootPkg.scripts.test).not.toContain('scraperWaterfall.test.ts');
+      expect(rootPkg.scripts['deploy:safe']).not.toContain('test:live-itunes');
+      expect(rootPkg.scripts['deploy:safe']).not.toContain('scraperWaterfall.test.ts');
+      expect(fnPkg.scripts.test).toContain('--exclude tests/scraperWaterfall.test.ts');
     });
   });
 

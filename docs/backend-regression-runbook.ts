@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 38 test suites (1075 unit/integration tests; backend subset: 11 suites, 288 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 38 test suites (1076 unit/integration tests; backend subset: 11 suites, 288 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (38 test files, 1075 offline deterministic tests)
+# Run entire full-stack regression test suite (38 test files, 1076 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 288 offline tests)
@@ -27,7 +27,8 @@ npx vitest run functions/tests/bioScannabilityAndGrounding.test.ts
 # Run offline iTunes 4-tier scraper unit tests (ItunesPacer 3.5s pacing/cooldown/deadline, 21-category compound-first genre taxonomy, DJ/vinyl backfill & pre-digital era gate, spacing & Leading-The fallbacks, Electronic Hardcore disambiguation, Tier 3B song/vinyl/reissue/compilation rescue, format-stripping & discography reconciliation)
 npx vitest run functions/tests/scraperWaterfall.unit.test.ts
 
-# Run live iTunes API smoke tests (opt-in, hits live Apple iTunes endpoints — excluded from deploy:safe)
+# Run live paced cross-genre iTunes smoke suite (20 rows / 26 canaries from shared/genreSmokeCanaries.ts, $0.00 AI cost, opt-in only: excluded from npm test & deploy:safe)
+# Supports LIVE_SMOKE_MODE=full|frontdoor|scraper, LIVE_SMOKE_FAMILY=<key>, and LIVE_SMOKE_INCLUDE_LEGACY=true
 npm run test:live-itunes
 
 # Run frontend core tests

@@ -315,6 +315,30 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
     const singleColGrids = container.querySelectorAll('.print\\:grid-cols-1');
     expect(singleColGrids.length).toBeGreaterThanOrEqual(3);
 
+    // Genre Coverage & Live Smoke Matrix inside #runbooks
+    const runbooksSection = container.querySelector('#runbooks');
+    const matrix = screen.getByTestId('engine-genre-coverage-matrix');
+    expect(runbooksSection?.contains(matrix)).toBe(true);
+    expect(matrix.textContent).toContain('npm run test:live-itunes');
+    expect(matrix.textContent).toContain('19 Families + Bouncer');
+    expect(matrix.textContent).toContain('Fail-Closed Bouncer');
+    expect(matrix.textContent).toContain('Singer / Songwriter');
+    expect(matrix.textContent).toContain('New Age & Ambient');
+    expect(matrix.textContent).not.toContain('\u2014');
+
+    const matrixTableWrap = screen.getByTestId('engine-genre-coverage-table');
+    expect(matrixTableWrap.className).toContain('print:block');
+    const matrixMobile = screen.getByTestId('engine-genre-coverage-mobile');
+    expect(matrixMobile.className).toContain('print:hidden');
+    const filterInput = screen.getByTestId('engine-genre-filter-input');
+    expect(filterInput.parentElement?.className).toContain('print:hidden');
+
+    // Interactive client-side filter works cleanly on desktop table & mobile list
+    fireEvent.change(filterInput, { target: { value: 'Angerfist' } });
+    expect(matrixTableWrap.textContent).toContain('Electronic & Dance');
+    expect(matrixTableWrap.textContent).not.toContain('Miles Davis');
+    fireEvent.change(filterInput, { target: { value: '' } });
+
     let capturedTitle = '';
     printSpy.mockImplementation(() => {
       capturedTitle = document.title;
@@ -328,6 +352,28 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
     const { container } = render(<HelpPage {...basePageProps()} />);
     expect(screen.getByTestId('help-print-masthead')).toHaveTextContent('ZCENE · HELP GUIDE');
     expect(container.querySelectorAll('.print-preserve-surface').length).toBeGreaterThanOrEqual(6);
+
+    // What Zcene Can Do callout (exact approved copy, print-safe without dark specimen preserve)
+    const whatBox = screen.getByTestId('help-what-zcene-can-do');
+    expect(whatBox.className).toContain('zcene-print-keep');
+    expect(whatBox.className).not.toContain('print-preserve-surface');
+    expect(whatBox.textContent).toContain(
+      'Zcene is built around real scenes, established releases, and cultural lineage. Before a board comes together, every artist you add is checked against music history and live catalog records so your Connections, Deep Cuts, and Zines stay grounded in real music rather than guesswork.'
+    );
+    expect(whatBox.textContent).toContain(
+      'Because Zcene relies on established catalogs, brand-new acts, hyper-local bands, and artists with very small or unindexed releases may not be ready to explore just yet. If an artist does not go through, try a closely linked peer, label mate, or scene pioneer to open up the exact same territory.'
+    );
+    expect(whatBox.textContent).toContain(
+      'Across that archive, Zcene spans hundreds of thousands of established artists, hundreds of genres and micro-scenes, and decades of global recorded music. Blend up to 5 scenes on a single board to build customized Connections and personalized, shareable digital Zines.'
+    );
+    expect(whatBox.textContent).not.toContain('\u2014');
+
+    // Troubleshooting pointer card ("When an Artist Isn't Accepted")
+    const tsCard = screen.getByTestId('help-troubleshooting-verification');
+    expect(tsCard.className).toContain('zcene-print-keep');
+    expect(tsCard.textContent).toContain("When an Artist Isn't Accepted");
+    expect(tsCard.textContent).toContain('What Zcene Can Do');
+    expect(tsCard.textContent).not.toContain('\u2014');
 
     let capturedTitle = '';
     printSpy.mockImplementation(() => {

@@ -10,6 +10,11 @@ import { Pill } from './ui/Primitives';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { extractBlockArtistChips, buildGoogleImagesSearchUrl, partitionBlockIndicesIntoThreeColumns, estimateEditorialBlockHeight } from './DetailsPanel';
 import { normalizeZineTitle } from '../shared/multiSceneUtils';
+import {
+    GENRE_COVERAGE_ROWS,
+    GENRE_COVERAGE_META,
+    POSITIVE_TAXONOMY_KEYS,
+} from '../shared/genreSmokeCanaries';
 
 interface SourcePageProps {
     onNavigate: (view: View) => void;
@@ -813,6 +818,228 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
     );
 };
 
+const GenreCoverageMatrix: React.FC = () => {
+    const [filterQuery, setFilterQuery] = useState('');
+
+    const allVerified = useMemo(
+        () => GENRE_COVERAGE_ROWS.every((row) => row.status === 'verified'),
+        []
+    );
+    const verifiedCount = useMemo(
+        () => GENRE_COVERAGE_ROWS.filter((row) => row.status === 'verified').length,
+        []
+    );
+
+    const filteredRows = useMemo(() => {
+        const q = filterQuery.trim().toLowerCase();
+        if (!q) return GENRE_COVERAGE_ROWS;
+        return GENRE_COVERAGE_ROWS.filter((row) => {
+            const haystack = [
+                row.displayName,
+                row.taxonomyKey,
+                row.subgenresAndEdgeCases,
+                ...row.canaries.flatMap((c) => [
+                    c.artistName,
+                    c.genreLabel,
+                    c.storefrontIso,
+                    c.edgeCaseTag || '',
+                ]),
+            ]
+                .join(' ')
+                .toLowerCase();
+            return haystack.includes(q);
+        });
+    }, [filterQuery]);
+
+    const renderStatusPill = (status: 'verified' | 'pending', isBouncer: boolean) => (
+        <Pill tone={status === 'verified' ? 'success' : 'warning'} variant="outlined" size="xs" mono>
+            {status === 'verified' ? (isBouncer ? 'Verified Reject' : 'Verified') : 'Pending'}
+        </Pill>
+    );
+
+    return (
+        <div
+            data-testid="engine-genre-coverage-matrix"
+            className="bg-zinc-900/30 rounded-xl border border-zinc-700/50 mb-8 overflow-hidden"
+        >
+            {/* Header */}
+            <div className="p-5 bg-zinc-900/50 border-b border-zinc-700/50 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">library_music</span>
+                    <span className="text-zinc-200 font-medium text-sm uppercase tracking-wider">
+                        Genre Coverage &amp; Live Smoke Matrix
+                    </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Pill tone="success" variant="outlined" size="sm" mono>
+                        {POSITIVE_TAXONOMY_KEYS.length} Families + Bouncer
+                    </Pill>
+                    <Pill tone={allVerified ? 'success' : 'warning'} variant="outlined" size="sm" mono>
+                        {allVerified
+                            ? `Verified ${GENRE_COVERAGE_META.lastVerifiedDate}`
+                            : `${verifiedCount}/${GENRE_COVERAGE_ROWS.length} · ${GENRE_COVERAGE_META.lastVerifiedDate}`}
+                    </Pill>
+                </div>
+            </div>
+
+            {/* Sub-bar: CLI Command & Client-Side Filter */}
+            <div className="px-5 py-3 bg-zinc-950/50 border-b border-zinc-800/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                    <code className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-primary font-mono text-[11px]">
+                        {GENRE_COVERAGE_META.command}
+                    </code>
+                    <span>
+                        {GENRE_COVERAGE_META.aiCostLabel} · Opt-in only (excluded from npm test &amp; deploy:safe)
+                    </span>
+                </div>
+                <div className="relative w-full sm:w-64 print:hidden">
+                    <span className="material-symbols-outlined pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 !text-[16px]">
+                        search
+                    </span>
+                    <input
+                        type="text"
+                        value={filterQuery}
+                        onChange={(e) => setFilterQuery(e.target.value)}
+                        data-testid="engine-genre-filter-input"
+                        placeholder="Filter genre, subgenre, or artist..."
+                        aria-label="Filter genre coverage matrix"
+                        className="w-full h-8 rounded-lg border border-zinc-700 bg-zinc-950 pl-8 pr-8 text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    {filterQuery && (
+                        <button
+                            type="button"
+                            onClick={() => setFilterQuery('')}
+                            aria-label="Clear genre filter"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded text-zinc-500 hover:text-white cursor-pointer"
+                        >
+                            <span className="material-symbols-outlined !text-[14px]">close</span>
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* Desktop & Print Table */}
+            <div
+                data-testid="engine-genre-coverage-table"
+                className="hidden md:block print:block overflow-x-auto print:overflow-visible"
+            >
+                <table className="w-full text-left border-collapse">
+                    <thead>
+                        <tr className="bg-zinc-950/60 border-b border-zinc-800 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                            <th className="py-2.5 px-4 font-semibold">Genre Family</th>
+                            <th className="py-2.5 px-4 font-semibold">Subgenres &amp; Edge Cases</th>
+                            <th className="py-2.5 px-4 font-semibold">Canary Artist(s)</th>
+                            <th className="py-2.5 px-4 font-semibold">Storefront</th>
+                            <th className="py-2.5 px-4 font-semibold text-right">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/80 text-xs">
+                        {filteredRows.length === 0 ? (
+                            <tr>
+                                <td colSpan={5} className="py-6 px-4 text-center text-zinc-500">
+                                    No genre families match &quot;{filterQuery}&quot;.
+                                </td>
+                            </tr>
+                        ) : (
+                            filteredRows.map((row) => {
+                                const isBouncer = row.taxonomyKey === 'negative_bouncer';
+                                const uniqueIsos = Array.from(new Set(row.canaries.map((c) => c.storefrontIso)));
+                                return (
+                                    <tr key={row.taxonomyKey} className="hover:bg-zinc-900/40 transition-colors">
+                                        <td className="py-3 px-4 align-top">
+                                            <div className="font-medium text-zinc-200">{row.displayName}</div>
+                                            <div className="text-[10px] font-mono text-zinc-500 mt-0.5">{row.taxonomyKey}</div>
+                                        </td>
+                                        <td className="py-3 px-4 align-top text-zinc-400 leading-relaxed">
+                                            {row.subgenresAndEdgeCases}
+                                        </td>
+                                        <td className="py-3 px-4 align-top">
+                                            <div className="space-y-1">
+                                                {row.canaries.map((c) => (
+                                                    <div key={c.id} className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="text-zinc-200 font-medium">{c.artistName}</span>
+                                                        {c.expectedOutcome === 'reject' && (
+                                                            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                                                                Reject
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </td>
+                                        <td className="py-3 px-4 align-top">
+                                            <div className="flex flex-wrap gap-1">
+                                                {uniqueIsos.map((iso) => (
+                                                    <span
+                                                        key={iso}
+                                                        className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700/80 text-[10px] font-mono text-zinc-300"
+                                                    >
+                                                        {iso}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </td>
+                                        <td className="py-3 px-4 align-top text-right whitespace-nowrap">
+                                            {renderStatusPill(row.status, isBouncer)}
+                                        </td>
+                                    </tr>
+                                );
+                            })
+                        )}
+                    </tbody>
+                </table>
+            </div>
+
+            {/* Mobile Scannable Card Stack */}
+            <div
+                data-testid="engine-genre-coverage-mobile"
+                className="md:hidden print:hidden divide-y divide-zinc-800/80"
+            >
+                {filteredRows.length === 0 ? (
+                    <div className="py-6 px-4 text-center text-xs text-zinc-500">
+                        No genre families match &quot;{filterQuery}&quot;.
+                    </div>
+                ) : (
+                    filteredRows.map((row) => {
+                        const isBouncer = row.taxonomyKey === 'negative_bouncer';
+                        const uniqueIsos = Array.from(new Set(row.canaries.map((c) => c.storefrontIso)));
+                        return (
+                            <div key={row.taxonomyKey} className="p-4 space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <div className="text-sm font-medium text-zinc-100">{row.displayName}</div>
+                                        <div className="text-[10px] font-mono text-zinc-500">{row.taxonomyKey}</div>
+                                    </div>
+                                    <div className="shrink-0">{renderStatusPill(row.status, isBouncer)}</div>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
+                                    <span>{row.canaries.map((c) => c.artistName).join(', ')}</span>
+                                    {uniqueIsos.map((iso) => (
+                                        <span
+                                            key={iso}
+                                            className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700/80 text-[10px] font-mono text-zinc-400"
+                                        >
+                                            {iso}
+                                        </span>
+                                    ))}
+                                    {isBouncer && (
+                                        <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                                            Reject
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-[11px] text-zinc-400 leading-relaxed m-0">
+                                    {row.subgenresAndEdgeCases}
+                                </p>
+                            </div>
+                        );
+                    })
+                )}
+            </div>
+        </div>
+    );
+};
+
 const RunbookAccordion: React.FC = () => {
     const [isOpen, setIsOpen] = useState(true);
     return (
@@ -999,6 +1226,7 @@ export const EnginePage: React.FC<SourcePageProps> = ({
                             3. Runbooks & Automation
                         </h2>
                         <ZineCurationAssistantDiagnostic />
+                        <GenreCoverageMatrix />
                         <RunbookAccordion />
                     </section>
 

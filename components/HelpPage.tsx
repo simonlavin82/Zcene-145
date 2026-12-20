@@ -670,6 +670,22 @@ const HelpPage: React.FC<HelpPageProps> = ({
         syncHash: true,
     });
 
+    const scrollToWhatZceneCanDo = () => {
+        const container = containerRef.current;
+        const target = container?.querySelector<HTMLElement>('#what-zcene-can-do');
+        if (target && container && typeof container.scrollTo === 'function') {
+            const containerRect = container.getBoundingClientRect();
+            const targetRect = target.getBoundingClientRect();
+            const relativeTop = targetRect.top - containerRect.top;
+            container.scrollTo({
+                top: Math.max(0, container.scrollTop + relativeTop - 24),
+                behavior: 'smooth',
+            });
+            return;
+        }
+        scrollToSection('choose-artists');
+    };
+
     return (
         <DocsPageShell
             scrollContainerRef={containerRef}
@@ -759,6 +775,25 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             <MockUIContainer title="ROOTS">
                                 <ArtistManagementMock />
                             </MockUIContainer>
+                        </div>
+                        <div
+                            id="what-zcene-can-do"
+                            data-testid="help-what-zcene-can-do"
+                            className="mt-10 p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep"
+                        >
+                            <h3 className="text-lg font-medium text-white flex items-center gap-2.5">
+                                <span className="material-symbols-outlined text-primary !text-[20px]">auto_awesome</span>
+                                What Zcene Can Do
+                            </h3>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                Zcene is built around real scenes, established releases, and cultural lineage. Before a board comes together, every artist you add is checked against music history and live catalog records so your Connections, Deep Cuts, and Zines stay grounded in real music rather than guesswork.
+                            </p>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                Because Zcene relies on established catalogs, brand-new acts, hyper-local bands, and artists with very small or unindexed releases may not be ready to explore just yet. If an artist does not go through, try a closely linked peer, label mate, or scene pioneer to open up the exact same territory.
+                            </p>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                Across that archive, Zcene spans hundreds of thousands of established artists, hundreds of genres and micro-scenes, and decades of global recorded music. Blend up to 5 scenes on a single board to build customized Connections and personalized, shareable digital Zines.
+                            </p>
                         </div>
                     </section>
 
@@ -1189,7 +1224,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* TROUBLESHOOTING */}
                     <HelpSection id="troubleshooting" title="Troubleshooting">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <h4 className="text-primary font-medium text-lg flex items-center gap-3">
                                     <span className="material-symbols-outlined !text-xl">upload_file</span>
                                     Library File Imports
@@ -1198,7 +1233,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Ensure your CSV has a column header called <strong>&quot;Artist&quot;</strong>. For Apple Music, export via <strong>File &gt; Library &gt; Export Library</strong> (.xml).
                                 </p>
                             </div>
-                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <h4 className="text-primary font-medium text-lg flex items-center gap-3">
                                     <span className="material-symbols-outlined !text-xl">bolt</span>
                                     1-at-a-Time Curation Lock &amp; Stale Recovery
@@ -1207,7 +1242,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Zcene curates one active project per account at a time to protect your token balance and guarantee clean synthesis. If a background curation ever stalls, its lock expires after <strong>10 minutes</strong> and our recovery service (sweeping every <strong>5 minutes</strong>) automatically clears the lock and refunds spent settlement tokens.
                                 </p>
                             </div>
-                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <h4 className="text-primary font-medium text-lg flex items-center gap-3">
                                     <span className="material-symbols-outlined !text-xl">picture_as_pdf</span>
                                     Zine PDF Printing Tips
@@ -1216,13 +1251,32 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Click <strong>Save as PDF</strong> inside Zine View and choose <strong>Save as PDF</strong> as your print destination. Zcene automatically formats an ink-friendly white editorial layout across multiple pages, including both your Zine essays and Deep Cuts profiles.
                                 </p>
                             </div>
-                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3">
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep">
                                 <h4 className="text-primary font-medium text-lg flex items-center gap-3">
                                     <span className="material-symbols-outlined !text-xl">mic</span>
                                     Audio Previews &amp; Voice Dictation
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
                                     Only one 30-second preview plays at a time across the app, and it keeps playing uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused on the card, replaced by another preview, silenced by an outbound YouTube or Bandcamp link, or stopped by Save as PDF. Continuous voice dictation in Zine Curator&apos;s Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
+                                </p>
+                            </div>
+                            <div
+                                data-testid="help-troubleshooting-verification"
+                                className="md:col-span-2 p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 zcene-print-keep"
+                            >
+                                <h4 className="text-primary font-medium text-lg flex items-center gap-3">
+                                    <span className="material-symbols-outlined !text-xl">verified_user</span>
+                                    When an Artist Isn&apos;t Accepted
+                                </h4>
+                                <p className="text-sm text-zinc-400 leading-relaxed">
+                                    Every root artist is checked against established music history and live catalog records before a board comes together. Brand-new acts, hyper-local bands, or artists with very small or unindexed releases may not be ready to explore just yet. Try adding a closely linked peer, label mate, or scene pioneer to open up the same territory, or read{' '}
+                                    <button
+                                        type="button"
+                                        onClick={scrollToWhatZceneCanDo}
+                                        className="text-primary hover:underline font-medium cursor-pointer"
+                                    >
+                                        What Zcene Can Do
+                                    </button>.
                                 </p>
                             </div>
                         </div>
