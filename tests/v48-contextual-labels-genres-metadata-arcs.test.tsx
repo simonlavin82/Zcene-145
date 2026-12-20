@@ -1956,7 +1956,7 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
           expect(screen.queryByTestId('snippet-artist-thumbnail')).toBeNull();
         });
 
-        // 2. Mobile top-drop banner renders 44px thumbnail + text-xs scale cleanly on fresh mount
+        // 2. Mobile top-drop banner renders 44px thumbnail + text-[13px] scale cleanly on fresh mount
         unmount();
         render(
           <MusicGraph
@@ -1989,8 +1989,8 @@ describe('V48.0: Contextual Label Snippets, Tier 1 /genres/{genreId} & On-Demand
         const mobileThumb = screen.getByTestId('snippet-artist-thumbnail');
         expect(mobileThumb.className).toContain('w-11');
         expect(mobileThumb.className).toContain('h-11');
-        expect(mobileBanner.querySelector('[data-testid="snippet-zone-1-dna"] p')?.className).toContain('text-xs');
-        expect(mobileBanner.querySelector('[data-testid="snippet-zone-2-connections"]')?.innerHTML).toContain('text-xs');
+        expect(mobileBanner.querySelector('[data-testid="snippet-zone-1-dna"] p')?.className).toContain('text-[13px]');
+        expect(mobileBanner.querySelector('[data-testid="snippet-zone-2-connections"]')?.innerHTML).toContain('text-[13px]');
       });
     });
   });

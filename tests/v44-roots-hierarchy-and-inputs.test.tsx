@@ -3013,8 +3013,8 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         expect(rowBtn.className).toContain('bg-zinc-700/80');
         const checkIcon = within(rowBtn).getByText('check_circle');
         expect(checkIcon.className).toContain('text-primary');
-        const pill = within(rowBtn).getByTestId('library-row-scene-tags');
-        expect(pill).toHaveTextContent('Scene 1');
+        const tagsWrap = within(rowBtn).getByTestId('library-row-scene-tags');
+        const pill = within(tagsWrap).getByText('Scene 1');
         expect(pill.className).toContain('rounded-full');
         expect(pill.className).toContain('normal-case');
         expect(pill.className).toContain('font-medium');
@@ -3171,9 +3171,10 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         expect(within(gelBtn).getByText('check_circle').className).toContain('text-primary');
         expect(within(turnstileBtn).getByText('check_circle').className).toContain('text-transparent');
 
-        const spacedPill = within(spacedBtn).getByTestId('library-row-scene-tags');
-        const jivebombPill = within(jivebombBtn).getByTestId('library-row-scene-tags');
-        const gelPill = within(gelBtn).getByTestId('library-row-scene-tags');
+        const spacedTags = within(spacedBtn).getByTestId('library-row-scene-tags');
+        const spacedPill = within(spacedTags).getByText('Scene 1');
+        const jivebombPill = within(within(jivebombBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2');
+        const gelPill = within(within(gelBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2');
         expect(spacedPill).toHaveTextContent('Scene 1');
         expect(spacedPill.className).toContain('rounded-full');
         expect(jivebombPill).toHaveTextContent('Scene 2');
@@ -3365,12 +3366,18 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const draftDialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
       const spacedDraftBtn = within(draftDialog).getByText('Spaced').closest('button')!;
-      const spacedDraftPill = within(spacedDraftBtn).getByTestId('library-row-scene-tags');
-      expect(spacedDraftPill).toHaveTextContent('Scene 1 & Bridge Scene');
-      expect(spacedDraftPill).toHaveAttribute('title', 'Scene 1 & Bridge Scene');
-      expect(spacedDraftPill.className).toContain('rounded-full');
-      expect(spacedDraftPill.className).toContain('normal-case');
-      expect(spacedDraftPill.className).not.toContain('uppercase');
+      const spacedDraftTags = within(spacedDraftBtn).getByTestId('library-row-scene-tags');
+      expect(within(spacedDraftBtn).queryByText('Scene 1 & Bridge Scene')).not.toBeInTheDocument();
+      const draftPills = Array.from(spacedDraftTags.querySelectorAll('span'));
+      expect(draftPills.map(p => p.textContent)).toEqual(['Scene 1', 'Bridge Scene']);
+      expect(draftPills[0]).toHaveAttribute('title', 'Scene 1');
+      expect(draftPills[1]).toHaveAttribute('title', 'Bridge Scene');
+      for (const pill of draftPills) {
+        expect(pill.className).toContain('rounded-full');
+        expect(pill.className).toContain('normal-case');
+        expect(pill.className).not.toContain('uppercase');
+        expect(pill.className).toContain('bg-zinc-900/70');
+      }
 
       fireEvent.click(spacedDraftBtn);
       expect(draftSetup.onRemoveRootArtistFromScenes).toHaveBeenCalledWith('Spaced');
@@ -3392,9 +3399,12 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       fireEvent.click(screen.getByTitle('Open Music Library'));
       const curatedDialog = screen.getByText('Your Music Library (2)').closest('.flex.flex-col') as HTMLElement;
       const spacedCuratedBtn = within(curatedDialog).getByText('Spaced').closest('button')!;
-      const spacedCuratedPill = within(spacedCuratedBtn).getByTestId('library-row-scene-tags');
-      expect(spacedCuratedPill).toHaveTextContent('Groove Hardcore & Bridge Scene');
-      expect(spacedCuratedPill).toHaveAttribute('title', 'Groove Hardcore & Bridge Scene');
+      const spacedCuratedTags = within(spacedCuratedBtn).getByTestId('library-row-scene-tags');
+      expect(within(spacedCuratedBtn).queryByText('Groove Hardcore & Bridge Scene')).not.toBeInTheDocument();
+      const curatedPills = Array.from(spacedCuratedTags.querySelectorAll('span'));
+      expect(curatedPills.map(p => p.textContent)).toEqual(['Groove Hardcore', 'Bridge Scene']);
+      expect(curatedPills[0]).toHaveAttribute('title', 'Groove Hardcore');
+      expect(curatedPills[1]).toHaveAttribute('title', 'Bridge Scene');
 
       fireEvent.click(spacedCuratedBtn);
       expect(curatedSetup.getState().scenes).toHaveLength(3);

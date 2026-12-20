@@ -1359,13 +1359,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     }, [isArtistNode, node, seedArtists, scenes]);
 
     // Ordering A / Multi-Scene Membership Indicator ([Rule 29], [Rule 44])
-    // Emits SCENE 1, SCENE 2, SCENE 1 & 2, SCENE 1, 2 & 3 based on presence in scenes[i].graphData.nodes.
-    // When custom scene names exist, resolves to e.g. PTW & HARM'S WAY, PTW & SCENE 2, or PTW.
+    // Emits separate uppercase scene labels (e.g. ['SCENE 1', 'SCENE 2'] or ['PTW', "HARM'S WAY"]).
     // Suppressed on single-scene projects (populatedScenes.length < 2) to eliminate visual noise.
-    const sceneMembershipLabel = useMemo(() => {
-        if (!scenes || !Array.isArray(scenes)) return null;
+    const sceneMembershipLabels = useMemo<string[]>(() => {
+        if (!scenes || !Array.isArray(scenes)) return [];
         const populatedScenes = scenes.filter(s => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
-        if (populatedScenes.length < 2) return null;
+        if (populatedScenes.length < 2) return [];
 
         const matchingScenes: { displayNum: number; customName?: string }[] = [];
 
@@ -1381,22 +1380,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             }
         });
 
-        if (matchingScenes.length === 0) return null;
+        if (matchingScenes.length === 0) return [];
         matchingScenes.sort((a, b) => a.displayNum - b.displayNum);
 
-        const hasAnyCustomName = matchingScenes.some(m => !!m.customName);
-
-        if (!hasAnyCustomName) {
-            const memberIndices = matchingScenes.map(m => m.displayNum);
-            if (memberIndices.length === 1) return `SCENE ${memberIndices[0]}`;
-            if (memberIndices.length === 2) return `SCENE ${memberIndices[0]} & ${memberIndices[1]}`;
-            return `SCENE ${memberIndices.slice(0, -1).join(', ')} & ${memberIndices[memberIndices.length - 1]}`;
-        }
-
-        const labels = matchingScenes.map(m => (m.customName || `Scene ${m.displayNum}`).toUpperCase());
-        if (labels.length === 1) return labels[0];
-        if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
-        return `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
+        return matchingScenes.map(m => (m.customName || `Scene ${m.displayNum}`).toUpperCase());
     }, [node, scenes]);
 
     useEffect(() => {
@@ -1432,7 +1419,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         const ro = new ResizeObserver(syncHeight);
         ro.observe(el);
         return () => ro.disconnect();
-    }, [isStaticMockup, isFullScreenMode, isActive, isLocked, node.id, resolvedArtistName, isSeedArtist, isLibraryArtist, sceneMembershipLabel]);
+    }, [isStaticMockup, isFullScreenMode, isActive, isLocked, node.id, resolvedArtistName, isSeedArtist, isLibraryArtist, sceneMembershipLabels]);
 
     useLayoutEffect(() => {
         if (pendingResizeScrollRef.current === null || !panelScrollRef.current) return;
@@ -1791,11 +1778,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
     const metadataPills = (
         <>
-            {sceneMembershipLabel && (
-                <Pill tone="neutral" variant="soft" size="sm">
-                    {sceneMembershipLabel}
+            {sceneMembershipLabels.map((label, idx) => (
+                <Pill key={`${label}-${idx}`} tone="neutral" variant="soft" size="sm">
+                    {label}
                 </Pill>
-            )}
+            ))}
             <Pill tone="neutral" variant="soft" size="sm">{node.type}</Pill>
             {isSeedArtist && <Pill tone="primary" variant="soft" size="sm">ROOT</Pill>}
             {isLibraryArtist && <Pill tone="success" variant="soft" size="sm">LIBRARY</Pill>}
@@ -2218,7 +2205,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 const quoteText = hasInsight ? details.recommendationReason : summaryFallback;
                                 return quoteText ? (
                                     <div className="pt-2 relative z-10">
-                                        <p className="italic text-zinc-100 leading-tight font-serif tracking-tight text-xl">
+                                        <p
+                                            data-testid="curator-summary-quote"
+                                            className={`italic text-zinc-100 font-serif tracking-tight ${isFullScreenMode ? 'leading-tight text-xl' : 'leading-snug text-base md:text-lg'}`}
+                                        >
                                             "<HighlightedText text={quoteText} query={searchQuery} />"
                                         </p>
                                     </div>
@@ -6650,13 +6640,17 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             ) : (
                 <div className={`flex-grow flex flex-col min-h-0 zine-print-unlock ${isStaticMockup ? 'h-auto overflow-hidden' : 'h-full overflow-hidden'}`}>
                     {!isMagazineViewOpen && filteredAndSortedNodes.length > 0 && !isGlobalLoading && (
-                        <div className="flex justify-between items-center w-full px-4 py-2 border-b border-zinc-700/50 bg-zinc-900 flex-shrink-0 gap-3">
+                        <div
+                            data-testid="deep-cuts-pagination-bar"
+                            className="relative z-50 flex justify-between items-center w-full px-4 py-0.5 md:py-2 border-b border-zinc-700/50 bg-zinc-900 flex-shrink-0 gap-3"
+                        >
                             {filteredAndSortedNodes.length > 1 && (
                                 <>
                                     <button
+                                        data-testid="deep-cuts-pagination-prev"
                                         onClick={handlePrev}
                                         disabled={viewedIndex <= 0}
-                                        className="w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 rounded-xl transition-[color,background-color,transform] touch-manipulation disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
+                                        className="relative before:absolute before:-inset-x-1.5 before:-top-0.5 before:-bottom-2.5 before:content-[''] md:before:hidden w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 rounded-xl transition-[color,background-color,transform] touch-manipulation disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
                                     >
                                         <span className="material-symbols-outlined !text-[18px]">chevron_left</span>
                                     </button>
@@ -6700,9 +6694,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     </div>
 
                                     <button
+                                        data-testid="deep-cuts-pagination-next"
                                         onClick={handleNext}
                                         disabled={viewedIndex === filteredAndSortedNodes.length - 1}
-                                        className="w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 rounded-xl transition-[color,background-color,transform] touch-manipulation disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
+                                        className="relative before:absolute before:-inset-x-1.5 before:-top-0.5 before:-bottom-2.5 before:content-[''] md:before:hidden w-8 h-8 flex flex-shrink-0 items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 rounded-xl transition-[color,background-color,transform] touch-manipulation disabled:opacity-20 disabled:pointer-events-none leading-none select-none outline-none focus:outline-none"
                                     >
                                         <span className="material-symbols-outlined !text-[18px]">chevron_right</span>
                                     </button>

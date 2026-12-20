@@ -1268,7 +1268,7 @@ describe('DetailsPanel', () => {
                 ['closed-casket', { summary: 'CCA summary with enough characters for rich data display test', details: { name: 'Closed Casket Activities' } }],
             ]);
 
-            it('renders SCENE 1, SCENE 2, and shared SCENE 1 & 2 badges in multi-scene project', () => {
+            it('renders separate SCENE 1 and SCENE 2 pills for shared cards in multi-scene project', () => {
                 render(
                     <DetailsPanel
                         {...defaultProps}
@@ -1285,7 +1285,17 @@ describe('DetailsPanel', () => {
                 expect(screen.getAllByText('SCENE 1').length).toBeGreaterThan(0);
                 expect(screen.getAllByText('SCENE 2').length).toBeGreaterThan(0);
                 expect(screen.getAllByText('SCENE 3').length).toBeGreaterThan(0);
-                expect(screen.getByText('SCENE 1 & 2')).toBeInTheDocument();
+                expect(screen.queryByText('SCENE 1 & 2')).not.toBeInTheDocument();
+
+                // Shared card ("Closed Casket Activities") renders separate SCENE 1 and SCENE 2 pills
+                const bridgePills = screen
+                    .getAllByTestId('zine-expanded-pills')
+                    .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
+                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                    'SCENE 1',
+                    'SCENE 2',
+                    'label',
+                ]);
 
                 // Verify exact canonical neutral soft Pill styling on card pill (rounded-full, bg-zinc-800/60, no extra border)
                 const cardPills = screen.getAllByText('SCENE 1').filter(el => el.classList.contains('bg-zinc-800/60'));
@@ -1299,14 +1309,14 @@ describe('DetailsPanel', () => {
                 expect(cardPills[0].parentElement?.children[0]).toBe(cardPills[0]);
             });
 
-            it('resolves custom scene names for sceneMembershipLabel and Zine section badges', () => {
+            it('resolves custom scene names as separate pills and preserves literal & inside a scene name', () => {
                 const customNamedScenes = [
                     { ...multiScenes[0], customName: 'PTW' },
                     { ...multiScenes[1], customName: "Harm's Way" },
                     multiScenes[2],
                 ];
 
-                render(
+                const { rerender } = render(
                     <DetailsPanel
                         {...defaultProps}
                         selectedNode={ptw}
@@ -1325,11 +1335,44 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('PTW');
                 expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent("Harm's Way");
 
-                // Multi-scene bridge label on Deep Cut cards stays compact without prefix
-                expect(screen.getByText("PTW & HARM'S WAY")).toBeInTheDocument();
+                // Shared card renders separate pills instead of joining with &
+                expect(screen.queryByText("PTW & HARM'S WAY")).not.toBeInTheDocument();
+                const bridgePills = screen
+                    .getAllByTestId('zine-expanded-pills')
+                    .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
+                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                    'PTW',
+                    "HARM'S WAY",
+                    'label',
+                ]);
+
+                // Custom scene name containing & stays intact inside its own pill
+                rerender(
+                    <DetailsPanel
+                        {...defaultProps}
+                        selectedNode={ptw}
+                        activeNodes={[ptw, shai, harms, toKill, bridgeLabel]}
+                        detailsCache={detailsCache}
+                        seedArtists={['Poison The Well']}
+                        scenes={[
+                            { ...multiScenes[0], customName: 'R&B & Soul' },
+                            { ...multiScenes[1], customName: 'Bridge Scene' },
+                            multiScenes[2],
+                        ]}
+                        isMagazineViewOpen={true}
+                    />
+                );
+                const ampersandBridgePills = screen
+                    .getAllByTestId('zine-expanded-pills')
+                    .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
+                expect(Array.from(ampersandBridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                    'R&B & SOUL',
+                    'BRIDGE SCENE',
+                    'label',
+                ]);
             });
 
-            it('resolves mixed custom and default names as e.g. PTW & SCENE 2', () => {
+            it('resolves mixed custom and default names as separate PTW and SCENE 2 pills', () => {
                 const mixedScenes = [
                     { ...multiScenes[0], customName: 'PTW' },
                     multiScenes[1], // default Scene 2
@@ -1347,10 +1390,18 @@ describe('DetailsPanel', () => {
                     />
                 );
 
-                expect(screen.getByText('PTW & SCENE 2')).toBeInTheDocument();
+                expect(screen.queryByText('PTW & SCENE 2')).not.toBeInTheDocument();
+                const bridgePills = screen
+                    .getAllByTestId('zine-expanded-pills')
+                    .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
+                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                    'PTW',
+                    'SCENE 2',
+                    'label',
+                ]);
             });
 
-            it('renders curatedSceneName for Deep Cuts membership badges and Zine chapter headlines while keeping SCENE N pill non-repetitive', () => {
+            it('renders curatedSceneName as separate pills for Deep Cuts membership badges while keeping SCENE N pill non-repetitive', () => {
                 const curatedNamedScenes = [
                     { ...multiScenes[0], curatedSceneName: '90s NYHC' },
                     { ...multiScenes[1], customName: 'Bridge Scene', curatedSceneName: 'Heavy Bridge' },
@@ -1374,8 +1425,16 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('90s NYHC');
                 // Bridge Scene preserves customName ('Bridge Scene') ahead of curatedSceneName
                 expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent('Bridge Scene');
-                // Deep Cuts membership badge uses curatedSceneName + Bridge Scene
-                expect(screen.getByText('90S NYHC & BRIDGE SCENE')).toBeInTheDocument();
+                // Deep Cuts membership pills emit separate tags for curatedSceneName and Bridge Scene
+                expect(screen.queryByText('90S NYHC & BRIDGE SCENE')).not.toBeInTheDocument();
+                const bridgePills = screen
+                    .getAllByTestId('zine-expanded-pills')
+                    .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
+                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                    '90S NYHC',
+                    'BRIDGE SCENE',
+                    'label',
+                ]);
             });
 
             it('renders ROOT badge for seed artists across all scenes (multi-scene ROOT badge parity)', () => {
@@ -1393,6 +1452,64 @@ describe('DetailsPanel', () => {
 
                 const rootBadges = screen.getAllByText('ROOT');
                 expect(rootBadges.length).toBe(3);
+            });
+
+            it('uses slimmer mobile pagination bar with 44px arrow touch halo and smaller curator quote in panel mode only', () => {
+                const quoteCache = new Map<string, any>([
+                    ['poison-the-well-us', { recommendationReason: 'A cornerstone of melodic metallic hardcore.', summary: 'PTW summary with enough characters for rich data display test', imageUrl: 'https://example.com/ptw.jpg', details: { artist: 'Poison The Well' } }],
+                    ['shai-hulud-us', { summary: 'Shai summary with enough characters for rich data display test', imageUrl: 'https://example.com/shai.jpg', details: { artist: 'Shai Hulud' } }],
+                ]);
+
+                const { rerender } = render(
+                    <DetailsPanel
+                        {...defaultProps}
+                        selectedNode={ptw}
+                        activeNodes={[ptw, shai]}
+                        detailsCache={quoteCache}
+                        seedArtists={['Poison The Well']}
+                        scenes={[multiScenes[0]]}
+                        isMagazineViewOpen={false}
+                    />
+                );
+
+                const paginationBar = screen.getByTestId('deep-cuts-pagination-bar');
+                expect(paginationBar).toHaveClass('relative', 'z-50', 'py-0.5', 'md:py-2');
+                for (const arrowId of ['deep-cuts-pagination-prev', 'deep-cuts-pagination-next']) {
+                    const arrow = screen.getByTestId(arrowId);
+                    expect(arrow).toHaveClass(
+                        'relative',
+                        'before:-inset-x-1.5',
+                        'before:-top-0.5',
+                        'before:-bottom-2.5',
+                        'md:before:hidden'
+                    );
+                }
+
+                const panelQuotes = screen.getAllByTestId('curator-summary-quote');
+                expect(panelQuotes.length).toBeGreaterThan(0);
+                for (const q of panelQuotes) {
+                    expect(q).toHaveClass('text-base', 'md:text-lg', 'leading-snug');
+                    expect(q).not.toHaveClass('text-xl');
+                }
+
+                rerender(
+                    <DetailsPanel
+                        {...defaultProps}
+                        selectedNode={ptw}
+                        activeNodes={[ptw, shai]}
+                        detailsCache={quoteCache}
+                        seedArtists={['Poison The Well']}
+                        scenes={[multiScenes[0]]}
+                        isMagazineViewOpen={true}
+                    />
+                );
+
+                const zineQuotes = screen.getAllByTestId('curator-summary-quote');
+                expect(zineQuotes.length).toBeGreaterThan(0);
+                for (const q of zineQuotes) {
+                    expect(q).toHaveClass('text-xl', 'leading-tight');
+                    expect(q).not.toHaveClass('text-base');
+                }
             });
 
             it('suppresses SCENE badge when project has only 1 populated scene', () => {

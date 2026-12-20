@@ -637,7 +637,13 @@ describe('V49.3 Multi-Scene Navigation, Collapsed Rails & Unified Scene Cards', 
 
       const stack = screen.getByTestId('mobile-scene-jump-stack');
       expect(stack).toBeInTheDocument();
-      expect(stack.className).toContain('mb-4');
+      expect(stack.className).toContain('gap-2');
+      expect(stack.className).toContain('mb-2');
+      expect(stack.className).not.toContain('gap-1.5');
+      expect(stack.className).not.toContain('mb-4');
+      const mobileZoomControls = screen.getByTestId('musicgraph-zoom-controls');
+      expect(mobileZoomControls.className).toContain('gap-2');
+      expect(mobileZoomControls.className).not.toContain('gap-3');
 
       const jump1 = screen.getByTestId('mobile-scene-jump-scene-1');
       const jump2 = screen.getByTestId('mobile-scene-jump-scene-2');

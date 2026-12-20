@@ -2046,6 +2046,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(desktopSearch.className).not.toContain('right-4');
       expect(desktopZoom.className).toContain('right-6');
       expect(desktopZoom.className).toContain('bottom-6');
+      expect(desktopZoom.className).toContain('gap-3');
 
       // Mobile layout (< 768px + narrow container) shares right-4 vertical axis and bumped bottom clearance
       roWidth = 375;
@@ -2084,6 +2085,8 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(mobileSearch.className).not.toContain('right-6');
       expect(mobileZoom.className).toContain('right-4');
       expect(mobileZoom.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem)]');
+      expect(mobileZoom.className).toContain('gap-2');
+      expect(mobileZoom.className).not.toContain('gap-3');
       expect(mobileLegend.className).toContain('left-4');
       expect(mobileLegend.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem)]');
     } finally {
@@ -2691,10 +2694,12 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       const bridgeUniqueEl = screen.getByTestId('scene-unique-artists-summary-scene-2');
       expect(bridgeUniqueEl).toHaveTextContent('2 Unique Artists');
       expect(bridgeUniqueEl.className).toContain('text-zinc-500');
-      expect(bridgeUniqueEl.className).toContain('text-[8px]');
+      expect(bridgeUniqueEl.className).toContain('text-[10px]');
+      expect(bridgeUniqueEl.className).toContain('tracking-wider');
       const bridgeAnchorsEl = screen.getByTestId('scene-anchors-summary-scene-2');
       expect(bridgeAnchorsEl).toHaveTextContent('2 Anchors');
-      expect(bridgeAnchorsEl.className).toContain('text-[8px]');
+      expect(bridgeAnchorsEl.className).toContain('text-[10px]');
+      expect(bridgeAnchorsEl.className).toContain('tracking-wider');
       expect(screen.queryByTestId('scene-artists-summary-scene-2')).not.toBeInTheDocument();
       expect(screen.queryByTestId('scene-unique-artists-summary-scene-1')).not.toBeInTheDocument();
       expect(screen.queryByTestId('scene-unique-artists-summary-scene-3')).not.toBeInTheDocument();
@@ -2874,7 +2879,8 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     // 1. Singular "1 Artist" paired with "1 Anchor" on mapped single-scene Anchor card; draft scene omits count
     const summaryEl = screen.getByTestId('scene-artists-summary-scene-1');
     expect(summaryEl).toHaveTextContent('1 Artist');
-    expect(summaryEl.className).toContain('text-[8px]');
+    expect(summaryEl.className).toContain('text-[10px]');
+    expect(summaryEl.className).toContain('tracking-wider');
     expect(summaryEl.className).toContain('text-zinc-500');
     expect(screen.getByTestId('scene-anchors-summary-scene-1')).toHaveTextContent('1 Anchor');
     expect(screen.queryByTestId('scene-artists-summary-scene-2')).not.toBeInTheDocument();

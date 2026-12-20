@@ -5621,7 +5621,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                             >
                                 {isMetadataBanner ? (
                                     <>
-                                        <div className="text-xs leading-snug min-w-0 break-words shrink-0">
+                                        <div className="text-[13px] leading-snug min-w-0 break-words shrink-0">
                                             <span className="text-primary font-medium">{hoveredLink.sourceId}</span>
                                             {hoveredLink.metadataCue && (
                                                 <>
@@ -5631,7 +5631,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                             )}
                                         </div>
                                         {hoveredLink.nodeType === 'genre' && hoveredLink.dna && (
-                                            <p className="text-xs leading-normal font-normal text-zinc-400 m-0">
+                                            <p className="text-[13px] leading-normal font-normal text-zinc-400 m-0">
                                                 {hoveredLink.dna}
                                             </p>
                                         )}
@@ -5668,7 +5668,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                 />
                                                             </div>
                                                         )}
-                                                        <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
+                                                        <p className="text-[13px] leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">
                                                             {splitSnippetSubjectHighlight(hoveredLink.dna || '', hoveredLink.sourceId || '').map((segment, i) =>
                                                                 segment.isMatch ? (
                                                                     <span key={i} className="text-primary font-normal">{segment.text}</span>
@@ -5703,7 +5703,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                 const resolvedTarget = isSnippetTargetNavigable(c.targetNodeId, hoveredLink.nodeId);
                                                                 const canClickTarget = Boolean(resolvedTarget);
                                                                 return (
-                                                                    <div key={i} className="text-xs leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
+                                                                    <div key={i} className="text-[13px] leading-snug font-normal text-zinc-400 flex gap-1 min-w-0">
                                                                         <span className="text-zinc-500 font-normal shrink-0">•</span>
                                                                         <span className="min-w-0 break-words">
                                                                             <span className="text-zinc-400 font-normal">{c.context}</span>{" "}
@@ -5728,7 +5728,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                 );
                                                             })
                                                         ) : hoveredLink.fallbackMessage ? (
-                                                            <div className="text-xs italic text-zinc-500 font-normal leading-normal shrink-0">
+                                                            <div className="text-[13px] italic text-zinc-500 font-normal leading-normal shrink-0">
                                                                 {hoveredLink.fallbackMessage}
                                                             </div>
                                                         ) : null}
@@ -5810,7 +5810,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
             <div
                 data-testid="musicgraph-zoom-controls"
-                className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4' : 'bottom-6 right-6'} flex flex-col gap-3 z-30`}
+                className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 gap-2' : 'bottom-6 right-6 gap-3'} flex flex-col z-30`}
             >
                 <button onClick={handleCenter} className={CanvasControlStyles}>
                     <span className="material-symbols-outlined !text-[20px]">center_focus_strong</span>
@@ -5915,7 +5915,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                 data-testid="mobile-scene-jump-stack"
                                 role="group"
                                 aria-label="Jump to scene"
-                                className={`flex flex-col gap-1.5 mb-4 relative z-30 transition-opacity duration-200 ${
+                                className={`flex flex-col gap-2 mb-2 relative z-30 transition-opacity duration-200 ${
                                     isLegendExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
                                 }`}
                             >

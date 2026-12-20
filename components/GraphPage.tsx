@@ -1099,13 +1099,6 @@ const LimitReachedDialog: React.FC<{ isOpen: boolean; onClose: () => void; }> = 
 
 
 
-const formatJoinedSceneLabel = (labels: string[]): string => {
-  if (labels.length === 0) return '';
-  if (labels.length === 1) return labels[0];
-  if (labels.length === 2) return `${labels[0]} & ${labels[1]}`;
-  return `${labels.slice(0, -1).join(', ')} & ${labels[labels.length - 1]}`;
-};
-
 const LibraryDialog: React.FC<{
   isOpen: boolean;
   onClose: () => void;
@@ -1287,35 +1280,41 @@ const LibraryDialog: React.FC<{
                         {sortedAndFilteredLibraryArtists.map(artist => {
                             const sceneLabels = selectedArtistSceneLabels.get(normalizeArtistMatchKey(artist.name)) || [];
                             const isSelected = sceneLabels.length > 0;
-                            const joinedSceneLabel = formatJoinedSceneLabel(sceneLabels);
                             return (
                             <button
                                 key={artist.name}
                                 onClick={() => onArtistToggle(artist.name)}
-                                className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between gap-2 ${
+                                className={`w-full text-left rounded-xl px-4 py-3 text-base sm:py-2 sm:text-sm font-medium transition-colors flex items-center justify-between gap-3 ${
                                     isSelected
                                         ? 'text-white bg-zinc-700/80'
                                         : 'text-zinc-300 hover:bg-zinc-800/50'
                                 }`}
                             >
-                                <span className="truncate select-none min-w-0 flex-1">{artist.name}</span>
-                                <div className="flex items-center gap-2 shrink-0 max-w-[50%] sm:max-w-[55%] justify-end">
-                                    {isSelected && joinedSceneLabel && (
-                                        <Pill
-                                            tone="neutral"
-                                            variant="recessed"
-                                            size="sm"
-                                            preserveCase
+                                <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                                    <span className="truncate select-none">{artist.name}</span>
+                                    {isSelected && sceneLabels.length > 0 && (
+                                        <div
                                             data-testid="library-row-scene-tags"
-                                            title={joinedSceneLabel}
+                                            className="flex items-center flex-wrap gap-1.5 min-w-0"
                                         >
-                                            {joinedSceneLabel}
-                                        </Pill>
+                                            {sceneLabels.map((label, idx) => (
+                                                <Pill
+                                                    key={`${label}-${idx}`}
+                                                    tone="neutral"
+                                                    variant="recessed"
+                                                    size="sm"
+                                                    preserveCase
+                                                    title={label}
+                                                >
+                                                    {label}
+                                                </Pill>
+                                            ))}
+                                        </div>
                                     )}
-                                    <span className={`material-symbols-outlined shrink-0 transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
-                                       check_circle
-                                    </span>
                                 </div>
+                                <span className={`material-symbols-outlined shrink-0 transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>
+                                    check_circle
+                                </span>
                             </button>
                             );
                         })}
@@ -3665,7 +3664,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             {showBridgeUniqueArtists && (
                               <p
                                 data-testid={`scene-unique-artists-summary-${sceneKey}`}
-                                className="text-[8px] font-mono uppercase tracking-widest text-zinc-500 leading-none"
+                                className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 leading-none"
                               >
                                 {uniqueBridgeArtistsCount} {uniqueBridgeArtistsCount === 1 ? 'Unique Artist' : 'Unique Artists'}
                               </p>
@@ -3673,20 +3672,20 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             {showAnchorArtistsCount && (
                               <p
                                 data-testid={`scene-artists-summary-${sceneKey}`}
-                                className="text-[8px] font-mono uppercase tracking-widest text-zinc-500 leading-none"
+                                className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 leading-none"
                               >
                                 {totalSceneArtistsCount} {totalSceneArtistsCount === 1 ? 'Artist' : 'Artists'}
                               </p>
                             )}
                             {(showBridgeUniqueArtists || showAnchorArtistsCount) && sceneActiveAnchorCount > 0 && (
-                              <span aria-hidden="true" className="text-[8px] font-mono text-zinc-700 leading-none">
+                              <span aria-hidden="true" className="text-[10px] font-mono text-zinc-700 leading-none">
                                 ·
                               </span>
                             )}
                             {sceneActiveAnchorCount > 0 && (
                               <p
                                 data-testid={`scene-anchors-summary-${sceneKey}`}
-                                className="text-[8px] font-mono uppercase tracking-widest text-primary/75 leading-none"
+                                className="text-[10px] font-mono uppercase tracking-wider text-primary/75 leading-none"
                               >
                                 {sceneActiveAnchorCount} {sceneActiveAnchorCount === 1 ? 'Anchor' : 'Anchors'}
                               </p>
