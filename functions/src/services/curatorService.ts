@@ -2798,6 +2798,11 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description: "Array of 2 to 6 authentic PEER OR CONTEMPORARY BANDS/ARTISTS from the same era/scene (e.g. ['Deftones', 'Korn', 'Slipknot']). STRICT NEGATIVE CONSTRAINT: NEVER include individual band members of this artist (e.g. for System of a Down, NEVER return Serj Tankian or Daron Malakian; return peer bands). NEVER include the artist themselves. For solo artists, list peer solo artists or contemporary bands (e.g. for Jeff Buckley, return ['Elliott Smith', 'Fiona Apple', 'Chris Cornell']). NEVER output sentences or scene summaries."
+        },
+        labels: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: "Optional array of 1 to 3 authentic primary record labels or imprints that released the artist's key studio recordings (e.g. ['Creation', 'Whaam!'], ['Sub Pop', 'Matador']). Return [] if uncertain or self-released. NEVER invent labels or include generic words like 'Independent' or 'Unknown'."
         }
       },
       required: ["genre", "style", "origin", "founded", "notableArtists"]
@@ -3025,6 +3030,7 @@ export const FETCH_NODE_DETAILS_PROMPT_TEMPLATE = `Please provide detailed infor
         "style": "[ARTISTS ONLY] Exactly one canonical style trait from the schema enum. OMIT THIS KEY FOR RECORD LABELS.",
         "origin": "Use 'City, Country' format (e.g. 'Baltimore, USA') when a well-established hometown city is known, or 'Country' alone (e.g. 'France') when a solo project or artist has no well-established hometown city. NEVER guess a city or substitute a founder's or member's name as a city. NEVER append parenthetical modern-border glosses like '(now ...)' or '(formerly ...)'. NEVER return the literal string 'Unknown', 'N/A', or leave this empty.",
         "founded": "YYYY",
+        "labels": ["[ARTISTS ONLY] 1 to 3 primary record labels/imprints; OMIT for record labels; return [] if uncertain"],
         "notableArtists": ["Artist Name", ...]
       },
       "links": [
@@ -3615,8 +3621,32 @@ export const fetchNodeDetailsBackend = async (
       };
       if (isLabelNode) {
         delete cleanedDetails.style;
+        delete cleanedDetails.labels;
       } else {
         cleanedDetails.style = sanitizeMetaField(d.style);
+        const rawLabels: unknown[] = Array.isArray(d.labels) ? d.labels : [];
+        const PLACEHOLDER_LABELS = new Set([
+          'unknown', 'n/a', 'none', 'not available', 'unsigned',
+          'independent', 'self-released', 'self released', 'diy',
+        ]);
+        const seenLabelSlugs = new Set<string>();
+        const cleanedLabels: string[] = [];
+        for (const item of rawLabels) {
+          if (typeof item !== 'string') continue;
+          const sanitizedItem = sanitizeString(item).trim();
+          if (!sanitizedItem || PLACEHOLDER_LABELS.has(sanitizedItem.toLowerCase())) continue;
+          const display = cleanCanonicalLabelDisplayName(sanitizedItem);
+          const slug = normalizeCanonicalLabelId(display || sanitizedItem);
+          if (!display || !slug || PLACEHOLDER_LABELS.has(slug) || seenLabelSlugs.has(slug)) continue;
+          seenLabelSlugs.add(slug);
+          cleanedLabels.push(display);
+          if (cleanedLabels.length >= 3) break;
+        }
+        if (cleanedLabels.length > 0) {
+          cleanedDetails.labels = cleanedLabels;
+        } else {
+          delete cleanedDetails.labels;
+        }
       }
       return cleanedDetails;
     })(),

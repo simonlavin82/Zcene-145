@@ -190,7 +190,7 @@ service cloud.firestore {
                         (!('apiUsage' in incoming()) || incoming().apiUsage == null || isAdmin()) &&
                         (!('deepWebApiUsage' in incoming()) || incoming().deepWebApiUsage == null || isAdmin()) &&
                         (!('anchorResolution' in incoming()) || incoming().anchorResolution == null || isAdmin()) &&
-                        (!('generationType' in incoming()) || incoming().generationType == null || isAdmin());
+                        (!('generationType' in incoming()) || incoming().generationType == null || incoming().generationType == 'Clone' || isAdmin());
         
         allow update: if isOwner(userId) && 
                         isValidProject(incoming()) &&

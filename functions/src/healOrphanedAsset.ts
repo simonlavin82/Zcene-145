@@ -300,6 +300,7 @@ export const healOrphanedAsset = onCall({
 
     if (isLabel) {
       delete synthesizedDetails.details.style;
+      delete synthesizedDetails.details.labels;
       delete synthesizedDetails.sonicDna;
       const synthesizedLabelId = normalizeLabelId(cleanTitle);
       if (synthesizedLabelId && (canonicalId === 'century' || synthesizedLabelId === 'century-media' || synthesizedLabelId.startsWith(canonicalId + '-'))) {

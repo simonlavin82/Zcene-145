@@ -252,6 +252,7 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
         synthesizedDetails.details.artist = cleanTitle;
         if (isLabel) {
             delete synthesizedDetails.details.style;
+            delete synthesizedDetails.details.labels;
             delete synthesizedDetails.sonicDna;
             const synthesizedLabelId = (0, curatorService_1.normalizeLabelId)(cleanTitle);
             if (synthesizedLabelId && (canonicalId === 'century' || synthesizedLabelId === 'century-media' || synthesizedLabelId.startsWith(canonicalId + '-'))) {

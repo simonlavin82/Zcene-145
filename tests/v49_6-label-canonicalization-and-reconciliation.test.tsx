@@ -20,7 +20,9 @@ import {
 import {
   normalizeLabelId as backendNormalizeLabelId,
   cleanLabelDisplayName as backendCleanLabelDisplayName,
+  ARTIST_NODE_DETAILS_SCHEMA,
 } from '../functions/src/services/curatorService';
+import { isFullyQualifiedEntityProfile } from '../services/cacheQualification';
 import { computeLineageProximity } from '../shared/gravity';
 
 const readRepoFile = (relPath: string): string =>
@@ -462,6 +464,69 @@ describe('V49.6 Label Canonicalization & Multi-Label Edge Reconciliation', () =>
 
       expect(res.addedCount).toBe(0);
       expect(targetLinks).toHaveLength(0);
+    });
+
+    it('reconciles solo 1-scene secondary labels from details.labels without spawning unmapped nodes (zero-new-nodes contract)', () => {
+      const soloNodes = [
+        { id: 'the-times-gb', type: 'artist', label: 'The Times', group: 1 },
+        { id: 'whaam', type: 'label', label: 'Whaam!', group: 1 },
+        { id: 'creation', type: 'label', label: 'Creation', group: 1 },
+      ];
+      const soloLinks: any[] = [
+        { source: 'the-times-gb', target: 'whaam', value: 1, weight: 0.7 },
+      ];
+      const detailsMap = new Map<string, any>([
+        [
+          'the-times-gb',
+          {
+            summary: 'British neo-psychedelic pop band led by Edward Ball.',
+            details: {
+              artist: 'The Times',
+              genre: 'Indie Pop',
+              style: 'Melodic',
+              origin: 'London, United Kingdom',
+              founded: '1980',
+              labels: ['Whaam!', 'Creation Records', 'Artpop'],
+            },
+          },
+        ],
+      ]);
+
+      const res = reconcileSceneLabelLinks({
+        nodes: soloNodes,
+        links: soloLinks,
+        detailsLookup: (id, isLabel) => (isLabel ? undefined : detailsMap.get(id)),
+      });
+
+      expect(res.addedCount).toBe(1);
+      expect(soloNodes).toHaveLength(3);
+      expect(soloNodes.some((n) => n.id.includes('artpop'))).toBe(false);
+      expect(soloLinks.some((l) => l.source === 'the-times-gb' && l.target === 'creation' && l.weight === 0.7)).toBe(true);
+    });
+
+    it('keeps details.labels optional in ARTIST_NODE_DETAILS_SCHEMA and backward-compatible with legacy cached /artists docs', () => {
+      const detailsSchema = (ARTIST_NODE_DETAILS_SCHEMA as any).properties.details;
+      expect(detailsSchema.properties.labels).toBeDefined();
+      expect(detailsSchema.required).not.toContain('labels');
+
+      const legacyProfileWithoutLabels = {
+        summary: 'Legendary Manchester post-punk band whose atmospheric sound shaped alternative rock across decades.',
+        members: ['Ian Curtis (Vocals)', 'Bernard Sumner (Guitar)', 'Peter Hook (Bass)', 'Stephen Morris (Drums)'],
+        details: {
+          artist: 'Joy Division',
+          genre: 'Post-Punk',
+          style: 'Atmospheric',
+          origin: 'Manchester, United Kingdom',
+          founded: '1976',
+          notableArtists: ['Bauhaus', 'The Cure', 'Wire'],
+        },
+        discography: [{ albumName: 'Unknown Pleasures', releaseYear: '1979' }],
+        recommendationReason: 'Defined post-punk stark atmosphere and bass-driven tension.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music/test.jpg',
+        sonicDna: { aggression: 5, atmosphere: 9, melody: 6, experimentation: 7, electronic: 3, drive: 7 },
+      };
+
+      expect(isFullyQualifiedEntityProfile(legacyProfileWithoutLabels, false, 'gb')).toBe(true);
     });
   });
 });

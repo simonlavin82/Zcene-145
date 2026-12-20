@@ -92,9 +92,77 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       expect(projectsBlock).toContain("(!('apiUsage' in incoming()) || incoming().apiUsage == null || isAdmin())");
       expect(projectsBlock).toContain("(!('deepWebApiUsage' in incoming()) || incoming().deepWebApiUsage == null || isAdmin())");
       expect(projectsBlock).toContain("(!('anchorResolution' in incoming()) || incoming().anchorResolution == null || isAdmin())");
-      expect(projectsBlock).toContain("(!('generationType' in incoming()) || incoming().generationType == null || isAdmin())");
+      expect(projectsBlock).toContain("(!('generationType' in incoming()) || incoming().generationType == null || incoming().generationType == 'Clone' || isAdmin())");
       expect(projectsBlock).toContain("['tokensSpent', 'apiUsage', 'deepWebApiUsage', 'anchorResolution', 'generationType']");
       expect(projectsBlock).toContain("(!('deepWebApiUsage' in resource.data) || resource.data.deepWebApiUsage == null)");
+    });
+
+    it('permits non-admin Clone creation in firestore.rules while blocking paid generationTypes, stripping server fields, and showing user-facing save error toasts', () => {
+      const appSrc = readRepoFile('App.tsx');
+      const projectsBlock = rulesSrc.slice(
+        rulesSrc.indexOf('match /projects/{projectId}'),
+        rulesSrc.indexOf('match /stack/{itemId}')
+      );
+      const createBlock = projectsBlock.slice(
+        projectsBlock.indexOf('allow create:'),
+        projectsBlock.indexOf('allow update:')
+      );
+      const updateBlock = projectsBlock.slice(
+        projectsBlock.indexOf('allow update:'),
+        projectsBlock.indexOf('allow delete:')
+      );
+
+      // Evaluate exact non-admin generationType create constraint from firestore.rules
+      expect(createBlock).toContain("incoming().generationType == 'Clone'");
+      expect(updateBlock).toContain("'generationType'");
+      const canNonAdminCreate = (payload: Record<string, any>) => {
+        const allowTokens = !('tokensSpent' in payload) || payload.tokensSpent == null || payload.tokensSpent === 0;
+        const allowApiUsage = !('apiUsage' in payload) || payload.apiUsage == null;
+        const allowDeepWeb = !('deepWebApiUsage' in payload) || payload.deepWebApiUsage == null;
+        const allowAnchor = !('anchorResolution' in payload) || payload.anchorResolution == null;
+        const allowGenType = !('generationType' in payload) || payload.generationType == null || payload.generationType === 'Clone';
+        return allowTokens && allowApiUsage && allowDeepWeb && allowAnchor && allowGenType;
+      };
+
+      expect(canNonAdminCreate({ name: 'Shared Copy', seedArtists: 'Turnstile', generationType: 'Clone' })).toBe(true);
+      expect(canNonAdminCreate({ name: 'Spoofed', seedArtists: 'Turnstile', generationType: 'Direct Hit' })).toBe(false);
+      expect(canNonAdminCreate({ name: 'Spoofed', seedArtists: 'Turnstile', generationType: 'Root Generation' })).toBe(false);
+      expect(canNonAdminCreate({ name: 'Spoofed', seedArtists: 'Turnstile', generationType: 'Complex Generation' })).toBe(false);
+      expect(canNonAdminCreate({ name: 'Leak', seedArtists: 'Turnstile', generationType: 'Clone', deepWebApiUsage: { m: 1 } })).toBe(false);
+      expect(canNonAdminCreate({ name: 'Leak', seedArtists: 'Turnstile', generationType: 'Clone', anchorResolution: 'Tier 1 Only' })).toBe(false);
+
+      // handleDuplicateProject strips all server-owned and transient fields and toasts on failure
+      const dupStart = appSrc.indexOf('const handleDuplicateProject = useCallback');
+      const dupSlice = appSrc.slice(dupStart, appSrc.indexOf('const displayProjectName = useMemo', dupStart));
+      for (const strippedField of [
+        'tokensSpent',
+        'apiUsage',
+        'deepWebApiUsage',
+        'anchorResolution',
+        'activeJobId',
+        'errorMessage',
+        'partialError',
+        'trashedAt',
+        'purgeAt',
+        'deletedAt',
+      ]) {
+        expect(dupSlice, `handleDuplicateProject must strip ${strippedField}`).toContain(`${strippedField}:`);
+      }
+      expect(dupSlice).toContain("status: 'completed'");
+      expect(dupSlice).toContain("showToast(\"Couldn't duplicate project. Please try again.\")");
+      expect(dupSlice).not.toContain('handleFirestoreError');
+
+      // handleSaveToDashboard shows user-facing error toast instead of throwing unhandled rejection
+      const saveStart = appSrc.indexOf('const handleSaveToDashboard = useCallback');
+      const saveSlice = appSrc.slice(saveStart, appSrc.indexOf('const handleDashboardRestartWalkthrough = useCallback', saveStart));
+      expect(saveSlice).toContain("docPayload.generationType = 'Clone';");
+      expect(saveSlice).toContain("showToast(\"Couldn't save Zcene to your dashboard. Please try again.\")");
+      expect(saveSlice).not.toContain('handleFirestoreError');
+
+      // applyLocalTopologyHit omits generationType: 'Direct Hit' on client setDoc
+      const hitStart = appSrc.indexOf('if (isNewProject) {');
+      const hitSlice = appSrc.slice(hitStart, hitStart + 500);
+      expect(hitSlice).not.toContain("generationType: 'Direct Hit'");
     });
 
     it('defines Admin-only curationLocks/{userId} rule with owner/admin get only', () => {

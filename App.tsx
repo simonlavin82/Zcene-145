@@ -4787,19 +4787,34 @@ const App: React.FC = () => {
       
       // 4. Save the payload 
       // This executes a deep 1:1 clone of the entire object, bypassing ID collisions.
-      // Rule 29 & 43: Omit server-stamped telemetry/spend from duplicated copy so duplication remains 0 new tokens.
-      const { tokensSpent: _omittedTokensSpent, apiUsage: _omittedApiUsage, ...clonedData } = originalData;
+      // Rule 29 & 43 & 46: Omit server-stamped telemetry/spend and transient job/trash fields
+      // from duplicated copy so non-admin clones pass firestore.rules and stay at 0 new tokens.
+      const {
+        tokensSpent: _omittedTokensSpent,
+        apiUsage: _omittedApiUsage,
+        deepWebApiUsage: _omittedDeepWebApiUsage,
+        anchorResolution: _omittedAnchorResolution,
+        activeJobId: _omittedActiveJobId,
+        errorMessage: _omittedErrorMessage,
+        partialError: _omittedPartialError,
+        trashedAt: _omittedTrashedAt,
+        purgeAt: _omittedPurgeAt,
+        deletedAt: _omittedDeletedAt,
+        ...clonedData
+      } = originalData;
       await setDoc(newDocRef, {
         ...clonedData,
         generationType: 'Clone',
+        status: 'completed',
         name: newName,
-        createdAt: new Date(),
-        updatedAt: new Date()
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
       });
       
       showToast("Project duplicated successfully");
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, originalPath);
+      console.error(`[DuplicateProject] Failed to duplicate project ${originalPath}:`, err);
+      showToast("Couldn't duplicate project. Please try again.");
     }
   }, [user, showToast]);
 
@@ -5870,7 +5885,8 @@ const App: React.FC = () => {
       showToast('Zcene saved to your dashboard!');
       navigate(`/p/${newId}`);
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, path);
+      console.error(`[SaveToDashboard] Failed to save Zcene at ${path}:`, err);
+      showToast("Couldn't save Zcene to your dashboard. Please try again.");
     } finally {
       setIsCreatingProject(false);
     }
@@ -6253,7 +6269,6 @@ const App: React.FC = () => {
         if (isNewProject) {
            await setDoc(doc(db, projectPath), {
               ...payload,
-              generationType: 'Direct Hit',
               authorId: user.uid,
               createdAt: serverTimestamp(),
               chatHistories: '[]',

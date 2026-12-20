@@ -75,6 +75,7 @@ export interface NodeDetails {
     origin?: string;
     artist?: string;
     founded?: string;
+    labels?: string[];
     notableArtists?: string[];
   };
   members?: string[];

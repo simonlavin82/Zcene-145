@@ -1195,52 +1195,68 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const associatedLabels = useMemo(() => {
         if (!isArtistNode) return '';
 
-        // 1. Direct metadata fallback check
-        const directLabel = (details?.details as any)?.label || (node as any)?.recordLabel || (node as any)?.labels;
-        if (directLabel) {
-            if (Array.isArray(directLabel)) {
-                const joined = directLabel.filter(Boolean).map(l => cleanLabelDisplayName(l)).filter(Boolean).join(', ');
-                if (joined) return joined;
-            } else if (typeof directLabel === 'string' && directLabel.trim()) {
-                return cleanLabelDisplayName(directLabel.trim());
+        // Option A (Map-Synced First): derive linked Label nodes from graphData so the
+        // LABEL cell stays 1:1 synchronized with the map canvas.
+        if (graphData?.links && graphData?.nodes) {
+            const labelSet = new Set<string>();
+            const activeId = stripSceneNamespace(node.canonicalId || node.id);
+            const activeNorm = normalizeArtistId(activeId);
+
+            for (const link of graphData.links) {
+                const sourceNode = typeof link.source === 'object'
+                    ? link.source
+                    : (nodeByIdMap ? nodeByIdMap.get(link.source) : graphData.nodes.find(n => n.id === link.source));
+                const targetNode = typeof link.target === 'object'
+                    ? link.target
+                    : (nodeByIdMap ? nodeByIdMap.get(link.target) : graphData.nodes.find(n => n.id === link.target));
+
+                if (!sourceNode || !targetNode) continue;
+
+                const sCanon = stripSceneNamespace(sourceNode.canonicalId || sourceNode.id);
+                const tCanon = stripSceneNamespace(targetNode.canonicalId || targetNode.id);
+                const isSourceActive = sCanon === activeId || normalizeArtistId(sCanon) === activeNorm;
+                const isTargetActive = tCanon === activeId || normalizeArtistId(tCanon) === activeNorm;
+
+                if (isSourceActive && targetNode.type === 'label') {
+                    const rawName = targetNode.label || targetNode.id;
+                    const displayName = cleanLabelDisplayName(rawName, graphData.nodes) || rawName;
+                    if (displayName) labelSet.add(displayName);
+                } else if (isTargetActive && sourceNode.type === 'label') {
+                    const rawName = sourceNode.label || sourceNode.id;
+                    const displayName = cleanLabelDisplayName(rawName, graphData.nodes) || rawName;
+                    if (displayName) labelSet.add(displayName);
+                }
+            }
+
+            if (labelSet.size > 0) {
+                return Array.from(labelSet).join(', ');
             }
         }
 
-        // 2. Edge traversal in graphData
-        if (!graphData?.links || !graphData?.nodes) return '';
-
-        const labelSet = new Set<string>();
-        const activeId = stripSceneNamespace(node.canonicalId || node.id);
-        const activeNorm = normalizeArtistId(activeId);
-
-        for (const link of graphData.links) {
-            const sourceNode = typeof link.source === 'object'
-                ? link.source
-                : (nodeByIdMap ? nodeByIdMap.get(link.source) : graphData.nodes.find(n => n.id === link.source));
-            const targetNode = typeof link.target === 'object'
-                ? link.target
-                : (nodeByIdMap ? nodeByIdMap.get(link.target) : graphData.nodes.find(n => n.id === link.target));
-
-            if (!sourceNode || !targetNode) continue;
-
-            const sCanon = stripSceneNamespace(sourceNode.canonicalId || sourceNode.id);
-            const tCanon = stripSceneNamespace(targetNode.canonicalId || targetNode.id);
-            const isSourceActive = sCanon === activeId || normalizeArtistId(sCanon) === activeNorm;
-            const isTargetActive = tCanon === activeId || normalizeArtistId(tCanon) === activeNorm;
-
-            if (isSourceActive && targetNode.type === 'label') {
-                const rawName = targetNode.label || targetNode.id;
-                const displayName = cleanLabelDisplayName(rawName, graphData.nodes) || rawName;
-                if (displayName) labelSet.add(displayName);
-            } else if (isTargetActive && sourceNode.type === 'label') {
-                const rawName = sourceNode.label || sourceNode.id;
-                const displayName = cleanLabelDisplayName(rawName, graphData.nodes) || rawName;
-                if (displayName) labelSet.add(displayName);
+        // Fallback only when zero Label nodes are linked on the map
+        const fallbackRaw = details?.details?.labels || (details?.details as any)?.label || (node as any)?.recordLabel || (node as any)?.labels;
+        if (fallbackRaw) {
+            const fallbackSet = new Set<string>();
+            if (Array.isArray(fallbackRaw)) {
+                for (const l of fallbackRaw) {
+                    if (typeof l === 'string' && l.trim()) {
+                        const display = cleanLabelDisplayName(l.trim());
+                        if (display) fallbackSet.add(display);
+                    }
+                }
+            } else if (typeof fallbackRaw === 'string' && fallbackRaw.trim()) {
+                for (const part of fallbackRaw.split(/[,;/]/)) {
+                    const display = cleanLabelDisplayName(part.trim());
+                    if (display) fallbackSet.add(display);
+                }
+            }
+            if (fallbackSet.size > 0) {
+                return Array.from(fallbackSet).join(', ');
             }
         }
 
-        return Array.from(labelSet).join(', ');
-    }, [isArtistNode, node.id, (details?.details as any)?.label, (node as any)?.recordLabel, (node as any)?.labels, graphData?.links, graphData?.nodes, nodeByIdMap]);
+        return '';
+    }, [isArtistNode, node.id, details?.details?.labels, (details?.details as any)?.label, (node as any)?.recordLabel, (node as any)?.labels, graphData?.links, graphData?.nodes, nodeByIdMap]);
 
     const [imageTier, setImageTier] = useState<'source' | 'placeholder'>('source');
     const [imgLoaded, setImgLoaded] = useState(false);

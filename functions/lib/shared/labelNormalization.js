@@ -206,6 +206,7 @@ function makeUndirectedPairKey(idA, idB) {
 }
 function extractExplicitLabelTokensFromArtist(artistProfile, artistNode) {
     const rawSources = [
+        artistProfile?.details?.labels,
         artistProfile?.details?.label,
         artistNode?.recordLabel,
         artistNode?.labels,
