@@ -98,7 +98,7 @@ export const GENRE_COVERAGE_ROWS: GenreCoverageRow[] = [
     taxonomyKey: 'rock',
     displayName: 'Rock',
     subgenresAndEdgeCases: 'Dream Pop, Psychedelic Rock, Tropicalia, JP & BR Storefronts',
-    status: 'pending',
+    status: 'verified',
     canaries: [
       {
         id: 'rock-fishmans',
@@ -128,6 +128,7 @@ export const GENRE_COVERAGE_ROWS: GenreCoverageRow[] = [
         knownReleases: [
           { albumName: 'Os Mutantes', releaseYear: '1968' },
           { albumName: 'A Divina Comédia ou Ando Meio Desligado', releaseYear: '1970' },
+          { albumName: 'Jardim Elétrico', releaseYear: '1971' },
         ],
         expectedOutcome: 'verify',
         edgeCaseTag: 'Regional BR Storefront',

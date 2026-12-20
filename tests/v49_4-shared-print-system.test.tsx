@@ -372,8 +372,41 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
     const tsCard = screen.getByTestId('help-troubleshooting-verification');
     expect(tsCard.className).toContain('zcene-print-keep');
     expect(tsCard.textContent).toContain("When an Artist Isn't Accepted");
-    expect(tsCard.textContent).toContain('What Zcene Can Do');
+    expect(tsCard.textContent).toContain('What Zcene can do');
     expect(tsCard.textContent).not.toContain('\u2014');
+
+    // Section 1 promotion: DOM order, initial sidebar aria-current, and Troubleshooting jump scroll-spy
+    const whatSection = container.querySelector('#what-zcene-can-do');
+    const chooseSection = container.querySelector('#choose-artists');
+    expect(whatSection).not.toBeNull();
+    expect(chooseSection).not.toBeNull();
+    expect(whatSection!.compareDocumentPosition(chooseSection!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const firstNavLink = container.querySelector('[data-docs-nav-id="what-zcene-can-do"]');
+    expect(firstNavLink).not.toBeNull();
+    expect(firstNavLink?.textContent).toContain('What Zcene can do');
+    expect(firstNavLink?.getAttribute('aria-current')).toBe('location');
+    const allDesktopNavLinks = container.querySelectorAll('nav a[data-docs-nav-id]');
+    expect(allDesktopNavLinks[0]?.getAttribute('data-docs-nav-id')).toBe('what-zcene-can-do');
+
+    const scrollContainer = whatSection!.closest('.overflow-y-auto') as HTMLElement | null;
+    const scrollToSpy = vi.fn();
+    if (scrollContainer) {
+      scrollContainer.scrollTo = scrollToSpy;
+    }
+    // Switch active section away first, then verify jump link restores aria-current="location" and calls scrollTo
+    const chooseNavLink = container.querySelector('[data-docs-nav-id="choose-artists"]') as HTMLElement;
+    fireEvent.click(chooseNavLink);
+    expect(chooseNavLink.getAttribute('aria-current')).toBe('location');
+    scrollToSpy.mockClear();
+
+    const jumpBtn = tsCard.querySelector('button') as HTMLElement;
+    expect(jumpBtn?.textContent).toBe('What Zcene can do');
+    fireEvent.click(jumpBtn);
+    if (scrollContainer) {
+      expect(scrollToSpy).toHaveBeenCalled();
+    }
+    expect(firstNavLink?.getAttribute('aria-current')).toBe('location');
 
     let capturedTitle = '';
     printSpy.mockImplementation(() => {

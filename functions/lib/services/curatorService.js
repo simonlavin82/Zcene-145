@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.evaluateGenreDistanceScore = exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
-exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = void 0;
+exports.evaluateGenreMatch = exports.isAppleElectronicHardcoreGenre = exports.isCatalogCorroboratedNonHostileGenre = exports.resolveGenreFamilies = exports.CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS = exports.normalizeGenreText = exports.isGenericPlaceholderRelease = exports.checkVideoPlayability = exports.scrapeVideoIdBackend = exports.fetchNodeDetailsBackend = exports.sanitizeBioText = exports.sanitizeAlbumName = exports.sanitizeNotableArtists = exports.buildHydrationIdentityLockBlock = exports.resolveSceneContextNodes = exports.FETCH_NODE_DETAILS_PROMPT_TEMPLATE = exports.NODE_DETAILS_SCHEMA = exports.getNodeDetailsSchema = exports.LABEL_NODE_DETAILS_SCHEMA = exports.ARTIST_NODE_DETAILS_SCHEMA = exports.generateGraphDataBackend = exports.buildScopedDisambiguationConstraintLines = exports.hydrateGenresBatchBackend = exports.reconcileNarrativeEdges = exports.generateOverarchingZineBackend = exports.OVERARCHING_ZINE_SCHEMA = exports.generateRootsBreakdownBackend = exports.validateSeedOriginBackend = exports.SEED_VALIDATION_SCHEMA = exports.GENERATE_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_MULTI_SEED_GRAPH_PROMPT_TEMPLATE = exports.GENERATE_GRAPH_WITH_CONTEXT_PROMPT_TEMPLATE = exports.GRAPH_RESPONSE_SCHEMA = exports.extractCleanJsonString = exports.extractArtistSubGraph = exports.normalizeGraphData = exports.buildCompositeCacheKey = exports.extractCountrySlug = exports.sanitizeImageUrl = exports.isUnverifiedWikimediaUrl = exports.isVerifiedItunesArtworkUrl = exports.extractValidYoutubeId = exports.cleanLabelDisplayName = exports.cleanArtistDisplayName = exports.titleCaseArtistId = exports.normalizeLabelId = exports.normalizeArtistId = exports.applyCanonicalAlias = exports.CANONICAL_ALIASES = exports.GEMINI_FLASH_MODEL = void 0;
+exports.generateSemanticLinkWeights = exports.scrapeImageUrlBackend = exports.getArtistScrapeCapOptions = exports.scoreClassicalComposerCollection = exports.matchesClassicalComposerCollection = exports.parseClassicalComposerIdentity = exports.reconcileDiscographyWithITunes = exports.applyEssentialAlbumBadges = exports.sanitizeTextOnlyDiscography = exports.deduplicateDiscographyItems = exports.cleanSongQueryAlbumTitle = exports.normalizeSymbolTitle = exports.cleanCollectionTitle = exports.fetchArtistArtwork = exports.fetchArtistCollections = exports.selectBestArtistArtwork = exports.selectBestArtistArtworkWithCollection = exports.getQualifyingDiscographyTitles = exports.filterConflatedArtistCollections = exports.isCorroboratedDistributorHardcoreMistag = exports.passesUncorroboratedEraGate = exports.shouldRunRule38ArtistNameUpgrade = exports.shouldRunRule38NotFoundUpgrade = exports.verifySeedInItunesCatalogBackend = exports.resolveItunesCanonicalArtistNameBackend = exports.resolveVerifiedItunesArtistDisplayName = exports.artistNamesMatchWithOptionalThe = exports.normalizeScraperArtistName = exports.CURRENT_ITUNES_SCRAPE_VERSION = exports.createItunesPacer = exports.COMPILATION_COLLECTION_RE = exports.areLabelProfilesGenreCompatible = exports.doesLabelProfileMatchSceneContext = exports.evaluateGenreDistanceScore = void 0;
 exports.isContrivedContrastBridgeContext = isContrivedContrastBridgeContext;
 exports.sanitizeOverarchingRationale = sanitizeOverarchingRationale;
 exports.assessOverarchingZineQuality = assessOverarchingZineQuality;
@@ -3482,7 +3482,7 @@ const GENRE_TAXONOMY = {
     'latin': [
         'latin', 'salsa', 'bachata', 'reggaeton', 'bossa nova', 'cumbia', 'mariachi',
         'norteno', 'tango', 'urbano latino', 'rock en espanol', 'latin jazz', 'latin pop',
-        'mpb', 'samba', 'merengue', 'tropical'
+        'mpb', 'samba', 'merengue', 'tropical', 'regional mexican'
     ],
     'world': [
         'world', 'worldwide', 'afrobeat', 'afrobeats', 'afropop', 'highlife', 'flamenco',
@@ -3684,7 +3684,15 @@ const NON_LATIN_APPLE_GENRE_REPLACEMENTS = [
     [/ヘヴィメタル|メタル|메탈|헤비메탈|金属|金屬|เมทัล/g, ' metal '],
     [/インディー|인디|独立音乐|獨立音樂|อินดี้/g, ' indie '],
     [/ロック|록|摇滚|搖滾|ร็อก/g, ' rock '],
+    // CJK C-Pop compounds MUST precede the generic 流行 -> ' pop ' rule below
+    [/粤语流行|国语流行/g, ' c pop '],
     [/J-Pop|K-Pop|ポップ|팝|流行|ป๊อป/gi, ' pop '],
+    // Localized geographic catch-all umbrellas (Bucket A)
+    [/ワールド|월드|世界音乐|世界音樂/g, ' worldwide '],
+    [/ブラジル/g, ' brazilian '],
+    [/アフリカ/g, ' african '],
+    [/インド/g, ' indian '],
+    [/ラテン/g, ' latin '],
     // Hostile & Non-Umbrella Families (Hip-Hop/Rap, Electronic/Dance, Classical, Jazz, Children, Comedy, Enka, Anime/Soundtrack)
     [/ヒップホップ|ラップ|힙합|랩|嘻哈|说唱|說唱|ฮิปฮอป/g, ' hip hop rap '],
     [/エレクトロニック|エレクトロニカ|ダンス|일렉트로닉|댄스|电子|電子|舞曲|อิเล็กทรอนิกส์/g, ' electronic dance '],
@@ -3721,6 +3729,20 @@ const LOCALIZED_LATIN_APPLE_GENRE_REPLACEMENTS = [
     [/\b(?:julmusik|weihnachtsmusik|noel|navidad)\b/g, 'holiday'],
     [/\b(?:kristen|christlich|chretien|cristiana|religioso)\b/g, 'christian'],
     [/\b(?:filmmusik|bande\s+originale|banda\s+sonora|colonna\s+sonora|trilha\s+sonora)\b/g, 'soundtrack'],
+    // Bucket A: Localized geographic / national catch-all umbrellas (exact-match guarded in isCatalogCorroboratedNonHostileGenre)
+    [/\b(?:musique\s+du\s+monde|weltmusik|varldsmusik|verdensmusikk|musica\s+del\s+mundo|musica\s+do\s+mundo|musica\s+del\s+mondo|wereldmuziek)\b/g, 'worldwide'],
+    [/\b(?:musique\s+bresilienne|brasileira|bresilienne|brasilianisch|brasilena|brasiliana)\b/g, 'brazilian'],
+    [/\b(?:musique\s+africaine|africaine|afrikanisch|africana)\b/g, 'african'],
+    [/\b(?:musique\s+indienne|indienne|indisch|musica\s+india|indiana)\b/g, 'indian'],
+    [/\b(?:musique\s+arabe|arabe|arabisch)\b/g, 'arabic'],
+    [/\b(?:musique\s+chinoise|chinoise|chinesisch)\b/g, 'chinese'],
+    [/\b(?:musica\s+latina|latina)\b/g, 'latin'],
+    // Bucket B: Regional Pop umbrellas (route strictly through 'pop', never universal geographic umbrellas)
+    [/\b(?:variete\s+francaise|pop\s+francaise|franzosischer\s+pop)\b/g, 'french pop'],
+    [/\b(?:deutschpop|deutscher\s+pop)\b/g, 'german pop'],
+    [/\b(?:cantopop|mandopop)\b/g, 'c pop'],
+    // Bucket C: Specific regional Latin style (stays inside GENRE_TAXONOMY.latin only)
+    [/\bmusica\s+mexicana\b/g, 'regional mexican'],
 ];
 const normalizeGenreText = (g) => {
     let text = String(g || '');
@@ -3774,6 +3796,12 @@ const CATALOG_CORROBORATED_APPLE_UMBRELLA_TOKENS = [
 const CATALOG_CORROBORATED_APPLE_ELECTRONIC_TOKENS = [
     'electronic', 'dance'
 ];
+exports.CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS = new Set([
+    'worldwide', 'world', 'brazilian', 'african', 'indian', 'arabic', 'chinese', 'latin', 'mpb',
+]);
+const CATALOG_CORROBORATED_APPLE_REGIONAL_POP_UMBRELLAS = new Set([
+    'french pop', 'german pop', 'c pop',
+]);
 const INCOMPATIBLE_NON_UMBRELLA_ZCENE_GENRE_TOKENS = [
     'hip hop', 'rap', 'boom bap', 'g funk', 'trap', 'drill', 'crunk', 'grime', 'afrobeats',
     'classical', 'opera', 'chamber', 'symphony', 'orchestral',
@@ -3890,17 +3918,31 @@ const isCatalogCorroboratedNonHostileGenre = (itunesGenreRaw, zceneGenreRaw) => 
     }
     const isAppleUmbrella = CATALOG_CORROBORATED_APPLE_UMBRELLA_TOKENS.some((token) => containsWord(itunesGenre, token));
     const isAppleElectronicUmbrella = CATALOG_CORROBORATED_APPLE_ELECTRONIC_TOKENS.some((token) => containsWord(itunesGenre, token));
-    const isAppleWorldwideUmbrella = itunesGenre === 'worldwide' || itunesGenre === 'world';
-    if (!isAppleUmbrella && !isAppleElectronicUmbrella && !isAppleWorldwideUmbrella)
+    const isAppleGeographicUmbrella = exports.CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has(itunesGenre);
+    if (!isAppleUmbrella && !isAppleElectronicUmbrella && !isAppleGeographicUmbrella)
         return false;
     if (zceneGenreRaw !== undefined) {
         const zceneGenre = (0, exports.normalizeGenreText)(zceneGenreRaw);
         if (!zceneGenre || zceneGenre === 'unknown')
             return false;
-        if (isAppleWorldwideUmbrella) {
+        if (isAppleGeographicUmbrella) {
             return true;
         }
         const { families: zceneFamilies } = (0, exports.resolveGenreFamilies)(zceneGenre);
+        if (CATALOG_CORROBORATED_APPLE_REGIONAL_POP_UMBRELLAS.has(itunesGenre)) {
+            if (zceneFamilies.has('pop'))
+                return true;
+            if (zceneFamilies.has('metal') ||
+                zceneFamilies.has('punk') ||
+                zceneFamilies.has('hip hop rap') ||
+                zceneFamilies.has('jazz') ||
+                zceneFamilies.has('country') ||
+                zceneFamilies.has('classical') ||
+                zceneFamilies.has('electronic')) {
+                return false;
+            }
+            return zceneFamilies.has('alternative') || zceneFamilies.has('rock');
+        }
         if (isAppleElectronicUmbrella && !isAppleUmbrella) {
             if (zceneFamilies.has('electronic'))
                 return true;
@@ -5076,7 +5118,7 @@ const selectBestArtistArtworkWithCollection = (itunesAlbums, reconciledDiscograp
     });
     if (rawCandidates.length === 0)
         return { imageUrl: null, collectionId: null };
-    const filteredByConflation = (0, exports.filterConflatedArtistCollections)(rawCandidates, context).filter((alb) => typeof alb.artworkUrl100 === 'string' && alb.artworkUrl100.trim().length > 0);
+    const filteredByConflation = (0, exports.filterConflatedArtistCollections)(rawCandidates, context, reconciledDiscography).filter((alb) => typeof alb.artworkUrl100 === 'string' && alb.artworkUrl100.trim().length > 0);
     const conflationSafeCandidates = filteredByConflation.length > 0 ? filteredByConflation : rawCandidates;
     const cdnVerifiedCandidates = conflationSafeCandidates.filter((alb) => (0, exports.isVerifiedItunesArtworkUrl)(alb.artworkUrl100.trim().replace('100x100bb', '600x600bb')));
     const candidates = cdnVerifiedCandidates.length > 0 ? cdnVerifiedCandidates : conflationSafeCandidates;

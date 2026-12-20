@@ -3885,7 +3885,7 @@ const GENRE_TAXONOMY: Record<string, string[]> = {
   'latin': [
     'latin', 'salsa', 'bachata', 'reggaeton', 'bossa nova', 'cumbia', 'mariachi',
     'norteno', 'tango', 'urbano latino', 'rock en espanol', 'latin jazz', 'latin pop',
-    'mpb', 'samba', 'merengue', 'tropical'
+    'mpb', 'samba', 'merengue', 'tropical', 'regional mexican'
   ],
   'world': [
     'world', 'worldwide', 'afrobeat', 'afrobeats', 'afropop', 'highlife', 'flamenco',
@@ -4099,7 +4099,15 @@ const NON_LATIN_APPLE_GENRE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/ヘヴィメタル|メタル|메탈|헤비메탈|金属|金屬|เมทัล/g, ' metal '],
   [/インディー|인디|独立音乐|獨立音樂|อินดี้/g, ' indie '],
   [/ロック|록|摇滚|搖滾|ร็อก/g, ' rock '],
+  // CJK C-Pop compounds MUST precede the generic 流行 -> ' pop ' rule below
+  [/粤语流行|国语流行/g, ' c pop '],
   [/J-Pop|K-Pop|ポップ|팝|流行|ป๊อป/gi, ' pop '],
+  // Localized geographic catch-all umbrellas (Bucket A)
+  [/ワールド|월드|世界音乐|世界音樂/g, ' worldwide '],
+  [/ブラジル/g, ' brazilian '],
+  [/アフリカ/g, ' african '],
+  [/インド/g, ' indian '],
+  [/ラテン/g, ' latin '],
   // Hostile & Non-Umbrella Families (Hip-Hop/Rap, Electronic/Dance, Classical, Jazz, Children, Comedy, Enka, Anime/Soundtrack)
   [/ヒップホップ|ラップ|힙합|랩|嘻哈|说唱|說唱|ฮิปฮอป/g, ' hip hop rap '],
   [/エレクトロニック|エレクトロニカ|ダンス|일렉트로닉|댄스|电子|電子|舞曲|อิเล็กทรอนิกส์/g, ' electronic dance '],
@@ -4137,6 +4145,20 @@ const LOCALIZED_LATIN_APPLE_GENRE_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\b(?:julmusik|weihnachtsmusik|noel|navidad)\b/g, 'holiday'],
   [/\b(?:kristen|christlich|chretien|cristiana|religioso)\b/g, 'christian'],
   [/\b(?:filmmusik|bande\s+originale|banda\s+sonora|colonna\s+sonora|trilha\s+sonora)\b/g, 'soundtrack'],
+  // Bucket A: Localized geographic / national catch-all umbrellas (exact-match guarded in isCatalogCorroboratedNonHostileGenre)
+  [/\b(?:musique\s+du\s+monde|weltmusik|varldsmusik|verdensmusikk|musica\s+del\s+mundo|musica\s+do\s+mundo|musica\s+del\s+mondo|wereldmuziek)\b/g, 'worldwide'],
+  [/\b(?:musique\s+bresilienne|brasileira|bresilienne|brasilianisch|brasilena|brasiliana)\b/g, 'brazilian'],
+  [/\b(?:musique\s+africaine|africaine|afrikanisch|africana)\b/g, 'african'],
+  [/\b(?:musique\s+indienne|indienne|indisch|musica\s+india|indiana)\b/g, 'indian'],
+  [/\b(?:musique\s+arabe|arabe|arabisch)\b/g, 'arabic'],
+  [/\b(?:musique\s+chinoise|chinoise|chinesisch)\b/g, 'chinese'],
+  [/\b(?:musica\s+latina|latina)\b/g, 'latin'],
+  // Bucket B: Regional Pop umbrellas (route strictly through 'pop', never universal geographic umbrellas)
+  [/\b(?:variete\s+francaise|pop\s+francaise|franzosischer\s+pop)\b/g, 'french pop'],
+  [/\b(?:deutschpop|deutscher\s+pop)\b/g, 'german pop'],
+  [/\b(?:cantopop|mandopop)\b/g, 'c pop'],
+  // Bucket C: Specific regional Latin style (stays inside GENRE_TAXONOMY.latin only)
+  [/\bmusica\s+mexicana\b/g, 'regional mexican'],
 ];
 
 export const normalizeGenreText = (g: string): string => {
@@ -4193,6 +4215,14 @@ const CATALOG_CORROBORATED_APPLE_UMBRELLA_TOKENS = [
 const CATALOG_CORROBORATED_APPLE_ELECTRONIC_TOKENS = [
   'electronic', 'dance'
 ];
+
+export const CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS = new Set([
+  'worldwide', 'world', 'brazilian', 'african', 'indian', 'arabic', 'chinese', 'latin', 'mpb',
+]);
+
+const CATALOG_CORROBORATED_APPLE_REGIONAL_POP_UMBRELLAS = new Set([
+  'french pop', 'german pop', 'c pop',
+]);
 
 const INCOMPATIBLE_NON_UMBRELLA_ZCENE_GENRE_TOKENS = [
   'hip hop', 'rap', 'boom bap', 'g funk', 'trap', 'drill', 'crunk', 'grime', 'afrobeats',
@@ -4315,16 +4345,32 @@ export const isCatalogCorroboratedNonHostileGenre = (
   const isAppleElectronicUmbrella = CATALOG_CORROBORATED_APPLE_ELECTRONIC_TOKENS.some((token) =>
     containsWord(itunesGenre, token)
   );
-  const isAppleWorldwideUmbrella = itunesGenre === 'worldwide' || itunesGenre === 'world';
-  if (!isAppleUmbrella && !isAppleElectronicUmbrella && !isAppleWorldwideUmbrella) return false;
+  const isAppleGeographicUmbrella = CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has(itunesGenre);
+  if (!isAppleUmbrella && !isAppleElectronicUmbrella && !isAppleGeographicUmbrella) return false;
 
   if (zceneGenreRaw !== undefined) {
     const zceneGenre = normalizeGenreText(zceneGenreRaw);
     if (!zceneGenre || zceneGenre === 'unknown') return false;
-    if (isAppleWorldwideUmbrella) {
+    if (isAppleGeographicUmbrella) {
       return true;
     }
     const { families: zceneFamilies } = resolveGenreFamilies(zceneGenre);
+
+    if (CATALOG_CORROBORATED_APPLE_REGIONAL_POP_UMBRELLAS.has(itunesGenre)) {
+      if (zceneFamilies.has('pop')) return true;
+      if (
+        zceneFamilies.has('metal') ||
+        zceneFamilies.has('punk') ||
+        zceneFamilies.has('hip hop rap') ||
+        zceneFamilies.has('jazz') ||
+        zceneFamilies.has('country') ||
+        zceneFamilies.has('classical') ||
+        zceneFamilies.has('electronic')
+      ) {
+        return false;
+      }
+      return zceneFamilies.has('alternative') || zceneFamilies.has('rock');
+    }
 
     if (isAppleElectronicUmbrella && !isAppleUmbrella) {
       if (zceneFamilies.has('electronic')) return true;
@@ -5722,7 +5768,7 @@ export const selectBestArtistArtworkWithCollection = (
   );
   if (rawCandidates.length === 0) return { imageUrl: null, collectionId: null };
 
-  const filteredByConflation = filterConflatedArtistCollections(rawCandidates, context).filter(
+  const filteredByConflation = filterConflatedArtistCollections(rawCandidates, context, reconciledDiscography).filter(
     (alb) => typeof alb.artworkUrl100 === 'string' && alb.artworkUrl100.trim().length > 0
   );
   const conflationSafeCandidates = filteredByConflation.length > 0 ? filteredByConflation : rawCandidates;

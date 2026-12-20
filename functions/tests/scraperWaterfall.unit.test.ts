@@ -14,6 +14,8 @@ import {
   evaluateGenreDistanceScore,
   isAppleElectronicHardcoreGenre,
   isCatalogCorroboratedNonHostileGenre,
+  CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS,
+  normalizeGenreText,
   passesUncorroboratedEraGate,
   COMPILATION_COLLECTION_RE,
   selectBestArtistArtwork,
@@ -6821,7 +6823,7 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
           { pacer, ...peerCaps }
         );
         expect(res.itunesArtistId).toBe(1226712991);
-        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/combust-another-life/600x600bb.jpg');
+        expect(res.imageUrl).toBe('https://is1-ssl.mzstatic.com/image/thumb/combust-belly/600x600bb.jpg');
         expect(res.reconciledDiscography.map((d) => d.albumName)).toEqual(['Another Life', 'Belly of the Beast']);
         expect(combustUrls.some((u) => u.includes('entity=song'))).toBe(false);
       } finally {
@@ -7730,6 +7732,409 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
         'Safety Net',
         "I Don't Wanna Be Friends With You",
       ]);
+    });
+  });
+
+  describe('Systemic Regional Apple Music Umbrella Genres (Buckets A/B/C & Brazilian Homonym Precision)', () => {
+    it('1. normalizes localized Bucket A/B/C Apple genre labels and keeps hostile genres blocked', () => {
+      // Bucket A: geographic / national catch-all umbrellas
+      expect(normalizeGenreText('Brasileira')).toBe('brazilian');
+      expect(normalizeGenreText('Musique brésilienne')).toBe('brazilian');
+      expect(normalizeGenreText('ブラジル')).toBe('brazilian');
+      expect(normalizeGenreText('Musique du monde')).toBe('worldwide');
+      expect(normalizeGenreText('Weltmusik')).toBe('worldwide');
+      expect(normalizeGenreText('ワールド')).toBe('worldwide');
+      expect(normalizeGenreText('Africaine')).toBe('african');
+      expect(normalizeGenreText('Indienne')).toBe('indian');
+      expect(normalizeGenreText('Arabe')).toBe('arabic');
+      expect(normalizeGenreText('Chinoise')).toBe('chinese');
+      expect(normalizeGenreText('Música latina')).toBe('latin');
+
+      for (const umbrella of ['worldwide', 'world', 'brazilian', 'african', 'indian', 'arabic', 'chinese', 'latin', 'mpb']) {
+        expect(CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has(umbrella)).toBe(true);
+      }
+
+      // Bucket B: regional Pop tags route strictly through 'pop' (not geographic catch-alls)
+      expect(normalizeGenreText('Variété française')).toBe('french pop');
+      expect(normalizeGenreText('Deutschpop')).toBe('german pop');
+      expect(normalizeGenreText('Cantopop')).toBe('c pop');
+      expect(normalizeGenreText('Mandopop')).toBe('c pop');
+      expect(normalizeGenreText('粤语流行')).toBe('c pop');
+      expect(normalizeGenreText('国语流行')).toBe('c pop');
+      expect(CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has('french pop')).toBe(false);
+      expect(CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has('german pop')).toBe(false);
+      expect(CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has('c pop')).toBe(false);
+
+      // Bucket C: specific regional Latin stays in latin taxonomy only
+      expect(normalizeGenreText('Música Mexicana')).toBe('regional mexican');
+      expect(CATALOG_CORROBORATED_APPLE_GEOGRAPHIC_UMBRELLAS.has('regional mexican')).toBe(false);
+      expect(evaluateGenreMatch('Música Mexicana', 'Latin', '')).toBe(true);
+      expect(evaluateGenreMatch('Música Mexicana', 'Rock', '')).toBe(false);
+
+      // Hostile & compound tags stay strictly blocked even when paired with geographic words
+      for (const hostile of ['Enka', '演歌', 'Bollywood', 'Brazilian Karaoke', 'Latin Reggaeton', 'Indian Bollywood']) {
+        expect(isCatalogCorroboratedNonHostileGenre(hostile, 'Psychedelic Rock')).toBe(false);
+      }
+      // Tier 1 stays strict for Brazilian / MPB on Rock
+      expect(evaluateGenreMatch('Brasileira', 'Psychedelic Rock / Tropicalia', '')).toBe(false);
+      expect(evaluateGenreMatch('Brazilian', 'Psychedelic Rock / Tropicalia', '')).toBe(false);
+      expect(evaluateGenreMatch('MPB', 'Psychedelic Rock / Tropicalia', '')).toBe(false);
+    });
+
+    it('2. isolates Bucket B regional Pop umbrellas (allowed for Indie Pop / Art Pop, blocked for Death Metal / Hip-Hop / Jazz)', () => {
+      for (const regionalPop of ['Variété française', 'Deutschpop', 'Mandopop', 'Cantopop', '粤语流行']) {
+        expect(isCatalogCorroboratedNonHostileGenre(regionalPop, 'Indie Pop')).toBe(true);
+        expect(isCatalogCorroboratedNonHostileGenre(regionalPop, 'Art Pop')).toBe(true);
+        expect(isCatalogCorroboratedNonHostileGenre(regionalPop, 'Death Metal')).toBe(false);
+        expect(isCatalogCorroboratedNonHostileGenre(regionalPop, 'Hip-Hop')).toBe(false);
+        expect(isCatalogCorroboratedNonHostileGenre(regionalPop, 'Jazz')).toBe(false);
+      }
+    });
+
+    it('3. mocked Os Mutantes (#82945, BR) resolves via Tier 3A with 0 US fallback, Phase 2 self-titled recovery, and verified MPB/Brasileira artwork', async () => {
+      let nowMs = 0;
+      const pacer = createItunesPacer({
+        minIntervalMs: 0,
+        cooldownMs: 1000,
+        maxCooldownRetries: 1,
+        sleepFn: async (ms: number) => {
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      const requestedUrls: string[] = [];
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 82945,
+                  artistName: 'Os Mutantes',
+                  primaryGenreName: 'Brasileira',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=82945')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 82945,
+                  artistName: 'Os Mutantes',
+                  primaryGenreName: 'Brasileira',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 82945,
+                  artistName: 'Os Mutantes',
+                  collectionId: 8294501,
+                  collectionName: 'Os Mutantes',
+                  primaryGenreName: 'Brasileira',
+                  releaseDate: '1968-06-01T00:00:00Z',
+                  trackCount: 11,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/mutantes-1968/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 82945,
+                  artistName: 'Os Mutantes',
+                  collectionId: 8294502,
+                  collectionName: 'A Divina Comédia ou Ando Meio Desligado',
+                  primaryGenreName: 'Rock',
+                  releaseDate: '1970-03-01T00:00:00Z',
+                  trackCount: 11,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/mutantes-1970/100x100bb.jpg',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 82945,
+                  artistName: 'Os Mutantes',
+                  collectionId: 8294503,
+                  collectionName: 'Jardim Elétrico',
+                  primaryGenreName: 'MPB',
+                  releaseDate: '1971-04-01T00:00:00Z',
+                  trackCount: 11,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/mutantes-1971/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'Os Mutantes',
+          'artist',
+          'Psychedelic Rock / Tropicalia',
+          'Os Mutantes anchored Brazilian Tropicalia with inventive psychedelic rock.',
+          'Sao Paulo, Brazil',
+          [
+            { albumName: 'Os Mutantes', releaseYear: '1968' },
+            { albumName: 'A Divina Comédia ou Ando Meio Desligado', releaseYear: '1970' },
+            { albumName: 'Jardim Elétrico', releaseYear: '1971' },
+          ],
+          'BR',
+          '1966',
+          { pacer }
+        );
+        expect(res.itunesArtistId).toBe(82945);
+        expect(res.reconciledDiscography).toHaveLength(3);
+        expect(res.reconciledDiscography.some((d) => d.albumName === 'Os Mutantes')).toBe(true);
+        expect(res.imageUrl).toContain('600x600bb.jpg');
+        expect(requestedUrls.every((u) => u.includes('country=BR'))).toBe(true);
+
+        // Verify selectBestArtistArtworkWithCollection preserves verified 'MPB' studio LP over older 'Rock' album
+        const hero = selectBestArtistArtworkWithCollection(
+          [
+            {
+              wrapperType: 'collection',
+              collectionType: 'Album',
+              artistId: 82945,
+              collectionId: 8294502,
+              collectionName: 'A Divina Comédia ou Ando Meio Desligado',
+              primaryGenreName: 'Rock',
+              releaseDate: '1970-03-01T00:00:00Z',
+              trackCount: 11,
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/mutantes-1970/100x100bb.jpg',
+            },
+            {
+              wrapperType: 'collection',
+              collectionType: 'Album',
+              artistId: 82945,
+              collectionId: 8294503,
+              collectionName: 'Jardim Elétrico',
+              primaryGenreName: 'MPB',
+              releaseDate: '1971-04-01T00:00:00Z',
+              trackCount: 11,
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/mutantes-1971/100x100bb.jpg',
+            },
+          ],
+          res.reconciledDiscography,
+          { genre: 'Psychedelic Rock / Tropicalia', foundedYear: '1966' }
+        );
+        expect(hero.collectionId).toBe(8294503);
+        expect(hero.imageUrl).toContain('mutantes-1971/600x600bb.jpg');
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('4. Precision Guardrail A: 0-album Brazilian homonym fails closed in both Front-Door and Scraper', async () => {
+      let nowMs = 0;
+      const pacer = createItunesPacer({
+        minIntervalMs: 0,
+        cooldownMs: 1000,
+        maxCooldownRetries: 1,
+        sleepFn: async (ms: number) => {
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 777001,
+                  artistName: 'Noite Fantasma',
+                  primaryGenreName: 'Brasileira',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=777001')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 777001,
+                  artistName: 'Noite Fantasma',
+                  primaryGenreName: 'Brasileira',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 777001,
+                  artistName: 'Noite Fantasma',
+                  collectionId: 7770011,
+                  collectionName: 'Completely Unrelated Samba Album',
+                  primaryGenreName: 'Brasileira',
+                  releaseDate: '2018-01-01T00:00:00Z',
+                  trackCount: 10,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/unrelated/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const fdRes = await verifySeedInItunesCatalogBackend({
+          artistName: 'Noite Fantasma',
+          genre: 'Psychedelic Rock',
+          origin: 'Sao Paulo, Brazil',
+          foundedYear: '2015',
+          knownReleases: [
+            { title: 'Electric Shadows', year: '2017' },
+            { title: 'Static Mirrors', year: '2019' },
+          ],
+          disambiguationSnippet: 'Brazilian psychedelic rock band.',
+        });
+        expect(fdRes.verified).toBe(false);
+        expect(fdRes.itunesArtistId).toBeNull();
+
+        const scRes = await scrapeImageUrlBackend(
+          'Noite Fantasma',
+          'artist',
+          'Psychedelic Rock',
+          'Brazilian psychedelic rock band.',
+          'Sao Paulo, Brazil',
+          [
+            { albumName: 'Electric Shadows', releaseYear: '2017' },
+            { albumName: 'Static Mirrors', releaseYear: '2019' },
+          ],
+          'BR',
+          '2015',
+          { pacer }
+        );
+        expect(scRes.imageUrl).toBeNull();
+        expect(scRes.itunesArtistId).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('5. Precision Guardrail B: 1-album Brazilian homonym stays blocked in Scraper (strict Tier 1 & >=2 Tier 3A bar)', async () => {
+      let nowMs = 0;
+      const pacer = createItunesPacer({
+        minIntervalMs: 0,
+        cooldownMs: 1000,
+        maxCooldownRetries: 1,
+        sleepFn: async (ms: number) => {
+          nowMs += ms;
+        },
+        nowFn: () => nowMs,
+      });
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 777002,
+                  artistName: 'Sol Vermelho',
+                  primaryGenreName: 'Brasileira',
+                },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=777002')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'artist',
+                  artistId: 777002,
+                  artistName: 'Sol Vermelho',
+                  primaryGenreName: 'Brasileira',
+                },
+                {
+                  wrapperType: 'collection',
+                  collectionType: 'Album',
+                  artistId: 777002,
+                  artistName: 'Sol Vermelho',
+                  collectionId: 7770021,
+                  collectionName: 'Mirage Days',
+                  primaryGenreName: 'Brasileira',
+                  releaseDate: '2016-01-01T00:00:00Z',
+                  trackCount: 9,
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/sol1/100x100bb.jpg',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ results: [] }),
+        } as any;
+      });
+
+      try {
+        const scRes = await scrapeImageUrlBackend(
+          'Sol Vermelho',
+          'artist',
+          'Psychedelic Rock',
+          'Brazilian psychedelic rock trio.',
+          'Rio de Janeiro, Brazil',
+          [
+            { albumName: 'Mirage Days', releaseYear: '2016' },
+            { albumName: 'Echoes of Guanabara', releaseYear: '2018' },
+          ],
+          'BR',
+          '2014',
+          { pacer }
+        );
+        expect(scRes.imageUrl).toBeNull();
+        expect(scRes.itunesArtistId).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
   });
 });

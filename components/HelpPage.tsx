@@ -646,6 +646,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
     ];
 
     const sections = useMemo(() => [
+        { id: 'what-zcene-can-do', title: 'What Zcene can do' },
         { id: 'choose-artists', title: 'Choosing your roots' },
         { id: 'getting-around', title: 'Getting around' },
         { id: 'digging-details', title: 'Digging for details' },
@@ -669,22 +670,6 @@ const HelpPage: React.FC<HelpPageProps> = ({
         isActive,
         syncHash: true,
     });
-
-    const scrollToWhatZceneCanDo = () => {
-        const container = containerRef.current;
-        const target = container?.querySelector<HTMLElement>('#what-zcene-can-do');
-        if (target && container && typeof container.scrollTo === 'function') {
-            const containerRect = container.getBoundingClientRect();
-            const targetRect = target.getBoundingClientRect();
-            const relativeTop = targetRect.top - containerRect.top;
-            container.scrollTo({
-                top: Math.max(0, container.scrollTop + relativeTop - 24),
-                behavior: 'smooth',
-            });
-            return;
-        }
-        scrollToSection('choose-artists');
-    };
 
     return (
         <DocsPageShell
@@ -726,8 +711,8 @@ const HelpPage: React.FC<HelpPageProps> = ({
             }
             footer={<GlobalFooter onNavigate={onNavigate} isAdmin={isAdmin} currentView={View.Help} />}
         >
-                    {/* CHOOSING YOUR ROOTS */}
-                    <section id="choose-artists" className="scroll-mt-6">
+                    {/* WHAT ZCENE CAN DO */}
+                    <section id="what-zcene-can-do" className="scroll-mt-6">
                         <div className="mb-10 border-b border-zinc-700 pb-8">
                             <div className="flex items-start justify-between gap-4 mb-4">
                                 <h1 className="text-3xl font-medium text-white">Help</h1>
@@ -742,7 +727,25 @@ const HelpPage: React.FC<HelpPageProps> = ({
                             </p>
                         </div>
 
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Choosing your roots</h2>
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">What Zcene can do</h2>
+                        <div
+                            data-testid="help-what-zcene-can-do"
+                            className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep"
+                        >
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                Zcene is built around real scenes, established releases, and cultural lineage. Before a board comes together, every artist you add is checked against music history and live catalog records so your Connections, Deep Cuts, and Zines stay grounded in real music rather than guesswork.
+                            </p>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                Because Zcene relies on established catalogs, brand-new acts, hyper-local bands, and artists with very small or unindexed releases may not be ready to explore just yet. If an artist does not go through, try a closely linked peer, label mate, or scene pioneer to open up the exact same territory.
+                            </p>
+                            <p className="text-sm text-zinc-400 leading-relaxed">
+                                Across that archive, Zcene spans hundreds of thousands of established artists, hundreds of genres and micro-scenes, and decades of global recorded music. Blend up to 5 scenes on a single board to build customized Connections and personalized, shareable digital Zines.
+                            </p>
+                        </div>
+                    </section>
+
+                    {/* CHOOSING YOUR ROOTS */}
+                    <HelpSection id="choose-artists" title="Choosing your roots">
                         <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-16 print:gap-6 items-center">
                             <div className="space-y-8">
                                 <p className="text-zinc-400 text-base leading-relaxed">
@@ -776,26 +779,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <ArtistManagementMock />
                             </MockUIContainer>
                         </div>
-                        <div
-                            id="what-zcene-can-do"
-                            data-testid="help-what-zcene-can-do"
-                            className="mt-10 p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep"
-                        >
-                            <h3 className="text-lg font-medium text-white flex items-center gap-2.5">
-                                <span className="material-symbols-outlined text-primary !text-[20px]">auto_awesome</span>
-                                What Zcene Can Do
-                            </h3>
-                            <p className="text-sm text-zinc-400 leading-relaxed">
-                                Zcene is built around real scenes, established releases, and cultural lineage. Before a board comes together, every artist you add is checked against music history and live catalog records so your Connections, Deep Cuts, and Zines stay grounded in real music rather than guesswork.
-                            </p>
-                            <p className="text-sm text-zinc-400 leading-relaxed">
-                                Because Zcene relies on established catalogs, brand-new acts, hyper-local bands, and artists with very small or unindexed releases may not be ready to explore just yet. If an artist does not go through, try a closely linked peer, label mate, or scene pioneer to open up the exact same territory.
-                            </p>
-                            <p className="text-sm text-zinc-400 leading-relaxed">
-                                Across that archive, Zcene spans hundreds of thousands of established artists, hundreds of genres and micro-scenes, and decades of global recorded music. Blend up to 5 scenes on a single board to build customized Connections and personalized, shareable digital Zines.
-                            </p>
-                        </div>
-                    </section>
+                    </HelpSection>
 
                     {/* GETTING AROUND THE MAP */}
                     <HelpSection id="getting-around" title="Getting around the map">
@@ -1272,10 +1256,10 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Every root artist is checked against established music history and live catalog records before a board comes together. Brand-new acts, hyper-local bands, or artists with very small or unindexed releases may not be ready to explore just yet. Try adding a closely linked peer, label mate, or scene pioneer to open up the same territory, or read{' '}
                                     <button
                                         type="button"
-                                        onClick={scrollToWhatZceneCanDo}
+                                        onClick={() => scrollToSection('what-zcene-can-do')}
                                         className="text-primary hover:underline font-medium cursor-pointer"
                                     >
-                                        What Zcene Can Do
+                                        What Zcene can do
                                     </button>.
                                 </p>
                             </div>
