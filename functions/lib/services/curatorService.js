@@ -4299,18 +4299,29 @@ const fetchItunesJsonWithRetryDetailed = async (url, timeoutMs = 4000, pacer, ar
 exports.CURRENT_ITUNES_SCRAPE_VERSION = 4;
 /**
  * Scraper-only artist name normalizer for iTunes identity verification (Rule 38).
- * Symmetrically canonicalizes infix "&" (including tight "X&Y" / "Above&Beyond" and punctuated "B.B. & Q. Band" / "Sunn O))) & Boris")
- * and whitespace-bounded infix "+" ("Florence + the Machine", "Dan + Shay") to "and" before stripping non-alphanumerics.
+ * Folds NFD diacritics (e.g. "Motörhead" -> "motorhead", "Hüsker Dü" -> "huskerdu", "Sigur Rós" -> "sigurros"),
+ * symmetrically canonicalizes infix "&" (including tight "X&Y" / "Above&Beyond" and punctuated "B.B. & Q. Band" / "Sunn O))) & Boris")
+ * and whitespace-bounded infix "+" ("Florence + the Machine", "Dan + Shay") to "and", folds strictly case-invariant
+ * letter-flanked "!" -> "i" ("The Chesterf!elds" -> "thechesterfields", "P!nk" -> "pink") and run-aware letter-adjacent
+ * "$" -> "s" ("Ke$ha" -> "kesha", "A$AP Rocky" -> "asaprocky", "Joey Bada$$" -> "joeybadass", "$uicideboy$" -> "suicideboys")
+ * before stripping non-alphanumerics.
  * Preserves leading/trailing "&" ("&ME"), doubled "&&", prefix/suffix/tight "+" ("+44", "A+", "C++", "2+2", "A+B"),
- * and symbol-only inputs ("+/-" -> ""). Strict equality only — never containment, never deletes conjunctions.
+ * trailing/standalone "!" ("Whaam!", "Biff Bang Pow!", "Panic! at the Disco", "!!!"), digit-adjacent/standalone "$" ("$100", "$$$"),
+ * and symbol-only inputs ("+/-" -> ""). Strict equality only - never containment, never deletes conjunctions.
  */
 const normalizeScraperArtistName = (name) => {
-    const trimmed = String(name || '').trim().toLowerCase();
+    const trimmed = String(name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
     if (!trimmed || !/[a-z0-9]/.test(trimmed))
         return '';
     return trimmed
         .replace(/(?<=[a-z0-9][^\s&]*)\s*&\s*(?=[^\s&]*[a-z0-9])/g, ' and ')
         .replace(/(?<=[a-z0-9][^\s+]*)\s+\+\s+(?=[^\s+]*[a-z0-9])/g, ' and ')
+        .replace(/(?<=[a-z])!(?=[a-z])/g, 'i')
+        .replace(/(?<=[a-z])\$+|\$+(?=[a-z])/g, (m) => 's'.repeat(m.length))
         .replace(/[^a-z0-9]/g, '');
 };
 exports.normalizeScraperArtistName = normalizeScraperArtistName;
@@ -4319,6 +4330,9 @@ exports.normalizeScraperArtistName = normalizeScraperArtistName;
  * Matches artist names across optional leading "The " (e.g. "Murder City Devils" <-> "The Murder City Devils")
  * while guarding against collapsing "The The" -> "The" and protecting single-word uncorroborated names
  * (e.g. "Band" vs "The Band", "Who" vs "The Who") when `requireMultiWordForOptionalThe` is enabled.
+ * When `normalizeConjunctions` is true, delegates to `normalizeScraperArtistName` (infix &/+, NFD diacritics,
+ * letter-flanked "!" -> "i", and run-aware letter-adjacent "$" -> "s") while keeping default strictness
+ * untouched for `resolveVerifiedItunesArtistDisplayName` and Pillar C.3 slug parity.
  */
 const artistNamesMatchWithOptionalThe = (a, b, options) => {
     const rawA = String(a || '').trim();

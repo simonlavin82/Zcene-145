@@ -23,6 +23,7 @@ import {
   shouldRunRule38ArtistNameUpgrade,
   resolveVerifiedItunesArtistDisplayName,
   resolveItunesCanonicalArtistNameBackend,
+  verifySeedInItunesCatalogBackend,
   artistNamesMatchWithOptionalThe,
   normalizeScraperArtistName,
   sanitizeTextOnlyDiscography,
@@ -7235,6 +7236,336 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
         expect(combustRes.perArtistCapReached).toBeUndefined();
       } finally {
         batchSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Stylized-Glyph & NFD Diacritic Folding in normalizeScraperArtistName (Rule 38)', () => {
+    it('1. folds NFD diacritics, letter-flanked ! -> i, and run-aware letter-adjacent $ -> s while guarding trailing/standalone punctuation and keeping display-name/front-door resolvers isolated', async () => {
+      // Positive stylized-glyph pairs (case-invariant)
+      expect(normalizeScraperArtistName('The Chesterf!elds')).toBe('thechesterfields');
+      expect(normalizeScraperArtistName('The Chesterfields')).toBe('thechesterfields');
+      expect(normalizeScraperArtistName('THE CHESTERF!ELDS')).toBe('thechesterfields');
+      expect(normalizeScraperArtistName('P!nk')).toBe('pink');
+      expect(normalizeScraperArtistName('P!NK')).toBe('pink');
+      expect(normalizeScraperArtistName('Pink')).toBe('pink');
+      expect(normalizeScraperArtistName('Ke$ha')).toBe('kesha');
+      expect(normalizeScraperArtistName('Kesha')).toBe('kesha');
+      expect(normalizeScraperArtistName('A$AP Rocky')).toBe('asaprocky');
+      expect(normalizeScraperArtistName('ASAP Rocky')).toBe('asaprocky');
+      expect(normalizeScraperArtistName('Curren$y')).toBe('currensy');
+      expect(normalizeScraperArtistName('Currensy')).toBe('currensy');
+      expect(normalizeScraperArtistName('Ma$e')).toBe('mase');
+      expect(normalizeScraperArtistName('Mase')).toBe('mase');
+      expect(normalizeScraperArtistName('Joey Bada$$')).toBe('joeybadass');
+      expect(normalizeScraperArtistName('Joey Badass')).toBe('joeybadass');
+      expect(normalizeScraperArtistName('$uicideboy$')).toBe('suicideboys');
+      expect(normalizeScraperArtistName('Suicideboys')).toBe('suicideboys');
+      expect(normalizeScraperArtistName('Too $hort')).toBe('tooshort');
+      expect(normalizeScraperArtistName('Too Short')).toBe('tooshort');
+      expect(normalizeScraperArtistName('Ty Dolla $ign')).toBe('tydollasign');
+      expect(normalizeScraperArtistName('Ty Dolla Sign')).toBe('tydollasign');
+      expect(normalizeScraperArtistName('Travi$ Scott')).toBe('travisscott');
+      expect(normalizeScraperArtistName('Travis Scott')).toBe('travisscott');
+
+      // Positive NFD diacritic folding pairs
+      expect(normalizeScraperArtistName('Motörhead')).toBe('motorhead');
+      expect(normalizeScraperArtistName('Motorhead')).toBe('motorhead');
+      expect(normalizeScraperArtistName('Hüsker Dü')).toBe('huskerdu');
+      expect(normalizeScraperArtistName('Husker Du')).toBe('huskerdu');
+      expect(normalizeScraperArtistName('Sigur Rós')).toBe('sigurros');
+      expect(normalizeScraperArtistName('Sigur Ros')).toBe('sigurros');
+
+      // Negative & guardrail cases: trailing/standalone punctuation, digits, symbol-only, and case-invariant P!ATD
+      expect(normalizeScraperArtistName('Whaam!')).toBe('whaam');
+      expect(normalizeScraperArtistName('Biff Bang Pow!')).toBe('biffbangpow');
+      expect(normalizeScraperArtistName('Panic! at the Disco')).toBe('panicatthedisco');
+      expect(normalizeScraperArtistName('Godspeed You! Black Emperor')).toBe('godspeedyoublackemperor');
+      expect(normalizeScraperArtistName('!!!')).toBe('');
+      expect(normalizeScraperArtistName('$100')).toBe('100');
+      expect(normalizeScraperArtistName('$$$')).toBe('');
+      expect(normalizeScraperArtistName('A $ B')).toBe('ab');
+      expect(normalizeScraperArtistName('P!ATD')).toBe('piatd');
+      expect(normalizeScraperArtistName('P!ATD')).not.toBe(normalizeScraperArtistName('PATD'));
+      expect(normalizeScraperArtistName('P!ATD')).not.toBe(normalizeScraperArtistName('Panic! at the Disco'));
+
+      // Strict isolation: default artistNamesMatchWithOptionalThe, resolveVerifiedItunesArtistDisplayName, and front-door resolver stay untouched
+      expect(artistNamesMatchWithOptionalThe('The Chesterfields', 'The Chesterf!elds')).toBe(false);
+      expect(
+        artistNamesMatchWithOptionalThe('The Chesterfields', 'The Chesterf!elds', {
+          normalizeConjunctions: true,
+        })
+      ).toBe(true);
+      expect(
+        artistNamesMatchWithOptionalThe('Chesterfields', 'The Chesterf!elds', {
+          normalizeConjunctions: true,
+        })
+      ).toBe(true);
+      expect(resolveVerifiedItunesArtistDisplayName(['The Chesterfields'], 'The Chesterf!elds')).toBeNull();
+
+      const frontDoorFetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 5040363, artistName: 'The Chesterfields', primaryGenreName: 'Alternative' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+      try {
+        const canonical = await resolveItunesCanonicalArtistNameBackend(
+          'The Chesterf!elds',
+          'Indie Pop',
+          'Yeovil, Somerset, UK',
+          'British indie pop band from Yeovil formed in 1984.',
+          1500
+        );
+        expect(canonical).toBeNull();
+      } finally {
+        frontDoorFetchSpy.mockRestore();
+      }
+    });
+
+    it('2. resolves "The Chesterf!elds" against "The Chesterfields"#5040363 via Tier 1 Hit in GB in <= 2 calls without display-name or slug drift', async () => {
+      const requestedUrls: string[] = [];
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 5040363, artistName: 'The Chesterfields', primaryGenreName: 'Alternative' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=5040363&entity=album') && url.includes('country=GB')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 5040363, artistName: 'The Chesterfields', primaryGenreName: 'Alternative' },
+                { wrapperType: 'collection', artistId: 5040363, collectionId: 5040364, collectionName: 'Kettle', primaryGenreName: 'Alternative', releaseDate: '1987-01-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/kettle/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 5040363, collectionId: 5040365, collectionName: 'Crocodile Tears', primaryGenreName: 'Alternative', releaseDate: '1988-01-01T08:00:00Z', trackCount: 12, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/crocodile/100x100bb.jpg' },
+                { wrapperType: 'collection', artistId: 5040363, collectionId: 5040366, collectionName: 'Flood', primaryGenreName: 'Alternative', releaseDate: '1994-01-01T08:00:00Z', trackCount: 11, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/flood/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'The Chesterf!elds',
+          'artist',
+          'Indie Pop',
+          'English indie pop band formed in Yeovil in 1984, associated with Subway Organization.',
+          'Yeovil, UK',
+          [
+            { albumName: 'Kettle', releaseYear: '1987' },
+            { albumName: 'Crocodile Tears', releaseYear: '1988' },
+            { albumName: 'Flood', releaseYear: '1994' },
+          ],
+          'gb',
+          '1984'
+        );
+
+        expect(res.itunesArtistId).toBe(5040363);
+        expect(res.imageUrl).toContain('600x600bb.jpg');
+        expect(res.verifiedArtistName).toBeNull();
+        expect(res.perArtistCapReached).toBeUndefined();
+        expect(res.reconciledDiscography).toEqual([
+          { albumName: 'Kettle', releaseYear: '1987', itunesCollectionId: 5040364 },
+          { albumName: 'Crocodile Tears', releaseYear: '1988', itunesCollectionId: 5040365 },
+          { albumName: 'Flood', releaseYear: '1994', itunesCollectionId: 5040366 },
+        ]);
+        expect(requestedUrls.length).toBeLessThanOrEqual(2);
+        expect(requestedUrls.some((u) => u.includes('UK&'))).toBe(false);
+        expect(requestedUrls.some((u) => u.includes('entity=song'))).toBe(false);
+        expect(requestedUrls.every((u) => u.includes('country=GB'))).toBe(true);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('3. rejects cross-genre homonyms even when stylized-glyph folding matches (zero Rule 38 relaxation)', async () => {
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 999999, artistName: 'The Chesterfields', primaryGenreName: 'Hip-Hop/Rap' },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=999999&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'artist', artistId: 999999, artistName: 'The Chesterfields', primaryGenreName: 'Hip-Hop/Rap' },
+                { wrapperType: 'collection', artistId: 999999, collectionId: 888888, collectionName: 'Trap Money Vol. 1', primaryGenreName: 'Hip-Hop/Rap', releaseDate: '2023-05-01T08:00:00Z', trackCount: 10, artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/trap/100x100bb.jpg' },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const res = await scrapeImageUrlBackend(
+          'The Chesterf!elds',
+          'artist',
+          'Indie Pop',
+          'English indie pop band formed in Yeovil in 1984.',
+          'Yeovil, UK',
+          [{ albumName: 'Kettle', releaseYear: '1987' }],
+          'gb',
+          '1984'
+        );
+        expect(res.imageUrl).toBeNull();
+        expect(res.itunesArtistId).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('4. passes front-door verifySeedInItunesCatalogBackend for stylized names ("The Chesterf!elds", "A$AP Rocky", "Ke$ha") with verifiedDisplayName: null', async () => {
+      const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=musicArtist')) {
+          if (url.includes('Chesterf!elds')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 5040363, artistName: 'The Chesterfields', primaryGenreName: 'Alternative' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('A%24AP')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 446738714, artistName: 'ASAP Rocky', primaryGenreName: 'Hip-Hop/Rap' },
+                ],
+              }),
+            } as any;
+          }
+          if (url.includes('Ke%24ha')) {
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                results: [
+                  { wrapperType: 'artist', artistId: 334854763, artistName: 'Kesha', primaryGenreName: 'Pop' },
+                ],
+              }),
+            } as any;
+          }
+        }
+        if (url.includes('lookup?id=5040363&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'collection', artistId: 5040363, artistName: 'The Chesterfields', collectionId: 5040364, collectionName: 'Kettle', primaryGenreName: 'Alternative', releaseDate: '1987-01-01T08:00:00Z', trackCount: 10 },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=446738714&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'collection', artistId: 446738714, artistName: 'ASAP Rocky', collectionId: 590089823, collectionName: 'Long.Live.A$AP', primaryGenreName: 'Hip-Hop/Rap', releaseDate: '2013-01-15T08:00:00Z', trackCount: 12 },
+              ],
+            }),
+          } as any;
+        }
+        if (url.includes('lookup?id=334854763&entity=album')) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            json: async () => ({
+              results: [
+                { wrapperType: 'collection', artistId: 334854763, artistName: 'Kesha', collectionId: 348063638, collectionName: 'Animal', primaryGenreName: 'Pop', releaseDate: '2010-01-05T08:00:00Z', trackCount: 14 },
+              ],
+            }),
+          } as any;
+        }
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [] }) } as any;
+      });
+
+      try {
+        const chesterfieldsProof = await verifySeedInItunesCatalogBackend({
+          artistName: 'The Chesterf!elds',
+          genre: 'Indie Pop',
+          origin: 'Yeovil, UK',
+          foundedYear: '1984',
+          knownReleases: [{ title: 'Kettle', year: '1987' }],
+        });
+        expect(chesterfieldsProof.verified).toBe(true);
+        expect(chesterfieldsProof.itunesArtistId).toBe(5040363);
+        expect(chesterfieldsProof.verifiedDisplayName).toBeNull();
+
+        const asapProof = await verifySeedInItunesCatalogBackend({
+          artistName: 'A$AP Rocky',
+          genre: 'Hip-Hop',
+          origin: 'Harlem, New York, USA',
+          foundedYear: '2007',
+          knownReleases: [{ title: 'Long.Live.A$AP', year: '2013' }],
+        });
+        expect(asapProof.verified).toBe(true);
+        expect(asapProof.itunesArtistId).toBe(446738714);
+        expect(asapProof.verifiedDisplayName).toBeNull();
+
+        const keshaProof = await verifySeedInItunesCatalogBackend({
+          artistName: 'Ke$ha',
+          genre: 'Pop',
+          origin: 'Los Angeles, USA',
+          foundedYear: '2005',
+          knownReleases: [{ title: 'Animal', year: '2010' }],
+        });
+        expect(keshaProof.verified).toBe(true);
+        expect(keshaProof.itunesArtistId).toBe(334854763);
+        expect(keshaProof.verifiedDisplayName).toBeNull();
+      } finally {
+        fetchSpy.mockRestore();
       }
     });
   });
