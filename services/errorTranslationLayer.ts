@@ -224,23 +224,23 @@ export const ERROR_MAPPING_RULES: ErrorMappingRule[] = [
 ];
 
 export const TOAST_MAPPING_RULES: Record<string, string> = {
-  'Logged in successfully': 'Authentication complete. The curation archive is online.',
-  'Logged out': 'Session closed. The archives have receded into a read-only state.',
+  'Logged in successfully': 'Signed in.',
+  'Logged out': 'Signed out.',
   'No graph data to share!': 'The canvas is empty. Add a root artist and create a Zcene before sharing.',
-  'Link copied to clipboard!': 'Share link captured. Ready for transmission.',
-  'Database quota reached. Please try again tomorrow.': 'Operational threshold reached. Database write limits are exhausted. Resuming tomorrow.',
-  'Zcene deleted': 'Project purged. Cache successfully wiped.',
-  'Zcene renamed (offline sandbox)': 'Local curation renamed. Changes saved in offline sandbox.',
-  'Zcene renamed': 'Project title amended. The database has been updated.',
-  'Removed from My Stack': 'Artist evicted from your collection stack.',
-  'Added to My Stack': 'Artist cataloged in your collection stack.',
-  'Zcene saved to your dashboard!': 'Curation saved. Project cataloged in your dashboard.',
-  'Walkthrough restarted!': 'Introductory protocol re-initialised.',
-  'Account deleted successfully': 'Profile purged. Your identity and associated data have been permanently erased.',
-  '⚠️ Cache Incomplete': '⚠️ Curation incomplete: Some metadata is missing. Auto-revalidation queued.',
-  '⚡ Loaded from cache': '⚡ Cache hit. Curatorial records retrieved instantly.',
-  'Saving new artists to global cache...': 'Caching new archival records. Stand by...',
-  'Zcene Imported': 'Curation imported successfully.'
+  'Link copied to clipboard!': 'Link copied to clipboard.',
+  'Database quota reached. Please try again tomorrow.': 'Daily save limit reached. Please try again tomorrow.',
+  'Zcene deleted': 'Zcene deleted.',
+  'Zcene renamed (offline sandbox)': 'Zcene renamed (offline sandbox).',
+  'Zcene renamed': 'Zcene renamed.',
+  'Removed from My Stack': 'Removed from My Stack.',
+  'Added to My Stack': 'Saved to My Stack.',
+  'Zcene saved to your dashboard!': 'Saved to your Zcenes.',
+  'Walkthrough restarted!': 'Walkthrough restarted.',
+  'Account deleted successfully': 'Account permanently deleted.',
+  '⚠️ Cache Incomplete': 'Some metadata is missing. Refreshing in the background.',
+  '⚡ Loaded from cache': 'Loaded from cache.',
+  'Saving new artists to global cache...': 'Saving artists to cache...',
+  'Zcene Imported': 'Zcene imported.'
 };
 
 /**
@@ -294,34 +294,33 @@ export const translateToast = (message: string): string => {
 
   // Prefix & dynamic patterns
   if (trimmed.startsWith('Share created! ID:')) {
-    const id = trimmed.replace('Share created! ID:', '').trim();
-    return `Curation broadcast initialised under ID: ${id}.`;
+    return 'Share link created.';
   }
 
   // Did you mean resolution
   const resolvedMatch = trimmed.match(/Did you mean (.+?)\? Resolved '(.+?)' to '(.+?)'\./i);
   if (resolvedMatch) {
-    return `Resolving lexical entry: '${resolvedMatch[2]}' mapped to '${resolvedMatch[1]}'.`;
+    return `Resolved '${resolvedMatch[2]}' to '${resolvedMatch[1]}'.`;
   }
 
   // Cache loading messages
   const cacheHitMatch = trimmed.match(/⚡ (\d+) artists? from cache — fetching (.+)/i);
   if (cacheHitMatch) {
-    return `⚡ Curation retrieved: ${cacheHitMatch[1]} artists loaded from cache. Fetching remaining nodes: ${cacheHitMatch[2]}.`;
+    return `Loaded ${cacheHitMatch[1]} artists from cache. Fetching remaining: ${cacheHitMatch[2]}.`;
   }
 
   if (trimmed.startsWith('Loading cached artists:')) {
     const list = trimmed.replace('Loading cached artists:', '').trim();
-    return `Retrieving archival profiles for: ${list}.`;
+    return `Loading cached artists: ${list}.`;
   }
 
   if (trimmed.startsWith('Discovered')) {
     const id = trimmed.replace('Discovered', '').trim();
-    return `New node charted. Cataloguing: ${id}.`;
+    return `Added ${id} to your Zcene.`;
   }
 
   if (trimmed.startsWith('Removed')) {
-    return `Node severed. Curation updated.`;
+    return 'Removed from your Zcene.';
   }
 
   return message;

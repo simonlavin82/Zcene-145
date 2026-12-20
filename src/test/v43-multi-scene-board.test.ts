@@ -5177,7 +5177,7 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
 
       const appSrc = fs.readFileSync(path.resolve(__dirname, '../../App.tsx'), 'utf-8');
       expect(appSrc).toContain('projectNameRef.current = forkName;');
-      expect(appSrc).toContain('const liveProjectName = projectNameRef.current || projectName;');
+      expect(appSrc).toContain('const liveProjectName = projectNameRef.current;');
     });
 
     it('V45.6 Fix 4: background autosave preserves only curated scenes so draft Scene 2 never pollutes original project', () => {
