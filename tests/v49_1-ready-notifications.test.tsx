@@ -338,7 +338,38 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(toastsSection).not.toContain('—');
   });
 
-  it('7. renders single-line Ready Chime switch in Header profile dropdown and syncs with localStorage', () => {
+  it('7. renders single-line Ready Chime switch in Header profile dropdown, syncs with localStorage, and previews chime only on OFF -> ON without stopping audio', async () => {
+    const oscStartMock = vi.fn();
+    const oscStopMock = vi.fn();
+    class PreviewAudioContext {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn().mockResolvedValue(undefined);
+      createBuffer = vi.fn(() => ({}));
+      createBufferSource = vi.fn(() => ({
+        buffer: null,
+        connect: vi.fn(),
+        start: vi.fn(),
+      }));
+      createOscillator = vi.fn(() => ({
+        type: 'sine',
+        frequency: { setValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        start: oscStartMock,
+        stop: oscStopMock,
+      }));
+      createGain = vi.fn(() => ({
+        gain: {
+          setValueAtTime: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn(),
+        },
+        connect: vi.fn(),
+      }));
+    }
+    vi.stubGlobal('AudioContext', PreviewAudioContext);
+
     render(
       <Header
         user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
@@ -371,10 +402,28 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     expect(badge.className).toContain('whitespace-nowrap');
     expect(badge.className).toContain('shrink-0');
 
+    // ON -> OFF stays silent
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(badge).toHaveTextContent('Off');
     expect(getReadyChimeEnabled()).toBe(false);
+    expect(oscStartMock).not.toHaveBeenCalled();
+
+    // OFF -> ON previews the two-note chime immediately without interrupting audio preview
+    const stopAudioSpy = vi.fn();
+    window.addEventListener('zcene:stop-audio', stopAudioSpy);
+    try {
+      await act(async () => {
+        fireEvent.click(toggle);
+      });
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      expect(badge).toHaveTextContent('On');
+      expect(getReadyChimeEnabled()).toBe(true);
+      expect(oscStartMock).toHaveBeenCalledTimes(2);
+      expect(stopAudioSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('zcene:stop-audio', stopAudioSpy);
+    }
   });
 
   it('8. unlocks AudioContext synchronously on Confirm and Confirm & Generate clicks', async () => {

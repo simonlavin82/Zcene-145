@@ -2,12 +2,6 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 
 export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () => void; className?: string }> = ({ children, onClick, className = '' }) => {
-  React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('zcene:stop-audio'));
-    }
-  }, []);
-
   const hasCustomZ = /\bz-(?:\[[^\]]+\]|\d+)/.test(className);
   const backdrop = (
     <div 

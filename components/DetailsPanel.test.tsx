@@ -14,6 +14,7 @@ import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '.
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
 import { Button } from './DesignSystem';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
+import { ModalBackdrop } from './ui/Dialog';
 import { GravityReadout } from './GravityReadout';
 import * as qaContextBuilder from '../services/qaContextBuilder';
 import * as gravityModule from '../shared/gravity';
@@ -4773,7 +4774,7 @@ describe('DetailsPanel', () => {
                 }
             });
 
-            it('stops active audio cleanly when collapsing Deep Cuts, closing Zine View, or unmounting DetailsPanel', () => {
+            it('persists active audio across Deep Cuts collapse, Zine View close, ModalBackdrop open, and DetailsPanel unmount, and stops cleanly on Save as PDF / beforeprint', () => {
                 stopGlobalAudio();
                 const playSpy = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
                     Object.defineProperty(this, 'paused', { value: false, configurable: true });
@@ -4783,29 +4784,44 @@ describe('DetailsPanel', () => {
                 try {
                     const { rerender, unmount } = render(<DetailsPanel {...panelProps({ selectedNode: nodeA, isMagazineViewOpen: false })} />);
 
-                    // 1. Collapsing Deep Cuts stops active audio
+                    // 1. Collapsing Deep Cuts keeps active audio playing
                     act(() => {
                         audioController.play('bad-religion-us::album::0', 'https://audio-ssl.itunes.apple.com/no-control.m4a');
                     });
                     expect(audioController.getCurrentTrackId()).toBe('bad-religion-us::album::0');
                     rerender(<DetailsPanel {...panelProps({ selectedNode: nodeA, isCollapsed: true, isMagazineViewOpen: false })} />);
-                    expect(audioController.getCurrentTrackId()).toBeNull();
+                    expect(audioController.getCurrentTrackId()).toBe('bad-religion-us::album::0');
+                    expect(audioController.isTrackPlaying('bad-religion-us::album::0')).toBe(true);
 
-                    // 2. Closing Zine View stops active audio
+                    // 2. Opening a modal (ModalBackdrop) keeps active audio playing
+                    const modalRender = render(<ModalBackdrop onClick={() => {}}><div>Modal Body</div></ModalBackdrop>);
+                    expect(audioController.getCurrentTrackId()).toBe('bad-religion-us::album::0');
+                    expect(audioController.isTrackPlaying('bad-religion-us::album::0')).toBe(true);
+                    modalRender.unmount();
+
+                    // 3. Closing Zine View keeps active audio playing
                     rerender(<DetailsPanel {...panelProps({ selectedNode: nodeB, isCollapsed: false, isMagazineViewOpen: true })} />);
                     act(() => {
                         audioController.play('nofx-us::album::0', 'https://audio-ssl.itunes.apple.com/punk-in-drublic.m4a');
                     });
                     expect(audioController.getCurrentTrackId()).toBe('nofx-us::album::0');
                     rerender(<DetailsPanel {...panelProps({ selectedNode: nodeB, isCollapsed: false, isMagazineViewOpen: false })} />);
-                    expect(audioController.getCurrentTrackId()).toBeNull();
+                    expect(audioController.getCurrentTrackId()).toBe('nofx-us::album::0');
+                    expect(audioController.isTrackPlaying('nofx-us::album::0')).toBe(true);
 
-                    // 3. Unmounting DetailsPanel stops active audio even if playing a track
+                    // 4. Unmounting DetailsPanel (e.g. navigating away) keeps active audio playing
                     act(() => {
                         audioController.play('bad-religion-us', 'https://audio-ssl.itunes.apple.com/were-only-gonna-die.m4a');
                     });
                     expect(audioController.getCurrentTrackId()).toBe('bad-religion-us');
                     unmount();
+                    expect(audioController.getCurrentTrackId()).toBe('bad-religion-us');
+                    expect(audioController.isTrackPlaying('bad-religion-us')).toBe(true);
+
+                    // 5. Save as PDF / native beforeprint stops active audio cleanly
+                    act(() => {
+                        window.dispatchEvent(new Event('beforeprint'));
+                    });
                     expect(audioController.getCurrentTrackId()).toBeNull();
                 } finally {
                     stopGlobalAudio();

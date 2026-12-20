@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from './Primitives';
+import { stopGlobalAudio } from '../AudioPreviewPlayer';
 
 /**
  * Formats an OS-safe default PDF filename via `document.title` for `window.print()`.
@@ -142,6 +143,7 @@ export function usePrintDocument({
     if (typeof window === 'undefined') return;
 
     const handleNativeBeforePrint = () => {
+      stopGlobalAudio();
       onBeforePrintRef.current?.();
       beginPrintState(true);
     };
@@ -188,6 +190,7 @@ export function usePrintDocument({
 
   const handlePrint = useCallback(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    stopGlobalAudio();
     const needsFlush = onBeforePrintRef.current?.() === true;
     const shouldFlushSync = needsFlush || flushStateBeforePrint;
     beginPrintState(shouldFlushSync);

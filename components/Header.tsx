@@ -14,6 +14,7 @@ import {
   setReadyChimeEnabled,
   subscribeReadyChimePreference,
   unlockAudioContext,
+  playReadyChime,
 } from '../utils/curationNotifier';
 
 interface HeaderProps {
@@ -534,6 +535,7 @@ const Header: React.FC<HeaderProps> = ({
                                     setIsReadyChimeEnabled(next);
                                     if (next) {
                                       unlockAudioContext();
+                                      playReadyChime({ force: true });
                                     }
                                   }}
                                   className="w-full text-left px-3.5 py-2.5 text-sm font-medium text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition-all rounded-lg flex items-center justify-between gap-2 whitespace-nowrap group cursor-pointer"

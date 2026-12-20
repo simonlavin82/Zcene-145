@@ -1319,5 +1319,110 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         previewCollectionId: 1485311309,
       });
     });
+
+    it('persists hero audio across unmount/remount, syncs canonical cross-scene duplicates, hydrates paused AlbumAudioPreviewButton progress without re-fetch, and stops on beforeprint', async () => {
+      const originalAudio = window.Audio;
+      const playListeners: any[] = [];
+      window.Audio = vi.fn().mockImplementation(function (src: string) {
+        const el = document.createElement('audio');
+        el.src = src;
+        Object.defineProperty(el, 'duration', { value: 30, configurable: true });
+        vi.spyOn(el, 'play').mockImplementation(async function () {
+          Object.defineProperty(el, 'paused', { value: false, configurable: true });
+          el.dispatchEvent(new Event('play'));
+        });
+        vi.spyOn(el, 'pause').mockImplementation(function () {
+          Object.defineProperty(el, 'paused', { value: true, configurable: true });
+          el.dispatchEvent(new Event('pause'));
+        });
+        playListeners.push(el);
+        return el;
+      }) as any;
+
+      const fetchMock = vi.fn();
+      global.fetch = fetchMock;
+
+      try {
+        const firstRender = render(
+          <AudioPreviewPlayer
+            nodeId="scene-1::arctic-monkeys-gb"
+            artistName="Arctic Monkeys"
+            previewUrl="https://audio-ssl.itunes.apple.com/do-i-wanna-know.m4a"
+            previewTrackName="Do I Wanna Know?"
+            itunesArtistId={62820413}
+          />
+        );
+
+        await act(async () => {
+          screen.getByTestId('audio-preview-button').click();
+        });
+        expect(audioController.isTrackPlaying('scene-1::arctic-monkeys-gb')).toBe(true);
+
+        // Simulate playback progressing to 10s
+        await act(async () => {
+          playListeners[0].currentTime = 10;
+          playListeners[0].dispatchEvent(new Event('timeupdate'));
+        });
+
+        // Unmount card (e.g. closing Zine or navigating away) -> audio keeps playing
+        firstRender.unmount();
+        expect(audioController.isTrackPlaying('scene-1::arctic-monkeys-gb')).toBe(true);
+        expect(audioController.isTrackPlaying('scene-2::arctic-monkeys-gb')).toBe(true);
+
+        // Remount cross-scene duplicate without initial previewUrl -> hydrates live countdown & pause button
+        const secondRender = render(
+          <AudioPreviewPlayer
+            nodeId="scene-2::arctic-monkeys-gb"
+            artistName="Arctic Monkeys"
+          />
+        );
+        const syncedBtn = screen.getByTestId('audio-preview-button');
+        expect(syncedBtn).toHaveAttribute('aria-label', 'Pause Preview');
+        expect(syncedBtn.textContent).toContain('20');
+        secondRender.unmount();
+
+        // Native beforeprint stops playback cleanly
+        await act(async () => {
+          window.dispatchEvent(new Event('beforeprint'));
+        });
+        expect(audioController.getCurrentTrackId()).toBeNull();
+
+        // AlbumAudioPreviewButton stays strict by trackId and hydrates paused progress + previewUrl without re-fetching
+        await act(async () => {
+          audioController.play(
+            'arctic-monkeys-gb::album::0',
+            'https://audio-ssl.itunes.apple.com/am-track.m4a',
+            undefined,
+            'R U Mine?'
+          );
+          const albumEl = playListeners[playListeners.length - 1];
+          albumEl.currentTime = 12;
+          albumEl.dispatchEvent(new Event('timeupdate'));
+          audioController.pause();
+        });
+
+        const albumRender = render(
+          <AlbumAudioPreviewButton
+            nodeId="arctic-monkeys-gb"
+            albumIndex={0}
+            artistName="Arctic Monkeys"
+            albumName="AM"
+          />
+        );
+        const albumBtn = screen.getByTestId('album-preview-btn-0');
+        expect(screen.getByTestId('album-preview-ring-0')).toBeDefined();
+
+        // Clicking resume does NOT re-fetch iTunes
+        await act(async () => {
+          albumBtn.click();
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(audioController.isTrackPlaying('arctic-monkeys-gb::album::0')).toBe(true);
+        albumRender.unmount();
+      } finally {
+        stopGlobalAudio();
+        window.Audio = originalAudio;
+      }
+    });
   });
 });

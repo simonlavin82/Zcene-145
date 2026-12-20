@@ -173,6 +173,27 @@ export const MODAL_PROFILE_COLORS = PROFILE_COLORS.filter(c => c.name !== 'black
 
 export const STYLE_ERA_MAX = new Date().getFullYear();
 
+export const MARKER_ERA_HALF_WINDOW_YEARS = 5;
+
+export function computeDefaultMarkerEraWindow(
+  foundedYear: number | null | undefined,
+  minBound: number = ERA_MIN_BOUND,
+  maxBound: number = STYLE_ERA_MAX
+): { eraMin: number | null; eraMax: number | null } {
+  if (typeof foundedYear !== 'number' || !Number.isFinite(foundedYear)) {
+    return { eraMin: null, eraMax: null };
+  }
+  const year = Math.round(foundedYear);
+  // Pre-1965 artists stay unconfigured (dashed Era slot) so they never fail to match their own Marker
+  if (year < minBound) {
+    return { eraMin: null, eraMax: null };
+  }
+  return {
+    eraMin: Math.max(minBound, year - MARKER_ERA_HALF_WINDOW_YEARS),
+    eraMax: Math.min(maxBound, year + MARKER_ERA_HALF_WINDOW_YEARS),
+  };
+}
+
 const DEFAULT_POPULAR_LABELS = [
   '4AD', 'Atlantic', 'Blue Note', 'Century Media', 'Columbia', 'Deathwish Inc.',
   'Def Jam', 'Dischord', 'Domino', 'Elektra', 'Epitaph', 'Factory Records',
@@ -710,7 +731,7 @@ export const MyTasteDialog: React.FC<{
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">
-                        Founded Range
+                        Era
                       </label>
                       <div className="flex items-center gap-2">
                         <span className={`text-[11px] font-mono ${isEraActive ? 'text-primary font-semibold' : 'text-zinc-500'}`}>
@@ -721,7 +742,7 @@ export const MyTasteDialog: React.FC<{
                             type="button"
                             onClick={handleResetEra}
                             className="text-[9px] font-mono uppercase tracking-wider text-zinc-400 hover:text-white px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 transition-colors"
-                            title={`Reset Founded range to ${ERA_MIN_BOUND} – ${STYLE_ERA_MAX}`}
+                            title={`Reset Era range to ${ERA_MIN_BOUND} – ${STYLE_ERA_MAX}`}
                           >
                             Reset
                           </button>
@@ -742,7 +763,7 @@ export const MyTasteDialog: React.FC<{
                         max={STYLE_ERA_MAX}
                         step={1}
                         value={minEraVal}
-                        aria-label="Minimum Founded Year"
+                        aria-label="Minimum Era Year"
                         onChange={(e) => {
                           const val = Math.min(Number(e.target.value), maxEraVal);
                           handleEraRangeChange(val, maxEraVal);
@@ -756,7 +777,7 @@ export const MyTasteDialog: React.FC<{
                         max={STYLE_ERA_MAX}
                         step={1}
                         value={maxEraVal}
-                        aria-label="Maximum Founded Year"
+                        aria-label="Maximum Era Year"
                         onChange={(e) => {
                           const val = Math.max(Number(e.target.value), minEraVal);
                           handleEraRangeChange(minEraVal, val);

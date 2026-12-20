@@ -327,7 +327,7 @@ const DeepCutMock = () => (
                 <span className="font-mono text-primary font-semibold">4/5 Hits</span>
             </div>
             <div className="grid grid-cols-5 gap-1.5">
-                {['Label', 'Genre', 'Style', 'Origin', 'Founded'].map((crit, idx) => (
+                {['Label', 'Genre', 'Style', 'Origin', 'Era'].map((crit, idx) => (
                     <div key={crit} className="space-y-1">
                         <div
                             className={`h-1.5 border ${idx < 4
@@ -422,7 +422,7 @@ const MyStackMock = () => (
                 </div>
                 <div className="min-w-0">
                     <p className="text-xs font-medium text-white truncate">Markers (up to 5)</p>
-                    <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Founded</p>
+                    <p className="text-[10px] text-zinc-500 truncate">Label • Genre • Style • Origin • Era</p>
                 </div>
             </div>
             <Pill tone="success" variant="outlined" size="sm">
@@ -827,7 +827,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Markers, Pin &amp; One-Tap Copy
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Seated right below the metadata grid, your active <strong>Markers</strong> highlight <strong>Hits</strong> across Label, Genre, Style, Origin, and Founded without tinting artist metadata. Click the highlighter icon to save an artist&apos;s attributes as a Marker, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
+                                            Seated right below the metadata grid, your active <strong>Markers</strong> highlight <strong>Hits</strong> across Label, Genre, Style, Origin, and Era without tinting artist metadata. Click the highlighter icon to save an artist&apos;s attributes as a Marker, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -968,7 +968,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <ul className="space-y-5">
                                     <li className="flex items-start gap-4">
                                         <span className="material-symbols-outlined text-primary !text-[20px] flex-shrink-0 mt-0.5">stylus_highlighter</span>
-                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), and Founded era. Active Markers score every artist in Deep Cuts with instant 5-bar compatibility hits.</p>
+                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), and Era (seeded to a centered ±5 year window when added from an artist). Active Markers score every artist in Deep Cuts with instant 5-bar compatibility hits.</p>
                                     </li>
                                     <li className="flex items-start gap-4">
                                         <StackIcon className="!text-[20px] text-primary flex-shrink-0 mt-0.5" />
@@ -1045,7 +1045,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">notifications_active</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Dashboard, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Ready Chime</strong> in your Profile menu), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
+                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Dashboard, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Ready Chime</strong> in your Profile menu, with an instant preview chime when switched On), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
                                         </p>
                                     </div>
                                     <div className="flex gap-4">
@@ -1222,7 +1222,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     Audio Previews &amp; Voice Dictation
                                 </h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Only one 30-second preview plays at a time across the app. Continuous voice dictation in Zine Curator&apos;s Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
+                                    Only one 30-second preview plays at a time across the app, and it keeps playing uninterrupted across modals, Deep Cuts pagination, Zine View, and navigation until it ends, is paused on the card, replaced by another preview, silenced by an outbound YouTube or Bandcamp link, or stopped by Save as PDF. Continuous voice dictation in Zine Curator&apos;s Notes and Q&amp;A Deep Web uses your browser&apos;s built-in Speech Recognition API (supported in Chrome, Edge, and Safari) and keeps listening across pauses until you click Stop.
                                 </p>
                             </div>
                         </div>

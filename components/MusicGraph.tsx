@@ -261,6 +261,74 @@ export function computeNodesVisualBounds(nodes: Node[]): NodesVisualBounds {
     return { minX, maxX, minY, maxY, validCount };
 }
 
+export const DESKTOP_LEGEND_DEFAULT_HEIGHT = 74;
+export const DESKTOP_LEGEND_CLEARANCE_GAP = 20;
+export const DESKTOP_LEGEND_NEIGHBOR_HEADROOM = 72;
+
+export interface DesktopSafeCameraBand {
+    safeTop: number;
+    safeBottom: number;
+    safeLeft: number;
+    safeRight: number;
+    centerX: number;
+    centerY: number;
+    topPanThreshold: number;
+    isLegendActive: boolean;
+}
+
+export function computeDesktopSafeCameraBand({
+    viewportWidth,
+    viewportHeight,
+    isSmallScreen,
+    isCompactMode,
+    liveLegendBottomInCanvas = 0,
+}: {
+    viewportWidth: number;
+    viewportHeight: number;
+    isSmallScreen: boolean;
+    isCompactMode: boolean;
+    liveLegendBottomInCanvas?: number;
+}): DesktopSafeCameraBand {
+    if (isSmallScreen || isCompactMode) {
+        return {
+            safeTop: 80,
+            safeBottom: 80,
+            safeLeft: 80,
+            safeRight: 80,
+            centerX: viewportWidth / 2,
+            centerY: viewportHeight / 2,
+            topPanThreshold: 80,
+            isLegendActive: false,
+        };
+    }
+    const legendBottom = liveLegendBottomInCanvas > 0 ? liveLegendBottomInCanvas : DESKTOP_LEGEND_DEFAULT_HEIGHT;
+    const safeTop = Math.min(
+        Math.round(viewportHeight * 0.45),
+        Math.max(92, Math.round(legendBottom + DESKTOP_LEGEND_CLEARANCE_GAP))
+    );
+    const safeBottom = 32;
+    const safeLeft = 52;
+    const safeRight = 76;
+    const availableWidth = Math.max(50, viewportWidth - safeLeft - safeRight);
+    const availableHeight = Math.max(50, viewportHeight - safeTop - safeBottom);
+    const centerX = safeLeft + availableWidth / 2;
+    const centerY = safeTop + availableHeight / 2;
+    const topPanThreshold = Math.min(
+        safeTop + DESKTOP_LEGEND_NEIGHBOR_HEADROOM,
+        Math.round(centerY - 24)
+    );
+    return {
+        safeTop,
+        safeBottom,
+        safeLeft,
+        safeRight,
+        centerX,
+        centerY,
+        topPanThreshold,
+        isLegendActive: true,
+    };
+}
+
 export interface CameraFramingParams {
     viewportWidth: number;
     viewportHeight: number;
@@ -274,6 +342,7 @@ export interface CameraFramingParams {
     mode: 'fit' | 'focus';
     focusCenterX?: number;
     focusCenterY?: number;
+    topObstructionHeight?: number;
 }
 
 export interface CameraFramingResult {
@@ -303,6 +372,7 @@ export function computeCameraFraming({
     mode,
     focusCenterX,
     focusCenterY,
+    topObstructionHeight,
 }: CameraFramingParams): CameraFramingResult {
     const rawWidth = maxX - minX;
     const rawHeight = maxY - minY;
@@ -315,9 +385,16 @@ export function computeCameraFraming({
         ? focusCenterY
         : (minY + maxY) / 2;
 
+    const hasDesktopTopObstruction =
+        !isSmallScreen &&
+        !isCompactMode &&
+        typeof topObstructionHeight === 'number' &&
+        topObstructionHeight > 0;
     const paddingLeft = isSmallScreen ? (hasLeftMobileRail ? 56 : 28) : (isCompactMode ? 44 : 52);
     const paddingRight = isSmallScreen ? 60 : (isCompactMode ? 68 : 76);
-    const paddingTop = isSmallScreen ? 28 : (isCompactMode ? 44 : 92);
+    const paddingTop = hasDesktopTopObstruction
+        ? Math.min(Math.round(viewportHeight * 0.45), Math.max(92, Math.round(topObstructionHeight + DESKTOP_LEGEND_CLEARANCE_GAP)))
+        : (isSmallScreen ? 28 : (isCompactMode ? 44 : 92));
     const paddingBottom = isSmallScreen ? 84 : (isCompactMode ? 44 : 32);
 
     const availableWidth = Math.max(50, viewportWidth - paddingLeft - paddingRight);
@@ -334,6 +411,11 @@ export function computeCameraFraming({
             ? Math.min(fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_MOBILE, scaleY * SCENE_FOCUS_MOBILE_VERTICAL_CAP)
             : fitScale * SCENE_FOCUS_ZOOM_MULTIPLIER_DESKTOP;
         k = Math.max(minScale, Math.min(boostedScale, maxScale));
+        // Option A desktop Legend clearance: preserve 1.25x zoom when it fits vertically,
+        // and apply a gentle vertical safety cap when top obstruction pushes the cluster past the safe band.
+        if (hasDesktopTopObstruction && contentHeight * k > availableHeight) {
+            k = Math.max(minScale, Math.min(k, scaleY));
+        }
     } else {
         const maxScale = isSmallScreen ? 0.75 : 1;
         const minScale = Math.min(0.22, Math.max(0.05, fitScale));
@@ -343,7 +425,13 @@ export function computeCameraFraming({
     const targetCenterX = paddingLeft + availableWidth / 2;
     const targetCenterY = paddingTop + availableHeight / 2;
     const tx = targetCenterX - cx * k;
-    const ty = targetCenterY - cy * k;
+    let ty = targetCenterY - cy * k;
+
+    if (mode === 'focus' && hasDesktopTopObstruction && ty + minY * k < paddingTop) {
+        const neededShift = paddingTop - (ty + minY * k);
+        const bottomSlack = Math.max(0, (viewportHeight - paddingBottom) - (ty + maxY * k));
+        ty += Math.min(neededShift, bottomSlack);
+    }
 
     return { k, tx, ty };
 }
@@ -1486,7 +1574,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     const measuredTooltipHeightRef = useRef<number>(380);
     const desktopTooltipCoordsRef = useRef<{ screenX: number; screenY: number } | null>(null);
     const frozenPinnedTooltipPosRef = useRef<{ nodeId: string; left: number; top: number; adjustedForHeight: boolean } | null>(null);
-    const pendingCameraTargetTransformRef = useRef<{ x: number; y: number; k: number; centerCanvas?: boolean; expiresAt: number } | null>(null);
+    const pendingCameraTargetTransformRef = useRef<{ x: number; y: number; k: number; centerCanvas?: boolean; targetCanvasX?: number; targetCanvasY?: number; expiresAt: number } | null>(null);
     const zoomViewportCacheRef = useRef<{
         left: number;
         top: number;
@@ -1639,6 +1727,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
     }, []);
 
+    const getLiveDesktopLegendBottom = useCallback((): number => {
+        if (isSmallScreenRef.current || isCompactModeRef.current) return 0;
+        const legendRect = legendRef?.current?.getBoundingClientRect();
+        const canvasRect = containerRef.current?.getBoundingClientRect();
+        if (legendRect && canvasRect && legendRect.height > 0 && canvasRect.height > 0) {
+            return Math.max(0, Math.round(legendRect.bottom - canvasRect.top));
+        }
+        return DESKTOP_LEGEND_DEFAULT_HEIGHT;
+    }, [legendRef]);
+
+    const getDesktopSafeCameraBand = useCallback((): DesktopSafeCameraBand => {
+        return computeDesktopSafeCameraBand({
+            viewportWidth: dimensionsRef.current.width,
+            viewportHeight: dimensionsRef.current.height,
+            isSmallScreen: isSmallScreenRef.current,
+            isCompactMode: isCompactModeRef.current,
+            liveLegendBottomInCanvas: getLiveDesktopLegendBottom(),
+        });
+    }, [getLiveDesktopLegendBottom]);
+
     const resolveNodeTargetCanvasPos = useCallback((node: Node): { canvasX: number; canvasY: number } | undefined => {
         const pending = pendingCameraTargetTransformRef.current;
         if (!pending) return undefined;
@@ -1647,18 +1755,31 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             return undefined;
         }
         if (pending.centerCanvas && dimensionsRef.current.width > 0 && dimensionsRef.current.height > 0) {
-            return { canvasX: dimensionsRef.current.width / 2, canvasY: dimensionsRef.current.height / 2 };
+            const band = getDesktopSafeCameraBand();
+            return {
+                canvasX: pending.targetCanvasX ?? band.centerX,
+                canvasY: pending.targetCanvasY ?? band.centerY,
+            };
         }
         if (typeof node.x === 'number' && typeof node.y === 'number' && !Number.isNaN(node.x) && !Number.isNaN(node.y)) {
             return { canvasX: pending.x + pending.k * node.x, canvasY: pending.y + pending.k * node.y };
         }
         return undefined;
-    }, []);
+    }, [getDesktopSafeCameraBand]);
 
     const startTracking = useCallback((nodeIdToTrack: string) => {
         isTrackingRef.current = true;
         targetNodeIdRef.current = nodeIdToTrack;
-        pendingCameraTargetTransformRef.current = { x: 0, y: 0, k: 1, centerCanvas: true, expiresAt: Date.now() + 1400 };
+        const initialBand = getDesktopSafeCameraBand();
+        pendingCameraTargetTransformRef.current = {
+            x: 0,
+            y: 0,
+            k: 1,
+            centerCanvas: true,
+            targetCanvasX: initialBand.centerX,
+            targetCanvasY: initialBand.centerY,
+            expiresAt: Date.now() + 1400,
+        };
         if (trackingTimerRef.current) return;
         trackingTimerRef.current = d3.timer(() => {
             if (!isTrackingRef.current || !targetNodeIdRef.current || !svgRef.current || !zoomRef.current) {
@@ -1672,12 +1793,12 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 visibleNodesRef.current.find(n => isSameNodeId(n.id, targetNodeIdRef.current));
             if (!node || isNaN(node.x!) || isNaN(node.y!)) return;
 
-            const { width, height } = dimensionsRef.current;
             const currentTransform = d3.zoomTransform(svgRef.current);
             const k = currentTransform.k;
+            const liveBand = getDesktopSafeCameraBand();
 
-            const targetTx = width / 2 - k * node.x!;
-            const targetTy = height / 2 - k * node.y!;
+            const targetTx = liveBand.centerX - k * node.x!;
+            const targetTy = liveBand.centerY - k * node.y!;
 
             const dx = targetTx - currentTransform.x;
             const dy = targetTy - currentTransform.y;
@@ -1693,7 +1814,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 stopTracking();
             }
         });
-    }, [stopTracking]);
+    }, [stopTracking, getDesktopSafeCameraBand]);
 
     const syncDesktopTooltipPosition = useCallback((transform: d3.ZoomTransform, node: Node) => {
         if (isSmallScreenRef.current || !desktopTooltipRef.current || hoveredLinkRef.current?.isPinned) return;
@@ -2286,6 +2407,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             isCompactMode: isCompactModeRef.current,
             hasLeftMobileRail: isSmallScreenRef.current && hasMultiSceneControlsRef.current,
             mode: 'fit',
+            topObstructionHeight: (!isSmallScreenRef.current && !isCompactModeRef.current) ? getLiveDesktopLegendBottom() : undefined,
         });
 
         lastCenteredViewportRef.current = {
@@ -2372,6 +2494,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             mode: 'focus',
             focusCenterX,
             focusCenterY,
+            topObstructionHeight: (!isSmallScreenRef.current && !isCompactModeRef.current) ? getLiveDesktopLegendBottom() : undefined,
         });
 
         lastCenteredViewportRef.current = {
@@ -2396,7 +2519,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             d3.select(svgRef.current).interrupt().transition().duration(effectiveDuration).ease(d3.easeCubicInOut).call(zoomRef.current.transform as any, d3.zoomIdentity.translate(tx, ty).scale(k));
         }
         return true;
-    }, [scenes, fitGraphToScreen]);
+    }, [scenes, fitGraphToScreen, getLiveDesktopLegendBottom]);
 
     const focusSceneClusterRef = useRef(focusSceneCluster);
     useEffect(() => {
@@ -3965,9 +4088,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     }
                     setPinnedLensSync({ node: d, kind: 'entity' });
                     startTracking(d.id);
+                    const safeBand = getDesktopSafeCameraBand();
                     const overrideCanvasPos =
                         dimensionsRef.current.width > 0 && dimensionsRef.current.height > 0
-                            ? { canvasX: dimensionsRef.current.width / 2, canvasY: dimensionsRef.current.height / 2 }
+                            ? { canvasX: safeBand.centerX, canvasY: safeBand.centerY }
                             : undefined;
                     triggerNodeHoverRef.current(d, false, overrideCanvasPos);
                     onNodeClickRef.current(d);
@@ -4464,18 +4588,26 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
             !Number.isNaN(targetNode.x) &&
             !Number.isNaN(targetNode.y)
         ) {
-            const { width, height } = dimensionsRef.current;
+            const band = getDesktopSafeCameraBand();
             const currentK = d3.zoomTransform(svgRef.current).k;
             const targetK = currentK < 0.65 ? 0.85 : currentK;
-            const targetTx = width / 2 - targetK * targetNode.x;
-            const targetTy = height / 2 - targetK * targetNode.y;
-            pendingCameraTargetTransformRef.current = { x: targetTx, y: targetTy, k: targetK, centerCanvas: true, expiresAt: Date.now() + 650 };
+            const targetTx = band.centerX - targetK * targetNode.x;
+            const targetTy = band.centerY - targetK * targetNode.y;
+            pendingCameraTargetTransformRef.current = {
+                x: targetTx,
+                y: targetTy,
+                k: targetK,
+                centerCanvas: true,
+                targetCanvasX: band.centerX,
+                targetCanvasY: band.centerY,
+                expiresAt: Date.now() + 650,
+            };
             d3.select(svgRef.current)
                 .transition()
                 .duration(500)
                 .ease(d3.easeCubicOut)
                 .call(zoomRef.current.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetK));
-            overrideCanvasPos = { canvasX: width / 2, canvasY: height / 2 };
+            overrideCanvasPos = { canvasX: band.centerX, canvasY: band.centerY };
         }
 
         setPinnedLensSync({ node: targetNode, kind: 'entity' });
@@ -4488,7 +4620,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         }
         onNodeClickRef.current(targetNode);
         onInteractionRef.current?.();
-    }, [isSnippetTargetNavigable, setPinnedLensSync, stopTracking, resolveNodeSceneKey]);
+    }, [isSnippetTargetNavigable, setPinnedLensSync, stopTracking, resolveNodeSceneKey, getDesktopSafeCameraBand]);
 
     // V47.20: Full-constellation camera fit after 0-Token Scene Reordering.
     // Runs immediately BEFORE Smart Camera Follow so pre-seeding lastCameraFollowedNodeIdRef
@@ -4569,14 +4701,25 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
         if (targetNode && typeof targetNode.x === 'number' && typeof targetNode.y === 'number' && !isNaN(targetNode.x) && !isNaN(targetNode.y)) {
             const sx = transform.x + currentK * targetNode.x;
             const sy = transform.y + currentK * targetNode.y;
+            const band = getDesktopSafeCameraBand();
             const margin = 80;
-            const isOffScreen = sx < margin || sx > width - margin || sy < margin || sy > height - margin;
+            const topMargin = band.isLegendActive ? band.topPanThreshold : margin;
+            const rightMargin = band.isLegendActive ? Math.max(margin, band.safeRight) : margin;
+            const isOffScreen = sx < margin || sx > width - rightMargin || sy < topMargin || sy > height - margin;
 
             if (isOffScreen) {
                 stopTracking();
-                const targetTx = width / 2 - currentK * targetNode.x;
-                const targetTy = height / 2 - currentK * targetNode.y;
-                pendingCameraTargetTransformRef.current = { x: targetTx, y: targetTy, k: currentK, centerCanvas: true, expiresAt: Date.now() + 700 };
+                const targetTx = band.centerX - currentK * targetNode.x;
+                const targetTy = band.centerY - currentK * targetNode.y;
+                pendingCameraTargetTransformRef.current = {
+                    x: targetTx,
+                    y: targetTy,
+                    k: currentK,
+                    centerCanvas: true,
+                    targetCanvasX: band.centerX,
+                    targetCanvasY: band.centerY,
+                    expiresAt: Date.now() + 700,
+                };
                 d3.select(svgRef.current)
                     .interrupt()
                     .transition()
@@ -4585,7 +4728,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                     .call(zoomRef.current.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(currentK));
             }
         }
-    }, [selectedNode, peekedNode, searchQuery, isPassiveSelection, resolveTargetNodeAndScene, getSceneClusterCenter, focusSceneCluster, stopTracking]);
+    }, [selectedNode, peekedNode, searchQuery, isPassiveSelection, resolveTargetNodeAndScene, getSceneClusterCenter, focusSceneCluster, stopTracking, getDesktopSafeCameraBand]);
 
     // Pin Hover Box and highlight connections when selectedNode or peekedNode changes
     useEffect(() => {

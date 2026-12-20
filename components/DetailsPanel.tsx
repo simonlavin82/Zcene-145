@@ -12,7 +12,7 @@ import { normalizeArtistId, normalizeArtistMatchKey, normalizeLabelId, titleCase
 import { analyticsService } from '../services/analyticsService';
 import { trackZinePdfExported } from '../services/analyticsEvents';
 import { Spinner, HelpIcon, MicIcon, LoadingSpinner, DETAIL_THINKING_STEPS, StackIcon, BandcampIcon } from './Icons';
-import { TokenConfirmationDialog, PROFILE_COLORS, MODAL_PROFILE_COLORS } from './SharedModals';
+import { TokenConfirmationDialog, PROFILE_COLORS, MODAL_PROFILE_COLORS, computeDefaultMarkerEraWindow } from './SharedModals';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
 import { db, auth, functions } from '../services/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -920,12 +920,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
         const rawOrigin = details?.details?.origin || '';
         const origin = rawOrigin.replace(/,\s*(USA|United States|UK|U\.S\.A\.|U\.K\.)$/i, '').trim();
-        let eraMin = null;
         const foundedStr = details?.details?.founded;
-        if (foundedStr) {
-            const match = foundedStr.match(/\d{4}/);
-            if (match) eraMin = parseInt(match[0], 10);
-        }
+        const foundedMatch = foundedStr ? foundedStr.match(/\d{4}/) : null;
+        const parsedYear = foundedMatch ? parseInt(foundedMatch[0], 10) : null;
+        const { eraMin, eraMax } = computeDefaultMarkerEraWindow(parsedYear);
 
         const newProfile: TasteProfile = {
             id: crypto.randomUUID(),
@@ -936,8 +934,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             favoriteGenre: genre,
             style: style,
             favoriteOrigin: origin,
-            eraMin: eraMin,
-            eraMax: null
+            eraMin,
+            eraMax
         };
 
         const updatedTaste = [...currentTaste, newProfile];
@@ -948,17 +946,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const isLocked = useMemo(() => {
         return !!(details && details.summary && details.summary.trim().length > 5 && !details._isSentinel);
     }, [details]);
-
-    // Stop any Discography album preview belonging to this card when switching cards or unmounting
-    useEffect(() => {
-        const albumPrefix = `${node.id}::album::`;
-        return () => {
-            const currentTrack = audioController.getCurrentTrackId();
-            if (currentTrack && currentTrack.startsWith(albumPrefix)) {
-                audioController.stop();
-            }
-        };
-    }, [node.id]);
 
     const isArtistNode = node.type === 'artist';
     const isLabelNode = node.type === 'label';
@@ -1550,7 +1537,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 { id: 'genre', name: 'Genre', active: favGenreActive, matched: favGenreMatched, value: profile.favoriteGenre || '' },
                 { id: 'style', name: 'Style', active: styleActive, matched: styleMatched, value: profile.style || '' },
                 { id: 'origin', name: 'Origin', active: favOriginActive, matched: favOriginMatched, value: profile.favoriteOrigin || '' },
-                { id: 'founded', name: 'Founded', active: eraActive, matched: eraMatched, value: (profile.eraMin !== null && profile.eraMax !== null) ? `${profile.eraMin} – ${profile.eraMax}` : (profile.eraMin !== null ? `${profile.eraMin}+` : (profile.eraMax !== null ? `Until ${profile.eraMax}` : '')) }
+                { id: 'era', name: 'Era', active: eraActive, matched: eraMatched, value: (profile.eraMin !== null && profile.eraMax !== null) ? `${profile.eraMin} – ${profile.eraMax}` : (profile.eraMin !== null ? `${profile.eraMin}+` : (profile.eraMax !== null ? `Until ${profile.eraMax}` : '')) }
             ];
 
             const totalActive = (favLabelActive ? 1 : 0) + (favGenreActive ? 1 : 0) + (styleActive ? 1 : 0) + (favOriginActive ? 1 : 0) + (eraActive ? 1 : 0);
@@ -2319,7 +2306,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                             <span className="text-center truncate">GENRE</span>
                                             <span className="text-center truncate">STYLE</span>
                                             <span className="text-center truncate">ORIGIN</span>
-                                            <span className="text-center truncate">FOUNDED</span>
+                                            <span className="text-center truncate">ERA</span>
                                         </div>
                                     </div>
                                 </div>
@@ -5112,29 +5099,14 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         onUpdateZineImages?.(target, slotIndex, entry);
     }, [onUpdateZineImages]);
 
-    // Auto-stop preview audio whenever Deep Cuts panel is collapsed
-    useEffect(() => {
-        if (isCollapsed) {
-            stopGlobalAudio();
-        }
-    }, [isCollapsed]);
-
-    // Auto-stop preview audio whenever Zine / Magazine View is closed
+    // Clear Zine search overlay whenever Zine / Magazine View is closed (audio persists site-wide)
     const prevIsMagazineViewOpenRef = useRef(isMagazineViewOpen);
     useEffect(() => {
         if (prevIsMagazineViewOpenRef.current && !isMagazineViewOpen) {
-            stopGlobalAudio();
             setIsMagazineSearchOpen(false);
         }
         prevIsMagazineViewOpenRef.current = isMagazineViewOpen;
     }, [isMagazineViewOpen]);
-
-    // Auto-stop preview audio whenever DetailsPanel unmounts (e.g., leaving project)
-    useEffect(() => {
-        return () => {
-            stopGlobalAudio();
-        };
-    }, []);
 
     const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
         if (!isProgrammaticScrollRef.current) {
@@ -6142,8 +6114,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         });
     }, [activeAudioNodeId, filteredAndSortedNodes]);
 
-    // Active audio previews continue playing across Deep Cuts card flips (V45.20)
-    // and stop cleanly on new playback selection, Zine close, panel collapse, unmount, or zcene:stop-audio.
+    // Active audio previews persist site-wide across modals, Deep Cuts pagination, Zine View open/close, and subpage navigation.
+    // Playback stops only on clip end, explicit card pause, starting another preview, outbound YouTube/Bandcamp link, or Save as PDF print.
 
     const viewedNodeDetails = viewedNode
         ? (detailsCache.get(viewedNode.id) || detailsCache.get(viewedNode.id.toLowerCase()) || detailsCache.get(normalizeArtistId(viewedNode.id)) || null)

@@ -34,13 +34,14 @@ import {
 import { normalizeDetailsForWrite } from '../functions/src/processCurationJob';
 import { normalizeHealedAssetPayload } from '../App';
 import { NodeDetailsCard, DetailsPanel, evaluateOriginMarkerMatch } from '../components/DetailsPanel';
-import { MyTasteDialog } from '../components/SharedModals';
+import { MyTasteDialog, STYLE_ERA_MAX, computeDefaultMarkerEraWindow } from '../components/SharedModals';
 import Header from '../components/Header';
 import * as d3 from 'd3';
 import GraphPage from '../components/GraphPage';
 import MusicGraph, {
   splitSnippetSubjectHighlight,
   computeCameraFraming,
+  computeDesktopSafeCameraBand,
   computeNodesVisualBounds,
   computeScenePhysicsProfile,
   computeArtistLinkDistance,
@@ -1233,8 +1234,11 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       // Country-only Origin alias ("United States" <-> "Syracuse, USA") hits alongside Genre, Style, Founded -> 4/4 Hits
       expect(screen.getByText('4/4 Hits')).toBeInTheDocument();
 
-      // Slot #3 master sub-label stays STYLE
+      // Slot #3 master sub-label stays STYLE, slot #5 renamed to ERA (Metadata Grid keeps Founded)
       expect(markersSection.textContent).toContain('STYLE');
+      expect(markersSection.textContent).toContain('ERA');
+      expect(markersSection.textContent).not.toContain('FOUNDED');
+      expect(metadataGridQueries.getByText('Founded')).toBeInTheDocument();
 
       // Option A: Stateless Add to Markers fires toast without toggling active highlight; inline × removal fires toast
       const addMarkerBtn = screen.getByTitle('Add to Markers');
@@ -1244,6 +1248,11 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
         expect(onUpdateTasteProfile).toHaveBeenCalledTimes(1);
         expect(onShowToast).toHaveBeenCalledWith('Marker added for Title Fight');
       });
+      // Title Fight founded 2003 -> centered ±5 year Era window [1998, 2008]
+      const updatedProfiles = onUpdateTasteProfile.mock.calls[0][0];
+      const addedProfile = updatedProfiles[updatedProfiles.length - 1];
+      expect(addedProfile.eraMin).toBe(1998);
+      expect(addedProfile.eraMax).toBe(2008);
       expect(screen.getByTitle('Add to Markers').className).not.toContain('text-primary');
 
       fireEvent.click(screen.getByTitle('Remove Marker'));
@@ -4239,6 +4248,105 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
         expect(fitM.ty + b.minY * fitM.k).toBeGreaterThanOrEqual(27.9);
         expect(fitM.ty + b.maxY * fitM.k).toBeLessThanOrEqual(603 - 83.9);
       }
+    });
+
+    it('seeds Markers Era window to centered ±5 years with pre-1965 safety and renders Era label + Reset in MyTasteDialog', () => {
+      expect(computeDefaultMarkerEraWindow(1988, 1965, 2026)).toEqual({ eraMin: 1983, eraMax: 1993 });
+      expect(computeDefaultMarkerEraWindow(2001, 1965, 2026)).toEqual({ eraMin: 1996, eraMax: 2006 });
+      expect(computeDefaultMarkerEraWindow(1967, 1965, 2026)).toEqual({ eraMin: 1965, eraMax: 1972 });
+      expect(computeDefaultMarkerEraWindow(2024, 1965, 2026)).toEqual({ eraMin: 2019, eraMax: 2026 });
+      expect(computeDefaultMarkerEraWindow(1960, 1965, 2026)).toEqual({ eraMin: null, eraMax: null });
+      expect(computeDefaultMarkerEraWindow(1944, 1965, 2026)).toEqual({ eraMin: null, eraMax: null });
+      expect(computeDefaultMarkerEraWindow(null, 1965, 2026)).toEqual({ eraMin: null, eraMax: null });
+
+      render(
+        <MyTasteDialog
+          isOpen={true}
+          onClose={vi.fn()}
+          taste={[
+            {
+              id: 'mb-1',
+              name: 'Madball',
+              color: 'purple',
+              isActive: true,
+              favoriteLabel: 'Roadrunner',
+              favoriteGenre: 'Hardcore',
+              style: 'Aggressive',
+              favoriteOrigin: 'New York',
+              eraMin: 1983,
+              eraMax: 1993,
+            },
+          ]}
+          onSave={vi.fn().mockResolvedValue(undefined)}
+        />
+      );
+      expect(screen.getByText('Era')).toBeInTheDocument();
+      expect(screen.queryByText('Founded Range')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Minimum Era Year')).toHaveAttribute('min', '1965');
+      expect(screen.getByLabelText('Maximum Era Year')).toHaveAttribute('max', String(STYLE_ERA_MAX));
+      expect(screen.getByTitle(`Reset Era range to 1965 – ${STYLE_ERA_MAX}`)).toBeInTheDocument();
+    });
+
+    it('computes Legend-aware desktop safe camera band and keeps top cluster satellites clear below collapsed and expanded Legend bars', () => {
+      // Mobile and compact modes stay raw geometric center (zero interference)
+      const mobileBand = computeDesktopSafeCameraBand({
+        viewportWidth: 390,
+        viewportHeight: 800,
+        isSmallScreen: true,
+        isCompactMode: true,
+        liveLegendBottomInCanvas: 150,
+      });
+      expect(mobileBand.isLegendActive).toBe(false);
+      expect(mobileBand.centerX).toBe(195);
+      expect(mobileBand.centerY).toBe(400);
+
+      // Collapsed desktop Legend (~74px) vs expanded multi-scene Legend (~160px)
+      const collapsedBand = computeDesktopSafeCameraBand({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        isSmallScreen: false,
+        isCompactMode: false,
+        liveLegendBottomInCanvas: 74,
+      });
+      const expandedBand = computeDesktopSafeCameraBand({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        isSmallScreen: false,
+        isCompactMode: false,
+        liveLegendBottomInCanvas: 160,
+      });
+      expect(collapsedBand.isLegendActive).toBe(true);
+      expect(collapsedBand.safeTop).toBe(94);
+      expect(expandedBand.safeTop).toBe(180);
+      expect(expandedBand.centerY).toBeGreaterThan(collapsedBand.centerY);
+      expect(expandedBand.topPanThreshold).toBeGreaterThan(collapsedBand.topPanThreshold);
+
+      // Option A: tall cluster with expanded Legend caps k vertically so top satellite clears paddingTop
+      const tallBox = { minX: 650, maxX: 1350, minY: 500, maxY: 1500 }; // 700 x 1000
+      const expandedFocus = computeCameraFraming({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        ...tallBox,
+        isSmallScreen: false,
+        isCompactMode: false,
+        mode: 'focus',
+        topObstructionHeight: 160,
+      });
+      expect(expandedFocus.ty + tallBox.minY * expandedFocus.k).toBeGreaterThanOrEqual(expandedBand.safeTop - 0.1);
+
+      // Option A: tight cluster preserves full maxScale (1.05) and clears expanded Legend
+      const tightBox = { minX: 800, maxX: 1200, minY: 800, maxY: 1200 }; // 400 x 400
+      const tightFocus = computeCameraFraming({
+        viewportWidth: 920,
+        viewportHeight: 760,
+        ...tightBox,
+        isSmallScreen: false,
+        isCompactMode: false,
+        mode: 'focus',
+        topObstructionHeight: 160,
+      });
+      expect(tightFocus.k).toBe(SCENE_FOCUS_MAX_SCALE_DESKTOP);
+      expect(tightFocus.ty + tightBox.minY * tightFocus.k).toBeGreaterThanOrEqual(expandedBand.safeTop - 0.1);
     });
 
     it('unifies single-scene and multi-scene initial centering on focusSceneCluster, re-frames unpinned scenes post-settle, and keeps fitGraphToScreen unboosted', () => {

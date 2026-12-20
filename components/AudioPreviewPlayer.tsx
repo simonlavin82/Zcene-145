@@ -10,6 +10,28 @@ import {
   AudioPreviewResult,
 } from '../services/itunesPreviewService';
 import { extractTrailingCountryIso } from '../shared/isoCountries';
+import { stripSceneNamespace } from '../shared/multiSceneUtils';
+
+export function normalizeHeroAudioTrackId(nodeId: string): string {
+  return stripSceneNamespace(String(nodeId || '')).trim().toLowerCase();
+}
+
+export function isMatchingHeroTrackId(activeTrackId: string | null, nodeId: string): boolean {
+  if (!activeTrackId || activeTrackId.includes('::album::')) return false;
+  if (activeTrackId === nodeId) return true;
+  const activeCanon = normalizeHeroAudioTrackId(activeTrackId);
+  const nodeCanon = normalizeHeroAudioTrackId(nodeId);
+  return Boolean(activeCanon) && activeCanon === nodeCanon;
+}
+
+export interface GlobalAudioPlaybackState {
+  trackId: string | null;
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  previewUrl: string | null;
+  trackName: string | null;
+}
 
 // ─── SINGLETON GLOBAL AUDIO MANAGER ──────────────────────────────────────────
 // Guarantees only ONE audio preview plays at any time across the entire application.
@@ -17,6 +39,8 @@ class GlobalAudioController {
   private static instance: GlobalAudioController;
   private audio: HTMLAudioElement | null = null;
   private currentTrackId: string | null = null;
+  private currentPreviewUrl: string | null = null;
+  private currentTrackName: string | null = null;
   private listenerAbortController: AbortController | null = null;
   private listeners = new Set<(trackId: string | null, isPlaying: boolean, currentTime: number, duration: number) => void>();
 
@@ -24,6 +48,7 @@ class GlobalAudioController {
     if (typeof window !== 'undefined') {
       window.addEventListener('zcene:stop-audio', () => this.stop());
       window.addEventListener('pagehide', () => this.stop());
+      window.addEventListener('beforeprint', () => this.stop());
     }
   }
 
@@ -52,12 +77,34 @@ class GlobalAudioController {
     return this.currentTrackId;
   }
 
-  public isTrackPlaying(trackId: string): boolean {
-    return this.currentTrackId === trackId && !!this.audio && !this.audio.paused && !this.audio.ended;
+  public getPlaybackState(): GlobalAudioPlaybackState {
+    const isPlaying = !!this.audio && !this.audio.paused && !this.audio.ended;
+    const currentTime = this.audio ? this.audio.currentTime : 0;
+    const duration = this.audio && !isNaN(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : 30;
+    return {
+      trackId: this.currentTrackId,
+      isPlaying,
+      currentTime,
+      duration,
+      previewUrl: this.currentPreviewUrl,
+      trackName: this.currentTrackName,
+    };
   }
 
-  public play(trackId: string, previewUrl: string, onError?: (err: any) => void) {
-    if (this.currentTrackId === trackId && this.audio) {
+  public isTrackPlaying(trackId: string): boolean {
+    if (!this.audio || this.audio.paused || this.audio.ended) return false;
+    if (this.currentTrackId === trackId) return true;
+    if (!trackId.includes('::album::')) {
+      return isMatchingHeroTrackId(this.currentTrackId, trackId);
+    }
+    return false;
+  }
+
+  public play(trackId: string, previewUrl: string, onError?: (err: any) => void, trackName?: string) {
+    const isSameTrack =
+      this.currentTrackId === trackId ||
+      (!trackId.includes('::album::') && isMatchingHeroTrackId(this.currentTrackId, trackId));
+    if (isSameTrack && this.audio) {
       // If audio reached the end, restart from beginning; otherwise resume from paused timestamp
       if (this.audio.ended || (this.audio.duration > 0 && this.audio.currentTime >= this.audio.duration - 0.2)) {
         this.audio.currentTime = 0;
@@ -77,6 +124,8 @@ class GlobalAudioController {
 
     try {
       this.currentTrackId = trackId;
+      this.currentPreviewUrl = previewUrl;
+      this.currentTrackName = trackName ?? null;
       const audio = new Audio(previewUrl);
       this.audio = audio;
       audio.volume = 0.85;
@@ -163,6 +212,8 @@ class GlobalAudioController {
 
     const prevId = this.currentTrackId;
     this.currentTrackId = null;
+    this.currentPreviewUrl = null;
+    this.currentTrackName = null;
     if (prevId) {
       this.listeners.forEach(fn => fn(null, false, 0, 30));
     }
@@ -232,14 +283,37 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
         itunesArtistId: itunesArtistId || 0,
       };
     }
+    const activeState = audioController.getPlaybackState();
+    if (isMatchingHeroTrackId(activeState.trackId, nodeId) && activeState.previewUrl) {
+      return {
+        previewUrl: activeState.previewUrl,
+        previewTrackName: activeState.trackName || initialTrackName || 'Preview',
+        itunesArtistId: Number(itunesArtistId) || 0,
+      };
+    }
     return null;
   });
 
   const [isLoading, setIsLoading] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(30);
-  const [hasResolved, setHasResolved] = useState(initialPreviewMatchesHero);
+  const [isPlaying, setIsPlaying] = useState(() => {
+    const activeState = audioController.getPlaybackState();
+    return isMatchingHeroTrackId(activeState.trackId, nodeId) ? activeState.isPlaying : false;
+  });
+  const [currentTime, setCurrentTime] = useState(() => {
+    const activeState = audioController.getPlaybackState();
+    return isMatchingHeroTrackId(activeState.trackId, nodeId) ? activeState.currentTime : 0;
+  });
+  const [duration, setDuration] = useState(() => {
+    const activeState = audioController.getPlaybackState();
+    return isMatchingHeroTrackId(activeState.trackId, nodeId) && activeState.duration > 0
+      ? activeState.duration
+      : 30;
+  });
+  const [hasResolved, setHasResolved] = useState(() => {
+    if (initialPreviewMatchesHero) return true;
+    const activeState = audioController.getPlaybackState();
+    return Boolean(isMatchingHeroTrackId(activeState.trackId, nodeId) && activeState.previewUrl);
+  });
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const onPreviewResolvedRef = useRef(onPreviewResolved);
@@ -252,10 +326,20 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
 
   // Sync state if props update from cache or when nodeId changes
   useEffect(() => {
+    const activeState = audioController.getPlaybackState();
+    const matchesActiveHero = isMatchingHeroTrackId(activeState.trackId, nodeId);
+
     if (canUseInitialPreview(initialPreviewUrl, initialPreviewCollectionId, heroCollectionId) && initialPreviewUrl) {
       setPreview({
         previewUrl: initialPreviewUrl,
         previewTrackName: initialTrackName || 'Preview',
+        itunesArtistId: Number(itunesArtistId) || 0,
+      });
+      setHasResolved(true);
+    } else if (matchesActiveHero && activeState.previewUrl) {
+      setPreview({
+        previewUrl: activeState.previewUrl,
+        previewTrackName: activeState.trackName || initialTrackName || 'Preview',
         itunesArtistId: Number(itunesArtistId) || 0,
       });
       setHasResolved(true);
@@ -296,7 +380,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
     return null;
   }, [nodeId, artistName, heroAlbumName, heroCollectionId, itunesArtistId]);
 
-  const playTrack = useCallback((trackPreviewUrl: string) => {
+  const playTrack = useCallback((trackPreviewUrl: string, trackPreviewName?: string) => {
     audioController.play(nodeId, trackPreviewUrl, (mediaErr) => {
       const numericId = Number(itunesArtistId);
       const numericCollectionId = Number(heroCollectionId);
@@ -322,7 +406,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
                 itunesArtistId: freshRes.itunesArtistId,
                 previewCollectionId: resolvedPreviewCollectionId,
               });
-              audioController.play(nodeId, freshRes.previewUrl);
+              audioController.play(nodeId, freshRes.previewUrl, undefined, freshRes.previewTrackName);
             } else {
               console.warn(`[AudioPreviewPlayer] Self-healing failed for ${nodeId}: No preview found.`);
             }
@@ -334,7 +418,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
       } else {
         console.warn('[GlobalAudioController] Audio playback error:', mediaErr);
       }
-    });
+    }, trackPreviewName);
   }, [nodeId, itunesArtistId, heroCollectionId, resolveHeroPreview]);
 
   // On-demand fetch if previewUrl is missing and verified heroCollectionId or itunesArtistId exists
@@ -375,7 +459,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
             });
             if (pendingPlayRef.current) {
               pendingPlayRef.current = false;
-              playTrack(res.previewUrl);
+              playTrack(res.previewUrl, res.previewTrackName);
             }
           }
         }
@@ -392,22 +476,43 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
     };
   }, [nodeId, itunesArtistId, heroCollectionId, hasResolved, preview?.previewUrl, playTrack, resolveHeroPreview]);
 
-  // Stop playback on node switch or unmount
+  // Subscribe to global playback updates (matches canonically across Deep Cuts, Zine View, and cross-scene duplicates)
   useEffect(() => {
-    return () => {
-      if (audioController.getCurrentTrackId() === nodeId) {
-        audioController.stop();
+    const syncFromController = () => {
+      const state = audioController.getPlaybackState();
+      if (isMatchingHeroTrackId(state.trackId, nodeId)) {
+        setIsPlaying(state.isPlaying);
+        setCurrentTime(state.currentTime);
+        if (state.duration > 0) setDuration(state.duration);
+        if (state.previewUrl) {
+          setPreview(prev => prev ?? {
+            previewUrl: state.previewUrl!,
+            previewTrackName: state.trackName || initialTrackName || 'Preview',
+            itunesArtistId: Number(itunesArtistId) || 0,
+          });
+          setHasResolved(true);
+        }
+      } else {
+        setIsPlaying(false);
+        setCurrentTime(0);
       }
     };
-  }, [nodeId]);
 
-  // Subscribe to global playback updates
-  useEffect(() => {
+    syncFromController();
     const unsubscribe = audioController.subscribe((activeId, activePlaying, time, dur) => {
-      if (activeId === nodeId) {
+      if (isMatchingHeroTrackId(activeId, nodeId)) {
         setIsPlaying(activePlaying);
         setCurrentTime(time);
         if (dur > 0) setDuration(dur);
+        const state = audioController.getPlaybackState();
+        if (state.previewUrl) {
+          setPreview(prev => prev ?? {
+            previewUrl: state.previewUrl!,
+            previewTrackName: state.trackName || initialTrackName || 'Preview',
+            itunesArtistId: Number(itunesArtistId) || 0,
+          });
+          setHasResolved(true);
+        }
       } else {
         setIsPlaying(false);
         setCurrentTime(0);
@@ -415,7 +520,7 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
     });
 
     return unsubscribe;
-  }, [nodeId]);
+  }, [nodeId, initialTrackName, itunesArtistId]);
 
   const handleTogglePlay = useCallback((e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -424,9 +529,9 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
     if (isPlaying) {
       audioController.pause();
     } else {
-      playTrack(preview.previewUrl);
+      playTrack(preview.previewUrl, preview.previewTrackName);
     }
-  }, [isPlaying, preview?.previewUrl, playTrack]);
+  }, [isPlaying, preview?.previewUrl, preview?.previewTrackName, playTrack]);
 
   // If loading preview for a verified itunesArtistId, display centered glassmorphic pulse (clickable to auto-play when resolved)
   if (isLoading && !preview?.previewUrl) {
@@ -602,14 +707,29 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
   const abortControllerRef = useRef<AbortController | null>(null);
   const hasForceRefreshedRef = useRef(false);
 
-  // Reset local state when artist/album identity changes
+  // Reset local state when artist/album identity changes (preserve live state if this exact album track is active)
   useEffect(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
-    setPreview(null);
+    const activeState = audioController.getPlaybackState();
+    const isThisTrackActive = activeState.trackId === trackId;
+
+    if (isThisTrackActive && activeState.previewUrl) {
+      setPreview({
+        previewUrl: activeState.previewUrl,
+        previewTrackName: activeState.trackName || albumName,
+        itunesArtistId: Number(itunesArtistId) || 0,
+      });
+      setIsPlaying(activeState.isPlaying);
+      setCurrentTime(activeState.currentTime);
+      setDuration(activeState.duration > 0 ? activeState.duration : 30);
+    } else {
+      setPreview(null);
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDuration(30);
+    }
     setIsLoading(false);
-    setCurrentTime(0);
-    setDuration(30);
     setNeedsGestureRetry(false);
     hasForceRefreshedRef.current = false;
     setIsUnavailable(
@@ -621,36 +741,59 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
         countryIso,
       })
     );
-  }, [nodeId, albumIndex, artistName, albumName, itunesCollectionId, countryIso]);
+  }, [trackId, nodeId, albumIndex, artistName, albumName, itunesArtistId, itunesCollectionId, countryIso]);
 
-  // Subscribe to global singleton playback state (including progress/remaining time)
+  // Subscribe to global singleton playback state (strict trackId matching for album rows)
   useEffect(() => {
-    setIsPlaying(audioController.isTrackPlaying(trackId));
+    const syncFromController = () => {
+      const state = audioController.getPlaybackState();
+      if (state.trackId === trackId) {
+        setIsPlaying(state.isPlaying);
+        setCurrentTime(state.currentTime);
+        if (state.duration > 0) setDuration(state.duration);
+        if (state.previewUrl) {
+          setPreview(prev => prev ?? {
+            previewUrl: state.previewUrl!,
+            previewTrackName: state.trackName || albumName,
+            itunesArtistId: Number(itunesArtistId) || 0,
+          });
+        }
+      } else {
+        setIsPlaying(false);
+        setCurrentTime(0);
+      }
+    };
+    syncFromController();
     const unsubscribe = audioController.subscribe((activeId, activePlaying, time, dur) => {
       if (activeId === trackId) {
         setIsPlaying(activePlaying);
         setCurrentTime(time);
         if (dur > 0) setDuration(dur);
+        const state = audioController.getPlaybackState();
+        if (state.previewUrl) {
+          setPreview(prev => prev ?? {
+            previewUrl: state.previewUrl!,
+            previewTrackName: state.trackName || albumName,
+            itunesArtistId: Number(itunesArtistId) || 0,
+          });
+        }
       } else {
         setIsPlaying(false);
         setCurrentTime(0);
       }
     });
     return unsubscribe;
-  }, [trackId]);
+  }, [trackId, albumName, itunesArtistId]);
 
-  // Abort in-flight lookup & stop playback if this album row unmounts while active
+  // Abort in-flight lookup on unmount (audio playback persists site-wide)
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
-      if (audioController.getCurrentTrackId() === trackId) {
-        audioController.stop();
-      }
     };
   }, [trackId]);
 
   const playAlbumPreviewUrl = useCallback(
-    (previewUrl: string) => {
+    (previewUrl: string, trackPreviewName?: string) => {
       setNeedsGestureRetry(false);
       audioController.play(trackId, previewUrl, (mediaErr) => {
         if (mediaErr?.name === 'NotAllowedError') {
@@ -678,7 +821,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
                   if (retryErr?.name === 'NotAllowedError') {
                     setNeedsGestureRetry(true);
                   }
-                });
+                }, fresh.previewTrackName || albumName);
               } else if (
                 isAlbumPreviewConfirmedUnavailable({
                   nodeId,
@@ -695,7 +838,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
               setIsLoading(false);
             });
         }
-      });
+      }, trackPreviewName || albumName);
     },
     [trackId, nodeId, artistName, albumName, itunesArtistId, itunesCollectionId, countryIso]
   );
@@ -711,7 +854,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
       }
 
       if (preview?.previewUrl) {
-        playAlbumPreviewUrl(preview.previewUrl);
+        playAlbumPreviewUrl(preview.previewUrl, preview.previewTrackName);
         return;
       }
 
@@ -737,7 +880,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
 
         if (resolved?.previewUrl) {
           setPreview(resolved);
-          playAlbumPreviewUrl(resolved.previewUrl);
+          playAlbumPreviewUrl(resolved.previewUrl, resolved.previewTrackName);
         } else if (
           isAlbumPreviewConfirmedUnavailable({
             nodeId,
