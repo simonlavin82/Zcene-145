@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import {
   DetailsPanel,
   ZineIntroNote,
@@ -131,7 +131,7 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
   });
 
   describe('1. Artwork Edge-Bleed Overscan Across All Square Surfaces', () => {
-    it('applies scale-[1.05] / group-hover/artwork:scale-[1.08] without rounded-[inherit] on hero img, and scale-[1.05] on Selected Works sleeves', () => {
+    it('applies scale-[1.07] / group-hover/artwork:scale-[1.10] with dark edge-seal and scale transitions on hero artwork, and scale-[1.05] on Selected Works sleeves', () => {
       const node = makeArtistNode('verve-gb', 'The Verve', 0);
       render(
         <DetailsPanel
@@ -160,12 +160,21 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
         />
       );
 
+      const halo = screen.getByTestId('artist-artwork-halo');
+      expect(halo.className).toContain('transition-[opacity,transform,scale]');
+
       const frame = screen.getByTestId('artist-artwork-frame');
+      expect(frame.className).toContain('bg-zinc-950');
       const heroImg = frame.querySelector('img[alt="The Verve"]') as HTMLImageElement;
       expect(heroImg).not.toBeNull();
-      expect(heroImg.className).toContain('scale-[1.05]');
-      expect(heroImg.className).toContain('group-hover/artwork:scale-[1.08]');
+      expect(heroImg.className).toContain('scale-[1.07]');
+      expect(heroImg.className).toContain('group-hover/artwork:scale-[1.10]');
+      expect(heroImg.className).toContain('transition-[opacity,transform,scale]');
       expect(heroImg.className).not.toContain('rounded-[inherit]');
+
+      const bezel = screen.getByTestId('artist-artwork-bezel');
+      expect(bezel.className).toContain('ring-black/60');
+      expect(bezel.className).toContain('group-hover/artwork:ring-white/25');
 
       const sleeve = screen.getByTestId('discography-sleeve-0');
       const sleeveImg = sleeve.querySelector('img') as HTMLImageElement;
@@ -212,6 +221,7 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
         expect(img).not.toBeNull();
         expect(img.className).toContain('scale-[1.05]');
         expect(img.className).toContain('group-hover/cover:scale-[1.08]');
+        expect(img.className).toContain('transition-[transform,scale]');
       } finally {
         document.body.removeChild(anchor);
       }
@@ -858,17 +868,225 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       const engineSrc = fs.readFileSync(path.resolve(__dirname, '../components/EnginePage.tsx'), 'utf8');
       const truthSrc = fs.readFileSync(path.resolve(__dirname, '../architecture_truth.md'), 'utf8');
 
-      for (const token of ['scale-[1.05]', 'scale-[1.06]', 'Personal Note', 'P2850', 'zineAutoImagesSeeded']) {
+      for (const token of ['scale-[1.07]', 'ring-black/60', 'scale-[1.05]', 'scale-[1.06]', 'Personal Note', 'P2850', 'zineAutoImagesSeeded']) {
         expect(dsSrc, `DesignSystem missing ${token}`).toContain(token);
         expect(engineSrc, `EnginePage missing ${token}`).toContain(token);
         expect(truthSrc, `architecture_truth missing ${token}`).toContain(token);
       }
+      expect(dsSrc).not.toContain('4-track CSS subgrid');
       expect(helpSrc).toContain('Personal Notes');
       expect(helpSrc).toContain('micro-credits');
 
       const v4910Line = truthSrc.split('\n').find((l) => l.includes('`v49.10` Hosting-Only Upgrade')) || '';
       expect(v4910Line.length).toBeGreaterThan(50);
       expect(v4910Line).not.toContain('\u2014');
+    });
+  });
+
+  describe('8. Zine Subgrid Removal & Edit Mode Reorder Follow-Scroll', () => {
+    it('removes all 4-track CSS subgrid classes and keeps natural items-start / space-y-6 card flow', () => {
+      const cssSrc = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf8');
+      const detailsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DetailsPanel.tsx'), 'utf8');
+      expect(cssSrc).not.toContain('zine-subgrid');
+      expect(cssSrc).not.toContain('zine-cards-subgrid');
+      expect(detailsSrc).not.toContain('zine-subgrid');
+      expect(detailsSrc).not.toContain('zine-cards-subgrid');
+
+      const rootNode = makeArtistNode('bayside-us', 'Bayside', 0);
+      render(
+        <DetailsPanel
+          {...makeDetailsPanelProps({
+            selectedNode: rootNode,
+            activeNodes: [rootNode],
+            seedArtists: ['Bayside'],
+            graphData: { nodes: [rootNode], links: [] },
+            detailsCache: new Map([['bayside-us', makeArtistDetails('Bayside', 4001)]]),
+            zineAutoImagesSeeded: true,
+          })}
+        />
+      );
+
+      const container = screen.getByTestId('deep-cut-cards-container');
+      expect(container.className).toContain('items-start');
+      const card = document.getElementById('magazine-card-bayside-us')!;
+      expect(card).not.toBeNull();
+      expect(card.querySelector('[data-testid="artist-artwork-frame"]')).not.toBeNull();
+      expect(card.querySelector('[data-testid="gravity-readout"]')).toBeNull();
+      expect(card.querySelector('.zine-subgrid-track-gravity')).toBeNull();
+    });
+
+    it('scrolls to follow moved Edit Mode photos inside #magazine-scroll-container, respects reduced motion, and clears highlight after 1100ms or exiting Edit Mode', () => {
+      const rafCallbacks: FrameRequestCallback[] = [];
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+      vi.useFakeTimers();
+
+      const originalMatchMedia = window.matchMedia;
+      let reduceMotion = false;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion') ? reduceMotion : false,
+        media: query,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })) as any;
+
+      try {
+        const s1Node = makeArtistNode('biohazard-us', 'Biohazard', 0);
+        const s2Node = makeArtistNode('black-keys-us', 'The Black Keys', 0);
+        const makeScenes = (overarchingImgs: any[]): ProjectScene[] => [
+          {
+            sceneId: 'scene-1',
+            sceneIndex: 0,
+            title: 'Biohazard',
+            seedArtists: 'Biohazard',
+            seedIds: ['biohazard-us'],
+            discoveryFilters: {},
+            graphData: { nodes: [s1Node], links: [] },
+            synthesisRationale: 'Chapter one.',
+            artistSnippets: {},
+            centerOffset: { x: 1000, y: 1000 },
+            status: 'completed',
+            updatedAt: 1,
+          },
+          {
+            sceneId: 'scene-2',
+            sceneIndex: 1,
+            title: 'The Black Keys',
+            seedArtists: 'The Black Keys',
+            seedIds: ['black-keys-us'],
+            discoveryFilters: {},
+            graphData: { nodes: [s2Node], links: [] },
+            synthesisRationale: 'Chapter two.',
+            artistSnippets: {},
+            centerOffset: { x: 2050, y: 1000 },
+            status: 'completed',
+            updatedAt: 1,
+          },
+        ];
+        const onSwapZineImages = vi.fn();
+        const overarchingRationale = 'First paragraph.\n\nSecond paragraph.\n\nThird paragraph.';
+        const photoEntry = {
+          url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/800px-live.jpg',
+          caption: 'Biohazard',
+        };
+
+        const { rerender } = render(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              scenes: makeScenes([photoEntry, null]),
+              overarchingRationale,
+              overarchingZineImages: [photoEntry, null],
+              onSwapZineImages,
+              zineAutoImagesSeeded: true,
+            })}
+          />
+        );
+
+        fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+        const scrollContainer = document.getElementById('magazine-scroll-container') as HTMLElement;
+        const scrollToSpy = vi.fn();
+        Object.defineProperty(scrollContainer, 'scrollTo', { value: scrollToSpy, configurable: true });
+        Object.defineProperty(scrollContainer, 'scrollHeight', { value: 2000, configurable: true });
+        Object.defineProperty(scrollContainer, 'clientHeight', { value: 500, configurable: true });
+        scrollContainer.scrollTop = 0;
+        vi.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
+          top: 0,
+          bottom: 500,
+          left: 0,
+          right: 1200,
+          width: 1200,
+          height: 500,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        } as DOMRect);
+
+        fireEvent.click(screen.getByTestId('zine-slot-swap-right-overarching-0'));
+        expect(onSwapZineImages).toHaveBeenCalledWith('overarching', 0, 1);
+
+        rerender(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              scenes: makeScenes([null, photoEntry]),
+              overarchingRationale,
+              overarchingZineImages: [null, photoEntry],
+              onSwapZineImages,
+              zineAutoImagesSeeded: true,
+            })}
+          />
+        );
+
+        const movedFigure = screen.getByTestId('zine-image-figure-overarching-1');
+        expect(movedFigure.getAttribute('data-recently-moved')).toBe('true');
+        expect(movedFigure.className).toContain('ring-primary/60');
+
+        vi.spyOn(movedFigure, 'getBoundingClientRect').mockReturnValue({
+          top: 900,
+          bottom: 1120,
+          left: 0,
+          right: 320,
+          width: 320,
+          height: 220,
+          x: 0,
+          y: 900,
+          toJSON: () => {},
+        } as DOMRect);
+
+        const firstRaf = rafCallbacks.shift();
+        expect(firstRaf).toBeDefined();
+        firstRaf!(16);
+        expect(scrollToSpy).toHaveBeenCalledWith({ top: 760, behavior: 'smooth' });
+
+        act(() => {
+          vi.advanceTimersByTime(1100);
+        });
+        expect(movedFigure.getAttribute('data-recently-moved')).toBeNull();
+
+        // Reduced motion uses 'auto' behavior and exiting Edit Mode clears highlight immediately
+        reduceMotion = true;
+        scrollToSpy.mockClear();
+        fireEvent.click(screen.getByTestId('zine-slot-swap-left-overarching-1'));
+        rerender(
+          <DetailsPanel
+            {...makeDetailsPanelProps({
+              scenes: makeScenes([photoEntry, null]),
+              overarchingRationale,
+              overarchingZineImages: [photoEntry, null],
+              onSwapZineImages,
+              zineAutoImagesSeeded: true,
+            })}
+          />
+        );
+        const movedBack = screen.getByTestId('zine-image-figure-overarching-0');
+        expect(movedBack.getAttribute('data-recently-moved')).toBe('true');
+        vi.spyOn(movedBack, 'getBoundingClientRect').mockReturnValue({
+          top: -300,
+          bottom: -80,
+          left: 0,
+          right: 320,
+          width: 320,
+          height: 220,
+          x: 0,
+          y: -300,
+          toJSON: () => {},
+        } as DOMRect);
+        const secondRaf = rafCallbacks.shift();
+        expect(secondRaf).toBeDefined();
+        secondRaf!(32);
+        expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+
+        fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+        expect(screen.getByTestId('zine-image-figure-overarching-0').getAttribute('data-recently-moved')).toBeNull();
+      } finally {
+        window.matchMedia = originalMatchMedia;
+        vi.useRealTimers();
+      }
     });
   });
 });

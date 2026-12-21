@@ -419,7 +419,7 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
     expect(labelMeta.innerHTML).toContain('overflow-x-clip');
   });
 
-  it('renders pill-free Zine mastheads and 4-track subgrid card wrappers with Artist/Label spanning', () => {
+  it('renders pill-free Zine mastheads and natural items-start card flow without 4-track subgrid wrappers', () => {
     const artist: Node = { id: 'scene-1::madball-us', canonicalId: 'madball-us', label: 'Madball', type: 'artist', isSeed: true, group: 1 };
     const label: Node = { id: 'scene-1::roadrunner', canonicalId: 'roadrunner', label: 'Roadrunner', type: 'label', group: 3 };
     const artist2: Node = { id: 'scene-2::radiohead-gb', canonicalId: 'radiohead-gb', label: 'Radiohead', type: 'artist', isSeed: true, group: 1 };
@@ -501,14 +501,14 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
     expect(chapter1.querySelector('.zine-print-masthead-dateline')?.querySelectorAll('.rounded-full').length).toBe(0);
 
     const cardsContainer = screen.getByTestId('deep-cut-cards-container');
-    expect(cardsContainer.className).toContain('zine-cards-subgrid-container');
+    expect(cardsContainer.className).toContain('items-start');
+    expect(cardsContainer.className).not.toContain('zine-cards-subgrid-container');
     const artistCard = document.getElementById(`magazine-card-${artist.id}`)!;
     const labelCard = document.getElementById(`magazine-card-${label.id}`)!;
-    expect(artistCard.className).toContain('zine-subgrid-card');
-    expect(artistCard.querySelector('.zine-subgrid-track-gravity')).not.toBeNull();
-    expect(artistCard.querySelector('.zine-subgrid-track-artwork')).not.toBeNull();
-    expect(labelCard.querySelector('.zine-subgrid-track-body-full')).not.toBeNull();
-    expect(labelCard.querySelector('.zine-subgrid-track-gravity')).toBeNull();
+    expect(artistCard.className).not.toContain('zine-subgrid-card');
+    expect(labelCard.className).not.toContain('zine-subgrid-card');
+    expect(artistCard.querySelector('[class*="zine-subgrid-track-"]')).toBeNull();
+    expect(labelCard.querySelector('[class*="zine-subgrid-track-"]')).toBeNull();
   });
 
   it('renders CollectionIntelligenceVisual landing mockup cleanly with the unified header', () => {
@@ -520,8 +520,8 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
 
   it('locks print CSS rules, retired ProjectMetricPill, DesignSystem sections, and zero em-dashes in new primitives', () => {
     const cssSrc = readRepoFile('index.css');
-    expect(cssSrc).toContain('@media screen and (min-width: 900px)');
-    expect(cssSrc).toContain('@supports (grid-template-rows: subgrid)');
+    expect(cssSrc).not.toContain('zine-cards-subgrid-container');
+    expect(cssSrc).not.toContain('grid-template-rows: subgrid');
     expect(cssSrc).toContain('.zine-print-root [data-hairline="true"]');
     expect(cssSrc).toContain('.zine-print-root .zine-print-pill-root');
     expect(cssSrc).toContain('.zine-print-root .zine-print-pill-library');

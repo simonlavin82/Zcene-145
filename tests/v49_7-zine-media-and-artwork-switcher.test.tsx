@@ -918,18 +918,21 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
         expect(halo.className, modeLabel).toContain('opacity-30');
         expect(halo.className, modeLabel).toContain('group-hover/artwork:opacity-55');
         expect(halo.className, modeLabel).toContain('group-hover/artwork:scale-105');
+        expect(halo.className, modeLabel).toContain('transition-[opacity,transform,scale]');
         expect(halo.getAttribute('style') || '', modeLabel).toContain('radial-gradient(circle at center, var(--scene-accent, transparent) 0%, transparent 72%)');
 
         const frame = screen.getByTestId('artist-artwork-frame');
         expect(frame.className, modeLabel).toContain('rounded-xl');
+        expect(frame.className, modeLabel).toContain('bg-zinc-950');
         expect(frame.className, modeLabel).toContain('isolate');
         expect(frame.className, modeLabel).not.toContain('ring-inset');
         expect(frame.className, modeLabel).not.toContain('rounded-lg');
 
         const artworkImg = frame.querySelector('img[alt="Glassjaw"]') as HTMLImageElement;
         expect(artworkImg, modeLabel).not.toBeNull();
-        expect(artworkImg.className, modeLabel).toContain('scale-[1.05]');
-        expect(artworkImg.className, modeLabel).toContain('group-hover/artwork:scale-[1.08]');
+        expect(artworkImg.className, modeLabel).toContain('scale-[1.07]');
+        expect(artworkImg.className, modeLabel).toContain('group-hover/artwork:scale-[1.10]');
+        expect(artworkImg.className, modeLabel).toContain('transition-[opacity,transform,scale]');
         expect(artworkImg.className, modeLabel).toContain('duration-300');
         expect(artworkImg.className, modeLabel).not.toContain('rounded-[inherit]');
         expect(artworkImg.className, modeLabel).not.toContain('scale-105');
@@ -942,8 +945,8 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
         expect(bezel.className, modeLabel).toContain('rounded-[inherit]');
         expect(bezel.className, modeLabel).toContain('ring-1');
         expect(bezel.className, modeLabel).toContain('ring-inset');
-        expect(bezel.className, modeLabel).toContain('ring-white/12');
-        expect(bezel.className, modeLabel).toContain('group-hover/artwork:ring-white/30');
+        expect(bezel.className, modeLabel).toContain('ring-black/60');
+        expect(bezel.className, modeLabel).toContain('group-hover/artwork:ring-white/25');
         expect(bezel.className, modeLabel).toContain('print:ring-zinc-300');
 
         const swapBtn = screen.getByTestId('artist-artwork-swap-btn');
