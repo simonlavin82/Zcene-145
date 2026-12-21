@@ -2349,14 +2349,14 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const panelContent = (
         <>
             <div
-                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? 'zine-subgrid-contents' : 'pb-[calc(env(safe-area-inset-bottom)+9.5rem)] md:pb-20'}`}
+                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? '' : 'pb-[calc(env(safe-area-inset-bottom)+9.5rem)] md:pb-20'}`}
             >
                 {isFullScreenMode ? (
                     <>
-                        {/* Floating Slim Pill Overlay (spans all subgrid rows on multi-col screen; zero in-flow height on fallback/mobile) */}
+                        {/* Floating Slim Pill Overlay (zero in-flow height above editorial header) */}
                         <div
                             data-testid="zine-sticky-pill-anchor"
-                            className="zine-subgrid-sticky-overlay sticky top-2 z-40 h-9 -mb-9 w-full pointer-events-none print:hidden"
+                            className="sticky top-2 z-40 h-9 -mb-9 w-full pointer-events-none print:hidden"
                         >
                             <div
                                 data-testid="zine-sticky-pill"
@@ -2391,7 +2391,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         </div>
 
                         {/* Track 1: Action Icons + Static Full-Size Editorial Header + Single-Line Kicker */}
-                        <div className="zine-subgrid-track-header flex flex-col">
+                        <div className="flex flex-col">
                             <div ref={actionIconsRef} className="pt-3 print:hidden px-0 bg-transparent z-20 flex-shrink-0">
                                 <div className="flex items-center justify-end gap-1 flex-shrink-0 w-fit ml-auto">
                                     {actionButtons}
@@ -2503,7 +2503,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     </>
                 )}
 
-                <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? 'zine-subgrid-contents px-0 overflow-x-clip' : 'px-4 pt-5 pb-8'}`}>
+                <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? 'px-0 pt-6 pb-6 overflow-x-clip' : 'px-4 pt-5 pb-8'}`}>
                     {isLoading && !isLocked && details && (
                         <div className={`absolute inset-0 z-30 flex flex-col items-center justify-center text-center space-y-8 h-full ${isFullScreenMode ? 'bg-zinc-900/50 backdrop-blur-sm' : 'bg-zinc-900/90 backdrop-blur-sm bg-zinc-900'}`}>
                             <LoadingSpinner
@@ -2513,7 +2513,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         </div>
                     )}
                     {(!details || !isLocked) && (
-                        <div className={isFullScreenMode ? 'zine-subgrid-track-body-full pt-6 pb-6' : ''}>
+                        <div className="">
                         {node.type === 'founded' || node.type === 'country' ? (
                             <div className="flex flex-col items-center justify-center text-center py-12 px-6 space-y-6 h-full bg-zinc-900 text-zinc-300">
                                 <div className="w-16 h-16 rounded-full bg-zinc-800/80 flex items-center justify-center border border-zinc-700/50 shadow-inner">
@@ -2570,20 +2570,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     )}
 
                     {details && (
-                        <div className={isFullScreenMode ? 'zine-subgrid-contents text-zinc-300' : `space-y-6 text-zinc-300 ${isStaticMockup ? 'pb-0' : 'pb-16'}`}>
-                            {isFullScreenMode && !isLabelNode && (
-                                <div className="zine-subgrid-track-gravity pt-6">
-                                    {gravityBlock}
-                                </div>
-                            )}
-                            {isFullScreenMode && !isLabelNode && (
-                                <div className="zine-subgrid-track-artwork pt-6">
-                                    {artworkBlock}
-                                </div>
-                            )}
-                            {!isFullScreenMode && gravityBlock}
-                            {!isFullScreenMode && artworkBlock}
-                            <div className={isFullScreenMode ? (isLabelNode ? 'zine-subgrid-track-body-full pt-6 pb-6 space-y-6 text-zinc-300' : 'zine-subgrid-track-body pt-6 pb-6 space-y-6 text-zinc-300') : 'space-y-6'}>
+                        <div className={`space-y-6 text-zinc-300 ${isStaticMockup || isFullScreenMode ? 'pb-0' : 'pb-16'}`}>
+                            {gravityBlock}
+                            {artworkBlock}
+                            <div className="space-y-6">
 
                             {(() => {
                                 const hasInsight = details.recommendationReason &&
@@ -3537,7 +3527,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         return (
             <div
                 key="magazine-card"
-                className="zine-subgrid-contents w-full min-w-[320px] bg-transparent relative break-words h-fit overflow-y-visible mb-4 md:mb-6 break-inside-avoid"
+                className="w-full min-w-[320px] bg-transparent relative break-words h-fit overflow-y-visible mb-4 md:mb-6 break-inside-avoid"
                 style={{ '--scene-accent': localDominantColor } as React.CSSProperties}
             >
                 {panelContent}
@@ -4529,6 +4519,7 @@ interface ZineColumnImageSlotProps {
     isEditingZine: boolean;
     hasFailed: boolean;
     isAutoSeededFadeIn?: boolean;
+    isRecentlyMoved?: boolean;
     blockChips?: BlockArtistChip[];
     isSmallScreen?: boolean;
     onMarkFailed: (url: string) => void;
@@ -4544,6 +4535,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     isEditingZine,
     hasFailed,
     isAutoSeededFadeIn = false,
+    isRecentlyMoved = false,
     blockChips,
     isSmallScreen = false,
     onMarkFailed,
@@ -5067,7 +5059,9 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
         return (
             <div
                 data-testid={`zine-slot-broken-${sectionKey}-${slotIndex}`}
-                className="mb-6 aspect-[16/10] rounded-xl border border-red-500/40 bg-zinc-900/80 p-4 flex flex-col justify-between"
+                data-zine-slot-card={slotIndex}
+                data-recently-moved={isRecentlyMoved ? 'true' : undefined}
+                className={`mb-6 aspect-[16/10] rounded-xl border bg-zinc-900/80 p-4 flex flex-col justify-between transition-[border-color,box-shadow] duration-500 ${isRecentlyMoved ? 'border-primary/70 ring-2 ring-primary/60 shadow-[0_0_24px_rgba(246,228,104,0.16)]' : 'border-red-500/40'}`}
             >
                 <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-red-400">
@@ -5111,7 +5105,9 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             <figure
                 data-testid={`zine-image-figure-${sectionKey}-${slotIndex}`}
                 data-zine-anchor={`figure:${sectionKey}:${slotIndex}`}
-                className={`mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50${isAutoSeededFadeIn ? ' animate-in fade-in duration-500' : ''}`}
+                data-zine-slot-card={slotIndex}
+                data-recently-moved={isRecentlyMoved ? 'true' : undefined}
+                className={`mb-6 rounded-xl border overflow-hidden bg-zinc-900/50 transition-[border-color,box-shadow] duration-500 ${isRecentlyMoved ? 'border-primary/70 ring-2 ring-primary/60 shadow-[0_0_24px_rgba(246,228,104,0.16)]' : 'border-zinc-800/80'}${isAutoSeededFadeIn ? ' animate-in fade-in duration-500' : ''}`}
             >
                 <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
                     <img
@@ -5271,11 +5267,68 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     onSwapSectionSlots,
     renderMarkdown,
 }) => {
-    const handleSwapForSection = useMemo(() => {
-        if (onSwapSectionSlots) {
-            return (idxA: number, idxB: number) => onSwapSectionSlots(sectionKey, idxA, idxB);
+    const editorialRootRef = useRef<HTMLDivElement | null>(null);
+    const moveTokenRef = useRef(0);
+    const [recentlyMovedSlot, setRecentlyMovedSlot] = useState<{ slotIndex: number; token: number } | null>(null);
+
+    useEffect(() => {
+        if (!isEditingZine) {
+            setRecentlyMovedSlot(null);
         }
-        return onSwapSlots;
+    }, [isEditingZine]);
+
+    useEffect(() => {
+        if (!recentlyMovedSlot) return;
+        const rafId = window.requestAnimationFrame(() => {
+            const targetEl = editorialRootRef.current?.querySelector<HTMLElement>(
+                `[data-zine-slot-card="${recentlyMovedSlot.slotIndex}"]`
+            );
+            if (!targetEl) return;
+            const prefersReducedMotion =
+                typeof window.matchMedia === 'function' &&
+                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
+            const scrollContainer = targetEl.closest('#magazine-scroll-container') as HTMLElement | null;
+            if (scrollContainer) {
+                const targetRect = targetEl.getBoundingClientRect();
+                const containerRect = scrollContainer.getBoundingClientRect();
+                const topPad = 72;
+                const bottomPad = 48;
+                if (targetRect.top < containerRect.top + topPad || targetRect.bottom > containerRect.bottom - bottomPad) {
+                    const deltaToCenter =
+                        targetRect.top - containerRect.top - (containerRect.height - targetRect.height) / 2;
+                    const maxScroll = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+                    const nextTop = Math.max(0, Math.min(maxScroll, scrollContainer.scrollTop + deltaToCenter));
+                    if (typeof scrollContainer.scrollTo === 'function') {
+                        scrollContainer.scrollTo({ top: nextTop, behavior });
+                    } else {
+                        scrollContainer.scrollTop = nextTop;
+                    }
+                }
+            } else if (typeof targetEl.scrollIntoView === 'function') {
+                targetEl.scrollIntoView({ behavior, block: 'center', inline: 'nearest' });
+            }
+        });
+        const timeoutId = window.setTimeout(() => {
+            setRecentlyMovedSlot(null);
+        }, 1100);
+        return () => {
+            window.cancelAnimationFrame(rafId);
+            window.clearTimeout(timeoutId);
+        };
+    }, [recentlyMovedSlot]);
+
+    const handleSwapForSection = useMemo(() => {
+        if (!onSwapSectionSlots && !onSwapSlots) return undefined;
+        return (idxA: number, idxB: number) => {
+            if (onSwapSectionSlots) {
+                onSwapSectionSlots(sectionKey, idxA, idxB);
+            } else if (onSwapSlots) {
+                onSwapSlots(idxA, idxB);
+            }
+            moveTokenRef.current += 1;
+            setRecentlyMovedSlot({ slotIndex: idxB, token: moveTokenRef.current });
+        };
     }, [onSwapSectionSlots, onSwapSlots, sectionKey]);
     const blocks = splitMarkdownIntoEditorialBlocks(markdown);
     const blockCount = Math.min(blocks.length, MAX_ZINE_IMAGE_SLOTS);
@@ -5327,6 +5380,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
                         isSmallScreen={isSmallScreen}
                         hasFailed={Boolean(slot && failedUrls.has(slot.url))}
                         isAutoSeededFadeIn={Boolean(autoSeededSlotKeys?.has(`${sectionKey}:${blockIdx}`))}
+                        isRecentlyMoved={recentlyMovedSlot?.slotIndex === blockIdx}
                         blockChips={blockChips}
                         onMarkFailed={onMarkFailed}
                         onSaveSlot={(entry) => onSaveSectionSlot ? onSaveSectionSlot(sectionKey, blockIdx, entry) : onSaveSlot?.(blockIdx, entry)}
@@ -5341,6 +5395,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     if (viewportTier === 'mobile') {
         return (
             <div
+                ref={editorialRootRef}
                 data-testid={`zine-editorial-grid-${sectionKey}`}
                 data-zine-section-body={sectionKey}
                 className="markdown-bio flex flex-col font-sans text-base leading-relaxed text-zinc-300"
@@ -5356,6 +5411,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
 
         return (
             <div
+                ref={editorialRootRef}
                 data-testid={`zine-editorial-grid-${sectionKey}`}
                 data-zine-section-body={sectionKey}
                 className="markdown-bio font-sans text-base leading-relaxed text-zinc-300"
@@ -5385,6 +5441,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
 
     return (
         <div
+            ref={editorialRootRef}
             data-testid={`zine-editorial-grid-${sectionKey}`}
             data-zine-section-body={sectionKey}
             className="markdown-bio grid grid-cols-3 gap-x-12 items-start font-sans text-base leading-relaxed text-zinc-300"
@@ -8362,7 +8419,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         <div
                             data-testid="deep-cut-cards-container"
                             className={`${renderMode === 'magazine'
-                                ? `zine-cards-subgrid-container grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start ${LayoutSizes.zineEditorialMax} pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
+                                ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start ${LayoutSizes.zineEditorialMax} pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
                                 : `flex ${isStaticMockup ? 'h-auto' : 'h-full'} w-full transition-[transform,opacity] duration-300 ease-in-out will-change-transform touch-pan-y ${isTransitioning ? 'opacity-0' : 'opacity-100'}`
                                 } relative z-10`}
                             style={renderMode === 'panel' ? {
@@ -8518,7 +8575,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 data-canonical-id={nodeCanonId}
                                                 data-zine-anchor={`card:${node.id}`}
                                                 className={`${renderMode === 'magazine'
-                                                    ? 'zine-subgrid-card relative inline-block w-full max-w-2xl text-left zine-print-card'
+                                                    ? 'relative inline-block w-full max-w-2xl text-left zine-print-card'
                                                     : `w-full ${isStaticMockup ? 'h-auto' : 'h-full'} flex-shrink-0 overflow-hidden`}`}
                                             >
                                                 <NodeDetailsCard
