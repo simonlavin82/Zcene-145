@@ -68,19 +68,214 @@ export interface CachedArtistCatalogEntry {
   collectionType?: string;
 }
 
+export const ARTIST_CATALOG_STORAGE_KEY = 'zcene_artist_catalog_v1';
+export const ARTIST_CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const ARTIST_CATALOG_MAX_STORED_ENTRIES = 150;
+
+export type CatalogFetchPriority = 'high' | 'background';
+
+interface StoredCatalogRecord {
+  entries: CachedArtistCatalogEntry[];
+  savedAt: number;
+  lastAccessedAt: number;
+}
+
+interface StoredCatalogMap {
+  v: 1;
+  items: Record<string, StoredCatalogRecord>;
+}
+
+const getSafeLocalStorage = (): Storage | null => {
+  try {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+      return null;
+    }
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+const compactCatalogEntries = (entries: CachedArtistCatalogEntry[]): CachedArtistCatalogEntry[] =>
+  entries.map((entry) => {
+    const compacted: CachedArtistCatalogEntry = {
+      normName: entry.normName,
+      rawName: entry.rawName,
+      collectionId: entry.collectionId,
+    };
+    if (entry.artworkUrl100) compacted.artworkUrl100 = entry.artworkUrl100;
+    if (entry.releaseDate) compacted.releaseDate = entry.releaseDate;
+    if (entry.primaryGenreName) compacted.primaryGenreName = entry.primaryGenreName;
+    if (typeof entry.trackCount === 'number') compacted.trackCount = entry.trackCount;
+    if (entry.collectionType) compacted.collectionType = entry.collectionType;
+    return compacted;
+  });
+
+const readCatalogStorageMap = (nowMs: number = Date.now()): StoredCatalogMap => {
+  const storage = getSafeLocalStorage();
+  if (!storage) return { v: 1, items: {} };
+  try {
+    const raw = storage.getItem(ARTIST_CATALOG_STORAGE_KEY);
+    if (!raw) return { v: 1, items: {} };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1 || !parsed.items || typeof parsed.items !== 'object') {
+      return { v: 1, items: {} };
+    }
+    const items: Record<string, StoredCatalogRecord> = {};
+    for (const [k, rec] of Object.entries(parsed.items as Record<string, any>)) {
+      if (!rec || !Array.isArray(rec.entries) || typeof rec.savedAt !== 'number') continue;
+      if (nowMs - rec.savedAt > ARTIST_CATALOG_TTL_MS) continue;
+      items[k] = {
+        entries: rec.entries,
+        savedAt: rec.savedAt,
+        lastAccessedAt: typeof rec.lastAccessedAt === 'number' ? rec.lastAccessedAt : rec.savedAt,
+      };
+    }
+    return { v: 1, items };
+  } catch {
+    return { v: 1, items: {} };
+  }
+};
+
+const pruneStorageMapToLimit = (map: StoredCatalogMap, maxEntries: number): StoredCatalogMap => {
+  const entries = Object.entries(map.items);
+  if (entries.length <= maxEntries) return map;
+  entries.sort((a, b) => b[1].lastAccessedAt - a[1].lastAccessedAt);
+  const kept: Record<string, StoredCatalogRecord> = {};
+  for (const [k, v] of entries.slice(0, maxEntries)) {
+    kept[k] = v;
+  }
+  return { v: 1, items: kept };
+};
+
+const writeCatalogStorageMap = (map: StoredCatalogMap): void => {
+  const storage = getSafeLocalStorage();
+  if (!storage) return;
+  const bounded = pruneStorageMapToLimit(map, ARTIST_CATALOG_MAX_STORED_ENTRIES);
+  try {
+    storage.setItem(ARTIST_CATALOG_STORAGE_KEY, JSON.stringify(bounded));
+  } catch {
+    // Handle storage quota overflow by pruning half the oldest LRU entries once
+    try {
+      const halfLimit = Math.max(10, Math.floor(Object.keys(bounded.items).length / 2));
+      const trimmed = pruneStorageMapToLimit(bounded, halfLimit);
+      storage.setItem(ARTIST_CATALOG_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // Fail silently if storage is disabled or full
+    }
+  }
+};
+
+const readPersistedArtistCatalog = (catalogKey: string, nowMs: number = Date.now()): CachedArtistCatalogEntry[] | null => {
+  const storage = getSafeLocalStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(ARTIST_CATALOG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1 || !parsed.items || typeof parsed.items !== 'object') {
+      return null;
+    }
+    const record = parsed.items[catalogKey];
+    if (!record || !Array.isArray(record.entries) || typeof record.savedAt !== 'number') {
+      return null;
+    }
+    if (nowMs - record.savedAt > ARTIST_CATALOG_TTL_MS) {
+      const map = readCatalogStorageMap(nowMs);
+      delete map.items[catalogKey];
+      writeCatalogStorageMap(map);
+      return null;
+    }
+    const entries = record.entries as CachedArtistCatalogEntry[];
+    artistAlbumCatalogCache.set(catalogKey, entries);
+    record.lastAccessedAt = nowMs;
+    try {
+      storage.setItem(ARTIST_CATALOG_STORAGE_KEY, JSON.stringify(parsed));
+    } catch {
+      // Best-effort LRU touch
+    }
+    return entries;
+  } catch {
+    return null;
+  }
+};
+
+const persistArtistCatalog = (
+  catalogKey: string,
+  entries: CachedArtistCatalogEntry[],
+  nowMs: number = Date.now()
+): void => {
+  const map = readCatalogStorageMap(nowMs);
+  map.items[catalogKey] = {
+    entries: compactCatalogEntries(entries),
+    savedAt: nowMs,
+    lastAccessedAt: nowMs,
+  };
+  writeCatalogStorageMap(map);
+};
+
 // Per-album JIT preview session cache & deduplication (V45.17)
 const albumPreviewCache = new Map<string, AudioPreviewResult | null>();
 const albumInFlightRequests = new Map<string, Promise<AudioPreviewResult | null>>();
 // Lazy per-artist album catalog cache (shared by Path 2B audio preview lookup, Artwork Switcher, and Selected Works)
 const artistAlbumCatalogCache = new Map<string, CachedArtistCatalogEntry[]>();
 const artistAlbumCatalogInFlight = new Map<string, Promise<CachedArtistCatalogEntry[] | null>>();
+const artistCatalogSubscribers = new Map<number, Set<() => void>>();
 
-// Lightweight client-side concurrency limiter for uncached entity=album catalog lookups
+const notifyArtistCatalogSubscribers = (numericArtistId: number): void => {
+  const subs = artistCatalogSubscribers.get(numericArtistId);
+  if (!subs || subs.size === 0) return;
+  subs.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+};
+
+/**
+ * Subscribes a mounted card to catalog cache commits for a specific `itunesArtistId`
+ * so background Zine pre-warming refreshes sleeves without re-rendering unrelated cards.
+ */
+export function subscribeArtistCatalogUpdates(
+  itunesArtistId: number,
+  listener: () => void
+): () => void {
+  const numericId = Number(itunesArtistId);
+  if (!numericId || isNaN(numericId) || numericId <= 0) {
+    return () => {};
+  }
+  let set = artistCatalogSubscribers.get(numericId);
+  if (!set) {
+    set = new Set();
+    artistCatalogSubscribers.set(numericId, set);
+  }
+  set.add(listener);
+  return () => {
+    const current = artistCatalogSubscribers.get(numericId);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) {
+      artistCatalogSubscribers.delete(numericId);
+    }
+  };
+}
+
+// Per-session rate-limit circuit breaker for background pre-warming (trips on HTTP 403 or 429)
+let catalogPrewarmCircuitOpen = false;
+
+export function isCatalogPrewarmCircuitOpen(): boolean {
+  return catalogPrewarmCircuitOpen;
+}
+
+// Lightweight client-side two-lane priority concurrency limiter for uncached entity=album catalog lookups
 const CATALOG_MAX_CONCURRENT = 2;
 const CATALOG_STAGGER_MS = 120;
 let catalogActiveCount = 0;
 let catalogLastDispatchMs = 0;
 interface CatalogQueueItem {
+  priority: CatalogFetchPriority;
   run: () => void;
   cancel: () => void;
   signal?: AbortSignal;
@@ -88,10 +283,39 @@ interface CatalogQueueItem {
 }
 const catalogQueue: CatalogQueueItem[] = [];
 
+const cancelQueuedBackgroundCatalogTasks = (): void => {
+  for (let i = catalogQueue.length - 1; i >= 0; i--) {
+    const item = catalogQueue[i];
+    if (item.priority === 'background') {
+      catalogQueue.splice(i, 1);
+      if (item.signal && item.onAbort) {
+        item.signal.removeEventListener('abort', item.onAbort);
+      }
+      item.cancel();
+    }
+  }
+};
+
+const enqueueCatalogItem = (item: CatalogQueueItem): void => {
+  if (item.priority === 'high') {
+    const firstBgIdx = catalogQueue.findIndex((q) => q.priority === 'background');
+    if (firstBgIdx === -1) {
+      catalogQueue.push(item);
+    } else {
+      catalogQueue.splice(firstBgIdx, 0, item);
+    }
+  } else {
+    catalogQueue.push(item);
+  }
+};
+
 const pumpCatalogQueue = (): void => {
   while (catalogActiveCount < CATALOG_MAX_CONCURRENT && catalogQueue.length > 0) {
     const next = catalogQueue.shift()!;
-    if (next.signal?.aborted) {
+    if (next.signal?.aborted || (next.priority === 'background' && catalogPrewarmCircuitOpen)) {
+      if (next.signal && next.onAbort) {
+        next.signal.removeEventListener('abort', next.onAbort);
+      }
       next.cancel();
       continue;
     }
@@ -106,9 +330,11 @@ const pumpCatalogQueue = (): void => {
 
 const runWithCatalogLimiter = <T>(
   task: () => Promise<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  priority: CatalogFetchPriority = 'high'
 ): Promise<T | null> => {
   if (signal?.aborted) return Promise.resolve(null);
+  if (priority === 'background' && catalogPrewarmCircuitOpen) return Promise.resolve(null);
 
   return new Promise<T | null>((resolve) => {
     let settled = false;
@@ -128,7 +354,7 @@ const runWithCatalogLimiter = <T>(
     };
 
     const startTask = () => {
-      if (signal?.aborted) {
+      if (signal?.aborted || (priority === 'background' && catalogPrewarmCircuitOpen)) {
         catalogActiveCount = Math.max(0, catalogActiveCount - 1);
         finish(null);
         pumpCatalogQueue();
@@ -174,6 +400,7 @@ const runWithCatalogLimiter = <T>(
     };
 
     const queueItem: CatalogQueueItem = {
+      priority,
       run: startTask,
       cancel: () => finish(null),
       signal,
@@ -207,7 +434,7 @@ const runWithCatalogLimiter = <T>(
         startTask();
       }
     } else {
-      catalogQueue.push(queueItem);
+      enqueueCatalogItem(queueItem);
     }
   });
 };
@@ -287,11 +514,19 @@ const fetchItunesJson = async (
 const fetchArtistAlbumCatalog = async (
   numericArtistId: number,
   storefront: string | undefined,
-  signal?: AbortSignal
-): Promise<{ entries: CachedArtistCatalogEntry[] | null; ok: boolean; aborted: boolean }> => {
+  signal?: AbortSignal,
+  priority: CatalogFetchPriority = 'high'
+): Promise<{ entries: CachedArtistCatalogEntry[] | null; ok: boolean; aborted: boolean; rateLimited?: boolean }> => {
   const catalogKey = `${numericArtistId}::${storefront || 'US'}`;
   if (artistAlbumCatalogCache.has(catalogKey)) {
     return { entries: artistAlbumCatalogCache.get(catalogKey)!, ok: true, aborted: false };
+  }
+  const persisted = readPersistedArtistCatalog(catalogKey);
+  if (persisted !== null) {
+    return { entries: persisted, ok: true, aborted: false };
+  }
+  if (priority === 'background' && catalogPrewarmCircuitOpen) {
+    return { entries: null, ok: false, aborted: false, rateLimited: true };
   }
   if (artistAlbumCatalogInFlight.has(catalogKey)) {
     const entries = await artistAlbumCatalogInFlight.get(catalogKey)!;
@@ -303,9 +538,10 @@ const fetchArtistAlbumCatalog = async (
 
   let lastOk = false;
   let lastAborted = false;
+  let lastRateLimited = false;
   const promise = (async () => {
     try {
-      const res = await runWithCatalogLimiter(() => fetchItunesJson(url, signal, 3500), signal);
+      const res = await runWithCatalogLimiter(() => fetchItunesJson(url, signal, 3500), signal, priority);
       if (!res) {
         lastOk = false;
         lastAborted = Boolean(signal?.aborted);
@@ -313,6 +549,12 @@ const fetchArtistAlbumCatalog = async (
       }
       lastOk = res.ok;
       lastAborted = res.aborted;
+      if (res.status === 403 || res.status === 429) {
+        lastRateLimited = true;
+        catalogPrewarmCircuitOpen = true;
+        cancelQueuedBackgroundCatalogTasks();
+        return null;
+      }
       if (!res.ok || !res.data) return null;
       const entries: CachedArtistCatalogEntry[] = [];
       for (const item of res.data.results || []) {
@@ -335,6 +577,8 @@ const fetchArtistAlbumCatalog = async (
         }
       }
       artistAlbumCatalogCache.set(catalogKey, entries);
+      persistArtistCatalog(catalogKey, entries);
+      notifyArtistCatalogSubscribers(numericArtistId);
       return entries;
     } finally {
       artistAlbumCatalogInFlight.delete(catalogKey);
@@ -343,7 +587,7 @@ const fetchArtistAlbumCatalog = async (
 
   artistAlbumCatalogInFlight.set(catalogKey, promise);
   const entries = await promise;
-  return { entries, ok: lastOk, aborted: lastAborted };
+  return { entries, ok: lastOk, aborted: lastAborted, rateLimited: lastRateLimited };
 };
 
 const SECONDARY_SWITCHER_ALBUM_RE =
@@ -460,9 +704,12 @@ export function getCachedArtistCatalogEntries(
 
   for (const storefront of storefronts) {
     const key = `${numericArtistId}::${storefront || 'US'}`;
-    if (!artistAlbumCatalogCache.has(key)) continue;
+    let entries: CachedArtistCatalogEntry[] | null = artistAlbumCatalogCache.has(key)
+      ? artistAlbumCatalogCache.get(key)!
+      : readPersistedArtistCatalog(key);
+    if (entries === null) continue;
     foundAny = true;
-    for (const entry of artistAlbumCatalogCache.get(key)!) {
+    for (const entry of entries) {
       if (!seenIds.has(entry.collectionId)) {
         seenIds.add(entry.collectionId);
         merged.push(entry);
@@ -474,26 +721,31 @@ export function getCachedArtistCatalogEntries(
 }
 
 /**
- * Shared verified catalog loader backed by `artistAlbumCatalogCache` and the client concurrency limiter.
- * Reused across Cover Art Switcher and unified visual Selected Works rows.
+ * Shared verified catalog loader backed by `artistAlbumCatalogCache`, 7-day `localStorage`,
+ * and the two-lane client priority limiter.
+ * Reused across Cover Art Switcher, unified visual Selected Works rows, and Zine pre-warming.
  */
 export async function loadVerifiedArtistCatalogEntries(params: {
   itunesArtistId?: number | null;
   countryIso?: string | null;
   signal?: AbortSignal;
+  priority?: CatalogFetchPriority;
 }): Promise<CachedArtistCatalogEntry[]> {
   const numericArtistId = Number(params.itunesArtistId);
   if (!numericArtistId || isNaN(numericArtistId) || numericArtistId <= 0) {
     return [];
   }
 
+  const priority: CatalogFetchPriority = params.priority || 'high';
   const storefrontsToTry = getStorefrontsForIso(params.countryIso);
   let chosenEntries: CachedArtistCatalogEntry[] = [];
 
   for (const storefront of storefrontsToTry) {
     if (params.signal?.aborted) return [];
-    const catalog = await fetchArtistAlbumCatalog(numericArtistId, storefront, params.signal);
+    if (priority === 'background' && catalogPrewarmCircuitOpen) return [];
+    const catalog = await fetchArtistAlbumCatalog(numericArtistId, storefront, params.signal, priority);
     if (catalog.aborted) return [];
+    if (catalog.rateLimited) break;
     if (catalog.ok && Array.isArray(catalog.entries) && catalog.entries.length > 0) {
       if (chosenEntries.length === 0) {
         chosenEntries = [...catalog.entries];
@@ -514,6 +766,101 @@ export async function loadVerifiedArtistCatalogEntries(params: {
   }
 
   return chosenEntries;
+}
+
+const waitAbortable = (ms: number, signal?: AbortSignal): Promise<boolean> => {
+  if (ms <= 0) return Promise.resolve(!signal?.aborted);
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+};
+
+/**
+ * Gently pre-warms uncached artist catalogs sequentially (1 at a time with spacing)
+ * while Zine View is open, capped to stay safely under per-IP rate limits and
+ * immediately aborted by the session-wide HTTP 403/429 circuit breaker.
+ */
+export async function prewarmArtistCatalogsInBackground(params: {
+  artists: Array<{ itunesArtistId: number; countryIso?: string | null }>;
+  maxUncached?: number;
+  initialDelayMs?: number;
+  spacingMs?: number;
+  signal?: AbortSignal;
+}): Promise<{ fetchedCount: number; stoppedByCircuitBreaker: boolean }> {
+  if (catalogPrewarmCircuitOpen) {
+    return { fetchedCount: 0, stoppedByCircuitBreaker: true };
+  }
+  if (params.signal?.aborted) {
+    return { fetchedCount: 0, stoppedByCircuitBreaker: false };
+  }
+
+  const maxUncached = params.maxUncached ?? 12;
+  const initialDelayMs = params.initialDelayMs ?? 700;
+  const spacingMs = params.spacingMs ?? 700;
+
+  const seenArtistIds = new Set<number>();
+  const pending: Array<{ itunesArtistId: number; countryIso?: string | null }> = [];
+  for (const item of params.artists || []) {
+    const numericId = Number(item?.itunesArtistId);
+    if (!numericId || isNaN(numericId) || numericId <= 0) continue;
+    if (seenArtistIds.has(numericId)) continue;
+    seenArtistIds.add(numericId);
+    if (getCachedArtistCatalogEntries(numericId, item.countryIso) !== null) continue;
+    pending.push({ itunesArtistId: numericId, countryIso: item.countryIso });
+    if (pending.length >= maxUncached) break;
+  }
+
+  if (pending.length === 0) {
+    return { fetchedCount: 0, stoppedByCircuitBreaker: false };
+  }
+
+  const canProceed = await waitAbortable(initialDelayMs, params.signal);
+  if (!canProceed || catalogPrewarmCircuitOpen) {
+    return { fetchedCount: 0, stoppedByCircuitBreaker: catalogPrewarmCircuitOpen };
+  }
+
+  let fetchedCount = 0;
+  for (let i = 0; i < pending.length; i++) {
+    if (params.signal?.aborted || catalogPrewarmCircuitOpen) {
+      return { fetchedCount, stoppedByCircuitBreaker: catalogPrewarmCircuitOpen };
+    }
+    const target = pending[i];
+    if (getCachedArtistCatalogEntries(target.itunesArtistId, target.countryIso) !== null) {
+      continue;
+    }
+
+    await loadVerifiedArtistCatalogEntries({
+      itunesArtistId: target.itunesArtistId,
+      countryIso: target.countryIso,
+      signal: params.signal,
+      priority: 'background',
+    });
+    fetchedCount++;
+
+    if (catalogPrewarmCircuitOpen) {
+      return { fetchedCount, stoppedByCircuitBreaker: true };
+    }
+
+    if (i < pending.length - 1) {
+      const ok = await waitAbortable(spacingMs, params.signal);
+      if (!ok) {
+        return { fetchedCount, stoppedByCircuitBreaker: catalogPrewarmCircuitOpen };
+      }
+    }
+  }
+
+  return { fetchedCount, stoppedByCircuitBreaker: catalogPrewarmCircuitOpen };
 }
 
 /**
@@ -1265,10 +1612,29 @@ export function clearPreviewMemoryCacheForTests(): void {
   albumInFlightRequests.clear();
   artistAlbumCatalogCache.clear();
   artistAlbumCatalogInFlight.clear();
+  artistCatalogSubscribers.clear();
   while (catalogQueue.length > 0) {
     const item = catalogQueue.shift();
     item?.cancel();
   }
   catalogActiveCount = 0;
   catalogLastDispatchMs = 0;
+  catalogPrewarmCircuitOpen = false;
+  const storage = getSafeLocalStorage();
+  if (storage) {
+    try {
+      storage.removeItem(ARTIST_CATALOG_STORAGE_KEY);
+    } catch {
+      // Ignore storage cleanup errors
+    }
+  }
+}
+
+/**
+ * Test helper to simulate a page reload by clearing only the in-memory artist catalog map
+ * while preserving persisted `localStorage` entries.
+ */
+export function clearArtistCatalogMemoryOnlyForTests(): void {
+  artistAlbumCatalogCache.clear();
+  artistAlbumCatalogInFlight.clear();
 }

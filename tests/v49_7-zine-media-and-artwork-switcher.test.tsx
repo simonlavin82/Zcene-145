@@ -15,6 +15,14 @@ import {
   fetchVerifiedArtistAlbumsForArtworkSwitcher,
   buildUnifiedDiscographyWithCatalog,
   fetchEnrichedDiscographyForArtist,
+  getCachedArtistCatalogEntries,
+  loadVerifiedArtistCatalogEntries,
+  prewarmArtistCatalogsInBackground,
+  isCatalogPrewarmCircuitOpen,
+  clearArtistCatalogMemoryOnlyForTests,
+  ARTIST_CATALOG_STORAGE_KEY,
+  ARTIST_CATALOG_TTL_MS,
+  ARTIST_CATALOG_MAX_STORED_ENTRIES,
   clearPreviewMemoryCacheForTests,
 } from '../services/itunesPreviewService';
 import { DetailsPanel, NodeDetailsCard, extractBlockArtistChips, buildGoogleImagesSearchUrl } from '../components/DetailsPanel';
@@ -1547,6 +1555,339 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       const helpSlice = helpSrc.slice(helpStart, helpStart + 800);
       expect(helpSlice).toContain('Choose Cover Art');
       expect(helpSlice).not.toMatch(/iTunes|Apple Music|\u2014/i);
+    });
+
+    it('persists artist catalog to 7-day localStorage, hydrates synchronously on reload, expires >7d entries, and enforces LRU cap of 150', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'collection',
+              artistId: 123123,
+              collectionId: 901,
+              collectionName: 'Persisted LP',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/p/901/100x100bb.jpg',
+              releaseDate: '2024-01-01T07:00:00Z',
+              trackCount: 10,
+            },
+          ],
+        }),
+      } as any);
+
+      // 1. Initial fetch populates both memory and localStorage
+      await loadVerifiedArtistCatalogEntries({ itunesArtistId: 123123 });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const rawStored = window.localStorage.getItem(ARTIST_CATALOG_STORAGE_KEY);
+      expect(rawStored).not.toBeNull();
+      const parsed = JSON.parse(rawStored!);
+      expect(parsed.v).toBe(1);
+      expect(parsed.items['123123::US'].entries[0].collectionId).toBe(901);
+
+      // 2. Simulate page reload (clear memory only) -> synchronous hit with 0 network calls
+      clearArtistCatalogMemoryOnlyForTests();
+      const hydrated = getCachedArtistCatalogEntries(123123);
+      expect(hydrated).not.toBeNull();
+      expect(hydrated![0].collectionId).toBe(901);
+      await loadVerifiedArtistCatalogEntries({ itunesArtistId: 123123 });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // 3. Entries older than 7 days expire and are purged synchronously
+      const expiredPayload = {
+        v: 1,
+        items: {
+          '456456::US': {
+            entries: [{ normName: 'oldlp', rawName: 'Old LP', collectionId: 456 }],
+            savedAt: Date.now() - ARTIST_CATALOG_TTL_MS - 60_000,
+            lastAccessedAt: Date.now() - ARTIST_CATALOG_TTL_MS - 60_000,
+          },
+        },
+      };
+      window.localStorage.setItem(ARTIST_CATALOG_STORAGE_KEY, JSON.stringify(expiredPayload));
+      clearArtistCatalogMemoryOnlyForTests();
+      expect(getCachedArtistCatalogEntries(456456)).toBeNull();
+      const afterPurge = JSON.parse(window.localStorage.getItem(ARTIST_CATALOG_STORAGE_KEY) || '{"items":{}}');
+      expect(afterPurge.items['456456::US']).toBeUndefined();
+
+      // 4. LRU cap evicts the least-recently-used artist past 150 entries
+      const now = Date.now();
+      const fullItems: Record<string, any> = {};
+      for (let i = 1; i <= ARTIST_CATALOG_MAX_STORED_ENTRIES; i++) {
+        fullItems[`${1000 + i}::US`] = {
+          entries: [{ normName: `lp${i}`, rawName: `LP ${i}`, collectionId: 2000 + i }],
+          savedAt: now,
+          lastAccessedAt: now - (ARTIST_CATALOG_MAX_STORED_ENTRIES - i) * 1000,
+        };
+      }
+      window.localStorage.setItem(ARTIST_CATALOG_STORAGE_KEY, JSON.stringify({ v: 1, items: fullItems }));
+      clearArtistCatalogMemoryOnlyForTests();
+      // Touch oldest entry (1001) so 1002 becomes the least-recently-used victim
+      expect(getCachedArtistCatalogEntries(1001)).not.toBeNull();
+
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'collection',
+              artistId: 999001,
+              collectionId: 999001,
+              collectionName: 'Overflow LP',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/p/999001/100x100bb.jpg',
+              releaseDate: '2025-01-01T07:00:00Z',
+              trackCount: 8,
+            },
+          ],
+        }),
+      } as any);
+      await loadVerifiedArtistCatalogEntries({ itunesArtistId: 999001 });
+      const capped = JSON.parse(window.localStorage.getItem(ARTIST_CATALOG_STORAGE_KEY)!);
+      expect(Object.keys(capped.items).length).toBe(ARTIST_CATALOG_MAX_STORED_ENTRIES);
+      expect(capped.items['1001::US']).toBeDefined();
+      expect(capped.items['1002::US']).toBeUndefined();
+      expect(capped.items['999001::US']).toBeDefined();
+    });
+
+    it('trips session pre-warm circuit breaker on HTTP 429 while allowing explicit high-priority Choose Cover Art requests', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('id=111')) {
+          return { ok: false, status: 429, json: async () => ({}) } as any;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'collection',
+                artistId: 444,
+                collectionId: 44401,
+                collectionName: 'Cover Art LP',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/c/444/100x100bb.jpg',
+                releaseDate: '2022-01-01T07:00:00Z',
+                trackCount: 10,
+              },
+            ],
+          }),
+        } as any;
+      });
+
+      expect(isCatalogPrewarmCircuitOpen()).toBe(false);
+      const firstRun = await prewarmArtistCatalogsInBackground({
+        artists: [
+          { itunesArtistId: 111 },
+          { itunesArtistId: 222 },
+          { itunesArtistId: 333 },
+        ],
+        initialDelayMs: 0,
+        spacingMs: 0,
+      });
+
+      expect(firstRun.stoppedByCircuitBreaker).toBe(true);
+      expect(isCatalogPrewarmCircuitOpen()).toBe(true);
+      // Stopped immediately after 111 hit 429; 222 and 333 were never fetched
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Subsequent background pre-warm is blocked immediately
+      const secondRun = await prewarmArtistCatalogsInBackground({
+        artists: [{ itunesArtistId: 444 }],
+        initialDelayMs: 0,
+        spacingMs: 0,
+      });
+      expect(secondRun.fetchedCount).toBe(0);
+      expect(secondRun.stoppedByCircuitBreaker).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Explicit high-priority Choose Cover Art request still works
+      const covers = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+        itunesArtistId: 444,
+        founded: '2020',
+      });
+      expect(covers.map((c) => c.collectionId)).toEqual([44401]);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('trips session pre-warm circuit breaker immediately on HTTP 403', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: async () => ({}),
+      } as any);
+
+      const res = await prewarmArtistCatalogsInBackground({
+        artists: [{ itunesArtistId: 551 }, { itunesArtistId: 552 }],
+        initialDelayMs: 0,
+        spacingMs: 0,
+      });
+      expect(res.stoppedByCircuitBreaker).toBe(true);
+      expect(isCatalogPrewarmCircuitOpen()).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('caps background pre-warm at maxUncached (12), skips cached artists, and prioritizes high-priority lookups ahead of queued background tasks', async () => {
+      const requestedIds: number[] = [];
+      let releaseFirst!: () => void;
+      let releaseSecond!: () => void;
+      const firstGate = new Promise<void>((r) => { releaseFirst = r; });
+      const secondGate = new Promise<void>((r) => { releaseSecond = r; });
+
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const match = String(input).match(/id=(\d+)/);
+        const id = match ? Number(match[1]) : 0;
+        requestedIds.push(id);
+        if (id === 801) await firstGate;
+        if (id === 802) await secondGate;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'collection',
+                artistId: id,
+                collectionId: id * 10,
+                collectionName: `Album ${id}`,
+                artworkUrl100: `https://is1-ssl.mzstatic.com/a/${id}/100x100bb.jpg`,
+                releaseDate: '2023-01-01T07:00:00Z',
+                trackCount: 9,
+              },
+            ],
+          }),
+        } as any;
+      });
+
+      // Fill both concurrent slots (801, 802), queue background (803), then high-priority (804)
+      const p1 = loadVerifiedArtistCatalogEntries({ itunesArtistId: 801, priority: 'high' });
+      const p2 = loadVerifiedArtistCatalogEntries({ itunesArtistId: 802, priority: 'high' });
+      await new Promise((r) => setTimeout(r, 140));
+      const pBg = loadVerifiedArtistCatalogEntries({ itunesArtistId: 803, priority: 'background' });
+      const pHigh = loadVerifiedArtistCatalogEntries({ itunesArtistId: 804, priority: 'high' });
+
+      releaseFirst();
+      releaseSecond();
+      await Promise.all([p1, p2, pBg, pHigh]);
+
+      // 804 (high) must be dispatched before 803 (background)
+      expect(requestedIds.indexOf(804)).toBeGreaterThan(-1);
+      expect(requestedIds.indexOf(803)).toBeGreaterThan(-1);
+      expect(requestedIds.indexOf(804)).toBeLessThan(requestedIds.indexOf(803));
+
+      // Cap check: 15 uncached + 1 already cached (801) -> fetches strictly 12
+      requestedIds.length = 0;
+      const many = [
+        { itunesArtistId: 801 },
+        ...Array.from({ length: 15 }, (_, idx) => ({ itunesArtistId: 900 + idx })),
+      ];
+      const prewarmRes = await prewarmArtistCatalogsInBackground({
+        artists: many,
+        maxUncached: 12,
+        initialDelayMs: 0,
+        spacingMs: 0,
+      });
+      expect(prewarmRes.fetchedCount).toBe(12);
+      expect(requestedIds).toHaveLength(12);
+      expect(requestedIds).not.toContain(801);
+    });
+
+    it('uses 800px IntersectionObserver rootMargin in Zine View and refreshes sleeves live on background pre-warm', async () => {
+      const originalIO = (globalThis as any).IntersectionObserver;
+      const observedMargins: Array<string | undefined> = [];
+      class CapturingIO {
+        constructor(_cb: any, opts?: IntersectionObserverInit) {
+          observedMargins.push(opts?.rootMargin);
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+      }
+      (globalThis as any).IntersectionObserver = CapturingIO;
+
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=song')) {
+          return {
+            ok: true,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 334455,
+                  collectionId: 3344,
+                  trackName: 'Lead Track',
+                  collectionName: 'Warm LP',
+                  previewUrl: 'https://audio-ssl.itunes.apple.com/w/3344.m4a',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'collection',
+                artistId: 334455,
+                collectionId: 3344,
+                collectionName: 'Warm LP',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/w/3344/100x100bb.jpg',
+                releaseDate: '2024-02-01T07:00:00Z',
+                trackCount: 10,
+              },
+            ],
+          }),
+        } as any;
+      });
+
+      const node: Node = { id: 'warm-band-us', canonicalId: 'warm-band-us', label: 'Warm Band', type: 'artist', group: 1 };
+      const details: NodeDetails = {
+        summary: 'Modern indie band for pre-warm subscriber test.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/w/3344/600x600bb.jpg',
+        itunesArtistId: 334455,
+        details: { artist: 'Warm Band', genre: 'Indie Rock', style: 'DIY', origin: 'Seattle, USA', founded: '2022' },
+        discography: [{ albumName: 'Warm LP', releaseYear: '2024', itunesCollectionId: 3344 }],
+        links: [],
+      };
+      const props = {
+        node,
+        details,
+        isLoading: false,
+        isGlobalLoading: false,
+        graphData: { nodes: [node], links: [] },
+        libraryArtists: [],
+        seedArtists: ['Warm Band'],
+        onAddArtist: vi.fn(),
+        isSmallScreen: false,
+        isPinned: false,
+        onNodeClick: vi.fn(),
+        onNavigate: vi.fn(),
+        chatHistory: [],
+        isChatLoading: false,
+        chatMode: 'instant' as const,
+        liveMessageCount: 0,
+        onAddToStack: vi.fn(),
+        isActive: true,
+      };
+
+      try {
+        const { rerender } = render(<NodeDetailsCard {...props} isFullScreenMode={false} />);
+        expect(observedMargins).toContain('200px 0px');
+
+        rerender(<NodeDetailsCard {...props} isFullScreenMode={true} />);
+        expect(observedMargins).toContain('800px 0px');
+
+        // Without triggering IntersectionObserver, background pre-warm updates this card live via subscriber
+        await prewarmArtistCatalogsInBackground({
+          artists: [{ itunesArtistId: 334455 }],
+          initialDelayMs: 0,
+          spacingMs: 0,
+        });
+        expect(await screen.findByTestId('discography-sleeve-0')).toBeInTheDocument();
+      } finally {
+        (globalThis as any).IntersectionObserver = originalIO;
+      }
     });
   });
 });

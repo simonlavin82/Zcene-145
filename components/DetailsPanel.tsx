@@ -34,6 +34,8 @@ import {
     getCachedArtistCatalogEntries,
     loadVerifiedArtistCatalogEntries,
     buildUnifiedDiscographyWithCatalog,
+    subscribeArtistCatalogUpdates,
+    prewarmArtistCatalogsInBackground,
     type CachedArtistCatalogEntry,
     type EnrichedDiscographyItem,
 } from '../services/itunesPreviewService';
@@ -1988,6 +1990,17 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
     useEffect(() => {
         if (!canEnrichSelectedWorks || !artistCatalogKey) return;
+        const unsubscribe = subscribeArtistCatalogUpdates(numericDiscogArtistId, () => {
+            const refreshed = getCachedArtistCatalogEntries(numericDiscogArtistId, artistCountryIso);
+            if (refreshed !== null) {
+                setArtistCatalogState({ key: artistCatalogKey, entries: refreshed });
+            }
+        });
+        return unsubscribe;
+    }, [canEnrichSelectedWorks, artistCatalogKey, numericDiscogArtistId, artistCountryIso]);
+
+    useEffect(() => {
+        if (!canEnrichSelectedWorks || !artistCatalogKey) return;
         if (!isFullScreenMode && !isActive) return;
 
         const cached = getCachedArtistCatalogEntries(numericDiscogArtistId, artistCountryIso);
@@ -2014,6 +2027,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 itunesArtistId: numericDiscogArtistId,
                 countryIso: artistCountryIso,
                 signal: ac.signal,
+                priority: 'high',
             })
                 .then((entries) => {
                     if (!ac.signal.aborted) {
@@ -2032,7 +2046,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     triggerLoad();
                 }
             },
-            { root: null, rootMargin: '200px 0px', threshold: 0 }
+            { root: null, rootMargin: isFullScreenMode ? '800px 0px' : '200px 0px', threshold: 0 }
         );
         observer.observe(target);
 
@@ -6872,6 +6886,45 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
     // Active audio previews persist site-wide across modals, Deep Cuts pagination, Zine View open/close, and subpage navigation.
     // Playback stops only on clip end, explicit card pause, starting another preview, outbound YouTube/Bandcamp link, or Save as PDF print.
+
+    // Gently pre-warm up to 12 uncached artist catalogs sequentially while Zine View is open
+    // (1 at a time with 700ms spacing, preempted by viewport intersections and halted by HTTP 403/429 circuit breaker).
+    useEffect(() => {
+        if (!isMagazineViewOpen || isStaticMockup || isGlobalLoading) return;
+        const candidates: Array<{ itunesArtistId: number; countryIso?: string | null }> = [];
+        for (const node of filteredAndSortedNodes) {
+            if (!node || node.type === 'label') continue;
+            const d = detailsCache.get(node.id) || detailsCache.get(node.id.toLowerCase()) || detailsCache.get(normalizeArtistId(node.id));
+            if (!d) continue;
+            const isClassical = isPreRecordingClassicalComposer(
+                d.details?.genre || (node as any)?.genre,
+                d.details?.founded
+            );
+            if (isClassical) continue;
+            const numericId = Number(d.itunesArtistId);
+            if (!numericId || isNaN(numericId) || numericId <= 0) continue;
+            candidates.push({
+                itunesArtistId: numericId,
+                countryIso: extractTrailingCountryIso(node.canonicalId || node.id),
+            });
+        }
+        if (candidates.length === 0) return;
+
+        const ac = new AbortController();
+        prewarmArtistCatalogsInBackground({
+            artists: candidates,
+            maxUncached: 12,
+            initialDelayMs: 700,
+            spacingMs: 700,
+            signal: ac.signal,
+        }).catch(() => {
+            // Fail silently
+        });
+
+        return () => {
+            ac.abort();
+        };
+    }, [isMagazineViewOpen, isStaticMockup, isGlobalLoading, filteredAndSortedNodes, detailsCache]);
 
     const viewedNodeDetails = viewedNode
         ? (detailsCache.get(viewedNode.id) || detailsCache.get(viewedNode.id.toLowerCase()) || detailsCache.get(normalizeArtistId(viewedNode.id)) || null)
