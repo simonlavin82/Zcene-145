@@ -3209,23 +3209,22 @@ describe('DetailsPanel', () => {
                     ];
 
                     const partitionWithPhoto = partitionBlockIndicesIntoThreeColumns(americanFootballBlocks, americanFootballImages);
-                    // Col 1 must NOT be starved to [0]; Column 1 and Column 2 are balanced, Col 3 is shortest
+                    // Stage 2 Starved-Column-3 Rescue prevents stranding Block 6 alone while keeping Col 1 balanced
                     expect(partitionWithPhoto[0].length).toBeGreaterThanOrEqual(2);
-                    expect(partitionWithPhoto).toEqual([[0, 1, 2], [3, 4, 5], [6]]);
+                    expect(partitionWithPhoto).toEqual([[0, 1], [2, 3, 4], [5, 6]]);
 
                     const heights = americanFootballBlocks.map((b, i) => estimateEditorialBlockHeight(b, Boolean(americanFootballImages[i]?.url)));
                     const h1 = partitionWithPhoto[0].reduce((sum, idx) => sum + heights[idx], 0);
                     const h2 = partitionWithPhoto[1].reduce((sum, idx) => sum + heights[idx], 0);
                     const h3 = partitionWithPhoto[2].reduce((sum, idx) => sum + heights[idx], 0);
 
-                    // Col 3 is strictly shorter than both Col 1 and Col 2
-                    expect(h3).toBeLessThan(h1);
-                    expect(h3).toBeLessThan(h2);
+                    // Col 3 is no longer starved beneath the tallest column
+                    expect(h3).toBeGreaterThanOrEqual(0.4 * Math.max(h1, h2, h3));
 
-                    // Also verify when unillustrated (0 photos), partition remains balanced without starving Col 1
+                    // Also verify when unillustrated (0 photos), Stage 2 rescues Col 3 without starving Col 1
                     const partitionNoPhoto = partitionBlockIndicesIntoThreeColumns(americanFootballBlocks, []);
                     expect(partitionNoPhoto[0].length).toBeGreaterThanOrEqual(2);
-                    expect(partitionNoPhoto).toEqual([[0, 1, 2, 3], [4, 5], [6]]);
+                    expect(partitionNoPhoto).toEqual([[0, 1, 2], [3, 4], [5, 6]]);
                 });
 
                 it('balances 4-block editorials dynamically (1990s Emo with curated photos and bullet crossover block)', () => {

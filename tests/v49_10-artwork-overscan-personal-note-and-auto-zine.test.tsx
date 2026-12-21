@@ -664,6 +664,371 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       });
       expect(await fetchVerifiedWikidataArtistPhoto('Portrait Act', 222)).toBeNull();
     });
+
+    it('falls back to P2850-locked sitelinks.enwiki lead pageimage when P18 fails Step C, and skips redundant Commons lookup when enwiki matches rejected P18', async () => {
+      // Case 1 (Blur-style): P18 is a square PNG, enwiki lead pageimage is a valid landscape JPEG
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('www.wikidata.org') && url.includes('list=search')) {
+          return { ok: true, json: async () => ({ query: { search: [{ title: 'Q485820' }] } }) } as any;
+        }
+        if (url.includes('www.wikidata.org') && url.includes('wbgetentities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              entities: {
+                Q485820: {
+                  claims: {
+                    P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: '528564' } } }],
+                    P31: [{ rank: 'normal', mainsnak: { datavalue: { value: { id: 'Q215380' } } } }],
+                    P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Blur (band).png' } } }],
+                  },
+                  sitelinks: {
+                    enwiki: { title: 'Blur (band)' },
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('en.wikipedia.org') && url.includes('prop=pageimages')) {
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: { title: 'Blur (band)', pageimage: 'BlurWembley.jpg' },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('commons.wikimedia.org') && url.includes('Blur%20(band).png')) {
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: {
+                    title: 'File:Blur (band).png',
+                    imageinfo: [
+                      {
+                        mime: 'image/png',
+                        width: 827,
+                        height: 827,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/d/d5/Blur_(band).png',
+                        extmetadata: {},
+                      },
+                    ],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                2: {
+                  title: 'File:BlurWembley.jpg',
+                  imageinfo: [
+                    {
+                      mime: 'image/jpeg',
+                      width: 3786,
+                      height: 2130,
+                      thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/800px-BlurWembley.jpg',
+                      extmetadata: {
+                        Artist: { value: 'Photo by Wembley Shooter' },
+                        LicenseShortName: { value: 'CC BY 4.0' },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      const blurPhoto = await fetchVerifiedWikidataArtistPhoto('Blur', 528564);
+      expect(blurPhoto).not.toBeNull();
+      expect(blurPhoto?.url).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/b/800px-BlurWembley.jpg');
+      expect(blurPhoto?.credit).toBe('Wembley Shooter · CC BY 4.0');
+
+      // Case 2 (Radiohead-style dedup): enwiki returns the exact same rejected P18 file
+      vi.restoreAllMocks();
+      clearWikimediaPhotoCacheForTests();
+      let commonsCalls = 0;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('www.wikidata.org') && url.includes('list=search')) {
+          return { ok: true, json: async () => ({ query: { search: [{ title: 'Q44190' }] } }) } as any;
+        }
+        if (url.includes('www.wikidata.org') && url.includes('wbgetentities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              entities: {
+                Q44190: {
+                  claims: {
+                    P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: '657515' } } }],
+                    P31: [{ rank: 'normal', mainsnak: { datavalue: { value: { id: 'Q215380' } } } }],
+                    P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Radiohead_composite.jpg' } } }],
+                  },
+                  sitelinks: {
+                    enwiki: { title: 'Radiohead' },
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('en.wikipedia.org') && url.includes('prop=pageimages')) {
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: { title: 'Radiohead', pageimage: 'Radiohead_composite.jpg' },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('commons.wikimedia.org')) {
+          commonsCalls += 1;
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: {
+                    title: 'File:Radiohead_composite.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 5940,
+                        height: 2160,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Radiohead_composite.jpg',
+                        extmetadata: {},
+                      },
+                    ],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return { ok: true, json: async () => ({}) } as any;
+      });
+
+      expect(await fetchVerifiedWikidataArtistPhoto('Radiohead', 657515)).toBeNull();
+      expect(commonsCalls).toBe(1);
+    });
+
+    it('falls back to P2850-locked P373 deepcat live-concert search with memorabilia denylist, strict artist match, and transient error non-caching', async () => {
+      let seenDeepcatUrl = '';
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('www.wikidata.org') && url.includes('list=search')) {
+          return { ok: true, json: async () => ({ query: { search: [{ title: 'Q44190' }] } }) } as any;
+        }
+        if (url.includes('www.wikidata.org') && url.includes('wbgetentities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              entities: {
+                Q44190: {
+                  claims: {
+                    P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: '657515' } } }],
+                    P31: [{ rank: 'normal', mainsnak: { datavalue: { value: { id: 'Q215380' } } } }],
+                    P18: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Radiohead_composite.jpg' } } }],
+                    P373: [{ rank: 'normal', mainsnak: { datavalue: { value: 'Radiohead' } } }],
+                  },
+                  sitelinks: {
+                    enwiki: { title: 'Radiohead' },
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('en.wikipedia.org') && url.includes('prop=pageimages')) {
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: { title: 'Radiohead', pageimage: 'Radiohead_composite.jpg' },
+                },
+              },
+            }),
+          } as any;
+        }
+        if (url.includes('commons.wikimedia.org') && url.includes('generator=search')) {
+          seenDeepcatUrl = url;
+          return {
+            ok: true,
+            json: async () => ({
+              query: {
+                pages: {
+                  1: {
+                    title: 'File:The King Of Limbs Tree.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 1200,
+                        height: 800,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/t/800px-Tree.jpg',
+                        extmetadata: {
+                          Categories: { value: 'Radiohead|Trees' },
+                          ImageDescription: { value: 'Radiohead stage tree inspiration' },
+                        },
+                      },
+                    ],
+                  },
+                  2: {
+                    title: 'File:Some Other Band live.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 1600,
+                        height: 1000,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/o/800px-Other.jpg',
+                        extmetadata: {
+                          Categories: { value: 'Concerts' },
+                          ImageDescription: { value: 'Opening act live on stage' },
+                        },
+                      },
+                    ],
+                  },
+                  3: {
+                    title: 'File:Radiohead portrait studio.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 1600,
+                        height: 1000,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/s/800px-Studio.jpg',
+                        extmetadata: {
+                          Categories: { value: 'Radiohead' },
+                          ImageDescription: { value: 'Radiohead press portrait' },
+                        },
+                      },
+                    ],
+                  },
+                  4: {
+                    title: 'File:RadioheadMadrid081125.jpg',
+                    imageinfo: [
+                      {
+                        mime: 'image/jpeg',
+                        width: 6000,
+                        height: 3720,
+                        thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/m/800px-RadioheadMadrid081125.jpg',
+                        extmetadata: {
+                          Artist: { value: 'Raph_PH' },
+                          LicenseShortName: { value: 'CC BY 4.0' },
+                          Categories: { value: 'Radiohead concerts' },
+                          ImageDescription: { value: 'Radiohead live at Movistar Arena' },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                1: {
+                  title: 'File:Radiohead_composite.jpg',
+                  imageinfo: [
+                    {
+                      mime: 'image/jpeg',
+                      width: 5940,
+                      height: 2160,
+                      thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Radiohead_composite.jpg',
+                      extmetadata: {},
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      const p373Photo = await fetchVerifiedWikidataArtistPhoto('Radiohead', 657515);
+      expect(seenDeepcatUrl).toContain('deepcat');
+      expect(p373Photo).not.toBeNull();
+      expect(p373Photo?.url).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/m/800px-RadioheadMadrid081125.jpg');
+      expect(p373Photo?.credit).toBe('Raph_PH · CC BY 4.0');
+
+      // Transient error (HTTP 429) invokes callback, does not cache null, and succeeds on retry
+      vi.restoreAllMocks();
+      clearWikimediaPhotoCacheForTests();
+      const onTransientError = vi.fn();
+      let attempt = 0;
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (attempt === 0) {
+          attempt += 1;
+          return { ok: false, status: 429 } as any;
+        }
+        if (url.includes('www.wikidata.org') && url.includes('list=search')) {
+          return { ok: true, json: async () => ({ query: { search: [{ title: 'Q44190' }] } }) } as any;
+        }
+        if (url.includes('www.wikidata.org') && url.includes('wbgetentities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              entities: {
+                Q44190: {
+                  claims: {
+                    P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: '657515' } } }],
+                    P18: [{ rank: 'preferred', mainsnak: { datavalue: { value: 'Radiohead_Retry.jpg' } } }],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                1: {
+                  title: 'File:Radiohead_Retry.jpg',
+                  imageinfo: [
+                    {
+                      mime: 'image/jpeg',
+                      width: 1600,
+                      height: 1000,
+                      thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Radiohead_Retry.jpg',
+                      extmetadata: { Artist: { value: 'Live Shooter' }, LicenseShortName: { value: 'CC BY 2.0' } },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      expect(await fetchVerifiedWikidataArtistPhoto('Radiohead', 657515, undefined, { onTransientError })).toBeNull();
+      expect(onTransientError).toHaveBeenCalledTimes(1);
+
+      const retried = await fetchVerifiedWikidataArtistPhoto('Radiohead', 657515, undefined, { onTransientError });
+      expect(retried).not.toBeNull();
+      expect(retried?.url).toBe('https://upload.wikimedia.org/wikipedia/commons/thumb/r/800px-Radiohead_Retry.jpg');
+    });
   });
 
   describe('5. Owner-Only Read-Mode Lazy Auto-Seed & Zero-Duplication Allocation', () => {
@@ -831,6 +1196,161 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
         },
       ]);
     });
+
+    it('walks single-scene editorial blocks and scene graph nodes up to 5 attempts, and skips permanent zineAutoImagesSeeded lockout on transient fetch errors', async () => {
+      const radiohead = makeArtistNode('radiohead-gb', 'Radiohead', 0);
+      const blur = makeArtistNode('blur-gb', 'Blur', 0);
+      const pulp = makeArtistNode('pulp-gb', 'Pulp', 0);
+      const verve = makeArtistNode('the-verve-gb', 'The Verve', 0);
+      const muse = makeArtistNode('muse-gb', 'Muse', 0);
+      const coldplay = makeArtistNode('coldplay-gb', 'Coldplay', 0);
+      const singleNodes = [radiohead, blur, pulp, verve, muse, coldplay];
+
+      const singleDetails = new Map<string, NodeDetails>([
+        ['radiohead-gb', makeArtistDetails('Radiohead', 657515)],
+        ['blur-gb', makeArtistDetails('Blur', 528564)],
+        ['pulp-gb', makeArtistDetails('Pulp', 312518)],
+        ['the-verve-gb', makeArtistDetails('The Verve', 528110)],
+        ['muse-gb', makeArtistDetails('Muse', 1093360)],
+        ['coldplay-gb', makeArtistDetails('Coldplay', 471744)],
+      ]);
+
+      const singleRationale = [
+        'The late 1990s fractured the traditional guitar band into cinematic strings and digital dread.',
+        '**Radiohead** and **Blur** pushed British rock in different directions.',
+        '**Pulp** added sharp theatricality to the era.',
+      ].join('\n\n');
+
+      const singleScene: ProjectScene = {
+        sceneId: 'scene-1',
+        sceneIndex: 0,
+        title: 'Widescreen Alt Rock',
+        seedArtists: 'Radiohead',
+        seedIds: ['radiohead-gb'],
+        discoveryFilters: {},
+        graphData: { nodes: singleNodes, links: [] },
+        synthesisRationale: singleRationale,
+        artistSnippets: {},
+        centerOffset: { x: 1000, y: 1000 },
+        status: 'completed',
+        updatedAt: 1,
+      };
+
+      // Subcase A: Attempts 1-4 (Radiohead, Blur, Pulp, The Verve) cleanly miss; Attempt #5 (Muse) wins!
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('list=search')) {
+          if (url.includes('1093360')) {
+            return { ok: true, json: async () => ({ query: { search: [{ title: 'Q22151' }] } }) } as any;
+          }
+          return { ok: true, json: async () => ({ query: { search: [] } }) } as any;
+        }
+        if (url.includes('wbgetentities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              entities: {
+                Q22151: {
+                  claims: {
+                    P2850: [{ rank: 'normal', mainsnak: { datavalue: { value: '1093360' } } }],
+                    P18: [{ rank: 'preferred', mainsnak: { datavalue: { value: 'Muse_Live.jpg' } } }],
+                  },
+                },
+              },
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                1: {
+                  title: 'File:Muse_Live.jpg',
+                  imageinfo: [
+                    {
+                      mime: 'image/jpeg',
+                      width: 1600,
+                      height: 1000,
+                      thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/m/800px-Muse_Live.jpg',
+                      extmetadata: {
+                        Artist: { value: 'Muse Photographer' },
+                        LicenseShortName: { value: 'CC BY 3.0' },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      const onApplySuccess = vi.fn();
+      const { unmount } = render(
+        <DetailsPanel
+          {...makeDetailsPanelProps({
+            projectId: 'proj-single-5-attempt',
+            selectedNode: radiohead,
+            activeNodes: singleNodes,
+            seedArtists: ['Radiohead'],
+            graphData: { nodes: singleNodes, links: [], synthesisRationale: singleRationale },
+            detailsCache: singleDetails,
+            scenes: [singleScene],
+            zineAutoImagesSeeded: false,
+            onApplyAutoSeededZineImages: onApplySuccess,
+          })}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onApplySuccess).toHaveBeenCalledTimes(1);
+      });
+      const [updates, seededTargets] = onApplySuccess.mock.calls[0];
+      expect(seededTargets).toEqual(['scene-1']);
+      expect(updates).toEqual([
+        {
+          target: 'scene-1',
+          entry: {
+            url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/m/800px-Muse_Live.jpg',
+            caption: 'Muse',
+            credit: 'Muse Photographer · CC BY 3.0',
+          },
+        },
+      ]);
+      unmount();
+
+      // Subcase B: Transient HTTP 429 across all candidates skips permanent zineAutoImagesSeeded stamp
+      vi.restoreAllMocks();
+      clearWikimediaPhotoCacheForTests();
+      const fetch429Spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 429 } as any);
+      const onApply429 = vi.fn();
+
+      render(
+        <DetailsPanel
+          {...makeDetailsPanelProps({
+            projectId: 'proj-single-transient-429',
+            selectedNode: radiohead,
+            activeNodes: singleNodes,
+            seedArtists: ['Radiohead'],
+            graphData: { nodes: singleNodes, links: [], synthesisRationale: singleRationale },
+            detailsCache: singleDetails,
+            scenes: [singleScene],
+            zineAutoImagesSeeded: false,
+            onApplyAutoSeededZineImages: onApply429,
+          })}
+        />
+      );
+
+      await waitFor(() => {
+        expect(fetch429Spy.mock.calls.length).toBeGreaterThanOrEqual(5);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(onApply429).not.toHaveBeenCalled();
+    });
   });
 
   describe('6. Image-Aware 3-Column Editorial Balancing (H1 >= H2 >= H3)', () => {
@@ -858,6 +1378,48 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
         [2, 3, 4],
         [5, 6, 7],
       ]);
+    });
+
+    it('rescues starved Column 3 on 6-block bullet-heavy spreads (Slot 1 and Slot 2 images) without regressing balanced spreads', () => {
+      const widescreenBlocks = [
+        'The late 1990s fractured the traditional guitar band into a kaleidoscope of existential anxiety, cinematic strings, and digital dread.',
+        'Radiohead dismantled the era from the inside out, abandoning standard rock formats to build avant-garde architecture out of modern alienation. Their evolution mapped the transition from underground distortion to global scale, mirroring the path carved by American jangle-pop pioneers R.E.M. on Warner Bros. Records. Together, they proved that uncompromising independent visions could thrive within the major label machine.',
+        'In the UK, the Britpop boom and its subsequent comedown reshaped the cultural landscape. Blur subverted British pop traditions via Food, while Pulp brought sharp working-class theatricality to the masses on Island. Supergrass injected the scene with pure kinetic power-pop on Parlophone, just as the Manic Street Preachers channeled aggressive political post-punk into literate arena rock anthems for Columbia.',
+        'Simultaneously, a distinctly darker, atmospheric underground was brewing. Down in Bristol, Massive Attack reshaped the sonic palette on Virgin, filtering deep dub basslines into the nocturnal trip-hop blueprint. Portishead expanded this dread on Go! Beat with haunted vocals and vinyl crackle, while Spiritualized used their home at Dedicated to push rock into the cosmos with gospel choirs and hypnotic drones.',
+        [
+          'This collision of electronic experimentation, grand orchestration, and raw emotion birthed a new generation of cinematic rock:',
+          '',
+          '* The Verve merged neo-psychedelia with sweeping pop hooks under the guidance of Hut.',
+          '* Muse weaponized classical arpeggios and sci-fi fuzz riffs into maximalist theater.',
+          '* Coldplay transformed acoustic intimacy into room-filling stadium anthems, dominating the post-2000s Parlophone roster.',
+          '* Doves pulled rave culture into lush, melancholic epics through Heavenly.',
+          '* Elbow found a global platform on V2 for their conversational, warm orchestral narratives.',
+          '* PJ Harvey slashed through the alternative fringes on Island with feral, avant-garde blues.',
+        ].join('\n'),
+        'This web of sounds reveals a generation that refused to choose between the intimate and the infinite. They proved that commercial rock could deconstruct its own identity, absorbing electronic paranoia and orchestral grace to build enduring monuments out of modern alienation.',
+      ];
+
+      const slot1Images = [{ url: 'https://example.com/radiohead.jpg' }, null, null, null, null, null];
+      const slot2Images = [null, { url: 'https://example.com/radiohead.jpg' }, null, null, null, null];
+
+      expect(partitionBlockIndicesIntoThreeColumns(widescreenBlocks, slot1Images)).toEqual([
+        [0, 1],
+        [2, 3],
+        [4, 5],
+      ]);
+      expect(partitionBlockIndicesIntoThreeColumns(widescreenBlocks, slot2Images)).toEqual([
+        [0, 1],
+        [2, 3],
+        [4, 5],
+      ]);
+
+      // Already-balanced 6-block spread still obeys strict H1 >= H2 >= H3
+      const balancedBlocks = Array(6).fill('x'.repeat(310));
+      const balancedCut = partitionBlockIndicesIntoThreeColumns(balancedBlocks, slot1Images);
+      const bh = (idxs: number[]) =>
+        idxs.reduce((sum, idx) => sum + estimateEditorialBlockHeight(balancedBlocks[idx], idx === 0), 0);
+      expect(bh(balancedCut[0])).toBeGreaterThanOrEqual(bh(balancedCut[1]));
+      expect(bh(balancedCut[1])).toBeGreaterThanOrEqual(bh(balancedCut[2]));
     });
   });
 
