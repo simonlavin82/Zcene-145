@@ -2874,6 +2874,11 @@ describe('DetailsPanel', () => {
                     const url = buildGoogleImagesSearchUrl("Nails", "unknown");
                     expect(url).toBe('https://www.google.com/search?udm=2&q=Nails%20band');
                 });
+
+                it('uses record label qualifier when entityType is label', () => {
+                    const url = buildGoogleImagesSearchUrl("Revelation", "Hardcore Punk / Post-Hardcore", "label");
+                    expect(url).toBe('https://www.google.com/search?udm=2&q=Revelation%20record%20label%20Hardcore%20Punk');
+                });
             });
 
             describe('extractBlockArtistChips', () => {
@@ -2904,15 +2909,19 @@ describe('DetailsPanel', () => {
                     details: { artist: 'Knocked Loose', genre: 'Metalcore' },
                 });
 
-                it('extracts bold entities strictly matching type === artist and excludes genres and labels', () => {
+                it('extracts bold artist and record label entities with entityType while strictly excluding genres', () => {
                     const markdown = "Chicago, where **Harm's Way** pulled apart their fast-paced **powerviolence** origins. Supported by **Closed Casket Activities**, meanwhile **Jesus Piece** weaponized low-end frequencies.";
                     const chips = extractBlockArtistChips(markdown, mockArtistNodes, mockCache);
-                    expect(chips).toHaveLength(2);
+                    expect(chips).toHaveLength(3);
                     expect(chips[0].name).toBe("Harm's Way");
+                    expect(chips[0].entityType).toBe("artist");
                     expect(chips[0].genre).toBe("Hardcore Punk");
-                    expect(chips[1].name).toBe("Jesus Piece");
-                    expect(chips[1].genre).toBe("Metallic Hardcore");
-                    expect(chips.every(c => c.name !== 'Powerviolence' && c.name !== 'Closed Casket Activities')).toBe(true);
+                    expect(chips[1].name).toBe("Closed Casket Activities");
+                    expect(chips[1].entityType).toBe("label");
+                    expect(chips[2].name).toBe("Jesus Piece");
+                    expect(chips[2].entityType).toBe("artist");
+                    expect(chips[2].genre).toBe("Metallic Hardcore");
+                    expect(chips.every(c => c.name !== 'Powerviolence')).toBe(true);
                 });
 
                 it('anchors priority Root Artist first in Block 1 and caps total chips at 3', () => {

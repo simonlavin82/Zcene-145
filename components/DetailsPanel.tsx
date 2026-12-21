@@ -225,16 +225,22 @@ export interface BlockArtistChip {
     name: string;
     genre: string;
     canonicalId: string;
+    entityType: 'artist' | 'label';
 }
 
 /**
  * Builds a deterministic Google Images search URL using modern udm=2 parameter,
- * disambiguating band names with their resolved primary genre.
+ * disambiguating artists with "band" and record labels with "record label".
  */
-export const buildGoogleImagesSearchUrl = (artistName: string, rawGenre?: string | null): string => {
-    const cleanArtist = artistName.trim();
+export const buildGoogleImagesSearchUrl = (
+    entityName: string,
+    rawGenre?: string | null,
+    entityType: 'artist' | 'label' = 'artist'
+): string => {
+    const cleanEntity = entityName.trim();
     const genre = extractSearchGenre(rawGenre);
-    const query = `${cleanArtist} band ${genre}`.replace(/\s+/g, ' ').trim();
+    const qualifier = entityType === 'label' ? 'record label' : 'band';
+    const query = `${cleanEntity} ${qualifier} ${genre}`.replace(/\s+/g, ' ').trim();
     return `https://www.google.com/search?udm=2&q=${encodeURIComponent(query)}`;
 };
 
@@ -250,9 +256,9 @@ const isLikelyLabelDetails = (d?: NodeDetails | null): boolean => {
 };
 
 /**
- * Extracts 1-3 artist entities for a specific editorial markdown block.
- * Bolded entities (**Entity**) are extracted and matched case-insensitively strictly against artistNodes
- * where node.type === 'artist' (excluding bolded genres and record labels).
+ * Extracts 1-3 artist or record label entities for a specific editorial markdown block.
+ * Bolded entities (**Entity**) are matched case-insensitively against artist and label nodes
+ * (while strictly excluding genres, countries, founded years, and other non-entity metadata).
  * When slotIndex === 0 (Block 1), the section's Root Artist(s) are anchored first in the chip list.
  */
 export const extractBlockArtistChips = (
@@ -262,16 +268,22 @@ export const extractBlockArtistChips = (
     priorityArtistNames?: string[]
 ): BlockArtistChip[] => {
     const validArtistNodes = (artistNodes || []).filter((n) => n && n.type === 'artist');
+    const validLabelNodes = (artistNodes || []).filter((n) => n && n.type === 'label');
+    const excludedMetadataNodes = (artistNodes || []).filter(
+        (n) => n && n.type !== 'artist' && n.type !== 'label'
+    );
 
-    const resolveArtistMatch = (rawName: string): { displayName: string; genre: string; canonicalId: string } | null => {
+    const resolveEntityMatch = (
+        rawName: string
+    ): { displayName: string; genre: string; canonicalId: string; entityType: 'artist' | 'label' } | null => {
         const trimmed = (rawName || '').trim();
         if (!trimmed) return null;
         const norm = normalizeArtistId(trimmed).toLowerCase();
         const labelNorm = normalizeLabelId(trimmed).toLowerCase();
         const strippedNorm = stripCountrySlug(norm).toLowerCase();
 
-        // Match against valid artist nodes
-        const matchedNode = validArtistNodes.find((n) => {
+        // 1) Match against valid artist nodes
+        const matchedArtistNode = validArtistNodes.find((n) => {
             const nodeLabelNorm = normalizeArtistId(n.label || '').toLowerCase();
             const nodeCanonRaw = stripSceneNamespace(n.canonicalId || n.id || '');
             const nodeCanonNorm = normalizeArtistId(nodeCanonRaw).toLowerCase();
@@ -284,30 +296,42 @@ export const extractBlockArtistChips = (
             );
         });
 
-        // Check if there is an explicit non-artist node match (e.g. genre or label) in artistNodes
-        const nonArtistMatch = (artistNodes || []).find((n) => {
-            if (!n || n.type === 'artist') return false;
-            const nodeLabelNorm = normalizeArtistId(n.label || '').toLowerCase();
-            const nodeCanonRaw = stripSceneNamespace(n.canonicalId || n.id || '');
-            const nodeCanonNorm = normalizeArtistId(nodeCanonRaw).toLowerCase();
-            if (nodeLabelNorm === norm || nodeCanonNorm === norm) return true;
-            if (n.type === 'label') {
-                const nodeLblId = normalizeLabelId(n.label || '').toLowerCase();
-                const nodeCanonLblId = normalizeLabelId(nodeCanonRaw).toLowerCase();
-                return Boolean(labelNorm && (nodeLblId === labelNorm || nodeCanonLblId === labelNorm));
+        // 2) Match against valid record label nodes
+        const matchedLabelNode = !matchedArtistNode
+            ? validLabelNodes.find((n) => {
+                  const nodeLabelNorm = normalizeArtistId(n.label || '').toLowerCase();
+                  const nodeCanonRaw = stripSceneNamespace(n.canonicalId || n.id || '');
+                  const nodeCanonNorm = normalizeArtistId(nodeCanonRaw).toLowerCase();
+                  const nodeLblId = normalizeLabelId(n.label || '').toLowerCase();
+                  const nodeCanonLblId = normalizeLabelId(nodeCanonRaw).toLowerCase();
+                  return (
+                      nodeLabelNorm === norm ||
+                      nodeCanonNorm === norm ||
+                      Boolean(labelNorm && (nodeLblId === labelNorm || nodeCanonLblId === labelNorm))
+                  );
+              })
+            : undefined;
+
+        // 3) Check if this matches an excluded metadata node (e.g., genre, country, founded)
+        if (!matchedArtistNode && !matchedLabelNode) {
+            const isExcludedMeta = excludedMetadataNodes.some((n) => {
+                const nodeLabelNorm = normalizeArtistId(n.label || '').toLowerCase();
+                const nodeCanonRaw = stripSceneNamespace(n.canonicalId || n.id || '');
+                const nodeCanonNorm = normalizeArtistId(nodeCanonRaw).toLowerCase();
+                return nodeLabelNorm === norm || nodeCanonNorm === norm;
+            });
+            if (isExcludedMeta) {
+                return null;
             }
-            return false;
-        });
+        }
 
-        if (nonArtistMatch && !matchedNode) {
+        // When graph nodes are supplied, require a real artist or label node match
+        // so genres or arbitrary bolded prose can never leak in as chips.
+        if (!matchedArtistNode && !matchedLabelNode && (validArtistNodes.length > 0 || validLabelNodes.length > 0)) {
             return null;
         }
 
-        // When the graph provides artist nodes, require a verified artist node match
-        // so bolded labels/genres cached in detailsCache can never leak in as chips.
-        if (!matchedNode && validArtistNodes.length > 0) {
-            return null;
-        }
+        const matchedNode = matchedArtistNode || matchedLabelNode;
 
         // DetailsCache lookup
         let details: NodeDetails | undefined;
@@ -318,6 +342,7 @@ export const extractBlockArtistChips = (
             matchedNode ? stripSceneNamespace(matchedNode.canonicalId || matchedNode.id) : undefined,
             norm,
             strippedNorm,
+            labelNorm,
         ].filter(Boolean) as string[];
 
         for (const k of lookupKeys) {
@@ -327,39 +352,65 @@ export const extractBlockArtistChips = (
             }
         }
 
-        // If neither node nor details found (or isolated details entry looks like a label), skip it.
-        if (!matchedNode && (!details || isLikelyLabelDetails(details))) {
+        if (!matchedNode && !details) {
             return null;
         }
 
-        const canonId = matchedNode
-            ? stripSceneNamespace(matchedNode.canonicalId || matchedNode.id)
+        const entityType: 'artist' | 'label' = matchedArtistNode
+            ? 'artist'
+            : matchedLabelNode
+                ? 'label'
+                : isLikelyLabelDetails(details)
+                    ? 'label'
+                    : 'artist';
+
+        if (entityType === 'label') {
+            const canonId = matchedLabelNode
+                ? stripSceneNamespace(matchedLabelNode.canonicalId || matchedLabelNode.id)
+                : labelNorm || norm;
+            const rawDisplay = matchedLabelNode?.label || details?.details?.artist || trimmed;
+            const displayName = cleanLabelDisplayName(rawDisplay, validLabelNodes) || rawDisplay;
+            const rawGenre = details?.details?.genre || (matchedLabelNode as any)?.genre || '';
+            const genre = extractSearchGenre(rawGenre);
+            return {
+                displayName,
+                genre,
+                canonicalId: canonId || labelNorm || norm,
+                entityType: 'label',
+            };
+        }
+
+        const canonId = matchedArtistNode
+            ? stripSceneNamespace(matchedArtistNode.canonicalId || matchedArtistNode.id)
             : strippedNorm || norm;
         const displayName = cleanArtistDisplayName(
-            details?.details?.artist || matchedNode?.label || titleCaseArtistId(strippedNorm || norm),
+            details?.details?.artist || matchedArtistNode?.label || titleCaseArtistId(strippedNorm || norm),
             validArtistNodes
         );
-        const rawGenre = details?.details?.genre || (matchedNode as any)?.genre || '';
+        const rawGenre = details?.details?.genre || (matchedArtistNode as any)?.genre || '';
         const genre = extractSearchGenre(rawGenre);
 
         return {
             displayName,
             genre,
             canonicalId: canonId,
+            entityType: 'artist',
         };
     };
 
     const chips: BlockArtistChip[] = [];
-    const seenCanonIds = new Set<string>();
+    const seenKeys = new Set<string>();
 
-    const addChip = (resolved: { displayName: string; genre: string; canonicalId: string }) => {
+    const addChip = (resolved: { displayName: string; genre: string; canonicalId: string; entityType: 'artist' | 'label' }) => {
         const idKey = normalizeArtistId(resolved.canonicalId || resolved.displayName).toLowerCase();
-        if (!idKey || seenCanonIds.has(idKey)) return false;
-        seenCanonIds.add(idKey);
+        const dedupKey = `${resolved.entityType}::${idKey}`;
+        if (!idKey || seenKeys.has(dedupKey)) return false;
+        seenKeys.add(dedupKey);
         chips.push({
             name: resolved.displayName,
             genre: resolved.genre,
             canonicalId: resolved.canonicalId || idKey,
+            entityType: resolved.entityType,
         });
         return true;
     };
@@ -368,12 +419,10 @@ export const extractBlockArtistChips = (
     if (priorityArtistNames && priorityArtistNames.length > 0) {
         for (const pName of priorityArtistNames) {
             if (chips.length >= 3) break;
-            const resolved = resolveArtistMatch(pName);
+            const resolved = resolveEntityMatch(pName);
             if (resolved) {
                 addChip(resolved);
             } else {
-                // If not in validArtistNodes or detailsCache (e.g. isolated test or minimal graph),
-                // verify it doesn't match an explicit non-artist node
                 const normP = normalizeArtistId(pName).toLowerCase();
                 const nonArtistMatch = (artistNodes || []).find((n) => {
                     if (!n || n.type === 'artist') return false;
@@ -385,6 +434,7 @@ export const extractBlockArtistChips = (
                         displayName: cleanP,
                         genre: '',
                         canonicalId: normP,
+                        entityType: 'artist',
                     });
                 }
             }
@@ -400,7 +450,7 @@ export const extractBlockArtistChips = (
             const entityText = match[1]?.trim();
             if (!entityText) continue;
 
-            const resolved = resolveArtistMatch(entityText);
+            const resolved = resolveEntityMatch(entityText);
             if (resolved) {
                 addChip(resolved);
             }
@@ -2203,8 +2253,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     user &&
                                     onSwapArtistArtwork &&
                                     details &&
-                                    Number(details.itunesArtistId) > 0 &&
-                                    (!isFullScreenMode || isEditingZine)
+                                    Number(details.itunesArtistId) > 0
                                 );
                                 const handleSwapSelection = (selection: { imageUrl: string; heroItunesCollectionId: number } | null) => {
                                     if (!onSwapArtistArtwork) return;
@@ -4298,8 +4347,6 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
 
     const loadWikimediaForChip = useCallback((chip: BlockArtistChip, autoFillCaption = true) => {
         cancelWikimediaLookup();
-        const ac = new AbortController();
-        wikimediaAbortRef.current = ac;
 
         setActiveChip(chip);
         setValidationError(null);
@@ -4307,9 +4354,18 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             setDraftCaption(chip.name);
         }
         setIsInputOpen(true);
-        setIsLoadingWikimedia(true);
         setWikimediaResults([]);
         setFailedCandidateUrls(new Set());
+
+        // Record labels skip Wikimedia silently and go straight to Google Images (record label) + URL paste.
+        if (chip.entityType === 'label') {
+            setIsLoadingWikimedia(false);
+            return;
+        }
+
+        const ac = new AbortController();
+        wikimediaAbortRef.current = ac;
+        setIsLoadingWikimedia(true);
 
         searchWikimediaEditorialPhotos(chip.name, chip.genre, ac.signal)
             .then((results) => {
@@ -4336,7 +4392,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     const handleGoogleImagesFallback = (chip?: BlockArtistChip | null) => {
         const target = chip || activeChip || chips[0];
         if (!target) return;
-        const searchUrl = buildGoogleImagesSearchUrl(target.name, target.genre);
+        const searchUrl = buildGoogleImagesSearchUrl(target.name, target.genre, target.entityType);
         window.open(searchUrl, '_blank', 'noopener,noreferrer');
         setValidationError(null);
         setDraftCaption((prev) => (prev.trim() ? prev : target.name));
@@ -4487,31 +4543,40 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         className="flex items-center gap-1.5 flex-wrap pt-0.5"
                     >
                         <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-500">
-                            Artist:
+                            Quick search:
                         </span>
                         {chips.map((chip) => {
-                            const isChipActive = activeChip?.canonicalId === chip.canonicalId;
+                            const isChipActive =
+                                activeChip?.canonicalId === chip.canonicalId &&
+                                activeChip?.entityType === chip.entityType;
+                            const isLabelChip = chip.entityType === 'label';
                             return (
                                 <button
-                                    key={chip.canonicalId}
+                                    key={`${chip.entityType}-${chip.canonicalId}`}
                                     type="button"
                                     data-testid={`zine-chip-search-${sectionKey}-${slotIndex}-${chip.canonicalId}`}
                                     onClick={(e) => handleChipClick(chip, e)}
-                                    title={`Find free Wikimedia photos for ${chip.name}`}
+                                    title={
+                                        isLabelChip
+                                            ? `Search Google Images for ${chip.name} (record label)`
+                                            : `Find free Wikimedia photos for ${chip.name}`
+                                    }
                                     className={`h-6 px-2.5 rounded-lg border text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer touch-manipulation ${
                                         isChipActive
                                             ? 'border-primary/60 bg-zinc-800 text-white'
                                             : 'border-zinc-700/80 bg-zinc-800/80 hover:bg-zinc-700 hover:text-white text-zinc-300'
                                     }`}
                                 >
-                                    <span className="material-symbols-outlined !text-[12px] text-zinc-400">photo_library</span>
+                                    <span className="material-symbols-outlined !text-[12px] text-zinc-400">
+                                        {isLabelChip ? 'album' : 'photo_library'}
+                                    </span>
                                     <span>{chip.name}</span>
                                 </button>
                             );
                         })}
                     </div>
                 )}
-                {(activeChip || isLoadingWikimedia) && (
+                {activeChip?.entityType !== 'label' && (isLoadingWikimedia || visibleCandidates.length > 0) && (
                     <div
                         data-testid={`zine-wikimedia-picker-${sectionKey}-${slotIndex}`}
                         className="space-y-1.5 pt-0.5"
@@ -4528,7 +4593,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                                     <div key={idx} className="aspect-[16/10] w-full rounded-lg bg-zinc-800/80 animate-pulse" />
                                 ))}
                             </div>
-                        ) : visibleCandidates.length > 0 ? (
+                        ) : (
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                                 {visibleCandidates.map((cand, idx) => (
                                     <button
@@ -4556,13 +4621,6 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                                     </button>
                                 ))}
                             </div>
-                        ) : (
-                            <p
-                                data-testid={`zine-wikimedia-empty-${sectionKey}-${slotIndex}`}
-                                className="text-[11px] text-zinc-400 leading-snug rounded-lg border border-zinc-800 bg-zinc-950/50 px-2.5 py-2"
-                            >
-                                No free Wikimedia photos found for {activeChip?.name || 'this artist'}. Try Google Images below or paste an https:// URL.
-                            </p>
                         )}
                     </div>
                 )}
@@ -4573,7 +4631,11 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         onClick={() => handleGoogleImagesFallback(fallbackChip)}
                         className="w-full h-8 px-3 rounded-lg border border-zinc-700/80 bg-zinc-800/60 hover:bg-zinc-800 hover:border-zinc-500 text-zinc-200 hover:text-white text-[11px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer touch-manipulation"
                     >
-                        <span>More on Google Images</span>
+                        <span>
+                            {activeChip?.entityType !== 'label' && visibleCandidates.length > 0
+                                ? 'More on Google Images'
+                                : 'Search on Google Images'}
+                        </span>
                         <span className="material-symbols-outlined !text-[13px] text-zinc-400">open_in_new</span>
                     </button>
                 )}
@@ -4859,19 +4921,28 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                     className="flex items-center justify-center gap-1.5 flex-wrap pt-1 pointer-events-auto"
                     onClick={(e) => e.stopPropagation()}
                 >
-                    {chips.map((chip) => (
-                        <button
-                            key={chip.canonicalId}
-                            type="button"
-                            data-testid={`zine-chip-search-${sectionKey}-${slotIndex}-${chip.canonicalId}`}
-                            onClick={(e) => handleChipClick(chip, e)}
-                            title={`Find free Wikimedia photos for ${chip.name}`}
-                            className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 hover:text-white text-zinc-300 text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer touch-manipulation"
-                        >
-                            <span className="material-symbols-outlined !text-[12px] text-zinc-400">photo_library</span>
-                            <span>{chip.name}</span>
-                        </button>
-                    ))}
+                    {chips.map((chip) => {
+                        const isLabelChip = chip.entityType === 'label';
+                        return (
+                            <button
+                                key={`${chip.entityType}-${chip.canonicalId}`}
+                                type="button"
+                                data-testid={`zine-chip-search-${sectionKey}-${slotIndex}-${chip.canonicalId}`}
+                                onClick={(e) => handleChipClick(chip, e)}
+                                title={
+                                    isLabelChip
+                                        ? `Search Google Images for ${chip.name} (record label)`
+                                        : `Find free Wikimedia photos for ${chip.name}`
+                                }
+                                className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 hover:text-white text-zinc-300 text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer touch-manipulation"
+                            >
+                                <span className="material-symbols-outlined !text-[12px] text-zinc-400">
+                                    {isLabelChip ? 'album' : 'photo_library'}
+                                </span>
+                                <span>{chip.name}</span>
+                            </button>
+                        );
+                    })}
                 </div>
             )}
         </div>

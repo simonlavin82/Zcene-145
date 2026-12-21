@@ -344,7 +344,7 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
     }
   }
 
-  const covers: Array<VerifiedArtistAlbumCover & { sortBucket: number; yearNum: number; isSecondary: boolean }> = [];
+  const covers: Array<VerifiedArtistAlbumCover & { yearNum: number; typeRank: number }> = [];
   for (const entry of dedupedByNorm.values()) {
     const artworkUrl300 = upgradeItunesArtworkUrl(entry.artworkUrl100, 300);
     const artworkUrl600 = upgradeItunesArtworkUrl(entry.artworkUrl100, 600);
@@ -355,23 +355,14 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
     const discogMatch = discogByColId.get(entry.collectionId) || discogByNormTitle.get(entry.normName);
     const isInDiscography = Boolean(discogMatch);
     const isEssential = Boolean(discogMatch?.isEssential);
-    const isCurrent =
-      (activeCollectionId !== null && entry.collectionId === activeCollectionId) ||
-      (Boolean(activeImageUrl) && artworkUrl600 === activeImageUrl);
     const isSecondary = SECONDARY_SWITCHER_ALBUM_RE.test(entry.rawName);
     const isMultiTrack = (entry.trackCount ?? 0) >= 4;
 
-    let sortBucket = 5;
-    if (isCurrent) {
-      sortBucket = 0;
-    } else if (isEssential) {
-      sortBucket = 1;
-    } else if (isInDiscography) {
-      sortBucket = 2;
-    } else if (isMultiTrack && !isSecondary) {
-      sortBucket = 3;
+    let typeRank = 2;
+    if (isMultiTrack && !isSecondary) {
+      typeRank = 0;
     } else if (isMultiTrack) {
-      sortBucket = 4;
+      typeRank = 1;
     }
 
     covers.push({
@@ -385,20 +376,21 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
       ...(entry.trackCount !== undefined ? { trackCount: entry.trackCount } : {}),
       ...(isEssential ? { isEssential: true } : {}),
       ...(isInDiscography ? { isInDiscography: true } : {}),
-      sortBucket,
       yearNum,
-      isSecondary,
+      typeRank,
     });
   }
 
   covers.sort((a, b) => {
-    if (a.sortBucket !== b.sortBucket) return a.sortBucket - b.sortBucket;
-    if (a.isSecondary !== b.isSecondary) return a.isSecondary ? 1 : -1;
-    if (b.yearNum !== a.yearNum) return b.yearNum - a.yearNum;
+    const aHasYear = a.yearNum > 0 ? 0 : 1;
+    const bHasYear = b.yearNum > 0 ? 0 : 1;
+    if (aHasYear !== bHasYear) return aHasYear - bHasYear;
+    if (a.yearNum !== b.yearNum) return a.yearNum - b.yearNum;
+    if (a.typeRank !== b.typeRank) return a.typeRank - b.typeRank;
     return a.cleanTitle.localeCompare(b.cleanTitle);
   });
 
-  return covers.slice(0, 24).map(({ sortBucket: _sb, yearNum: _yn, isSecondary: _is, ...pub }) => pub);
+  return covers.slice(0, 24).map(({ yearNum: _yn, typeRank: _tr, ...pub }) => pub);
 }
 
 /**

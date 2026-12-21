@@ -869,6 +869,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     { id: 'taste-compatibility', title: 'Gravity & Markers' },
                     { id: 'telemetry-blocks', title: 'Telemetry Blocks' },
                     { id: 'viewports', title: 'Viewports' },
+                    { id: 'zine-photo-picker', title: 'Zine Photo Picker' },
+                    { id: 'album-cover-switcher', title: 'Album Cover Switcher' },
                 ],
             },
             {
@@ -5055,8 +5057,6 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                                 <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Dual-Thumb Range Component</h3>
-                                    <DualThumbRangeSliderDemo />
                                 </div>
                                 <div className="space-y-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Visual Specification</h3>
@@ -7469,7 +7469,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-2">
                                         <h3 className="text-xl font-medium text-white">Magazine View / Zine</h3>
                                         <p className="text-sm text-zinc-400 leading-relaxed max-w-2xl">
-                                            For deep analysis, users can expand the Deep Cut panel into a full-window responsive editorial layout and card grid. Unedited sections retain pure 3-column magazine text flow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">columns-3</code>), while project owners can toggle <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Edit ]</code> in the Zine sticky bar to add an optional Curator&apos;s Note and curate per-block <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">https://</code> editorial photos (up to 8 semantic text blocks via <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">MAX_ZINE_IMAGE_SLOTS</code>, each <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">aspect-[16/10]</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">referrerPolicy=&quot;no-referrer&quot;</code>) directly above <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Block 1</code>..<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Block N</code> with optional captions and one-click <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&larr;</code>/<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&rarr;</code> block swap across a responsive 3/2/1 independent flex-column layout (eliminating tablet dead gaps via even/odd block distribution and pairing every photo directly above its matching semantic text block across all viewports). Toggling <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Edit ]</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Done ]</code> preserves visual scroll anchoring on the active heading, photo, paragraph, or card. Features the <strong>Zine Editorial Image Curation Assistant</strong>: Block-Aware Google Images artist quick-search chips (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">udm=2</code>) with Root Artist Block 1 priority and strict <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">type === &apos;artist&apos;</code> filtering (excluding genres/labels), 1-click URL editor opening + editable auto-caption pre-filling, and an inline one-tap <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Paste</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">content_paste</code>) action on empty URL inputs that swaps cleanly with the inline <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&times;</code> clear button.
+                                            For deep analysis, users can expand the Deep Cut panel into a full-window responsive editorial layout and card grid. Unedited sections retain pure 3-column magazine text flow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">columns-3</code>), while project owners can toggle <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Edit ]</code> in the Zine sticky bar to add an optional Curator&apos;s Note and curate per-block <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">https://</code> editorial photos (up to 8 semantic text blocks via <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">MAX_ZINE_IMAGE_SLOTS</code>, each <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">aspect-[16/10]</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">referrerPolicy=&quot;no-referrer&quot;</code>) directly above <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Block 1</code>..<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Block N</code> with optional captions and one-click <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&larr;</code>/<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&rarr;</code> block swap across a responsive 3/2/1 independent flex-column layout (eliminating tablet dead gaps via even/odd block distribution and pairing every photo directly above its matching semantic text block across all viewports). Toggling <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Edit ]</code> / <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">[ Done ]</code> preserves visual scroll anchoring on the active heading, photo, paragraph, or card. Features the <strong>Zine Editorial Image Curation Assistant</strong>: Block-Aware artist (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">band</code>) and record label (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">record label</code>) quick-search chips with Root Artist Block 1 priority and strict genre exclusion, inline 1-tap Wikimedia Commons thumbnails for artists (silently omitted when no relevant photos exist), <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">More</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Search on Google Images</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">udm=2</code>) fallback, editable auto-caption pre-filling, and an inline one-tap <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">Paste</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">content_paste</code>) action on empty URL inputs that swaps cleanly with the inline <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">&times;</code> clear button. See <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#zine-photo-picker</code> and <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#album-cover-switcher</code> below.
                                         </p>
                                     </div>
                                     <div className="w-12 h-12 rounded-xl bg-zinc-800 flex items-center justify-center text-zinc-400 border border-zinc-700">
@@ -7489,6 +7489,209 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">Logic &amp; Resilience</p>
                                         <p className="text-sm text-zinc-300">Backward-compatible URL string &amp; <code className="text-xs text-primary font-mono">ZineImageSlot</code> hydration (migrating legacy <code className="text-xs text-zinc-200 font-mono">blockOffset: 1</code> &amp; trimming trailing nulls); 1-click chip search + editable caption pre-filling; single mobile scroll container (<code className="text-xs text-zinc-200 font-mono">select-text touch-auto</code>, inline <code className="text-xs text-zinc-200 font-mono">Paste</code> with manual long-press fallback); visual scroll anchoring on <code className="text-xs text-zinc-200 font-mono">Edit</code> / <code className="text-xs text-zinc-200 font-mono">Done</code>; Reading Mode collapses <code className="text-xs text-zinc-200 font-mono">onError</code> images cleanly.</p>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="zine-photo-picker" className="scroll-mt-6">
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Zine Photo Picker</h2>
+                        <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
+                            Inside Zine Edit Mode, each semantic block slot (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ZineColumnImageSlot</code>) pairs Block-Aware quick-search chips with a 1-tap inline Wikimedia Commons photo strip, a dynamic Google Images (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">udm=2</code>) fallback button, and manual <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">https://</code> URL paste. Zero network fetches occur in this Design System specimen. All curated editorial photos stay isolated in Tier 3 project fields (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">overarchingZineImages</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">scene.zineImages</code>) and never touch global <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/artists</code> or <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/labels</code>.
+                        </p>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                            {/* Static Zero-Network-Fetch Specimen */}
+                            <div className="zcene-print-keep print-preserve-surface rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 space-y-3 max-w-md w-full">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                                        Block 1 Photo
+                                    </span>
+                                    <span className="text-[10px] font-mono text-zinc-500">1-tap or https://</span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                                    <span className="text-[10px] uppercase font-mono tracking-wider text-zinc-500">
+                                        Quick search:
+                                    </span>
+                                    <span className="h-6 px-2.5 rounded-lg border border-primary/60 bg-zinc-800 text-white text-[11px] font-medium inline-flex items-center gap-1">
+                                        <span className="material-symbols-outlined !text-[12px] text-zinc-300">photo_library</span>
+                                        <span>Glassjaw</span>
+                                    </span>
+                                    <span className="h-6 px-2.5 rounded-lg border border-zinc-700/80 bg-zinc-800/80 text-zinc-300 text-[11px] font-medium inline-flex items-center gap-1">
+                                        <span className="material-symbols-outlined !text-[12px] text-zinc-400">album</span>
+                                        <span>Revelation</span>
+                                    </span>
+                                </div>
+
+                                <div className="space-y-1.5 pt-0.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                                            Tap a photo for Glassjaw
+                                        </span>
+                                        <span className="text-[9px] font-mono text-zinc-500">Wikimedia</span>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {[
+                                            { label: 'Live 2018', license: 'CC BY-SA 4.0', grad: 'from-zinc-700/80 via-zinc-800 to-zinc-950' },
+                                            { label: 'Stage Set', license: 'CC BY 4.0', grad: 'from-amber-900/40 via-zinc-800 to-zinc-950' },
+                                            { label: 'Press Photo', license: 'CC0', grad: 'from-zinc-600/60 via-zinc-800 to-zinc-950' },
+                                        ].map((tile) => (
+                                            <div
+                                                key={tile.label}
+                                                className={`relative aspect-[16/10] w-full rounded-lg overflow-hidden border border-zinc-700/80 bg-gradient-to-br ${tile.grad} flex items-center justify-center`}
+                                            >
+                                                <span className="material-symbols-outlined !text-[18px] text-zinc-500/80 -translate-y-1">image</span>
+                                                <span className="absolute bottom-0 inset-x-0 px-1.5 py-0.5 bg-zinc-950/80 text-[9px] font-mono text-zinc-300 truncate text-left">
+                                                    {tile.license}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="w-full h-8 px-3 rounded-lg border border-zinc-700/80 bg-zinc-800/60 text-zinc-200 text-[11px] font-medium inline-flex items-center justify-center gap-1.5">
+                                    <span>More on Google Images</span>
+                                    <span className="material-symbols-outlined !text-[13px] text-zinc-400">open_in_new</span>
+                                </div>
+
+                                <div className="relative">
+                                    <div className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 px-3 pr-20 flex items-center text-xs text-zinc-500 font-mono truncate">
+                                        https://example.com/press-photo.jpg
+                                    </div>
+                                    <span className="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 px-2 rounded-lg border border-zinc-700/80 bg-zinc-800/90 text-zinc-200 text-[11px] font-medium inline-flex items-center gap-1">
+                                        <span className="material-symbols-outlined !text-[13px] leading-none">content_paste</span>
+                                        <span>Paste</span>
+                                    </span>
+                                </div>
+
+                                <div className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 px-3 flex items-center text-xs text-zinc-200">
+                                    Glassjaw
+                                </div>
+                            </div>
+
+                            {/* Spec Cards */}
+                            <div className="space-y-4">
+                                <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                    <h4 className="text-sm font-medium text-white">Entity-Aware Quick-Search Chips</h4>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        Extracts bolded artist (<code className="text-zinc-300 font-mono">entityType: &apos;artist&apos;</code>, <code className="text-zinc-300 font-mono">photo_library</code> icon, <code className="text-zinc-300 font-mono">band</code> query qualifier) and record label (<code className="text-zinc-300 font-mono">entityType: &apos;label&apos;</code>, <code className="text-zinc-300 font-mono">album</code> icon, <code className="text-zinc-300 font-mono">record label</code> query qualifier) nodes while strictly excluding genres and other metadata nodes.
+                                    </p>
+                                </div>
+                                <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                    <h4 className="text-sm font-medium text-white">Strict Relevance &amp; Silent Empty State</h4>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        Wikimedia Commons fallback queries parenthesize <code className="text-zinc-300 font-mono">&quot;&lt;Artist&gt;&quot; (live OR concert OR band)</code> and require normalized artist-name token matching on title or description. Label chips skip Wikimedia silently, and zero-match artist lookups omit the thumbnail strip cleanly with no empty-state error notice.
+                                    </p>
+                                </div>
+                                <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                    <h4 className="text-sm font-medium text-white">Adaptive Fallback CTA &amp; Print Safety</h4>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        The Google Images (<code className="text-zinc-300 font-mono">udm=2</code>) button reads <strong>More on Google Images</strong> when Wikimedia thumbnails are present and <strong>Search on Google Images</strong> when the strip is hidden. Entire <code className="text-zinc-300 font-mono">zine-slot-form-*</code> editor containers are suppressed during <code className="text-zinc-300 font-mono">@media print</code>.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="album-cover-switcher" className="scroll-mt-6">
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Album Cover Switcher</h2>
+                        <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
+                            Project owners can personalize any verified artist cover inside both <strong>Deep Cuts</strong> and <strong>Zine View</strong> (Reading Mode and Edit Mode alike) using <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ArtworkSwitcherPopover</code>. Strictly hidden for <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/z/:id</code> guests, unauthenticated viewers, record labels, static mockups, artists lacking <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">itunesArtistId</code>, and PDF print output.
+                        </p>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                            {/* Static Zero-Network-Fetch Specimen */}
+                            <div className="zcene-print-keep flex flex-col sm:flex-row gap-6 items-start">
+                                {/* Artwork Corner Trigger Mockup */}
+                                <div className="print-preserve-surface space-y-2 shrink-0">
+                                    <div className="relative w-32 h-32 rounded-lg bg-gradient-to-br from-zinc-700/70 via-zinc-800 to-zinc-950 ring-1 ring-white/10 ring-inset shadow-xl flex items-center justify-center">
+                                        <span className="material-symbols-outlined !text-[32px] text-zinc-500/80">album</span>
+                                        {/* Centered Audio Preview Play Disc */}
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <div className="w-10 h-10 rounded-full bg-black/40 border border-white/15 flex items-center justify-center">
+                                                <span className="material-symbols-outlined !text-[18px] text-white/90 translate-x-[1px]">play_arrow</span>
+                                            </div>
+                                        </div>
+                                        {/* Subtle Corner Trigger (z-40) */}
+                                        <div className="absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-lg bg-zinc-950/85 border border-white/15 text-zinc-200 flex items-center justify-center">
+                                            <span className="material-symbols-outlined !text-[15px] leading-none">photo_library</span>
+                                        </div>
+                                    </div>
+                                    <p className="text-[10px] font-mono text-zinc-500 text-center">z-40 print:hidden</p>
+                                </div>
+
+                                {/* Static Inline Popover Specimen */}
+                                <div className="print-preserve-surface w-full max-w-[320px] rounded-xl border border-zinc-700/90 bg-zinc-900/95 shadow-2xl overflow-hidden">
+                                    <div className="px-3.5 py-2.5 border-b border-zinc-800 flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <h4 className="text-xs font-semibold text-white tracking-tight truncate">Choose Album Cover</h4>
+                                            <p className="text-[11px] text-zinc-400 truncate mt-0.5">Glassjaw</p>
+                                        </div>
+                                        <span className="w-6 h-6 rounded-lg text-zinc-400 flex items-center justify-center">
+                                            <span className="material-symbols-outlined !text-[15px]">close</span>
+                                        </span>
+                                    </div>
+                                    <div className="px-3.5 pt-2 pb-1">
+                                        <p className="text-[11px] text-zinc-400 leading-snug">
+                                            Updates cover art and 30s audio preview for this Zcene.
+                                        </p>
+                                    </div>
+                                    <div className="px-3.5 py-2.5 grid grid-cols-3 gap-2.5">
+                                        {[
+                                            { title: 'Everything You Ever...', year: '2000', active: false, grad: 'from-zinc-700 via-zinc-800 to-zinc-950' },
+                                            { title: 'Worship and Tribute', year: '2002', active: true, grad: 'from-amber-900/50 via-zinc-800 to-zinc-950' },
+                                            { title: 'Material Control', year: '2017', active: false, grad: 'from-zinc-600 via-zinc-800 to-zinc-950' },
+                                        ].map((item) => (
+                                            <div key={item.year} className="text-left">
+                                                <div
+                                                    className={`relative aspect-square w-full rounded-lg overflow-hidden bg-gradient-to-br ${item.grad} border ${
+                                                        item.active ? 'border-primary ring-2 ring-primary/60' : 'border-zinc-800'
+                                                    } flex items-center justify-center`}
+                                                >
+                                                    <span className="material-symbols-outlined !text-[20px] text-zinc-500/70">album</span>
+                                                    {item.active && (
+                                                        <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-zinc-950/85 text-[9px] font-mono uppercase tracking-wider text-primary border border-primary/40 leading-none">
+                                                            Active
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="mt-1 text-[10px] font-medium text-zinc-200 leading-tight line-clamp-2 break-words">
+                                                    {item.title}
+                                                </p>
+                                                <p className="text-[9px] font-mono text-zinc-500 leading-tight mt-0.5">
+                                                    {item.year}
+                                                </p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="px-3.5 py-2 border-t border-zinc-800 flex items-center justify-end bg-zinc-950/40">
+                                        <span className="h-7 px-2.5 rounded-lg text-[11px] font-medium text-zinc-300 border border-zinc-700/70 inline-flex items-center">
+                                            Reset to default
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Spec Cards */}
+                            <div className="space-y-4">
+                                <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                    <h4 className="text-sm font-medium text-white">Chronological Ascending Order</h4>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        Covers sort strictly oldest-first by release year (mirroring Deep Cuts <code className="text-zinc-300 font-mono">DISCOGRAPHY</code>), breaking same-year ties by studio LP/EP before secondary/single releases, with undated items placed last. The <code className="text-zinc-300 font-mono">ACTIVE</code> badge highlights the current selection in its natural chronological position.
+                                    </p>
+                                </div>
+                                <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                    <h4 className="text-sm font-medium text-white">Synced 30s Audio Preview &amp; Dashboard Art</h4>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        Selecting a cover stops active audio for that artist, updates <code className="text-zinc-300 font-mono">imageUrl</code> and <code className="text-zinc-300 font-mono">heroItunesCollectionId</code>, clears stale <code className="text-zinc-300 font-mono">preview*</code> fields so Play immediately previews the chosen album, and syncs <code className="text-zinc-300 font-mono">seedImageUrls</code> on Root Artists.
+                                    </p>
+                                </div>
+                                <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                    <h4 className="text-sm font-medium text-white">Layering &amp; Tier 1 Immunity</h4>
+                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                        The corner button sits at <code className="text-zinc-300 font-mono">z-40</code> above the <code className="text-zinc-300 font-mono">z-30</code> play overlay and portals the dialog at <code className="text-zinc-300 font-mono">z-[1100]</code> (above Zine <code className="text-zinc-300 font-mono">z-[1000]</code>, below Deep Web <code className="text-zinc-300 font-mono">z-[1200]</code>). Customizations persist exclusively on Tier 3 projects and <code className="text-zinc-300 font-mono">/z/:id</code> clones while Step 6 restores defaults before any Tier 1 <code className="text-zinc-300 font-mono">/artists</code> write.
+                                    </p>
                                 </div>
                             </div>
                         </div>

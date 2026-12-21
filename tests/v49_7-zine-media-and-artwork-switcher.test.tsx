@@ -7,6 +7,7 @@ import {
   searchWikimediaEditorialPhotos,
   isQualifyingWikimediaPhoto,
   scoreWikimediaPhotoCandidate,
+  doesCommonsCandidateMatchArtist,
   stripHtmlToPlainText,
   clearWikimediaPhotoCacheForTests,
 } from '../services/wikimediaImageService';
@@ -14,7 +15,7 @@ import {
   fetchVerifiedArtistAlbumsForArtworkSwitcher,
   clearPreviewMemoryCacheForTests,
 } from '../services/itunesPreviewService';
-import { DetailsPanel, extractBlockArtistChips } from '../components/DetailsPanel';
+import { DetailsPanel, extractBlockArtistChips, buildGoogleImagesSearchUrl } from '../components/DetailsPanel';
 import { audioController } from '../components/AudioPreviewPlayer';
 import { applyArtistArtworkSwapToDetailsCache } from '../App';
 import type { Node, NodeDetails } from '../types';
@@ -350,6 +351,82 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       expect(results.filter((r) => r.thumbUrl.includes('Glassjaw_live_2018')).length).toBe(1);
     });
 
+    it('parenthesizes Stage 2 OR fallback and strictly rejects unrelated Commons photos for unindexed bands', async () => {
+      const requestedUrls: string[] = [];
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes('en.wikipedia.org')) {
+          return {
+            ok: true,
+            json: async () => ({ query: { pages: {} } }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            query: {
+              pages: {
+                '99': {
+                  title: 'File:University_Marching_Band_Halftime_2022.jpg',
+                  imageinfo: [{
+                    thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/m/800px-marching.jpg',
+                    width: 1600,
+                    height: 1000,
+                    mime: 'image/jpeg',
+                    extmetadata: {
+                      ImageDescription: { value: 'A marching band performing at halftime.' },
+                    },
+                  }],
+                },
+              },
+            },
+          }),
+        } as any;
+      });
+
+      const results = await searchWikimediaEditorialPhotos('SPACED', 'Hardcore Punk');
+      expect(results).toEqual([]);
+      const decodedUrls = requestedUrls.map((u) => decodeURIComponent(u));
+      expect(decodedUrls.some((u) => u.includes('"SPACED" (live OR concert OR band)'))).toBe(true);
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:University_Marching_Band_Halftime_2022.jpg',
+        description: 'A marching band performing at halftime.',
+      }, 'SPACED')).toBe(false);
+      expect(doesCommonsCandidateMatchArtist({
+        title: 'File:Spaced_live_Buffalo_2024.jpg',
+        description: 'Hardcore band performing live.',
+      }, 'SPACED')).toBe(true);
+    });
+
+    it('omits Wikimedia section silently on zero hits and toggles fallback CTA between More and Search on Google Images', async () => {
+      const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ query: { pages: {} } }),
+      } as any);
+
+      render(
+        <DetailsPanel
+          {...makeBaseDetailsPanelProps({
+            isMagazineViewOpen: true,
+            onUpdateZineImages: vi.fn(),
+          })}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+      fireEvent.click(screen.getByTestId('zine-chip-search-scene-1-0-glassjaw-us'));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('zine-wikimedia-loading-scene-1-0')).not.toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('zine-wikimedia-picker-scene-1-0')).not.toBeInTheDocument();
+      expect(screen.queryByText(/No free Wikimedia photos found/i)).not.toBeInTheDocument();
+      expect(screen.getByTestId('zine-google-images-fallback-scene-1-0')).toHaveTextContent('Search on Google Images');
+      openSpy.mockRestore();
+    });
+
     it('supports 1-tap inline thumbnail insertion, hides broken thumbnails, and preserves Google Images fallback', async () => {
       const onUpdateZineImages = vi.fn();
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -428,11 +505,13 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
     });
   });
 
-  describe('Feature 2 (Option A): Strict Artist-Only Zine Block Chips', () => {
-    it('excludes cached record labels even when artistNodes contains only artists', () => {
-      const md = 'Beats from **Stones Throw**, **Warp**, and **Brainfeeder** alongside **J Dilla**.';
-      const artistOnlyNodes: Node[] = [
+  describe('Feature 2: Artist & Record Label Quick-Search Chips (Genres Excluded)', () => {
+    it('emits label chips with entityType label and record label query while excluding genres', () => {
+      const md = 'Beats from **Stones Throw**, **powerviolence**, and **J Dilla**.';
+      const nodes: Node[] = [
         { id: 'j-dilla-us', canonicalId: 'j-dilla-us', label: 'J Dilla', type: 'artist', group: 1 },
+        { id: 'stones-throw', canonicalId: 'stones-throw', label: 'Stones Throw', type: 'label', group: 2 },
+        { id: 'powerviolence', canonicalId: 'powerviolence', label: 'Powerviolence', type: 'genre', group: 3 },
       ];
       const cache = new Map<string, NodeDetails>([
         ['j-dilla-us', {
@@ -447,25 +526,24 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
           details: { artist: 'Stones Throw', genre: 'Instrumental Hip Hop' },
           links: [],
         }],
-        ['warp', {
-          summary: 'British electronic label.',
-          imageUrl: null as any,
-          details: { artist: 'Warp', genre: 'IDM' },
-          links: [],
-        }],
-        ['brainfeeder', {
-          summary: 'LA independent label.',
-          imageUrl: null as any,
-          details: { artist: 'Brainfeeder', genre: 'Electronic' },
-          links: [],
-        }],
       ]);
 
-      const chips = extractBlockArtistChips(md, artistOnlyNodes, cache);
-      expect(chips.map((c) => c.name)).toEqual(['J Dilla']);
+      const chips = extractBlockArtistChips(md, nodes, cache);
+      expect(chips.map((c) => ({ name: c.name, entityType: c.entityType }))).toEqual([
+        { name: 'Stones Throw', entityType: 'label' },
+        { name: 'J Dilla', entityType: 'artist' },
+      ]);
+      expect(buildGoogleImagesSearchUrl(chips[0].name, chips[0].genre, chips[0].entityType)).toBe(
+        'https://www.google.com/search?udm=2&q=Stones%20Throw%20record%20label%20Instrumental%20Hip%20Hop'
+      );
+      expect(buildGoogleImagesSearchUrl(chips[1].name, chips[1].genre, chips[1].entityType)).toBe(
+        'https://www.google.com/search?udm=2&q=J%20Dilla%20band%20Instrumental%20Hip%20Hop'
+      );
     });
 
-    it('matches label suffix variants via normalizeLabelId and rejects them in DetailsPanel runtime', () => {
+    it('matches label suffix variants via normalizeLabelId and skips Wikimedia silently when clicking a label chip', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       const md = 'Released by **Stones Throw Records** and performed by **Glassjaw**.';
       const mixedNodes: Node[] = [
         { id: 'glassjaw-us', canonicalId: 'glassjaw-us', label: 'Glassjaw', type: 'artist', group: 1 },
@@ -487,7 +565,34 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       ]);
 
       const chips = extractBlockArtistChips(md, mixedNodes, cache);
-      expect(chips.map((c) => c.name)).toEqual(['Glassjaw']);
+      expect(chips.map((c) => ({ name: c.name, entityType: c.entityType }))).toEqual([
+        { name: 'Stones Throw', entityType: 'label' },
+        { name: 'Glassjaw', entityType: 'artist' },
+      ]);
+
+      render(
+        <DetailsPanel
+          {...makeBaseDetailsPanelProps({
+            isMagazineViewOpen: true,
+            onUpdateZineImages: vi.fn(),
+          })}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+      fireEvent.click(screen.getByTestId('zine-chip-search-scene-1-0-stones-throw'));
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('zine-wikimedia-picker-scene-1-0')).not.toBeInTheDocument();
+
+      const fallbackBtn = screen.getByTestId('zine-google-images-fallback-scene-1-0');
+      expect(fallbackBtn).toHaveTextContent('Search on Google Images');
+      fireEvent.click(fallbackBtn);
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://www.google.com/search?udm=2&q=Stones%20Throw%20record%20label%20Instrumental%20Hip%20Hop',
+        '_blank',
+        'noopener,noreferrer'
+      );
+      openSpy.mockRestore();
     });
   });
 
@@ -630,7 +735,74 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       expect(reset.nextCache.get('glassjaw-us')?.defaultImageUrl).toBeUndefined();
     });
 
-    it('renders swap button for owners on Deep Cuts (and Zine Edit Mode only), hides on guests/labels, and calls onSwapArtistArtwork + stops audio', async () => {
+    it('sorts verified album covers strictly chronologically ascending (oldest first) regardless of discography or active status', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'collection',
+              artistId: 707070,
+              collectionId: 2025,
+              collectionName: '2025 Album',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/a2025/100x100bb.jpg',
+              releaseDate: '2025-03-01T07:00:00Z',
+              trackCount: 10,
+            },
+            {
+              wrapperType: 'collection',
+              artistId: 707070,
+              collectionId: 2021,
+              collectionName: '2021 Debut EP',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/a2021/100x100bb.jpg',
+              releaseDate: '2021-05-01T07:00:00Z',
+              trackCount: 6,
+            },
+            {
+              wrapperType: 'collection',
+              artistId: 707070,
+              collectionId: 2026,
+              collectionName: '2026 LP',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/a2026/100x100bb.jpg',
+              releaseDate: '2026-01-15T07:00:00Z',
+              trackCount: 11,
+            },
+            {
+              wrapperType: 'collection',
+              artistId: 707070,
+              collectionId: 2024,
+              collectionName: '2024 Full Length',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/a2024/100x100bb.jpg',
+              releaseDate: '2024-04-12T07:00:00Z',
+              trackCount: 12,
+            },
+            {
+              wrapperType: 'collection',
+              artistId: 707070,
+              collectionId: 2022,
+              collectionName: '2022 LP',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/a2022/100x100bb.jpg',
+              releaseDate: '2022-09-09T07:00:00Z',
+              trackCount: 10,
+            },
+          ],
+        }),
+      } as any);
+
+      const covers = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+        itunesArtistId: 707070,
+        founded: '2020',
+        currentCollectionId: 2025,
+        discography: [
+          { albumName: '2025 Album', itunesCollectionId: 2025, isEssential: true },
+          { albumName: '2024 Full Length', itunesCollectionId: 2024 },
+        ],
+      });
+
+      expect(covers.map((c) => c.releaseYear)).toEqual(['2021', '2022', '2024', '2025', '2026']);
+    });
+
+    it('renders swap button for owners on Deep Cuts AND Zine View (Reading and Edit Modes), hides on guests/labels, and calls onSwapArtistArtwork + stops audio', async () => {
       const onSwapArtistArtwork = vi.fn();
       const stopSpy = vi.spyOn(audioController, 'stop');
       vi.spyOn(audioController, 'getCurrentTrackId').mockReturnValue('glassjaw-us');
@@ -691,7 +863,7 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       );
       expect(screen.queryByTestId('artist-artwork-swap-btn')).not.toBeInTheDocument();
 
-      // 3. Zine reading mode: hidden until Edit Mode is toggled
+      // 3. Zine Reading Mode AND Edit Mode: visible to owners in both modes
       rerender(
         <DetailsPanel
           {...makeBaseDetailsPanelProps({
@@ -702,9 +874,23 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
           })}
         />
       );
-      expect(screen.queryByTestId('artist-artwork-swap-btn')).not.toBeInTheDocument();
+      expect(screen.getByTestId('artist-artwork-swap-btn')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
       expect(screen.getByTestId('artist-artwork-swap-btn')).toBeInTheDocument();
+    });
+
+    it('documents Zine Photo Picker and Album Cover Switcher in DesignSystem with print safety and zero em-dashes', () => {
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
+      expect(dsSrc).toContain("id: 'zine-photo-picker'");
+      expect(dsSrc).toContain("id: 'album-cover-switcher'");
+      expect(dsSrc).toContain('<section id="zine-photo-picker"');
+      expect(dsSrc).toContain('<section id="album-cover-switcher"');
+      const photoStart = dsSrc.indexOf('<section id="zine-photo-picker"');
+      const archiveStart = dsSrc.indexOf('<section id="advertisement"');
+      const slice = dsSrc.slice(photoStart, archiveStart);
+      expect(slice).toContain('print-preserve-surface');
+      expect(slice).toContain('zcene-print-keep');
+      expect(slice).not.toContain('\u2014');
     });
 
     it('preserves compacted detailsCache inside handleSaveToDashboard for /z/:id clone parity', () => {

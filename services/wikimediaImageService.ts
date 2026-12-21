@@ -115,6 +115,45 @@ const doesWikipediaTitleMatchArtist = (pageTitle: string, artistName: string): b
 };
 
 /**
+ * Strict relevance gate for Wikimedia Commons candidates:
+ * Requires the filename/display title or clean description (not broad categories alone)
+ * to match the artist's normalized name phrase or all normalized artist tokens as whole words.
+ */
+export function doesCommonsCandidateMatchArtist(
+  meta: { title?: string; description?: string },
+  artistName: string
+): boolean {
+  const titleText = cleanDisplayTitle(meta.title || '');
+  const descText = stripHtmlToPlainText(meta.description || '');
+  const combinedRaw = `${titleText} ${descText}`.trim();
+  if (!combinedRaw) return false;
+
+  const combinedNormalized = combinedRaw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!combinedNormalized) return false;
+
+  const artistTokens = normalizeTokens(artistName);
+  if (artistTokens.length === 0) {
+    const fallbackAlphaNum = (artistName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!fallbackAlphaNum) return false;
+    const words = combinedNormalized.split(' ');
+    return words.includes(fallbackAlphaNum);
+  }
+
+  const artistPhrase = artistTokens.join(' ');
+  const paddedCombined = ` ${combinedNormalized} `;
+  if (paddedCombined.includes(` ${artistPhrase} `)) return true;
+
+  const wordSet = new Set(combinedNormalized.split(' '));
+  return artistTokens.every((token) => wordSet.has(token));
+}
+
+/**
  * Evaluates whether a Wikimedia photo meets MIME, resolution, aspect-ratio,
  * and anti-logo/icon editorial quality requirements.
  */
@@ -313,6 +352,10 @@ function parseCommonsCandidates(data: any, artistName: string): InternalScoredCa
     );
     const displayTitle = cleanDisplayTitle(rawTitle) || artistName;
 
+    if (!doesCommonsCandidateMatchArtist({ title: rawTitle, description }, artistName)) {
+      continue;
+    }
+
     results.push({
       url: thumbUrl,
       thumbUrl,
@@ -401,7 +444,7 @@ export async function searchWikimediaEditorialPhotos(
 
     const stage1Final = finalizeCandidates(combined);
     if (stage1Final.length < 3 && !signal?.aborted) {
-      const relaxedQuery = `${cleanArtist} live OR concert OR band`.trim();
+      const relaxedQuery = `"${cleanArtist}" (live OR concert OR band)`.trim();
       const relaxedUrl =
         `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
         `&gsrlimit=15&gsrsearch=${encodeURIComponent(relaxedQuery)}` +

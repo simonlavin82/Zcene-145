@@ -324,7 +324,7 @@ const DiscoveryFlowDiagram: React.FC = () => (
                                 </ul>
                             </li>
                             <li>
-                                <span className="text-primary font-medium">5 & 7. Active Loader Gate (LOCKED) &amp; Mobile Tab Switch &rarr; Render Multi-Scene Zcene ([Rules 21, 24, 26, 29, 39, 40, 44, 45, 50]):</span> The full-screen curation loader and mobile tab switch to CONNECTIONS (<code>'spiderweb'</code>) activate ONLY AFTER the user clicks "Confirm &amp; Generate" in Box 4 (which also unlocks <code>AudioContext</code> alongside <code>installAudioContextGestureUnlocker</code>; chime preference is controlled via Header <code>Ready Chime</code>). Live synthesis locks UI until Column 3 sets project status to <code>'completed'</code>; clean completions (<code>!partialError</code>, skipping 3s Direct Hits) trigger permission-free ready signals (<code>utils/curationNotifier.ts</code>: two-note chime with async <code>resume()</code>, 250ms anti-ghost-chime guard, and PCM WAV <code>HTMLAudioElement</code> fallback, background <code>● Your Zcene is ready - Zcene</code> tab title + emerald-badged SVG favicon with <code>visibilitychange</code>/<code>focus</code> reset, cross-view <code>Your Zcene is ready</code> toast with <code>Open</code> CTA, zero <code>window.Notification</code> prompts); Deep Web Q&amp;A consults unlock or resume account-wide pass (<code>{'{uid}_global_deepweb_pass'}</code>; <code>3T</code> / 3 msgs, no TTL) via <code>unlockDeepWebSessionCallable</code>. Drops loader on Direct Hit or batch completion (zero-storm client hydration due to Column 3 Step 0), deterministically locking <code>activeSceneId</code> via <code>resolveCompletedActiveSceneId</code> (<code>'scene-1'</code>) and centering camera on Scene 1 <code>(1000, 1000)</code> and Card #1 in passive rest state post-D3 zoom init. Renders Multi-Scene Infinite Board D3 Canvas (scenes at <code>(1000 + sceneIndex * 1050, 1000)</code> with namespaced IDs <code>scene-k::canonicalId</code>, <code>resolveSceneNodeOverlaps</code> collision protection, and non-physics quadratic Bézier Cross-Scene Bridge Lines with <code>hypot &ge; 12px</code> collision protection, illuminating on endpoint node hover/selection with top-prioritized bridge snippets, Zone 2 same-entity identity twin exclusion, and Zone 1.5 read-only <code>&lt;SnippetGravityStrip&gt;</code> in desktop 320px tooltips (<code>DESKTOP_TOOLTIP_NODE_GAP = 36</code>, <code>resolveDesktopTooltipBounds</code> canvas clamping, <code>frozenPinnedTooltipPosRef</code> pan/zoom freeze) and untouched mobile banners, plus shortened <code>View X more</code> CTA), stacked <strong>Zine</strong> View (<code>OVERARCHING ZINE</code> H1 &rarr; <code>SCENE k</code> H2s &rarr; canonical-deduplicated <code>DEEP CUTS</code> grid), and Deep Cuts (<code>&lt;DetailsPanel&gt;</code>). Enforces <strong>Ordering A</strong> (Per-Scene Root &rarr; Peer Artists &rarr; Labels deduplication sequence with Scene Membership badge resolution) with in-flow 5-dot <code>&lt;GravityReadout&gt;</code> (<code>@container</code> responsive <code>grid-cols-1 @[350px]:grid-cols-2</code>, aligned stacked dots via <code>w-[46px] @[350px]:w-auto</code>, <code>leading-none</code> <code>8px</code> mono <code>LINEAGE</code> + <code>SOUND</code>, <code>6px</code> neutral white dots, single-root plain static label or multi-root 2-chip + portaled dynamic-width <code>+N</code> popover listing hidden dot-free overflow roots with slot-1 promotion, sticky Deep Cuts root, static <code>#27272a</code> print label) mounted above album artwork in both Deep Cuts and Zine alongside Deep Cuts' fixed-height sticky header with slimline narrow-resize re-snap, <code>hidden group-hover/title:inline-flex</code> title copy icons, and Zine's decoupled zero-layout-shift floating sticky pill (<code>h-9 -mb-9</code> overlay + static full-size header + <code>20px</code> deadband), overlaid with One-SVG Concentric Artwork Watermark for on-demand 30s audio previews (hero artwork-to-audio parity via <code>resolveHeroPreviewTarget</code> + <code>heroItunesCollectionId</code> + <code>previewCollectionId</code> stale-cache guard, independent from Discography row countdowns; omitting <code>&lt;AlbumAudioPreviewButton&gt;</code> on unverified Tier 4 text-only artists, rendering a compact <code>"No preview"</code> pill on verified unavailable rows, and splitting vinyl <code>" / "</code> A/B-side titles in <code>itunesPreviewService</code>). Relocates the 5-bar <strong>Markers</strong> meter (<code>stylus_highlighter</code>, backwards-compatible <code>users/{'{uid}'}.taste</code>) below the 5-field metadata grid above <code>BIO</code> with zero metadata tinting, canonical <code>nodeStyle</code> matching on slot #3 ([Rule 39]), and country-only Origin alias matching (<code>evaluateOriginMarkerMatch</code>, [Rule 50]); <code>SCENE CIRCLE</code> defensively filters out member and self-name duplicates ([Rule 40]). Includes the Zine Editorial Image Curation Assistant (V49.7) with a clean <code>[ Edit ]</code> (<code>edit_square</code>) / <code>[ Done ]</code> editorial toggle (omitting numeric badges, preserving scroll anchoring on toggle), hardened artist-only Block-Aware chips (<code>allZineEntityNodes</code> + <code>normalizeLabelId</code> + strict <code>detailsCache</code> label guard), inline 1-tap Wikimedia Commons / Wikipedia photo suggestions (<code>origin=*</code>, <code>pilicense=free</code>, <code>iiurlwidth=800</code> exact <code>thumburl</code>, Tier 3-only), <code>More on Google Images</code> (<code>udm=2</code>) fallback, manual URL paste editor, and Deep Cut 1-tap album artwork switcher (<code>ArtworkSwitcherPopover</code>, synced <code>heroItunesCollectionId</code> preview, Tier 3-only with Step 6 write-back immunity).
+                                <span className="text-primary font-medium">5 & 7. Active Loader Gate (LOCKED) &amp; Mobile Tab Switch &rarr; Render Multi-Scene Zcene ([Rules 21, 24, 26, 29, 39, 40, 44, 45, 50]):</span> The full-screen curation loader and mobile tab switch to CONNECTIONS (<code>'spiderweb'</code>) activate ONLY AFTER the user clicks "Confirm &amp; Generate" in Box 4 (which also unlocks <code>AudioContext</code> alongside <code>installAudioContextGestureUnlocker</code>; chime preference is controlled via Header <code>Ready Chime</code>). Live synthesis locks UI until Column 3 sets project status to <code>'completed'</code>; clean completions (<code>!partialError</code>, skipping 3s Direct Hits) trigger permission-free ready signals (<code>utils/curationNotifier.ts</code>: two-note chime with async <code>resume()</code>, 250ms anti-ghost-chime guard, and PCM WAV <code>HTMLAudioElement</code> fallback, background <code>● Your Zcene is ready - Zcene</code> tab title + emerald-badged SVG favicon with <code>visibilitychange</code>/<code>focus</code> reset, cross-view <code>Your Zcene is ready</code> toast with <code>Open</code> CTA, zero <code>window.Notification</code> prompts); Deep Web Q&amp;A consults unlock or resume account-wide pass (<code>{'{uid}_global_deepweb_pass'}</code>; <code>3T</code> / 3 msgs, no TTL) via <code>unlockDeepWebSessionCallable</code>. Drops loader on Direct Hit or batch completion (zero-storm client hydration due to Column 3 Step 0), deterministically locking <code>activeSceneId</code> via <code>resolveCompletedActiveSceneId</code> (<code>'scene-1'</code>) and centering camera on Scene 1 <code>(1000, 1000)</code> and Card #1 in passive rest state post-D3 zoom init. Renders Multi-Scene Infinite Board D3 Canvas (scenes at <code>(1000 + sceneIndex * 1050, 1000)</code> with namespaced IDs <code>scene-k::canonicalId</code>, <code>resolveSceneNodeOverlaps</code> collision protection, and non-physics quadratic Bézier Cross-Scene Bridge Lines with <code>hypot &ge; 12px</code> collision protection, illuminating on endpoint node hover/selection with top-prioritized bridge snippets, Zone 2 same-entity identity twin exclusion, and Zone 1.5 read-only <code>&lt;SnippetGravityStrip&gt;</code> in desktop 320px tooltips (<code>DESKTOP_TOOLTIP_NODE_GAP = 36</code>, <code>resolveDesktopTooltipBounds</code> canvas clamping, <code>frozenPinnedTooltipPosRef</code> pan/zoom freeze) and untouched mobile banners, plus shortened <code>View X more</code> CTA), stacked <strong>Zine</strong> View (<code>OVERARCHING ZINE</code> H1 &rarr; <code>SCENE k</code> H2s &rarr; canonical-deduplicated <code>DEEP CUTS</code> grid), and Deep Cuts (<code>&lt;DetailsPanel&gt;</code>). Enforces <strong>Ordering A</strong> (Per-Scene Root &rarr; Peer Artists &rarr; Labels deduplication sequence with Scene Membership badge resolution) with in-flow 5-dot <code>&lt;GravityReadout&gt;</code> (<code>@container</code> responsive <code>grid-cols-1 @[350px]:grid-cols-2</code>, aligned stacked dots via <code>w-[46px] @[350px]:w-auto</code>, <code>leading-none</code> <code>8px</code> mono <code>LINEAGE</code> + <code>SOUND</code>, <code>6px</code> neutral white dots, single-root plain static label or multi-root 2-chip + portaled dynamic-width <code>+N</code> popover listing hidden dot-free overflow roots with slot-1 promotion, sticky Deep Cuts root, static <code>#27272a</code> print label) mounted above album artwork in both Deep Cuts and Zine alongside Deep Cuts' fixed-height sticky header with slimline narrow-resize re-snap, <code>hidden group-hover/title:inline-flex</code> title copy icons, and Zine's decoupled zero-layout-shift floating sticky pill (<code>h-9 -mb-9</code> overlay + static full-size header + <code>20px</code> deadband), overlaid with One-SVG Concentric Artwork Watermark for on-demand 30s audio previews (hero artwork-to-audio parity via <code>resolveHeroPreviewTarget</code> + <code>heroItunesCollectionId</code> + <code>previewCollectionId</code> stale-cache guard, independent from Discography row countdowns; omitting <code>&lt;AlbumAudioPreviewButton&gt;</code> on unverified Tier 4 text-only artists, rendering a compact <code>"No preview"</code> pill on verified unavailable rows, and splitting vinyl <code>" / "</code> A/B-side titles in <code>itunesPreviewService</code>). Relocates the 5-bar <strong>Markers</strong> meter (<code>stylus_highlighter</code>, backwards-compatible <code>users/{'{uid}'}.taste</code>) below the 5-field metadata grid above <code>BIO</code> with zero metadata tinting, canonical <code>nodeStyle</code> matching on slot #3 ([Rule 39]), and country-only Origin alias matching (<code>evaluateOriginMarkerMatch</code>, [Rule 50]); <code>SCENE CIRCLE</code> defensively filters out member and self-name duplicates ([Rule 40]). Includes the Zine Editorial Image Curation Assistant (V49.7) with a clean <code>[ Edit ]</code> (<code>edit_square</code>) / <code>[ Done ]</code> editorial toggle (omitting numeric badges, preserving scroll anchoring on toggle), Block-Aware artist (<code>band</code>) and record label (<code>record label</code>, skipping Wikimedia silently) quick-search chips with strict genre exclusion, inline 1-tap Wikimedia Commons / Wikipedia photo suggestions for artists (parenthesized <code>OR</code> fallback, strict artist-name relevance gate, silent empty state, <code>origin=*</code>, <code>pilicense=free</code>, <code>iiurlwidth=800</code> exact <code>thumburl</code>, Tier 3-only), adaptive <code>More</code> / <code>Search on Google Images</code> (<code>udm=2</code>) fallback, manual URL paste editor, and Deep Cut 1-tap album artwork switcher (<code>ArtworkSwitcherPopover</code> visible on hover/touch in both Deep Cuts and Zine View Reading/Edit Modes, chronologically ascending oldest-first, synced <code>heroItunesCollectionId</code> preview, Tier 3-only with Step 6 write-back immunity).
                             </li>
                         </ul>
                     </div>
@@ -627,11 +627,14 @@ const SharingFlowDiagram: React.FC = () => (
 
 const ZineCurationAssistantDiagnostic: React.FC = () => {
     const diagnosticResults = useMemo(() => {
-        // Test 1: buildGoogleImagesSearchUrl
-        const testUrl = buildGoogleImagesSearchUrl("Harm's Way", "Hardcore Punk / Metalcore");
-        const urlValid = testUrl === "https://www.google.com/search?udm=2&q=Harm's%20Way%20band%20Hardcore%20Punk";
+        // Test 1: buildGoogleImagesSearchUrl (artist "band" vs label "record label")
+        const testArtistUrl = buildGoogleImagesSearchUrl("Harm's Way", "Hardcore Punk / Metalcore");
+        const testLabelUrl = buildGoogleImagesSearchUrl("Revelation", "Hardcore Punk", "label");
+        const urlValid =
+            testArtistUrl === "https://www.google.com/search?udm=2&q=Harm's%20Way%20band%20Hardcore%20Punk" &&
+            testLabelUrl === "https://www.google.com/search?udm=2&q=Revelation%20record%20label%20Hardcore%20Punk";
 
-        // Test 2: extractBlockArtistChips entity extraction & genre/label exclusion
+        // Test 2: extractBlockArtistChips entity extraction (artists + labels, excluding genres)
         const mockMarkdown = "Chicago, where **Harm's Way** pulled apart their fast-paced **powerviolence** origins. Meanwhile, **Twitching Tongues** completely disrupted... Supported by **Closed Casket Activities**.";
         const mockArtistNodes: Node[] = [
             { id: 'harms-way-us', label: "Harm's Way", type: 'artist' } as Node,
@@ -648,19 +651,30 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
             id: 'twitching-tongues-us',
             details: { artist: 'Twitching Tongues', genre: 'Doom Metal' } as any,
         } as unknown as NodeDetails);
+        mockCache.set('closed-casket-activities', {
+            id: 'closed-casket-activities',
+            imageUrl: null,
+            details: { artist: 'Closed Casket Activities', genre: 'Hardcore Punk' } as any,
+        } as unknown as NodeDetails);
 
         const chips = extractBlockArtistChips(mockMarkdown, mockArtistNodes, mockCache, ["Harm's Way"]);
         const chipsValid =
-            chips.length === 2 &&
+            chips.length === 3 &&
             chips[0].name === "Harm's Way" &&
+            chips[0].entityType === 'artist' &&
             chips[0].genre === 'Hardcore Punk' &&
             chips[1].name === 'Twitching Tongues' &&
-            chips.every(c => c.name !== 'Powerviolence' && c.name !== 'Closed Casket Activities');
+            chips[1].entityType === 'artist' &&
+            chips[2].name === 'Closed Casket Activities' &&
+            chips[2].entityType === 'label' &&
+            chips.every(c => c.name !== 'Powerviolence');
 
-        // Test 2b: Cached label exclusion parity (real runtime inputs where label lives in detailsCache)
-        const cachedLabelMarkdown = "Beats from **Stones Throw**, **Warp**, and **Brainfeeder** alongside **J Dilla**.";
+        // Test 2b: Label chip query parity + genre exclusion when label lives in detailsCache
+        const cachedLabelMarkdown = "Beats from **Stones Throw** and **jazz** alongside **J Dilla**.";
         const cachedLabelNodes: Node[] = [
             { id: 'j-dilla-us', label: 'J Dilla', type: 'artist' } as Node,
+            { id: 'stones-throw', label: 'Stones Throw', type: 'label' } as Node,
+            { id: 'jazz', label: 'Jazz', type: 'genre' } as Node,
         ];
         const cachedLabelCache = new Map<string, NodeDetails>();
         cachedLabelCache.set('j-dilla-us', {
@@ -673,15 +687,14 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
             imageUrl: null,
             details: { artist: 'Stones Throw', genre: 'Instrumental Hip Hop' } as any,
         } as unknown as NodeDetails);
-        cachedLabelCache.set('warp', {
-            id: 'warp',
-            imageUrl: null,
-            details: { artist: 'Warp', genre: 'IDM' } as any,
-        } as unknown as NodeDetails);
         const cachedLabelChips = extractBlockArtistChips(cachedLabelMarkdown, cachedLabelNodes, cachedLabelCache);
+        const labelChip = cachedLabelChips.find(c => c.entityType === 'label');
         const cachedLabelsExcluded =
-            cachedLabelChips.length === 1 &&
-            cachedLabelChips[0].name === 'J Dilla';
+            cachedLabelChips.length === 2 &&
+            Boolean(labelChip) &&
+            buildGoogleImagesSearchUrl(labelChip!.name, labelChip!.genre, labelChip!.entityType) ===
+                'https://www.google.com/search?udm=2&q=Stones%20Throw%20record%20label%20Instrumental%20Hip%20Hop' &&
+            cachedLabelChips.every(c => c.name.toLowerCase() !== 'jazz');
 
         // Test 3: partitionBlockIndicesIntoThreeColumns (Image-Weighted & End-Tapered 3-Column Balancing)
         const harmsWayBlocks = [
@@ -806,7 +819,7 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
                 <div className="p-3 bg-zinc-950 rounded-lg border border-zinc-800 flex items-center justify-between">
                     <div>
                         <div className="text-zinc-300 font-medium">1. Google Images udm=2</div>
-                        <div className="text-[10px] text-zinc-500">Query: Harm's Way band Hardcore Punk</div>
+                        <div className="text-[10px] text-zinc-500">band (artist) | record label (label)</div>
                     </div>
                     <span className={`font-bold ${diagnosticResults.urlValid ? 'text-emerald-400' : 'text-red-400'}`}>
                         {diagnosticResults.urlValid ? 'PASSED' : 'FAILED'}
@@ -815,7 +828,7 @@ const ZineCurationAssistantDiagnostic: React.FC = () => {
                 <div className="p-3 bg-zinc-950 rounded-lg border border-zinc-800 flex items-center justify-between">
                     <div>
                         <div className="text-zinc-300 font-medium">2. Block Entity Filter</div>
-                        <div className="text-[10px] text-zinc-500">Excluded: powerviolence, Closed Casket</div>
+                        <div className="text-[10px] text-zinc-500">Artists + labels | Genres excluded</div>
                     </div>
                     <span className={`font-bold ${diagnosticResults.chipsValid ? 'text-emerald-400' : 'text-red-400'}`}>
                         {diagnosticResults.chipsValid ? 'PASSED' : 'FAILED'}
