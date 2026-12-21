@@ -113,6 +113,7 @@ export interface UserTelemetry {
         step3?: boolean;
         step4?: boolean;
         step5?: boolean;
+        step6?: boolean;
     };
     exactCost: number;
     hasExactCost: boolean;
@@ -3390,7 +3391,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                 const uData = userDocSnap.exists() ? userDocSnap.data() : {
                     email: targetEmail,
                     displayName: '',
-                    onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true }
+                    onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true, step6: true }
                 };
                 
                 const singleTelemetry = calculateTelemetryForUser(

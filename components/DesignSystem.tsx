@@ -6772,42 +6772,52 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {
                                         id: 'step1',
                                         number: '01',
-                                        title: 'Add Artists',
+                                        title: 'Add Roots',
                                         trigger: 'On Entry',
                                         position: 'bottom',
                                         anchor: 'artistInputRef (Scene 1 Add Artist Input)',
-                                        content: 'Add a root artist to start Scene 1: type a name or pick from your library. Add another scene below to connect worlds with an automatic Bridge Scene.',
-                                        description: 'Instructs the user where to enter Scene 1 roots and surfaces the multi-scene automatic Bridge Scene workflow.'
+                                        content: 'Type a root artist or pick from your Library to start.',
+                                        description: 'Guides the user directly to the Scene 1 root input or Library import to start building a Zcene.'
                                     },
                                     {
                                         id: 'step2',
                                         number: '02',
-                                        title: 'Generation',
+                                        title: 'Build or Blend',
                                         trigger: 'Post-Root',
                                         position: 'top',
                                         anchor: 'createZceneBtnRef (Create Zcene Button)',
-                                        content: 'Click here to create your Zcene from your selected artists and see the connections visually.',
-                                        description: 'Appears once the user adds at least one root artist, drawing their attention to the primary CTA button for graph generation.'
+                                        content: 'Build your Zcene now, or add another scene to blend with a Bridge.',
+                                        description: 'Appears once a root artist is staged, highlighting the primary CTA and introducing multi-scene Bridge blending without pulsing the button.'
                                     },
                                     {
                                         id: 'step3',
                                         number: '03',
-                                        title: 'Filtering',
+                                        title: 'Explore Map',
                                         trigger: 'Post-Graph',
-                                        position: 'bottom (or top on mobile)',
-                                        anchor: 'desktopLegendAreaRef / mobileLegendAreaRef (Connections Legend Area)',
-                                        content: 'Drag, zoom and toggle node types to focus on what matters most: Root Artists, Artists, Labels, Genres, Origins, Founded.',
-                                        description: 'Introduces interactive navigation (pan/zoom) and node filtering capabilities in the central graph canvas.'
+                                        position: 'bottom (or right-bottom on mobile)',
+                                        anchor: 'desktopLegendAreaRef / mobileFilterBtnRef (Legend Ribbon / Mobile Filter Icon)',
+                                        content: 'Pan and zoom the map, or toggle filters to focus your view.',
+                                        description: 'Introduces pan/zoom navigation and node filtering while anchoring directly to the mobile filter icon to clear the scene switcher stack.'
                                     },
                                     {
                                         id: 'step5',
                                         number: '04',
-                                        title: 'Deep Cut',
+                                        title: 'Deep Cuts',
                                         trigger: 'Node Select',
-                                        position: 'left (or bottom on mobile)',
-                                        anchor: 'detailsCollapseBtnRef / deepCutTabRef (Deep Cut Panel Toggles)',
-                                        content: 'This is the Deep Cut, explore bios, connections, and insights.',
-                                        description: 'Guides the user to the interactive metadata pane once a node has been clicked to view detailed biographies and metrics.'
+                                        position: 'left (or top on mobile)',
+                                        anchor: 'detailsBodyAnchorRef / deepCutTabRef (Deep Cuts Panel / Mobile Deep Cuts Tab)',
+                                        content: 'Explore Deep Cuts for bios, Gravity, Selected Works, and audio previews.',
+                                        description: 'Points to the Deep Cuts card body on desktop (clearing the top header) and directly above the mobile DEEP CUTS tab (clearing bottom nav and zoom controls).'
+                                    },
+                                    {
+                                        id: 'step6',
+                                        number: '05',
+                                        title: 'Read the Zine',
+                                        trigger: 'Post-Deep Cuts (Zine Visible)',
+                                        position: 'top',
+                                        anchor: 'zineBtnRef (Floating Zine Button)',
+                                        content: 'Open the Zine to read full editorials and customize with photos and notes.',
+                                        description: 'Arms strictly as step6: false when Step 04 completes so legacy completed users are never re-triggered. Waits for the floating Zine button to be mounted and settled in-viewport before displaying.'
                                     }
                                 ];
 
@@ -6830,11 +6840,11 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 }
 
                                 return (
-                                    <div className="bg-zinc-900/30 border border-zinc-800 rounded-2xl p-8 space-y-8">
+                                    <div className="bg-zinc-900/30 border border-zinc-800 rounded-2xl p-8 space-y-8 zcene-print-keep">
                                         <div className="flex flex-col lg:flex-row lg:items-center justify-between border-b border-zinc-800 pb-6 gap-4">
                                             <div>
                                                 <h3 className="text-xl font-medium text-zinc-200">Interactive Flow Showcase</h3>
-                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 4 active V49.0 onboarding steps below to inspect its specifications and live rendering.</p>
+                                                <p className="text-xs text-zinc-400 mt-1">Select one of the 5 active V49.0 onboarding steps below to inspect its specifications and live rendering.</p>
                                             </div>
                                             <div className="flex flex-wrap gap-2">
                                                 {onboardingSteps.map((s) => (
@@ -6912,7 +6922,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="space-y-4">
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Color & Depth</h4>
-                                            <p className="text-sm text-zinc-400">Uses <strong>bg-primary</strong> (#F6E468) for the body and a high z-index (<strong>z-[9999]</strong>) to clear all other UI layers.</p>
+                                            <p className="text-sm text-zinc-400">Uses <strong>bg-primary</strong> (#F6E468) for the body and <strong>z-[80]</strong> to clear panels, mobile navigation, and graph snippets while staying below autocomplete lists (<strong>z-[90]</strong>), Header menus (<strong>z-[100]</strong>), modals (<strong>z-[110]+</strong>), and Zine View (<strong>z-[1000]</strong>).</p>
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Portal Rendering</h4>
@@ -6920,7 +6930,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </div>
                                         <div className="space-y-1">
                                             <h4 className="text-sm font-semibold text-zinc-500 uppercase tracking-widest">Persistence</h4>
-                                            <p className="text-sm text-zinc-400">Progress is synced to Firestore via the <strong>onboardingProgress</strong> field to prevent repeating steps across devices.</p>
+                                            <p className="text-sm text-zinc-400">Progress is synced to Firestore via <strong>onboardingProgress</strong> (legacy-safe keys: <strong>step1</strong>, <strong>step2</strong>, <strong>step3</strong>, <strong>step5</strong>, <strong>step6</strong>). Completing Step 04 arms <strong>step6: false</strong> so existing completed users (<strong>step6 === undefined</strong>) are never re-triggered.</p>
                                         </div>
                                     </div>
                                 </div>
@@ -6928,12 +6938,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h3 className="text-xl font-medium text-zinc-200">Static Step Overview</h3>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         {[
-                                            { step: "01", title: "Add Artists", trigger: "On Entry" },
-                                            { step: "02", title: "Generation", trigger: "Post-Root" },
-                                            { step: "03", title: "Filtering", trigger: "Post-Graph" },
-                                            { step: "04", title: "Deep Cut", trigger: "Node Select" }
+                                            { step: "01", title: "Add Roots", trigger: "On Entry" },
+                                            { step: "02", title: "Build or Blend", trigger: "Post-Root" },
+                                            { step: "03", title: "Explore Map", trigger: "Post-Graph" },
+                                            { step: "04", title: "Deep Cuts", trigger: "Node Select" },
+                                            { step: "05", title: "Read the Zine", trigger: "Zine Visible" }
                                         ].map(s => (
-                                            <div key={s.step} className="p-4 bg-zinc-900/50 border border-zinc-800 rounded-xl flex items-center justify-between">
+                                            <div key={s.step} className="p-4 bg-zinc-900/50 border border-zinc-800 rounded-xl flex items-center justify-between zcene-print-keep">
                                                 <div>
                                                     <div className="text-primary font-mono text-[10px] mb-0.5">{s.step}</div>
                                                     <div className="text-white text-sm font-medium">{s.title}</div>
@@ -7253,7 +7264,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 },
                                                 cacheEfficiency: { liveQueries: 10, cacheHits: 22 },
                                                 deepCutsOpened: 15,
-                                                onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true },
+                                                onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true, step6: true },
                                                 exactCost: 0.87,
                                                 hasExactCost: true,
                                                 tokenBalance: 60,
@@ -7276,7 +7287,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 },
                                                 cacheEfficiency: { liveQueries: 8, cacheHits: 8 },
                                                 deepCutsOpened: 5,
-                                                onboardingProgress: { step1: true, step2: true, step3: true, step4: false, step5: false },
+                                                onboardingProgress: { step1: true, step2: true, step3: true, step4: false, step5: false, step6: false },
                                                 exactCost: 0.29,
                                                 hasExactCost: true,
                                                 tokenBalance: 30,

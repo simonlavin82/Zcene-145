@@ -751,8 +751,9 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
         />
       );
       const tipText = screen.getByText('Walkthrough tip');
-      const tipPortalRoot = tipText.closest('.z-\\[9999\\]') as HTMLElement | null;
+      const tipPortalRoot = tipText.closest('[data-testid="onboarding-tooltip"]') as HTMLElement | null;
       expect(tipPortalRoot).not.toBeNull();
+      expect(tipPortalRoot!.className).toContain('z-[80]');
       expect(tipPortalRoot!.className).toContain('print:hidden');
       tipRender.unmount();
       anchorEl.remove();

@@ -743,6 +743,7 @@ interface MusicGraphProps {
     legendConfig: Record<string, { label: string; shape: React.ReactNode }>;
     legendOrder: FilterKeys[];
     legendRef?: React.RefObject<HTMLDivElement | null>;
+    compactFilterBtnRef?: React.RefObject<HTMLButtonElement | null>;
     onInteraction?: () => void;
     onLegendInteraction?: () => void;
     isGuest?: boolean;
@@ -1458,7 +1459,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
     isMagazineViewOpen = false,
     activeFilters, searchQuery, setSearchQuery, toggleFilter,
     legendConfig, legendOrder,
-    legendRef, onInteraction, onLegendInteraction, isGuest,
+    legendRef, compactFilterBtnRef, onInteraction, onLegendInteraction, isGuest,
     detailsCache, isActive = false, scenes = EMPTY_SCENES, activeSceneId, crossSceneLinks, focusedSceneCluster, cameraFocusedSceneId = null, onCameraSceneFocusChange, onJumpToScene, sceneStopNumbers, reorderCameraSignal, dimmedSceneIds = EMPTY_DIMMED_SCENE_IDS, dimmedDuplicateSceneIds = EMPTY_DIMMED_SCENE_IDS, sceneDuplicateCounts, onToggleDimScene, onToggleDimDuplicates, onSimulationComplete, onCoordinatesSettled
 }) => {
     const dimmedSceneIdsSet = useMemo(() => new Set(dimmedSceneIds), [dimmedSceneIds]);
@@ -6108,6 +6109,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                         )}
 
                         <button
+                            ref={compactFilterBtnRef}
                             type="button"
                             data-testid="legend-compact-filter-button"
                             onClick={(e) => { e.stopPropagation(); setIsLegendExpanded(prev => !prev); if (onLegendInteraction) onLegendInteraction(); }}

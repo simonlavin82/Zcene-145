@@ -784,7 +784,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     {/* GETTING AROUND THE MAP */}
                     <HelpSection id="getting-around" title="Getting around the map">
                         <p className="text-zinc-400 max-w-3xl mb-10 text-base leading-relaxed">
-                            The Connections map is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly.
+                            The Connections map is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly. You can replay the 5-step walkthrough anytime from <strong>Profile -&gt; Restart Walkthrough</strong>.
                         </p>
 
                         <InteractionVisual />

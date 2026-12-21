@@ -495,13 +495,13 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
             </button>
         </div>
         <div className="mt-3 text-zinc-400 text-xs space-y-4">
-            <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, then add another scene to connect worlds with an automatic Bridge Scene across genres, labels, origins, and eras.</p>
+            <p className="text-center px-4 leading-relaxed">Build a single-root map, or stack up to 5 scenes to blend artists across genres, labels, origins, and eras.</p>
             <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
                 <p className="font-medium text-zinc-200 mb-2">How it works</p>
                 <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
-                    <li>Add a root artist to build Scene 1 (or pick from your library).</li>
-                    <li>Add another scene to auto-create a Bridge Scene connecting two worlds (edit or remove it via ...).</li>
-                    <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
+                    <li>Add a root artist to start Scene 1, or pick from your Library.</li>
+                    <li>Stack up to 5 scenes to auto-create a Bridge Scene between them (edit or remove via ...).</li>
+                    <li>Create your Zcene to explore Connections, Deep Cuts, and the full Zine.</li>
                 </ol>
             </div>
         </div>
@@ -5338,6 +5338,9 @@ interface DetailsPanelProps {
     unreadCount: number;
     isActive: boolean;
     collapseBtnRef?: React.RefObject<HTMLButtonElement | null>;
+    detailsBodyAnchorRef?: React.RefObject<HTMLDivElement | null>;
+    zineBtnRef?: React.RefObject<HTMLButtonElement | null>;
+    onZineButtonVisibilityChange?: (visible: boolean) => void;
     isMagazineViewOpen: boolean;
     onMagazineViewToggle: (isOpen: boolean) => void;
     chatHistories: Map<string, ChatMessage[]>;
@@ -5389,6 +5392,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     selectedNode, activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, onReorderPinNode, pinnedNodes, onRefreshNode,
     error, systemError, graphData, libraryArtists, seedArtists, onAddArtist, isCollapsed, onToggleCollapse,
     isSmallScreen, onNodeClick, onNavigate, isGlobalLoading, onCancelGlobalLoading, unreadCount, isActive, collapseBtnRef,
+    detailsBodyAnchorRef, zineBtnRef, onZineButtonVisibilityChange,
     isMagazineViewOpen, onMagazineViewToggle, chatHistories, onUpdateChatHistories, onAddToStack,
     isGuest = false, onAuthRequest, user, userTaste, isAdmin = false, tokenBalance = 0, projectId,
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, projectName, onStashArtist, onOpenStackDrawer,
@@ -6962,6 +6966,15 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         return !!(details && details.summary && details.summary.trim().length > 0 && !details._isSentinel);
     }, [isGlobalLoading, systemError, viewedNode, filteredAndSortedNodes.length, loadingNodeIds, jitLoadingIds, detailsCache]);
 
+    const isZineButtonMounted = !isStaticMockup && !isMagazineViewOpen && isProfileGenuinelyDisplayed && !isCollapsed;
+
+    useEffect(() => {
+        onZineButtonVisibilityChange?.(isZineButtonMounted);
+        return () => {
+            onZineButtonVisibilityChange?.(false);
+        };
+    }, [isZineButtonMounted, onZineButtonVisibilityChange]);
+
     const backgroundLoadingCount = useMemo(() => {
         let count = loadingNodeIds.size;
         if (viewedNode && loadingNodeIds.has(viewedNode.id)) {
@@ -7352,7 +7365,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             )}
 
             {isCollapsed && !isSmallScreen && !isMagazineViewOpen ? (
-                <div data-testid="deep-cuts-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-6 text-zinc-400">
+                <div ref={detailsBodyAnchorRef} data-testid="deep-cuts-collapsed-rail" className="flex-1 min-h-0 flex flex-col items-center pt-3 pb-6 text-zinc-400">
                     <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start gap-1.5">
                         {!isGlobalLoading && !systemError && collapsedNavigableNodes.length > 0 && (
                             <>
@@ -7481,7 +7494,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     )}
 
                     <div
-                        ref={magazineScrollContainerRef}
+                        ref={(el) => {
+                            magazineScrollContainerRef.current = el;
+                            if (detailsBodyAnchorRef) {
+                                detailsBodyAnchorRef.current = el;
+                            }
+                        }}
                         id="magazine-scroll-container"
                         className={`${isStaticMockup ? 'overflow-hidden h-auto' : 'flex-grow relative min-h-0'} ${isMagazineViewOpen ? `overflow-y-auto ${LayoutSizes.zineCanvasPadding} scrollbar-thin scrollbar-thumb-zinc-800 overflow-x-clip zine-print-unlock` : 'overflow-hidden'}`}
                         onScroll={isMagazineViewOpen ? handleScroll : undefined}
@@ -8107,6 +8125,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         {!isStaticMockup && !isMagazineViewOpen && isProfileGenuinelyDisplayed && (
                             <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]' : 'bottom-6'} left-0 right-0 flex justify-center pointer-events-none z-50`}>
                                 <Button
+                                    ref={zineBtnRef}
+                                    data-testid="details-floating-zine-btn"
                                     variant="primary"
                                     size="toolbar"
                                     iconPosition="left"

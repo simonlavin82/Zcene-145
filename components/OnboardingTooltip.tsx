@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 
 interface OnboardingTooltipProps {
   content: string | React.ReactNode;
-  position: 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-right' | 'bottom-left';
+  position: 'top' | 'bottom' | 'left' | 'right' | 'right-bottom' | 'top-left' | 'top-right' | 'bottom-right' | 'bottom-left';
   onDismiss?: () => void;
   isVisible: boolean;
   className?: string;
   showArrow?: boolean;
   anchorRef?: React.RefObject<HTMLElement | null>;
+  safeInsets?: { top?: number; right?: number; bottom?: number; left?: number };
+  stepId?: string;
 }
 
 const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
@@ -18,7 +20,9 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
   isVisible,
   className = '',
   showArrow = true,
-  anchorRef
+  anchorRef,
+  safeInsets,
+  stepId,
 }) => {
   const [coords, setCoords] = useState({ top: 0, left: 0 });
   const [arrowStyle, setArrowStyle] = useState<React.CSSProperties>({});
@@ -32,8 +36,12 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
     const anchorRect = anchorRef.current.getBoundingClientRect();
     const tooltipRect = tooltipRef.current.getBoundingClientRect();
     
-    // Check if the anchor is actually visible in the DOM
-    if (anchorRect.width === 0 && anchorRect.height === 0) {
+    // Check if the anchor is actually visible in the DOM and within the horizontal viewport
+    if (
+      (anchorRect.width === 0 && anchorRect.height === 0) ||
+      anchorRect.right <= 0 ||
+      anchorRect.left >= window.innerWidth
+    ) {
       setHasPositioned(false);
       return;
     }
@@ -59,6 +67,10 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
         top = anchorRect.top + anchorRect.height / 2 - tooltipRect.height / 2;
         left = anchorRect.right + margin;
         break;
+      case 'right-bottom':
+        top = anchorRect.bottom - tooltipRect.height;
+        left = anchorRect.right + margin;
+        break;
       case 'top-left':
         top = anchorRect.top - tooltipRect.height - margin;
         left = anchorRect.left;
@@ -77,13 +89,16 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
         break;
     }
 
-    const padding = 10;
+    const padLeft = safeInsets?.left ?? 10;
+    const padRight = safeInsets?.right ?? 10;
+    const padTop = safeInsets?.top ?? 10;
+    const padBottom = safeInsets?.bottom ?? 10;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
 
-    // Clamping to viewport
-    const clampedLeft = Math.max(padding, Math.min(left, viewportWidth - tooltipRect.width - padding));
-    const clampedTop = Math.max(padding, Math.min(top, viewportHeight - tooltipRect.height - padding));
+    // Clamping to viewport with optional safeInsets
+    const clampedLeft = Math.max(padLeft, Math.min(left, Math.max(padLeft, viewportWidth - tooltipRect.width - padRight)));
+    const clampedTop = Math.max(padTop, Math.min(top, Math.max(padTop, viewportHeight - tooltipRect.height - padBottom)));
 
     // Arrow Positioning logic: Calculate where the anchor center is relative to the tooltip's top-left
     const arrowPadding = 16; 
@@ -94,7 +109,7 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
     const verticalArrowPos = anchorCenterVertical - clampedTop;
 
     const newArrowStyle: React.CSSProperties = {};
-    if (position.includes('top') || position.includes('bottom')) {
+    if (position.startsWith('top') || position.startsWith('bottom')) {
       newArrowStyle.left = `${Math.max(arrowPadding, Math.min(horizontalArrowPos, tooltipRect.width - arrowPadding))}px`;
       newArrowStyle.transform = 'translateX(-50%)';
     } else {
@@ -105,42 +120,70 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
     setArrowStyle(newArrowStyle);
     setCoords({ top: clampedTop, left: clampedLeft });
     setHasPositioned(true);
-  }, [anchorRef, position]);
+  }, [anchorRef, position, safeInsets?.top, safeInsets?.right, safeInsets?.bottom, safeInsets?.left]);
 
   // Handle updates when anchor or tooltip dimensions change
   useEffect(() => {
-    if (!isVisible) return;
-    
-    const anchorEl = anchorRef?.current;
-    const tooltipEl = tooltipRef.current;
-    
-    if (!anchorEl) return;
+    if (!isVisible) {
+      setHasPositioned(false);
+      return;
+    }
 
-    const observer = new ResizeObserver(() => {
-      if (rafId.current) cancelAnimationFrame(rafId.current);
-      rafId.current = requestAnimationFrame(updatePosition);
-    });
+    let cancelled = false;
+    let observer: ResizeObserver | null = null;
+    let retryRafId: number | null = null;
+    let timer1: ReturnType<typeof setTimeout> | null = null;
+    let timer2: ReturnType<typeof setTimeout> | null = null;
+    let timer3: ReturnType<typeof setTimeout> | null = null;
+    let listenersAttached = false;
 
-    observer.observe(anchorEl);
-    if (tooltipEl) observer.observe(tooltipEl);
+    const attachAndMeasure = (anchorEl: HTMLElement) => {
+      if (cancelled) return;
+      observer = new ResizeObserver(() => {
+        if (rafId.current) cancelAnimationFrame(rafId.current);
+        rafId.current = requestAnimationFrame(updatePosition);
+      });
 
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+      observer.observe(anchorEl);
+      if (tooltipRef.current) observer.observe(tooltipRef.current);
 
-    // Initial position trigger
-    updatePosition();
-    
-    // Additional triggers to ensure correct positioning after layout settling
-    const timer1 = setTimeout(updatePosition, 100);
-    const timer2 = setTimeout(updatePosition, 500);
+      window.addEventListener('resize', updatePosition);
+      window.addEventListener('scroll', updatePosition, true);
+      listenersAttached = true;
+
+      // Initial position trigger
+      updatePosition();
+
+      // Additional triggers to ensure correct positioning after layout settling (e.g., 300ms mobile slider)
+      timer1 = setTimeout(updatePosition, 100);
+      timer2 = setTimeout(updatePosition, 340);
+      timer3 = setTimeout(updatePosition, 500);
+    };
+
+    const tryAttach = (attempt: number) => {
+      if (cancelled) return;
+      const anchorEl = anchorRef?.current;
+      if (anchorEl) {
+        attachAndMeasure(anchorEl);
+      } else if (attempt < 10) {
+        retryRafId = requestAnimationFrame(() => tryAttach(attempt + 1));
+      }
+    };
+
+    tryAttach(0);
 
     return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      cancelled = true;
+      if (retryRafId !== null) cancelAnimationFrame(retryRafId);
+      if (observer) observer.disconnect();
+      if (listenersAttached) {
+        window.removeEventListener('resize', updatePosition);
+        window.removeEventListener('scroll', updatePosition, true);
+      }
       if (rafId.current) cancelAnimationFrame(rafId.current);
-      clearTimeout(timer1);
-      clearTimeout(timer2);
+      if (timer1) clearTimeout(timer1);
+      if (timer2) clearTimeout(timer2);
+      if (timer3) clearTimeout(timer3);
     };
   }, [isVisible, updatePosition, anchorRef]);
 
@@ -151,6 +194,7 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
     bottom: 'bottom-full border-b-primary',
     left: 'left-full border-l-primary',
     right: 'right-full border-r-primary',
+    'right-bottom': 'right-full border-r-primary',
     'top-left': 'top-full border-t-primary',
     'top-right': 'top-full border-t-primary',
     'bottom-right': 'bottom-full border-b-primary',
@@ -160,6 +204,8 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
   const tooltipElement = (
     <div 
       ref={tooltipRef}
+      data-testid="onboarding-tooltip"
+      data-onboarding-step={stepId}
       style={{ 
         position: 'fixed', 
         top: coords.top, 
@@ -168,7 +214,7 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
         opacity: hasPositioned ? 1 : 0,
         transition: 'opacity 0.2s ease-in-out'
       }}
-      className={`z-[9999] w-64 print:hidden ${className}`}
+      className={`z-[80] w-[228px] sm:w-64 print:hidden ${className}`}
     >
       <div className="bg-primary text-brand-black p-4 rounded-xl shadow-2xl relative">
         <div className="text-sm font-medium leading-relaxed">
@@ -176,6 +222,8 @@ const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
         </div>
         {onDismiss && (
           <button 
+            type="button"
+            aria-label="Dismiss tip"
             onClick={(e) => { e.stopPropagation(); onDismiss(); }}
             className="absolute -top-2 -right-2 w-6 h-6 flex items-center justify-center rounded-xl bg-zinc-800 text-white shadow-lg hover:bg-zinc-700 transition-colors border border-zinc-700"
           >

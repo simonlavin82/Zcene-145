@@ -5043,7 +5043,7 @@ const App: React.FC = () => {
         const currentProfile = {
           displayName: 'Sandbox User',
           email: 'sandbox@zcene.online',
-          onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true },
+          onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true, step6: true },
           ...profile,
           ...updates
         };
@@ -9845,7 +9845,7 @@ const App: React.FC = () => {
         const initialProfile = {
           email: user.email || '',
           displayName: user.displayName || '',
-          onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true }
+          onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true, step6: true }
         };
         setProfile(initialProfile);
         setDoc(userRef, initialProfile, { merge: true }).catch(console.error);

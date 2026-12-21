@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 39 test suites (1120 unit/integration tests; backend subset: 11 suites, 295 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 40 test suites (1126 unit/integration tests; backend subset: 11 suites, 295 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (39 test files, 1120 offline deterministic tests)
+# Run entire full-stack regression test suite (40 test files, 1126 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 295 offline tests)
@@ -131,6 +131,9 @@ npx vitest run tests/v49_6-label-canonicalization-and-reconciliation.test.tsx
 # Run V49.7 Zine 1-Tap Wikimedia Commons Image Picker, Artist-Only Chip Fix & Deep Cut 1-Tap Album Artwork Switcher tests
 npx vitest run tests/v49_7-zine-media-and-artwork-switcher.test.tsx
 
+# Run V49.8 5-Step Onboarding Walkthrough, Anchor/Collision Fixes & Empty-State Parity tests
+npx vitest run tests/v49_8-onboarding-walkthrough.test.tsx
+
 # Or run with UI for visual tracing:
 npx vitest --ui
 \`\`\`
@@ -220,6 +223,8 @@ npx vitest --ui
     *   *Assertion (Single-Source \`shared/labelRules.json\` Parity Across Cloud Run, Functions & Frontend):* Validates \`shared/labelRules.json\` + \`shared/labelNormalization.ts\` (\`normalizeCanonicalLabelId\`, \`cleanCanonicalLabelDisplayName\`, \`minRootLength: 2\`, stopword root guardrails, and exact \`CANONICAL_LABEL_SLUG_ALIASES\` lockstep across \`shared\`, \`shared/multiSceneUtils.ts\`, \`services/artistCacheService.ts\`, \`functions/src/services/curatorService.ts\`, and \`server.js\`), fixing \`readLabelCacheMany\` (\`normalizeLabelId\`), \`getEntityDocWithRedirect\` upfront label canonicalization, and Cloud Run \`/api/label/:id\` + \`triggerReSynthesis\` (\`labelId\` lookup, never \`artistId\`), plus strictly read-only \`scripts/auditDuplicateLabels.cjs\`.
     *   *Assertion (Backend Step 4B & Dual Step 3B Final Hop Multi-Label Edge Reconciliation):* Validates \`reconcileSceneLabelLinks\` (Step 4B) and \`reconcileMultiSceneLabelLinks\` (wired on both Step 3B Direct Hit / \`overarching_only\` and live Final Hop assembly branches in \`processCurationJob.ts\`) deterministically linking artists to all matching existing scene Label nodes at \`$0\` AI cost (\`weight: 0.7\`) across 3 high-precision signals (ISO-guarded cross-scene sibling label edges inheriting Column 2 directional copy, explicit artist label metadata including optional \`details.labels?: string[]\` on \`ARTIST_NODE_DETAILS_SCHEMA\` for solo 1-scene reconciliation, and hydrated Label \`notableArtists\` / structured \`discography\` exact artist matching without substring bleed or \`artist.summary\` prose scanning), strictly enforcing the zero-new-nodes contract, backward compatibility with legacy cached \`/artists\` docs, Option A map-synced \`DetailsPanel\` \`LABEL\` display, frozen coordinates, and 100% Gravity \`Lineage\` invariance.
     *   *Assertion (Non-Admin Project Clone Rules & Error Feedback, \`tests/v46-phase1-security-audit.test.tsx\`):* Validates \`firestore.rules\` permits solely \`incoming().generationType == 'Clone'\` on client project \`create\` (blocking paid/server generation types on \`create\` and locking \`generationType\` immutable on \`update\`), \`handleDuplicateProject\` strips all server/transient fields, \`applyLocalTopologyHit\` omits \`generationType: 'Direct Hit'\` on client \`setDoc\`, and \`handleSaveToDashboard\` / \`handleDuplicateProject\` surface user-facing error toasts on write failure.
+20. **5-Step Onboarding Walkthrough, Legacy-Safe \`step6\` Arming, Collision-Free Anchors & Empty-State Parity (\`v49.8\`, \`tests/v49_8-onboarding-walkthrough.test.tsx\`):**
+    *   *Assertion (Copy, Legacy Safety, Layering & Mobile Slider Settle):* Validates exact 5-step US English copy (zero em-dashes) across \`GraphPage.tsx\`, \`DetailsPanel.tsx\`, \`DesignSystem.tsx\` \`#onboarding-flow\` (with \`print-preserve-surface\` / \`zcene-print-keep\`), and \`HelpPage.tsx\` (\`Restart Walkthrough\`), aligned 5-scene \`Create Your Zcene\` empty-state parity in both \`GraphPage.tsx\` and \`DetailsPanel.tsx\`, legacy-safe \`step6: false\` arming upon \`step5\` completion (never re-triggering completed users/guests with \`step6 === undefined\`), removal of \`animate-pulse\` on \`Create Zcene\`, \`z-[80]\` overlay layering, \`mobileFilterBtnRef\` (\`right-bottom\`), \`detailsBodyAnchorRef\` (desktop \`left\`), \`deepCutTabRef\` (mobile \`top\` with \`safeInsets.right = 68\`), and \`zineBtnRef\` (320ms mobile settle + off-screen horizontal suppression).
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 

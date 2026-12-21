@@ -1009,13 +1009,13 @@ const ZceneEmptyState: React.FC<{ onNavigate: (view: View) => void }> = ({ onNav
       </button>
     </div>
     <div className="mt-3 text-zinc-400 text-xs space-y-4">
-      <p className="text-center px-4 leading-relaxed">Start with a root artist for Scene 1, then add another scene to connect worlds with an automatic Bridge Scene across genres, labels, origins, and eras.</p>
+      <p className="text-center px-4 leading-relaxed">Build a single-root map, or stack up to 5 scenes to blend artists across genres, labels, origins, and eras.</p>
       <div className="text-left bg-zinc-800/30 p-5 rounded-xl border border-zinc-700/50 mx-4 text-xs">
         <p className="font-medium text-zinc-200 mb-2">How it works</p>
         <ol className="list-decimal list-inside space-y-1.5 text-zinc-400 leading-normal">
-          <li>Add a root artist to build Scene 1 (or pick from your library).</li>
-          <li>Add another scene to auto-create a Bridge Scene connecting two worlds (edit or remove it via ...).</li>
-          <li>Create your Zcene to explore the constellation and read the multi-scene Zine.</li>
+          <li>Add a root artist to start Scene 1, or pick from your Library.</li>
+          <li>Stack up to 5 scenes to auto-create a Bridge Scene between them (edit or remove via ...).</li>
+          <li>Create your Zcene to explore Connections, Deep Cuts, and the full Zine.</li>
         </ol>
       </div>
     </div>
@@ -1616,11 +1616,15 @@ const GraphPage: React.FC<GraphPageProps> = ({
   const mobileGraphAreaRef = useRef<HTMLDivElement>(null);
   const desktopGraphAreaRef = useRef<HTMLDivElement>(null);
   const mobileLegendAreaRef = useRef<HTMLDivElement>(null);
+  const mobileFilterBtnRef = useRef<HTMLButtonElement>(null);
   const desktopLegendAreaRef = useRef<HTMLDivElement>(null);
 
   const deepCutTabRef = useRef<HTMLButtonElement>(null);
   const detailsCollapseBtnRef = useRef<HTMLButtonElement>(null);
+  const detailsBodyAnchorRef = useRef<HTMLDivElement>(null);
+  const zineBtnRef = useRef<HTMLButtonElement>(null);
   const mobileTabContainerRef = useRef<HTMLDivElement>(null);
+  const [isZineButtonMounted, setIsZineButtonMounted] = useState(false);
   
   const centerColumnRef = useRef<HTMLDivElement>(null);
   const [adSize, setAdSize] = useState<'small' | 'large'>('small');
@@ -1636,6 +1640,26 @@ const GraphPage: React.FC<GraphPageProps> = ({
     if (seeds.length > 0) return 'spiderweb';
     return 'artists';
   });
+
+  const [isMobileDetailsTabSettled, setIsMobileDetailsTabSettled] = useState<boolean>(
+    () => !isSmallScreen || activeTab === 'details'
+  );
+
+  useEffect(() => {
+    if (!isSmallScreen) {
+      setIsMobileDetailsTabSettled(true);
+      return;
+    }
+    if (activeTab !== 'details') {
+      setIsMobileDetailsTabSettled(false);
+      return;
+    }
+    setIsMobileDetailsTabSettled(false);
+    const timer = setTimeout(() => {
+      setIsMobileDetailsTabSettled(true);
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [isSmallScreen, activeTab]);
 
   const [isLibraryDialogOpen, setIsLibraryDialogOpen] = useState(false);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -1999,10 +2023,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
     step3: false,
     step4: false,
     step5: false,
+    step6: false,
   });
 
-  const updateOnboarding = useCallback((step: string) => {
-    const next = { ...onboardingProgress, [step]: true };
+  const visibleStep5Ref = useRef<boolean>(false);
+  visibleStep5Ref.current = Boolean(visibleTooltips.step5);
+
+  const applyOnboardingPatch = useCallback((patch: Record<string, boolean>) => {
+    const next = { ...onboardingProgress, ...patch };
     if (user) {
       onUpdateProfile({ onboardingProgress: next });
     } else {
@@ -2013,8 +2041,33 @@ const GraphPage: React.FC<GraphPageProps> = ({
         console.error(e);
       }
     }
-    setVisibleTooltips(prev => ({ ...prev, [step]: false }));
+    setVisibleTooltips(prev => {
+      const updated = { ...prev };
+      Object.entries(patch).forEach(([key, value]) => {
+        if (value) updated[key] = false;
+      });
+      return updated;
+    });
   }, [onboardingProgress, user, onUpdateProfile]);
+
+  const updateOnboarding = useCallback((step: string) => {
+    if (step === 'step5') {
+      applyOnboardingPatch(
+        onboardingProgress.step6 === true
+          ? { step5: true }
+          : { step5: true, step6: false }
+      );
+      return;
+    }
+    applyOnboardingPatch({ [step]: true });
+  }, [onboardingProgress.step6, applyOnboardingPatch]);
+
+  const handleMagazineViewToggleInternal = useCallback((isOpen: boolean) => {
+    if (isOpen && (!onboardingProgress.step5 || onboardingProgress.step6 === false)) {
+      applyOnboardingPatch({ step5: true, step6: true });
+    }
+    onUpdateIsMagazineViewOpen(isOpen);
+  }, [onboardingProgress.step5, onboardingProgress.step6, applyOnboardingPatch, onUpdateIsMagazineViewOpen]);
 
   useEffect(() => {
     if (!isActive) {
@@ -2050,22 +2103,31 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [user, onUpdateProfile, onNodeClick, onUpdateIsMagazineViewOpen, onShowToast]);
 
   useEffect(() => {
-    if (!isActive) {
-        setVisibleTooltips({ step1: false, step2: false, step3: false, step4: false, step5: false });
+    if (!isActive || isMagazineViewOpen || Boolean(isHydrating)) {
+        setVisibleTooltips({ step1: false, step2: false, step3: false, step4: false, step5: false, step6: false });
         return;
     }
     const isGraphVisible = isSmallScreen ? activeTab === 'spiderweb' : true;
     const isArtistsVisible = isSmallScreen ? activeTab === 'artists' : true;
+    const isDetailsVisibleInEffect = isSmallScreen ? activeTab === 'details' : !isDetailsPanelCollapsed;
     const hasData = data.nodes.length > 0;
-    const newVisibleTooltips = { step1: false, step2: false, step3: false, step4: false, step5: false };
+    const newVisibleTooltips = { step1: false, step2: false, step3: false, step4: false, step5: false, step6: false };
+    const isStep6Eligible =
+      onboardingProgress.step5 === true &&
+      onboardingProgress.step6 === false &&
+      isDetailsVisibleInEffect &&
+      isZineButtonMounted &&
+      (!isSmallScreen || isMobileDetailsTabSettled);
     
     if (isShareIdActive) {
-        // Guest/Share onboarding: restrict to step3, step5 (as a 2-step tour)
+        // Guest/Share onboarding: restrict to step3, step5, step6 (3-step tour)
         if (hasData && !isLoading) {
             if (!onboardingProgress.step3 && isGraphVisible) {
                 newVisibleTooltips.step3 = true;
-            } else if (!onboardingProgress.step5 && selectedNode) {
+            } else if (!onboardingProgress.step5 && selectedNode && (!isSmallScreen || activeTab === 'spiderweb')) {
                 newVisibleTooltips.step5 = true;
+            } else if (isStep6Eligible) {
+                newVisibleTooltips.step6 = true;
             }
         }
     } else {
@@ -2079,11 +2141,12 @@ const GraphPage: React.FC<GraphPageProps> = ({
             if (isArtistsVisible) newVisibleTooltips.step2 = true;
         } else if (hasData && !isLoading) {
             if (!onboardingProgress.step3 && isGraphVisible) newVisibleTooltips.step3 = true;
-            else if (!onboardingProgress.step5 && selectedNode) newVisibleTooltips.step5 = true;
+            else if (!onboardingProgress.step5 && selectedNode && (!isSmallScreen || activeTab === 'spiderweb')) newVisibleTooltips.step5 = true;
+            else if (isStep6Eligible) newVisibleTooltips.step6 = true;
         }
     }
     setVisibleTooltips(newVisibleTooltips);
-  }, [isActive, data.nodes.length, onboardingProgress, isSmallScreen, activeTab, isLoading, selectedNode, selectedSeedArtists, scenes, isShareIdActive]);
+  }, [isActive, isMagazineViewOpen, isHydrating, data.nodes.length, onboardingProgress, isSmallScreen, activeTab, isDetailsPanelCollapsed, isLoading, selectedNode, selectedSeedArtists, scenes, isShareIdActive, isZineButtonMounted, isMobileDetailsTabSettled]);
 
   useEffect(() => {
     if (isExpectingUpload && libraryArtists.length > 0) {
@@ -2187,15 +2250,21 @@ const GraphPage: React.FC<GraphPageProps> = ({
       
       if (isEntityNode) {
         if (!isSmallScreen) {
+          if (visibleStep5Ref.current && !onboardingProgress.step5) {
+            updateOnboarding('step5');
+          }
           setIsLeftPanelCollapsed(true);
           hasUserManuallyCollapsedDetailsRef.current = false;
           setIsDetailsPanelCollapsed(false);
         } else {
+          if (!onboardingProgress.step5) {
+            updateOnboarding('step5');
+          }
           setActiveTab('details');
         }
       }
     }
-  }, [onNodeClick, isSmallScreen]);
+  }, [onNodeClick, isSmallScreen, onboardingProgress.step5, updateOnboarding]);
 
   const handleMobileBannerStep = useCallback((node: Node) => {
     onNodeClick(node, true, { trackDeepCutOpen: false });
@@ -4008,7 +4077,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
             fullWidth
             onClick={handleApplyChanges}
             disabled={!isArtistPending || isLoading || isOverLimit || isPreFlightChecking}
-            className={`duration-500 ${visibleTooltips.step2 ? 'animate-pulse' : ''}`}
           >
             {isPreFlightChecking && (
               <span className="material-symbols-outlined !text-[14px] animate-spin text-brand-black">progress_activity</span>
@@ -4566,8 +4634,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
           onCancelGlobalLoading={onCancelGeneration} 
           unreadCount={systemError ? 0 : unreadDetailsCount} 
           collapseBtnRef={isSmallScreen ? undefined : detailsCollapseBtnRef}
+          detailsBodyAnchorRef={isSmallScreen ? undefined : detailsBodyAnchorRef}
+          zineBtnRef={zineBtnRef}
+          onZineButtonVisibilityChange={setIsZineButtonMounted}
           isMagazineViewOpen={isMagazineViewOpen} 
-          onMagazineViewToggle={onUpdateIsMagazineViewOpen} 
+          onMagazineViewToggle={handleMagazineViewToggleInternal} 
           chatHistories={chatHistories} 
           onUpdateChatHistories={onUpdateChatHistories} 
           isActive={isActive} 
@@ -4601,10 +4672,11 @@ const GraphPage: React.FC<GraphPageProps> = ({
             backgroundPosition: 'center'
         }}
     >
-        <OnboardingTooltip isVisible={visibleTooltips.step1} content="Add a root artist to start Scene 1: type a name or pick from your library. Add another scene below to connect worlds with an automatic Bridge Scene." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
-        <OnboardingTooltip isVisible={visibleTooltips.step2} content="Click here to create your Zcene from your selected artists and see the connections visually." position="top" anchorRef={createZceneBtnRef} onDismiss={() => updateOnboarding('step2')} />
-        <OnboardingTooltip isVisible={visibleTooltips.step3} content="Pan, zoom and toggle node types to focus on what matters most: Roots, Artists, Genres, Labels, Origins, Founded." position={isSmallScreen ? "top" : "bottom"} anchorRef={isSmallScreen ? mobileLegendAreaRef : desktopLegendAreaRef} onDismiss={() => updateOnboarding('step3')} />
-        <OnboardingTooltip isVisible={visibleTooltips.step5} content="This is the Deep Cut, explore bios, connections, and insights." position={isSmallScreen ? "bottom" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsCollapseBtnRef} onDismiss={() => updateOnboarding('step5')} />
+        <OnboardingTooltip stepId="step1" isVisible={visibleTooltips.step1} content="Type a root artist or pick from your Library to start." position="bottom" anchorRef={artistInputRef} onDismiss={() => updateOnboarding('step1')} />
+        <OnboardingTooltip stepId="step2" isVisible={visibleTooltips.step2} content="Build your Zcene now, or add another scene to blend with a Bridge." position="top" anchorRef={createZceneBtnRef} onDismiss={() => updateOnboarding('step2')} />
+        <OnboardingTooltip stepId="step3" isVisible={visibleTooltips.step3} content="Pan and zoom the map, or toggle filters to focus your view." position={isSmallScreen ? "right-bottom" : "bottom"} anchorRef={isSmallScreen ? mobileFilterBtnRef : desktopLegendAreaRef} onDismiss={() => updateOnboarding('step3')} />
+        <OnboardingTooltip stepId="step5" isVisible={visibleTooltips.step5} content="Explore Deep Cuts for bios, Gravity, Selected Works, and audio previews." position={isSmallScreen ? "top" : "left"} anchorRef={isSmallScreen ? deepCutTabRef : detailsBodyAnchorRef} safeInsets={isSmallScreen ? { right: 68 } : undefined} onDismiss={() => updateOnboarding('step5')} />
+        <OnboardingTooltip stepId="step6" isVisible={visibleTooltips.step6} content="Open the Zine to read full editorials and customize with photos and notes." position="top" anchorRef={zineBtnRef} safeInsets={{ right: 16, left: 16 }} onDismiss={() => updateOnboarding('step6')} />
 
         <input type="file" accept=".csv,.txt,.xml" ref={fileInputRef} onChange={handleFileChange} className="hidden" />
         <LibraryDialog
@@ -4779,7 +4851,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                             <div className="w-full flex-shrink-0 flex flex-col min-h-0 overflow-hidden relative">
                                 <div className="h-full flex flex-col overflow-hidden">
 
-                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} activeNodes={activeNodes} pinnedNodes={pinnedNodes} onNodeClick={handleNodeClickInternal} onMobileBannerStep={handleMobileBannerStep} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} isMagazineViewOpen={isMagazineViewOpen} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} cameraFocusedSceneId={effectiveCameraFocusedSceneId} onCameraSceneFocusChange={setCameraFocusedSceneId} onJumpToScene={handleJumpToScene} sceneStopNumbers={sceneStopNumbers} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
+                                    <div className="flex-grow relative min-h-0 bg-zinc-900" ref={mobileGraphAreaRef}>{(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 bg-zinc-900/60 backdrop-blur-md z-[90] flex flex-col items-center justify-center gap-4 pointer-events-auto px-6 sm:px-8"><LoadingSpinner subtext={loadingSubtext} /></div>)}{isFirstGeneration && !(isLoading || isHydrating || (data.nodes.length > 0 && isSimulationSettling)) && (<div className="absolute inset-0 z-10 flex items-center justify-center text-center p-8 pointer-events-none"><ZceneEmptyState onNavigate={onNavigate} /></div>)}{data.nodes.length > 0 && (<MusicGraph data={data} libraryArtists={memoizedLibraryArtists} seedArtists={memoizedSeedArtists} activeNodes={activeNodes} pinnedNodes={pinnedNodes} onNodeClick={handleNodeClickInternal} onMobileBannerStep={handleMobileBannerStep} selectedNode={selectedNode} peekedNode={peekedNode} isSmallScreen={isSmallScreen} isPassiveSelection={isPassiveSelection} isMagazineViewOpen={isMagazineViewOpen} activeFilters={activeFilters} searchQuery={searchQuery} setSearchQuery={setSearchQuery} toggleFilter={toggleFilterInternal} legendConfig={legendConfig} legendOrder={legendOrder} legendRef={mobileLegendAreaRef} compactFilterBtnRef={mobileFilterBtnRef} onInteraction={handleGraphInteraction} onLegendInteraction={handleLegendInteraction} isGuest={isGuest} detailsCache={detailsCache} isActive={isActive} scenes={scenes} activeSceneId={activeSceneId} crossSceneLinks={crossSceneLinks} focusedSceneCluster={focusedSceneCluster} cameraFocusedSceneId={effectiveCameraFocusedSceneId} onCameraSceneFocusChange={setCameraFocusedSceneId} onJumpToScene={handleJumpToScene} sceneStopNumbers={sceneStopNumbers} reorderCameraSignal={reorderCameraSignal} dimmedSceneIds={dimmedSceneIds} dimmedDuplicateSceneIds={dimmedDuplicateSceneIds} sceneDuplicateCounts={sceneDuplicateCounts} onToggleDimScene={toggleDimScene} onToggleDimDuplicates={toggleDimDuplicates} onSimulationComplete={handleSimulationComplete} onCoordinatesSettled={onCoordinatesSettled} />)}</div>
                                 </div>
                             </div>
                             <div className={`w-full flex-shrink-0 h-full flex flex-col min-h-0 overflow-hidden relative`}>
