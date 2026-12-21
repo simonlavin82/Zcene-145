@@ -893,6 +893,114 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       expect(slice).not.toContain('\u2014');
     });
 
+    it('standardizes Option A hero artwork frame, micro-bleed hover, unified radial halo, and z-[25] inset glass bezel across Deep Cuts, Zine Reading, and Zine Edit', () => {
+      const onSwapArtistArtwork = vi.fn();
+      const assertArtworkStack = (modeLabel: string) => {
+        const wrapper = screen.getByTestId('artist-artwork-wrapper');
+        expect(wrapper.className, modeLabel).toContain('group/artwork');
+
+        const halo = screen.getByTestId('artist-artwork-halo');
+        expect(halo.className, modeLabel).toContain('print:hidden');
+        expect(halo.className, modeLabel).toContain('rounded-full');
+        expect(halo.className, modeLabel).toContain('opacity-30');
+        expect(halo.className, modeLabel).toContain('group-hover/artwork:opacity-55');
+        expect(halo.className, modeLabel).toContain('group-hover/artwork:scale-105');
+        expect(halo.getAttribute('style') || '', modeLabel).toContain('radial-gradient(circle at center, var(--scene-accent, transparent) 0%, transparent 72%)');
+
+        const frame = screen.getByTestId('artist-artwork-frame');
+        expect(frame.className, modeLabel).toContain('rounded-xl');
+        expect(frame.className, modeLabel).toContain('isolate');
+        expect(frame.className, modeLabel).not.toContain('ring-inset');
+        expect(frame.className, modeLabel).not.toContain('rounded-lg');
+
+        const artworkImg = frame.querySelector('img[alt="Glassjaw"]') as HTMLImageElement;
+        expect(artworkImg, modeLabel).not.toBeNull();
+        expect(artworkImg.className, modeLabel).toContain('scale-[1.03]');
+        expect(artworkImg.className, modeLabel).toContain('group-hover/artwork:scale-[1.06]');
+        expect(artworkImg.className, modeLabel).toContain('duration-300');
+        expect(artworkImg.className, modeLabel).toContain('rounded-[inherit]');
+        expect(artworkImg.className, modeLabel).not.toContain('scale-105');
+        expect(artworkImg.className, modeLabel).not.toContain('group-hover:scale-100');
+
+        const bezel = screen.getByTestId('artist-artwork-bezel');
+        expect(bezel.className, modeLabel).toContain('z-[25]');
+        expect(bezel.className, modeLabel).toContain('pointer-events-none');
+        expect(bezel.className, modeLabel).toContain('rounded-[inherit]');
+        expect(bezel.className, modeLabel).toContain('ring-1');
+        expect(bezel.className, modeLabel).toContain('ring-inset');
+        expect(bezel.className, modeLabel).toContain('ring-white/12');
+        expect(bezel.className, modeLabel).toContain('group-hover/artwork:ring-white/30');
+        expect(bezel.className, modeLabel).toContain('print:ring-zinc-300');
+
+        const swapBtn = screen.getByTestId('artist-artwork-swap-btn');
+        expect(swapBtn.className, modeLabel).toContain('z-40');
+        expect(swapBtn.className, modeLabel).toContain('rounded-md');
+        expect(swapBtn.className, modeLabel).toContain('md:group-hover/artwork:opacity-100');
+        expect(swapBtn.className, modeLabel).toContain('print:hidden');
+      };
+
+      const { rerender } = render(
+        <DetailsPanel
+          {...makeBaseDetailsPanelProps({
+            onSwapArtistArtwork,
+          })}
+        />
+      );
+      assertArtworkStack('deep-cuts');
+
+      rerender(
+        <DetailsPanel
+          {...makeBaseDetailsPanelProps({
+            isMagazineViewOpen: true,
+            isGuest: false,
+            onUpdateZineImages: vi.fn(),
+            onSwapArtistArtwork,
+          })}
+        />
+      );
+      assertArtworkStack('zine-reading');
+
+      fireEvent.click(screen.getByTestId('zine-edit-toggle-btn'));
+      assertArtworkStack('zine-edit');
+    });
+
+    it('harmonizes AudioPreviewPlayer play disc hover, MusicGraph snippet z-[25] bezels, and DesignSystem artwork frame specs', () => {
+      const audioSrc = fs.readFileSync(path.resolve(__dirname, '../components/AudioPreviewPlayer.tsx'), 'utf8');
+      expect(audioSrc).toContain('group-hover/artwork:scale-105');
+
+      const graphSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf8');
+      const snippetMatches = graphSrc.match(/data-testid="snippet-artist-thumbnail"[\s\S]{0,1200}?ring-white\/12/g) || [];
+      expect(snippetMatches.length).toBe(2);
+      for (const snippet of snippetMatches) {
+        expect(snippet).toContain('relative isolate w-11 h-11 rounded-lg');
+        expect(snippet).toContain('z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12');
+      }
+
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
+      expect(dsSrc).toContain('Album Artwork Frame &amp; Contextual Hover Effect');
+      const sectionStart = dsSrc.indexOf('Album Artwork Frame &amp; Contextual Hover Effect');
+      const sectionEnd = dsSrc.indexOf('Connections Feature Visual', sectionStart);
+      const sectionSlice = dsSrc.slice(sectionStart, sectionEnd);
+      expect(sectionSlice).toContain('ds-artwork-specimen-${specimen.id}');
+      expect(sectionSlice).toContain("id: 'bright'");
+      expect(sectionSlice).toContain("id: 'muted'");
+      expect(sectionSlice).toContain('print-preserve-surface');
+      expect(sectionSlice).toContain('zcene-print-keep');
+      expect(sectionSlice).toContain('rounded-xl');
+      expect(sectionSlice).toContain('rounded-md');
+      expect(sectionSlice).toContain('z-[25]');
+      expect(sectionSlice).not.toMatch(/https?:\/\//);
+      expect(sectionSlice).not.toContain('\u2014');
+
+      const switcherStart = dsSrc.indexOf('<section id="album-cover-switcher"');
+      const switcherEnd = dsSrc.indexOf('<section id="advertisement"', switcherStart);
+      const switcherSlice = dsSrc.slice(switcherStart, switcherEnd);
+      expect(switcherSlice).toContain('rounded-xl overflow-hidden');
+      expect(switcherSlice).toContain('rounded-md');
+      expect(switcherSlice).toContain('z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12');
+      expect(switcherSlice).not.toContain('\u2014');
+    });
+
     it('preserves compacted detailsCache inside handleSaveToDashboard for /z/:id clone parity', () => {
       const appSource = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
       const startIdx = appSource.indexOf('const handleSaveToDashboard = useCallback');

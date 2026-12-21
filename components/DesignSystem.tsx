@@ -1614,17 +1614,101 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
 
-                                <div className="space-y-6">
-                                    <h3 className="text-xl font-medium text-zinc-200">Artwork Containers</h3>
-                                    <p className="text-sm text-zinc-400 leading-relaxed">
-                                        Artwork containers rendered against dynamic background glows must use an ultra-dark drop shadow and an inset subtle white highlight to separate cleanly without looking "boxed-in". We avoid outer black strokes.
-                                    </p>
-                                    <div className="space-y-4 pt-2">
-                                        <div>
-                                            <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">Floating Artwork Classes</p>
-                                            <code className="text-xs font-mono text-primary bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 block overflow-x-auto whitespace-nowrap">
-                                                ring-1 ring-white/10 ring-inset
-                                            </code>
+                                <div className="space-y-6 md:col-span-2">
+                                    <div>
+                                        <h3 className="text-xl font-medium text-zinc-200">Album Artwork Frame &amp; Contextual Hover Effect</h3>
+                                        <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mt-2">
+                                            Hero artist album sleeves in both <strong>Deep Cuts</strong> and <strong>Zine View</strong> use a soft outer contextual halo driven by <code className="text-xs font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">--scene-accent</code> paired with a crisp neutral glass bezel on <code className="text-xs font-mono text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded">z-[25]</code>. Hovering activates the halo, bezel, micro-bleed inward zoom, audio play disc, and cover-swap trigger through a shared <code className="text-xs font-mono text-zinc-300 bg-zinc-950 px-1.5 py-0.5 rounded">group/artwork</code> wrapper while keeping the sleeve frame stationary so anchored popovers never shift.
+                                        </p>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                                        {/* Interactive Zero-Network-Fetch Specimens */}
+                                        <div className="zcene-print-keep grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                            {[
+                                                {
+                                                    id: 'bright',
+                                                    label: 'Bright Accent',
+                                                    caption: 'High-chroma red sleeve (hover to inspect)',
+                                                    accent: 'rgb(225, 45, 57)',
+                                                    sleeveBg: 'linear-gradient(135deg, #b91c1c 0%, #450a0a 58%, #18181b 100%)',
+                                                },
+                                                {
+                                                    id: 'muted',
+                                                    label: 'Muted Accent',
+                                                    caption: 'Low-chroma charcoal sleeve (hover to inspect)',
+                                                    accent: 'rgb(113, 113, 122)',
+                                                    sleeveBg: 'linear-gradient(135deg, #52525b 0%, #27272a 55%, #09090b 100%)',
+                                                },
+                                            ].map((specimen) => (
+                                                <div
+                                                    key={specimen.id}
+                                                    data-testid={`ds-artwork-specimen-${specimen.id}`}
+                                                    className="print-preserve-surface rounded-xl border border-zinc-800 bg-zinc-900/70 p-6 flex flex-col items-center gap-4 overflow-hidden"
+                                                    style={{ '--scene-accent': specimen.accent } as React.CSSProperties}
+                                                >
+                                                    <div className="group/artwork relative mx-auto w-fit cursor-pointer">
+                                                        <div
+                                                            aria-hidden="true"
+                                                            className="absolute inset-[-18%] rounded-full blur-2xl pointer-events-none print:hidden z-0 opacity-30 group-hover/artwork:opacity-55 group-hover/artwork:scale-105 transition-[opacity,transform] duration-500 ease-out"
+                                                            style={{ background: 'radial-gradient(circle at center, var(--scene-accent, transparent) 0%, transparent 72%)' }}
+                                                        />
+                                                        <div className="w-36 h-36 flex-shrink-0 mx-auto bg-zinc-900 overflow-hidden isolate relative rounded-xl z-10 shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]">
+                                                            <div
+                                                                className="relative w-full h-full rounded-[inherit] scale-[1.03] group-hover/artwork:scale-[1.06] transition-transform duration-300 ease-out z-20 flex items-center justify-center"
+                                                                style={{ background: specimen.sleeveBg }}
+                                                            >
+                                                                <span className="material-symbols-outlined !text-[40px] text-white/20 select-none">album</span>
+                                                            </div>
+                                                            <div
+                                                                aria-hidden="true"
+                                                                className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 transition-colors duration-300 print:ring-zinc-300"
+                                                            />
+                                                            <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none print:hidden">
+                                                                <div className="w-11 h-11 rounded-full bg-black/35 border border-white/15 flex items-center justify-center transition-transform duration-200 group-hover/artwork:scale-105">
+                                                                    <span className="material-symbols-outlined !text-[20px] text-white/90 translate-x-[1px]">play_arrow</span>
+                                                                </div>
+                                                            </div>
+                                                            <div className="absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-md bg-zinc-950/80 border border-white/15 backdrop-blur-sm text-zinc-200 flex items-center justify-center transition-opacity duration-150 opacity-75 md:opacity-0 md:group-hover/artwork:opacity-100 print:hidden">
+                                                                <span className="material-symbols-outlined !text-[15px] leading-none">photo_library</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-center space-y-0.5 relative z-10">
+                                                        <p className="text-xs font-medium text-white">{specimen.label}</p>
+                                                        <p className="text-[11px] text-zinc-400">{specimen.caption}</p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {/* Layer Stack & Token Rules */}
+                                        <div className="space-y-4">
+                                            <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2.5 zcene-print-keep">
+                                                <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-widest">6-Layer Z-Index Stack</h4>
+                                                <ul className="space-y-1.5 text-xs text-zinc-400 leading-relaxed font-mono">
+                                                    <li><span className="text-primary">z-0</span> Ambient Halo: <span className="text-zinc-300">inset-[-18%] rounded-full blur-2xl opacity-30 group-hover/artwork:opacity-55 group-hover/artwork:scale-105 print:hidden</span></li>
+                                                    <li><span className="text-primary">z-10</span> Sleeve Frame: <span className="text-zinc-300">rounded-xl overflow-hidden isolate</span> (stationary)</li>
+                                                    <li><span className="text-primary">z-20</span> Artwork Image: <span className="text-zinc-300">rounded-[inherit] scale-[1.03] group-hover/artwork:scale-[1.06] duration-300 ease-out</span></li>
+                                                    <li><span className="text-primary">z-[25]</span> Inset Glass Bezel: <span className="text-zinc-300">rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 print:ring-zinc-300</span></li>
+                                                    <li><span className="text-primary">z-30</span> Audio Preview Disc: <span className="text-zinc-300">group-hover/artwork:scale-105 print:hidden</span></li>
+                                                    <li><span className="text-primary">z-40</span> Cover Switcher Trigger: <span className="text-zinc-300">bottom-1.5 right-1.5 w-7 h-7 rounded-md print:hidden</span></li>
+                                                </ul>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <div className="p-4 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                                    <h4 className="text-xs font-semibold text-white uppercase tracking-wider">Concentric Corner Geometry</h4>
+                                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                                        Hero sleeves use <code className="text-zinc-300 font-mono">rounded-xl</code> (12px) with a 6px corner inset (<code className="text-zinc-300 font-mono">bottom-1.5 right-1.5</code>) and a <code className="text-zinc-300 font-mono">rounded-md</code> (6px) cover trigger so corners stay concentric (<code className="text-zinc-300 font-mono">6 + 6 = 12</code>). Compact 44px snippet and picker thumbnails stay <code className="text-zinc-300 font-mono">rounded-lg</code> (8px) with a dedicated <code className="text-zinc-300 font-mono">z-[25]</code> inset bezel.
+                                                    </p>
+                                                </div>
+                                                <div className="p-4 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                                    <h4 className="text-xs font-semibold text-white uppercase tracking-wider">Micro-Bleed Scale &amp; Print Safety</h4>
+                                                    <p className="text-xs text-zinc-400 leading-relaxed">
+                                                        Resting at <code className="text-zinc-300 font-mono">scale-[1.03]</code> trims baked-in 1 to 2px square JPEG borders before hovering zooms gently inward to <code className="text-zinc-300 font-mono">scale-[1.06]</code> inside an <code className="text-zinc-300 font-mono">isolate</code> clip. Placing the bezel on <code className="text-zinc-300 font-mono">z-[25]</code> prevents the image from burying the ring, while <code className="text-zinc-300 font-mono">print:hidden</code> and <code className="text-zinc-300 font-mono">print:ring-zinc-300</code> keep PDF exports crisp on white paper.
+                                                    </p>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -5751,11 +5835,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                          <div className="overflow-y-auto shrink min-h-0 flex flex-col gap-1.5 px-3.5 py-2.5 scrollbar-thin scrollbar-thumb-zinc-800">
                                                              <div className="min-w-0 w-full shrink-0">
                                                                   <div className="flex items-start gap-2.5 min-w-0">
-                                                                      <div className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0">
+                                                                      <div className="relative isolate w-11 h-11 rounded-lg bg-zinc-900 overflow-hidden shrink-0">
                                                                           <img
                                                                               src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
                                                                               alt="Never Hungrier artwork preview"
                                                                               className="w-full h-full object-cover block"
+                                                                          />
+                                                                          <div
+                                                                              aria-hidden="true"
+                                                                              className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
                                                                           />
                                                                       </div>
                                                                       <p className="text-xs leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">A defining force in modern beatdown hardcore, originating from Michigan.</p>
@@ -5815,11 +5903,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                              <div className="overflow-y-auto flex-1 min-h-0 px-4 py-3 flex flex-col gap-1.5 scrollbar-hide touch-pan-y">
                                                                  <div className="min-w-0 w-full shrink-0">
                                                                       <div className="flex items-start gap-2.5 min-w-0">
-                                                                          <div className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0">
+                                                                          <div className="relative isolate w-11 h-11 rounded-lg bg-zinc-900 overflow-hidden shrink-0">
                                                                               <img
                                                                                   src="https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
                                                                                   alt="Never Hungrier artwork preview"
                                                                                   className="w-full h-full object-cover block"
+                                                                              />
+                                                                              <div
+                                                                                  aria-hidden="true"
+                                                                                  className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
                                                                               />
                                                                           </div>
                                                                           <p className="text-[13px] leading-normal font-normal text-zinc-400 m-0 min-w-0 flex-1 break-words">A defining force in modern beatdown hardcore, originating from Michigan.</p>
@@ -5890,7 +5982,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 <li><strong>Border Radius:</strong> <code>rounded-xl</code> (12px) for consistent, modern container framing.</li>
                                                 <li><strong>Desktop Click-to-Pin, Locked Hover Isolation &amp; Flush Alignment:</strong> Clicking any Entity or Metadata node pins the desktop card with flush full-width alignment across Zone 1, Zone 1.5, and Zone 2 so text wrapping stays identical between hover preview and pinned states. While pinned, brushing neighboring nodes during cursor travel or pan/zoom is suppressed (zero hover-hijacking) until the user clicks another node to transfer the pin or dismisses via <code>Escape</code>, re-click, or empty-canvas click (keeping Deep Cuts and <code>#F6E468</code> arcs active on Entity <code>Escape</code> or re-click).</li>
                                                 <li><strong>Stacking Band &amp; Modal Isolation:</strong> Portals to <code>document.body</code> at <code>zIndex: 60</code> so floating cards stay unclipped above the <code>z-50</code> <code>ROOTS</code> and <code>DEEP CUTS</code> split panes while remaining strictly underneath portaled <code>&lt;ModalBackdrop&gt;</code> modals (<code>z-[100]+</code>, with <code>TokenConfirmationDialog</code>, <code>FullRationaleModal</code>, and <code>SynthesisConstrainedModal</code> at <code>z-[1200]</code> strictly above Desktop/Mobile Zine overlays at <code>z-[1000]</code>, and below <code>ProfileModal</code> at <code>z-[2000]</code> and <code>SimulatedStripeModal</code> at <code>z-[2200]</code>, <code>data-modal-backdrop=&quot;true&quot;</code>), <code>&lt;Header&gt;</code> dropdowns (<code>z-[100]</code>), and full-screen Desktop/Mobile Zine overlays (<code>z-[1000]</code>, <code>data-zine-overlay=&quot;true&quot;</code>). Global <code>Escape</code> unpinning automatically yields whenever a modal or Zine overlay is open.</li>
-                                                <li><strong>Artist Album Artwork Thumbnail:</strong> Artist snippets with DNA copy and a validated cached <code>detailsCache</code> artwork URL render a pure visual <code>44px</code> square thumbnail (<code>w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0</code>, zero play overlay) beside the lead blurb inside a <code>flex items-start gap-2.5</code> row on both desktop and mobile. Non-artist nodes (Labels, Genres, Origins, Founded), missing DNA copy, <code>not-found</code> monograms, disallowed Wikimedia/Wikipedia hosts, and failed <code>onError</code> images omit the thumbnail cleanly with zero CLS and zero extra network fetches.</li>
+                                                <li><strong>Artist Album Artwork Thumbnail:</strong> Artist snippets with DNA copy and a validated cached <code>detailsCache</code> artwork URL render a pure visual <code>44px</code> square thumbnail (<code>relative isolate w-11 h-11 rounded-lg bg-zinc-900 overflow-hidden shrink-0</code> with a dedicated <code>z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12</code> overlay above the image, zero play overlay) beside the lead blurb inside a <code>flex items-start gap-2.5</code> row on both desktop and mobile. Non-artist nodes (Labels, Genres, Origins, Founded), missing DNA copy, <code>not-found</code> monograms, disallowed Wikimedia/Wikipedia hosts, and failed <code>onError</code> images omit the thumbnail cleanly with zero CLS and zero extra network fetches.</li>
                                                 <li><strong>Relational Contexts &amp; Clickable Connected Entities:</strong> Uses <code>text-xs leading-snug</code> (12px) on desktop and <code>text-[13px] leading-snug</code> (13px Mobile Compact Reading) on mobile top-drop banners, with <code>text-zinc-400 font-normal</code> for structural descriptions and <code>text-primary font-normal</code> for connected entity names. Inside Zone 2 of mobile banners and pinned desktop tooltips, visible navigable artists and labels render as interactive yellow links (<code>pointer-events-auto</code>, underline on hover) that smoothly center the target node on the canvas (keeping mobile in Connections with horizontal and obstruction-safe vertical pan, while re-pinning and syncing Deep Cuts on desktop with zero layout persistence churn). Same-entity cross-scene identity twins (<code>bridgeType: &apos;identity&apos;</code> or matching canonical artist/label) are excluded from Zone 2 bullets while distinct cross-scene <code>sonic_lineage</code> peers remain prioritized at the top.</li>
                                                 <li><strong>Micro-Bio / Snippet Typography:</strong> Desktop floating cards stay at <code>text-xs</code> (12px, <code>leading-normal</code> lead DNA and <code>leading-snug</code> connection bullets). Mobile top-drop banners use the intentional <code>text-[13px]</code> (13px Mobile Compact Reading) token uniformly across Zone 1 lead DNA, Zone 2 connection bullets and fallback, and metadata/genre lines, leaving the <code>10px</code> top paging rail and Zone 1.5 <code>&lt;SnippetGravityStrip /&gt;</code> unchanged. Rendered as a block-level <code>&lt;p&gt;</code> element so line-height applies correctly.</li>
                                                 <li><strong>Responsive Canvas Pattern:</strong> On desktop (<code>≥ 1024px</code>), the panel floats above (or below if within 140px of the top edge) the hovered or pinned node using absolute coordinate tracking. On mobile, it collapses to an absolute canvas-anchored top-drop banner at <code>top: 0</code>. Artist and Label banners (<code>mobileNavigableDeck.length &gt; 1</code>) render a fixed <code>h-9</code> top <code>&lt; ... &gt;</code> paging rail matching Deep Cuts chevron tokens (<code>w-8 h-8 rounded-xl</code>), displaying <code>&#123;Scene Name&#125; · &#123;idx + 1&#125; / &#123;len&#125;</code> on multi-scene boards or <code>&#123;idx + 1&#125; / &#123;len&#125;</code> on single-scene boards, stepping strictly across visible Artists and Labels in Ordering A + pinned-first parity while silently syncing Deep Cuts in the background without leaving Connections. Metadata banners omit the paging rail cleanly. Touch input uses 3-axis arbitration: horizontal body swipe (<code>|dx| &gt;= 44px</code>) pages next/previous entities, vertical body scroll (<code>overscroll-behavior-y: contain</code>) scrolls connections, and vertical handle drag (<code>h-8</code> hit target, <code>touch-action: none</code>, <code>rAF</code> direct-DOM <code>maxHeight</code>) smoothly resizes between Short (<code>~38vh</code>, max 250px) and Tall (<code>65vh</code>, leaving tappable canvas above the mobile bottom nav) or dismisses when pulled up from Short. The bottom drag handle and Short-mode gradient fade mask render strictly when content overflows; non-overflowing banners hug their natural height and dismiss via empty-canvas tap (<code>clickDistance(6)</code>).</li>
@@ -7597,7 +7689,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     <section id="album-cover-switcher" className="scroll-mt-6">
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Album Cover Switcher</h2>
                         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
-                            Project owners can personalize any verified artist cover inside both <strong>Deep Cuts</strong> and <strong>Zine View</strong> (Reading Mode and Edit Mode alike) using <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ArtworkSwitcherPopover</code>. Strictly hidden for <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/z/:id</code> guests, unauthenticated viewers, record labels, static mockups, artists lacking <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">itunesArtistId</code>, and PDF print output.
+                            Project owners can personalize any verified artist cover inside both <strong>Deep Cuts</strong> and <strong>Zine View</strong> (Reading Mode and Edit Mode alike) using <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ArtworkSwitcherPopover</code>. The hero sleeve follows the concentric <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-xl</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-md</code> geometry and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">z-[25]</code> inset glass bezel documented in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#visuals</code>. Strictly hidden for <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/z/:id</code> guests, unauthenticated viewers, record labels, static mockups, artists lacking <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">itunesArtistId</code>, and PDF print output.
                         </p>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
@@ -7605,16 +7697,20 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="zcene-print-keep flex flex-col sm:flex-row gap-6 items-start">
                                 {/* Artwork Corner Trigger Mockup */}
                                 <div className="print-preserve-surface space-y-2 shrink-0">
-                                    <div className="relative w-32 h-32 rounded-lg bg-gradient-to-br from-zinc-700/70 via-zinc-800 to-zinc-950 ring-1 ring-white/10 ring-inset shadow-xl flex items-center justify-center">
+                                    <div className="relative isolate w-32 h-32 rounded-xl overflow-hidden bg-gradient-to-br from-zinc-700/70 via-zinc-800 to-zinc-950 shadow-xl flex items-center justify-center">
                                         <span className="material-symbols-outlined !text-[32px] text-zinc-500/80">album</span>
+                                        <div
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
+                                        />
                                         {/* Centered Audio Preview Play Disc */}
-                                        <div className="absolute inset-0 flex items-center justify-center">
+                                        <div className="absolute inset-0 z-30 flex items-center justify-center">
                                             <div className="w-10 h-10 rounded-full bg-black/40 border border-white/15 flex items-center justify-center">
                                                 <span className="material-symbols-outlined !text-[18px] text-white/90 translate-x-[1px]">play_arrow</span>
                                             </div>
                                         </div>
                                         {/* Subtle Corner Trigger (z-40) */}
-                                        <div className="absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-lg bg-zinc-950/85 border border-white/15 text-zinc-200 flex items-center justify-center">
+                                        <div className="absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-md bg-zinc-950/85 border border-white/15 text-zinc-200 flex items-center justify-center">
                                             <span className="material-symbols-outlined !text-[15px] leading-none">photo_library</span>
                                         </div>
                                     </div>

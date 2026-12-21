@@ -5408,7 +5408,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                     {resolvedSnippetImageUrl && (
                                                         <div
                                                             data-testid="snippet-artist-thumbnail"
-                                                            className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0"
+                                                            className="relative isolate w-11 h-11 rounded-lg bg-zinc-900 overflow-hidden shrink-0"
                                                         >
                                                             <img
                                                                 src={resolvedSnippetImageUrl}
@@ -5416,6 +5416,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                 decoding="async"
                                                                 className="w-full h-full object-cover block"
                                                                 onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
+                                                            />
+                                                            <div
+                                                                aria-hidden="true"
+                                                                className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
                                                             />
                                                         </div>
                                                     )}
@@ -5800,7 +5804,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                         {resolvedSnippetImageUrl && (
                                                             <div
                                                                 data-testid="snippet-artist-thumbnail"
-                                                                className="w-11 h-11 rounded-lg bg-zinc-900 ring-1 ring-white/10 ring-inset overflow-hidden shrink-0"
+                                                                className="relative isolate w-11 h-11 rounded-lg bg-zinc-900 overflow-hidden shrink-0"
                                                             >
                                                                 <img
                                                                     src={resolvedSnippetImageUrl}
@@ -5808,6 +5812,10 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                     decoding="async"
                                                                     className="w-full h-full object-cover block"
                                                                     onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
+                                                                />
+                                                                <div
+                                                                    aria-hidden="true"
+                                                                    className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
                                                                 />
                                                             </div>
                                                         )}
