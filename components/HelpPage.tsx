@@ -825,10 +825,10 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base flex items-center gap-3 mb-2">
                                             <span className="material-symbols-outlined !text-lg text-primary">play_circle</span>
-                                            30-Second Audio Previews &amp; Discography
+                                            30-Second Audio Previews &amp; Selected Works
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Preview artists directly from their Deep Cuts header or play 30-second iTunes track snippets on individual albums under Discography (with Essential badges highlighting 1 to 2 standout entry points on deeper catalogs, or Selected Works for classical composers), alongside direct Bandcamp and official links. Owners can also tap the cover switcher icon on hover or tap on any verified artist in Deep Cuts or Zine View (Reading and Edit Modes) to pick another verified album cover sorted chronologically oldest-first and sync its 30-second audio preview for that Zcene.
+                                            Preview artists directly from their Deep Cuts header or tap compact cover-art thumbnails under Selected Works to play 30-second track snippets (with Essential badges highlighting 1 to 2 standout entry points on deeper catalogs, and clean text rows for pre-1920 classical composers), alongside direct Bandcamp and official links. Owners can also open Choose Cover Art on hover or tap on any verified artist in Deep Cuts or Zine View (Reading and Edit Modes) to pick another verified release cover sorted chronologically oldest-first and sync its 30-second audio preview for that Zcene.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">

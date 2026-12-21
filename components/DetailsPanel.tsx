@@ -30,6 +30,13 @@ import { useContinuousDictation, combineDictationText } from '../hooks/useContin
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId } from './AudioPreviewPlayer';
 import { ArtworkSwitcherPopover } from './ArtworkSwitcherPopover';
 import { searchWikimediaEditorialPhotos, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
+import {
+    getCachedArtistCatalogEntries,
+    loadVerifiedArtistCatalogEntries,
+    buildUnifiedDiscographyWithCatalog,
+    type CachedArtistCatalogEntry,
+    type EnrichedDiscographyItem,
+} from '../services/itunesPreviewService';
 import { GravityReadout, resolveDisplayedCardGravity, type DisplayedCardGravity } from './GravityReadout';
 import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../shared/gravity';
 const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
@@ -1378,10 +1385,20 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const imgRef = useRef<HTMLImageElement>(null);
     const artworkSwapBtnRef = useRef<HTMLButtonElement>(null);
     const [isArtworkSwitcherOpen, setIsArtworkSwitcherOpen] = useState(false);
+    const discographySectionRef = useRef<HTMLDivElement>(null);
+    const [failedSleeveUrls, setFailedSleeveUrls] = useState<Set<string>>(() => new Set());
+    const [artistCatalogState, setArtistCatalogState] = useState<{
+        key: string;
+        entries: CachedArtistCatalogEntry[] | null;
+    }>({ key: '', entries: null });
 
     useEffect(() => {
         setIsArtworkSwitcherOpen(false);
     }, [node.id, isFullScreenMode, isEditingZine]);
+
+    useEffect(() => {
+        setFailedSleeveUrls(new Set());
+    }, [node.id]);
 
     const currentImageUrl = useMemo(() => {
         if (isLabelNode) return null;
@@ -1948,6 +1965,102 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         details?.details?.founded
     );
 
+    const artistCountryIso = extractTrailingCountryIso(node.canonicalId || node.id);
+    const numericDiscogArtistId = Number(details?.itunesArtistId);
+    const canEnrichSelectedWorks = Boolean(
+        !isStaticMockup &&
+        !isLabelNode &&
+        !isPreRecordingClassical &&
+        numericDiscogArtistId > 0 &&
+        !isNaN(numericDiscogArtistId)
+    );
+    const artistCatalogKey = canEnrichSelectedWorks
+        ? `${numericDiscogArtistId}::${artistCountryIso || 'us'}`
+        : '';
+
+    const activeCatalogEntries = useMemo<CachedArtistCatalogEntry[] | null>(() => {
+        if (!canEnrichSelectedWorks || !artistCatalogKey) return null;
+        if (artistCatalogState.key === artistCatalogKey && artistCatalogState.entries !== null) {
+            return artistCatalogState.entries;
+        }
+        return getCachedArtistCatalogEntries(numericDiscogArtistId, artistCountryIso);
+    }, [canEnrichSelectedWorks, artistCatalogKey, artistCatalogState, numericDiscogArtistId, artistCountryIso]);
+
+    useEffect(() => {
+        if (!canEnrichSelectedWorks || !artistCatalogKey) return;
+        if (!isFullScreenMode && !isActive) return;
+
+        const cached = getCachedArtistCatalogEntries(numericDiscogArtistId, artistCountryIso);
+        if (cached !== null) {
+            setArtistCatalogState((prev) =>
+                prev.key === artistCatalogKey && prev.entries === cached
+                    ? prev
+                    : { key: artistCatalogKey, entries: cached }
+            );
+            return;
+        }
+
+        if (typeof IntersectionObserver === 'undefined') return;
+        const target = discographySectionRef.current;
+        if (!target) return;
+
+        const ac = new AbortController();
+        let started = false;
+
+        const triggerLoad = () => {
+            if (started || ac.signal.aborted) return;
+            started = true;
+            loadVerifiedArtistCatalogEntries({
+                itunesArtistId: numericDiscogArtistId,
+                countryIso: artistCountryIso,
+                signal: ac.signal,
+            })
+                .then((entries) => {
+                    if (!ac.signal.aborted) {
+                        setArtistCatalogState({ key: artistCatalogKey, entries });
+                    }
+                })
+                .catch(() => {
+                    // Fail silently back to existing curated rows
+                });
+        };
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) {
+                    observer.disconnect();
+                    triggerLoad();
+                }
+            },
+            { root: null, rootMargin: '200px 0px', threshold: 0 }
+        );
+        observer.observe(target);
+
+        return () => {
+            observer.disconnect();
+            ac.abort();
+        };
+    }, [canEnrichSelectedWorks, artistCatalogKey, isFullScreenMode, isActive, numericDiscogArtistId, artistCountryIso]);
+
+    const selectedWorksList = useMemo<EnrichedDiscographyItem[]>(() => {
+        const baseDiscography = Array.isArray(details?.discography) ? details.discography : [];
+        if (isLabelNode) {
+            return baseDiscography as EnrichedDiscographyItem[];
+        }
+        if (isPreRecordingClassical) {
+            return sortDiscographyChronologically(baseDiscography) as EnrichedDiscographyItem[];
+        }
+        if (activeCatalogEntries && activeCatalogEntries.length > 0) {
+            return buildUnifiedDiscographyWithCatalog({
+                discography: baseDiscography,
+                catalogEntries: activeCatalogEntries,
+                artistName: getArtistDisplayName(details, node),
+                founded: details?.details?.founded,
+            });
+        }
+        return sortDiscographyChronologically(baseDiscography) as EnrichedDiscographyItem[];
+    }, [details, node, isLabelNode, isPreRecordingClassical, activeCatalogEntries]);
+
     const handlePreviewResolved = useCallback((res: { previewUrl: string; previewTrackName: string; itunesArtistId?: number; previewCollectionId?: number | null }) => {
         if (details) {
             details.previewUrl = res.previewUrl;
@@ -2271,8 +2384,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         ref={artworkSwapBtnRef}
                                         type="button"
                                         data-testid="artist-artwork-swap-btn"
-                                        aria-label="Choose album cover"
-                                        title="Choose album cover"
+                                        aria-label="Choose cover art"
+                                        title="Choose cover art"
                                         onPointerDown={(e) => e.stopPropagation()}
                                         onKeyDown={(e) => e.stopPropagation()}
                                         onClick={(e) => {
@@ -2707,22 +2820,18 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 );
                             })()}
 
-                            {((details.discography && details.discography.length > 0) || !isLabelNode) && (() => {
+                            {((selectedWorksList.length > 0) || !isLabelNode) && (() => {
                                 const discographyHeading = isLabelNode
                                     ? 'Key Catalog Releases'
-                                    : isPreRecordingClassical
-                                        ? 'Selected Works'
-                                        : 'Discography';
+                                    : 'Selected Works';
 
                                 return (
-                                <div className="zine-print-keep">
+                                <div ref={discographySectionRef} className="zine-print-keep">
                                     <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-widest">
                                         {discographyHeading}
                                     </h4>
-                                    {details.discography && details.discography.length > 0 ? (() => {
-                                        const discographyList = isLabelNode
-                                            ? details.discography
-                                            : sortDiscographyChronologically(details.discography);
+                                    {selectedWorksList.length > 0 ? (() => {
+                                        const discographyList = selectedWorksList;
                                         const canCollapseDiscography = !isStaticMockup && discographyList.length > DISCOGRAPHY_INITIAL_CAP;
                                         const hiddenAlbumCount = Math.max(0, discographyList.length - DISCOGRAPHY_INITIAL_CAP);
                                         const essentialIndices = new Set<number>();
@@ -2753,25 +2862,75 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                 (typeof details.itunesArtistId === 'number' && details.itunesArtistId > 0) ||
                                                                 hasVerifiedArtistImage
                                                             );
+                                                        const sleeveUrl =
+                                                            !isLabelNode &&
+                                                            !isPreRecordingClassical &&
+                                                            typeof album.artworkUrl100 === 'string' &&
+                                                            album.artworkUrl100.length > 0 &&
+                                                            !failedSleeveUrls.has(album.artworkUrl100)
+                                                                ? album.artworkUrl100
+                                                                : null;
                                                         const isHiddenOverflowRow = canCollapseDiscography && !isDiscographyExpanded && i >= DISCOGRAPHY_INITIAL_CAP;
                                                         const isEssentialPick = essentialIndices.has(i);
+                                                        const rowKey = album.itunesCollectionId
+                                                            ? `col-${album.itunesCollectionId}-${i}`
+                                                            : `alb-${i}-${album.albumName}`;
                                                         return (
                                                             <div
-                                                                key={i}
+                                                                key={rowKey}
                                                                 data-testid={`essential-listening-row-${i}`}
-                                                                className={`group/album w-full ${isHiddenOverflowRow ? 'hidden print:flex' : 'flex'} items-center gap-2 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors`}
+                                                                className={`group/album w-full ${isHiddenOverflowRow ? 'hidden print:flex' : 'flex'} items-center ${sleeveUrl ? 'gap-2.5' : 'gap-2'} border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg hover:bg-zinc-800/40 transition-colors`}
                                                             >
-                                                                {!isLabelNode && hasVerifiedItunesAnchor && (
-                                                                    <span className="print:hidden flex items-center shrink-0">
-                                                                        <AlbumAudioPreviewButton
-                                                                            nodeId={node.id}
-                                                                            albumIndex={i}
-                                                                            artistName={displayName}
-                                                                            albumName={album.albumName}
-                                                                            itunesArtistId={details.itunesArtistId}
-                                                                            itunesCollectionId={album.itunesCollectionId}
+                                                                {sleeveUrl ? (
+                                                                    <div
+                                                                        data-testid={`discography-sleeve-${i}`}
+                                                                        className="relative isolate w-9 h-9 rounded-md overflow-hidden bg-zinc-900 shrink-0"
+                                                                    >
+                                                                        <img
+                                                                            src={sleeveUrl}
+                                                                            alt={album.albumName}
+                                                                            loading="lazy"
+                                                                            decoding="async"
+                                                                            onError={() =>
+                                                                                setFailedSleeveUrls((prev) => {
+                                                                                    if (prev.has(sleeveUrl)) return prev;
+                                                                                    const next = new Set(prev);
+                                                                                    next.add(sleeveUrl);
+                                                                                    return next;
+                                                                                })
+                                                                            }
+                                                                            className="w-full h-full object-cover block"
                                                                         />
-                                                                    </span>
+                                                                        <div
+                                                                            aria-hidden="true"
+                                                                            className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/album:ring-white/30 transition-colors duration-200 print:ring-zinc-300"
+                                                                        />
+                                                                        {hasVerifiedItunesAnchor && (
+                                                                            <AlbumAudioPreviewButton
+                                                                                variant="sleeve"
+                                                                                nodeId={node.id}
+                                                                                albumIndex={i}
+                                                                                artistName={displayName}
+                                                                                albumName={album.albumName}
+                                                                                itunesArtistId={details.itunesArtistId}
+                                                                                itunesCollectionId={album.itunesCollectionId}
+                                                                            />
+                                                                        )}
+                                                                    </div>
+                                                                ) : (
+                                                                    !isLabelNode && hasVerifiedItunesAnchor && (
+                                                                        <span className="print:hidden flex items-center shrink-0">
+                                                                            <AlbumAudioPreviewButton
+                                                                                variant="circle"
+                                                                                nodeId={node.id}
+                                                                                albumIndex={i}
+                                                                                artistName={displayName}
+                                                                                albumName={album.albumName}
+                                                                                itunesArtistId={details.itunesArtistId}
+                                                                                itunesCollectionId={album.itunesCollectionId}
+                                                                            />
+                                                                        </span>
+                                                                    )
                                                                 )}
                                                                 <button
                                                                     type="button"

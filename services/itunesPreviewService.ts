@@ -7,6 +7,7 @@
  */
 import { normalizeIsoCode } from '../shared/isoCountries';
 import { isDisallowedArtistImageHost } from './cacheQualification';
+import { sortDiscographyChronologically } from '../shared/genreNormalization';
 
 export interface AudioPreviewResult {
   previewUrl: string;
@@ -46,7 +47,17 @@ export interface VerifiedArtistAlbumCover {
   isInDiscography?: boolean;
 }
 
-interface CachedArtistCatalogEntry {
+export interface EnrichedDiscographyItem {
+  albumName: string;
+  releaseYear: string;
+  itunesCollectionId?: number;
+  previewUrl?: string | null;
+  isEssential?: boolean;
+  artworkUrl100?: string;
+  isBackfilled?: boolean;
+}
+
+export interface CachedArtistCatalogEntry {
   normName: string;
   rawName: string;
   collectionId: number;
@@ -60,9 +71,146 @@ interface CachedArtistCatalogEntry {
 // Per-album JIT preview session cache & deduplication (V45.17)
 const albumPreviewCache = new Map<string, AudioPreviewResult | null>();
 const albumInFlightRequests = new Map<string, Promise<AudioPreviewResult | null>>();
-// Lazy per-artist album catalog cache (shared by Path 2B audio preview lookup and Artwork Switcher)
+// Lazy per-artist album catalog cache (shared by Path 2B audio preview lookup, Artwork Switcher, and Selected Works)
 const artistAlbumCatalogCache = new Map<string, CachedArtistCatalogEntry[]>();
 const artistAlbumCatalogInFlight = new Map<string, Promise<CachedArtistCatalogEntry[] | null>>();
+
+// Lightweight client-side concurrency limiter for uncached entity=album catalog lookups
+const CATALOG_MAX_CONCURRENT = 2;
+const CATALOG_STAGGER_MS = 120;
+let catalogActiveCount = 0;
+let catalogLastDispatchMs = 0;
+interface CatalogQueueItem {
+  run: () => void;
+  cancel: () => void;
+  signal?: AbortSignal;
+  onAbort?: () => void;
+}
+const catalogQueue: CatalogQueueItem[] = [];
+
+const pumpCatalogQueue = (): void => {
+  while (catalogActiveCount < CATALOG_MAX_CONCURRENT && catalogQueue.length > 0) {
+    const next = catalogQueue.shift()!;
+    if (next.signal?.aborted) {
+      next.cancel();
+      continue;
+    }
+    if (next.signal && next.onAbort) {
+      next.signal.removeEventListener('abort', next.onAbort);
+    }
+    catalogActiveCount++;
+    catalogLastDispatchMs = Date.now();
+    next.run();
+  }
+};
+
+const runWithCatalogLimiter = <T>(
+  task: () => Promise<T>,
+  signal?: AbortSignal
+): Promise<T | null> => {
+  if (signal?.aborted) return Promise.resolve(null);
+
+  return new Promise<T | null>((resolve) => {
+    let settled = false;
+    let staggerTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (value: T | null) => {
+      if (settled) return;
+      settled = true;
+      if (staggerTimer !== null) {
+        clearTimeout(staggerTimer);
+        staggerTimer = null;
+      }
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+      }
+      resolve(value);
+    };
+
+    const startTask = () => {
+      if (signal?.aborted) {
+        catalogActiveCount = Math.max(0, catalogActiveCount - 1);
+        finish(null);
+        pumpCatalogQueue();
+        return;
+      }
+      const now = Date.now();
+      const elapsed = catalogLastDispatchMs > 0 ? now - catalogLastDispatchMs : CATALOG_STAGGER_MS;
+      const waitMs = catalogActiveCount === 1 && catalogQueue.length === 0 && catalogLastDispatchMs === 0
+        ? 0
+        : Math.max(0, CATALOG_STAGGER_MS - elapsed);
+
+      const exec = () => {
+        catalogLastDispatchMs = Date.now();
+        Promise.resolve()
+          .then(task)
+          .then(
+            (res) => {
+              catalogActiveCount = Math.max(0, catalogActiveCount - 1);
+              finish(res);
+              pumpCatalogQueue();
+            },
+            () => {
+              catalogActiveCount = Math.max(0, catalogActiveCount - 1);
+              finish(null);
+              pumpCatalogQueue();
+            }
+          );
+      };
+
+      if (waitMs > 0) {
+        staggerTimer = setTimeout(exec, waitMs);
+      } else {
+        exec();
+      }
+    };
+
+    const onAbort = () => {
+      const idx = catalogQueue.indexOf(queueItem);
+      if (idx !== -1) {
+        catalogQueue.splice(idx, 1);
+      }
+      finish(null);
+    };
+
+    const queueItem: CatalogQueueItem = {
+      run: startTask,
+      cancel: () => finish(null),
+      signal,
+      onAbort,
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    if (catalogActiveCount < CATALOG_MAX_CONCURRENT && catalogQueue.length === 0) {
+      const isIdleFirst = catalogActiveCount === 0 && catalogLastDispatchMs === 0;
+      catalogActiveCount++;
+      if (isIdleFirst) {
+        catalogLastDispatchMs = Date.now();
+        Promise.resolve()
+          .then(task)
+          .then(
+            (res) => {
+              catalogActiveCount = Math.max(0, catalogActiveCount - 1);
+              finish(res);
+              pumpCatalogQueue();
+            },
+            () => {
+              catalogActiveCount = Math.max(0, catalogActiveCount - 1);
+              finish(null);
+              pumpCatalogQueue();
+            }
+          );
+      } else {
+        startTask();
+      }
+    } else {
+      catalogQueue.push(queueItem);
+    }
+  });
+};
 
 const normalizeForAlbumMatch = (raw: string): string =>
   (raw || '')
@@ -157,7 +305,12 @@ const fetchArtistAlbumCatalog = async (
   let lastAborted = false;
   const promise = (async () => {
     try {
-      const res = await fetchItunesJson(url, signal, 3500);
+      const res = await runWithCatalogLimiter(() => fetchItunesJson(url, signal, 3500), signal);
+      if (!res) {
+        lastOk = false;
+        lastAborted = Boolean(signal?.aborted);
+        return null;
+      }
       lastOk = res.ok;
       lastAborted = res.aborted;
       if (!res.ok || !res.data) return null;
@@ -196,6 +349,40 @@ const fetchArtistAlbumCatalog = async (
 const SECONDARY_SWITCHER_ALBUM_RE =
   /\b(soundtrack|score|holiday|christmas|xmas|greatest hits|best of|anthology|compilation|live at|live in|live from)\b|\(\s*live\s*\)|\[\s*live\s*\]|-\s*live\b/i;
 
+const EXPLICIT_SINGLE_RE =
+  /\s+-\s+single\b|\(\s*single\s*\)|\[\s*single\s*\]|\bmaxi[- ]?single\b|\b7["']?\s*inch\b/i;
+
+const EXPLICIT_EP_RE =
+  /\s+-\s+ep\b|\(\s*ep\s*\)|\[\s*ep\s*\]|\bep$/i;
+
+const EXPLICIT_DEMO_RE = /\bdemo\b/i;
+
+const DISCOGRAPHY_BACKFILL_EXCLUDE_RE =
+  /\b(live at|live in|live from|live recordings?|past live|unplugged|bbc sessions|peel sessions|audiotree|daytrotter|tiny desk|from the basement|in concert|mtv|remix|remixes|rmx|instrumental|instrumentals|acoustic|commentary|karaoke|tribute|in the style of|made famous by|lullaby|8-bit|ringtone|greatest hits|best of|anthology|compilation|rarities|b-sides|box set|complete recordings|complete collection|the singles|soundtrack|original score|film score|christmas|holiday|xmas|anniversary|deluxe|expanded|super deluxe|collector'?s edition|special edition|remastered|bonus track|reissue|legacy edition|oknotok|disk\s*2|disc\s*2)\b|\(\s*live\b[^)]*\)|\[\s*live\b[^\]]*\]|-\s*live\b/i;
+
+const NON_MUSICAL_APPLE_GENRE_TOKENS = [
+  'karaoke',
+  'tribute',
+  'comedy',
+  'spoken word',
+  'podcast',
+  'audiobook',
+  'fitness',
+  'workout',
+  'children',
+  'lullabies',
+];
+
+const REISSUE_SUFFIX_TOKEN_RE =
+  /^(?:oknotok|anniversary|deluxe|expanded|remaster(?:ed)?|reissue|special|collector|bonus|edition|legacy|redux|archive|demos?|sessions?|live|b-?sides?|rarities|\d{4})+$/i;
+
+const SEQUEL_SUFFIX_RE =
+  /^(?:ii|iii|iv|v|vi|vii|viii|ix|x|\d|vol\d+|volume\d+|part\d+|pt\d+)$/i;
+
+const MAX_BACKFILL_EPS = 6;
+const ADAPTIVE_LP_THRESHOLD = 6;
+const ARCHIVAL_BOX_MIN_TRACKS = 28;
+
 const cleanAlbumDisplayTitle = (raw: string): string =>
   (raw || '')
     .replace(/\s+-\s+(ep|single)$/i, '')
@@ -212,18 +399,389 @@ const parseFourDigitYear = (raw?: string | null): number | null => {
   return yr >= 1900 && yr <= 2100 ? yr : null;
 };
 
-const upgradeItunesArtworkUrl = (rawUrl: string | undefined, size: 300 | 600): string | null => {
+const upgradeItunesArtworkUrl = (rawUrl: string | undefined, size: 100 | 300 | 600): string | null => {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
   if (!trimmed.startsWith('https://')) return null;
-  const upgraded = trimmed.replace(/\d+x\d+bb/i, `${size}x${size}bb`);
+  const upgraded = /\d+x\d+bb/i.test(trimmed)
+    ? trimmed.replace(/\d+x\d+bb/i, `${size}x${size}bb`)
+    : trimmed;
   if (isDisallowedArtistImageHost(upgraded)) return null;
   return upgraded;
 };
 
+const getStorefrontsForIso = (countryIso?: string | null): Array<string | undefined> => {
+  const normIso = normalizeIsoCode(countryIso);
+  return normIso && normIso !== 'us' ? [normIso.toUpperCase(), undefined] : [undefined];
+};
+
+const isNonMusicalAppleGenre = (primaryGenreName?: string): boolean => {
+  if (!primaryGenreName) return false;
+  const lower = primaryGenreName.toLowerCase();
+  return NON_MUSICAL_APPLE_GENRE_TOKENS.some((tok) => lower.includes(tok));
+};
+
+const isBareSelfTitledEntry = (normTitle: string, rawTitle: string, artistName?: string): boolean => {
+  if (!artistName || !normTitle) return false;
+  const normArtist = normalizeArtistForMatch(artistName);
+  if (!normArtist || normTitle !== normArtist) return false;
+  return !/\b(ep|demo|live|deluxe|remaster|anniversary|edition|expanded|sessions?)\b/i.test(rawTitle);
+};
+
+const isReissueVariantOfSpine = (candidateNorm: string, spineNorms: Set<string>): boolean => {
+  if (!candidateNorm) return false;
+  for (const spineNorm of spineNorms) {
+    if (spineNorm.length < 5) continue;
+    if (!candidateNorm.startsWith(spineNorm) || candidateNorm === spineNorm) continue;
+    const remainder = candidateNorm.slice(spineNorm.length);
+    if (!remainder || SEQUEL_SUFFIX_RE.test(remainder)) continue;
+    if (REISSUE_SUFFIX_TOKEN_RE.test(remainder)) return true;
+  }
+  return false;
+};
+
+/**
+ * Synchronous cache peek into `artistAlbumCatalogCache` for instant Frame 1 rendering
+ * when an artist's catalog was already loaded by Cover Art Switcher, Selected Works, or audio preview lookup.
+ */
+export function getCachedArtistCatalogEntries(
+  itunesArtistId?: number | null,
+  countryIso?: string | null
+): CachedArtistCatalogEntry[] | null {
+  const numericArtistId = Number(itunesArtistId);
+  if (!numericArtistId || isNaN(numericArtistId) || numericArtistId <= 0) {
+    return null;
+  }
+
+  const storefronts = getStorefrontsForIso(countryIso);
+  const merged: CachedArtistCatalogEntry[] = [];
+  const seenIds = new Set<number>();
+  let foundAny = false;
+
+  for (const storefront of storefronts) {
+    const key = `${numericArtistId}::${storefront || 'US'}`;
+    if (!artistAlbumCatalogCache.has(key)) continue;
+    foundAny = true;
+    for (const entry of artistAlbumCatalogCache.get(key)!) {
+      if (!seenIds.has(entry.collectionId)) {
+        seenIds.add(entry.collectionId);
+        merged.push(entry);
+      }
+    }
+  }
+
+  return foundAny ? merged : null;
+}
+
+/**
+ * Shared verified catalog loader backed by `artistAlbumCatalogCache` and the client concurrency limiter.
+ * Reused across Cover Art Switcher and unified visual Selected Works rows.
+ */
+export async function loadVerifiedArtistCatalogEntries(params: {
+  itunesArtistId?: number | null;
+  countryIso?: string | null;
+  signal?: AbortSignal;
+}): Promise<CachedArtistCatalogEntry[]> {
+  const numericArtistId = Number(params.itunesArtistId);
+  if (!numericArtistId || isNaN(numericArtistId) || numericArtistId <= 0) {
+    return [];
+  }
+
+  const storefrontsToTry = getStorefrontsForIso(params.countryIso);
+  let chosenEntries: CachedArtistCatalogEntry[] = [];
+
+  for (const storefront of storefrontsToTry) {
+    if (params.signal?.aborted) return [];
+    const catalog = await fetchArtistAlbumCatalog(numericArtistId, storefront, params.signal);
+    if (catalog.aborted) return [];
+    if (catalog.ok && Array.isArray(catalog.entries) && catalog.entries.length > 0) {
+      if (chosenEntries.length === 0) {
+        chosenEntries = [...catalog.entries];
+      } else {
+        const seenIds = new Set(chosenEntries.map((e) => e.collectionId));
+        for (const entry of catalog.entries) {
+          if (!seenIds.has(entry.collectionId)) {
+            seenIds.add(entry.collectionId);
+            chosenEntries.push(entry);
+          }
+        }
+      }
+      const multiTrackCount = chosenEntries.filter((e) => (e.trackCount ?? 0) >= 4).length;
+      if (multiTrackCount >= 2 || storefrontsToTry.length === 1) {
+        break;
+      }
+    }
+  }
+
+  return chosenEntries;
+}
+
+/**
+ * Pure merger building a single unified, chronologically sorted `Selected Works` list:
+ * - Preserves 100% of Gemini's curated `discography` spine (`isEssential`, titles, years).
+ * - Attaches verified `100x100bb` artwork and backfills missing `itunesCollectionId` on matched spine rows.
+ * - Filters out singles, live sessions, remixes, compilations, karaoke/tribute, and reissue duplicates from backfill.
+ * - Always backfills core LPs (`trackCount >= 7`, non-EP/demo, archival box guard when spine >= 6).
+ * - Adaptively backfills EPs (`trackCount >= 4`) and explicit demos (`\bdemo\b`, `trackCount >= 3`) only when
+ *   core studio count (`spine + LP backfills`) < 6.
+ */
+export function buildUnifiedDiscographyWithCatalog(params: {
+  discography?: Array<{
+    albumName: string;
+    releaseYear?: string;
+    itunesCollectionId?: number;
+    previewUrl?: string | null;
+    isEssential?: boolean;
+  }>;
+  catalogEntries: CachedArtistCatalogEntry[];
+  artistName?: string;
+  founded?: string | null;
+}): EnrichedDiscographyItem[] {
+  const spine = Array.isArray(params.discography) ? params.discography.filter((item) => Boolean(item?.albumName)) : [];
+  const rawCatalog = Array.isArray(params.catalogEntries) ? params.catalogEntries : [];
+
+  if (rawCatalog.length === 0) {
+    return sortDiscographyChronologically(
+      spine.map((item) => ({
+        albumName: item.albumName,
+        releaseYear: item.releaseYear || '',
+        ...(typeof item.itunesCollectionId === 'number' && item.itunesCollectionId > 0
+          ? { itunesCollectionId: item.itunesCollectionId }
+          : {}),
+        ...(item.previewUrl !== undefined ? { previewUrl: item.previewUrl } : {}),
+        ...(item.isEssential ? { isEssential: true } : {}),
+      }))
+    );
+  }
+
+  const foundedYear = parseFourDigitYear(params.founded);
+  let filteredCatalog = rawCatalog;
+  if (foundedYear !== null) {
+    const postFormation = rawCatalog.filter((e) => {
+      const releaseYr = parseFourDigitYear(e.releaseDate);
+      return releaseYr !== null && releaseYr >= foundedYear - 1;
+    });
+    if (postFormation.length > 0) {
+      filteredCatalog = postFormation;
+    }
+  }
+
+  const pickBestCatalogMatch = (candidates: CachedArtistCatalogEntry[], targetYear?: number | null): CachedArtistCatalogEntry | undefined => {
+    if (candidates.length === 0) return undefined;
+    if (candidates.length === 1) return candidates[0];
+    return [...candidates].sort((a, b) => {
+      if (targetYear !== null && targetYear !== undefined) {
+        const aYrMatch = parseFourDigitYear(a.releaseDate) === targetYear ? 0 : 1;
+        const bYrMatch = parseFourDigitYear(b.releaseDate) === targetYear ? 0 : 1;
+        if (aYrMatch !== bYrMatch) return aYrMatch - bYrMatch;
+      }
+      const aSec = DISCOGRAPHY_BACKFILL_EXCLUDE_RE.test(a.rawName) || EXPLICIT_SINGLE_RE.test(a.rawName) ? 1 : 0;
+      const bSec = DISCOGRAPHY_BACKFILL_EXCLUDE_RE.test(b.rawName) || EXPLICIT_SINGLE_RE.test(b.rawName) ? 1 : 0;
+      if (aSec !== bSec) return aSec - bSec;
+      const aTracks = a.trackCount ?? 0;
+      const bTracks = b.trackCount ?? 0;
+      if (bTracks !== aTracks) return bTracks - aTracks;
+      return (parseFourDigitYear(a.releaseDate) ?? 9999) - (parseFourDigitYear(b.releaseDate) ?? 9999);
+    })[0];
+  };
+
+  const consumedCollectionIds = new Set<number>();
+  const consumedSpineNorms = new Set<string>();
+  const consumedSelfTitledYearKeys = new Set<string>();
+
+  // Step A: Spine-first enrichment
+  const enrichedSpine: EnrichedDiscographyItem[] = spine.map((item) => {
+    const spineNorm = normalizeForAlbumMatch(item.albumName);
+    const spineYear = parseFourDigitYear(item.releaseYear);
+    if (spineNorm) {
+      consumedSpineNorms.add(spineNorm);
+      if (spineYear !== null && isBareSelfTitledEntry(spineNorm, item.albumName, params.artistName)) {
+        consumedSelfTitledYearKeys.add(`${spineNorm}::${spineYear}`);
+      }
+    }
+
+    let matched: CachedArtistCatalogEntry | undefined;
+
+    // 1. Exact collectionId match
+    if (typeof item.itunesCollectionId === 'number' && item.itunesCollectionId > 0) {
+      matched = filteredCatalog.find((e) => e.collectionId === item.itunesCollectionId)
+        || rawCatalog.find((e) => e.collectionId === item.itunesCollectionId);
+    }
+
+    // 2. Exact normalized title match
+    if (!matched && spineNorm) {
+      const exactMatches = filteredCatalog.filter((e) => e.normName === spineNorm);
+      matched = pickBestCatalogMatch(exactMatches, spineYear);
+    }
+
+    // 3. Fuzzy title match
+    if (!matched && spineNorm) {
+      const fuzzyMatches = filteredCatalog.filter((e) => doesCollectionTitleMatch(e.rawName, item.albumName));
+      matched = pickBestCatalogMatch(fuzzyMatches, spineYear);
+    }
+
+    const artworkUrl100 = matched ? upgradeItunesArtworkUrl(matched.artworkUrl100, 100) : null;
+    if (matched) {
+      consumedCollectionIds.add(matched.collectionId);
+      consumedSpineNorms.add(matched.normName);
+      const matchedYr = parseFourDigitYear(matched.releaseDate);
+      if (matchedYr !== null && isBareSelfTitledEntry(matched.normName, matched.rawName, params.artistName)) {
+        consumedSelfTitledYearKeys.add(`${matched.normName}::${matchedYr}`);
+      }
+    }
+
+    const resolvedColId =
+      typeof item.itunesCollectionId === 'number' && item.itunesCollectionId > 0
+        ? item.itunesCollectionId
+        : matched?.collectionId;
+
+    return {
+      albumName: item.albumName,
+      releaseYear: item.releaseYear || (matched ? String(parseFourDigitYear(matched.releaseDate) || '') : ''),
+      ...(resolvedColId && resolvedColId > 0 ? { itunesCollectionId: resolvedColId } : {}),
+      ...(item.previewUrl !== undefined ? { previewUrl: item.previewUrl } : {}),
+      ...(item.isEssential ? { isEssential: true } : {}),
+      ...(artworkUrl100 ? { artworkUrl100 } : {}),
+    };
+  });
+
+  // Step B: Universal backfill filtering & deduplication on unmatched catalog entries
+  const dedupedBackfill = new Map<string, CachedArtistCatalogEntry>();
+
+  for (const entry of filteredCatalog) {
+    if (consumedCollectionIds.has(entry.collectionId)) continue;
+    const artworkUrl100 = upgradeItunesArtworkUrl(entry.artworkUrl100, 100);
+    if (!artworkUrl100) continue;
+    if (isNonMusicalAppleGenre(entry.primaryGenreName)) continue;
+    if (EXPLICIT_SINGLE_RE.test(entry.rawName)) continue;
+    if (DISCOGRAPHY_BACKFILL_EXCLUDE_RE.test(entry.rawName)) continue;
+
+    const entryYear = parseFourDigitYear(entry.releaseDate);
+    const isBareST = isBareSelfTitledEntry(entry.normName, entry.rawName, params.artistName);
+    const dedupKey = isBareST && entryYear !== null ? `${entry.normName}::${entryYear}` : entry.normName;
+
+    if (isBareST && entryYear !== null) {
+      if (consumedSelfTitledYearKeys.has(dedupKey)) continue;
+    } else if (consumedSpineNorms.has(entry.normName)) {
+      continue;
+    }
+
+    if (!isBareST) {
+      let matchesSpine = false;
+      for (const spineItem of spine) {
+        if (doesCollectionTitleMatch(entry.rawName, spineItem.albumName)) {
+          matchesSpine = true;
+          break;
+        }
+      }
+      if (matchesSpine) continue;
+      if (isReissueVariantOfSpine(entry.normName, consumedSpineNorms)) continue;
+    }
+
+    const existing = dedupedBackfill.get(dedupKey);
+    if (!existing) {
+      dedupedBackfill.set(dedupKey, entry);
+      continue;
+    }
+
+    const entryTracks = entry.trackCount ?? 0;
+    const existingTracks = existing.trackCount ?? 0;
+    const existingYear = parseFourDigitYear(existing.releaseDate) ?? 9999;
+    const candYear = entryYear ?? 9999;
+    if (entryTracks > existingTracks || (entryTracks === existingTracks && candYear < existingYear)) {
+      dedupedBackfill.set(dedupKey, entry);
+    }
+  }
+
+  // Step C: Adaptive < 6 LP density gate + explicit \bdemo\b >= 3 track safeguard
+  const coreLpCandidates: CachedArtistCatalogEntry[] = [];
+  const epOrDemoCandidates: CachedArtistCatalogEntry[] = [];
+
+  for (const entry of dedupedBackfill.values()) {
+    const trackCount = entry.trackCount ?? 0;
+    const isExplicitEp = EXPLICIT_EP_RE.test(entry.rawName);
+    const isExplicitDemo = EXPLICIT_DEMO_RE.test(entry.rawName);
+
+    if (trackCount >= 7 && !isExplicitEp && !isExplicitDemo) {
+      if (spine.length >= ADAPTIVE_LP_THRESHOLD && trackCount >= ARCHIVAL_BOX_MIN_TRACKS) {
+        continue;
+      }
+      coreLpCandidates.push(entry);
+    } else if (trackCount >= 4 || (isExplicitDemo && trackCount >= 3)) {
+      epOrDemoCandidates.push(entry);
+    }
+  }
+
+  const toEnrichedBackfill = (entry: CachedArtistCatalogEntry): EnrichedDiscographyItem => {
+    const yr = parseFourDigitYear(entry.releaseDate);
+    const artworkUrl100 = upgradeItunesArtworkUrl(entry.artworkUrl100, 100);
+    return {
+      albumName: cleanAlbumDisplayTitle(entry.rawName) || entry.rawName,
+      releaseYear: yr !== null ? String(yr) : '',
+      itunesCollectionId: entry.collectionId,
+      ...(artworkUrl100 ? { artworkUrl100 } : {}),
+      isBackfilled: true,
+    };
+  };
+
+  const merged: EnrichedDiscographyItem[] = [
+    ...enrichedSpine,
+    ...coreLpCandidates.map(toEnrichedBackfill),
+  ];
+
+  const coreStudioCount = spine.length + coreLpCandidates.length;
+  if (coreStudioCount < ADAPTIVE_LP_THRESHOLD && epOrDemoCandidates.length > 0) {
+    epOrDemoCandidates.sort((a, b) => {
+      const aYr = parseFourDigitYear(a.releaseDate) ?? 9999;
+      const bYr = parseFourDigitYear(b.releaseDate) ?? 9999;
+      if (aYr !== bYr) return aYr - bYr;
+      return (cleanAlbumDisplayTitle(a.rawName) || a.rawName).localeCompare(
+        cleanAlbumDisplayTitle(b.rawName) || b.rawName
+      );
+    });
+    for (const ep of epOrDemoCandidates.slice(0, MAX_BACKFILL_EPS)) {
+      merged.push(toEnrichedBackfill(ep));
+    }
+  }
+
+  // Step D: Strictly oldest-first chronological sort
+  return sortDiscographyChronologically(merged);
+}
+
+/**
+ * Fetches verified catalog entries (reusing `artistAlbumCatalogCache`) and returns
+ * the unified chronologically sorted `Selected Works` list with sleeve thumbnails.
+ */
+export async function fetchEnrichedDiscographyForArtist(params: {
+  itunesArtistId?: number | null;
+  countryIso?: string | null;
+  artistName?: string;
+  founded?: string | null;
+  discography?: Array<{
+    albumName: string;
+    releaseYear?: string;
+    itunesCollectionId?: number;
+    previewUrl?: string | null;
+    isEssential?: boolean;
+  }>;
+  signal?: AbortSignal;
+}): Promise<EnrichedDiscographyItem[]> {
+  const catalogEntries = await loadVerifiedArtistCatalogEntries({
+    itunesArtistId: params.itunesArtistId,
+    countryIso: params.countryIso,
+    signal: params.signal,
+  });
+  return buildUnifiedDiscographyWithCatalog({
+    discography: params.discography,
+    catalogEntries,
+    artistName: params.artistName,
+    founded: params.founded,
+  });
+}
+
 /**
  * Fetches verified album covers strictly scoped to `itunesArtistId` (homonym-proof)
- * for the Tier 3 Deep Cut 1-Tap Album Artwork Switcher.
+ * for the Tier 3 Deep Cut 1-Tap Cover Art Switcher.
  * Returns [] immediately if `itunesArtistId` is absent or invalid.
  */
 export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
@@ -240,38 +798,11 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
   currentImageUrl?: string | null;
   signal?: AbortSignal;
 }): Promise<VerifiedArtistAlbumCover[]> {
-  const numericArtistId = Number(params.itunesArtistId);
-  if (!numericArtistId || isNaN(numericArtistId) || numericArtistId <= 0) {
-    return [];
-  }
-
-  const normIso = normalizeIsoCode(params.countryIso);
-  const storefrontsToTry: Array<string | undefined> =
-    normIso && normIso !== 'us' ? [normIso.toUpperCase(), undefined] : [undefined];
-
-  let chosenEntries: CachedArtistCatalogEntry[] = [];
-  for (const storefront of storefrontsToTry) {
-    if (params.signal?.aborted) return [];
-    const catalog = await fetchArtistAlbumCatalog(numericArtistId, storefront, params.signal);
-    if (catalog.aborted) return [];
-    if (catalog.ok && Array.isArray(catalog.entries) && catalog.entries.length > 0) {
-      if (chosenEntries.length === 0) {
-        chosenEntries = catalog.entries;
-      } else {
-        const seenIds = new Set(chosenEntries.map((e) => e.collectionId));
-        for (const entry of catalog.entries) {
-          if (!seenIds.has(entry.collectionId)) {
-            seenIds.add(entry.collectionId);
-            chosenEntries.push(entry);
-          }
-        }
-      }
-      const multiTrackCount = chosenEntries.filter((e) => (e.trackCount ?? 0) >= 4).length;
-      if (multiTrackCount >= 2 || storefrontsToTry.length === 1) {
-        break;
-      }
-    }
-  }
+  const chosenEntries = await loadVerifiedArtistCatalogEntries({
+    itunesArtistId: params.itunesArtistId,
+    countryIso: params.countryIso,
+    signal: params.signal,
+  });
 
   if (chosenEntries.length === 0) return [];
 
@@ -734,4 +1265,10 @@ export function clearPreviewMemoryCacheForTests(): void {
   albumInFlightRequests.clear();
   artistAlbumCatalogCache.clear();
   artistAlbumCatalogInFlight.clear();
+  while (catalogQueue.length > 0) {
+    const item = catalogQueue.shift();
+    item?.cancel();
+  }
+  catalogActiveCount = 0;
+  catalogLastDispatchMs = 0;
 }

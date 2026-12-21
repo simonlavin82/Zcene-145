@@ -3457,7 +3457,7 @@ describe('DetailsPanel', () => {
                 />
             );
 
-            expect(screen.getByText('Discography')).toBeInTheDocument();
+            expect(screen.getByText('Selected Works')).toBeInTheDocument();
             const emptyState = screen.getByTestId('essential-listening-empty');
             expect(emptyState).toHaveTextContent(
                 'No verified releases found in the digital catalog. Explore via YouTube or Bandcamp below.'
@@ -8705,7 +8705,7 @@ describe('DetailsPanel', () => {
                         )}
                     />
                 );
-                expect(screen.getByText('Discography')).toBeInTheDocument();
+                expect(screen.getByText('Selected Works')).toBeInTheDocument();
 
                 rerender(
                     <NodeDetailsCard
@@ -8735,7 +8735,7 @@ describe('DetailsPanel', () => {
                         )}
                     />
                 );
-                expect(screen.getByText('Discography')).toBeInTheDocument();
+                expect(screen.getByText('Selected Works')).toBeInTheDocument();
 
                 rerender(
                     <NodeDetailsCard
@@ -8830,7 +8830,7 @@ describe('DetailsPanel', () => {
                         )}
                     />
                 );
-                expect(screen.getByText('Discography')).toBeInTheDocument();
+                expect(screen.getByText('Selected Works')).toBeInTheDocument();
                 expect(screen.queryByText('Essential')).not.toBeInTheDocument();
 
                 // 4. Label with >= 4 releases renders 0 ESSENTIAL badges even if flagged
@@ -8943,7 +8943,7 @@ describe('DetailsPanel', () => {
                             )}
                         />
                     );
-                    expect(screen.getByText('Discography')).toBeInTheDocument();
+                    expect(screen.getByText('Selected Works')).toBeInTheDocument();
                     expect(screen.getAllByRole('button', { name: /Play 30s preview for /i })).toHaveLength(4);
                 } finally {
                     stopGlobalAudio();

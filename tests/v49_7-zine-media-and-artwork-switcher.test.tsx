@@ -13,10 +13,13 @@ import {
 } from '../services/wikimediaImageService';
 import {
   fetchVerifiedArtistAlbumsForArtworkSwitcher,
+  buildUnifiedDiscographyWithCatalog,
+  fetchEnrichedDiscographyForArtist,
   clearPreviewMemoryCacheForTests,
 } from '../services/itunesPreviewService';
-import { DetailsPanel, extractBlockArtistChips, buildGoogleImagesSearchUrl } from '../components/DetailsPanel';
-import { audioController } from '../components/AudioPreviewPlayer';
+import { DetailsPanel, NodeDetailsCard, extractBlockArtistChips, buildGoogleImagesSearchUrl } from '../components/DetailsPanel';
+import { ArtworkSwitcherPopover } from '../components/ArtworkSwitcherPopover';
+import { AlbumAudioPreviewButton, audioController } from '../components/AudioPreviewPlayer';
 import { applyArtistArtworkSwapToDetailsCache } from '../App';
 import type { Node, NodeDetails } from '../types';
 
@@ -1008,6 +1011,542 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       const slice = appSource.slice(startIdx, endIdx);
       expect(slice.length).toBeGreaterThan(100);
       expect(slice).not.toContain('delete docPayload.detailsCache;');
+    });
+  });
+
+  describe('Feature 4: Choose Cover Art Copy Simplification & Unified Visual Selected Works', () => {
+    it('renders Choose Cover Art header without subtitle, keeps Reset to default, and uses provider-neutral empty state', async () => {
+      const onResetToDefault = vi.fn();
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ results: [] }),
+      } as any);
+
+      const anchorEl = document.createElement('button');
+      document.body.appendChild(anchorEl);
+      const anchorRef = { current: anchorEl };
+
+      try {
+        render(
+          <ArtworkSwitcherPopover
+            anchorRef={anchorRef}
+            isOpen={true}
+            onClose={vi.fn()}
+            artistName="Buggin"
+            itunesArtistId={900001}
+            canResetToDefault={true}
+            onSelectCover={vi.fn()}
+            onResetToDefault={onResetToDefault}
+          />
+        );
+
+        const dialog = screen.getByRole('dialog', { name: 'Choose cover art' });
+        expect(dialog).toBeInTheDocument();
+        expect(screen.getByText('Choose Cover Art')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Close cover art picker' })).toBeInTheDocument();
+        expect(screen.queryByText(/Updates cover art and 30s audio preview/i)).not.toBeInTheDocument();
+
+        const emptyMsg = await screen.findByTestId('artwork-switcher-empty');
+        expect(emptyMsg).toHaveTextContent('No alternate verified covers found.');
+        expect(emptyMsg.textContent).not.toMatch(/Apple Music|iTunes|\u2014/i);
+
+        const resetBtn = screen.getByTestId('artwork-switcher-reset-btn');
+        expect(resetBtn).toHaveTextContent('Reset to default');
+        fireEvent.click(resetBtn);
+        expect(onResetToDefault).toHaveBeenCalledTimes(1);
+      } finally {
+        anchorEl.remove();
+      }
+    });
+
+    it('uses Choose cover art ARIA and title on the Deep Cuts artwork swap trigger button', () => {
+      render(
+        <DetailsPanel
+          {...makeBaseDetailsPanelProps({
+            onSwapArtistArtwork: vi.fn(),
+          })}
+        />
+      );
+      const swapBtn = screen.getByTestId('artist-artwork-swap-btn');
+      expect(swapBtn).toHaveAttribute('aria-label', 'Choose cover art');
+      expect(swapBtn).toHaveAttribute('title', 'Choose cover art');
+    });
+
+    it('backfills Buggin EPs and explicit 3-track Demo while filtering 1-3 track singles and sorting oldest-first', () => {
+      const merged = buildUnifiedDiscographyWithCatalog({
+        artistName: 'Buggin',
+        founded: '2019',
+        discography: [
+          { albumName: 'Buggin Out', releaseYear: '2020' },
+          { albumName: 'Concrete Cowboys', releaseYear: '2023', isEssential: true },
+        ],
+        catalogEntries: [
+          {
+            normName: 'demo2019',
+            rawName: 'Demo 2019',
+            collectionId: 101,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/buggin/demo/100x100bb.jpg',
+            releaseDate: '2019-06-01T07:00:00Z',
+            trackCount: 3,
+          },
+          {
+            normName: 'bugginout',
+            rawName: 'Buggin Out - EP',
+            collectionId: 102,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/buggin/out/100x100bb.jpg',
+            releaseDate: '2020-04-01T07:00:00Z',
+            trackCount: 5,
+          },
+          {
+            normName: 'brainfreeze',
+            rawName: 'Brainfreeze - EP',
+            collectionId: 103,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/buggin/brain/100x100bb.jpg',
+            releaseDate: '2021-08-01T07:00:00Z',
+            trackCount: 4,
+          },
+          {
+            normName: 'attitude',
+            rawName: 'Attitude - Single',
+            collectionId: 104,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/buggin/att/100x100bb.jpg',
+            releaseDate: '2022-01-01T07:00:00Z',
+            trackCount: 1,
+          },
+          {
+            normName: 'notyours',
+            rawName: 'Not Yours',
+            collectionId: 105,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/buggin/ny/100x100bb.jpg',
+            releaseDate: '2022-05-01T07:00:00Z',
+            trackCount: 2,
+          },
+          {
+            normName: 'concretecowboys',
+            rawName: 'Concrete Cowboys',
+            collectionId: 106,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/buggin/cc/100x100bb.jpg',
+            releaseDate: '2023-06-02T07:00:00Z',
+            trackCount: 12,
+          },
+        ],
+      });
+
+      expect(merged.map((m) => m.albumName)).toEqual([
+        'Demo 2019',
+        'Buggin Out',
+        'Brainfreeze',
+        'Concrete Cowboys',
+      ]);
+      expect(merged.every((m) => m.artworkUrl100?.includes('100x100bb'))).toBe(true);
+      expect(merged[0].itunesCollectionId).toBe(101);
+      expect(merged[3].isEssential).toBe(true);
+      expect(merged[3].itunesCollectionId).toBe(106);
+    });
+
+    it('backfills SPACED No Escape (2026 LP) and early 4+ track EP while excluding 1-track singles', () => {
+      const merged = buildUnifiedDiscographyWithCatalog({
+        artistName: 'SPACED',
+        founded: '2021',
+        discography: [
+          { albumName: 'Spaced Jams', releaseYear: '2022' },
+          { albumName: 'This Is All We Ever Get', releaseYear: '2024', isEssential: true },
+        ],
+        catalogEntries: [
+          {
+            normName: 'landslide',
+            rawName: 'Landslide - EP',
+            collectionId: 201,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/spaced/land/100x100bb.jpg',
+            releaseDate: '2021-09-10T07:00:00Z',
+            trackCount: 4,
+          },
+          {
+            normName: 'spacedjams',
+            rawName: 'Spaced Jams',
+            collectionId: 202,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/spaced/jams/100x100bb.jpg',
+            releaseDate: '2022-03-04T07:00:00Z',
+            trackCount: 6,
+          },
+          {
+            normName: 'boomerang',
+            rawName: 'Boomerang - Single',
+            collectionId: 203,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/spaced/boom/100x100bb.jpg',
+            releaseDate: '2023-02-01T07:00:00Z',
+            trackCount: 1,
+          },
+          {
+            normName: 'thisisallweeverget',
+            rawName: 'This Is All We Ever Get',
+            collectionId: 204,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/spaced/tiaweg/100x100bb.jpg',
+            releaseDate: '2024-03-22T07:00:00Z',
+            trackCount: 10,
+          },
+          {
+            normName: 'noescape',
+            rawName: 'No Escape',
+            collectionId: 205,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/spaced/noesc/100x100bb.jpg',
+            releaseDate: '2026-04-10T07:00:00Z',
+            trackCount: 10,
+          },
+        ],
+      });
+
+      expect(merged.map((m) => `${m.albumName} (${m.releaseYear})`)).toEqual([
+        'Landslide (2021)',
+        'Spaced Jams (2022)',
+        'This Is All We Ever Get (2024)',
+        'No Escape (2026)',
+      ]);
+      expect(merged[2].isEssential).toBe(true);
+      expect(merged[3].isBackfilled).toBe(true);
+    });
+
+    it('keeps Radiohead at 9 clean studio LPs and filters EPs, live albums, remixes, compilations, OKNOTOK, and KID A MNESIA', () => {
+      const lps = [
+        ['Pablo Honey', '1993', 301],
+        ['The Bends', '1995', 302],
+        ['OK Computer', '1997', 303],
+        ['Kid A', '2000', 304],
+        ['Amnesiac', '2001', 305],
+        ['Hail to the Thief', '2003', 306],
+        ['In Rainbows', '2007', 307],
+        ['The King of Limbs', '2011', 308],
+        ['A Moon Shaped Pool', '2016', 309],
+      ] as const;
+
+      const merged = buildUnifiedDiscographyWithCatalog({
+        artistName: 'Radiohead',
+        founded: '1985',
+        discography: lps.map(([albumName, releaseYear, itunesCollectionId]) => ({
+          albumName,
+          releaseYear,
+          itunesCollectionId,
+          isEssential: albumName === 'OK Computer' || albumName === 'Kid A',
+        })),
+        catalogEntries: [
+          ...lps.map(([rawName, yr, collectionId]) => ({
+            normName: rawName.toLowerCase().replace(/[^a-z0-9]/g, ''),
+            rawName,
+            collectionId,
+            artworkUrl100: `https://is1-ssl.mzstatic.com/rh/${collectionId}/100x100bb.jpg`,
+            releaseDate: `${yr}-05-01T07:00:00Z`,
+            trackCount: 10,
+          })),
+          {
+            normName: 'myironlung',
+            rawName: 'My Iron Lung - EP',
+            collectionId: 401,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/401/100x100bb.jpg',
+            releaseDate: '1994-09-26T07:00:00Z',
+            trackCount: 5,
+          },
+          {
+            normName: 'streetspirit',
+            rawName: 'Street Spirit (Fade Out)',
+            collectionId: 402,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/402/100x100bb.jpg',
+            releaseDate: '1996-01-22T07:00:00Z',
+            trackCount: 4,
+          },
+          {
+            normName: 'imightbewronglive',
+            rawName: 'I Might Be Wrong (Live Recordings)',
+            collectionId: 403,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/403/100x100bb.jpg',
+            releaseDate: '2001-11-12T07:00:00Z',
+            trackCount: 8,
+          },
+          {
+            normName: 'thebestof',
+            rawName: 'The Best Of',
+            collectionId: 404,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/404/100x100bb.jpg',
+            releaseDate: '2008-06-02T07:00:00Z',
+            trackCount: 16,
+          },
+          {
+            normName: 'tkolrmx1234567',
+            rawName: 'TKOL RMX 1234567',
+            collectionId: 405,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/405/100x100bb.jpg',
+            releaseDate: '2011-09-16T07:00:00Z',
+            trackCount: 19,
+          },
+          {
+            normName: 'okcomputeroknotok19972017',
+            rawName: 'OK Computer OKNOTOK 1997 2017',
+            collectionId: 406,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/406/100x100bb.jpg',
+            releaseDate: '2017-06-23T07:00:00Z',
+            trackCount: 23,
+          },
+          {
+            normName: 'kidamnesia',
+            rawName: 'KID A MNESIA',
+            collectionId: 407,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/rh/407/100x100bb.jpg',
+            releaseDate: '2021-11-05T07:00:00Z',
+            trackCount: 34,
+          },
+        ],
+      });
+
+      expect(merged.map((m) => m.albumName)).toEqual(lps.map(([name]) => name));
+      expect(merged.every((m) => Boolean(m.artworkUrl100))).toBe(true);
+    });
+
+    it('shares artistAlbumCatalogCache between Selected Works and Choose Cover Art (1 fetch) while keeping singles in Choose Cover Art', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'collection',
+              artistId: 606060,
+              collectionId: 601,
+              collectionName: 'Full Album',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/s/601/100x100bb.jpg',
+              releaseDate: '2022-01-01T07:00:00Z',
+              trackCount: 10,
+            },
+            {
+              wrapperType: 'collection',
+              artistId: 606060,
+              collectionId: 602,
+              collectionName: 'Iconic Single - Single',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/s/602/100x100bb.jpg',
+              releaseDate: '2023-01-01T07:00:00Z',
+              trackCount: 1,
+            },
+          ],
+        }),
+      } as any);
+
+      const selectedWorks = await fetchEnrichedDiscographyForArtist({
+        itunesArtistId: 606060,
+        artistName: 'Test Band',
+        founded: '2020',
+        discography: [{ albumName: 'Full Album', releaseYear: '2022', itunesCollectionId: 601 }],
+      });
+      const coverArt = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+        itunesArtistId: 606060,
+        founded: '2020',
+        discography: [{ albumName: 'Full Album', releaseYear: '2022', itunesCollectionId: 601 }],
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(selectedWorks.map((r) => r.itunesCollectionId)).toEqual([601]);
+      expect(coverArt.map((r) => r.collectionId)).toEqual([601, 602]);
+    });
+
+    it('renders 36px sleeve thumbnail with z-[25] inset bezel, print-safe overlay separation, onError fallback, and IntersectionObserver gating', async () => {
+      const originalIO = (globalThis as any).IntersectionObserver;
+      let ioCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+      const observeSpy = vi.fn();
+      const disconnectSpy = vi.fn();
+      class MockIO {
+        constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+          ioCallback = cb;
+        }
+        observe = observeSpy;
+        disconnect = disconnectSpy;
+        unobserve = vi.fn();
+      }
+      (globalThis as any).IntersectionObserver = MockIO;
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=song')) {
+          return {
+            ok: true,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'track',
+                  kind: 'song',
+                  artistId: 777777,
+                  collectionId: 701,
+                  trackName: 'Opening Track',
+                  collectionName: 'First LP',
+                  previewUrl: 'https://audio-ssl.itunes.apple.com/t/701.m4a',
+                },
+              ],
+            }),
+          } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'collection',
+                artistId: 777777,
+                collectionId: 701,
+                collectionName: 'First LP',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/t/701/100x100bb.jpg',
+                releaseDate: '2021-01-01T07:00:00Z',
+                trackCount: 9,
+              },
+            ],
+          }),
+        } as any;
+      });
+
+      const baseNode: Node = { id: 'test-band-us', canonicalId: 'test-band-us', label: 'Test Band', type: 'artist', group: 1 };
+      const baseDetails: NodeDetails = {
+        summary: 'Fast modern hardcore band from Chicago.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/t/701/600x600bb.jpg',
+        itunesArtistId: 777777,
+        details: { artist: 'Test Band', genre: 'Hardcore', style: 'DIY', origin: 'Chicago, USA', founded: '2020' },
+        discography: [{ albumName: 'First LP', releaseYear: '2021', itunesCollectionId: 701 }],
+        links: [],
+      };
+      const baseProps = {
+        node: baseNode,
+        details: baseDetails,
+        isLoading: false,
+        isGlobalLoading: false,
+        graphData: { nodes: [baseNode], links: [] },
+        libraryArtists: [],
+        seedArtists: ['Test Band'],
+        onAddArtist: vi.fn(),
+        isSmallScreen: false,
+        isPinned: false,
+        onNodeClick: vi.fn(),
+        onNavigate: vi.fn(),
+        chatHistory: [],
+        isChatLoading: false,
+        chatMode: 'instant' as const,
+        liveMessageCount: 0,
+        onAddToStack: vi.fn(),
+      };
+
+      try {
+        const albumCatalogCalls = () =>
+          fetchSpy.mock.calls.filter(([url]) => String(url).includes('entity=album'));
+
+        // Non-active buffered card skips IntersectionObserver and fires 0 entity=album catalog lookups
+        const { rerender } = render(<NodeDetailsCard {...baseProps} isActive={false} />);
+        expect(observeSpy).not.toHaveBeenCalled();
+        expect(albumCatalogCalls()).toHaveLength(0);
+
+        // Active modern artist observes Selected Works and enriches only on intersection
+        rerender(<NodeDetailsCard {...baseProps} isActive={true} />);
+        expect(screen.getByText('Selected Works')).toBeInTheDocument();
+        expect(observeSpy).toHaveBeenCalledTimes(1);
+        expect(albumCatalogCalls()).toHaveLength(0);
+
+        ioCallback?.([{ isIntersecting: true }]);
+
+        const sleeve = await screen.findByTestId('discography-sleeve-0');
+        expect(albumCatalogCalls()).toHaveLength(1);
+        expect(sleeve.className).toContain('w-9');
+        expect(sleeve.className).toContain('h-9');
+        expect(sleeve.className).toContain('rounded-md');
+        expect(sleeve.className).not.toContain('print:hidden');
+        expect(sleeve.querySelector('.z-\\[25\\]')).not.toBeNull();
+
+        const playBtn = screen.getByTestId('album-preview-btn-0');
+        expect(playBtn.className).toContain('print:hidden');
+        expect(playBtn.className).toContain("before:inset-[-4px]");
+        expect(sleeve.contains(playBtn)).toBe(true);
+        const copyBtn = screen.getByLabelText('Copy album First LP');
+        expect(copyBtn.contains(playBtn)).toBe(false);
+
+        // Broken sleeve image falls back cleanly to plain play-circle row
+        const img = sleeve.querySelector('img') as HTMLImageElement;
+        fireEvent.error(img);
+        await waitFor(() => {
+          expect(screen.queryByTestId('discography-sleeve-0')).not.toBeInTheDocument();
+        });
+        expect(screen.getByTestId('album-preview-btn-0')).toBeInTheDocument();
+
+        // Static mockup, Label, and Pre-1920 Classical issue 0 additional catalog lookups
+        fetchSpy.mockClear();
+        observeSpy.mockClear();
+        rerender(<NodeDetailsCard {...baseProps} isActive={true} isStaticMockup={true} />);
+        rerender(
+          <NodeDetailsCard
+            {...baseProps}
+            isActive={true}
+            node={{ id: 'test-label', label: 'Test Label', type: 'label', group: 2 }}
+            details={{ ...baseDetails, itunesArtistId: 888888, details: { artist: 'Test Label', genre: 'Hardcore', origin: 'USA', founded: '2015' } }}
+          />
+        );
+        expect(screen.getByText('Key Catalog Releases')).toBeInTheDocument();
+        rerender(
+          <NodeDetailsCard
+            {...baseProps}
+            isActive={true}
+            node={{ id: 'bach-de', label: 'J.S. Bach', type: 'artist', group: 1 }}
+            details={{
+              ...baseDetails,
+              itunesArtistId: 999999,
+              details: { artist: 'J.S. Bach', genre: 'Classical', origin: 'Germany', founded: '1685' },
+              discography: [{ albumName: 'Goldberg Variations', releaseYear: '1741' }],
+            }}
+          />
+        );
+        expect(screen.getByText('Selected Works')).toBeInTheDocument();
+        expect(observeSpy).not.toHaveBeenCalled();
+        expect(albumCatalogCalls()).toHaveLength(0);
+      } finally {
+        (globalThis as any).IntersectionObserver = originalIO;
+      }
+    });
+
+    it('renders compact disabled slash overlay for unavailable tracks in AlbumAudioPreviewButton sleeve variant', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ results: [] }),
+      } as any);
+
+      render(
+        <div className="relative w-9 h-9 rounded-md overflow-hidden">
+          <AlbumAudioPreviewButton
+            variant="sleeve"
+            nodeId="no-prev-us"
+            albumIndex={0}
+            artistName="Quiet Band"
+            albumName="Silent EP"
+            itunesCollectionId={909090}
+          />
+        </div>
+      );
+
+      fireEvent.click(screen.getByTestId('album-preview-btn-0'));
+      await waitFor(() => {
+        const btn = screen.getByTestId('album-preview-btn-0') as HTMLButtonElement;
+        expect(btn.disabled).toBe(true);
+        expect(btn.textContent).toBe('');
+        expect(btn.className).toContain('bg-zinc-950/65');
+      });
+    });
+
+    it('keeps DesignSystem and HelpPage aligned on Choose Cover Art and Selected Works with zero em-dashes or provider branding', () => {
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
+      const switcherStart = dsSrc.indexOf('<section id="album-cover-switcher"');
+      const switcherEnd = dsSrc.indexOf('<section id="advertisement"', switcherStart);
+      const switcherSlice = dsSrc.slice(switcherStart, switcherEnd);
+      expect(switcherSlice).toContain('Cover Art Switcher');
+      expect(switcherSlice).toContain('Choose Cover Art');
+      expect(switcherSlice).not.toContain('Updates cover art and 30s audio preview');
+      expect(switcherSlice).toContain('Unified Visual Selected Works Rows');
+      expect(switcherSlice).toContain('w-9 h-9 rounded-md');
+      expect(switcherSlice).not.toContain('\u2014');
+
+      const helpSrc = fs.readFileSync(path.resolve(__dirname, '../components/HelpPage.tsx'), 'utf8');
+      const helpStart = helpSrc.indexOf('30-Second Audio Previews &amp; Selected Works');
+      expect(helpStart).toBeGreaterThan(-1);
+      const helpSlice = helpSrc.slice(helpStart, helpStart + 800);
+      expect(helpSlice).toContain('Choose Cover Art');
+      expect(helpSlice).not.toMatch(/iTunes|Apple Music|\u2014/i);
     });
   });
 });

@@ -870,7 +870,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     { id: 'telemetry-blocks', title: 'Telemetry Blocks' },
                     { id: 'viewports', title: 'Viewports' },
                     { id: 'zine-photo-picker', title: 'Zine Photo Picker' },
-                    { id: 'album-cover-switcher', title: 'Album Cover Switcher' },
+                    { id: 'album-cover-switcher', title: 'Cover Art Switcher' },
                 ],
             },
             {
@@ -1852,7 +1852,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <Pill tone="primary" variant="outlined" size="sm">MAPPED</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Primary (Yellow Accent)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor nodes, Discography <code>ESSENTIAL</code> callouts (monochrome in print), Cache Hit, and Mapped status.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor nodes, Selected Works <code>ESSENTIAL</code> callouts (monochrome in print), Cache Hit, and Mapped status.</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
@@ -2011,7 +2011,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="text-xs font-semibold uppercase tracking-wider">Inline List Expansion</span>
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">
-                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Discography</strong> (<strong>Selected Works</strong> for pre-recording classical composers), <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
+                                            Progressive list disclosures reuse <code className="text-primary bg-zinc-900 px-1 py-0.5 rounded">&lt;Button variant=&quot;secondary&quot; size=&quot;sm&quot;&gt;</code> (<code className="text-zinc-300">h-8 px-3.5 rounded-xl</code>, no chevron): <code className="text-zinc-300">Show N more</code> / <code className="text-zinc-300">Show less</code> on <strong>Selected Works</strong>, <strong>Key Catalog Releases</strong>, and <strong>Q&amp;A Instant</strong> chips (top-4 cap, left-aligned in <code className="text-zinc-300">print:hidden</code>), and <code className="text-zinc-300">Show more (N remaining)</code> on Usage Analytics tables, distinct from full-section <code className="text-zinc-300">expand_more</code> accordions (<strong>Artist Catalog</strong>, <strong>Q&amp;A</strong>). Connections mobile top-drop banners replace button expansion with an overflow-only bottom drag handle and top <code className="text-zinc-300">&lt; ... &gt;</code> entity paging rail.
                                         </p>
                                     </div>
                                 </div>
@@ -7687,7 +7687,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     </section>
 
                     <section id="album-cover-switcher" className="scroll-mt-6">
-                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Album Cover Switcher</h2>
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Cover Art Switcher</h2>
                         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
                             Project owners can personalize any verified artist cover inside both <strong>Deep Cuts</strong> and <strong>Zine View</strong> (Reading Mode and Edit Mode alike) using <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">ArtworkSwitcherPopover</code>. The hero sleeve follows the concentric <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-xl</code> / <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-md</code> geometry and <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">z-[25]</code> inset glass bezel documented in <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">#visuals</code>. Strictly hidden for <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">/z/:id</code> guests, unauthenticated viewers, record labels, static mockups, artists lacking <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">itunesArtistId</code>, and PDF print output.
                         </p>
@@ -7721,17 +7721,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="print-preserve-surface w-full max-w-[320px] rounded-xl border border-zinc-700/90 bg-zinc-900/95 shadow-2xl overflow-hidden">
                                     <div className="px-3.5 py-2.5 border-b border-zinc-800 flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <h4 className="text-xs font-semibold text-white tracking-tight truncate">Choose Album Cover</h4>
+                                            <h4 className="text-xs font-semibold text-white tracking-tight truncate">Choose Cover Art</h4>
                                             <p className="text-[11px] text-zinc-400 truncate mt-0.5">Glassjaw</p>
                                         </div>
                                         <span className="w-6 h-6 rounded-lg text-zinc-400 flex items-center justify-center">
                                             <span className="material-symbols-outlined !text-[15px]">close</span>
                                         </span>
-                                    </div>
-                                    <div className="px-3.5 pt-2 pb-1">
-                                        <p className="text-[11px] text-zinc-400 leading-snug">
-                                            Updates cover art and 30s audio preview for this Zcene.
-                                        </p>
                                     </div>
                                     <div className="px-3.5 py-2.5 grid grid-cols-3 gap-2.5">
                                         {[
@@ -7774,7 +7769,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
                                     <h4 className="text-sm font-medium text-white">Chronological Ascending Order</h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Covers sort strictly oldest-first by release year (mirroring Deep Cuts <code className="text-zinc-300 font-mono">DISCOGRAPHY</code>), breaking same-year ties by studio LP/EP before secondary/single releases, with undated items placed last. The <code className="text-zinc-300 font-mono">ACTIVE</code> badge highlights the current selection in its natural chronological position.
+                                        Covers sort strictly oldest-first by release year (mirroring Deep Cuts <code className="text-zinc-300 font-mono">SELECTED WORKS</code>), breaking same-year ties by studio LP/EP before secondary/single releases, with undated items placed last. The <code className="text-zinc-300 font-mono">ACTIVE</code> badge highlights the current selection in its natural chronological position. Singles remain selectable here for visual hero cover art.
                                     </p>
                                 </div>
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
@@ -7789,6 +7784,50 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         The corner button sits at <code className="text-zinc-300 font-mono">z-40</code> above the <code className="text-zinc-300 font-mono">z-30</code> play overlay and portals the dialog at <code className="text-zinc-300 font-mono">z-[1100]</code> (above Zine <code className="text-zinc-300 font-mono">z-[1000]</code>, below Deep Web <code className="text-zinc-300 font-mono">z-[1200]</code>). Customizations persist exclusively on Tier 3 projects and <code className="text-zinc-300 font-mono">/z/:id</code> clones while Step 6 restores defaults before any Tier 1 <code className="text-zinc-300 font-mono">/artists</code> write.
                                     </p>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                            <div className="print-preserve-surface zcene-print-keep p-5 rounded-xl border border-zinc-800 bg-zinc-900/95 space-y-2">
+                                <h4 className="font-semibold text-zinc-500 text-[10px] uppercase tracking-widest mb-2">
+                                    Selected Works
+                                </h4>
+                                <div className="flex items-center gap-2.5 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg">
+                                    <div className="relative isolate w-9 h-9 rounded-md overflow-hidden bg-gradient-to-br from-amber-900/50 via-zinc-800 to-zinc-950 shrink-0">
+                                        <div
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12"
+                                        />
+                                        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/25">
+                                            <div className="w-7 h-7 rounded-full bg-black/55 border border-white/20 flex items-center justify-center">
+                                                <span className="material-symbols-outlined !text-[14px] text-white/90 translate-x-[0.5px]">play_arrow</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                        <span className="text-zinc-200 text-sm truncate">Worship and Tribute</span>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <Pill tone="primary" variant="outlined" size="xs" mono>Essential</Pill>
+                                            <span className="text-zinc-500 font-mono text-[10px]">2002</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 border-b border-zinc-800/50 py-1.5 px-1 -mx-1 rounded-lg">
+                                    <div className="w-7 h-7 rounded-full bg-zinc-900/80 border border-zinc-700/60 flex items-center justify-center shrink-0">
+                                        <span className="material-symbols-outlined !text-[14px] text-zinc-400 translate-x-[0.5px]">play_arrow</span>
+                                    </div>
+                                    <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                        <span className="text-zinc-200 text-sm truncate">Fallback Release (No Sleeve)</span>
+                                        <span className="text-zinc-500 font-mono text-[10px] shrink-0">2005</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
+                                <h4 className="text-sm font-medium text-white">Unified Visual Selected Works Rows</h4>
+                                <p className="text-xs text-zinc-400 leading-relaxed">
+                                    Modern artist cards share the <strong>Selected Works</strong> heading with pre-1920 classical composers while lazily enriching verified sleeve thumbnails (<code className="text-zinc-300 font-mono">w-9 h-9 rounded-md</code>, <code className="text-zinc-300 font-mono">z-[25]</code> inset glass bezel, overlaid <code className="text-zinc-300 font-mono">variant=&quot;sleeve&quot;</code> play disc with <code className="text-zinc-300 font-mono">44px</code> mobile touch halo). Backfill merges missing multi-track LPs (plus EPs at 4+ tracks and explicit demos at 3+ tracks when core studio count is under 6) sorted strictly oldest-first, falling back to plain play circles when unmatched or on image error, and hiding only the play overlay on PDF print while keeping sleeves crisp. Record Labels stay on <strong>Key Catalog Releases</strong>, and pre-1920 classical composers remain text-only.
+                                </p>
                             </div>
                         </div>
                     </section>

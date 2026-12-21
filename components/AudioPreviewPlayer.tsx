@@ -676,12 +676,13 @@ export interface AlbumAudioPreviewButtonProps {
   albumName: string;
   itunesArtistId?: number | null;
   itunesCollectionId?: number | null;
+  variant?: 'circle' | 'sleeve';
   className?: string;
 }
 
 /**
  * Architecture V45.17: Compact, strictly on-click JIT 30-second audio preview button
- * for Essential Listening album rows. Coordinates single active playback through the
+ * for Selected Works album rows. Coordinates single active playback through the
  * singleton GlobalAudioController using namespaced track IDs (`${nodeId}::album::${albumIndex}`).
  */
 export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(({
@@ -691,6 +692,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
   albumName,
   itunesArtistId,
   itunesCollectionId,
+  variant = 'circle',
   className = '',
 }) => {
   const trackId = `${nodeId}::album::${albumIndex}`;
@@ -948,7 +950,26 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
   const remainingSeconds = Math.max(1, Math.ceil(duration - currentTime));
   const showProgressRing = !isUnavailable && !isLoading && (isPlaying || currentTime > 0);
 
+  const isSleeveVariant = variant === 'sleeve';
+
   if (isUnavailable) {
+    if (isSleeveVariant) {
+      return (
+        <button
+          type="button"
+          disabled
+          aria-label={ariaLabel}
+          title={titleText}
+          data-testid={`album-preview-btn-${albumIndex}`}
+          className={`absolute inset-0 z-30 w-full h-full flex items-center justify-center rounded-[inherit] bg-zinc-950/65 text-zinc-400 cursor-not-allowed select-none print:hidden ${className}`}
+        >
+          <svg className="w-3.5 h-3.5 shrink-0 stroke-current fill-none" viewBox="0 0 16 16" strokeWidth="1.6" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" />
+            <line x1="4" y1="12" x2="12" y2="4" />
+          </svg>
+        </button>
+      );
+    }
     return (
       <button
         type="button"
@@ -976,13 +997,27 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
       aria-pressed={isPlaying}
       title={titleText}
       data-testid={`album-preview-btn-${albumIndex}`}
-      className={`group/album-play relative w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-transform duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset print:hidden ${
-        isLoading
-          ? 'text-primary animate-pulse cursor-wait'
-          : isPlaying
-            ? 'text-primary cursor-pointer hover:scale-105 active:scale-95'
-            : 'text-zinc-400 hover:text-primary cursor-pointer hover:scale-105 active:scale-95'
-      } ${className}`}
+      className={
+        isSleeveVariant
+          ? `group/album-play absolute inset-0 z-30 w-full h-full flex items-center justify-center rounded-[inherit] transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 focus-visible:ring-inset print:hidden before:absolute before:inset-[-4px] before:content-[''] ${
+              isPlaying || currentTime > 0
+                ? 'bg-black/55'
+                : 'bg-black/25 group-hover/album:bg-black/45'
+            } ${
+              isLoading
+                ? 'text-primary animate-pulse cursor-wait'
+                : isPlaying
+                  ? 'text-primary cursor-pointer'
+                  : 'text-white/90 hover:text-primary cursor-pointer'
+            } ${className}`
+          : `group/album-play relative w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-transform duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50 focus-visible:ring-inset print:hidden ${
+              isLoading
+                ? 'text-primary animate-pulse cursor-wait'
+                : isPlaying
+                  ? 'text-primary cursor-pointer hover:scale-105 active:scale-95'
+                  : 'text-zinc-400 hover:text-primary cursor-pointer hover:scale-105 active:scale-95'
+            } ${className}`
+      }
     >
       {/* Concentric SVG Disk + Yellow Countdown Progress Ring (Parity with Hero AudioPreviewPlayer) */}
       <svg className="w-7 h-7 pointer-events-none" viewBox="0 0 32 32" aria-hidden="true">
@@ -997,7 +1032,9 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
                 ? 'fill-black/75 stroke-primary/35'
                 : currentTime > 0
                   ? 'fill-black/60 stroke-primary/25'
-                  : 'fill-zinc-900/80 stroke-zinc-700/60 group-hover/album-play:fill-zinc-800 group-hover/album-play:stroke-primary/50'
+                  : isSleeveVariant
+                    ? 'fill-black/55 stroke-white/20 group-hover/album-play:fill-black/75 group-hover/album-play:stroke-primary/60'
+                    : 'fill-zinc-900/80 stroke-zinc-700/60 group-hover/album-play:fill-zinc-800 group-hover/album-play:stroke-primary/50'
           }`}
           strokeWidth="1.25"
         />

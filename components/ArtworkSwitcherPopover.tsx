@@ -198,7 +198,7 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
     <div
       ref={popoverRef}
       role="dialog"
-      aria-label="Choose album cover"
+      aria-label="Choose cover art"
       data-testid="artwork-switcher-popover"
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
@@ -231,24 +231,18 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
       <div className="px-3.5 py-2.5 border-b border-zinc-800 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h4 className="text-xs font-semibold text-white tracking-tight truncate">
-            Choose Album Cover
+            Choose Cover Art
           </h4>
           <p className="text-[11px] text-zinc-400 truncate mt-0.5">{artistName}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close album cover picker"
+          aria-label="Close cover art picker"
           className="w-7 h-7 -mr-1 -mt-0.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <span className="material-symbols-outlined !text-[16px]">close</span>
         </button>
-      </div>
-
-      <div className="px-3.5 pt-2 pb-1">
-        <p className="text-[11px] text-zinc-400 leading-snug">
-          Updates cover art and 30s audio preview for this Zcene.
-        </p>
       </div>
 
       <div className="px-3.5 py-2.5 max-h-[300px] overflow-y-auto custom-scrollbar">
@@ -316,7 +310,7 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
           </div>
         ) : hasLoaded ? (
           <p className="text-xs text-zinc-400 py-6 text-center leading-relaxed" data-testid="artwork-switcher-empty">
-            No alternate verified covers found in Apple Music.
+            No alternate verified covers found.
           </p>
         ) : null}
       </div>
