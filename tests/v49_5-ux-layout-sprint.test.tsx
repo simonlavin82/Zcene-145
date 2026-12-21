@@ -8,7 +8,7 @@ import { PinSlotPopover } from '../components/ui/PinSlotPopover';
 import { ZineViewMenu } from '../components/ui/ZineViewMenu';
 import { DashboardProjectCard } from '../components/DashboardProjectCard';
 import { CreateProjectCard } from '../components/CreateProjectCard';
-import { ProjectMetricPill } from '../components/ui/ProjectMetrics';
+import { ProjectCardMetricRows } from '../components/ui/ProjectMetrics';
 import TrashPage from '../components/TrashPage';
 import { DetailsPanel } from '../components/DetailsPanel';
 import { GraphData, type Node, NodeDetails, Project, SonicDna } from '../types';
@@ -577,7 +577,14 @@ describe('V49.5 UX & Layout Sprint', () => {
             setProjectToDelete={vi.fn()}
           />
           <CreateProjectCard onCreateProject={vi.fn()} />
-          <ProjectMetricPill variant="card">SCENES: 2</ProjectMetricPill>
+          <ProjectCardMetricRows
+            sceneCount={2}
+            rootArtistsCount={1}
+            recommendedCount={12}
+            labelCount={3}
+            deepCutsCount={4}
+            showResults={true}
+          />
         </>
       );
 
@@ -592,8 +599,15 @@ describe('V49.5 UX & Layout Sprint', () => {
       expect(createBtn.className).toContain('md:h-[244px]');
       expect(createBtn.className).toContain('md:w-[300px]');
 
-      const pill = screen.getByText('SCENES: 2');
-      expect(pill.className).toContain('!px-1.5');
+      const metricBlocks = screen.getAllByTestId('project-card-metric-rows');
+      expect(metricBlocks.length).toBeGreaterThanOrEqual(2);
+      const standaloneMetric = metricBlocks[metricBlocks.length - 1];
+      expect(standaloneMetric.textContent).toMatch(/2\s*SCENES/);
+      expect(standaloneMetric.textContent).toMatch(/1\s*ROOT/);
+      expect(standaloneMetric.textContent).toMatch(/12\s*ARTISTS/);
+      expect(standaloneMetric.textContent).toMatch(/3\s*LABELS/);
+      expect(standaloneMetric.textContent).toMatch(/4\s*DEEP CUTS/);
+      expect(standaloneMetric.querySelectorAll('.rounded-full').length).toBe(0);
       expect(container).toBeTruthy();
 
       const trashed = makeProject({ id: 'trashed-1', name: 'Trashed Card', status: 'trashed' });

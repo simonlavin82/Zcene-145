@@ -1575,6 +1575,7 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(stickyBar.className).toContain('sticky');
       expect(stickyBar.className).toContain('top-0');
       expect(stickyBar.className).not.toContain('overflow-hidden');
+      expect(stickyBar.getAttribute('data-scrolled')).toBe('false');
       const stickyActions = screen.getByTestId('deep-cuts-sticky-actions');
       expect(within(stickyActions).getByTitle('Save to My Stack')).toBeInTheDocument();
       expect(within(stickyActions).getByTitle('Add to Markers')).toBeInTheDocument();
@@ -1582,94 +1583,28 @@ describe('V49.0 Phase 3: Gravity UI (Deep Cuts, Zine, Desktop 320px & Mobile Map
       expect(within(stickyActions).getByText('1')).toBeInTheDocument();
       const stickyTitleWrap = screen.getByTestId('deep-cuts-sticky-title');
       expect(stickyTitleWrap.className).toContain('group/title');
-      expect(stickyTitleWrap.querySelector('.truncate')).toHaveTextContent('The Smashing Pumpkins');
+      const headings = screen.getAllByRole('heading', { level: 3 });
+      expect(headings).toHaveLength(1);
+      expect(stickyTitleWrap.contains(headings[0])).toBe(true);
+      expect(headings[0]).toHaveTextContent('The Smashing Pumpkins');
+      // Unwrapped at rest (scrollTop = 0)
+      expect(headings[0].className).toContain('break-words');
+      expect(headings[0].className).not.toContain('truncate');
       const stickyCopyIconWrap = screen.getByTestId('deep-cuts-sticky-copy-icon');
       expect(stickyCopyIconWrap.className).toContain('hidden');
       expect(stickyCopyIconWrap.className).toContain('group-hover/title:inline-flex');
       expect(stickyCopyIconWrap.querySelector('.material-symbols-outlined')).toBeInTheDocument();
-      const expandedCopyIconWrap = screen.getByTestId('deep-cuts-expanded-copy-icon');
-      expect(expandedCopyIconWrap.className).toContain('hidden');
-      expect(expandedCopyIconWrap.className).toContain('group-hover/title:inline-flex');
-      expect(expandedCopyIconWrap.querySelector('.material-symbols-outlined')).toBeInTheDocument();
-      const headings = screen.getAllByRole('heading', { level: 3 });
-      expect(headings).toHaveLength(1);
-      expect(screen.getByTestId('deep-cuts-expanded-header').contains(headings[0])).toBe(true);
-      expect(screen.getByTestId('deep-cuts-expanded-pills').className).not.toContain('max-h-10');
 
-      // Narrow-resize while resting in slimline mode updates scrollTop cleanly so wrapped pills never peek
-      const origResizeObserver = globalThis.ResizeObserver;
-      const origOffsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
-      let mockExpandedH = 72;
-      const roCallbacks: Array<() => void> = [];
-      globalThis.ResizeObserver = class MockResizeObserver {
-        private cb: () => void;
-        constructor(cb: ResizeObserverCallback) {
-          this.cb = () => cb([], this as unknown as ResizeObserver);
-          roCallbacks.push(this.cb);
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      } as unknown as typeof ResizeObserver;
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-        configurable: true,
-        get() {
-          return (this as HTMLElement).dataset?.testid === 'deep-cuts-expanded-header' ? mockExpandedH : 0;
-        },
-      });
-      try {
-        rerender(
-          <NodeDetailsCard
-            node={singleRootNodes[1]}
-            details={detailsCache.get('fiddlehead-us')!}
-            isLoading={false}
-            isGlobalLoading={false}
-            graphData={singleRootGraph}
-            detailsCache={detailsCache}
-            scenes={singleScene}
-            activeSceneId="scene-1"
-            libraryArtists={[]}
-            seedArtists={['Title Fight']}
-            onAddArtist={vi.fn()}
-            isSmallScreen={false}
-            onTogglePin={vi.fn()}
-            isPinned={false}
-            onNodeClick={vi.fn()}
-            onNavigate={vi.fn()}
-            chatHistory={[]}
-            onSendMessage={vi.fn()}
-            isChatLoading={false}
-            chatMode="instant"
-            onChatModeChange={vi.fn()}
-            liveMessageCount={0}
-            onAddToStack={vi.fn()}
-            isStaticMockup={false}
-            isFullScreenMode={false}
-          />
-        );
-        const sidePanelScrollEl = screen.getByTestId('deep-cuts-expanded-header').closest('.overflow-y-auto') as HTMLElement;
-        sidePanelScrollEl.scrollTop = 72;
-        mockExpandedH = 98;
-        act(() => {
-          roCallbacks.forEach((cb) => cb());
-        });
-        expect(sidePanelScrollEl.scrollTop).toBe(98);
-
-        // If user scrolled up to reveal the expanded header (scrollTop === 0), resizing must NOT snap back down
-        sidePanelScrollEl.scrollTop = 0;
-        mockExpandedH = 72;
-        act(() => {
-          roCallbacks.forEach((cb) => cb());
-        });
-        expect(sidePanelScrollEl.scrollTop).toBe(0);
-      } finally {
-        globalThis.ResizeObserver = origResizeObserver;
-        if (origOffsetHeightDesc) {
-          Object.defineProperty(HTMLElement.prototype, 'offsetHeight', origOffsetHeightDesc);
-        } else {
-          delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
-        }
-      }
+      // Scroll hysteresis: > 12 collapses to single-line truncate; <= 2 restores unwrapped title
+      const sidePanelScrollEl = stickyBar.closest('.overflow-y-auto') as HTMLElement;
+      Object.defineProperty(sidePanelScrollEl, 'scrollTop', { writable: true, configurable: true, value: 20 });
+      fireEvent.scroll(sidePanelScrollEl);
+      expect(stickyBar.getAttribute('data-scrolled')).toBe('true');
+      expect(headings[0].className).toContain('truncate');
+      Object.defineProperty(sidePanelScrollEl, 'scrollTop', { writable: true, configurable: true, value: 1 });
+      fireEvent.scroll(sidePanelScrollEl);
+      expect(stickyBar.getAttribute('data-scrolled')).toBe('false');
+      expect(headings[0].className).toContain('break-words');
 
       // Live Label card omits Markers icon from sticky bar while keeping Save to My Stack & Pin
       rerender(

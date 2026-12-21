@@ -1,5 +1,7 @@
 import React from 'react';
+import { formatSystemTimestampParts } from '../../utils/formatters';
 import { DATA_TABLE_TOKENS } from './DataTable';
+import { HairlineDivider, HairlineRow } from './HairlineRow';
 import { Pill } from './Primitives';
 
 export const PROJECT_TABLE_COLUMNS = [
@@ -30,66 +32,115 @@ export const ProjectTableMetricValue: React.FC<ProjectTableMetricValueProps> = (
   return <span className={`${DATA_TABLE_TOKENS.monoCell} font-medium text-zinc-300`}>{value}</span>;
 };
 
-export interface ProjectMetricPillProps {
-  children: React.ReactNode;
-  variant?: 'card' | 'table' | 'table-inline';
-  muted?: boolean;
+export interface ProjectCardMetricRowsProps {
+  sceneCount: number;
+  rootArtistsCount: number;
+  recommendedCount: number;
+  labelCount: number;
+  deepCutsCount: number;
+  showResults: boolean;
 }
 
-export const ProjectMetricPill: React.FC<ProjectMetricPillProps> = ({
-  children,
-  variant = 'table',
-  muted = false,
+const formatMetricItem = (count: number, singular: string, plural: string) => (
+  <span className="inline-flex items-baseline gap-1 min-w-0 shrink-0">
+    <span className="text-white font-semibold tabular-nums">{count}</span>
+    <span className="text-[10px] text-zinc-100/90 font-normal tracking-wide">
+      {count === 1 ? singular : plural}
+    </span>
+  </span>
+);
+
+/**
+ * Option B flat-card editorial metrics: two compact single-line hairline rows
+ * (scope on row 1, results on row 2) with zero capsule fills or gradients.
+ */
+export const ProjectCardMetricRows: React.FC<ProjectCardMetricRowsProps> = ({
+  sceneCount,
+  rootArtistsCount,
+  recommendedCount,
+  labelCount,
+  deepCutsCount,
+  showResults,
 }) => {
-  if (variant === 'card') {
-    return (
-      <Pill
-        tone="neutral"
-        variant="outlined"
-        size="xs"
-        mono
-        className="bg-zinc-900/50 border-white/10 text-zinc-300 backdrop-blur-sm !px-1.5"
-      >
-        {children}
-      </Pill>
-    );
-  }
-  if (variant === 'table-inline') {
-    return (
-      <Pill
-        tone="neutral"
-        variant="outlined"
-        size="sm"
-        mono
-        className="bg-zinc-900/50 border-white/10 text-zinc-300"
-      >
-        {children}
-      </Pill>
-    );
-  }
-  if (muted) {
-    return (
-      <Pill
-        tone="neutral"
-        variant="outlined"
-        size="sm"
-        mono
-        className="bg-zinc-900 border-white/5 text-zinc-600"
-      >
-        {children}
-      </Pill>
-    );
-  }
+  const safeSceneCount = sceneCount || 1;
+  const scopeItems: React.ReactNode[] = [
+    formatMetricItem(safeSceneCount, 'SCENE', 'SCENES'),
+    formatMetricItem(rootArtistsCount, 'ROOT', 'ROOTS'),
+  ];
+
+  const resultItems: React.ReactNode[] = [
+    formatMetricItem(recommendedCount, 'ARTIST', 'ARTISTS'),
+    labelCount > 0 ? formatMetricItem(labelCount, 'LABEL', 'LABELS') : null,
+    formatMetricItem(deepCutsCount, 'DEEP CUT', 'DEEP CUTS'),
+  ];
+
   return (
-    <Pill
-      tone="neutral"
-      variant="outlined"
-      size="sm"
-      mono
-      className="bg-zinc-800 border-white/5 text-zinc-400"
+    <div
+      data-testid="project-card-metric-rows"
+      className="flex flex-col gap-1.5 [text-shadow:0_1px_2px_rgba(0,0,0,0.65)]"
     >
-      {children}
-    </Pill>
+      <HairlineRow
+        dividerClassName="border-white/35"
+        gapClassName="gap-2"
+        className="text-[11px] font-mono leading-tight tracking-wider uppercase text-zinc-100 whitespace-nowrap overflow-hidden"
+        items={scopeItems}
+      />
+      {showResults && (
+        <HairlineRow
+          dividerClassName="border-white/35"
+          gapClassName="gap-1.5"
+          className="text-[11px] font-mono leading-tight tracking-wide uppercase text-zinc-100 whitespace-nowrap overflow-hidden"
+          items={resultItems}
+        />
+      )}
+    </div>
+  );
+};
+
+export interface ProjectTimestampDisplayProps {
+  timestamp?: any;
+  formattedDate?: string;
+  prefix?: string;
+  dividerClassName?: string;
+  className?: string;
+}
+
+/**
+ * Renders date and time separated by a print-safe 1px `border-l` hairline.
+ * Falls back to splitting `formattedDate` on bullet separator for legacy callers.
+ */
+export const ProjectTimestampDisplay: React.FC<ProjectTimestampDisplayProps> = ({
+  timestamp,
+  formattedDate,
+  prefix,
+  dividerClassName = 'border-zinc-700/80',
+  className = '',
+}) => {
+  let parts = timestamp ? formatSystemTimestampParts(timestamp) : null;
+  if (!parts && formattedDate && formattedDate.includes(' • ')) {
+    const [rawDate, rawTime] = formattedDate.split(' • ');
+    const date = rawDate?.trim();
+    const time = rawTime?.trim();
+    if (date && time) {
+      parts = { date, time };
+    }
+  }
+
+  if (!parts) {
+    return (
+      <span className={className || undefined}>
+        {formattedDate || 'New Project'}
+      </span>
+    );
+  }
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 min-w-0 ${className}`.trim()}>
+      {prefix ? <span>{prefix}</span> : null}
+      <span className="tabular-nums">{parts.date}</span>
+      <HairlineDivider className={dividerClassName} />
+      <span className="tabular-nums">{parts.time}</span>
+    </span>
   );
 };
 
@@ -172,9 +223,9 @@ export const ProjectStatusBadge: React.FC<ProjectStatusBadgeProps> = ({
       return null;
     }
     return (
-      <Pill tone="primary" variant="outlined" size="sm">
+      <span className="text-xs font-medium text-zinc-400 whitespace-nowrap select-none">
         Mapped
-      </Pill>
+      </span>
     );
   }
 
@@ -201,6 +252,7 @@ export const ProjectStatusBadge: React.FC<ProjectStatusBadgeProps> = ({
 export interface ProjectMobileListCardProps {
   title: string;
   formattedDate: string;
+  updatedAt?: any;
   sceneCount: number;
   rootArtistsCount: number;
   recommendedCount: number | null;
@@ -219,6 +271,7 @@ export interface ProjectMobileListCardProps {
 export const ProjectMobileListCard: React.FC<ProjectMobileListCardProps> = ({
   title,
   formattedDate,
+  updatedAt,
   sceneCount,
   rootArtistsCount,
   recommendedCount,
@@ -240,6 +293,8 @@ export const ProjectMobileListCard: React.FC<ProjectMobileListCardProps> = ({
     { label: 'Labels', value: labelCount && labelCount > 0 ? labelCount : null },
     { label: 'Deep Cuts', value: deepCutsCount },
   ];
+
+  const isCompletedQuiet = status === 'completed' && !isActiveCuration;
 
   return (
     <div
@@ -264,28 +319,46 @@ export const ProjectMobileListCard: React.FC<ProjectMobileListCardProps> = ({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-mono text-zinc-400 truncate">
-          {formattedDate}
-        </span>
-        <ProjectStatusBadge
-          status={status}
-          isActiveCuration={isActiveCuration}
-          daysLeft={daysLeft}
-          variant="table"
-        />
-      </div>
+      {isCompletedQuiet ? (
+        <div className="flex items-center gap-2 min-w-0">
+          <ProjectTimestampDisplay
+            timestamp={updatedAt}
+            formattedDate={formattedDate}
+            dividerClassName="border-zinc-700/80"
+            className="text-[11px] font-mono text-zinc-400 truncate"
+          />
+          <HairlineDivider className="border-zinc-700/80" />
+          <span className="text-[11px] font-sans font-medium text-zinc-400 whitespace-nowrap select-none">
+            Mapped
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <ProjectTimestampDisplay
+            timestamp={updatedAt}
+            formattedDate={formattedDate}
+            dividerClassName="border-zinc-700/80"
+            className="text-[11px] font-mono text-zinc-400 truncate"
+          />
+          <ProjectStatusBadge
+            status={status}
+            isActiveCuration={isActiveCuration}
+            daysLeft={daysLeft}
+            variant="table"
+          />
+        </div>
+      )}
 
-      <div className="grid grid-cols-5 gap-1 pt-2.5 border-t border-zinc-800/60 text-center">
+      <div className="grid grid-cols-5 divide-x divide-zinc-800/60 pt-2.5 border-t border-zinc-800/50 text-center">
         {stats.map((stat) => (
-          <div key={stat.label} className="min-w-0">
-            <span className="block text-[8px] uppercase tracking-wider text-zinc-500 font-sans truncate">
+          <div key={stat.label} className="min-w-0 px-1">
+            <span className="block text-[9px] uppercase tracking-wider text-zinc-500 font-sans truncate">
               {stat.label}
             </span>
             {stat.value === null ? (
               <span className="block text-xs font-mono tabular-nums text-zinc-600 mt-0.5">-</span>
             ) : (
-              <span className="block text-xs font-mono tabular-nums font-semibold text-zinc-200 mt-0.5">
+              <span className="block text-xs font-mono tabular-nums font-medium text-zinc-200 mt-0.5">
                 {stat.value}
               </span>
             )}

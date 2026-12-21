@@ -4,6 +4,7 @@ import { View } from '../types';
 import { InstagramIcon, MicIcon, StackIcon, TokenIcon } from './Icons';
 import Header from './Header';
 import { Button, ContextualIndicator, Pill } from './ui/Primitives';
+import { HairlineRow } from './ui/HairlineRow';
 import { GravityDots } from './GravityReadout';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
@@ -256,7 +257,8 @@ const DeepCutMock = () => (
                         <h4 className="text-base font-medium text-white truncate">Jimmy Eat World</h4>
                         <span className="material-symbols-outlined !text-[14px] text-zinc-500">content_copy</span>
                     </div>
-                    <div className="flex gap-1.5 mt-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-zinc-400">MIDWEST EMO</span>
                         <Pill tone="primary" variant="outlined" size="xs">
                             Root
                         </Pill>
@@ -278,6 +280,9 @@ const DeepCutMock = () => (
                 </span>
             </div>
         </div>
+
+        {/* Section Divider above Gravity */}
+        <div className="border-t border-zinc-800/60" />
 
         {/* Gravity Readout (Lineage + Sound) */}
         <div className="@container px-3 py-2 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
@@ -368,9 +373,14 @@ const MagazineViewMock = () => (
     <div className="space-y-3 max-w-md mx-auto">
         {/* Zine Toolbar */}
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                Zine Edition • Overarching
-            </span>
+            <HairlineRow
+                dividerClassName="border-zinc-700"
+                className="text-[9px] font-mono uppercase tracking-[0.14em] text-zinc-400"
+                items={[
+                    <span key="z" className="text-zinc-200 font-semibold">Zine Edition</span>,
+                    <span key="o">Overarching</span>,
+                ]}
+            />
             <div className="flex items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-[11px] font-medium text-zinc-200">
                     <span className="material-symbols-outlined !text-[13px]">edit_square</span>
@@ -385,8 +395,17 @@ const MagazineViewMock = () => (
 
         {/* Editorial Spread Preview */}
         <div className="bg-zinc-950/90 border border-zinc-800 rounded-xl p-4 space-y-3">
-            <div className="border-b border-zinc-800 pb-2">
-                <p className="text-[9px] font-mono uppercase tracking-[0.2em] text-primary">Curator&apos;s Zine</p>
+            <div className="border-b border-zinc-800 pb-2 space-y-1">
+                <HairlineRow
+                    wrap
+                    dividerClassName="border-zinc-700"
+                    className="text-[9px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                    items={[
+                        <span key="oz" className="text-zinc-200 font-semibold">Overarching Zine</span>,
+                        <span key="sc"><span className="text-zinc-200 font-semibold tabular-nums">2</span> Scenes</span>,
+                        <span key="rt"><span className="text-zinc-200 font-semibold tabular-nums">3</span> Roots</span>,
+                    ]}
+                />
                 <h5 className="text-base font-semibold text-white tracking-tight">Midwest Emo &amp; Post-Hardcore Roots</h5>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">

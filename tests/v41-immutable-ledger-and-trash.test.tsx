@@ -363,10 +363,11 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       // Trashed card displays DAYS LEFT badge
       expect(screen.getByText(/DAYS LEFT/i)).toBeInTheDocument();
 
-      // Trashed card preserves full metadata pills: ROOT ARTISTS, ARTISTS, and DEEP CUTS
-      expect(screen.getByText(/ROOT ARTISTS: 1/i)).toBeInTheDocument();
-      expect(screen.getByText(/ARTISTS: 1/i)).toBeInTheDocument();
-      expect(screen.getByText(/DEEP CUTS: 1/i)).toBeInTheDocument();
+      // Trashed card preserves full hairline metadata: 1 ROOT, 0 ARTISTS, and 1 DEEP CUT
+      const metricRows = screen.getByTestId('project-card-metric-rows');
+      expect(metricRows.textContent).toMatch(/1\s*ROOT/);
+      expect(metricRows.textContent).toMatch(/0\s*ARTISTS/);
+      expect(metricRows.textContent).toMatch(/1\s*DEEP CUT/);
 
       // Desktop (>= 1024px) renders 9-column table in List View (zero auto_delete row icon); mobile/narrow-tablet (< 1024px) keeps Grid/List parity with Option A single solid-dark framed list & ToolbarSearch
       const desktopListBtn = screen.getByRole('button', { name: 'List View' });
@@ -758,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('40 test suites (1126 unit/integration tests');
+      expect(runbookContent).toContain('41 test suites (1133 unit/integration tests');
+      expect(runbookContent).not.toContain('40 test suites (1126 unit/integration tests');
+      expect(runbookContent).not.toContain('1126 unit/integration tests');
       expect(runbookContent).not.toContain('39 test suites (1120 unit/integration tests');
       expect(runbookContent).not.toContain('1120 unit/integration tests');
       expect(runbookContent).not.toContain('39 test suites (1119 unit/integration tests');

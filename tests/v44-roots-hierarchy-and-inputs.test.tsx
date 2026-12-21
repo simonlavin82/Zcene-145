@@ -3642,8 +3642,13 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
 
       for (const status of ['completed', 'draft', 'curating', 'failed', 'trashed'] as const) {
         const tableSpan = screen.getByTestId(`status-table-${status}`).querySelector('span')!;
-        expect(tableSpan.className).toContain('rounded-full');
-        expect(tableSpan.className).not.toContain('rounded-md');
+        if (status === 'completed') {
+          expect(tableSpan).toHaveTextContent('Mapped');
+          expect(tableSpan.className).not.toContain('rounded-full');
+        } else {
+          expect(tableSpan.className).toContain('rounded-full');
+          expect(tableSpan.className).not.toContain('rounded-md');
+        }
         const cardEl = screen.getByTestId(`status-card-${status}`).querySelector('span');
         if (status === 'completed') {
           expect(cardEl).toBeNull();

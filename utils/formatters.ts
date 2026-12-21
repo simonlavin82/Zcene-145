@@ -1,5 +1,7 @@
-export const formatSystemTimestamp = (timestampMs: any): string => {
-  if (!timestampMs) return '';
+export const formatSystemTimestampParts = (
+  timestampMs: any
+): { date: string; time: string } | null => {
+  if (!timestampMs) return null;
   let date: Date;
   if (typeof timestampMs.toDate === 'function') {
     date = timestampMs.toDate();
@@ -10,8 +12,10 @@ export const formatSystemTimestamp = (timestampMs: any): string => {
   } else if (typeof timestampMs === 'number' || typeof timestampMs === 'string') {
     date = new Date(timestampMs);
   } else {
-    return '';
+    return null;
   }
+
+  if (Number.isNaN(date.getTime())) return null;
 
   const day = String(date.getDate()).padStart(2, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -25,7 +29,12 @@ export const formatSystemTimestamp = (timestampMs: any): string => {
   hours = hours ? hours : 12;
   const timeStr = `${hours}:${minutes} ${ampm}`;
 
-  return `${dateStr} • ${timeStr}`;
+  return { date: dateStr, time: timeStr };
+};
+
+export const formatSystemTimestamp = (timestampMs: any): string => {
+  const parts = formatSystemTimestampParts(timestampMs);
+  return parts ? `${parts.date} • ${parts.time}` : '';
 };
 
 export const extractInitials = (name: string): string => {

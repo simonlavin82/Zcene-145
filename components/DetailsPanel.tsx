@@ -22,6 +22,7 @@ import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
 import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover } from './ui/Primitives';
+import { HairlineDivider, HairlineRow } from './ui/HairlineRow';
 import { buildVisibleNavigableDeck } from './MusicGraph';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
 import { Pin } from 'lucide-react';
@@ -963,6 +964,108 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
     );
 };
 
+interface EntityKickerProps {
+    variant: 'deepcuts' | 'zine';
+    sceneLabels: string[];
+    isLabelNode: boolean;
+    isSeedArtist: boolean;
+    isLibraryArtist: boolean;
+}
+
+const EntityKicker: React.FC<EntityKickerProps> = ({
+    variant,
+    sceneLabels,
+    isLabelNode,
+    isSeedArtist,
+    isLibraryArtist,
+}) => {
+    const textItems: string[] = [...sceneLabels];
+    if (isLabelNode) {
+        textItems.push('LABEL');
+    }
+    const hasTextItems = textItems.length > 0;
+    const hasMicroPills = isSeedArtist || isLibraryArtist;
+
+    const microPills = hasMicroPills ? (
+        <span className="inline-flex items-center gap-1.5 shrink-0">
+            {isSeedArtist && (
+                <Pill
+                    tone="primary"
+                    variant="outlined"
+                    size="xs"
+                    className="shrink-0 zine-print-pill-root print:bg-transparent print:text-amber-900 print:border-amber-800/60"
+                >
+                    ROOT
+                </Pill>
+            )}
+            {isLibraryArtist && (
+                <Pill
+                    tone="success"
+                    variant="outlined"
+                    size="xs"
+                    className="shrink-0 zine-print-pill-library print:bg-transparent print:text-emerald-900 print:border-emerald-800/60"
+                >
+                    LIBRARY
+                </Pill>
+            )}
+        </span>
+    ) : null;
+
+    if (variant === 'zine') {
+        const isEmpty = !hasTextItems && !hasMicroPills;
+        const fullTextTitle = hasTextItems ? textItems.join(' | ') : undefined;
+        return (
+            <div
+                data-testid="zine-expanded-pills"
+                aria-hidden={isEmpty ? true : undefined}
+                className={`flex items-center gap-2 h-5 min-w-0 overflow-hidden mt-1.5 print:h-auto print:overflow-visible print:flex-wrap ${isEmpty ? 'print:hidden' : ''}`}
+            >
+                {hasTextItems && (
+                    <span
+                        title={fullTextTitle}
+                        className="inline-flex items-center gap-2 min-w-0 overflow-hidden text-[11px] font-mono uppercase tracking-[0.16em] text-zinc-400 print:overflow-visible print:flex-wrap"
+                    >
+                        {textItems.map((label, idx) => (
+                            <React.Fragment key={`${label}-${idx}`}>
+                                {idx > 0 && <HairlineDivider className="border-zinc-700" />}
+                                <span className={`truncate whitespace-nowrap print:whitespace-normal print:overflow-visible print:text-clip ${idx === textItems.length - 1 ? 'min-w-0' : 'shrink min-w-0'}`}>
+                                    {label}
+                                </span>
+                            </React.Fragment>
+                        ))}
+                    </span>
+                )}
+                {microPills}
+            </div>
+        );
+    }
+
+    if (!hasTextItems && !hasMicroPills) return null;
+
+    return (
+        <div
+            data-testid="deep-cuts-meta-line"
+            className="px-4 pt-1 pb-3.5 flex-shrink-0 min-w-0"
+        >
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
+                {hasTextItems && (
+                    <HairlineRow
+                        wrap
+                        dividerClassName="border-zinc-700"
+                        className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                        items={textItems.map((label, idx) => (
+                            <span key={`${label}-${idx}`} className="whitespace-nowrap">
+                                {label}
+                            </span>
+                        ))}
+                    />
+                )}
+                {microPills}
+            </div>
+        </div>
+    );
+};
+
 const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     node, details, isLoading, isGlobalLoading, graphData, libraryArtists, seedArtists, onAddArtist, isSmallScreen,
     onTogglePin, onTogglePinById, onReorderPinById, totalPinnedCount, isPinned, pinSequence, onNodeClick, onNavigate,
@@ -1054,80 +1157,26 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     const panelScrollRef = useRef<HTMLDivElement>(null);
     // Zine mode action icons ref for sentinel positioning
     const actionIconsRef = useRef<HTMLDivElement>(null);
-    // Deep Cuts expanded header refs (title + metadata pills scrolled under sticky bar)
-    const expandedHeaderRef = useRef<HTMLDivElement>(null);
-    const expandedTitleRef = useRef<HTMLDivElement>(null);
-    // Guards against re-running the scroll effect when the same node re-renders.
-    const lastScrolledNodeId = useRef<string | null>(null);
-    // Tracks expanded header height across resizes so wrapped pills stay tucked above the sticky bar.
-    const prevExpandedHeightRef = useRef<number>(0);
-    const pendingResizeScrollRef = useRef<number | null>(null);
+    // Unified Deep Cuts sticky header refs for rest-height measurement
+    const stickyHeaderRef = useRef<HTMLDivElement>(null);
+    const restHeaderHeightRef = useRef<number>(0);
 
-    // Effect 1: Guard Invalidator (must be declared BEFORE the scroll effect).
-    // React runs effects in declaration order within the same commit. By resetting
-    // lastScrolledNodeId to null here, the scroll effect below is guaranteed to see
-    // a cleared guard when isFullScreenMode transitions back to false (Magazine exit) or on pagination.
+    // Reset Zine sticky pill state when entering Zine mode
     useEffect(() => {
         if (isFullScreenMode) {
-            // Explicitly reset the header state on Magazine entry so the titles don't render small.
-            setIsHeaderStuck(false);
-        } else {
-            // Clear the guard on Magazine exit OR on pagination change
-            // so the scroll executor runs on the fresh view.
-            lastScrolledNodeId.current = null;
+            setIsZineHeaderStuck(false);
         }
-    }, [isFullScreenMode, isActive]);
+    }, [isFullScreenMode]);
 
-    // Effect 2: Scroll Executor.
-    // Fire AFTER content is stable (details resolved + isLocked), not during the loading skeleton.
-    // On Magazine exit, Effect 1 above has already reset the guard to null in this same commit,
-    // so the node.id check correctly passes and the scroll fires for the current node.
+    // Deep Cuts cards always open cleanly at scrollTop = 0 with full unwrapped title
     useEffect(() => {
-        if (isStaticMockup || isFullScreenMode || !isActive || !panelScrollRef.current) return;
-
-        if (!details || !isLocked) {
-            lastScrolledNodeId.current = null;
-            setIsHeaderStuck(false);
+        if (isStaticMockup || isFullScreenMode) return;
+        setIsDeepCutsScrolled(false);
+        setCompactMarginReserve(0);
+        if (panelScrollRef.current) {
             panelScrollRef.current.scrollTop = 0;
-            return;
         }
-
-        // Simple guard: null (cleared by invalidator on Magazine exit) or a different node triggers scroll.
-        if (lastScrolledNodeId.current === node.id) return;
-        lastScrolledNodeId.current = node.id;
-
-        // Pre-set compact state so the header is already settled before rAF fires.
-        setIsHeaderStuck(true);
-
-        // Force-Scroll Polling: During the 300ms horizontal pagination transition, the browser's layout engine
-        // can forcefully clamp or ignore single vertical scrollTop assignments on the moving flex item.
-        // We continuously enforce the target offset for 350ms to guarantee it sticks as it settles into the viewport.
-        let rafId: number;
-        const startTime = Date.now();
-
-        const forceScroll = () => {
-            if (!panelScrollRef.current || !expandedHeaderRef.current) return;
-
-            const panel = panelScrollRef.current;
-            const targetOffset = expandedHeaderRef.current.offsetHeight;
-            const maxScroll = panel.scrollHeight - panel.clientHeight;
-
-            // Only apply if the layout has enough space, preventing it from clamping to 0 and triggering onScroll(false)
-            if (maxScroll >= targetOffset) {
-                panel.scrollTop = targetOffset;
-            }
-
-            if (Date.now() - startTime < 350) {
-                rafId = requestAnimationFrame(forceScroll);
-            }
-        };
-
-        rafId = requestAnimationFrame(forceScroll);
-
-        return () => {
-            if (rafId) cancelAnimationFrame(rafId);
-        };
-    }, [node.id, details, isLocked, isFullScreenMode, isActive, isStaticMockup]);
+    }, [node.id, isFullScreenMode, isStaticMockup]);
 
     useEffect(() => {
         if (!isFullScreenMode || !sentinelRef.current) return;
@@ -1152,7 +1201,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
             if (nextStuck !== lastStuck) {
                 lastStuck = nextStuck;
-                setIsHeaderStuck(nextStuck);
+                setIsZineHeaderStuck(nextStuck);
             }
         };
 
@@ -1383,8 +1432,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     }, []);
 
     const isIdCopied = copiedKey === 'title';
-    const [isHeaderStuck, setIsHeaderStuck] = useState(!isStaticMockup && !isFullScreenMode && isLocked);
-    const [expandedHeaderHeight, setExpandedHeaderHeight] = useState(0);
+    const [isZineHeaderStuck, setIsZineHeaderStuck] = useState(false);
+    const [isDeepCutsScrolled, setIsDeepCutsScrolled] = useState(false);
+    const [compactMarginReserve, setCompactMarginReserve] = useState(0);
     const imgRef = useRef<HTMLImageElement>(null);
     const artworkSwapBtnRef = useRef<HTMLButtonElement>(null);
     const [isArtworkSwitcherOpen, setIsArtworkSwitcherOpen] = useState(false);
@@ -1472,13 +1522,21 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         return false;
     }, [isArtistNode, node, seedArtists, scenes]);
 
-    // Ordering A / Multi-Scene Membership Indicator ([Rule 29], [Rule 44])
-    // Emits separate uppercase scene labels (e.g. ['SCENE 1', 'SCENE 2'] or ['PTW', "HARM'S WAY"]).
-    // Suppressed on single-scene projects (populatedScenes.length < 2) to eliminate visual noise.
+    // Scene Membership Indicator ([Rule 29], [Rule 44], V49.9 single-scene parity)
+    // Emits uppercase scene labels for multi-scene projects (e.g. ['SCENE 1', 'SCENE 2']
+    // or ['PTW', "HARM'S WAY"]) and named single-scene projects (e.g. ['BEATDOWN HARDCORE']).
     const sceneMembershipLabels = useMemo<string[]>(() => {
         if (!scenes || !Array.isArray(scenes)) return [];
         const populatedScenes = scenes.filter(s => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
-        if (populatedScenes.length < 2) return [];
+        if (populatedScenes.length === 0) return [];
+        if (populatedScenes.length === 1) {
+            const singleScene = populatedScenes[0];
+            const singleName =
+                singleScene.customName?.trim() ||
+                singleScene.curatedSceneName?.trim() ||
+                resolveZineChapterCustomTitle(singleScene)?.trim();
+            return singleName ? [singleName.toUpperCase()] : [];
+        }
 
         const matchingScenes: { displayNum: number; customName?: string }[] = [];
 
@@ -1500,57 +1558,38 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         return matchingScenes.map(m => (m.customName || `Scene ${m.displayNum}`).toUpperCase());
     }, [node, scenes]);
 
+    // Track at-rest unified sticky header height so compacting on scroll reserves lost height without jitter
     useEffect(() => {
-        if (isStaticMockup || isFullScreenMode) {
-            prevExpandedHeightRef.current = 0;
-            pendingResizeScrollRef.current = null;
-            setExpandedHeaderHeight(0);
-            return;
-        }
-        const el = expandedHeaderRef.current;
+        if (isStaticMockup || isFullScreenMode || isDeepCutsScrolled) return;
+        const el = stickyHeaderRef.current;
         if (!el) return;
-        const initialH = el.offsetHeight;
-        prevExpandedHeightRef.current = initialH;
-        pendingResizeScrollRef.current = null;
-        setExpandedHeaderHeight((prev) => (prev !== initialH ? initialH : prev));
-
-        const syncHeight = () => {
-            const nextH = el.offsetHeight;
-            const prevH = prevExpandedHeightRef.current;
-            prevExpandedHeightRef.current = nextH;
-            const panel = panelScrollRef.current;
-            if (isActive && isLocked && panel && prevH > 0 && nextH !== prevH) {
-                if (Math.abs(panel.scrollTop - prevH) <= 4) {
-                    panel.scrollTop = nextH;
-                    if (Math.abs(panel.scrollTop - nextH) > 1) {
-                        pendingResizeScrollRef.current = nextH;
-                    }
-                }
-            }
-            setExpandedHeaderHeight((prev) => (prev !== nextH ? nextH : prev));
-        };
+        restHeaderHeightRef.current = el.offsetHeight;
         if (typeof ResizeObserver === 'undefined') return;
-        const ro = new ResizeObserver(syncHeight);
+        const ro = new ResizeObserver(() => {
+            if (!isDeepCutsScrolled && stickyHeaderRef.current) {
+                restHeaderHeightRef.current = stickyHeaderRef.current.offsetHeight;
+            }
+        });
         ro.observe(el);
         return () => ro.disconnect();
-    }, [isStaticMockup, isFullScreenMode, isActive, isLocked, node.id, resolvedArtistName, isSeedArtist, isLibraryArtist, sceneMembershipLabels]);
+    }, [isStaticMockup, isFullScreenMode, isDeepCutsScrolled, node.id, resolvedArtistName]);
 
     useLayoutEffect(() => {
-        if (pendingResizeScrollRef.current === null || !panelScrollRef.current) return;
-        const targetOffset = pendingResizeScrollRef.current;
-        pendingResizeScrollRef.current = null;
-        panelScrollRef.current.scrollTop = targetOffset;
-    }, [expandedHeaderHeight]);
+        if (isStaticMockup || isFullScreenMode || !isDeepCutsScrolled) {
+            setCompactMarginReserve((prev) => (prev !== 0 ? 0 : prev));
+            return;
+        }
+        const compactH = stickyHeaderRef.current?.offsetHeight ?? 0;
+        const restH = restHeaderHeightRef.current;
+        const reserve = Math.max(0, restH - compactH);
+        setCompactMarginReserve((prev) => (prev !== reserve ? reserve : prev));
+    }, [isStaticMockup, isFullScreenMode, isDeepCutsScrolled, node.id]);
 
     const handleSidePanelScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
         const scrollTop = e.currentTarget.scrollTop;
-        const titleEl = expandedTitleRef.current;
-        const titleBottom = titleEl ? (titleEl.offsetTop + titleEl.offsetHeight) : 0;
-        const enterThreshold = titleBottom > 0 ? Math.max(12, titleBottom - 4) : 12;
-        const exitThreshold = Math.max(4, enterThreshold - 8);
-        setIsHeaderStuck((prev) => {
-            if (!prev && scrollTop >= enterThreshold) return true;
-            if (prev && scrollTop <= exitThreshold) return false;
+        setIsDeepCutsScrolled((prev) => {
+            if (!prev && scrollTop > 12) return true;
+            if (prev && scrollTop <= 2) return false;
             return prev;
         });
     }, []);
@@ -1950,18 +1989,27 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         </>
     );
 
-    const metadataPills = (
-        <>
-            {sceneMembershipLabels.map((label, idx) => (
-                <Pill key={`${label}-${idx}`} tone="neutral" variant="soft" size="sm">
-                    {label}
-                </Pill>
-            ))}
-            <Pill tone="neutral" variant="soft" size="sm">{node.type}</Pill>
-            {isSeedArtist && <Pill tone="primary" variant="soft" size="sm">ROOT</Pill>}
-            {isLibraryArtist && <Pill tone="success" variant="soft" size="sm">LIBRARY</Pill>}
-        </>
+    const entityKickerZine = (
+        <EntityKicker
+            variant="zine"
+            sceneLabels={sceneMembershipLabels}
+            isLabelNode={isLabelNode}
+            isSeedArtist={isSeedArtist}
+            isLibraryArtist={isLibraryArtist}
+        />
     );
+
+    const entityKickerDeepCuts = (
+        <EntityKicker
+            variant="deepcuts"
+            sceneLabels={sceneMembershipLabels}
+            isLabelNode={isLabelNode}
+            isSeedArtist={isSeedArtist}
+            isLibraryArtist={isLibraryArtist}
+        />
+    );
+
+    const isDeepCutsScrolledActive = !isStaticMockup && isDeepCutsScrolled;
 
     const isPreRecordingClassical = !isLabelNode && isPreRecordingClassicalComposer(
         details?.details?.genre || (node as any)?.genre,
@@ -2108,39 +2156,221 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         };
     }, [searchQuery]);
 
+    const gravityBlock = details && !isLabelNode ? (
+        <GravityReadout
+            artistNode={node}
+            artistDetails={details}
+            graphData={graphData}
+            detailsCache={detailsCache}
+            scenes={scenes}
+            seedArtists={seedArtists}
+            crossSceneLinks={crossSceneLinks}
+            activeSceneId={activeSceneId}
+            selectedRootId={selectedGravityRootId}
+            onSelectRoot={onSelectGravityRootByArtist ? handleCardGravityRootSelect : undefined}
+            showInfoTooltip={!isFullScreenMode && !isStaticMockup}
+            gravityTargetRootsCache={gravityTargetRootsCache}
+            popoverZIndex={isFullScreenMode ? 1060 : 70}
+        />
+    ) : null;
+
+    const artworkBlock = details && !isLabelNode ? (() => {
+        const heroTarget = resolveHeroPreviewTarget(details);
+        const canSwapArtistArtwork = Boolean(
+            !isLabelNode &&
+            !isGuest &&
+            !isStaticMockup &&
+            user &&
+            onSwapArtistArtwork &&
+            details &&
+            Number(details.itunesArtistId) > 0
+        );
+        const handleSwapSelection = (selection: { imageUrl: string; heroItunesCollectionId: number } | null) => {
+            if (!onSwapArtistArtwork) return;
+            if (isMatchingHeroTrackId(audioController.getCurrentTrackId(), node.id)) {
+                audioController.stop();
+            }
+            onSwapArtistArtwork(
+                node.id,
+                stripSceneNamespace(node.canonicalId || node.id),
+                selection
+            );
+        };
+        const swapTriggerButton = canSwapArtistArtwork ? (
+            <button
+                ref={artworkSwapBtnRef}
+                type="button"
+                data-testid="artist-artwork-swap-btn"
+                aria-label="Choose cover art"
+                title="Choose cover art"
+                onPointerDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    setIsArtworkSwitcherOpen((prev) => !prev);
+                }}
+                className={`absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-md bg-zinc-950/80 border border-white/15 backdrop-blur-sm text-zinc-200 hover:text-white hover:bg-zinc-900 hover:border-primary/60 flex items-center justify-center transition-opacity duration-150 cursor-pointer touch-manipulation print:hidden ${
+                    isArtworkSwitcherOpen
+                        ? 'opacity-100'
+                        : 'opacity-75 md:opacity-0 md:group-hover/artwork:opacity-100 md:focus-visible:opacity-100'
+                }`}
+            >
+                <span className="material-symbols-outlined !text-[15px] leading-none">photo_library</span>
+            </button>
+        ) : null;
+        return (
+            <div data-testid="artist-artwork-wrapper" className="group/artwork relative mx-auto w-fit zine-print-keep">
+                {imageTier !== 'placeholder' && currentImageUrl ? (
+                    <>
+                        {/* Ambient Glow */}
+                        <div
+                            data-testid="artist-artwork-halo"
+                            aria-hidden="true"
+                            className="absolute inset-[-18%] rounded-full blur-2xl pointer-events-none print:hidden z-0 opacity-30 group-hover/artwork:opacity-55 group-hover/artwork:scale-105 transition-[opacity,transform] duration-500 ease-out"
+                            style={{ background: 'radial-gradient(circle at center, var(--scene-accent, transparent) 0%, transparent 72%)' }}
+                        />
+                        <div
+                            data-testid="artist-artwork-frame"
+                            className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-zinc-900 overflow-hidden isolate relative rounded-xl z-10 ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}
+                        >
+                            {/* Temporary Loading Skeleton while image loads */}
+                            {!imgLoaded && (
+                                <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-6 text-center bg-zinc-900 overflow-hidden z-10 print:hidden">
+                                    <img
+                                        src={isLabelNode
+                                            ? "https://storage.googleapis.com/zcene-prod-assets/Deep%20Cut%20background.png"
+                                            : "https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
+                                        }
+                                        alt="Background"
+                                        decoding="async"
+                                        className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-[1.03] transition-transform duration-300 ease-out group-hover/artwork:scale-[1.06]"
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-900/60 to-transparent" />
+                                    <div className="relative z-10 flex flex-col items-center justify-center space-y-2">
+                                        <div className="w-12 h-12 rounded-full bg-zinc-800/80 border border-zinc-700/50 flex items-center justify-center backdrop-blur-sm group-hover/artwork:border-purple-500/50 transition-colors duration-500">
+                                            <span className="material-symbols-outlined text-zinc-400 group-hover/artwork:text-purple-400 transition-colors duration-500 text-2xl">
+                                                {isLabelNode ? 'album' : 'music_note'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Primary / Secondary Image */}
+                            <img
+                                key={`${currentImageUrl}-${imageErrorRetryCount}`}
+                                ref={imgRef}
+                                src={currentImageUrl}
+                                alt={getArtistDisplayName(details, node)}
+                                decoding="async"
+                                className={`relative w-full h-full object-cover block rounded-[inherit] scale-[1.03] group-hover/artwork:scale-[1.06] transition-[opacity,transform] duration-300 ease-out ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
+                                onLoad={() => setImgLoaded(true)}
+                                onError={handleImageError}
+                            />
+                            <div
+                                data-testid="artist-artwork-bezel"
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 transition-colors duration-300 print:ring-zinc-300"
+                            />
+
+                            {/* Architecture V40/V45.19: 30-Second iTunes Audio Preview Player (Aligned with displayed hero album when collectionId is verified; guarded off on static landing mockups to prevent mount-time fetches) */}
+                            {!isStaticMockup && (
+                                <AudioPreviewPlayer
+                                    key={node.id}
+                                    nodeId={node.id}
+                                    artistName={getArtistDisplayName(details, node)}
+                                    previewUrl={details?.previewUrl}
+                                    previewTrackName={details?.previewTrackName}
+                                    previewCollectionId={details?.previewCollectionId}
+                                    itunesArtistId={details?.itunesArtistId}
+                                    heroCollectionId={heroTarget.collectionId}
+                                    heroAlbumName={heroTarget.albumName}
+                                    onPreviewResolved={handlePreviewResolved}
+                                    className="print:hidden"
+                                />
+                            )}
+                            {swapTriggerButton}
+                        </div>
+                    </>
+                ) : (
+                    <div
+                        data-testid="artist-artwork-frame"
+                        className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 overflow-hidden isolate relative rounded-xl z-10 flex items-center justify-center ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}
+                    >
+                        <span className="text-8xl font-black text-white/5 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">
+                            {extractInitials(getArtistDisplayName(details, node))}
+                        </span>
+                        <div
+                            data-testid="artist-artwork-bezel"
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 transition-colors duration-300 print:ring-zinc-300"
+                        />
+                        {/* Architecture V40: 30-Second iTunes Audio Preview Player (Overlaid on initials; guarded off on static landing mockups) */}
+                        {!isStaticMockup && (
+                            <AudioPreviewPlayer
+                                key={node.id}
+                                nodeId={node.id}
+                                artistName={getArtistDisplayName(details, node)}
+                                previewUrl={details?.previewUrl}
+                                previewTrackName={details?.previewTrackName}
+                                previewCollectionId={details?.previewCollectionId}
+                                itunesArtistId={details?.itunesArtistId}
+                                heroCollectionId={heroTarget.collectionId}
+                                heroAlbumName={heroTarget.albumName}
+                                onPreviewResolved={handlePreviewResolved}
+                                className="print:hidden"
+                            />
+                        )}
+                        {swapTriggerButton}
+                    </div>
+                )}
+                {canSwapArtistArtwork && (
+                    <ArtworkSwitcherPopover
+                        anchorRef={artworkSwapBtnRef}
+                        isOpen={isArtworkSwitcherOpen}
+                        onClose={() => setIsArtworkSwitcherOpen(false)}
+                        artistName={getArtistDisplayName(details, node)}
+                        itunesArtistId={details?.itunesArtistId}
+                        countryIso={extractTrailingCountryIso(node.canonicalId || node.id)}
+                        founded={details?.details?.founded}
+                        discography={details?.discography}
+                        currentCollectionId={heroTarget.collectionId}
+                        currentImageUrl={details?.imageUrl}
+                        canResetToDefault={details?.defaultImageUrl !== undefined}
+                        isSmallScreen={isSmallScreen}
+                        onSelectCover={(sel) => handleSwapSelection(sel)}
+                        onResetToDefault={() => handleSwapSelection(null)}
+                    />
+                )}
+            </div>
+        );
+    })() : null;
+
     const panelContent = (
         <>
             <div
-                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? '' : 'pb-[calc(env(safe-area-inset-bottom)+9.5rem)] md:pb-20'}`}
-                style={!isStaticMockup && !isFullScreenMode && isLocked ? { minHeight: `calc(100% + ${expandedHeaderHeight || 72}px)` } : undefined}
+                className={`flex flex-col ${isStaticMockup ? 'min-h-0 pb-6' : 'min-h-full'} ${isStaticMockup ? '' : isFullScreenMode ? 'zine-subgrid-contents' : 'pb-[calc(env(safe-area-inset-bottom)+9.5rem)] md:pb-20'}`}
             >
                 {isFullScreenMode ? (
                     <>
-                        {/* 1. Action Icons (Not Sticky in Zine Mode) */}
-                        <div ref={actionIconsRef} className="pt-3 print:hidden px-0 bg-transparent z-20 flex-shrink-0">
-                            <div className="flex items-center justify-end gap-1 flex-shrink-0 w-fit ml-auto">
-                                {actionButtons}
-                            </div>
-                        </div>
-
-                        {/* 2. Floating Slim Pill Overlay (zero in-flow height; opacity-only toggle) */}
+                        {/* Floating Slim Pill Overlay (spans all subgrid rows on multi-col screen; zero in-flow height on fallback/mobile) */}
                         <div
                             data-testid="zine-sticky-pill-anchor"
-                            className="sticky top-2 z-40 h-9 -mb-9 w-full pointer-events-none print:hidden"
+                            className="zine-subgrid-sticky-overlay sticky top-2 z-40 h-9 -mb-9 w-full pointer-events-none print:hidden"
                         >
                             <div
                                 data-testid="zine-sticky-pill"
-                                aria-hidden={!isHeaderStuck}
+                                aria-hidden={!isZineHeaderStuck}
                                 className={`w-fit max-w-full bg-zinc-900/95 md:bg-zinc-900/80 md:backdrop-blur-md border border-zinc-700 rounded-full px-3 md:px-4 py-1.5 shadow-lg -ml-1 md:-ml-4 transition-opacity duration-150 ${
-                                    isHeaderStuck
+                                    isZineHeaderStuck
                                         ? 'opacity-100 pointer-events-auto'
                                         : 'opacity-0 pointer-events-none select-none'
                                 }`}
                             >
                                 <div
-                                    onClick={isHeaderStuck ? handleCopyId : undefined}
+                                    onClick={isZineHeaderStuck ? handleCopyId : undefined}
                                     className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
-                                    title={isHeaderStuck ? 'Click to copy name' : undefined}
+                                    title={isZineHeaderStuck ? 'Click to copy name' : undefined}
                                 >
                                     <span className="text-base font-medium text-white leading-snug py-0.5 break-words min-w-0">
                                         <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
@@ -2160,91 +2390,98 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             </div>
                         </div>
 
-                        {/* 3. Static In-Flow Full-Size Header (never collapses on scroll; preserved 1:1 on print) */}
-                        <div
-                            data-testid="zine-expanded-header"
-                            className="relative z-10 flex-shrink-0 w-full zine-print-card-header zine-print-sticky-pill pt-2 pb-1"
-                        >
-                            <div className="flex flex-col gap-2 min-w-0 flex-grow">
-                                <div className="flex items-center gap-2">
-                                    <div
-                                        onClick={handleCopyId}
-                                        className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
-                                        title="Click to copy name"
-                                    >
-                                        <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[1.08] py-0.5 break-words min-w-0`}>
-                                            <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
-                                        </h3>
-                                        <span
-                                            data-testid="zine-title-copy-icon"
-                                            className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
-                                                ? 'inline-flex text-primary scale-110'
-                                                : 'hidden group-hover/title:inline-flex text-zinc-500'
-                                                }`}
-                                        >
-                                            <span className="material-symbols-outlined !text-[16px] leading-none">
-                                                {isIdCopied ? 'check' : 'content_copy'}
-                                            </span>
-                                        </span>
-                                    </div>
-                                </div>
-                                <div
-                                    data-testid="zine-expanded-pills"
-                                    className="flex flex-wrap items-center gap-2 mt-1.5"
-                                >
-                                    {metadataPills}
+                        {/* Track 1: Action Icons + Static Full-Size Editorial Header + Single-Line Kicker */}
+                        <div className="zine-subgrid-track-header flex flex-col">
+                            <div ref={actionIconsRef} className="pt-3 print:hidden px-0 bg-transparent z-20 flex-shrink-0">
+                                <div className="flex items-center justify-end gap-1 flex-shrink-0 w-fit ml-auto">
+                                    {actionButtons}
                                 </div>
                             </div>
-                        </div>
 
-                        <div
-                            ref={sentinelRef}
-                            data-testid="zine-header-sentinel"
-                            className="w-full h-[1px] -mt-[1px] pointer-events-none"
-                        />
-                    </>
-                ) : (
-                    <>
-                        {/* 1. Fixed-Height Sticky Bar (~49px constant height; zero reflow, zero overflow-hidden) */}
-                        <div
-                            data-testid="deep-cuts-sticky-header"
-                            className={`sticky top-0 z-40 w-full flex-shrink-0 bg-zinc-900 border-b transition-colors duration-200 px-4 py-2 zine-print-card-header ${
-                                !isStaticMockup && isHeaderStuck
-                                    ? 'border-zinc-800/50'
-                                    : 'border-transparent'
-                            }`}
-                        >
-                            <div className="flex items-center justify-between gap-2 min-h-[32px] min-w-0">
-                                <div className="flex-1 min-w-0 flex items-center">
-                                    {!isStaticMockup && (
+                            <div
+                                data-testid="zine-expanded-header"
+                                className="relative z-10 flex-shrink-0 w-full zine-print-card-header zine-print-sticky-pill pt-2 pb-3"
+                            >
+                                <div className="flex flex-col gap-2 min-w-0 flex-grow">
+                                    <div className="flex items-center gap-2">
                                         <div
-                                            data-testid="deep-cuts-sticky-title"
-                                            aria-hidden={!isHeaderStuck}
-                                            onClick={isHeaderStuck ? handleCopyId : undefined}
-                                            className={`group/title inline-flex items-center gap-1.5 max-w-full min-w-0 transition-opacity duration-200 ${
-                                                isHeaderStuck
-                                                    ? 'opacity-100 cursor-copy active:scale-[0.98]'
-                                                    : 'opacity-0 pointer-events-none select-none'
-                                            }`}
-                                            title={isHeaderStuck ? 'Click to copy name' : undefined}
+                                            onClick={handleCopyId}
+                                            className="group/title flex items-center gap-2 cursor-copy w-fit max-w-full transition-all active:scale-[0.98] min-w-0"
+                                            title="Click to copy name"
                                         >
-                                            <span className="text-base font-medium text-white leading-snug truncate min-w-0">
-                                                <HighlightedText text={resolvedArtistName || ''} query={searchQuery} />
-                                            </span>
+                                            <h3 className={`zine-print-card-title ${headerSizeClass} text-white leading-[1.08] py-0.5 break-words min-w-0`}>
+                                                <HighlightedText text={getArtistDisplayName(details, node) || ''} query={searchQuery} />
+                                            </h3>
                                             <span
-                                                data-testid="deep-cuts-sticky-copy-icon"
-                                                className={`flex-shrink-0 items-center transition-colors duration-200 print:hidden ${
-                                                    isIdCopied
-                                                        ? 'inline-flex text-primary'
-                                                        : 'hidden group-hover/title:inline-flex text-zinc-500'
-                                                }`}
+                                                data-testid="zine-title-copy-icon"
+                                                className={`flex-shrink-0 items-center print:hidden transition-transform duration-200 ${isIdCopied
+                                                    ? 'inline-flex text-primary scale-110'
+                                                    : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                                    }`}
                                             >
                                                 <span className="material-symbols-outlined !text-[16px] leading-none">
                                                     {isIdCopied ? 'check' : 'content_copy'}
                                                 </span>
                                             </span>
                                         </div>
-                                    )}
+                                    </div>
+                                    {entityKickerZine}
+                                </div>
+                            </div>
+
+                            <div
+                                ref={sentinelRef}
+                                data-testid="zine-header-sentinel"
+                                className="w-full h-[1px] -mt-[1px] pointer-events-none"
+                            />
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        {/* Unified Sticky Deep Cuts Header: full wrapped title at rest (scrollTop=0), single-line truncate on scroll */}
+                        <div
+                            ref={stickyHeaderRef}
+                            data-testid="deep-cuts-sticky-header"
+                            data-scrolled={isDeepCutsScrolledActive ? 'true' : 'false'}
+                            style={isDeepCutsScrolledActive && compactMarginReserve > 0 ? { marginBottom: `${compactMarginReserve}px` } : undefined}
+                            className={`sticky top-0 z-40 w-full flex-shrink-0 bg-zinc-900 border-b transition-colors duration-200 px-4 py-2 zine-print-card-header ${
+                                isDeepCutsScrolledActive
+                                    ? 'border-zinc-800/60'
+                                    : 'border-transparent'
+                            }`}
+                        >
+                            <div className={`flex justify-between gap-2 min-h-[32px] min-w-0 ${isDeepCutsScrolledActive ? 'items-center' : 'items-start'}`}>
+                                <div className="flex-1 min-w-0 flex items-center">
+                                    <div
+                                        data-testid="deep-cuts-sticky-title"
+                                        onClick={handleCopyId}
+                                        className={`group/title inline-flex gap-1.5 max-w-full min-w-0 cursor-copy active:scale-[0.98] ${isDeepCutsScrolledActive ? 'items-center' : 'items-start'}`}
+                                        title="Click to copy name"
+                                    >
+                                        <h3
+                                            className={`font-medium text-white leading-snug min-w-0 transition-[font-size,line-height] duration-150 motion-reduce:transition-none ${
+                                                isDeepCutsScrolledActive
+                                                    ? 'text-base truncate'
+                                                    : 'text-xl py-0.5 break-words'
+                                            }`}
+                                        >
+                                            <HighlightedText text={resolvedArtistName || ''} query={searchQuery} />
+                                        </h3>
+                                        <span
+                                            data-testid="deep-cuts-sticky-copy-icon"
+                                            className={`flex-shrink-0 items-center transition-colors duration-200 print:hidden ${
+                                                isDeepCutsScrolledActive ? '' : 'mt-1.5'
+                                            } ${
+                                                isIdCopied
+                                                    ? 'inline-flex text-primary'
+                                                    : 'hidden group-hover/title:inline-flex text-zinc-500'
+                                            }`}
+                                        >
+                                            <span className="material-symbols-outlined !text-[16px] leading-none">
+                                                {isIdCopied ? 'check' : 'content_copy'}
+                                            </span>
+                                        </span>
+                                    </div>
                                 </div>
                                 <div
                                     data-testid="deep-cuts-sticky-actions"
@@ -2255,50 +2492,18 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             </div>
                         </div>
 
-                        {/* 2. In-Flow Expanded Header Band (single semantic <h3> + unwrapped metadata pills) */}
-                        <div
-                            ref={expandedHeaderRef}
-                            data-testid="deep-cuts-expanded-header"
-                            className="relative px-4 pt-1 pb-1 flex-shrink-0 flex flex-col gap-1.5 min-w-0"
-                        >
-                            <div ref={expandedTitleRef} className="flex items-center min-w-0">
-                                <div
-                                    onClick={handleCopyId}
-                                    className="group/title inline-flex items-center gap-2 cursor-copy max-w-full min-w-0 transition-transform active:scale-[0.98]"
-                                    title="Click to copy name"
-                                >
-                                    <h3
-                                        className={`${headerSizeClass} text-white leading-snug py-0.5 break-words min-w-0 transition-opacity duration-150 ${
-                                            !isStaticMockup && isHeaderStuck ? 'opacity-0' : 'opacity-100'
-                                        }`}
-                                    >
-                                        <HighlightedText text={resolvedArtistName || ''} query={searchQuery} />
-                                    </h3>
-                                    <span
-                                        data-testid="deep-cuts-expanded-copy-icon"
-                                        className={`flex-shrink-0 items-center transition-colors duration-200 print:hidden ${
-                                            isIdCopied
-                                                ? 'inline-flex text-primary'
-                                                : 'hidden group-hover/title:inline-flex text-zinc-500'
-                                        }`}
-                                    >
-                                        <span className="material-symbols-outlined !text-[16px] leading-none">
-                                            {isIdCopied ? 'check' : 'content_copy'}
-                                        </span>
-                                    </span>
-                                </div>
-                            </div>
+                        {/* Line 1 of scrollable body: hairline scene kicker + ROOT/LIBRARY micro-pills */}
+                        {entityKickerDeepCuts}
+                        {details && isLocked && (
                             <div
-                                data-testid="deep-cuts-expanded-pills"
-                                className="flex flex-wrap items-center gap-2 mt-0.5"
-                            >
-                                {metadataPills}
-                            </div>
-                        </div>
+                                data-testid="deep-cuts-header-divider"
+                                className="mx-4 border-t border-zinc-800/60 flex-shrink-0"
+                            />
+                        )}
                     </>
                 )}
 
-                <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? 'pt-6 pb-4 px-0 overflow-x-clip' : 'px-4 pt-6 pb-8'}`}>
+                <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? 'zine-subgrid-contents px-0 overflow-x-clip' : 'px-4 pt-5 pb-8'}`}>
                     {isLoading && !isLocked && details && (
                         <div className={`absolute inset-0 z-30 flex flex-col items-center justify-center text-center space-y-8 h-full ${isFullScreenMode ? 'bg-zinc-900/50 backdrop-blur-sm' : 'bg-zinc-900/90 backdrop-blur-sm bg-zinc-900'}`}>
                             <LoadingSpinner
@@ -2308,7 +2513,8 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         </div>
                     )}
                     {(!details || !isLocked) && (
-                        node.type === 'founded' || node.type === 'country' ? (
+                        <div className={isFullScreenMode ? 'zine-subgrid-track-body-full pt-6 pb-6' : ''}>
+                        {node.type === 'founded' || node.type === 'country' ? (
                             <div className="flex flex-col items-center justify-center text-center py-12 px-6 space-y-6 h-full bg-zinc-900 text-zinc-300">
                                 <div className="w-16 h-16 rounded-full bg-zinc-800/80 flex items-center justify-center border border-zinc-700/50 shadow-inner">
                                     <span className="material-symbols-outlined text-zinc-400 !text-3xl select-none">
@@ -2359,200 +2565,25 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     Deep Cut details for this node could not be loaded.
                                 </p>
                             </div>
-                        )
+                        )}
+                        </div>
                     )}
 
                     {details && (
-                        <div className={`space-y-6 text-zinc-300 ${isStaticMockup ? 'pb-0' : isFullScreenMode ? 'pb-6' : 'pb-16'}`}>
-                            {!isLabelNode && (
-                                <GravityReadout
-                                    artistNode={node}
-                                    artistDetails={details}
-                                    graphData={graphData}
-                                    detailsCache={detailsCache}
-                                    scenes={scenes}
-                                    seedArtists={seedArtists}
-                                    crossSceneLinks={crossSceneLinks}
-                                    activeSceneId={activeSceneId}
-                                    selectedRootId={selectedGravityRootId}
-                                    onSelectRoot={onSelectGravityRootByArtist ? handleCardGravityRootSelect : undefined}
-                                    showInfoTooltip={!isFullScreenMode && !isStaticMockup}
-                                    gravityTargetRootsCache={gravityTargetRootsCache}
-                                    popoverZIndex={isFullScreenMode ? 1060 : 70}
-                                />
-                            )}
-
-                            {!isLabelNode && (() => {
-                                const heroTarget = resolveHeroPreviewTarget(details);
-                                const canSwapArtistArtwork = Boolean(
-                                    !isLabelNode &&
-                                    !isGuest &&
-                                    !isStaticMockup &&
-                                    user &&
-                                    onSwapArtistArtwork &&
-                                    details &&
-                                    Number(details.itunesArtistId) > 0
-                                );
-                                const handleSwapSelection = (selection: { imageUrl: string; heroItunesCollectionId: number } | null) => {
-                                    if (!onSwapArtistArtwork) return;
-                                    if (isMatchingHeroTrackId(audioController.getCurrentTrackId(), node.id)) {
-                                        audioController.stop();
-                                    }
-                                    onSwapArtistArtwork(
-                                        node.id,
-                                        stripSceneNamespace(node.canonicalId || node.id),
-                                        selection
-                                    );
-                                };
-                                const swapTriggerButton = canSwapArtistArtwork ? (
-                                    <button
-                                        ref={artworkSwapBtnRef}
-                                        type="button"
-                                        data-testid="artist-artwork-swap-btn"
-                                        aria-label="Choose cover art"
-                                        title="Choose cover art"
-                                        onPointerDown={(e) => e.stopPropagation()}
-                                        onKeyDown={(e) => e.stopPropagation()}
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setIsArtworkSwitcherOpen((prev) => !prev);
-                                        }}
-                                        className={`absolute bottom-1.5 right-1.5 z-40 w-7 h-7 rounded-md bg-zinc-950/80 border border-white/15 backdrop-blur-sm text-zinc-200 hover:text-white hover:bg-zinc-900 hover:border-primary/60 flex items-center justify-center transition-opacity duration-150 cursor-pointer touch-manipulation print:hidden ${
-                                            isArtworkSwitcherOpen
-                                                ? 'opacity-100'
-                                                : 'opacity-75 md:opacity-0 md:group-hover/artwork:opacity-100 md:focus-visible:opacity-100'
-                                        }`}
-                                    >
-                                        <span className="material-symbols-outlined !text-[15px] leading-none">photo_library</span>
-                                    </button>
-                                ) : null;
-                                return (
-                                <div data-testid="artist-artwork-wrapper" className="group/artwork relative mx-auto w-fit zine-print-keep">
-                                    {imageTier !== 'placeholder' && currentImageUrl ? (
-                                        <>
-                                            {/* Ambient Glow */}
-                                            <div
-                                                data-testid="artist-artwork-halo"
-                                                aria-hidden="true"
-                                                className="absolute inset-[-18%] rounded-full blur-2xl pointer-events-none print:hidden z-0 opacity-30 group-hover/artwork:opacity-55 group-hover/artwork:scale-105 transition-[opacity,transform] duration-500 ease-out"
-                                                style={{ background: 'radial-gradient(circle at center, var(--scene-accent, transparent) 0%, transparent 72%)' }}
-                                            />
-                                            <div
-                                                data-testid="artist-artwork-frame"
-                                                className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-zinc-900 overflow-hidden isolate relative rounded-xl z-10 ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}
-                                            >
-                                                {/* Temporary Loading Skeleton while image loads */}
-                                                {!imgLoaded && (
-                                                    <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center p-6 text-center bg-zinc-900 overflow-hidden z-10 print:hidden">
-                                                        <img
-                                                            src={isLabelNode
-                                                                ? "https://storage.googleapis.com/zcene-prod-assets/Deep%20Cut%20background.png"
-                                                                : "https://storage.googleapis.com/zcene-prod-assets/Artist%20background.png"
-                                                            }
-                                                            alt="Background"
-                                                            decoding="async"
-                                                            className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-[1.03] transition-transform duration-300 ease-out group-hover/artwork:scale-[1.06]"
-                                                        />
-                                                        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-900/60 to-transparent" />
-                                                        <div className="relative z-10 flex flex-col items-center justify-center space-y-2">
-                                                            <div className="w-12 h-12 rounded-full bg-zinc-800/80 border border-zinc-700/50 flex items-center justify-center backdrop-blur-sm group-hover/artwork:border-purple-500/50 transition-colors duration-500">
-                                                                <span className="material-symbols-outlined text-zinc-400 group-hover/artwork:text-purple-400 transition-colors duration-500 text-2xl">
-                                                                    {isLabelNode ? 'album' : 'music_note'}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {/* Primary / Secondary Image */}
-                                                <img
-                                                    key={`${currentImageUrl}-${imageErrorRetryCount}`}
-                                                    ref={imgRef}
-                                                    src={currentImageUrl}
-                                                    alt={getArtistDisplayName(details, node)}
-                                                    decoding="async"
-                                                    className={`relative w-full h-full object-cover block rounded-[inherit] scale-[1.03] group-hover/artwork:scale-[1.06] transition-[opacity,transform] duration-300 ease-out ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
-                                                    onLoad={() => setImgLoaded(true)}
-                                                    onError={handleImageError}
-                                                />
-                                                <div
-                                                    data-testid="artist-artwork-bezel"
-                                                    aria-hidden="true"
-                                                    className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 transition-colors duration-300 print:ring-zinc-300"
-                                                />
-
-                                                {/* Architecture V40/V45.19: 30-Second iTunes Audio Preview Player (Aligned with displayed hero album when collectionId is verified; guarded off on static landing mockups to prevent mount-time fetches) */}
-                                                {!isStaticMockup && (
-                                                    <AudioPreviewPlayer
-                                                        key={node.id}
-                                                        nodeId={node.id}
-                                                        artistName={getArtistDisplayName(details, node)}
-                                                        previewUrl={details?.previewUrl}
-                                                        previewTrackName={details?.previewTrackName}
-                                                        previewCollectionId={details?.previewCollectionId}
-                                                        itunesArtistId={details?.itunesArtistId}
-                                                        heroCollectionId={heroTarget.collectionId}
-                                                        heroAlbumName={heroTarget.albumName}
-                                                        onPreviewResolved={handlePreviewResolved}
-                                                        className="print:hidden"
-                                                    />
-                                                )}
-                                                {swapTriggerButton}
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <div
-                                            data-testid="artist-artwork-frame"
-                                            className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 overflow-hidden isolate relative rounded-xl z-10 flex items-center justify-center ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}
-                                        >
-                                            <span className="text-8xl font-black text-white/5 uppercase select-none absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] leading-none">
-                                                {extractInitials(getArtistDisplayName(details, node))}
-                                            </span>
-                                            <div
-                                                data-testid="artist-artwork-bezel"
-                                                aria-hidden="true"
-                                                className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 transition-colors duration-300 print:ring-zinc-300"
-                                            />
-                                            {/* Architecture V40: 30-Second iTunes Audio Preview Player (Overlaid on initials; guarded off on static landing mockups) */}
-                                            {!isStaticMockup && (
-                                                <AudioPreviewPlayer
-                                                    key={node.id}
-                                                    nodeId={node.id}
-                                                    artistName={getArtistDisplayName(details, node)}
-                                                    previewUrl={details?.previewUrl}
-                                                    previewTrackName={details?.previewTrackName}
-                                                    previewCollectionId={details?.previewCollectionId}
-                                                    itunesArtistId={details?.itunesArtistId}
-                                                    heroCollectionId={heroTarget.collectionId}
-                                                    heroAlbumName={heroTarget.albumName}
-                                                    onPreviewResolved={handlePreviewResolved}
-                                                    className="print:hidden"
-                                                />
-                                            )}
-                                            {swapTriggerButton}
-                                        </div>
-                                    )}
-                                    {canSwapArtistArtwork && (
-                                        <ArtworkSwitcherPopover
-                                            anchorRef={artworkSwapBtnRef}
-                                            isOpen={isArtworkSwitcherOpen}
-                                            onClose={() => setIsArtworkSwitcherOpen(false)}
-                                            artistName={getArtistDisplayName(details, node)}
-                                            itunesArtistId={details?.itunesArtistId}
-                                            countryIso={extractTrailingCountryIso(node.canonicalId || node.id)}
-                                            founded={details?.details?.founded}
-                                            discography={details?.discography}
-                                            currentCollectionId={heroTarget.collectionId}
-                                            currentImageUrl={details?.imageUrl}
-                                            canResetToDefault={details?.defaultImageUrl !== undefined}
-                                            isSmallScreen={isSmallScreen}
-                                            onSelectCover={(sel) => handleSwapSelection(sel)}
-                                            onResetToDefault={() => handleSwapSelection(null)}
-                                        />
-                                    )}
+                        <div className={isFullScreenMode ? 'zine-subgrid-contents text-zinc-300' : `space-y-6 text-zinc-300 ${isStaticMockup ? 'pb-0' : 'pb-16'}`}>
+                            {isFullScreenMode && !isLabelNode && (
+                                <div className="zine-subgrid-track-gravity pt-6">
+                                    {gravityBlock}
                                 </div>
-                                );
-                            })()}
+                            )}
+                            {isFullScreenMode && !isLabelNode && (
+                                <div className="zine-subgrid-track-artwork pt-6">
+                                    {artworkBlock}
+                                </div>
+                            )}
+                            {!isFullScreenMode && gravityBlock}
+                            {!isFullScreenMode && artworkBlock}
+                            <div className={isFullScreenMode ? (isLabelNode ? 'zine-subgrid-track-body-full pt-6 pb-6 space-y-6 text-zinc-300' : 'zine-subgrid-track-body pt-6 pb-6 space-y-6 text-zinc-300') : 'space-y-6'}>
 
                             {(() => {
                                 const hasInsight = details.recommendationReason &&
@@ -2607,7 +2638,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     <div className="min-w-0">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Style</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.style || (details as any)?.style || '—'}
+                                            {details.details?.style || (details as any)?.style || 'Unknown'}
                                         </p>
                                     </div>
 
@@ -2621,7 +2652,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     <div className="min-w-0">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Founded</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.founded || '—'}
+                                            {details.details?.founded || 'Unknown'}
                                         </p>
                                     </div>
                                     <div className="min-w-0" aria-hidden="true" />
@@ -2644,7 +2675,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     <div className="min-w-0">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Founded</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.founded || '—'}
+                                            {details.details?.founded || 'Unknown'}
                                         </p>
                                     </div>
                                 </div>
@@ -3492,6 +3523,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     )}
                                 </div>
                             )}
+                            </div>
                         </div>
                     )}
                 </div>
@@ -3505,7 +3537,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         return (
             <div
                 key="magazine-card"
-                className="w-full min-w-[320px] bg-transparent relative break-words h-fit overflow-y-visible mb-4 md:mb-6 break-inside-avoid"
+                className="zine-subgrid-contents w-full min-w-[320px] bg-transparent relative break-words h-fit overflow-y-visible mb-4 md:mb-6 break-inside-avoid"
                 style={{ '--scene-accent': localDominantColor } as React.CSSProperties}
             >
                 {panelContent}
@@ -7514,8 +7546,10 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 data-testid="zine-print-masthead"
                                 className="hidden print:flex items-center justify-between border-b-2 border-zinc-900 pb-2.5 mb-6 text-zinc-900"
                             >
-                                <span className="font-display font-bold uppercase tracking-[0.25em] text-xs">
-                                    ZCENE — MUSIC DISCOVERY ZINE
+                                <span className="font-display font-bold uppercase tracking-[0.25em] text-xs inline-flex items-center gap-2">
+                                    <span>ZCENE</span>
+                                    <HairlineDivider className="border-zinc-600" />
+                                    <span>MUSIC DISCOVERY ZINE</span>
                                 </span>
                                 <span className="font-mono text-[10px] uppercase tracking-widest text-zinc-600">
                                     zcene.online
@@ -7539,37 +7573,47 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     data-zine-anchor="section:overarching"
                                 >
                                     <div className="zine-print-section-header">
-                                    <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                            OVERARCHING ZINE • {scenes.length} SCENES
-                                        </Pill>
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                            ROOT ARTISTS: {seedCount}
-                                        </Pill>
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                            ARTISTS: {aiArtistsCount}
-                                        </Pill>
-                                        {labelsCount > 0 && (
-                                            <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                                LABELS: {labelsCount}
-                                            </Pill>
-                                        )}
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                            DEEP CUTS: {deepCutsCount}
-                                        </Pill>
-                                        {isAllBridgesFilterActive && (
-                                            <Pill
-                                                data-testid="zine-overarching-bridges-pill"
-                                                tone="primary"
-                                                variant="outlined"
-                                                size="sm"
-                                                mono
-                                                className="bg-primary/10 border-primary/25"
-                                            >
-                                                CROSS-SCENES: {zineBridgesCount}
-                                            </Pill>
-                                        )}
-                                    </div>
+                                    <HairlineRow
+                                        wrap
+                                        dividerClassName="border-zinc-700"
+                                        className="zine-print-masthead-dateline mb-5 text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700"
+                                        items={[
+                                            <span key="overarching" className="text-zinc-200 font-semibold whitespace-nowrap">
+                                                OVERARCHING ZINE
+                                            </span>,
+                                            <span key="scenes" className="whitespace-nowrap">
+                                                <span className="text-zinc-200 font-semibold tabular-nums">{scenes.length}</span>{' '}
+                                                {scenes.length === 1 ? 'SCENE' : 'SCENES'}
+                                            </span>,
+                                            <span key="roots" className="whitespace-nowrap">
+                                                <span className="text-zinc-200 font-semibold tabular-nums">{seedCount}</span>{' '}
+                                                {seedCount === 1 ? 'ROOT' : 'ROOTS'}
+                                            </span>,
+                                            <span key="artists" className="whitespace-nowrap">
+                                                <span className="text-zinc-200 font-semibold tabular-nums">{aiArtistsCount}</span>{' '}
+                                                {aiArtistsCount === 1 ? 'ARTIST' : 'ARTISTS'}
+                                            </span>,
+                                            labelsCount > 0 ? (
+                                                <span key="labels" className="whitespace-nowrap">
+                                                    <span className="text-zinc-200 font-semibold tabular-nums">{labelsCount}</span>{' '}
+                                                    {labelsCount === 1 ? 'LABEL' : 'LABELS'}
+                                                </span>
+                                            ) : null,
+                                            <span key="deep-cuts" className="whitespace-nowrap">
+                                                <span className="text-zinc-200 font-semibold tabular-nums">{deepCutsCount}</span>{' '}
+                                                {deepCutsCount === 1 ? 'DEEP CUT' : 'DEEP CUTS'}
+                                            </span>,
+                                            isAllBridgesFilterActive ? (
+                                                <span
+                                                    key="cross-scenes"
+                                                    data-testid="zine-overarching-bridges-pill"
+                                                    className="text-primary font-semibold whitespace-nowrap"
+                                                >
+                                                    <span className="tabular-nums">{zineBridgesCount}</span> CROSS-SCENES
+                                                </span>
+                                            ) : null,
+                                        ]}
+                                    />
                                     <ZineEditorialHeading
                                         level="h1"
                                         sectionKey="overarching"
@@ -7662,66 +7706,52 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
                                                 <div className="zine-print-section-header">
-                                                <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
-                                                    <Pill
-                                                        title={formatZineSceneBadgeLabel(scene, idx)}
-                                                        tone="neutral"
-                                                        variant="outlined"
-                                                        size="sm"
-                                                        mono
-                                                        className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
-                                                    >
-                                                        {formatZineSceneBadgeLabel(scene, idx)}
-                                                    </Pill>
-                                                    {sceneSeeds.length > 0 && (
-                                                        <Pill
-                                                            title={`ROOTS: ${sceneSeeds.join(', ')}`}
-                                                            tone="neutral"
-                                                            variant="outlined"
-                                                            size="sm"
-                                                            mono
-                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
-                                                        >
-                                                            ROOTS: {sceneSeeds.join(', ')}
-                                                        </Pill>
-                                                    )}
-                                                    {sceneArtistsCount > 0 && (
-                                                        <Pill
-                                                            data-testid={`zine-scene-artists-pill-${sceneKey}`}
-                                                            tone="neutral"
-                                                            variant="outlined"
-                                                            size="sm"
-                                                            mono
-                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900"
-                                                        >
-                                                            ARTISTS: {sceneArtistsCount}
-                                                        </Pill>
-                                                    )}
-                                                    {isStructuralBridge && uniqueBridgeArtistsCount > 0 && uniqueBridgeArtistsCount < sceneArtistsCount && (
-                                                        <Pill
-                                                            data-testid={`zine-scene-unique-artists-pill-${sceneKey}`}
-                                                            tone="neutral"
-                                                            variant="outlined"
-                                                            size="sm"
-                                                            mono
-                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900"
-                                                        >
-                                                            UNIQUE ARTISTS: {uniqueBridgeArtistsCount}
-                                                        </Pill>
-                                                    )}
-                                                    {sceneLabelsCount > 0 && (
-                                                        <Pill
-                                                            data-testid={`zine-scene-labels-pill-${sceneKey}`}
-                                                            tone="neutral"
-                                                            variant="outlined"
-                                                            size="sm"
-                                                            mono
-                                                            className="text-zinc-400 border-zinc-800 bg-zinc-900"
-                                                        >
-                                                            LABELS: {sceneLabelsCount}
-                                                        </Pill>
-                                                    )}
-                                                </div>
+                                                <HairlineRow
+                                                    wrap
+                                                    dividerClassName="border-zinc-700"
+                                                    className={`zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 ${sceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}
+                                                    items={[
+                                                        <span key="scene-badge" className="text-zinc-200 font-semibold whitespace-nowrap">
+                                                            {formatZineSceneBadgeLabel(scene, idx)}
+                                                        </span>,
+                                                        sceneArtistsCount > 0 ? (
+                                                            <span
+                                                                key="scene-artists"
+                                                                data-testid={`zine-scene-artists-pill-${sceneKey}`}
+                                                                className="whitespace-nowrap"
+                                                            >
+                                                                <span className="text-zinc-200 font-semibold tabular-nums">{sceneArtistsCount}</span>{' '}
+                                                                {sceneArtistsCount === 1 ? 'ARTIST' : 'ARTISTS'}
+                                                            </span>
+                                                        ) : null,
+                                                        isStructuralBridge && uniqueBridgeArtistsCount > 0 && uniqueBridgeArtistsCount < sceneArtistsCount ? (
+                                                            <span
+                                                                key="scene-unique"
+                                                                data-testid={`zine-scene-unique-artists-pill-${sceneKey}`}
+                                                                className="whitespace-nowrap"
+                                                            >
+                                                                <span className="text-zinc-200 font-semibold tabular-nums">{uniqueBridgeArtistsCount}</span>{' '}
+                                                                UNIQUE
+                                                            </span>
+                                                        ) : null,
+                                                        sceneLabelsCount > 0 ? (
+                                                            <span
+                                                                key="scene-labels"
+                                                                data-testid={`zine-scene-labels-pill-${sceneKey}`}
+                                                                className="whitespace-nowrap"
+                                                            >
+                                                                <span className="text-zinc-200 font-semibold tabular-nums">{sceneLabelsCount}</span>{' '}
+                                                                {sceneLabelsCount === 1 ? 'LABEL' : 'LABELS'}
+                                                            </span>
+                                                        ) : null,
+                                                    ]}
+                                                />
+                                                {sceneSeeds.length > 0 && (
+                                                    <p className="text-[11px] font-mono tracking-wide text-zinc-400 mb-4 leading-relaxed">
+                                                        <span className="uppercase tracking-[0.16em] text-zinc-500 mr-2">ROOTS</span>
+                                                        <span className="text-zinc-300">{sceneSeeds.join(', ')}</span>
+                                                    </p>
+                                                )}
                                                 <ZineEditorialHeading
                                                     level={isSingleChapterView ? 'h1' : 'h2'}
                                                     sectionKey={sceneKey}
@@ -7789,22 +7819,31 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 className={`${LayoutSizes.zineEditorialMax} pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                             >
                                 <div className="zine-print-section-header">
-                                <div className="flex items-center flex-wrap gap-2 gap-y-2 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-700">
-                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                        ROOT ARTISTS: {seedCount}
-                                    </Pill>
-                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                        ARTISTS: {aiArtistsCount}
-                                    </Pill>
-                                    {labelsCount > 0 && (
-                                        <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                            LABELS: {labelsCount}
-                                        </Pill>
-                                    )}
-                                    <Pill tone="neutral" variant="outlined" size="sm" mono className="text-zinc-400 border-zinc-800 bg-zinc-900">
-                                        DEEP CUTS: {deepCutsCount}
-                                    </Pill>
-                                </div>
+                                <HairlineRow
+                                    wrap
+                                    dividerClassName="border-zinc-700"
+                                    className="zine-print-masthead-dateline mb-5 text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700"
+                                    items={[
+                                        <span key="roots" className="whitespace-nowrap">
+                                            <span className="text-zinc-200 font-semibold tabular-nums">{seedCount}</span>{' '}
+                                            {seedCount === 1 ? 'ROOT' : 'ROOTS'}
+                                        </span>,
+                                        <span key="artists" className="whitespace-nowrap">
+                                            <span className="text-zinc-200 font-semibold tabular-nums">{aiArtistsCount}</span>{' '}
+                                            {aiArtistsCount === 1 ? 'ARTIST' : 'ARTISTS'}
+                                        </span>,
+                                        labelsCount > 0 ? (
+                                            <span key="labels" className="whitespace-nowrap">
+                                                <span className="text-zinc-200 font-semibold tabular-nums">{labelsCount}</span>{' '}
+                                                {labelsCount === 1 ? 'LABEL' : 'LABELS'}
+                                            </span>
+                                        ) : null,
+                                        <span key="deep-cuts" className="whitespace-nowrap">
+                                            <span className="text-zinc-200 font-semibold tabular-nums">{deepCutsCount}</span>{' '}
+                                            {deepCutsCount === 1 ? 'DEEP CUT' : 'DEEP CUTS'}
+                                        </span>,
+                                    ]}
+                                />
                                 <ZineEditorialHeading
                                     level="h1"
                                     sectionKey="overarching"
@@ -7817,30 +7856,24 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 </div>
                                 <div className="zine-print-section-header">
                                 {hasSingleSceneName && (
-                                    <div className="flex items-center flex-wrap gap-2 mb-4 min-w-0">
-                                        <Pill
-                                            title={formatZineSceneBadgeLabel(singleScene, 0)}
-                                            tone="neutral"
-                                            variant="outlined"
-                                            size="sm"
-                                            mono
-                                            className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
-                                        >
-                                            {formatZineSceneBadgeLabel(singleScene, 0)}
-                                        </Pill>
+                                    <>
+                                        <HairlineRow
+                                            wrap
+                                            dividerClassName="border-zinc-700"
+                                            className={`zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 ${singleSceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}
+                                            items={[
+                                                <span key="scene-badge" className="text-zinc-200 font-semibold whitespace-nowrap">
+                                                    {formatZineSceneBadgeLabel(singleScene, 0)}
+                                                </span>,
+                                            ]}
+                                        />
                                         {singleSceneSeeds.length > 0 && (
-                                            <Pill
-                                                title={`ROOTS: ${singleSceneSeeds.join(', ')}`}
-                                                tone="neutral"
-                                                variant="outlined"
-                                                size="sm"
-                                                mono
-                                                className="text-zinc-400 border-zinc-800 bg-zinc-900 print:h-auto print:min-h-5 print:py-0.5 print:leading-snug print:whitespace-normal print:overflow-visible print:break-words"
-                                            >
-                                                ROOTS: {singleSceneSeeds.join(', ')}
-                                            </Pill>
+                                            <p className="text-[11px] font-mono tracking-wide text-zinc-400 mb-4 leading-relaxed">
+                                                <span className="uppercase tracking-[0.16em] text-zinc-500 mr-2">ROOTS</span>
+                                                <span className="text-zinc-300">{singleSceneSeeds.join(', ')}</span>
+                                            </p>
                                         )}
-                                    </div>
+                                    </>
                                 )}
                                 <ZineEditorialHeading
                                     level="h2"
@@ -7884,13 +7917,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 data-testid="zine-print-deep-cuts-heading"
                                 className="hidden print:block font-display text-lg font-bold uppercase tracking-[0.2em] border-b-2 border-zinc-900 pb-2 mt-6 mb-4 text-zinc-900"
                             >
-                                Deep Cuts — Artist &amp; Label Profiles
+                                Deep Cuts: Artist &amp; Label Profiles
                             </h2>
                         )}
                         <div
                             data-testid="deep-cut-cards-container"
                             className={`${renderMode === 'magazine'
-                                ? `grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start ${LayoutSizes.zineEditorialMax} pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
+                                ? `zine-cards-subgrid-container grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] gap-12 items-start ${LayoutSizes.zineEditorialMax} pt-4 md:pt-6 lg:pt-8 pb-[calc(env(safe-area-inset-bottom)_+_3rem)] transition-opacity duration-300 ease-in-out ${!isMagazineViewOpen || isTransitioning ? 'opacity-0 min-w-[100vw]' : 'opacity-100 w-full'}`
                                 : `flex ${isStaticMockup ? 'h-auto' : 'h-full'} w-full transition-[transform,opacity] duration-300 ease-in-out will-change-transform touch-pan-y ${isTransitioning ? 'opacity-0' : 'opacity-100'}`
                                 } relative z-10`}
                             style={renderMode === 'panel' ? {
@@ -8046,7 +8079,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 data-canonical-id={nodeCanonId}
                                                 data-zine-anchor={`card:${node.id}`}
                                                 className={`${renderMode === 'magazine'
-                                                    ? 'inline-block w-full max-w-2xl text-left zine-print-card'
+                                                    ? 'zine-subgrid-card relative inline-block w-full max-w-2xl text-left zine-print-card'
                                                     : `w-full ${isStaticMockup ? 'h-auto' : 'h-full'} flex-shrink-0 overflow-hidden`}`}
                                             >
                                                 <NodeDetailsCard

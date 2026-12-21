@@ -345,10 +345,10 @@ describe('DetailsPanel', () => {
         );
 
         expect(await screen.findByText('Label')).toBeInTheDocument();
-        expect(screen.getByText('Unknown')).toBeInTheDocument();
         expect(screen.getByText('Style')).toBeInTheDocument();
-        const dashes = screen.getAllByText('—');
-        expect(dashes.length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText('Founded')).toBeInTheDocument();
+        // Label, Style, and Founded all fall back cleanly to Unknown (zero em-dash UI copy)
+        expect(screen.getAllByText('Unknown')).toHaveLength(3);
     });
 
     it('renders canonical STYLE from details.details.style (e.g. Aggressive) and from top-level style fallback', async () => {
@@ -1206,8 +1206,10 @@ describe('DetailsPanel', () => {
             );
 
             // Verify stacked Zine renders both Scene breakdown headers with formatted "::"-delimited seedArtists without throwing
-            expect(screen.getByText(/ROOTS:\s*Sense Field,\s*Reason To Believe/i)).toBeInTheDocument();
-            expect(screen.getByText(/ROOTS:\s*Jimmy Eat World/i)).toBeInTheDocument();
+            const scene1 = screen.getByTestId('zine-scene-section-scene-1');
+            const scene2 = screen.getByTestId('zine-scene-section-scene-2');
+            expect(scene1.textContent).toContain('ROOTSSense Field, Reason To Believe');
+            expect(scene2.textContent).toContain('ROOTSJimmy Eat World');
             expect(screen.getByRole('heading', { name: 'Sense Field, Reason To Believe', level: 2 })).toBeInTheDocument();
             expect(screen.getByRole('heading', { name: 'Jimmy Eat World', level: 2 })).toBeInTheDocument();
         });
@@ -1288,26 +1290,24 @@ describe('DetailsPanel', () => {
                 expect(screen.getAllByText('SCENE 3').length).toBeGreaterThan(0);
                 expect(screen.queryByText('SCENE 1 & 2')).not.toBeInTheDocument();
 
-                // Shared card ("Closed Casket Activities") renders separate SCENE 1 and SCENE 2 pills
+                // Shared card ("Closed Casket Activities") renders hairline-separated SCENE 1, SCENE 2, and LABEL (zero pill soup)
                 const bridgePills = screen
                     .getAllByTestId('zine-expanded-pills')
                     .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
-                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                const bridgeTextLabels = Array.from(bridgePills.querySelectorAll('span'))
+                    .filter(s => s.getAttribute('data-hairline') !== 'true' && s.children.length === 0)
+                    .map(s => s.textContent?.trim());
+                expect(bridgeTextLabels).toEqual([
                     'SCENE 1',
                     'SCENE 2',
-                    'label',
+                    'LABEL',
                 ]);
 
-                // Verify exact canonical neutral soft Pill styling on card pill (rounded-full, bg-zinc-800/60, no extra border)
-                const cardPills = screen.getAllByText('SCENE 1').filter(el => el.classList.contains('bg-zinc-800/60'));
-                expect(cardPills.length).toBeGreaterThan(0);
-                expect(cardPills[0]).toHaveClass('rounded-full');
-                expect(cardPills[0]).toHaveClass('bg-zinc-800/60');
-                expect(cardPills[0]).toHaveClass('text-zinc-300');
-                expect(cardPills[0]).not.toHaveClass('border');
-
-                // Verify leftmost (first) positioning before entity type (ARTIST)
-                expect(cardPills[0].parentElement?.children[0]).toBe(cardPills[0]);
+                // Verify print-safe border-l hairline dividers between scene kicker items (no neutral rounded-full pill)
+                expect(bridgePills.querySelectorAll('[data-hairline="true"]').length).toBe(2);
+                const sceneItem = Array.from(bridgePills.querySelectorAll('span')).find(s => s.textContent === 'SCENE 1')!;
+                expect(sceneItem).not.toHaveClass('rounded-full');
+                expect(sceneItem).not.toHaveClass('bg-zinc-800/60');
             });
 
             it('resolves custom scene names as separate pills and preserves literal & inside a scene name', () => {
@@ -1336,18 +1336,22 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('PTW');
                 expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent("Harm's Way");
 
-                // Shared card renders separate pills instead of joining with &
+                // Shared card renders separate hairline labels instead of joining with &
                 expect(screen.queryByText("PTW & HARM'S WAY")).not.toBeInTheDocument();
                 const bridgePills = screen
                     .getAllByTestId('zine-expanded-pills')
                     .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
-                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                expect(
+                    Array.from(bridgePills.querySelectorAll('span'))
+                        .filter(s => s.getAttribute('data-hairline') !== 'true' && s.children.length === 0)
+                        .map(s => s.textContent?.trim())
+                ).toEqual([
                     'PTW',
                     "HARM'S WAY",
-                    'label',
+                    'LABEL',
                 ]);
 
-                // Custom scene name containing & stays intact inside its own pill
+                // Custom scene name containing & stays intact inside its own label
                 rerender(
                     <DetailsPanel
                         {...defaultProps}
@@ -1366,10 +1370,14 @@ describe('DetailsPanel', () => {
                 const ampersandBridgePills = screen
                     .getAllByTestId('zine-expanded-pills')
                     .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
-                expect(Array.from(ampersandBridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                expect(
+                    Array.from(ampersandBridgePills.querySelectorAll('span'))
+                        .filter(s => s.getAttribute('data-hairline') !== 'true' && s.children.length === 0)
+                        .map(s => s.textContent?.trim())
+                ).toEqual([
                     'R&B & SOUL',
                     'BRIDGE SCENE',
-                    'label',
+                    'LABEL',
                 ]);
             });
 
@@ -1395,10 +1403,14 @@ describe('DetailsPanel', () => {
                 const bridgePills = screen
                     .getAllByTestId('zine-expanded-pills')
                     .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
-                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                expect(
+                    Array.from(bridgePills.querySelectorAll('span'))
+                        .filter(s => s.getAttribute('data-hairline') !== 'true' && s.children.length === 0)
+                        .map(s => s.textContent?.trim())
+                ).toEqual([
                     'PTW',
                     'SCENE 2',
-                    'label',
+                    'LABEL',
                 ]);
             });
 
@@ -1426,15 +1438,19 @@ describe('DetailsPanel', () => {
                 expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('90s NYHC');
                 // Bridge Scene preserves customName ('Bridge Scene') ahead of curatedSceneName
                 expect(screen.getByTestId('zine-heading-scene-2')).toHaveTextContent('Bridge Scene');
-                // Deep Cuts membership pills emit separate tags for curatedSceneName and Bridge Scene
+                // Deep Cuts membership kicker emits separate hairline labels for curatedSceneName and Bridge Scene
                 expect(screen.queryByText('90S NYHC & BRIDGE SCENE')).not.toBeInTheDocument();
                 const bridgePills = screen
                     .getAllByTestId('zine-expanded-pills')
                     .find(el => el.parentElement?.textContent?.includes('Closed Casket Activities'))!;
-                expect(Array.from(bridgePills.querySelectorAll('span')).map(s => s.textContent)).toEqual([
+                expect(
+                    Array.from(bridgePills.querySelectorAll('span'))
+                        .filter(s => s.getAttribute('data-hairline') !== 'true' && s.children.length === 0)
+                        .map(s => s.textContent?.trim())
+                ).toEqual([
                     '90S NYHC',
                     'BRIDGE SCENE',
-                    'label',
+                    'LABEL',
                 ]);
             });
 
@@ -2509,7 +2525,9 @@ describe('DetailsPanel', () => {
                 const overarching = screen.getByTestId('overarching-zine-section');
                 expect(overarching).toBeInTheDocument();
                 expect(overarching.className).not.toContain('border-b');
-                expect(screen.getByTestId('zine-overarching-bridges-pill')).toHaveTextContent('CROSS-SCENES: 2');
+                const crossScenesMeta = screen.getByTestId('zine-overarching-bridges-pill');
+                expect(crossScenesMeta).toHaveTextContent('2 CROSS-SCENES');
+                expect(crossScenesMeta.className).not.toContain('rounded-full');
                 expect(screen.queryByTestId('scene-editorials-stack')).not.toBeInTheDocument();
                 expect(getCardOrder()).toEqual(['madball-us', 'blur-gb']);
 
@@ -2809,11 +2827,11 @@ describe('DetailsPanel', () => {
             expect(screen.getByTestId('zine-heading-overarching').tagName).toBe('H1');
             expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('American Football');
             expect(screen.getByText('SCENE 1')).toBeInTheDocument();
-            expect(screen.getByText('ROOTS: American Football')).toBeInTheDocument();
+            expect(screen.getByText('American Football', { selector: 'p span.text-zinc-300' })).toBeInTheDocument();
             expect(screen.getByTestId('zine-heading-scene-1').tagName).toBe('H2');
             expect(screen.getByTestId('zine-heading-scene-1')).toHaveTextContent('Midwest Emo Foundational Blueprint');
 
-            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, SCENE 1 + ROOTS pills + standard white Design System H2 = Trip-Hop Noir
+            // 2. Single-scene mode with curatedSceneName (Trip-Hop Noir): H1 = Massive Attack, SCENE 1 dateline + ROOTS subline + H2 = Trip-Hop Noir
             rerender(
                 <DetailsPanel
                     {...baseProps({
@@ -2826,7 +2844,7 @@ describe('DetailsPanel', () => {
             );
             expect(screen.getByTestId('zine-heading-overarching')).toHaveTextContent('Massive Attack');
             expect(screen.getByText('SCENE 1')).toBeInTheDocument();
-            expect(screen.getByText('ROOTS: Massive Attack')).toBeInTheDocument();
+            expect(screen.getByText('Massive Attack', { selector: 'p span.text-zinc-300' })).toBeInTheDocument();
             const sceneHeading = screen.getByTestId('zine-heading-scene-1');
             expect(sceneHeading.tagName).toBe('H2');
             expect(sceneHeading).toHaveTextContent('Trip-Hop Noir');
@@ -5384,12 +5402,10 @@ describe('DetailsPanel', () => {
                         />
                     );
 
-                    const rootsBadge = screen.getByText(`ROOTS: ${longRootName}`);
-                    expect(rootsBadge.className).toContain('max-w-full');
-                    expect(rootsBadge.className).toContain('truncate');
-                    expect(rootsBadge.className).toContain('print:whitespace-normal');
-                    expect(rootsBadge.className).toContain('print:break-words');
-                    expect(rootsBadge).toHaveAttribute('title', `ROOTS: ${longRootName}`);
+                    const rootsValueEl = screen.getByText(longRootName, { selector: 'p span.text-zinc-300' });
+                    expect(rootsValueEl.closest('p')?.textContent).toBe(`ROOTS${longRootName}`);
+                    expect(rootsValueEl.closest('p')?.className).toContain('leading-relaxed');
+                    expect(rootsValueEl.closest('p')?.className).not.toContain('truncate');
 
                     // Enter Edit Mode to verify title (120), intro (600), URL (1000), caption (140) limits
                     fireEvent.click(screen.getByTestId('zine-edit-toggle-btn-mobile'));
@@ -5672,11 +5688,11 @@ describe('DetailsPanel', () => {
                     );
 
                     const scene1Section = multiView.container.querySelector('[data-testid="zine-scene-section-scene-1"]') as HTMLElement;
-                    expect(scene1Section.querySelector('[data-testid="zine-scene-artists-pill-scene-1"]')).toHaveTextContent('ARTISTS: 2');
-                    expect(scene1Section.querySelector('[data-testid="zine-scene-labels-pill-scene-1"]')).toHaveTextContent('LABELS: 1');
+                    expect(scene1Section.querySelector('[data-testid="zine-scene-artists-pill-scene-1"]')).toHaveTextContent('2 ARTISTS');
+                    expect(scene1Section.querySelector('[data-testid="zine-scene-labels-pill-scene-1"]')).toHaveTextContent('1 LABEL');
 
                     const scene2Section = multiView.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
-                    expect(scene2Section.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('ARTISTS: 1');
+                    expect(scene2Section.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('1 ARTIST');
                     expect(scene2Section.querySelector('[data-testid="zine-scene-labels-pill-scene-2"]')).toBeNull();
 
                     multiView.unmount();
@@ -5796,21 +5812,19 @@ describe('DetailsPanel', () => {
                     expect(scene1Section.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-1"]')).toBeNull();
 
                     const scene2Section = overlapView.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
-                    const scene2Pills = Array.from(scene2Section.querySelectorAll('span')).map((el) => el.textContent?.trim());
-                    expect(scene2Pills).toEqual([
-                        'SCENE 2',
-                        'ROOTS: Radiohead, Madball',
-                        'ARTISTS: 3',
-                        'UNIQUE ARTISTS: 2',
-                        'LABELS: 1',
-                    ]);
+                    const scene2Dateline = scene2Section.querySelector('.zine-print-masthead-dateline') as HTMLElement;
+                    expect(scene2Dateline.textContent).toContain('SCENE 2');
+                    expect(scene2Section.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('3 ARTISTS');
+                    expect(scene2Section.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-2"]')).toHaveTextContent('2 UNIQUE');
+                    expect(scene2Section.querySelector('[data-testid="zine-scene-labels-pill-scene-2"]')).toHaveTextContent('1 LABEL');
+                    expect(scene2Section.querySelector('p')?.textContent).toBe('ROOTSRadiohead, Madball');
 
                     const scene3Section = overlapView.container.querySelector('[data-testid="zine-scene-section-scene-3"]') as HTMLElement;
                     expect(scene3Section.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-3"]')).toBeNull();
 
                     overlapView.unmount();
 
-                    // 2. Zero non-root overlap (unique === total = 2) omits UNIQUE ARTISTS on the Bridge Scene
+                    // 2. Zero non-root overlap (unique === total = 2) omits UNIQUE on the Bridge Scene
                     const zeroOverlapView = render(
                         <DetailsPanel
                             {...baseProps({
@@ -5821,7 +5835,7 @@ describe('DetailsPanel', () => {
                         />
                     );
                     const zeroBridgeSection = zeroOverlapView.container.querySelector('[data-testid="zine-scene-section-scene-2"]') as HTMLElement;
-                    expect(zeroBridgeSection.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('ARTISTS: 2');
+                    expect(zeroBridgeSection.querySelector('[data-testid="zine-scene-artists-pill-scene-2"]')).toHaveTextContent('2 ARTISTS');
                     expect(zeroBridgeSection.querySelector('[data-testid="zine-scene-unique-artists-pill-scene-2"]')).toBeNull();
                     zeroOverlapView.unmount();
 

@@ -27,7 +27,8 @@ import {
   MODAL_TITLE_CLASS,
 } from './ui/Dialog';
 import { TOP_UP_PRESET_QUANTITIES, formatGbpFromTokens, MIN_TOP_UP_TOKENS } from '../shared/tokenEconomy';
-import { PROJECT_TABLE_COLUMNS, ProjectMetricPill, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
+import { PROJECT_TABLE_COLUMNS, ProjectCardMetricRows, ProjectTimestampDisplay, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
+import { HairlineDivider, HairlineRow } from './ui/HairlineRow';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame } from './ui/DataTable';
 import {
   DocsPageShell,
@@ -1793,7 +1794,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <span className="font-semibold text-white">Non-Interactive Pills</span>
                                             <Pill tone="primary" variant="outlined" size="xs" mono preserveCase>rounded-full</Pill>
                                         </div>
-                                        <p>Every static entity tag, scene label, status badge, metric pill, release callout (<code>ESSENTIAL</code>), and telemetry indicator.</p>
+                                        <p>Earn-a-Pill contract: pills are reserved for high-signal differentiators (<code>ROOT</code>, <code>LIBRARY</code>, <code>ESSENTIAL</code>), exception/lifecycle statuses (<code>Unmapped</code>, <code>Mapping...</code>, <code>Failed</code>, Trash countdowns), and ledger/telemetry stamps. Routine metadata uses print-safe <code>border-l</code> <code>&lt;HairlineRow /&gt;</code> typography.</p>
                                     </div>
                                     <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-2">
                                         <div className="flex items-center justify-between gap-2">
@@ -1826,13 +1827,12 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
                                         <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
-                                            <Pill tone="neutral" variant="soft" size="sm">ARTIST</Pill>
-                                            <Pill tone="neutral" variant="soft" size="sm">LABEL</Pill>
-                                            <Pill tone="neutral" variant="soft" size="sm">SCENE 1</Pill>
-                                            <Pill tone="neutral" variant="soft" size="sm">SCENE 2</Pill>
+                                            <Pill tone="neutral" variant="outlined" size="sm">UNMAPPED</Pill>
+                                            <Pill tone="neutral" variant="outlined" size="sm">ARCHIVED</Pill>
+                                            <Pill tone="neutral" variant="soft" size="xs">LABEL</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Neutral (Soft &amp; Outlined)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Base entity types, separate per-scene Deep Cuts / Zine tags (no ampersand joining), UNMAPPED / ARCHIVED statuses, and neutral ledger scopes.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">UNMAPPED / ARCHIVED statuses, neutral ledger scopes, and Stack type tags. Routine Deep Cuts and Zine scene labels use <code>border-l</code> hairlines instead of pills (dropping redundant <code>ARTIST</code> while keeping <code>LABEL</code>).</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
@@ -1846,24 +1846,23 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
                                         <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
-                                            <Pill tone="primary" variant="soft" size="sm">ROOT</Pill>
+                                            <Pill tone="primary" variant="outlined" size="xs">ROOT</Pill>
                                             <Pill tone="primary" variant="outlined" size="xs" mono>ESSENTIAL</Pill>
                                             <Pill tone="primary" variant="soft" size="xs">CACHE HIT</Pill>
-                                            <Pill tone="primary" variant="outlined" size="sm">MAPPED</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Primary (Yellow Accent)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor nodes, Selected Works <code>ESSENTIAL</code> callouts (monochrome in print), Cache Hit, and Mapped status.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor micro-pills (explicit amber ink in PDF print), Selected Works <code>ESSENTIAL</code> callouts, and Cache Hit telemetry. Completed list rows use quiet plain <code>Mapped</code> text instead of a yellow pill.</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
                                         <div className="flex flex-wrap items-center gap-1.5 bg-zinc-950 p-2 rounded-lg print-preserve-surface">
-                                            <Pill tone="success" variant="soft" size="sm">LIBRARY</Pill>
+                                            <Pill tone="success" variant="outlined" size="xs">LIBRARY</Pill>
                                             <Pill tone="success" variant="outlined" size="xs">ACTIVE</Pill>
                                             <Pill tone="success" variant="outlined" size="sm" mono>ADMIN · 0T</Pill>
                                             <Pill tone="success" variant="outlined" size="sm" mono>SUPPORT CREDIT</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Success (Emerald)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Uploaded Library match badge, Active status, Admin 0T bypass, and positive Top-Up / Refund telemetry.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Uploaded Library match micro-pills (explicit emerald ink in PDF print), Active status, Admin 0T bypass, and positive Top-Up / Refund telemetry.</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
@@ -1888,39 +1887,75 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
+                            {/* Block 2B: Earn-a-Pill & Border-Based Hairline Contract */}
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-4 zcene-print-keep">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-xs font-semibold text-primary uppercase tracking-widest">Earn-a-Pill &amp; Border-Based Hairline Contract</h3>
+                                    <code className="text-[11px] font-mono text-zinc-300 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                                        &lt;HairlineRow /&gt; (HairlineRow.tsx)
+                                    </code>
+                                </div>
+                                <p className="text-xs text-zinc-400 leading-relaxed max-w-3xl">
+                                    All routine metadata separators use explicit <code>border-l</code> <code>1px</code> vertical hairlines (never background fills) so <code>print-color-adjust: economy</code> preserves them cleanly in PDF exports. Pills are reserved for high-signal exceptions and earned markers.
+                                </p>
+                                <div className="p-3.5 bg-zinc-950 border border-zinc-800 rounded-lg space-y-2.5 print-preserve-surface">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <HairlineRow
+                                            wrap
+                                            dividerClassName="border-zinc-700"
+                                            className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                                            items={[
+                                                <span key="s1" className="text-zinc-200 font-semibold">BEATDOWN HARDCORE</span>,
+                                                <span key="s2">SCENE 2</span>,
+                                                <span key="l">LABEL</span>,
+                                            ]}
+                                        />
+                                        <Pill tone="primary" variant="outlined" size="xs" className="shrink-0">ROOT</Pill>
+                                        <Pill tone="success" variant="outlined" size="xs" className="shrink-0">LIBRARY</Pill>
+                                    </div>
+                                    <div className="text-[10px] font-mono text-zinc-500">
+                                        <ProjectTimestampDisplay formattedDate="27/06/2026 • 8:09 am" dividerClassName="border-zinc-700/80" />
+                                    </div>
+                                </div>
+                            </div>
+
                             {/* Block 3: Project Metrics & Status (2 Compact Cards) */}
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4">
+                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4 zcene-print-keep">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h4 className="font-medium text-white">Discovery Network Metric Pills</h4>
-                                        <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectMetricPill /&gt;</code>
+                                        <h4 className="font-medium text-white">Dashboard Flat-Card Hairline Metrics</h4>
+                                        <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectCardMetricRows /&gt;</code>
                                     </div>
-                                    <div className="flex items-center flex-wrap gap-1.5 p-3 bg-zinc-950 rounded-xl border border-zinc-800">
-                                        <ProjectMetricPill variant="card">SCENES: 2</ProjectMetricPill>
-                                        <ProjectMetricPill variant="card">ROOT ARTISTS: 3</ProjectMetricPill>
-                                        <ProjectMetricPill variant="card">ARTISTS: 24</ProjectMetricPill>
-                                        <ProjectMetricPill variant="card">LABELS: 8</ProjectMetricPill>
-                                        <ProjectMetricPill variant="card">DEEP CUTS: 7</ProjectMetricPill>
+                                    <div className="p-3.5 bg-zinc-950 rounded-xl border border-zinc-800 print-preserve-surface">
+                                        <ProjectCardMetricRows
+                                            sceneCount={2}
+                                            rootArtistsCount={3}
+                                            recommendedCount={24}
+                                            labelCount={8}
+                                            deepCutsCount={7}
+                                            showResults={true}
+                                        />
                                     </div>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Fixed label-first sequence (<code>SCENES</code> to <code>DEEP CUTS</code>) with invariant integer labels and <code>whitespace-nowrap</code> inside <code>flex-wrap gap-1.5</code> containers so multi-pill bars never clip on 375px mobile.
+                                        Option B two-row editorial layout on flat tinted Grid Cards: row 1 holds scope (<code>SCENES</code>, <code>ROOTS</code>) and row 2 holds results (<code>ARTISTS</code>, <code>LABELS</code>, <code>DEEP CUTS</code>) separated by <code>border-l</code> hairlines with crisp white text and subtle <code>1px</code> text-shadow. Zero capsule fills, gradients, or frosted footer bars.
                                     </p>
                                 </div>
 
-                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4">
+                                <div className="flex flex-col p-5 border border-zinc-700/50 rounded-xl bg-zinc-900/20 space-y-4 zcene-print-keep">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h4 className="font-medium text-white">Project Status Pills</h4>
+                                        <h4 className="font-medium text-white">Project Lifecycle Statuses</h4>
                                         <code className="text-[10px] font-mono text-primary bg-zinc-950 px-1.5 py-0.5 rounded">&lt;ProjectStatusBadge /&gt;</code>
                                     </div>
-                                    <div className="flex items-center flex-wrap gap-2 p-3 bg-zinc-950 rounded-xl border border-zinc-800">
+                                    <div className="flex items-center flex-wrap gap-2.5 p-3.5 bg-zinc-950 rounded-xl border border-zinc-800 print-preserve-surface">
                                         <ProjectStatusBadge status="completed" variant="table" />
+                                        <HairlineDivider className="border-zinc-700/80" />
                                         <ProjectStatusBadge status="draft" variant="table" />
                                         <ProjectStatusBadge status="curating" variant="table" />
                                         <ProjectStatusBadge status="failed" variant="table" />
                                         <ProjectStatusBadge status="trashed" daysLeft={24} variant="table" />
                                     </div>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        All project lifecycle statuses compose <code>&lt;Pill variant=&quot;outlined&quot; /&gt;</code> (<code>rounded-full</code>). Completed grid cards suppress the redundant <code>Mapped</code> pill and reserve card status overlays for <code>Unmapped</code>, <code>Mapping...</code>, <code>Failed</code>, and Trash countdowns.
+                                        Completed Desktop and Mobile List rows render quiet plain <code>Mapped</code> text (no pill). Outlined <code>rounded-full</code> pills are reserved strictly for lifecycle exceptions: <code>Unmapped</code>, <code>Mapping...</code>, <code>Failed</code>, and Trash retention countdowns.
                                     </p>
                                 </div>
                             </div>
@@ -2856,7 +2891,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <h3 className="text-xl font-medium text-zinc-200">Project Card: Grid View Preview</h3>
                                     </div>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-3xl">
-                                        Live <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;DashboardProjectCard /&gt;</code> specimen (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-2xl</code>, 16px card radius with <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-[15px]</code> inner artwork and scrim layers). Card footer badges wrap naturally via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">flex items-center flex-wrap gap-x-1 gap-y-1.5</code> with <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectMetricPill variant=&quot;card&quot; /&gt;</code> (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">SCENES</code> first). Completed cards intentionally suppress a redundant <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Mapped</code> chip via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge variant=&quot;card&quot; /&gt;</code>, reserving card header status badges for <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Unmapped</code>, active <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">curating</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Failed</code>, and Trash <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">N DAYS LEFT</code>.
+                                        Live <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;DashboardProjectCard /&gt;</code> specimen (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-2xl</code>, 16px card radius with <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">rounded-[15px]</code> inner artwork and uniform flat <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">bg-zinc-950/55</code> tint, zero gradients or frosted footers). Card metrics render via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectCardMetricRows /&gt;</code> in two compact hairline rows (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">SCENES | ROOTS</code> above <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">ARTISTS | LABELS | DEEP CUTS</code>) with crisp white text and subtle <code>1px</code> text-shadow, paired with a hairline <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">EDITED</code> date and time timestamp. Completed cards suppress a redundant <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Mapped</code> chip via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectStatusBadge variant=&quot;card&quot; /&gt;</code>, reserving card header status badges for <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Unmapped</code>, active <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">curating</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Failed</code>, and Trash <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">N DAYS LEFT</code>.
                                     </p>
                                 </div>
 
@@ -2873,7 +2908,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         onDuplicateProject={() => {}}
                                     />
                                     <p className="text-[10px] text-zinc-500 font-mono mt-2">
-                                        Sequence: SCENES → ROOT ARTISTS → ARTISTS → LABELS → DEEP CUTS
+                                        Row 1: SCENES | ROOTS · Row 2: ARTISTS | LABELS | DEEP CUTS
                                     </p>
                                 </div>
                             </div>
@@ -2898,7 +2933,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             The folder compartment relies on absolute positioning of the index tab relative to the compartment container. The left edge of the tab is offset by <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">left-[-1px]</code>, overlaying and hiding the container&apos;s top-left corner border. By enforcing a solid <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">border-zinc-800</code> on both components, the seam merges cleanly.
                                         </p>
                                         <p className="text-sm text-zinc-400 leading-relaxed mt-3">
-                                            To prevent trailing voids on ultra-wide desktop monitors while guaranteeing strict container margins on mobile and tablet screens, crate folders use <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-fit max-w-full min-w-0</code>. Card grid columns map responsively and stay capped at 3 columns inside crates (1 column on mobile, 2 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:</code> 768px+, 3 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:</code> 1280px+) with balanced vinyl-sleeve card bounds: single-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full h-[212px]</code> (~3:2) on mobile and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:w-[276px] md:h-[220px]</code> (~5:4) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-4</code> padding and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">!px-1.5</code> card metric pills on desktop so all 5 pills wrap cleanly onto 2 balanced rows (2 + 3). At 1280px and 1440px, two 2-card crates (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">594px</code> each) or a 3-card + 1-card crate (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">886px + 302px</code>) pair side-by-side cleanly (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">1220px</code> total). <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">&lt;CreateProjectCard /&gt;</code> mirrors the 1-card crate silhouette (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">h-[236px] md:h-[244px] w-full md:w-[300px]</code>), and Trash Grid View matches card spacing with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:grid-cols-4 gap-4 w-full md:w-fit</code>. Concentric corner math holds cleanly across both mobile and desktop: 16px card (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-2xl</code>) + 12px bezel padding (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-3</code>) yields exact 28px outer crate corners (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tr-[28px] rounded-b-[28px]</code>), keeping <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tl-none</code> under the 12px (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-t-xl</code>) genre tab.
+                                            To prevent trailing voids on ultra-wide desktop monitors while guaranteeing strict container margins on mobile and tablet screens, crate folders use <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full md:w-fit max-w-full min-w-0</code>. Card grid columns map responsively and stay capped at 3 columns inside crates (1 column on mobile, 2 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:</code> 768px+, 3 on <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:</code> 1280px+) with balanced vinyl-sleeve card bounds: single-column <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">w-full h-[212px]</code> (~3:2) on mobile and <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">md:w-[276px] md:h-[220px]</code> (~5:4) with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-4</code> padding and two single-line hairline metric rows (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">ProjectCardMetricRows</code>) on desktop. At 1280px and 1440px, two 2-card crates (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">594px</code> each) or a 3-card + 1-card crate (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">886px + 302px</code>) pair side-by-side cleanly (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">1220px</code> total). <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">&lt;CreateProjectCard /&gt;</code> mirrors the 1-card crate silhouette (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">h-[236px] md:h-[244px] w-full md:w-[300px]</code>), and Trash Grid View matches card spacing with <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">xl:grid-cols-4 gap-4 w-full md:w-fit</code>. Concentric corner math holds cleanly across both mobile and desktop: 16px card (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-2xl</code>) + 12px bezel padding (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">p-3</code>) yields exact 28px outer crate corners (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tr-[28px] rounded-b-[28px]</code>), keeping <code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-tl-none</code> under the 12px (<code className="text-xs bg-zinc-950 text-zinc-300 px-1 rounded">rounded-t-xl</code>) genre tab.
                                         </p>
                                         <div className="space-y-4 pt-2">
                                             <div>
@@ -5216,10 +5251,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="space-y-4">
                                     <div className="flex items-center gap-3">
                                         <span className="material-symbols-outlined text-zinc-400">list</span>
-                                        <h4 className="text-base font-medium text-zinc-200">Project List — Table View Preview (&ge; 1024px)</h4>
+                                        <h4 className="text-base font-medium text-zinc-200">Project List: Table View Preview (&ge; 1024px)</h4>
                                     </div>
                                     <p className="text-sm text-zinc-400 leading-relaxed max-w-2xl">
-                                        On laptop and desktop viewports (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&ge; 1024px</code>), table view renders all 9 governed columns from <code className="text-xs text-primary bg-zinc-800 px-1 rounded">PROJECT_TABLE_COLUMNS</code> (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Title</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Modified</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Scenes</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Roots</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Artists</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Labels</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Deep Cuts</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Status</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Actions</code>) inside a single solid-dark <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">bg-zinc-900</code> frame with inline colored crate tabs. Plain editorial titles (no leading folder icon) and tabular monospace counts via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectTableMetricValue /&gt;</code> keep <strong>Status</strong> as the sole focal badge with zero right-edge clipping.
+                                        On laptop and desktop viewports (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&ge; 1024px</code>), table view renders all 9 governed columns from <code className="text-xs text-primary bg-zinc-800 px-1 rounded">PROJECT_TABLE_COLUMNS</code> (<code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Title</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Modified</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Scenes</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Roots</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Artists</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Labels</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Deep Cuts</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Status</code>, <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">Actions</code>) inside a single solid-dark <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">bg-zinc-900</code> frame with inline colored crate tabs. Plain editorial titles, hairline date and time timestamps (<code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectTimestampDisplay /&gt;</code>), tabular monospace counts via <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectTableMetricValue /&gt;</code>, and quiet plain <code>Mapped</code> text keep status pills strictly reserved for exceptions.
                                     </p>
 
                                     {/* 9-Column Compact Desktop Table Specimen */}
@@ -5259,7 +5294,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </td>
                                                     <td className="py-3.5 px-3 text-zinc-400 text-xs font-mono font-normal bg-zinc-900 group-hover:bg-white/5 transition-colors relative z-10 whitespace-nowrap">
                                                         <div className="absolute top-0 left-0 right-0 h-[1px] bg-zinc-800/80 z-20 pointer-events-none" />
-                                                        27/06/2026 • 8:09 am
+                                                        <ProjectTimestampDisplay formattedDate="27/06/2026 • 8:09 am" dividerClassName="border-zinc-700/80" />
                                                     </td>
                                                     <td className="py-3.5 px-2.5 text-center bg-zinc-900 group-hover:bg-white/5 transition-colors relative z-10">
                                                         <div className="absolute top-0 left-0 right-0 h-[1px] bg-zinc-800/80 z-20 pointer-events-none" />
@@ -5326,17 +5361,17 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </table>
                                     </ResponsiveTableFrame>
                                     <p className="text-[10px] text-zinc-500 font-mono">
-                                        Row 1: completed — inline crate tab seam + dedicated SCENES through DEEP CUTS tabular counts + Mapped badge. Row 2: unmapped draft — empty metric cells render muted (-).
+                                        Row 1: completed (inline crate tab seam, hairline timestamp, SCENES through DEEP CUTS tabular counts, quiet plain Mapped text). Row 2: unmapped draft (empty metric cells render muted -, exception pill).
                                     </p>
 
                                     {/* Mobile & Narrow-Tablet Distraction-Free List Frame Specimen (Live <ProjectMobileListCard />) */}
                                     <div className="pt-6 space-y-4">
                                         <div className="flex items-center gap-3">
                                             <span className="material-symbols-outlined text-zinc-400">smartphone</span>
-                                            <h4 className="text-base font-medium text-zinc-200">Project List — Mobile &amp; Narrow-Tablet View (&lt; 1024px)</h4>
+                                            <h4 className="text-base font-medium text-zinc-200">Project List: Mobile &amp; Narrow-Tablet View (&lt; 1024px)</h4>
                                         </div>
                                         <p className="text-sm text-zinc-400 leading-relaxed max-w-2xl">
-                                            Full desktop/mobile feature parity: both <strong>Dashboard</strong> and <strong>Trash</strong> keep the Grid/List <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ViewToggle /&gt;</code> active across every viewport. Below <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">1024px</code> (<code className="text-xs text-primary bg-zinc-800 px-1 rounded">useCompactTable(isSmallScreen)</code>), List View folds cleanly into one distraction-free solid-dark <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ResponsiveTableFrame mode=&quot;mobile&quot; /&gt;</code> with lightweight inline crate tabs and flat <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectMobileListCard /&gt;</code> rows — zero translucent crate tint bleed, zero desktop <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;table&gt;</code> DOM, and <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">overflow-visible</code> so bottom action menus never clip.
+                                            Full desktop/mobile feature parity: both <strong>Dashboard</strong> and <strong>Trash</strong> keep the Grid/List <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">&lt;ViewToggle /&gt;</code> active across every viewport. Below <code className="text-xs text-zinc-300 bg-zinc-800 px-1 rounded">1024px</code> (<code className="text-xs text-primary bg-zinc-800 px-1 rounded">useCompactTable(isSmallScreen)</code>), List View folds cleanly into one distraction-free solid-dark <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ResponsiveTableFrame mode=&quot;mobile&quot; /&gt;</code> with inline crate tabs and flat <code className="text-xs text-primary bg-zinc-800 px-1 rounded">&lt;ProjectMobileListCard /&gt;</code> rows featuring hairline timestamps, inline plain <code>Mapped</code> text on completed rows, and a <code>divide-x</code> 5-column metric strip.
                                         </p>
                                         <ResponsiveTableFrame mode="mobile" className="max-w-md">
                                             <div className="bg-zinc-900 px-3.5 pt-4 pb-0 border-b border-zinc-800/80 rounded-t-[15px]">
@@ -5596,6 +5631,53 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         To ensure optimum scannability without layout fracturing, metadata values are kept static at <strong>14px</strong> (using <code className="text-zinc-300">text-sm font-normal text-zinc-200</code>) across all breakpoints.
                                     </p>
                                 </div>
+                            </div>
+
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-5 zcene-print-keep">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Unified Sticky Deep Cuts Header, Entity Kicker &amp; Pill-Free Zine Mastheads</h4>
+                                    <code className="text-[11px] font-mono text-zinc-300 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                                        DetailsPanel.tsx (V49.9)
+                                    </code>
+                                </div>
+                                <div className="p-4 bg-zinc-950 border border-zinc-800 rounded-xl space-y-3 print-preserve-surface max-w-md">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <h5 className="text-lg font-medium text-white leading-snug">Black Rebel Motorcycle Club</h5>
+                                        <div className="flex items-center gap-1 shrink-0 text-zinc-400">
+                                            <span className="w-7 h-7 rounded-lg border border-zinc-800 flex items-center justify-center"><StackIcon className="!text-[15px]" /></span>
+                                            <span className="w-7 h-7 rounded-lg border border-zinc-800 flex items-center justify-center"><span className="material-symbols-outlined !text-[15px]">stylus_highlighter</span></span>
+                                            <span className="w-7 h-7 rounded-lg border border-zinc-800 flex items-center justify-center"><span className="material-symbols-outlined !text-[15px]">push_pin</span></span>
+                                        </div>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 pb-2.5 border-b border-zinc-800/60">
+                                        <HairlineRow
+                                            wrap
+                                            dividerClassName="border-zinc-700"
+                                            className="text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                                            items={[
+                                                <span key="scene">NOISE ROCK</span>,
+                                                <span key="bridge">BRIDGE SCENE</span>,
+                                            ]}
+                                        />
+                                        <Pill tone="primary" variant="outlined" size="xs" className="shrink-0">ROOT</Pill>
+                                        <Pill tone="success" variant="outlined" size="xs" className="shrink-0">LIBRARY</Pill>
+                                    </div>
+                                    <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500">Gravity</p>
+                                </div>
+                                <ul className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-zinc-400 leading-relaxed">
+                                    <li className="p-3.5 bg-zinc-950/70 border border-zinc-800/80 rounded-lg space-y-1">
+                                        <span className="text-white font-medium block">Unified Sticky Header</span>
+                                        Opens cleanly at <code>scrollTop = 0</code> with unwrapped titles beside <code>items-start</code> actions (zero pre-scroll hack). Collapses to single-line <code>truncate</code> when <code>scrollTop &gt; 12</code>, restores at <code>&lt;= 2</code>, and reserves lost height via <code>marginBottom</code>.
+                                    </li>
+                                    <li className="p-3.5 bg-zinc-950/70 border border-zinc-800/80 rounded-lg space-y-1">
+                                        <span className="text-white font-medium block">Hairline Entity Kicker</span>
+                                        Renders named single-scene and multi-scene labels joined by <code>border-l</code> hairlines (drops <code>ARTIST</code>, keeps <code>LABEL</code>) plus <code>xs</code> outlined <code>ROOT</code>/<code>LIBRARY</code> micro-pills, separated from <code>GRAVITY</code> by an inset <code>border-t border-zinc-800/60</code>.
+                                    </li>
+                                    <li className="p-3.5 bg-zinc-950/70 border border-zinc-800/80 rounded-lg space-y-1">
+                                        <span className="text-white font-medium block">Pill-Free Zine Mastheads</span>
+                                        Overarching and Chapter mastheads use 100% pill-free <code>border-l</code> hairline datelines with a wrapping <code>ROOTS</code> subline. Multi-column <code>@media screen</code> cards align Gravity and sleeves via 4-track CSS subgrid (Artist/Label mixed-row safe).
+                                    </li>
+                                </ul>
                             </div>
                         </div>
                     </section>

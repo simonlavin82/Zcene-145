@@ -10,7 +10,7 @@ import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
-import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
+import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
 export interface TrashPageProps {
@@ -411,6 +411,7 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                     data-testid={`trash-mobile-list-card-${project.id}`}
                     title={getProjectDisplayTitle(project)}
                     formattedDate={project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Project'}
+                    updatedAt={project.updatedAt}
                     sceneCount={sceneCount || 1}
                     rootArtistsCount={rootArtistsCount}
                     recommendedCount={recommendedCount}
@@ -465,7 +466,11 @@ export const TrashPage: React.FC<TrashPageProps> = ({
                           <span title={displayTitle} className="block truncate max-w-[200px] xl:max-w-[280px] text-sm">{displayTitle}</span>
                         </td>
                         <td className={`py-3.5 px-3 text-zinc-400 text-xs font-mono font-normal whitespace-nowrap ${tdClass}`}>
-                          {formattedDate}
+                          <ProjectTimestampDisplay
+                            timestamp={project.updatedAt}
+                            formattedDate={formattedDate}
+                            dividerClassName="border-zinc-700/80"
+                          />
                         </td>
                         <td className={`py-3.5 px-2.5 text-center ${tdClass}`}>
                           <ProjectTableMetricValue value={sceneCount || 1} />

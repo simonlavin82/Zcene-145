@@ -5,7 +5,7 @@ import { formatSystemTimestamp, generateDeterministicGradient, extractInitials }
 import { useSeedImages } from '../hooks/useSeedImages';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
-import { ProjectMetricPill, ProjectStatusBadge } from './ui/ProjectMetrics';
+import { ProjectCardMetricRows, ProjectStatusBadge, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 
 interface DashboardProjectCardProps {
   project: Project;
@@ -149,8 +149,13 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
                 >
                   {displayTitle}
                 </h3>
-                <p className="font-mono text-[10px] font-normal truncate uppercase tracking-widest text-zinc-400">
-                  {project.updatedAt ? `Edited ${formatSystemTimestamp(project.updatedAt)}` : 'New Project'}
+                <p className="font-mono text-[10px] font-normal truncate uppercase tracking-widest text-zinc-300 [text-shadow:0_1px_2px_rgba(0,0,0,0.65)]">
+                  <ProjectTimestampDisplay
+                    timestamp={project.updatedAt}
+                    prefix={project.updatedAt ? 'Edited' : undefined}
+                    formattedDate="New Project"
+                    dividerClassName="border-white/35"
+                  />
                 </p>
                 <ProjectStatusBadge
                   status={project.status}
@@ -262,20 +267,15 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
           </div>
         </div>
         {!isUnmapped && (
-          <div className="mt-3 flex items-center">
-            <div className="flex items-center flex-wrap gap-x-1 gap-y-1.5">
-              <ProjectMetricPill variant="card">SCENES: {sceneCount || 1}</ProjectMetricPill>
-              <ProjectMetricPill variant="card">ROOT ARTISTS: {rootArtistsCount}</ProjectMetricPill>
-              {(project.status === 'completed' || isTrashed) && (
-                <>
-                  <ProjectMetricPill variant="card">ARTISTS: {recommendedCount}</ProjectMetricPill>
-                  {labelCount > 0 && (
-                    <ProjectMetricPill variant="card">LABELS: {labelCount}</ProjectMetricPill>
-                  )}
-                  <ProjectMetricPill variant="card">DEEP CUTS: {deepCutsCount}</ProjectMetricPill>
-                </>
-              )}
-            </div>
+          <div className="mt-3">
+            <ProjectCardMetricRows
+              sceneCount={sceneCount || 1}
+              rootArtistsCount={rootArtistsCount}
+              recommendedCount={recommendedCount}
+              labelCount={labelCount}
+              deepCutsCount={deepCutsCount}
+              showResults={project.status === 'completed' || isTrashed}
+            />
           </div>
         )}
       </div>

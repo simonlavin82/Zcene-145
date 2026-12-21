@@ -17,7 +17,7 @@ import { parseProjectScenes, stripSceneNamespace } from '../shared/multiSceneUti
 import { computeDisplayProjectCardMetrics } from '../utils/sceneUiUtils';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
-import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
+import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
 
 
@@ -895,6 +895,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                           data-testid={`dashboard-mobile-list-card-${project.id}`}
                           title={getProjectDisplayTitle(project)}
                           formattedDate={project.updatedAt ? formatSystemTimestamp(project.updatedAt) : 'New Project'}
+                          updatedAt={project.updatedAt}
                           sceneCount={sceneCount || 1}
                           rootArtistsCount={rootArtistsCount}
                           recommendedCount={isMapped ? recommendedCount : null}
@@ -1036,7 +1037,11 @@ const Dashboard: React.FC<DashboardProps> = ({
                             </td>
                             <td className={`py-3.5 px-3 text-zinc-400 text-xs font-mono font-normal whitespace-nowrap ${tdClass}`}>
                               {index === 0 && <div className="absolute top-0 left-0 right-0 h-[1px] bg-zinc-800/80 z-20 pointer-events-none" />}
-                              {formattedDate}
+                              <ProjectTimestampDisplay
+                                timestamp={project.updatedAt}
+                                formattedDate={formattedDate}
+                                dividerClassName="border-zinc-700/80"
+                              />
                             </td>
                             <td className={`py-3.5 px-2.5 text-center ${tdClass}`}>
                               {index === 0 && <div className="absolute top-0 left-0 right-0 h-[1px] bg-zinc-800/80 z-20 pointer-events-none" />}

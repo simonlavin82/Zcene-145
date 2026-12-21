@@ -459,7 +459,7 @@
       border-color: transparent !important;
       border-width: 0 !important;
       border-radius: 0 !important;
-      padding: 0.5rem 0 0.25rem 0 !important;
+      padding: 0.5rem 0 0.75rem 0 !important;
       margin-left: 0 !important;
       box-shadow: none !important;
     }
@@ -535,6 +535,36 @@
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       max-width: 100% !important;
+    }
+
+    /* V49.9: Print-safe border-based hairlines, masthead datelines, and micro-pill ink */
+    .zine-print-root [data-hairline="true"] {
+      border-left-color: #71717a !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .zine-print-root .zine-print-masthead-dateline {
+      font-size: 9pt !important;
+      line-height: 1.4 !important;
+      overflow-x: clip !important;
+      overflow-y: visible !important;
+    }
+
+    .zine-print-root .zine-print-pill-root {
+      background-color: transparent !important;
+      color: #92400e !important;
+      border-color: #b45309 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .zine-print-root .zine-print-pill-library {
+      background-color: transparent !important;
+      color: #065f46 !important;
+      border-color: #047857 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
 
     /* ========================================================================
@@ -827,6 +857,70 @@
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       max-width: 100% !important;
+    }
+  }
+}
+
+/* ============================================================================
+   V49.9: Zine Multi-Column Screen Subgrid Alignment
+   Strictly scoped to multi-column @media screen viewports so mobile (<900px)
+   and @media print PDF pagination remain completely unaffected. Placed unlayered
+   to override Tailwind v4 @layer utilities (inline-block, gap-12 row-gap).
+   ============================================================================ */
+@media screen and (min-width: 900px) {
+  @supports (grid-template-rows: subgrid) {
+    .zine-cards-subgrid-container {
+      row-gap: 0;
+      align-items: stretch;
+    }
+
+    .zine-subgrid-card {
+      display: grid;
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+      margin-bottom: 3rem;
+    }
+
+    .zine-subgrid-contents {
+      display: contents;
+    }
+
+    .zine-subgrid-sticky-overlay {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      align-self: start;
+      margin-bottom: 0;
+    }
+
+    .zine-subgrid-track-header {
+      grid-column: 1;
+      grid-row: 1;
+      align-self: start;
+    }
+
+    .zine-subgrid-track-gravity {
+      grid-column: 1;
+      grid-row: 2;
+      align-self: start;
+    }
+
+    .zine-subgrid-track-artwork {
+      grid-column: 1;
+      grid-row: 3;
+      align-self: start;
+    }
+
+    .zine-subgrid-track-body {
+      grid-column: 1;
+      grid-row: 4;
+      align-self: start;
+    }
+
+    .zine-subgrid-track-body-full {
+      grid-column: 1;
+      grid-row: 2 / 5;
+      align-self: start;
     }
   }
 }

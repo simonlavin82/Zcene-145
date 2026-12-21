@@ -266,7 +266,7 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
 
     // Deep Cuts section heading + artist profile card (bio + discography) remain visible in Zine print DOM
     renderZineDetailsPanel();
-    expect(screen.getByTestId('zine-print-deep-cuts-heading')).toHaveTextContent('Deep Cuts — Artist & Label Profiles');
+    expect(screen.getByTestId('zine-print-deep-cuts-heading')).toHaveTextContent('Deep Cuts: Artist & Label Profiles');
     const cardEl = document.getElementById('magazine-card-fugazi');
     expect(cardEl).not.toBeNull();
     expect(cardEl?.className).toContain('zine-print-card');
@@ -388,7 +388,7 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     const scene2Section = screen.getByTestId('zine-scene-section-scene-2');
     const scene2HeaderWrapper = scene2Section.querySelector('.zine-print-section-header');
     expect(scene2HeaderWrapper).not.toBeNull();
-    expect(scene2HeaderWrapper?.textContent).toContain('ROOTS: Madball');
+    expect(scene2HeaderWrapper?.textContent).toContain('ROOTSMadball');
     expect(scene2HeaderWrapper?.querySelector('[data-testid="zine-heading-scene-2"]')).not.toBeNull();
 
     unmount();
@@ -417,12 +417,12 @@ describe('Phase 3 (v47.0): Zine Save as PDF Button & @media print Stylesheet', (
     const singleHeading = screen.getByTestId('zine-heading-overarching');
     const singlePrimaryWrapper = singleHeading.closest('.zine-print-section-header');
     expect(singlePrimaryWrapper).not.toBeNull();
-    expect(singlePrimaryWrapper?.textContent).toContain('ROOT ARTISTS:');
+    expect(singlePrimaryWrapper?.textContent).toMatch(/\d+\s+ROOT/);
 
     const singleSubhead = screen.getByTestId('zine-heading-scene-1');
     const singleSubheadWrapper = singleSubhead.closest('.zine-print-section-header');
     expect(singleSubheadWrapper).not.toBeNull();
-    expect(singleSubheadWrapper?.textContent).toContain('ROOTS: Fugazi');
+    expect(singleSubheadWrapper?.textContent).toContain('ROOTSFugazi');
   });
 
   it('exports Two-Tier Spatial Contract tokens in LayoutSizes and wires them across Tier 1 and Tier 2 surfaces', () => {
