@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('42 test suites (1149 unit/integration tests');
+      expect(runbookContent).toContain('43 test suites (1159 unit/integration tests');
+      expect(runbookContent).not.toContain('42 test suites (1149 unit/integration tests');
+      expect(runbookContent).not.toContain('1149 unit/integration tests');
       expect(runbookContent).not.toContain('42 test suites (1147 unit/integration tests');
       expect(runbookContent).not.toContain('1147 unit/integration tests');
       expect(runbookContent).not.toContain('41 test suites (1133 unit/integration tests');
@@ -909,6 +911,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).toContain('npx vitest run tests/v49_6-label-canonicalization-and-reconciliation.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v49_8-onboarding-walkthrough.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v49_10-artwork-overscan-personal-note-and-auto-zine.test.tsx');
+      expect(runbookContent).toContain('npx vitest run tests/v49_11-fluid-crates-and-route.test.tsx');
       expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');

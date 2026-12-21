@@ -146,7 +146,7 @@ describe('V45: Route-Aware document.title Reset & Lingering Project State Cleanu
       expect(document.title).toBe("Harm's Way - Zcene");
     });
 
-    it('navigating from /p/:id back to /dashboard immediately resets document.title even if lingering projectName remains', () => {
+    it('navigating from /p/:id back to /crates immediately resets document.title even if lingering projectName remains', () => {
       const { rerender } = render(
         <RouteTestHarness
           state={{
@@ -159,7 +159,7 @@ describe('V45: Route-Aware document.title Reset & Lingering Project State Cleanu
       );
       expect(document.title).toBe('Dashboard Confessional + Rocking Horse Winner - Zcene');
 
-      // Navigate to /dashboard
+      // Navigate to /crates
       act(() => {
         rerender(
           <RouteTestHarness
@@ -295,7 +295,7 @@ describe('V45: Route-Aware document.title Reset & Lingering Project State Cleanu
       return next;
     }
 
-    it('cleans up all project-scoped state when exiting to /dashboard (!currentProjectId && !isViewingShare)', () => {
+    it('cleans up all project-scoped state when exiting to /crates (!currentProjectId && !isViewingShare)', () => {
       const populatedState: ProjectStateContext = {
         currentProjectId: null, // Exited project
         isViewingShare: false,

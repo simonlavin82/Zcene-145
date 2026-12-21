@@ -760,7 +760,7 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     expect(finalFork.sceneCount).toBe(2);
 
     // Navigate to Dashboard and verify zero Mapping... badge
-    window.history.pushState({}, '', '/dashboard');
+    window.history.pushState({}, '', '/crates');
     window.dispatchEvent(new PopStateEvent('popstate'));
     await flushMicrotasks(8);
 
@@ -880,7 +880,7 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     const strandedPath = `users/${UID}/projects/${strandedId}`;
     harness.seedDoc(strandedPath, makeSettledTwoSceneProject({ status: 'idle' }));
 
-    window.history.replaceState({}, '', '/dashboard');
+    window.history.replaceState({}, '', '/crates');
     const { unmount } = render(<App />);
     await flushMicrotasks(10);
     await act(async () => {
@@ -988,17 +988,17 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     });
 
     // 2. Navigate to Dashboard
-    window.history.pushState({}, '', '/dashboard');
+    window.history.pushState({}, '', '/crates');
     window.dispatchEvent(new PopStateEvent('popstate'));
     await flushMicrotasks(8);
 
-    // Phase 1 regression check: GraphPage unmounts cleanly on /dashboard and immediate double-tap on
-    // Dashboard's top-left Logo within the 650ms entry guard stays on /dashboard instead of jumping to '/'.
+    // Phase 1 regression check: GraphPage unmounts cleanly on /crates and immediate double-tap on
+    // Crates' top-left Logo within the 650ms entry guard stays on /crates instead of jumping to '/'.
     expect(screen.queryByTestId('scene-pill-scene-1')).not.toBeInTheDocument();
     const dashboardLogoBtn = screen.getByLabelText('Logo');
     fireEvent.click(dashboardLogoBtn);
     await flushMicrotasks(4);
-    expect(window.location.pathname).toBe('/dashboard');
+    expect(window.location.pathname).toBe('/crates');
 
     // 3. Click + Create for Project B
     const createBtn = await waitForSync(() => getButtonByText(/Create/i, true));
@@ -1219,7 +1219,7 @@ describe('V45.7 Stateful Closed-Loop "Pub Demo" Integration Journeys', { timeout
     });
 
     // Part A: Start fresh project -> add 1st root -> optional Scene 2 auto-teases -> click Create Zcene immediately
-    window.history.replaceState({}, '', '/dashboard');
+    window.history.replaceState({}, '', '/crates');
     render(<App />);
     await flushMicrotasks(8);
 

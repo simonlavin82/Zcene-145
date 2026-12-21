@@ -350,7 +350,7 @@ describe('V49.2: Discovery Ledger Row 2 KPIs & GA4 Hesitation Funnel', () => {
     it('fails safely without throwing when gtag is missing or throws an error', () => {
       delete window.gtag;
       expect(() => {
-        trackPageView({ page_path: '/dashboard', page_title: 'Zcene - Dashboard' });
+        trackPageView({ page_path: '/crates', page_title: 'Zcene - Crates' });
         trackCurationDraftStarted();
         trackSceneAdded(2);
         trackTokenModalOpened({ mode: 'single_root', sceneCount: 1, tokenCost: 5 });
@@ -377,7 +377,7 @@ describe('V49.2: Discovery Ledger Row 2 KPIs & GA4 Hesitation Funnel', () => {
       expect(resolveCurationAnalyticsMode({ sceneCount: 1, tokenCost: 5 })).toBe('single_root');
 
       expect(normalizeAnalyticsRoute(View.Home, false, false)).toEqual({ page_path: '/', page_title: 'Zcene - Home' });
-      expect(normalizeAnalyticsRoute(View.Dashboard, false, false)).toEqual({ page_path: '/dashboard', page_title: 'Zcene - Dashboard' });
+      expect(normalizeAnalyticsRoute(View.Dashboard, false, false)).toEqual({ page_path: '/crates', page_title: 'Zcene - Crates' });
       expect(normalizeAnalyticsRoute(View.Graph, true, false)).toEqual({ page_path: '/p/:id', page_title: 'Zcene - Workspace' });
       expect(normalizeAnalyticsRoute(View.Graph, false, true)).toEqual({ page_path: '/z/:id', page_title: 'Zcene - Shared Zcene' });
       expect(normalizeAnalyticsRoute(View.StyleGuide, false, false)).toEqual({ page_path: '/design', page_title: 'Zcene - Design System' });

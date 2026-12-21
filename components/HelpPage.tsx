@@ -497,7 +497,7 @@ const UtilitiesMock = () => (
             <span className="material-symbols-outlined !text-[18px] text-primary">content_copy</span>
             <div>
                 <p className="text-xs font-medium text-white">Duplicate</p>
-                <p className="text-[10px] text-zinc-400">0T dashboard copy</p>
+                <p className="text-[10px] text-zinc-400">0T Zcene copy</p>
             </div>
         </div>
         <div className="p-3 rounded-xl bg-zinc-800/80 border border-zinc-700 flex items-center gap-2.5">
@@ -1032,13 +1032,13 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base mb-1.5">Deep Sharing &amp; Free Clones (0T)</h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Click <strong>Share</strong> in the workspace header or Dashboard card menu to copy a permanent link that encodes your scenes, roots, and current view. Anyone with the link can explore the map, read or save the Zine PDF, and clone a copy to their own library for 0T.
+                                            Click <strong>Share</strong> in the workspace header or Crates card menu to copy a permanent link that encodes your scenes, roots, and current view. Anyone with the link can explore the map, read or save the Zine PDF, and clone a copy to their own library for 0T.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
                                         <h5 className="text-zinc-200 font-medium text-base mb-1.5">Updating, Forking &amp; Duplicating</h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            When you add or edit roots or scenes inside an existing Zcene, Zcene prompts you to choose <strong>Save as New Zcene</strong> (forking a fresh copy) or <strong>Overwrite Existing</strong> (with confirmation). You can also click <strong>Duplicate</strong> from any Dashboard card menu for a 0T snapshot copy.
+                                            When you add or edit roots or scenes inside an existing Zcene, Zcene prompts you to choose <strong>Save as New Zcene</strong> (forking a fresh copy) or <strong>Overwrite Existing</strong> (with confirmation). You can also click <strong>Duplicate</strong> from any Crates card menu for a 0T snapshot copy.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -1083,7 +1083,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                     <div className="flex gap-4">
                                         <span className="material-symbols-outlined text-primary flex-shrink-0">notifications_active</span>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Dashboard, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Ready Chime</strong> in your Profile menu, with an instant preview chime when switched On), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
+                                            <strong className="text-zinc-200">Background Ready Signals:</strong> When a multi-minute curation completes cleanly while you are in another browser tab or browsing your Crates, Zcene updates the browser tab title and icon, plays an optional gentle chime (toggleable via <strong>Ready Chime</strong> in your Profile menu, with an instant preview chime when switched On), and shows a <strong>Your Zcene is ready</strong> banner with a 1-click <strong>Open</strong> button without any browser permission prompts.
                                         </p>
                                     </div>
                                     <div className="flex gap-4">

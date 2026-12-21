@@ -19,7 +19,7 @@ import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
-import { packCratesForRecentGrid } from '../utils/cratePacking';
+import { getDefaultCrateColorForBucket, packCratesForRecentGrid } from '../utils/cratePacking';
 
 
 interface DashboardProps {
@@ -441,8 +441,8 @@ const Dashboard: React.FC<DashboardProps> = ({
 
   const defaultColorByBucket = React.useMemo(() => {
     const map: Record<string, string> = {};
-    sortedBucketKeys.forEach((key, index) => {
-      map[key] = zceneCategoricalPalette[index % zceneCategoricalPalette.length];
+    sortedBucketKeys.forEach((key) => {
+      map[key] = getDefaultCrateColorForBucket(key, zceneCategoricalPalette);
     });
     return map;
   }, [sortedBucketKeys]);

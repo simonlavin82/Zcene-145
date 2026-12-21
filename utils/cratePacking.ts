@@ -21,6 +21,20 @@ export function getCrateOuterWidthPx(
   );
 }
 
+export function getDefaultCrateColorForBucket(
+  bucketKey: string,
+  palette: readonly string[]
+): string {
+  if (palette.length === 0) return '#71717a';
+  const normalized = (bucketKey || '').trim().toUpperCase();
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i++) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return palette[(hash >>> 0) % palette.length];
+}
+
 export function packCratesForRecentGrid(params: {
   bucketKeys: string[];
   countsByBucket: Record<string, number>;

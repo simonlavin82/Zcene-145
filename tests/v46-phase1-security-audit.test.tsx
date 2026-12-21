@@ -156,7 +156,7 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       const saveStart = appSrc.indexOf('const handleSaveToDashboard = useCallback');
       const saveSlice = appSrc.slice(saveStart, appSrc.indexOf('const handleDashboardRestartWalkthrough = useCallback', saveStart));
       expect(saveSlice).toContain("docPayload.generationType = 'Clone';");
-      expect(saveSlice).toContain("showToast(\"Couldn't save Zcene to your dashboard. Please try again.\")");
+      expect(saveSlice).toContain("showToast(\"Couldn't save Zcene to your Zcenes. Please try again.\")");
       expect(saveSlice).not.toContain('handleFirestoreError');
 
       // applyLocalTopologyHit omits generationType: 'Direct Hit' on client setDoc
