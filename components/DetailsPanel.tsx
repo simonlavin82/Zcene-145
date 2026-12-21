@@ -3960,6 +3960,49 @@ export const partitionBlockIndicesIntoThreeColumns = (
         }
     }
 
+    // Stage 2: Starved-Column-3 Rescue (only when Stage 1 strands a single short closing block in Col 3)
+    const bestH1 = prefix[bestI];
+    const bestH2 = prefix[bestJ] - prefix[bestI];
+    const bestH3 = total - prefix[bestJ];
+    const bestMaxH = Math.max(bestH1, bestH2, bestH3);
+
+    if (bestJ === n - 1 && bestH3 < 0.35 * bestMaxH) {
+        let rescueI = bestI;
+        let rescueJ = bestJ;
+        let bestRescueScore = Infinity;
+
+        for (let i = 1; i < n - 1; i++) {
+            const h1 = prefix[i];
+            for (let j = i + 1; j < n - 1; j++) {
+                const h2 = prefix[j] - prefix[i];
+                const h3 = total - prefix[j];
+                const maxH = Math.max(h1, h2, h3);
+                const minH = Math.min(h1, h2, h3);
+
+                if (minH < 0.40 * maxH || maxH > bestMaxH * 1.05) {
+                    continue;
+                }
+
+                const heightRange = maxH - minH;
+                const leftAnchorPenalty =
+                    Math.max(0, h2 - h1) * 1.5 +
+                    Math.max(0, h3 - h1) * 1.0;
+                const rescueScore = heightRange * 2.0 + maxH * 1.0 + leftAnchorPenalty;
+
+                if (rescueScore < bestRescueScore) {
+                    bestRescueScore = rescueScore;
+                    rescueI = i;
+                    rescueJ = j;
+                }
+            }
+        }
+
+        if (bestRescueScore < Infinity) {
+            bestI = rescueI;
+            bestJ = rescueJ;
+        }
+    }
+
     const indices = blocks.map((_, idx) => idx);
     return [
         indices.slice(0, bestI),
@@ -7362,40 +7405,63 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
                 titleCaseArtistId(stripCountrySlug(seed))
             );
+            // Priority A: Scene Root Artist(s)
             for (const seed of rawSeeds) {
                 appendUniqueCandidate(list, seen, resolveArtistCandidate(seed, nodePool));
             }
+            // Priority B: Artist chips across all editorial blocks in reading order
             const blocks = splitMarkdownIntoEditorialBlocks(markdown);
-            if (blocks[0]) {
-                const chips = extractBlockArtistChips(blocks[0], allZineEntityNodes, detailsCache, seedNames);
+            for (let i = 0; i < blocks.length; i++) {
+                const chips = extractBlockArtistChips(
+                    blocks[i],
+                    allZineEntityNodes,
+                    detailsCache,
+                    i === 0 ? seedNames : undefined
+                );
                 for (const chip of chips) {
                     if (chip.entityType === 'artist') {
                         appendUniqueCandidate(list, seen, resolveArtistCandidate(chip.canonicalId || chip.name, nodePool));
                     }
                 }
             }
+            // Priority C: Remaining artist nodes in the scene graph
+            for (const n of scene.graphData?.nodes || []) {
+                if (n && String(n.type || '').toLowerCase() === 'artist') {
+                    appendUniqueCandidate(
+                        list,
+                        seen,
+                        resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool)
+                    );
+                }
+            }
             return list;
         };
+
+        const MAX_AUTO_SEED_ATTEMPTS_PER_TARGET = 5;
 
         const runAutoSeed = async () => {
             const updates: Array<{ target: 'overarching' | string; entry: ZineEditorialImageEntry }> = [];
             const pendingSet = new Set(pendingTargets);
+            const transientFailedTargets = new Set<'overarching' | string>();
 
             const pickAndAssignForTarget = async (
                 target: 'overarching' | string,
                 candidates: AutoSeedCandidate[]
             ) => {
                 let attempts = 0;
+                let targetHadTransientError = false;
+                let assigned = false;
                 for (const cand of candidates) {
                     if (ac.signal.aborted) return;
                     if (usedArtistIds.has(cand.canonicalId)) continue;
-                    if (attempts >= 3) break;
+                    if (attempts >= MAX_AUTO_SEED_ATTEMPTS_PER_TARGET) break;
                     attempts += 1;
 
                     const photo = await fetchVerifiedWikidataArtistPhoto(
                         cand.name,
                         cand.itunesArtistId,
-                        ac.signal
+                        ac.signal,
+                        { onTransientError: () => { targetHadTransientError = true; } }
                     );
                     if (ac.signal.aborted) return;
                     if (!photo || !photo.url || usedImageUrls.has(photo.url)) continue;
@@ -7411,7 +7477,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     if (serialized) {
                         updates.push({ target, entry: serialized });
                     }
+                    assigned = true;
                     break;
+                }
+                if (!ac.signal.aborted && !assigned && targetHadTransientError) {
+                    transientFailedTargets.add(target);
                 }
             };
 
@@ -7486,11 +7556,16 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(seed, nodePool));
                     }
 
-                    // Priority B: Unique featured non-root artists from Block 1 chips
+                    // Priority B: Unique featured non-root artists across all editorial blocks
                     const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
                     const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
-                    if (blocks[0]) {
-                        const chips = extractBlockArtistChips(blocks[0], allZineEntityNodes, detailsCache, m.seedNames);
+                    for (let i = 0; i < blocks.length; i++) {
+                        const chips = extractBlockArtistChips(
+                            blocks[i],
+                            allZineEntityNodes,
+                            detailsCache,
+                            i === 0 ? m.seedNames : undefined
+                        );
                         for (const chip of chips) {
                             if (chip.entityType === 'artist') {
                                 appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(chip.canonicalId || chip.name, nodePool));
@@ -7514,6 +7589,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             }
 
             if (ac.signal.aborted) return;
+            const targetsToMarkSeeded = pendingTargets.filter((t) => !transientFailedTargets.has(t));
+            if (updates.length === 0 && targetsToMarkSeeded.length === 0) {
+                // All pending targets encountered transient fetch errors; do not permanently stamp zineAutoImagesSeeded.
+                // Leaving completed=false lets unmount/close clear inFlightAutoSeedKeyRef so the next Zine open retries cleanly.
+                return;
+            }
             completed = true;
             if (updates.length > 0) {
                 setAutoSeededSlotKeys((prev) => {
@@ -7524,7 +7605,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                     return next;
                 });
             }
-            onApplyAutoSeededZineImages(updates, pendingTargets);
+            onApplyAutoSeededZineImages(updates, targetsToMarkSeeded);
         };
 
         runAutoSeed().catch(() => {
