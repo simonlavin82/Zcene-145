@@ -2226,12 +2226,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                         <div
                             data-testid="artist-artwork-halo"
                             aria-hidden="true"
-                            className="absolute inset-[-18%] rounded-full blur-2xl pointer-events-none print:hidden z-0 opacity-30 group-hover/artwork:opacity-55 group-hover/artwork:scale-105 transition-[opacity,transform] duration-500 ease-out"
+                            className="absolute inset-[-18%] rounded-full blur-2xl pointer-events-none print:hidden z-0 opacity-30 group-hover/artwork:opacity-55 group-hover/artwork:scale-105 transition-[opacity,transform,scale] duration-500 ease-out"
                             style={{ background: 'radial-gradient(circle at center, var(--scene-accent, transparent) 0%, transparent 72%)' }}
                         />
                         <div
                             data-testid="artist-artwork-frame"
-                            className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-zinc-900 overflow-hidden isolate relative rounded-xl z-10 ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}
+                            className={`w-40 h-40 sm:w-44 sm:h-44 flex-shrink-0 mx-auto bg-zinc-950 overflow-hidden isolate relative rounded-xl z-10 ${isFullScreenMode ? 'shadow-[0_48px_120px_0px_rgba(0,0,0,1),0_12px_40px_0px_rgba(0,0,0,0.9)]' : 'shadow-[0_12px_36px_0px_rgba(0,0,0,0.85),0_3px_8px_0px_rgba(0,0,0,0.65)]'}`}
                         >
                             {/* Temporary Loading Skeleton while image loads */}
                             {!imgLoaded && (
@@ -2243,7 +2243,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         }
                                         alt="Background"
                                         decoding="async"
-                                        className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-[1.05] transition-transform duration-300 ease-out group-hover/artwork:scale-[1.08]"
+                                        className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-[1.07] transition-[transform,scale] duration-300 ease-out group-hover/artwork:scale-[1.10]"
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-900/60 to-transparent" />
                                     <div className="relative z-10 flex flex-col items-center justify-center space-y-2">
@@ -2263,14 +2263,14 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 src={currentImageUrl}
                                 alt={getArtistDisplayName(details, node)}
                                 decoding="async"
-                                className={`relative w-full h-full object-cover block scale-[1.05] group-hover/artwork:scale-[1.08] transition-[opacity,transform] duration-300 ease-out ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
+                                className={`relative w-full h-full object-cover block scale-[1.07] group-hover/artwork:scale-[1.10] transition-[opacity,transform,scale] duration-300 ease-out ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
                                 onLoad={() => setImgLoaded(true)}
                                 onError={handleImageError}
                             />
                             <div
                                 data-testid="artist-artwork-bezel"
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12 group-hover/artwork:ring-white/30 transition-colors duration-300 print:ring-zinc-300"
+                                className="pointer-events-none absolute inset-0 z-[25] rounded-[inherit] ring-1 ring-inset ring-black/60 group-hover/artwork:ring-white/25 transition-colors duration-300 print:ring-zinc-300"
                             />
 
                             {/* Architecture V40/V45.19: 30-Second iTunes Audio Preview Player (Aligned with displayed hero album when collectionId is verified; guarded off on static landing mockups to prevent mount-time fetches) */}

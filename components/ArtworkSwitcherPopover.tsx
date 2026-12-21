@@ -289,7 +289,7 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
                       alt={album.cleanTitle}
                       loading="lazy"
                       decoding="async"
-                      className="w-full h-full object-cover block scale-[1.05] group-hover/cover:scale-[1.08] transition-transform duration-200"
+                      className="w-full h-full object-cover block scale-[1.05] group-hover/cover:scale-[1.08] transition-[transform,scale] duration-200"
                     />
                     {isActive && (
                       <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-zinc-950/85 text-[9px] font-mono uppercase tracking-wider text-primary border border-primary/40 leading-none">
