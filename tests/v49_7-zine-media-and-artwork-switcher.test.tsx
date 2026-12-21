@@ -508,11 +508,12 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
         'noopener,noreferrer'
       );
 
-      // 1-tap thumbnail inserts exact thumburl + artist caption into Tier 3 Zine images
+      // 1-tap thumbnail inserts exact thumburl + clean artist caption + separate sanitized CC credit into Tier 3 Zine images
       fireEvent.click(firstOption);
       expect(onUpdateZineImages).toHaveBeenCalledWith('scene-1', 0, {
         url: expect.stringContaining('https://upload.wikimedia.org/wikipedia/commons/thumb/'),
         caption: 'Glassjaw',
+        credit: 'CC BY 4.0',
       });
     });
   });
@@ -927,11 +928,12 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
 
         const artworkImg = frame.querySelector('img[alt="Glassjaw"]') as HTMLImageElement;
         expect(artworkImg, modeLabel).not.toBeNull();
-        expect(artworkImg.className, modeLabel).toContain('scale-[1.03]');
-        expect(artworkImg.className, modeLabel).toContain('group-hover/artwork:scale-[1.06]');
+        expect(artworkImg.className, modeLabel).toContain('scale-[1.05]');
+        expect(artworkImg.className, modeLabel).toContain('group-hover/artwork:scale-[1.08]');
         expect(artworkImg.className, modeLabel).toContain('duration-300');
-        expect(artworkImg.className, modeLabel).toContain('rounded-[inherit]');
+        expect(artworkImg.className, modeLabel).not.toContain('rounded-[inherit]');
         expect(artworkImg.className, modeLabel).not.toContain('scale-105');
+        expect(artworkImg.className, modeLabel).not.toContain('scale-[1.03]');
         expect(artworkImg.className, modeLabel).not.toContain('group-hover:scale-100');
 
         const bezel = screen.getByTestId('artist-artwork-bezel');
@@ -981,10 +983,11 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       expect(audioSrc).toContain('group-hover/artwork:scale-105');
 
       const graphSrc = fs.readFileSync(path.resolve(__dirname, '../components/MusicGraph.tsx'), 'utf8');
-      const snippetMatches = graphSrc.match(/data-testid="snippet-artist-thumbnail"[\s\S]{0,1200}?ring-white\/12/g) || [];
+      const snippetMatches = graphSrc.match(/data-testid="snippet-artist-thumbnail"[\s\S]{0,1500}?ring-white\/12/g) || [];
       expect(snippetMatches.length).toBe(2);
       for (const snippet of snippetMatches) {
         expect(snippet).toContain('relative isolate w-11 h-11 rounded-lg');
+        expect(snippet).toContain('scale-[1.05]');
         expect(snippet).toContain('z-[25] rounded-[inherit] ring-1 ring-inset ring-white/12');
       }
 

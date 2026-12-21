@@ -2081,13 +2081,15 @@ describe('DetailsPanel', () => {
                 expect(screen.queryByTestId('zine-image-caption-overarching-1')).not.toBeInTheDocument();
                 expect(screen.getByTestId('zine-image-caption-overarching-2')).toHaveTextContent('Rocking Horse Winner (1999)');
 
-                // In 6-block Desktop layout, Col 2 renders [Block 3 (idx 2), Block 4 (idx 3)] so migrated Image 3 sits directly above Block 3
+                // In 6-block Desktop layout with photos on Block 1 & Block 3, image-aware H1 >= H2 >= H3 balancing
+                // places [0, 1] in Col 1, [2] in Col 2, and [3, 4, 5] in Col 3 so Image 3 sits directly above Block 3.
                 const col2Html = screen.getByTestId('zine-editorial-grid-overarching').children[1].innerHTML;
+                const col3Html = screen.getByTestId('zine-editorial-grid-overarching').children[2].innerHTML;
                 expect(col2Html.indexOf('https://i.scdn.co/rhw.jpg')).toBeLessThan(
                     col2Html.indexOf('Block 3 covers Rocking Horse Winner')
                 );
-                expect(col2Html.indexOf('Block 3 covers Rocking Horse Winner')).toBeLessThan(
-                    col2Html.indexOf('Block 4 covers Discount')
+                expect(col3Html.indexOf('Block 4 covers Discount')).toBeLessThan(
+                    col3Html.indexOf('Block 5 covers Dashboard Confessional')
                 );
 
                 // Edit Block 1 slot to add a caption
@@ -2172,12 +2174,12 @@ describe('DetailsPanel', () => {
             });
             const introSaveBtn = screen.getByTestId('zine-intro-save-overarching');
             expect(introSaveBtn).toHaveTextContent('Save');
-            expect(introSaveBtn).toHaveAttribute('aria-label', "Save overarching curator's note");
+            expect(introSaveBtn).toHaveAttribute('aria-label', 'Save overarching personal note');
             expect(introSaveBtn.className).toContain('h-8');
             expect(introSaveBtn.className).toContain('rounded-xl');
             expect(screen.getByTestId('zine-intro-cancel-overarching')).toHaveAttribute(
                 'aria-label',
-                "Cancel editing overarching curator's note"
+                'Cancel editing overarching personal note'
             );
             fireEvent.click(introSaveBtn);
 
@@ -4180,7 +4182,7 @@ describe('DetailsPanel', () => {
                 }
             });
 
-            it('ZineIntroNote renders clean Curator Note / + Add Note copy, 4-row expanded textarea, and clears both committed and interim text on Clear (×) (V47.20)', () => {
+            it('ZineIntroNote renders clean Personal Note / + Add Note copy, 4-row expanded textarea, and clears both committed and interim text on Clear (×) (V47.20 / V49.10)', () => {
                 const instances: any[] = [];
                 class CopyMockSpeechRecognition {
                     continuous = false;
@@ -4207,13 +4209,13 @@ describe('DetailsPanel', () => {
                     fireEvent.click(addBtn);
 
                     const form = screen.getByTestId('zine-intro-form-scene-1');
-                    expect(form.textContent).toContain("Curator's Note");
+                    expect(form.textContent).toContain('Personal Note');
                     expect(form.textContent).not.toMatch(/Dedication/i);
 
                     const textarea = screen.getByTestId('zine-intro-input-scene-1') as HTMLTextAreaElement;
                     expect(textarea.rows).toBe(4);
                     expect(textarea.className).toContain('min-h-[112px]');
-                    expect(textarea.placeholder).toBe("Add a curator's note below the title...");
+                    expect(textarea.placeholder).toBe('Add a personal note below the title...');
 
                     // Start dictation, produce both final and interim text, then click Clear (×)
                     fireEvent.click(screen.getByLabelText('Start dictation'));

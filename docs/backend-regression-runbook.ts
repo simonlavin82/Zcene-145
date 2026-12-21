@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 41 test suites (1133 unit/integration tests; backend subset: 11 suites, 295 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 42 test suites (1147 unit/integration tests; backend subset: 11 suites, 295 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (41 test files, 1133 offline deterministic tests)
+# Run entire full-stack regression test suite (42 test files, 1147 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (11 test files, 295 offline tests)
@@ -137,6 +137,9 @@ npx vitest run tests/v49_8-onboarding-walkthrough.test.tsx
 # Run V49.9 Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cuts Header & Zine Subgrid tests
 npx vitest run tests/v49_9-pill-diet-and-sticky-header.test.tsx
 
+# Run V49.10 Artwork Overscan, Personal Note Redesign, Separate CC Micro-Credit, Wikidata P2850 Auto-Seeding & 3-Column Balance tests
+npx vitest run tests/v49_10-artwork-overscan-personal-note-and-auto-zine.test.tsx
+
 # Or run with UI for visual tracing:
 npx vitest --ui
 \`\`\`
@@ -228,6 +231,9 @@ npx vitest --ui
     *   *Assertion (Non-Admin Project Clone Rules & Error Feedback, \`tests/v46-phase1-security-audit.test.tsx\`):* Validates \`firestore.rules\` permits solely \`incoming().generationType == 'Clone'\` on client project \`create\` (blocking paid/server generation types on \`create\` and locking \`generationType\` immutable on \`update\`), \`handleDuplicateProject\` strips all server/transient fields, \`applyLocalTopologyHit\` omits \`generationType: 'Direct Hit'\` on client \`setDoc\`, and \`handleSaveToDashboard\` / \`handleDuplicateProject\` surface user-facing error toasts on write failure.
 20. **5-Step Onboarding Walkthrough, Legacy-Safe \`step6\` Arming, Collision-Free Anchors & Empty-State Parity (\`v49.8\`, \`tests/v49_8-onboarding-walkthrough.test.tsx\`):**
     *   *Assertion (Copy, Legacy Safety, Layering & Mobile Slider Settle):* Validates exact 5-step US English copy (zero em-dashes) across \`GraphPage.tsx\`, \`DetailsPanel.tsx\`, \`DesignSystem.tsx\` \`#onboarding-flow\` (with \`print-preserve-surface\` / \`zcene-print-keep\`), and \`HelpPage.tsx\` (\`Restart Walkthrough\`), aligned 5-scene \`Create Your Zcene\` empty-state parity in both \`GraphPage.tsx\` and \`DetailsPanel.tsx\`, legacy-safe \`step6: false\` arming upon \`step5\` completion (never re-triggering completed users/guests with \`step6 === undefined\`), removal of \`animate-pulse\` on \`Create Zcene\`, \`z-[80]\` overlay layering, \`mobileFilterBtnRef\` (\`right-bottom\`), \`detailsBodyAnchorRef\` (desktop \`left\`), \`deepCutTabRef\` (mobile \`top\` with \`safeInsets.right = 68\`), and \`zineBtnRef\` (320ms mobile settle + off-screen horizontal suppression).
+21. **Artwork Edge-Bleed Overscan, Personal Note Redesign, Separate Sanitized CC Micro-Credit, Strict Wikidata \`P2850\` Lazy Zine Auto-Seeding & Image-Aware 3-Column Balancing (\`v49.10\`, \`tests/v49_10-artwork-overscan-personal-note-and-auto-zine.test.tsx\`):**
+    *   *Assertion (Square Sleeve Overscan, Personal Note & Print CSS):* Validates \`scale-[1.05]\` / \`group-hover/artwork:scale-[1.08]\` (removing redundant \`rounded-[inherit]\` on \`<img>\`) on hero artwork, \`scale-[1.05]\` on Selected Works sleeves, \`ArtworkSwitcherPopover\` (\`group-hover/cover:scale-[1.08]\`), and \`MusicGraph.tsx\` desktop/mobile snippet thumbnails, \`scale-[1.06]\` on \`DashboardProjectCard\` single and 2-image split cards, untouched \`scale-100\` \`16:10\` Zine editorial photos, hug-width yellow-underlined \`Personal Note\` (\`w-fit max-w-2xl pb-2.5 border-b-[3px] border-primary\`, clean \`font-sans\`, zero kicker/serif/left-bar), and \`@media print\` \`#ca8a04\` underline + \`#71717a\` \`7.5pt\` CC micro-credit ink rules.
+    *   *Assertion (Sanitized Separate \`credit\`, Wikidata \`P2850\` Gold-Lock & Image-Aware \`H1 >= H2 >= H3\` Balancing):* Validates \`formatWikimediaCredit\` stripping uploader boilerplate (\`"Angular · CC BY 2.0"\`) while omitting CC0 / Public Domain, clean artist-only editable \`caption\`, backward-compatible \`{ url, caption?, credit? }\` serialization + \`projectHydrationFingerprint\` parity, credit preservation on caption-only edits and clearing on URL swap/remove, strict \`P2850 === itunesArtistId\` -> preferred \`P18\` -> Commons JPEG (\`>= 600px\`, landscape \`1.15-2.2\`) fail-closed verification, owner-only Read-Mode zero-duplication allocation (Overarching -> non-bridge chapters, Bridge blank, \`zineAutoImagesSeeded: true\` never-resurrect lock, guest silence), and \`partitionBlockIndicesIntoThreeColumns\` strictly enforcing \`H1 >= H2 >= H3\`.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 
