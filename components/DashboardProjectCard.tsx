@@ -90,7 +90,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
               <img 
                 src={imageUrls[0]} 
                 alt={displayTitle} 
-                className="absolute inset-0 w-full h-full object-cover object-left" 
+                className="absolute inset-0 w-full h-full object-cover object-left scale-[1.06]" 
                 loading="lazy"
                 decoding="async"
               />
@@ -106,7 +106,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
               <img 
                 src={imageUrls[1]} 
                 alt={displayTitle} 
-                className="absolute inset-0 w-full h-full object-cover object-right" 
+                className="absolute inset-0 w-full h-full object-cover object-right scale-[1.06]" 
                 loading="lazy"
                 decoding="async"
               />
@@ -117,7 +117,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
             <img 
               src={imageUrls[0]} 
               alt={displayTitle} 
-              className="absolute inset-0 w-full h-full object-cover" 
+              className="absolute inset-0 w-full h-full object-cover scale-[1.06]" 
               loading="lazy"
               decoding="async"
               onError={() => setImgError(true)}

@@ -110,8 +110,9 @@ export const computeProjectHydrationFingerprint = (
     typeof data.overarchingZineTitle === 'string' ? data.overarchingZineTitle.trim() : '';
   const normalizedOverarchingIntro =
     typeof data.overarchingZineIntro === 'string' ? data.overarchingZineIntro.trim() : '';
+  const hasAutoImagesSeeded = data.zineAutoImagesSeeded === true;
   const multiSceneSig =
-    data.overarchingRationale || data.scenes || data.crossSceneLinks || hasOverarchingImages || normalizedOverarchingTitle || normalizedOverarchingIntro
+    data.overarchingRationale || data.scenes || data.crossSceneLinks || hasOverarchingImages || normalizedOverarchingTitle || normalizedOverarchingIntro || hasAutoImagesSeeded
       ? fnv1aHash(
           `${String(data.overarchingRationale ?? '')}|${
             typeof data.scenes === 'string' ? data.scenes : JSON.stringify(data.scenes ?? '')
@@ -121,6 +122,8 @@ export const computeProjectHydrationFingerprint = (
             normalizedOverarchingTitle ? `|${normalizedOverarchingTitle}` : ''
           }${
             normalizedOverarchingIntro ? `|${normalizedOverarchingIntro}` : ''
+          }${
+            hasAutoImagesSeeded ? '|autoSeeded:1' : ''
           }`
         )
       : '';
@@ -177,6 +180,7 @@ export const computeAutosaveDocSnapshot = (data: any): string => {
     overarchingZineTitle,
     overarchingZineIntro,
     overarchingZineImages,
+    zineAutoImagesSeeded: Boolean(data.zineAutoImagesSeeded),
     crossSceneLinks: normalizeJson(data.crossSceneLinks, '[]'),
     discoveryFilters: normalizeJson(data.discoveryFilters, '{}'),
     activeNodes,

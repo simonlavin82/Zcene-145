@@ -31,6 +31,17 @@ const MIN_ASPECT_RATIO = 0.75;
 const MAX_ASPECT_RATIO = 2.6;
 const TARGET_LANDSCAPE_RATIO = 1.6;
 const FETCH_TIMEOUT_MS = 5000;
+const AUTO_SEED_MIN_WIDTH = 600;
+const AUTO_SEED_MIN_HEIGHT = 300;
+const AUTO_SEED_MIN_LANDSCAPE_RATIO = 1.15;
+const AUTO_SEED_MAX_LANDSCAPE_RATIO = 2.2;
+const DISALLOWED_WIKIDATA_P31_IDS = new Set([
+  'Q4167410', // Wikimedia disambiguation page
+  'Q482994',  // Album
+  'Q134556',  // Single
+  'Q7302866', // Musical work / composition
+  'Q105543609', // Release
+]);
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png']);
 const DISALLOWED_EXT_RE = /\.(svg|gif|tiff?|ogv|webm|pdf|djvu|ogg|mp3|wav|flac|mid|midi)(?:[?#]|$)/i;
@@ -41,6 +52,8 @@ const EDITORIAL_LIVE_RE =
 
 const photoSearchCache = new Map<string, WikimediaPhotoCandidate[]>();
 const photoSearchInFlight = new Map<string, Promise<WikimediaPhotoCandidate[]>>();
+const wikidataP2850PhotoCache = new Map<string, WikimediaPhotoCandidate | null>();
+const wikidataP2850InFlight = new Map<string, Promise<WikimediaPhotoCandidate | null>>();
 
 /**
  * Strips HTML tags, decodes common entities, replaces em-dashes, and collapses whitespace.
@@ -470,9 +483,222 @@ export async function searchWikimediaEditorialPhotos(
 }
 
 /**
+ * Builds a clean, attribution-aware caption for auto-seeded Zine photos (max 140 chars).
+ */
+export function formatAutoSeededZineCaption(artistName: string, attribution?: string): string {
+  const cleanArtist = stripHtmlToPlainText(artistName || '').replace(/\u2014/g, '-').trim();
+  const cleanAttribution = stripHtmlToPlainText(attribution || '').replace(/\u2014/g, '-').trim();
+  if (!cleanArtist) return cleanAttribution.slice(0, 140);
+  if (!cleanAttribution) return cleanArtist.slice(0, 140);
+  const combined = `${cleanArtist} (Photo: ${cleanAttribution})`;
+  if (combined.length <= 140) return combined;
+  const maxAttrLen = 140 - cleanArtist.length - ' (Photo: )'.length;
+  if (maxAttrLen <= 8) return cleanArtist.slice(0, 140);
+  return `${cleanArtist} (Photo: ${cleanAttribution.slice(0, maxAttrLen - 3).trim()}...)`;
+}
+
+/**
+ * Strict Gold-Lock Wikidata P2850 -> P18 -> Commons JPEG landscape verifier for
+ * unattended one-time lazy Zine auto-seeding. Never guesses by name or falls back
+ * to raw Commons text search.
+ */
+export async function fetchVerifiedWikidataArtistPhoto(
+  artistName: string,
+  itunesArtistId: number | null | undefined,
+  signal?: AbortSignal
+): Promise<WikimediaPhotoCandidate | null> {
+  const numericId = Number(itunesArtistId);
+  if (!Number.isInteger(numericId) || numericId <= 0) return null;
+
+  const cacheKey = String(numericId);
+  if (wikidataP2850PhotoCache.has(cacheKey)) {
+    return wikidataP2850PhotoCache.get(cacheKey) ?? null;
+  }
+  if (wikidataP2850InFlight.has(cacheKey)) {
+    return wikidataP2850InFlight.get(cacheKey)!;
+  }
+
+  const runPromise = (async (): Promise<WikimediaPhotoCandidate | null> => {
+    // Step A: Exact Wikidata P2850 (Apple Music / iTunes Artist ID) lookup
+    const searchUrl =
+      `https://www.wikidata.org/w/api.php?action=query&list=search` +
+      `&srsearch=${encodeURIComponent(`haswbstatement:P2850=${numericId}`)}` +
+      `&srlimit=3&format=json&origin=*`;
+
+    const searchData = await fetchMediaWikiJson(searchUrl, signal);
+    if (signal?.aborted || searchData === null) {
+      return null;
+    }
+
+    const searchHits = Array.isArray(searchData?.query?.search) ? searchData.query.search : [];
+    const qids: string[] = searchHits
+      .map((hit: any) => String(hit?.title || '').trim())
+      .filter((title: string) => /^Q\d+$/.test(title))
+      .slice(0, 3);
+
+    if (qids.length === 0) {
+      wikidataP2850PhotoCache.set(cacheKey, null);
+      return null;
+    }
+
+    // Step B: Verify P2850 claim equality, reject disallowed P31 types, and pull curated P18 lead image filenames
+    const entitiesUrl =
+      `https://www.wikidata.org/w/api.php?action=wbgetentities` +
+      `&ids=${encodeURIComponent(qids.join('|'))}&props=claims&format=json&origin=*`;
+
+    const entitiesData = await fetchMediaWikiJson(entitiesUrl, signal);
+    if (signal?.aborted || entitiesData === null) {
+      return null;
+    }
+
+    const entities = entitiesData?.entities && typeof entitiesData.entities === 'object' ? entitiesData.entities : {};
+    const orderedFilenames: string[] = [];
+    const seenFilenames = new Set<string>();
+
+    for (const qid of qids) {
+      const claims = entities[qid]?.claims;
+      if (!claims || typeof claims !== 'object') continue;
+
+      const p2850Claims = Array.isArray(claims.P2850) ? claims.P2850 : [];
+      const hasExactP2850 = p2850Claims.some(
+        (stmt: any) =>
+          stmt?.rank !== 'deprecated' &&
+          String(stmt?.mainsnak?.datavalue?.value ?? '').trim() === String(numericId)
+      );
+      if (!hasExactP2850) continue;
+
+      const p31Claims = Array.isArray(claims.P31) ? claims.P31 : [];
+      const hasDisallowedType = p31Claims.some((stmt: any) => {
+        if (stmt?.rank === 'deprecated') return false;
+        const typeId = String(stmt?.mainsnak?.datavalue?.value?.id ?? '').trim();
+        return DISALLOWED_WIKIDATA_P31_IDS.has(typeId);
+      });
+      if (hasDisallowedType) continue;
+
+      const p18Claims = Array.isArray(claims.P18) ? claims.P18 : [];
+      const validP18 = p18Claims.filter(
+        (stmt: any) =>
+          stmt?.rank !== 'deprecated' &&
+          typeof stmt?.mainsnak?.datavalue?.value === 'string' &&
+          stmt.mainsnak.datavalue.value.trim().length > 0
+      );
+
+      // Sort preferred rank ahead of normal rank
+      validP18.sort((a: any, b: any) => {
+        const aPref = a?.rank === 'preferred' ? 0 : 1;
+        const bPref = b?.rank === 'preferred' ? 0 : 1;
+        return aPref - bPref;
+      });
+
+      for (const stmt of validP18) {
+        const rawFile = String(stmt.mainsnak.datavalue.value).trim();
+        const normKey = rawFile.replace(/^File:/i, '').replace(/_/g, ' ').toLowerCase();
+        if (!normKey || seenFilenames.has(normKey)) continue;
+        seenFilenames.add(normKey);
+        orderedFilenames.push(rawFile.replace(/^File:/i, ''));
+        if (orderedFilenames.length >= 2) break;
+      }
+
+      if (orderedFilenames.length > 0) break;
+    }
+
+    if (orderedFilenames.length === 0) {
+      wikidataP2850PhotoCache.set(cacheKey, null);
+      return null;
+    }
+
+    // Step C: Verify each P18 candidate via Commons imageinfo (strict JPEG + landscape >= 600px + denylist)
+    const titlesParam = orderedFilenames.map((f) => `File:${f}`).join('|');
+    const commonsUrl =
+      `https://commons.wikimedia.org/w/api.php?action=query` +
+      `&titles=${encodeURIComponent(titlesParam)}` +
+      `&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=800` +
+      `&format=json&origin=*`;
+
+    const commonsData = await fetchMediaWikiJson(commonsUrl, signal);
+    if (signal?.aborted || commonsData === null) {
+      return null;
+    }
+
+    const pagesObj = commonsData?.query?.pages;
+    if (!pagesObj || typeof pagesObj !== 'object') {
+      wikidataP2850PhotoCache.set(cacheKey, null);
+      return null;
+    }
+
+    const pagesByNormTitle = new Map<string, any>();
+    for (const page of Object.values(pagesObj) as any[]) {
+      const pageTitle = String(page?.title || '').replace(/^File:/i, '').replace(/_/g, ' ').trim().toLowerCase();
+      if (pageTitle) {
+        pagesByNormTitle.set(pageTitle, page);
+      }
+    }
+
+    for (const filename of orderedFilenames) {
+      const normName = filename.replace(/_/g, ' ').trim().toLowerCase();
+      const page = pagesByNormTitle.get(normName);
+      if (!page) continue;
+
+      const rawTitle = String(page?.title || `File:${filename}`);
+      const info = Array.isArray(page?.imageinfo) ? page.imageinfo[0] : null;
+      if (!info) continue;
+
+      const mime = typeof info.mime === 'string' ? info.mime.toLowerCase().trim() : '';
+      if (mime !== 'image/jpeg') continue;
+
+      const width = Number(info.width) || 0;
+      const height = Number(info.height) || 0;
+      if (width < AUTO_SEED_MIN_WIDTH || height < AUTO_SEED_MIN_HEIGHT) continue;
+
+      const ratio = width / height;
+      if (!Number.isFinite(ratio) || ratio < AUTO_SEED_MIN_LANDSCAPE_RATIO || ratio > AUTO_SEED_MAX_LANDSCAPE_RATIO) {
+        continue;
+      }
+
+      const validUrl = validateZineImageUrl(info.thumburl || info.url);
+      if (!validUrl) continue;
+      if (DISALLOWED_EXT_RE.test(validUrl) || DISALLOWED_EXT_RE.test(rawTitle)) continue;
+
+      const ext = info.extmetadata || {};
+      const categories = stripHtmlToPlainText(ext.Categories?.value || '');
+      const description = stripHtmlToPlainText(ext.ImageDescription?.value || '');
+      if (DENYLIST_META_RE.test(`${rawTitle} ${categories} ${description}`)) continue;
+
+      const { attribution, license } = formatAttribution(
+        ext.Artist?.value,
+        ext.LicenseShortName?.value
+      );
+
+      const winner: WikimediaPhotoCandidate = {
+        url: validUrl,
+        thumbUrl: validUrl,
+        title: cleanDisplayTitle(rawTitle) || artistName,
+        width,
+        height,
+        ...(attribution ? { attribution } : {}),
+        ...(license ? { license } : {}),
+        source: 'commons',
+      };
+      wikidataP2850PhotoCache.set(cacheKey, winner);
+      return winner;
+    }
+
+    wikidataP2850PhotoCache.set(cacheKey, null);
+    return null;
+  })().finally(() => {
+    wikidataP2850InFlight.delete(cacheKey);
+  });
+
+  wikidataP2850InFlight.set(cacheKey, runPromise);
+  return runPromise;
+}
+
+/**
  * Clears session cache and in-flight maps between unit tests.
  */
 export function clearWikimediaPhotoCacheForTests(): void {
   photoSearchCache.clear();
   photoSearchInFlight.clear();
+  wikidataP2850PhotoCache.clear();
+  wikidataP2850InFlight.clear();
 }

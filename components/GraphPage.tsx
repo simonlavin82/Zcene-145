@@ -155,8 +155,13 @@ interface GraphPageProps {
   overarchingZineTitle?: string;
   overarchingZineIntro?: string;
   overarchingZineImages?: ZineEditorialImageEntry[];
+  zineAutoImagesSeeded?: boolean;
   overarchingHistory?: Record<string, OverarchingHistoryEntry> | string | null;
   onUpdateZineImages?: (target: 'overarching' | string, slotIndex: number, entry: ZineEditorialImageEntry) => void;
+  onApplyAutoSeededZineImages?: (
+    updates: Array<{ target: 'overarching' | string; entry: ZineEditorialImageEntry }>,
+    seededTargets: Array<'overarching' | string>
+  ) => void;
   onSwapZineImages?: (target: 'overarching' | string, indexA: number, indexB: number) => void;
   onUpdateZineTitle?: (target: 'overarching' | string, title: string | null) => void;
   onUpdateZineIntro?: (target: 'overarching' | string, intro: string | null) => void;
@@ -1380,8 +1385,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
   overarchingZineTitle,
   overarchingZineIntro,
   overarchingZineImages,
+  zineAutoImagesSeeded,
   overarchingHistory,
   onUpdateZineImages,
+  onApplyAutoSeededZineImages,
   onSwapZineImages,
   onUpdateZineTitle,
   onUpdateZineIntro,
@@ -4602,7 +4609,9 @@ const GraphPage: React.FC<GraphPageProps> = ({
           overarchingZineTitle={overarchingZineTitle}
           overarchingZineIntro={overarchingZineIntro}
           overarchingZineImages={overarchingZineImages}
+          zineAutoImagesSeeded={zineAutoImagesSeeded}
           onUpdateZineImages={onUpdateZineImages}
+          onApplyAutoSeededZineImages={onApplyAutoSeededZineImages}
           onSwapZineImages={onSwapZineImages}
           onUpdateZineTitle={onUpdateZineTitle}
           onUpdateZineIntro={onUpdateZineIntro}

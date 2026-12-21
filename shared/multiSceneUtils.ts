@@ -806,6 +806,7 @@ export function normalizeProjectScene(
     ...(normalizedZineTitle ? { zineTitle: normalizedZineTitle } : {}),
     ...(normalizedZineIntro ? { zineIntro: normalizedZineIntro } : {}),
     ...(normalizedZineImages ? { zineImages: normalizedZineImages } : {}),
+    ...(s.zineAutoImagesSeeded === true ? { zineAutoImagesSeeded: true } : {}),
     artistSnippets: s.artistSnippets && typeof s.artistSnippets === 'object' ? s.artistSnippets : {},
     centerOffset,
     status,

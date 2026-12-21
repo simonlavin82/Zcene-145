@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import { createPortal } from 'react-dom';
 import Markdown from 'react-markdown';
 import { Node, NodeDetails, GraphData, View, ChatMessage, StackItem, UserTaste, TasteProfile, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ZineImageSlot, COST_PER_AI_CALL } from '../types';
-import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
+import { stripSceneNamespace, toSeedArtistsArray, normalizeCanonicalEntityId, isCanonicalSeedMatch, namespaceSceneNodeId, computeSceneDuplicateNodeMap, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, isCrossoverSceneOnBoard, resolveZineImageSlot, serializeZineImageEntry, validateZineImageUrl, normalizeZineImages, normalizeZineIntro, normalizeZineTitle, formatZineSceneBadgeLabel, getSceneDisplayName, resolveSceneSeedList, MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, extractTrailingCountryIso } from '../shared/isoCountries';
 import { isPreRecordingClassicalComposer, sortDiscographyChronologically } from '../shared/genreNormalization';
@@ -30,7 +30,7 @@ import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId } from './AudioPreviewPlayer';
 import { ArtworkSwitcherPopover } from './ArtworkSwitcherPopover';
-import { searchWikimediaEditorialPhotos, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
+import { searchWikimediaEditorialPhotos, fetchVerifiedWikidataArtistPhoto, formatAutoSeededZineCaption, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
 import {
     getCachedArtistCatalogEntries,
     loadVerifiedArtistCatalogEntries,
@@ -2243,7 +2243,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                         }
                                         alt="Background"
                                         decoding="async"
-                                        className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-[1.03] transition-transform duration-300 ease-out group-hover/artwork:scale-[1.06]"
+                                        className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-sm scale-[1.05] transition-transform duration-300 ease-out group-hover/artwork:scale-[1.08]"
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-900/60 to-transparent" />
                                     <div className="relative z-10 flex flex-col items-center justify-center space-y-2">
@@ -2263,7 +2263,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 src={currentImageUrl}
                                 alt={getArtistDisplayName(details, node)}
                                 decoding="async"
-                                className={`relative w-full h-full object-cover block rounded-[inherit] scale-[1.03] group-hover/artwork:scale-[1.06] transition-[opacity,transform] duration-300 ease-out ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
+                                className={`relative w-full h-full object-cover block scale-[1.05] group-hover/artwork:scale-[1.08] transition-[opacity,transform] duration-300 ease-out ${imgLoaded ? 'opacity-100 z-20' : 'opacity-0 z-0'}`}
                                 onLoad={() => setImgLoaded(true)}
                                 onError={handleImageError}
                             />
@@ -2954,7 +2954,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                     return next;
                                                                                 })
                                                                             }
-                                                                            className="w-full h-full object-cover block"
+                                                                            className="w-full h-full object-cover block scale-[1.05]"
                                                                         />
                                                                         <div
                                                                             aria-hidden="true"
@@ -4304,12 +4304,22 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
     if (!isEditingZine || !onSaveIntro) {
         if (!cleanIntro) return null;
         return (
-            <blockquote
-                data-testid={`zine-intro-note-${sectionKey}`}
-                className="mb-8 lg:mb-10 pl-4 md:pl-5 border-l-2 border-primary/70 text-base md:text-lg text-zinc-200 italic font-sans leading-relaxed max-w-3xl whitespace-pre-line break-words"
-            >
-                {cleanIntro}
-            </blockquote>
+            <aside className="mb-8 lg:mb-10 pb-6 md:pb-7 border-b border-zinc-800/80 zine-print-keep">
+                <div className="max-w-2xl">
+                    <p
+                        data-testid={`zine-intro-kicker-${sectionKey}`}
+                        className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-500 mb-2.5 select-none"
+                    >
+                        Curator&apos;s Note
+                    </p>
+                    <p
+                        data-testid={`zine-intro-note-${sectionKey}`}
+                        className="font-serif text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
+                    >
+                        {cleanIntro}
+                    </p>
+                </div>
+            </aside>
         );
     }
 
@@ -4450,38 +4460,48 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
 
     if (cleanIntro) {
         return (
-            <div className="mb-8 lg:mb-10 max-w-3xl space-y-2.5">
-                <blockquote
-                    data-testid={`zine-intro-note-${sectionKey}`}
-                    className="pl-4 md:pl-5 border-l-2 border-primary/70 text-base md:text-lg text-zinc-200 italic font-sans leading-relaxed whitespace-pre-line break-words"
-                >
-                    {cleanIntro}
-                </blockquote>
-                <div className="flex items-center gap-2 pl-4 md:pl-5">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        data-testid={`zine-intro-edit-${sectionKey}`}
-                        onClick={() => {
-                            setDraftIntro(cleanIntro);
-                            setIsEditorOpen(true);
-                        }}
-                    >
-                        Edit Note
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        data-testid={`zine-intro-remove-${sectionKey}`}
-                        onClick={() => onSaveIntro(null)}
-                        className="!text-red-300 hover:!text-red-200"
-                    >
-                        Remove Note
-                    </Button>
+            <aside className="mb-8 lg:mb-10 pb-6 md:pb-7 border-b border-zinc-800/80 zine-print-keep">
+                <div className="max-w-2xl space-y-3">
+                    <div>
+                        <p
+                            data-testid={`zine-intro-kicker-${sectionKey}`}
+                            className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-500 mb-2.5 select-none"
+                        >
+                            Curator&apos;s Note
+                        </p>
+                        <p
+                            data-testid={`zine-intro-note-${sectionKey}`}
+                            className="font-serif text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
+                        >
+                            {cleanIntro}
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            data-testid={`zine-intro-edit-${sectionKey}`}
+                            onClick={() => {
+                                setDraftIntro(cleanIntro);
+                                setIsEditorOpen(true);
+                            }}
+                        >
+                            Edit Note
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-testid={`zine-intro-remove-${sectionKey}`}
+                            onClick={() => onSaveIntro(null)}
+                            className="!text-red-300 hover:!text-red-200"
+                        >
+                            Remove Note
+                        </Button>
+                    </div>
                 </div>
-            </div>
+            </aside>
         );
     }
 
@@ -4510,6 +4530,7 @@ interface ZineColumnImageSlotProps {
     slot: ZineImageSlot | null;
     isEditingZine: boolean;
     hasFailed: boolean;
+    isAutoSeededFadeIn?: boolean;
     blockChips?: BlockArtistChip[];
     isSmallScreen?: boolean;
     onMarkFailed: (url: string) => void;
@@ -4524,6 +4545,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
     slot,
     isEditingZine,
     hasFailed,
+    isAutoSeededFadeIn = false,
     blockChips,
     isSmallScreen = false,
     onMarkFailed,
@@ -4698,7 +4720,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             <figure
                 data-testid={`zine-image-figure-${sectionKey}-${slotIndex}`}
                 data-zine-anchor={`figure:${sectionKey}:${slotIndex}`}
-                className="mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50"
+                className={`mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50${isAutoSeededFadeIn ? ' animate-in fade-in duration-500' : ''}`}
             >
                 <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
                     <img
@@ -5076,7 +5098,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             <figure
                 data-testid={`zine-image-figure-${sectionKey}-${slotIndex}`}
                 data-zine-anchor={`figure:${sectionKey}:${slotIndex}`}
-                className="mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50"
+                className={`mb-6 rounded-xl border border-zinc-800/80 overflow-hidden bg-zinc-900/50${isAutoSeededFadeIn ? ' animate-in fade-in duration-500' : ''}`}
             >
                 <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950/60">
                     <img
@@ -5193,6 +5215,7 @@ interface ZineEditorialColumnsProps {
     isEditingZine: boolean;
     isSmallScreen?: boolean;
     failedUrls: Set<string>;
+    autoSeededSlotKeys?: Set<string>;
     artistNodes?: Node[];
     detailsCache?: Map<string, NodeDetails>;
     priorityArtistNames?: string[];
@@ -5212,6 +5235,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     isEditingZine,
     isSmallScreen = false,
     failedUrls,
+    autoSeededSlotKeys,
     artistNodes,
     detailsCache,
     priorityArtistNames,
@@ -5277,6 +5301,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
                         isEditingZine={isEditingZine}
                         isSmallScreen={isSmallScreen}
                         hasFailed={Boolean(slot && failedUrls.has(slot.url))}
+                        isAutoSeededFadeIn={Boolean(autoSeededSlotKeys?.has(`${sectionKey}:${blockIdx}`))}
                         blockChips={blockChips}
                         onMarkFailed={onMarkFailed}
                         onSaveSlot={(entry) => onSaveSectionSlot ? onSaveSectionSlot(sectionKey, blockIdx, entry) : onSaveSlot?.(blockIdx, entry)}
@@ -5402,7 +5427,12 @@ interface DetailsPanelProps {
     overarchingZineTitle?: string;
     overarchingZineIntro?: string;
     overarchingZineImages?: ZineEditorialImageEntry[];
+    zineAutoImagesSeeded?: boolean;
     onUpdateZineImages?: (target: 'overarching' | string, slotIndex: number, entry: ZineEditorialImageEntry) => void;
+    onApplyAutoSeededZineImages?: (
+        updates: Array<{ target: 'overarching' | string; entry: ZineEditorialImageEntry }>,
+        seededTargets: Array<'overarching' | string>
+    ) => void;
     onSwapZineImages?: (target: 'overarching' | string, indexA: number, indexB: number) => void;
     onUpdateZineTitle?: (target: 'overarching' | string, title: string | null) => void;
     onUpdateZineIntro?: (target: 'overarching' | string, intro: string | null) => void;
@@ -5430,7 +5460,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     onUpdateTasteProfile, onShowToast, onOpenTasteModal, projectName, onStashArtist, onOpenStackDrawer,
     activeDeepWebSession, onUpdateDeepWebSession, isStaticMockup = false,
     scenes = [], activeSceneId, crossSceneLinks, overarchingRationale,
-    overarchingZineTitle, overarchingZineIntro, overarchingZineImages, onUpdateZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
+    overarchingZineTitle, overarchingZineIntro, overarchingZineImages, zineAutoImagesSeeded, onUpdateZineImages, onApplyAutoSeededZineImages, onSwapZineImages, onUpdateZineTitle, onUpdateZineIntro,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
     isPassiveSelection = false, onCollapsedStepNode,
     gravityRootOverrides, onSelectGravityRootOverride, onSwapArtistArtwork
@@ -5451,6 +5481,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [showScrollTop, setShowScrollTop] = useState(false);
     const [isEditingZine, setIsEditingZine] = useState(false);
     const [failedZineImageUrls, setFailedZineImageUrls] = useState<Set<string>>(new Set());
+    const [autoSeededSlotKeys, setAutoSeededSlotKeys] = useState<Set<string>>(() => new Set());
+    const inFlightAutoSeedKeyRef = useRef<string | null>(null);
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
     const zineViewportTier = useZineViewportTier(isSmallScreen);
 
@@ -7067,6 +7099,378 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
     const zineSceneDuplicateMap = useMemo(() => buildCompositeSceneDuplicateMap(scenes), [scenes]);
 
+    // Reset per-project fade-in markers and in-flight lock when switching projects
+    useEffect(() => {
+        setAutoSeededSlotKeys((prev) => (prev.size === 0 ? prev : new Set()));
+        inFlightAutoSeedKeyRef.current = null;
+    }, [projectId]);
+
+    // Option 2: Strict Gold-Lock Wikidata P2850 -> P18 one-time lazy Zine auto-seeding (owner Read Mode only)
+    useEffect(() => {
+        if (
+            !isMagazineViewOpen ||
+            isEditingZine ||
+            !canEditZine ||
+            isGuest ||
+            !user ||
+            !projectId ||
+            !onApplyAutoSeededZineImages ||
+            isGlobalLoading
+        ) {
+            return;
+        }
+        if (populatedZineScenes.length === 0) return;
+
+        const isMultiScene = populatedZineScenes.length >= 2;
+        const pendingTargets: Array<'overarching' | string> = [];
+
+        if (isMultiScene) {
+            if (!zineAutoImagesSeeded && Boolean(sanitizedOverarchingRationale)) {
+                pendingTargets.push('overarching');
+            }
+            for (const entry of populatedZineScenes) {
+                if (!entry.scene.zineAutoImagesSeeded) {
+                    pendingTargets.push(entry.sceneKey);
+                }
+            }
+        } else {
+            const singleEntry = populatedZineScenes[0];
+            if (!zineAutoImagesSeeded && !singleEntry.scene.zineAutoImagesSeeded && Boolean(sanitizedRationaleText)) {
+                pendingTargets.push(singleEntry.sceneKey);
+            }
+        }
+
+        if (pendingTargets.length === 0) return;
+
+        const runKey = `${projectId}::${pendingTargets.join(',')}`;
+        if (inFlightAutoSeedKeyRef.current === runKey) return;
+        inFlightAutoSeedKeyRef.current = runKey;
+
+        const ac = new AbortController();
+        let completed = false;
+
+        type AutoSeedCandidate = {
+            canonicalId: string;
+            name: string;
+            itunesArtistId: number;
+        };
+
+        const resolveArtistCandidate = (
+            rawIdOrName: string,
+            nodePool?: Node[]
+        ): AutoSeedCandidate | null => {
+            const cleanRef = stripSceneNamespace(rawIdOrName || '').trim();
+            if (!cleanRef) return null;
+
+            const normId = normalizeArtistId(cleanRef);
+            const bareId = normalizeArtistId(stripCountrySlug(cleanRef));
+
+            const matchedNode = (nodePool || allZineEntityNodes).find((n) => {
+                if (!n || String(n.type || '').toLowerCase() !== 'artist') return false;
+                const nCanon = stripSceneNamespace(n.canonicalId || n.id || '');
+                const nNorm = normalizeArtistId(nCanon);
+                const nLabelNorm = normalizeArtistId(n.label || '');
+                return (
+                    nNorm === normId ||
+                    (bareId && normalizeArtistId(stripCountrySlug(nCanon)) === bareId) ||
+                    (nLabelNorm && (nLabelNorm === normId || (bareId && normalizeArtistId(stripCountrySlug(n.label || '')) === bareId)))
+                );
+            });
+
+            const canonicalId = normalizeArtistId(
+                stripSceneNamespace(matchedNode?.canonicalId || matchedNode?.id || cleanRef)
+            );
+            const bareCanonical = normalizeArtistId(stripCountrySlug(canonicalId));
+            const labelNorm = matchedNode?.label ? normalizeArtistId(matchedNode.label) : '';
+
+            let entry: NodeDetails | undefined =
+                detailsCache.get(canonicalId) ||
+                (bareCanonical ? detailsCache.get(bareCanonical) : undefined) ||
+                (normId ? detailsCache.get(normId) : undefined) ||
+                (bareId ? detailsCache.get(bareId) : undefined) ||
+                (labelNorm ? detailsCache.get(labelNorm) : undefined);
+
+            if (!entry) {
+                for (const [k, v] of detailsCache.entries()) {
+                    const kNorm = normalizeArtistId(stripSceneNamespace(k));
+                    const kBare = normalizeArtistId(stripCountrySlug(kNorm));
+                    if (
+                        (canonicalId && kNorm === canonicalId) ||
+                        (bareCanonical && kBare === bareCanonical) ||
+                        (normId && kNorm === normId) ||
+                        (bareId && kBare === bareId)
+                    ) {
+                        entry = v;
+                        break;
+                    }
+                }
+            }
+
+            const itunesArtistId = Number(entry?.itunesArtistId);
+            if (!Number.isInteger(itunesArtistId) || itunesArtistId <= 0) {
+                return null;
+            }
+
+            const displayName =
+                cleanArtistDisplayName(rawIdOrName, nodePool || allZineEntityNodes) ||
+                entry?.details?.artist ||
+                matchedNode?.label ||
+                titleCaseArtistId(stripCountrySlug(canonicalId));
+            if (!displayName) return null;
+
+            return {
+                canonicalId: bareCanonical || canonicalId,
+                name: displayName,
+                itunesArtistId,
+            };
+        };
+
+        const appendUniqueCandidate = (
+            list: AutoSeedCandidate[],
+            seen: Set<string>,
+            candidate: AutoSeedCandidate | null
+        ) => {
+            if (!candidate || seen.has(candidate.canonicalId)) return;
+            seen.add(candidate.canonicalId);
+            list.push(candidate);
+        };
+
+        // Pre-populate deduplication sets from any existing user-curated image slots
+        const usedImageUrls = new Set<string>();
+        const usedArtistIds = new Set<string>();
+
+        const ingestExistingSlots = (rawImages?: ZineEditorialImageEntry[]) => {
+            const normalized = normalizeZineImages(rawImages) || [];
+            for (const entry of normalized) {
+                const slot = resolveZineImageSlot(entry);
+                if (!slot) continue;
+                usedImageUrls.add(slot.url);
+                if (slot.caption) {
+                    const captionLower = slot.caption.toLowerCase();
+                    for (const node of allZineEntityNodes) {
+                        if (!node || String(node.type || '').toLowerCase() !== 'artist') continue;
+                        const label = String(node.label || '').trim();
+                        if (label.length >= 2 && captionLower.startsWith(label.toLowerCase())) {
+                            const canon = normalizeArtistId(stripCountrySlug(stripSceneNamespace(node.canonicalId || node.id || '')));
+                            if (canon) usedArtistIds.add(canon);
+                        }
+                    }
+                }
+            }
+        };
+
+        ingestExistingSlots(overarchingZineImages);
+        for (const scene of scenes) {
+            ingestExistingSlots(scene.zineImages);
+        }
+
+        const buildSingleSceneCandidates = (scene: ProjectScene, markdown: string): AutoSeedCandidate[] => {
+            const list: AutoSeedCandidate[] = [];
+            const seen = new Set<string>();
+            const nodePool = scene.graphData?.nodes || allZineEntityNodes;
+            const rawSeeds = resolveSceneSeedList(scene);
+            const seedNames = rawSeeds.map((seed) =>
+                cleanArtistDisplayName(seed, nodePool) ||
+                detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
+                titleCaseArtistId(stripCountrySlug(seed))
+            );
+            for (const seed of rawSeeds) {
+                appendUniqueCandidate(list, seen, resolveArtistCandidate(seed, nodePool));
+            }
+            const blocks = splitMarkdownIntoEditorialBlocks(markdown);
+            if (blocks[0]) {
+                const chips = extractBlockArtistChips(blocks[0], allZineEntityNodes, detailsCache, seedNames);
+                for (const chip of chips) {
+                    if (chip.entityType === 'artist') {
+                        appendUniqueCandidate(list, seen, resolveArtistCandidate(chip.canonicalId || chip.name, nodePool));
+                    }
+                }
+            }
+            return list;
+        };
+
+        const runAutoSeed = async () => {
+            const updates: Array<{ target: 'overarching' | string; entry: ZineEditorialImageEntry }> = [];
+            const pendingSet = new Set(pendingTargets);
+
+            const pickAndAssignForTarget = async (
+                target: 'overarching' | string,
+                candidates: AutoSeedCandidate[]
+            ) => {
+                let attempts = 0;
+                for (const cand of candidates) {
+                    if (ac.signal.aborted) return;
+                    if (usedArtistIds.has(cand.canonicalId)) continue;
+                    if (attempts >= 3) break;
+                    attempts += 1;
+
+                    const photo = await fetchVerifiedWikidataArtistPhoto(
+                        cand.name,
+                        cand.itunesArtistId,
+                        ac.signal
+                    );
+                    if (ac.signal.aborted) return;
+                    if (!photo || !photo.url || usedImageUrls.has(photo.url)) continue;
+
+                    usedArtistIds.add(cand.canonicalId);
+                    usedImageUrls.add(photo.url);
+                    const caption = formatAutoSeededZineCaption(cand.name, photo.attribution);
+                    const serialized = serializeZineImageEntry({
+                        url: photo.url,
+                        ...(caption ? { caption } : {}),
+                    });
+                    if (serialized) {
+                        updates.push({ target, entry: serialized });
+                    }
+                    break;
+                }
+            };
+
+            if (!isMultiScene) {
+                const singleEntry = populatedZineScenes[0];
+                const slot0Existing = resolveZineImageSlot((normalizeZineImages(singleEntry.scene.zineImages) || [])[0]);
+                if (!slot0Existing) {
+                    const candidates = buildSingleSceneCandidates(singleEntry.scene, sanitizedRationaleText);
+                    await pickAndAssignForTarget(singleEntry.sceneKey, candidates);
+                }
+            } else {
+                const sceneBridgeMeta = populatedZineScenes.map((entry) => {
+                    const rawSeeds = resolveSceneSeedList(entry.scene);
+                    const seedNames = rawSeeds.map((seed) =>
+                        cleanArtistDisplayName(seed, entry.scene.graphData?.nodes) ||
+                        detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
+                        titleCaseArtistId(stripCountrySlug(seed))
+                    );
+                    const counts = computeBridgeSceneArtistCounts({
+                        scene: entry.scene,
+                        sceneKey: entry.sceneKey,
+                        scenes,
+                        sceneDuplicateMap: zineSceneDuplicateMap,
+                        extraSeedCandidates: seedNames,
+                    });
+                    return { ...entry, rawSeeds, seedNames, isStructuralBridge: counts.isStructuralBridge };
+                });
+
+                const nonBridgeScenes = sceneBridgeMeta.filter((m) => !m.isStructuralBridge);
+
+                // 1. Overarching Slot 0 (Root 1 of each non-bridge scene, then remaining non-bridge roots)
+                if (pendingSet.has('overarching')) {
+                    const overarchingSlot0 = resolveZineImageSlot((normalizeZineImages(overarchingZineImages) || [])[0]);
+                    if (!overarchingSlot0) {
+                        const overarchingCandidates: AutoSeedCandidate[] = [];
+                        const seen = new Set<string>();
+                        for (const m of nonBridgeScenes) {
+                            if (m.rawSeeds[0]) {
+                                appendUniqueCandidate(
+                                    overarchingCandidates,
+                                    seen,
+                                    resolveArtistCandidate(m.rawSeeds[0], m.scene.graphData?.nodes)
+                                );
+                            }
+                        }
+                        for (const m of nonBridgeScenes) {
+                            for (const seed of m.rawSeeds.slice(1)) {
+                                appendUniqueCandidate(
+                                    overarchingCandidates,
+                                    seen,
+                                    resolveArtistCandidate(seed, m.scene.graphData?.nodes)
+                                );
+                            }
+                        }
+                        await pickAndAssignForTarget('overarching', overarchingCandidates);
+                    }
+                }
+
+                // 2. Each non-bridge main Scene chapter Slot 0 (Bridge scenes stay blank by default)
+                for (const m of nonBridgeScenes) {
+                    if (ac.signal.aborted) return;
+                    if (!pendingSet.has(m.sceneKey)) continue;
+                    const sceneSlot0 = resolveZineImageSlot((normalizeZineImages(m.scene.zineImages) || [])[0]);
+                    if (sceneSlot0) continue;
+
+                    const sceneCandidates: AutoSeedCandidate[] = [];
+                    const seen = new Set<string>();
+                    const nodePool = m.scene.graphData?.nodes || allZineEntityNodes;
+
+                    // Priority A: Chapter's own Root Artist(s) not already used
+                    for (const seed of m.rawSeeds) {
+                        appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(seed, nodePool));
+                    }
+
+                    // Priority B: Unique featured non-root artists from Block 1 chips
+                    const chapterMarkdown = sanitizeRationaleMarkdown(m.scene.synthesisRationale, m.scene.graphData?.nodes?.length);
+                    const blocks = chapterMarkdown ? splitMarkdownIntoEditorialBlocks(chapterMarkdown) : [];
+                    if (blocks[0]) {
+                        const chips = extractBlockArtistChips(blocks[0], allZineEntityNodes, detailsCache, m.seedNames);
+                        for (const chip of chips) {
+                            if (chip.entityType === 'artist') {
+                                appendUniqueCandidate(sceneCandidates, seen, resolveArtistCandidate(chip.canonicalId || chip.name, nodePool));
+                            }
+                        }
+                    }
+
+                    // Priority C: Other artist nodes in this chapter
+                    for (const n of m.scene.graphData?.nodes || []) {
+                        if (n && String(n.type || '').toLowerCase() === 'artist') {
+                            appendUniqueCandidate(
+                                sceneCandidates,
+                                seen,
+                                resolveArtistCandidate(n.canonicalId || n.id || n.label || '', nodePool)
+                            );
+                        }
+                    }
+
+                    await pickAndAssignForTarget(m.sceneKey, sceneCandidates);
+                }
+            }
+
+            if (ac.signal.aborted) return;
+            completed = true;
+            if (updates.length > 0) {
+                setAutoSeededSlotKeys((prev) => {
+                    const next = new Set(prev);
+                    for (const u of updates) {
+                        next.add(`${u.target}:0`);
+                    }
+                    return next;
+                });
+            }
+            onApplyAutoSeededZineImages(updates, pendingTargets);
+        };
+
+        runAutoSeed().catch(() => {
+            if (!ac.signal.aborted) {
+                inFlightAutoSeedKeyRef.current = null;
+            }
+        });
+
+        return () => {
+            ac.abort();
+            if (!completed && inFlightAutoSeedKeyRef.current === runKey) {
+                inFlightAutoSeedKeyRef.current = null;
+            }
+        };
+    }, [
+        isMagazineViewOpen,
+        isEditingZine,
+        canEditZine,
+        isGuest,
+        user,
+        projectId,
+        isGlobalLoading,
+        zineAutoImagesSeeded,
+        onApplyAutoSeededZineImages,
+        populatedZineScenes,
+        scenes,
+        overarchingZineImages,
+        sanitizedOverarchingRationale,
+        sanitizedRationaleText,
+        allZineEntityNodes,
+        detailsCache,
+        zineSceneDuplicateMap,
+        sanitizeRationaleMarkdown,
+    ]);
+
     const nodeByIdMap = useMemo(() => {
         const map = new Map<string, Node>();
         for (const n of graphData?.nodes || []) {
@@ -7638,6 +8042,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             isEditingZine={isEditingZine}
                                             isSmallScreen={isSmallScreen}
                                             failedUrls={failedZineImageUrls}
+                                            autoSeededSlotKeys={autoSeededSlotKeys}
                                             artistNodes={allZineEntityNodes}
                                             detailsCache={detailsCache}
                                             priorityArtistNames={allScenesSeedArtists}
@@ -7777,6 +8182,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         isEditingZine={isEditingZine}
                                                         isSmallScreen={isSmallScreen}
                                                         failedUrls={failedZineImageUrls}
+                                                        autoSeededSlotKeys={autoSeededSlotKeys}
                                                         artistNodes={allZineEntityNodes}
                                                         detailsCache={detailsCache}
                                                         priorityArtistNames={sceneSeeds}
@@ -7900,6 +8306,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     isEditingZine={isEditingZine}
                                     isSmallScreen={isSmallScreen}
                                     failedUrls={failedZineImageUrls}
+                                    autoSeededSlotKeys={autoSeededSlotKeys}
                                     artistNodes={allZineEntityNodes}
                                     detailsCache={detailsCache}
                                     priorityArtistNames={allScenesSeedArtists.length > 0 ? allScenesSeedArtists : toSeedArtistsArray(seedArtists)}

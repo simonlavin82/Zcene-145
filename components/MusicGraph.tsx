@@ -5415,7 +5415,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                 src={resolvedSnippetImageUrl}
                                                                 alt={hoveredLink.sourceId}
                                                                 decoding="async"
-                                                                className="w-full h-full object-cover block"
+                                                                className="w-full h-full object-cover block scale-[1.05]"
                                                                 onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
                                                             />
                                                             <div
@@ -5811,7 +5811,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                                                                     src={resolvedSnippetImageUrl}
                                                                     alt={hoveredLink.sourceId}
                                                                     decoding="async"
-                                                                    className="w-full h-full object-cover block"
+                                                                    className="w-full h-full object-cover block scale-[1.05]"
                                                                     onError={() => markSnippetImageFailed(resolvedSnippetImageUrl)}
                                                                 />
                                                                 <div
