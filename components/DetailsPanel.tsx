@@ -3885,6 +3885,10 @@ export const partitionBlockIndicesIntoThreeColumns = (
 
     const n = blocks.length;
     const normalizedImages = normalizeZineImages(images);
+    const hasAnyImage = Boolean(
+        normalizedImages &&
+        blocks.some((_, idx) => Boolean(resolveZineImageSlot(normalizedImages[idx])?.url))
+    );
     const heights = blocks.map((b, idx) => {
         const hasImage = Boolean(resolveZineImageSlot(normalizedImages?.[idx])?.url);
         return estimateEditorialBlockHeight(b, hasImage);
@@ -3906,26 +3910,27 @@ export const partitionBlockIndicesIntoThreeColumns = (
             const h2 = prefix[j] - prefix[i];
             const h3 = total - prefix[j];
 
-            // 1. Primary balance spread between Col 1 and Col 2
-            const spread12 = Math.abs(h1 - h2);
-
-            // 2. Precedence penalty: Col 1 should ideally lead Col 2 (mild penalty if h2 > h1)
-            const precedencePenalty = Math.max(0, h2 - h1) * 0.75;
-
-            // 3. Taper penalty: Col 3 should never dominate the spread (Col 3 <= min(h1, h2))
-            const min12 = Math.min(h1, h2);
-            const max12 = Math.max(h1, h2);
-            let taperPenalty = 0;
-            if (h3 > max12) {
-                taperPenalty = (h3 - max12) * 30.0 + (max12 - min12) * 8.0;
-            } else if (h3 > min12) {
-                taperPenalty = (h3 - min12) * 8.0;
+            // 1. Strict editorial invariant: H1 >= H2 >= H3
+            // Strongly penalize any partition where Col 2 hangs lower than Col 1
+            // or Col 3 hangs lower than Col 2 / Col 1.
+            let orderViolation = 0;
+            if (h2 > h1) {
+                orderViolation += (h2 - h1) * 20.0 + 12.0;
+            }
+            if (h3 > h2) {
+                orderViolation += (h3 - h2) * 25.0 + 12.0;
+            }
+            if (h3 > h1) {
+                orderViolation += (h3 - h1) * 35.0 + 16.0;
             }
 
-            // 4. Column 3 Underflow Penalty:
-            // Strongly penalizes leaving a single closing paragraph in Col 3 (j === n - 1)
-            // UNLESS pulling block n - 2 into Col 3 would exceed the average column budget (total / 3),
-            // which indicates block n - 2 is a large bullet list that cannot fit in Col 3 without violating end-taper.
+            // 2. Active 3-column height balance: pull Col 2 and Col 3 up to finish
+            // closely beneath Col 1 without violating H1 >= H2 >= H3.
+            const spread12 = Math.abs(h1 - h2);
+            const spread13 = Math.max(0, h1 - h3);
+            const spread23 = Math.abs(h2 - h3);
+
+            // 3. Column 3 Underflow Guard on a single closing paragraph
             let underflowPenalty = 0;
             if (j === n - 1) {
                 const col2WithPrev = total - prefix[n - 2];
@@ -3937,16 +3942,25 @@ export const partitionBlockIndicesIntoThreeColumns = (
                 }
             }
 
-            // 5. Mild overall balance and block-count regularization
-            const balanceReg = 0.05 * Math.abs((h1 + h2) / 2 - h3);
+            // 4. Block-count regularization: strong tie-breaker for unillustrated spreads,
+            // gentle tie-breaker when images are present so visual image height governs column cuts.
             const count1 = i;
             const count2 = j - i;
             const count3 = n - j;
             const targetCount = n / 3;
-            const blockCountDev = Math.abs(count1 - targetCount) + Math.abs(count2 - targetCount) + Math.abs(count3 - targetCount);
-            const blockCountPenalty = blockCountDev * 1.5;
+            const blockCountDev =
+                Math.abs(count1 - targetCount) +
+                Math.abs(count2 - targetCount) +
+                Math.abs(count3 - targetCount);
+            const blockCountPenalty = blockCountDev * (hasAnyImage ? 0.15 : 1.5);
 
-            const score = spread12 + precedencePenalty + taperPenalty + underflowPenalty + balanceReg + blockCountPenalty;
+            const score =
+                orderViolation +
+                spread12 * 1.0 +
+                spread13 * 0.85 +
+                spread23 * 0.25 +
+                underflowPenalty +
+                blockCountPenalty;
 
             if (score < bestScore) {
                 bestScore = score;
@@ -4304,21 +4318,13 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
     if (!isEditingZine || !onSaveIntro) {
         if (!cleanIntro) return null;
         return (
-            <aside className="mb-8 lg:mb-10 pb-6 md:pb-7 border-b border-zinc-800/80 zine-print-keep">
-                <div className="max-w-2xl">
-                    <p
-                        data-testid={`zine-intro-kicker-${sectionKey}`}
-                        className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-500 mb-2.5 select-none"
-                    >
-                        Curator&apos;s Note
-                    </p>
-                    <p
-                        data-testid={`zine-intro-note-${sectionKey}`}
-                        className="font-serif text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
-                    >
-                        {cleanIntro}
-                    </p>
-                </div>
+            <aside className="mb-8 lg:mb-10 zine-print-keep">
+                <p
+                    data-testid={`zine-intro-note-${sectionKey}`}
+                    className="w-fit max-w-2xl pb-2.5 border-b-[3px] border-primary font-sans text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
+                >
+                    {cleanIntro}
+                </p>
             </aside>
         );
     }
@@ -4342,7 +4348,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
             >
                 <div className="flex items-center justify-between">
                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                        Curator&apos;s Note
+                        Personal Note
                     </span>
                     <span className="text-[10px] font-mono text-zinc-500">
                         {displayedIntro.length}/{INPUT_LIMITS.ZINE_INTRO}
@@ -4355,7 +4361,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         rows={4}
                         maxLength={INPUT_LIMITS.ZINE_INTRO}
                         data-testid={`zine-intro-input-${sectionKey}`}
-                        placeholder="Add a curator's note below the title..."
+                        placeholder="Add a personal note below the title..."
                         value={displayedIntro}
                         onChange={(e) => {
                             if (noteDictation.interimTranscript) {
@@ -4417,7 +4423,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         variant="ghost"
                         size="sm"
                         data-testid={`zine-intro-cancel-${sectionKey}`}
-                        aria-label={`Cancel editing ${sectionKey} curator's note`}
+                        aria-label={`Cancel editing ${sectionKey} personal note`}
                         onClick={() => {
                             noteDictation.stop({ flushInterim: false });
                             setIsEditorOpen(false);
@@ -4448,7 +4454,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                         variant="primary"
                         size="sm"
                         data-testid={`zine-intro-save-${sectionKey}`}
-                        aria-label={`Save ${sectionKey} curator's note`}
+                        aria-label={`Save ${sectionKey} personal note`}
                     >
                         Save
                     </Button>
@@ -4460,22 +4466,14 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
 
     if (cleanIntro) {
         return (
-            <aside className="mb-8 lg:mb-10 pb-6 md:pb-7 border-b border-zinc-800/80 zine-print-keep">
-                <div className="max-w-2xl space-y-3">
-                    <div>
-                        <p
-                            data-testid={`zine-intro-kicker-${sectionKey}`}
-                            className="text-[10px] font-mono uppercase tracking-[0.18em] text-zinc-500 mb-2.5 select-none"
-                        >
-                            Curator&apos;s Note
-                        </p>
-                        <p
-                            data-testid={`zine-intro-note-${sectionKey}`}
-                            className="font-serif text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
-                        >
-                            {cleanIntro}
-                        </p>
-                    </div>
+            <aside className="mb-8 lg:mb-10 zine-print-keep">
+                <div className="space-y-3">
+                    <p
+                        data-testid={`zine-intro-note-${sectionKey}`}
+                        className="w-fit max-w-2xl pb-2.5 border-b-[3px] border-primary font-sans text-base md:text-lg text-zinc-200 leading-relaxed whitespace-pre-line break-words"
+                    >
+                        {cleanIntro}
+                    </p>
                     <div className="flex items-center gap-2">
                         <Button
                             type="button"
@@ -4676,6 +4674,7 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             serializeZineImageEntry({
                 url: validated,
                 ...(cleanCaption ? { caption: cleanCaption } : {}),
+                ...(candidate.credit ? { credit: candidate.credit } : {}),
             })
         );
     };
@@ -4733,12 +4732,24 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         className="w-full h-full object-cover block"
                     />
                 </div>
-                {slot.caption && (
+                {(slot.caption || slot.credit) && (
                     <figcaption
                         data-testid={`zine-image-caption-${sectionKey}-${slotIndex}`}
-                        className="px-3.5 py-2 bg-zinc-950/75 border-t border-zinc-800/80 text-xs text-zinc-300 font-medium tracking-tight leading-snug break-words"
+                        className="px-3.5 py-2 bg-zinc-950/75 border-t border-zinc-800/80 flex items-baseline justify-between gap-x-3 gap-y-1 flex-wrap"
                     >
-                        {slot.caption}
+                        {slot.caption && (
+                            <span className="text-xs text-zinc-300 font-medium tracking-tight leading-snug break-words">
+                                {slot.caption}
+                            </span>
+                        )}
+                        {slot.credit && (
+                            <span
+                                data-testid={`zine-image-credit-${sectionKey}-${slotIndex}`}
+                                className="text-[9px] text-zinc-500 font-mono leading-snug ml-auto break-words"
+                            >
+                                {slot.credit}
+                            </span>
+                        )}
                     </figcaption>
                 )}
             </figure>
@@ -4768,12 +4779,14 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
             return;
         }
         const cleanCaption = draftCaption.replace(/\s+/g, ' ').trim().slice(0, INPUT_LIMITS.ZINE_CAPTION);
+        const preservedCredit = validated === url && slot?.credit ? slot.credit : undefined;
         setValidationError(null);
         setIsInputOpen(false);
         onSaveSlot(
             serializeZineImageEntry({
                 url: validated,
                 ...(cleanCaption ? { caption: cleanCaption } : {}),
+                ...(preservedCredit ? { credit: preservedCredit } : {}),
             })
         );
     };
@@ -5111,12 +5124,24 @@ const ZineColumnImageSlot: React.FC<ZineColumnImageSlotProps> = ({
                         className="w-full h-full object-cover block"
                     />
                 </div>
-                {slot.caption && (
+                {(slot.caption || slot.credit) && (
                     <figcaption
                         data-testid={`zine-image-caption-${sectionKey}-${slotIndex}`}
-                        className="px-3 py-1.5 bg-zinc-950/70 border-t border-zinc-800/60 text-xs text-zinc-300 font-medium truncate"
+                        className="px-3 py-1.5 bg-zinc-950/70 border-t border-zinc-800/60 flex items-baseline justify-between gap-x-2 gap-y-0.5 flex-wrap"
                     >
-                        {slot.caption}
+                        {slot.caption && (
+                            <span className="text-xs text-zinc-300 font-medium truncate">
+                                {slot.caption}
+                            </span>
+                        )}
+                        {slot.credit && (
+                            <span
+                                data-testid={`zine-image-credit-${sectionKey}-${slotIndex}`}
+                                className="text-[9px] text-zinc-500 font-mono ml-auto shrink-0"
+                            >
+                                {slot.credit}
+                            </span>
+                        )}
                     </figcaption>
                 )}
                 <div className="px-3 py-2 bg-zinc-950/85 border-t border-zinc-800/80 flex items-center justify-between gap-2 flex-wrap">
@@ -5350,7 +5375,13 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
         );
     }
 
-    const colIndexBuckets = partitionBlockIndicesIntoThreeColumns(blocks, images);
+    const effectiveImagesForBalance = isEditingZine
+        ? images
+        : (normalizedImages || []).map((entry) => {
+              const s = resolveZineImageSlot(entry);
+              return s && !failedUrls.has(s.url) ? entry : null;
+          });
+    const colIndexBuckets = partitionBlockIndicesIntoThreeColumns(blocks, effectiveImagesForBalance);
 
     return (
         <div
@@ -7314,10 +7345,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
 
                     usedArtistIds.add(cand.canonicalId);
                     usedImageUrls.add(photo.url);
-                    const caption = formatAutoSeededZineCaption(cand.name, photo.attribution);
+                    const caption = formatAutoSeededZineCaption(cand.name);
                     const serialized = serializeZineImageEntry({
                         url: photo.url,
                         ...(caption ? { caption } : {}),
+                        ...(photo.credit ? { credit: photo.credit } : {}),
                     });
                     if (serialized) {
                         updates.push({ target, entry: serialized });

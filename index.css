@@ -426,18 +426,16 @@
       border-left-color: #a16207 !important;
     }
 
-    .zine-print-root aside.zine-print-keep:has([data-testid^="zine-intro-note-"]) {
-      margin-bottom: 14pt !important;
-      padding-bottom: 10pt !important;
-      border-bottom-color: #d4d4d8 !important;
-    }
-
-    .zine-print-root [data-testid^="zine-intro-kicker-"] {
-      color: #52525b !important;
-    }
-
     .zine-print-root [data-testid^="zine-intro-note-"] {
       color: #18181b !important;
+      border-bottom-color: #ca8a04 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .zine-print-root [data-testid^="zine-image-credit-"] {
+      color: #71717a !important;
+      font-size: 7.5pt !important;
     }
 
     .zine-print-root .drop-cap > p:first-of-type::first-letter {

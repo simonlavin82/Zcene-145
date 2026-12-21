@@ -20,6 +20,7 @@ export interface WikimediaPhotoCandidate {
   width: number;
   height: number;
   attribution?: string;
+  credit?: string;
   license?: string;
   source: 'wikipedia' | 'commons';
 }
@@ -49,6 +50,7 @@ const DENYLIST_META_RE =
   /\b(logo|wordmark|icon|flag|map|locator|coat[_ -]of[_ -]arms|signature|autograph|stub|symbol|diagram|chart|timeline|poster|flyer|ticket|vinyl|cover|sleeve|album[_ -]art|commons-logo|wikiquote|ambox|question[_ -]book|crystal[_ -]clear)\b/i;
 const EDITORIAL_LIVE_RE =
   /\b(live|concert|festival|performing|stage|band|musician|guitar|vocals|vocalist|singer|drummer|bassist|studio|tour|press|show|gig)\b/i;
+const PUBLIC_DOMAIN_OR_CC0_RE = /\b(?:cc0|public\s+domain)\b|^pd(?:-[a-z0-9-]+)?$/i;
 
 const photoSearchCache = new Map<string, WikimediaPhotoCandidate[]>();
 const photoSearchInFlight = new Map<string, Promise<WikimediaPhotoCandidate[]>>();
@@ -101,17 +103,77 @@ const cleanDisplayTitle = (rawTitle: string): string => {
   return withoutPrefix.replace(/_/g, ' ').replace(/\u2014/g, '-').replace(/\s+/g, ' ').trim();
 };
 
-const formatAttribution = (artistRaw?: string, licenseRaw?: string): { attribution?: string; license?: string } => {
-  const cleanArtist = stripHtmlToPlainText(artistRaw || '').slice(0, 80);
-  const cleanLicense = stripHtmlToPlainText(licenseRaw || '').slice(0, 40);
-  if (cleanArtist && cleanLicense) {
-    return { attribution: `${cleanArtist} (${cleanLicense})`, license: cleanLicense };
+const sanitizeWikimediaAuthor = (artistRaw?: string): string => {
+  let clean = stripHtmlToPlainText(artistRaw || '');
+  if (!clean) return '';
+  let prev = '';
+  while (clean !== prev) {
+    prev = clean;
+    clean = clean
+      .replace(/^the\s+original\s+uploader\s+was\s+/i, '')
+      .replace(/^original\s+uploader\s+was\s+/i, '')
+      .replace(/^user\s*:\s*/i, '')
+      .replace(/^photo(?:graph)?\s+by\s+/i, '')
+      .replace(/^by\s+/i, '')
+      .replace(/\s+at\s+(?:[a-z]+\s+)?wikipedia\.?\s*$/i, '')
+      .replace(/\s+(?:on|from)\s+wikimedia\s+commons\.?\s*$/i, '')
+      .replace(/\s*\([^)]*(?:wikimedia|wikipedia)[^)]*\)\s*$/i, '')
+      .replace(/[\s.,;:]+$/, '')
+      .replace(/\u2014/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
-  if (cleanArtist) {
-    return { attribution: cleanArtist };
+  if (/^(?:unknown(?:\s+author)?|anonymous|none|n\/a)$/i.test(clean)) {
+    return '';
+  }
+  return clean;
+};
+
+/**
+ * Formats a compact, sanitized micro-credit for Wikimedia Commons images
+ * (e.g. "Angular · CC BY 2.0"). Returns undefined for Public Domain / CC0 photos.
+ */
+export function formatWikimediaCredit(artistRaw?: string, licenseRaw?: string): string | undefined {
+  const cleanLicense = stripHtmlToPlainText(licenseRaw || '').replace(/\u2014/g, '-').slice(0, 40);
+  if (cleanLicense && PUBLIC_DOMAIN_OR_CC0_RE.test(cleanLicense)) {
+    return undefined;
+  }
+  const cleanAuthor = sanitizeWikimediaAuthor(artistRaw).slice(0, 70);
+  if (cleanAuthor && cleanLicense) {
+    return `${cleanAuthor} · ${cleanLicense}`;
   }
   if (cleanLicense) {
-    return { attribution: cleanLicense, license: cleanLicense };
+    return cleanLicense;
+  }
+  if (cleanAuthor) {
+    return cleanAuthor;
+  }
+  return undefined;
+}
+
+const formatAttribution = (artistRaw?: string, licenseRaw?: string): { attribution?: string; credit?: string; license?: string } => {
+  const cleanArtist = sanitizeWikimediaAuthor(artistRaw).slice(0, 80);
+  const cleanLicense = stripHtmlToPlainText(licenseRaw || '').slice(0, 40);
+  const credit = formatWikimediaCredit(artistRaw, licenseRaw);
+  if (cleanArtist && cleanLicense) {
+    return {
+      attribution: `${cleanArtist} (${cleanLicense})`,
+      ...(credit ? { credit } : {}),
+      license: cleanLicense,
+    };
+  }
+  if (cleanArtist) {
+    return {
+      attribution: cleanArtist,
+      ...(credit ? { credit } : {}),
+    };
+  }
+  if (cleanLicense) {
+    return {
+      attribution: cleanLicense,
+      ...(credit ? { credit } : {}),
+      license: cleanLicense,
+    };
   }
   return {};
 };
@@ -359,7 +421,7 @@ function parseCommonsCandidates(data: any, artistName: string): InternalScoredCa
       continue;
     }
 
-    const { attribution, license } = formatAttribution(
+    const { attribution, credit, license } = formatAttribution(
       ext.Artist?.value,
       ext.LicenseShortName?.value
     );
@@ -376,6 +438,7 @@ function parseCommonsCandidates(data: any, artistName: string): InternalScoredCa
       width,
       height,
       ...(attribution ? { attribution } : {}),
+      ...(credit ? { credit } : {}),
       ...(license ? { license } : {}),
       source: 'commons',
       score: scoreWikimediaPhotoCandidate(
@@ -483,18 +546,12 @@ export async function searchWikimediaEditorialPhotos(
 }
 
 /**
- * Builds a clean, attribution-aware caption for auto-seeded Zine photos (max 140 chars).
+ * Builds a clean, editable artist-name caption for auto-seeded Zine photos (max 140 chars).
+ * License attribution is persisted separately on `slot.credit`.
  */
-export function formatAutoSeededZineCaption(artistName: string, attribution?: string): string {
+export function formatAutoSeededZineCaption(artistName: string, _attribution?: string): string {
   const cleanArtist = stripHtmlToPlainText(artistName || '').replace(/\u2014/g, '-').trim();
-  const cleanAttribution = stripHtmlToPlainText(attribution || '').replace(/\u2014/g, '-').trim();
-  if (!cleanArtist) return cleanAttribution.slice(0, 140);
-  if (!cleanAttribution) return cleanArtist.slice(0, 140);
-  const combined = `${cleanArtist} (Photo: ${cleanAttribution})`;
-  if (combined.length <= 140) return combined;
-  const maxAttrLen = 140 - cleanArtist.length - ' (Photo: )'.length;
-  if (maxAttrLen <= 8) return cleanArtist.slice(0, 140);
-  return `${cleanArtist} (Photo: ${cleanAttribution.slice(0, maxAttrLen - 3).trim()}...)`;
+  return cleanArtist.slice(0, 140);
 }
 
 /**
@@ -664,7 +721,7 @@ export async function fetchVerifiedWikidataArtistPhoto(
       const description = stripHtmlToPlainText(ext.ImageDescription?.value || '');
       if (DENYLIST_META_RE.test(`${rawTitle} ${categories} ${description}`)) continue;
 
-      const { attribution, license } = formatAttribution(
+      const { attribution, credit, license } = formatAttribution(
         ext.Artist?.value,
         ext.LicenseShortName?.value
       );
@@ -676,6 +733,7 @@ export async function fetchVerifiedWikidataArtistPhoto(
         width,
         height,
         ...(attribution ? { attribution } : {}),
+        ...(credit ? { credit } : {}),
         ...(license ? { license } : {}),
         source: 'commons',
       };

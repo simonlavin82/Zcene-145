@@ -155,6 +155,7 @@ export interface SceneCenterOffset {
 export interface ZineImageSlot {
   url: string;
   caption?: string;
+  credit?: string;
   /** @deprecated Legacy column-level offset; migrated to block-indexed slot i + 1 by normalizeZineImages */
   blockOffset?: 0 | 1;
 }

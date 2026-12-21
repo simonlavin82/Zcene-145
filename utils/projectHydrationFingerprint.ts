@@ -1,7 +1,7 @@
 import { MAX_ZINE_IMAGE_SLOTS } from '../shared/multiSceneUtils';
 import { normalizeGravityRootOverrides } from '../shared/gravity';
 
-const normalizeZineEntryForSnapshot = (entry: any): { url: string; caption?: string; hasLegacyOffset: boolean } | null => {
+const normalizeZineEntryForSnapshot = (entry: any): { url: string; caption?: string; credit?: string; hasLegacyOffset: boolean } | null => {
   if (typeof entry === 'string') {
     const trimmed = entry.trim();
     return trimmed ? { url: trimmed, hasLegacyOffset: false } : null;
@@ -9,19 +9,21 @@ const normalizeZineEntryForSnapshot = (entry: any): { url: string; caption?: str
   if (entry && typeof entry === 'object' && typeof entry.url === 'string' && entry.url.trim()) {
     const url = entry.url.trim();
     const caption = typeof entry.caption === 'string' ? entry.caption.replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+    const credit = typeof entry.credit === 'string' ? entry.credit.replace(/\u2014/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     return {
       url,
       ...(caption ? { caption } : {}),
+      ...(credit ? { credit } : {}),
       hasLegacyOffset: entry.blockOffset === 1,
     };
   }
   return null;
 };
 
-const normalizeZineImagesForSnapshot = (raw: unknown): Array<string | { url: string; caption: string } | null> => {
+const normalizeZineImagesForSnapshot = (raw: unknown): Array<string | { url: string; caption?: string; credit?: string } | null> => {
   if (!Array.isArray(raw)) return [];
   const limit = Math.min(raw.length, MAX_ZINE_IMAGE_SLOTS);
-  const slots: Array<{ url: string; caption?: string } | null> = Array.from({ length: MAX_ZINE_IMAGE_SLOTS }, () => null);
+  const slots: Array<{ url: string; caption?: string; credit?: string } | null> = Array.from({ length: MAX_ZINE_IMAGE_SLOTS }, () => null);
   for (let i = 0; i < limit; i++) {
     const resolved = normalizeZineEntryForSnapshot(raw[i]);
     if (!resolved) continue;
@@ -31,15 +33,27 @@ const normalizeZineImagesForSnapshot = (raw: unknown): Array<string | { url: str
       !normalizeZineEntryForSnapshot(raw[i + 1]) &&
       slots[i + 1] === null
     ) {
-      slots[i + 1] = { url: resolved.url, ...(resolved.caption ? { caption: resolved.caption } : {}) };
+      slots[i + 1] = {
+        url: resolved.url,
+        ...(resolved.caption ? { caption: resolved.caption } : {}),
+        ...(resolved.credit ? { credit: resolved.credit } : {}),
+      };
     } else if (slots[i] === null) {
-      slots[i] = { url: resolved.url, ...(resolved.caption ? { caption: resolved.caption } : {}) };
+      slots[i] = {
+        url: resolved.url,
+        ...(resolved.caption ? { caption: resolved.caption } : {}),
+        ...(resolved.credit ? { credit: resolved.credit } : {}),
+      };
     }
   }
   const serialized = slots.map((slot) => {
     if (!slot) return null;
-    if (!slot.caption) return slot.url;
-    return { url: slot.url, caption: slot.caption };
+    if (!slot.caption && !slot.credit) return slot.url;
+    return {
+      url: slot.url,
+      ...(slot.caption ? { caption: slot.caption } : {}),
+      ...(slot.credit ? { credit: slot.credit } : {}),
+    };
   });
   while (serialized.length > 0 && serialized[serialized.length - 1] === null) {
     serialized.pop();
