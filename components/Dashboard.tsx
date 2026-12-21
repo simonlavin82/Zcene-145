@@ -19,6 +19,7 @@ import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { Button, ToolbarSearch, LayoutSizes } from './ui/Primitives';
 import { PROJECT_TABLE_COLUMNS, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard, ProjectTimestampDisplay } from './ui/ProjectMetrics';
 import { DATA_TABLE_TOKENS, ResponsiveTableFrame, useCompactTable } from './ui/DataTable';
+import { packCratesForRecentGrid } from '../utils/cratePacking';
 
 
 interface DashboardProps {
@@ -127,6 +128,11 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [sortBy, setSortBy] = React.useState<'recent' | 'alphabetical'>('recent');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [isSearchExpanded, setIsSearchExpanded] = React.useState(false);
+  const gridContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const [gridMeasure, setGridMeasure] = React.useState<{ containerWidth: number; viewportWidth: number }>(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    return { containerWidth: Math.max(0, vw - 32), viewportWidth: vw };
+  });
 
   const handleRenameClick = React.useCallback((project: Project) => {
     const displayTitle = getProjectDisplayTitle(project);
@@ -433,6 +439,66 @@ const Dashboard: React.FC<DashboardProps> = ({
     });
   }, [groupedProjects, sortBy]);
 
+  const defaultColorByBucket = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    sortedBucketKeys.forEach((key, index) => {
+      map[key] = zceneCategoricalPalette[index % zceneCategoricalPalette.length];
+    });
+    return map;
+  }, [sortedBucketKeys]);
+
+  const isGridMounted = view === 'grid' && activeProjects.length > 0 && filteredProjects.length > 0;
+
+  React.useEffect(() => {
+    if (!isGridMounted) return;
+    const el = gridContainerRef.current;
+
+    const measure = () => {
+      const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const measuredWidth = el && el.clientWidth > 0 ? el.clientWidth : Math.max(0, viewportWidth - 32);
+      setGridMeasure((prev) =>
+        prev.containerWidth === measuredWidth && prev.viewportWidth === viewportWidth
+          ? prev
+          : { containerWidth: measuredWidth, viewportWidth }
+      );
+    };
+
+    measure();
+
+    let observer: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(el);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', measure);
+    }
+
+    return () => {
+      observer?.disconnect();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', measure);
+      }
+    };
+  }, [isGridMounted]);
+
+  const gridBucketKeys = React.useMemo(() => {
+    if (view !== 'grid' || sortBy !== 'recent') {
+      return sortedBucketKeys;
+    }
+    const countsByBucket: Record<string, number> = {};
+    sortedBucketKeys.forEach((key) => {
+      countsByBucket[key] = groupedProjects[key]?.length || 0;
+    });
+    return packCratesForRecentGrid({
+      bucketKeys: sortedBucketKeys,
+      countsByBucket,
+      containerWidth: gridMeasure.containerWidth,
+      viewportWidth: gridMeasure.viewportWidth,
+    });
+  }, [view, sortBy, sortedBucketKeys, groupedProjects, gridMeasure.containerWidth, gridMeasure.viewportWidth]);
+
   const renderProjectRowActions = (project: Project) => (
     <div className="flex items-center justify-end relative">
       <button
@@ -666,8 +732,8 @@ const Dashboard: React.FC<DashboardProps> = ({
               </Button>
             </div>
           ) : view === 'grid' ? (
-            <div className="w-full flex flex-wrap gap-x-8 gap-y-12 items-start pt-6">
-              {sortedBucketKeys.map((bucketKey, bucketIndex) => {
+            <div ref={gridContainerRef} className="w-full flex flex-wrap gap-x-8 gap-y-12 items-start pt-6">
+              {gridBucketKeys.map((bucketKey) => {
                 const projectsInBucket = groupedProjects[bucketKey] || [];
                 const count = projectsInBucket.length;
                 let gridColsClass = "grid-cols-1 md:grid-cols-2 xl:grid-cols-3";
@@ -678,7 +744,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 }
 
                 const isUnassigned = bucketKey === 'UNASSIGNED';
-                const defaultColor = zceneCategoricalPalette[bucketIndex % zceneCategoricalPalette.length];
+                const defaultColor = defaultColorByBucket[bucketKey] || zceneCategoricalPalette[0];
                 const crateColor = isUnassigned ? zceneFallbackColor : (crateColors?.[bucketKey] || defaultColor);
                 const crateTextColor = getContrastTextColor(crateColor);
                 const isBucketActive = openColorPopover === bucketKey || projectsInBucket.some(p => p.id === activeMenuId);
@@ -795,7 +861,7 @@ const Dashboard: React.FC<DashboardProps> = ({
               {sortedBucketKeys.map((bucketKey, bucketIndex) => {
                 const projectsInBucket = groupedProjects[bucketKey] || [];
                 const isUnassigned = bucketKey === 'UNASSIGNED';
-                const defaultColor = zceneCategoricalPalette[bucketIndex % zceneCategoricalPalette.length];
+                const defaultColor = defaultColorByBucket[bucketKey] || zceneCategoricalPalette[0];
                 const crateColor = isUnassigned ? zceneFallbackColor : (crateColors?.[bucketKey] || defaultColor);
                 const crateTextColor = getContrastTextColor(crateColor);
                 const isLastBucket = bucketIndex === sortedBucketKeys.length - 1;
@@ -935,7 +1001,7 @@ const Dashboard: React.FC<DashboardProps> = ({
                 <tbody className={DATA_TABLE_TOKENS.tbody}>
                   {sortedBucketKeys.map((bucketKey, bucketIndex) => {
                     const isUnassigned = bucketKey === 'UNASSIGNED';
-                    const defaultColor = zceneCategoricalPalette[bucketIndex % zceneCategoricalPalette.length];
+                    const defaultColor = defaultColorByBucket[bucketKey] || zceneCategoricalPalette[0];
                     const crateColor = isUnassigned ? zceneFallbackColor : (crateColors?.[bucketKey] || defaultColor);
                     const crateTextColor = getContrastTextColor(crateColor);
                     

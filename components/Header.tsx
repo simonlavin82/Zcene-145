@@ -214,7 +214,7 @@ const Header: React.FC<HeaderProps> = ({
                     data-testid="header-back-button"
                     className="-ml-2 md:ml-0"
                     onClick={handleBackAction}
-                    label={isGraph ? 'Back to dashboard' : 'Back'}
+                    label={isGraph ? 'Back to Crates' : 'Back'}
                   />
                 )}
                 

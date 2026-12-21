@@ -4021,7 +4021,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 <p className="text-sm text-zinc-100 font-medium mb-1">Previewing Project</p>
                 <p className="text-xs text-zinc-500 leading-relaxed">
                   {user
-                    ? 'You are viewing a shared Zcene. You can save a copy to your own dashboard to start editing.'
+                    ? 'You are viewing a shared Zcene. You can save a copy to your Zcenes to start editing.'
                     : 'You are viewing a shared Zcene. Creating and editing is restricted to your own projects.'}
                 </p>
               </div>
@@ -4060,7 +4060,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                       Sign in to save
                     </Button>
                     <p className="text-[10px] text-zinc-600 text-center px-2 leading-relaxed">
-                      Create an account and we will save this to your Zcene project dashboard, where you can access and edit it anytime.
+                      Create an account and we will save this to your Zcenes, where you can access and edit it anytime.
                     </p>
                   </>
                 )}

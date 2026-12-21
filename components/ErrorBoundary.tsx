@@ -71,7 +71,7 @@ export class ErrorBoundary extends React.Component<any, any> {
               <h1 className="text-2xl font-bold text-white">Curation Pipeline Disrupted</h1>
               <p className="text-zinc-400 text-sm leading-relaxed">
                 The visual canvas encountered a structural anomaly. 
-                Re-initialise the session or return to the main dashboard.
+                Re-initialize the session or return to Crates.
               </p>
             </div>
 
@@ -97,7 +97,7 @@ export class ErrorBoundary extends React.Component<any, any> {
                 className="flex items-center justify-center gap-2 bg-white hover:opacity-90 text-brand-black px-4 py-3 rounded-xl text-sm font-semibold transition-all active:scale-95"
               >
                 <RefreshCw className="w-4 h-4" />
-                Re-initialise
+                Re-initialize
               </button>
             </div>
           </div>

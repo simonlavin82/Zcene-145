@@ -59,7 +59,7 @@ export const normalizeAnalyticsRoute = (
     case View.Home:
       return { page_path: '/', page_title: 'Zcene - Home' };
     case View.Dashboard:
-      return { page_path: '/dashboard', page_title: 'Zcene - Dashboard' };
+      return { page_path: '/crates', page_title: 'Zcene - Crates' };
     case View.Graph:
       if (isViewingShare) {
         return { page_path: '/z/:id', page_title: 'Zcene - Shared Zcene' };

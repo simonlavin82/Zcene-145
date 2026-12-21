@@ -3424,7 +3424,7 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
             onClick={onBackToDashboard}
             className="!px-4"
           >
-            Back to Dashboard
+            Back to Crates
           </Button>
         )}
         <Button

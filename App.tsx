@@ -1439,7 +1439,7 @@ export const BRAND_DOCUMENT_TITLE = 'Zcene';
  * Rules:
  * - Active project routes (/p/:id, /z/:id in View.Graph) display `<Project Title> - Zcene`.
  * - If displayProjectName is empty or 'Untitled Zcene', fallback to BRAND_DOCUMENT_TITLE (avoids "Untitled Zcene - Zcene").
- * - All non-project routes (/dashboard, /analytics, /engine, /design, /trash, /help, /) reset to BRAND_DOCUMENT_TITLE.
+ * - All non-project routes (/crates, /analytics, /engine, /design, /trash, /help, /) reset to BRAND_DOCUMENT_TITLE.
  */
 export function resolveDocumentTitle(
   view: View,
@@ -4868,7 +4868,7 @@ const App: React.FC = () => {
       }, { merge: true });
 
       if (currentProjectId === projectId) {
-        navigate('/dashboard');
+        navigate('/crates');
       }
       showToast("Zcene moved to 30-Day Trash");
     } catch (err) {
@@ -5138,9 +5138,9 @@ const App: React.FC = () => {
   const handleMenuNavigate = useCallback((path: string) => {
     switch (path) {
       case 'home': navigate('/'); break;
-      case 'dashboard':
+      case 'crates':
         setIsLoading(false);
-        navigate('/dashboard');
+        navigate('/crates');
         break;
       case 'help': navigate('/help'); break;
       case 'terms': navigate('/terms'); break;
@@ -6162,7 +6162,7 @@ const App: React.FC = () => {
       navigate(`/p/${newId}`);
     } catch (err) {
       console.error(`[SaveToDashboard] Failed to save Zcene at ${path}:`, err);
-      showToast("Couldn't save Zcene to your dashboard. Please try again.");
+      showToast("Couldn't save Zcene to your Zcenes. Please try again.");
     } finally {
       setIsCreatingProject(false);
     }
@@ -6972,7 +6972,7 @@ const App: React.FC = () => {
         if (originProjectId) {
           navigate(`/p/${originProjectId}`);
         } else {
-          navigate('/dashboard');
+          navigate('/crates');
         }
         showToast('Cancelled Zcene fork.');
         return;
@@ -9998,7 +9998,7 @@ const App: React.FC = () => {
       }
 
       console.log('[HealthCheck] Auth and Firebase Ready. Redirecting to user destination...');
-      const targetPath = authRedirectPathRef.current || '/dashboard';
+      const targetPath = authRedirectPathRef.current || '/crates';
       navigate(targetPath);
       authRedirectPathRef.current = null;
       hasInitialRedirectOccurredRef.current = true;
@@ -11626,7 +11626,7 @@ const App: React.FC = () => {
         if (isMounted) {
           setGraphData(null);
           syncProjectName('');
-          navigate(user ? '/dashboard' : '/', true);
+          navigate(user ? '/crates' : '/', true);
         }
         isProjectLoadingRef.current = false;
       } catch (err) {
@@ -11634,7 +11634,7 @@ const App: React.FC = () => {
           console.error(`[ProjectLoader] Failure loading ${currentProjectId}:`, err);
           setGraphData(null);
           syncProjectName('');
-          navigate(user ? '/dashboard' : '/', true);
+          navigate(user ? '/crates' : '/', true);
         }
         isProjectLoadingRef.current = false;
       }
@@ -12116,7 +12116,7 @@ const App: React.FC = () => {
       const shareIdFromQuery = searchParams.get('shareId');
 
       const isAppPath = pathname === '/app' || pathname.startsWith('/app/');
-      const isDashboardPath = pathname === '/dashboard';
+      const isDashboardPath = pathname === '/crates';
       const isSharePath = pathname.startsWith('/z/');
       const isProjectPath = pathname.startsWith('/project/') || pathname.startsWith('/p/');
       const isTrashPath = pathname === '/trash';
@@ -12613,7 +12613,7 @@ const App: React.FC = () => {
           }
         } else if (isAppPath) {
           // Fallback for old /app link - redirect to dashboard if logged in
-          if (user) navigate('/dashboard', true);
+          if (user) navigate('/crates', true);
           else setCurrentView(View.Graph);
         } else if (pathname.startsWith('/design')) {
           if (isAdmin) {
@@ -13538,7 +13538,7 @@ const App: React.FC = () => {
   const handleViewChange = useCallback((newView: View) => {
     if (newView === View.Graph && !user) {
       handleLogin(() => {
-        navigate('/dashboard');
+        navigate('/crates');
       });
       return;
     }
@@ -13561,7 +13561,7 @@ const App: React.FC = () => {
     }
     const targetPath = {
       [View.Graph]: '/app',
-      [View.Dashboard]: '/dashboard',
+      [View.Dashboard]: '/crates',
       [View.Help]: '/help',
       [View.Terms]: '/terms',
       [View.StyleGuide]: isAdmin ? '/design' : '/',
@@ -13577,7 +13577,7 @@ const App: React.FC = () => {
 
   const handleLogoClick = useCallback(() => {
     const pathname = window.location.pathname;
-    if (pathname === '/dashboard' || !user) {
+    if (pathname === '/crates' || !user) {
       handleViewChange(View.Home);
     } else {
       handleViewChange(View.Dashboard);
@@ -13606,7 +13606,7 @@ const App: React.FC = () => {
           dashboardLogoGuardUntilRef.current = Date.now() + 650;
         }
         setCurrentView(View.Dashboard);
-        navigate('/dashboard');
+        navigate('/crates');
         return;
       }
     }
@@ -13618,7 +13618,7 @@ const App: React.FC = () => {
         dashboardLogoGuardUntilRef.current = Date.now() + 650;
       }
       setCurrentView(View.Dashboard);
-      navigate('/dashboard');
+      navigate('/crates');
     } else {
       setCurrentView(View.Home);
       navigate('/');
@@ -13646,7 +13646,7 @@ const App: React.FC = () => {
     }
     setProjectFailureModal(null);
     if (navigateToDashboard) {
-      navigate('/dashboard');
+      navigate('/crates');
     }
   }, [projectFailureModal, user, isGuest, navigate]);
 
@@ -13800,9 +13800,9 @@ const App: React.FC = () => {
     if (isGuest) {
       setIsExitBlockerModalOpen(true);
     } else {
-      if (window.location.pathname === '/dashboard') return;
+      if (window.location.pathname === '/crates') return;
       setIsLoading(false);
-      navigate('/dashboard');
+      navigate('/crates');
     }
   }, [isGuest, navigate]);
 
@@ -14717,7 +14717,7 @@ const App: React.FC = () => {
                   size="md"
                   onClick={() => {
                     setIsExitBlockerModalOpen(false);
-                    navigate(user ? '/dashboard' : '/');
+                    navigate(user ? '/crates' : '/');
                   }}
                 >
                   Exit without Saving
