@@ -15,6 +15,7 @@ import {
   fetchVerifiedArtistAlbumsForArtworkSwitcher,
   buildUnifiedDiscographyWithCatalog,
   fetchEnrichedDiscographyForArtist,
+  cleanAlbumDisplayTitle,
   getCachedArtistCatalogEntries,
   loadVerifiedArtistCatalogEntries,
   prewarmArtistCatalogsInBackground,
@@ -1888,6 +1889,259 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       } finally {
         (globalThis as any).IntersectionObserver = originalIO;
       }
+    });
+
+    it('renders collapsed Selected Works overflow sleeves (rows 6+) eagerly with decoding="sync" for Save as PDF safety', async () => {
+      const albums = Array.from({ length: 7 }, (_, idx) => ({
+        albumName: `Studio LP ${idx + 1}`,
+        releaseYear: String(2005 + idx),
+        itunesCollectionId: 5000 + idx,
+      }));
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('entity=song')) {
+          return { ok: true, json: async () => ({ results: [] }) } as any;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            results: albums.map((a) => ({
+              wrapperType: 'collection',
+              artistId: 505505,
+              collectionId: a.itunesCollectionId,
+              collectionName: a.albumName,
+              artworkUrl100: `https://is1-ssl.mzstatic.com/pdf/${a.itunesCollectionId}/100x100bb.jpg`,
+              releaseDate: `${a.releaseYear}-05-01T07:00:00Z`,
+              trackCount: 10,
+            })),
+          }),
+        } as any;
+      });
+
+      await loadVerifiedArtistCatalogEntries({ itunesArtistId: 505505 });
+
+      const node: Node = { id: 'arctic-monkeys-gb', canonicalId: 'arctic-monkeys-gb', label: 'Arctic Monkeys', type: 'artist', group: 1 };
+      const details: NodeDetails = {
+        summary: 'Sheffield indie rock quartet.',
+        imageUrl: 'https://is1-ssl.mzstatic.com/pdf/5000/600x600bb.jpg',
+        itunesArtistId: 505505,
+        details: { artist: 'Arctic Monkeys', genre: 'Indie Rock', style: 'Modern', origin: 'Sheffield, UK', founded: '2002' },
+        discography: albums,
+        links: [],
+      };
+
+      render(
+        <NodeDetailsCard
+          node={node}
+          details={details}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [node], links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Arctic Monkeys']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          isChatLoading={false}
+          chatMode="instant"
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isActive={true}
+        />
+      );
+
+      expect(screen.getByTestId('essential-listening-row-5').className).toContain('hidden');
+      expect(screen.getByTestId('essential-listening-row-5').className).toContain('print:flex');
+
+      for (let i = 0; i < 7; i++) {
+        const sleeve = screen.getByTestId(`discography-sleeve-${i}`);
+        const img = sleeve.querySelector('img') as HTMLImageElement;
+        expect(img, `row ${i}`).not.toBeNull();
+        expect(img.getAttribute('loading'), `row ${i} loading`).toBeNull();
+        expect(img.getAttribute('decoding'), `row ${i} decoding`).toBe('sync');
+      }
+    });
+
+    it('excludes platform sessions, iTunes Originals, colon : Live, and DJ mix series from backfill while protecting legitimate studio titles', () => {
+      const merged = buildUnifiedDiscographyWithCatalog({
+        artistName: 'Test Rock Band',
+        founded: '2000',
+        discography: [
+          { albumName: 'Debut Album', releaseYear: '2003', itunesCollectionId: 1001 },
+        ],
+        catalogEntries: [
+          {
+            normName: 'debutalbum',
+            rawName: 'Debut Album',
+            collectionId: 1001,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1001/100x100bb.jpg',
+            releaseDate: '2003-01-01T07:00:00Z',
+            trackCount: 10,
+          },
+          {
+            normName: 'itunessession',
+            rawName: 'iTunes Session',
+            collectionId: 1002,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1002/100x100bb.jpg',
+            releaseDate: '2010-01-01T07:00:00Z',
+            trackCount: 7,
+          },
+          {
+            normName: 'itunesoriginalsyeahyeahyeahs',
+            rawName: 'iTunes Originals: Yeah Yeah Yeahs',
+            collectionId: 1003,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1003/100x100bb.jpg',
+            releaseDate: '2009-01-01T07:00:00Z',
+            trackCount: 22,
+          },
+          {
+            normName: 'hiddeninpieceslive',
+            rawName: 'Hidden in Pieces: Live',
+            collectionId: 1004,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1004/100x100bb.jpg',
+            releaseDate: '2025-01-01T07:00:00Z',
+            trackCount: 10,
+          },
+          {
+            normName: 'latenighttalesarcticmonkeys',
+            rawName: 'Late Night Tales: Arctic Monkeys (DJ Mix)',
+            collectionId: 1005,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1005/100x100bb.jpg',
+            releaseDate: '2013-01-01T07:00:00Z',
+            trackCount: 21,
+          },
+          {
+            normName: 'livethroughthis',
+            rawName: 'Live Through This',
+            collectionId: 1006,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1006/100x100bb.jpg',
+            releaseDate: '2004-01-01T07:00:00Z',
+            trackCount: 12,
+          },
+          {
+            normName: 'thesmilesessions',
+            rawName: 'The Smile Sessions',
+            collectionId: 1007,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1007/100x100bb.jpg',
+            releaseDate: '2005-01-01T07:00:00Z',
+            trackCount: 19,
+          },
+          {
+            normName: 'theseegersessions',
+            rawName: 'The Seeger Sessions',
+            collectionId: 1008,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1008/100x100bb.jpg',
+            releaseDate: '2006-01-01T07:00:00Z',
+            trackCount: 13,
+          },
+          {
+            normName: 'actiiliveforever',
+            rawName: 'Act II: Live Forever',
+            collectionId: 1009,
+            artworkUrl100: 'https://is1-ssl.mzstatic.com/ex/1009/100x100bb.jpg',
+            releaseDate: '2007-01-01T07:00:00Z',
+            trackCount: 10,
+          },
+        ],
+      });
+
+      expect(merged.map((m) => m.albumName)).toEqual([
+        'Debut Album',
+        'Live Through This',
+        'The Smile Sessions',
+        'The Seeger Sessions',
+        'Act II: Live Forever',
+      ]);
+    });
+
+    it('cleans storefront edition suffixes on modern spine rows while preserving regional/English parentheticals and classical titles', () => {
+      // Stripped edition noise
+      expect(cleanAlbumDisplayTitle('Contra (Bonus Track Version)')).toBe('Contra');
+      expect(cleanAlbumDisplayTitle('Humbug (Bonus Track Version)')).toBe('Humbug');
+      expect(cleanAlbumDisplayTitle('Bleed American (Deluxe Edition)')).toBe('Bleed American');
+      expect(cleanAlbumDisplayTitle('OK Computer (2017 Remaster)')).toBe('OK Computer');
+      expect(cleanAlbumDisplayTitle('Album (UK Edition)')).toBe('Album');
+      expect(cleanAlbumDisplayTitle('Album [Explicit]')).toBe('Album');
+      expect(cleanAlbumDisplayTitle('Album (Clean Version)')).toBe('Album');
+
+      // Preserved non-edition parentheticals
+      expect(cleanAlbumDisplayTitle('Track (Us and Them)')).toBe('Track (Us and Them)');
+      expect(cleanAlbumDisplayTitle('Song (Used to Be)')).toBe('Song (Used to Be)');
+      expect(cleanAlbumDisplayTitle('LP (Explicitly Yours)')).toBe('LP (Explicitly Yours)');
+      expect(cleanAlbumDisplayTitle('Street Spirit (Fade Out)')).toBe('Street Spirit (Fade Out)');
+      expect(cleanAlbumDisplayTitle("(What's the Story) Morning Glory?")).toBe("(What's the Story) Morning Glory?");
+      expect(cleanAlbumDisplayTitle('( )')).toBe('( )');
+
+      // Modern un-enriched spine row in NodeDetailsCard strips (Bonus Track Version)
+      const vwNode: Node = { id: 'vampire-weekend-us', canonicalId: 'vampire-weekend-us', label: 'Vampire Weekend', type: 'artist', group: 1 };
+      const { rerender } = render(
+        <NodeDetailsCard
+          node={vwNode}
+          details={{
+            summary: 'New York indie rock band.',
+            details: { artist: 'Vampire Weekend', genre: 'Indie Rock', origin: 'New York, USA', founded: '2006' },
+            discography: [
+              { albumName: 'Contra (Bonus Track Version)', releaseYear: '2010' },
+              { albumName: 'Humbug (Bonus Track Version)', releaseYear: '2009' },
+            ],
+            links: [],
+          }}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [vwNode], links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Vampire Weekend']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          isChatLoading={false}
+          chatMode="instant"
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isActive={true}
+        />
+      );
+      expect(screen.getByTestId('essential-listening-row-0').textContent).toContain('Humbug');
+      expect(screen.getByTestId('essential-listening-row-0').textContent).not.toContain('Bonus Track');
+      expect(screen.getByTestId('essential-listening-row-1').textContent).toContain('Contra');
+      expect(screen.getByTestId('essential-listening-row-1').textContent).not.toContain('Bonus Track');
+
+      // Pre-1920 classical composer title stays verbatim
+      const mozartNode: Node = { id: 'mozart-at', canonicalId: 'mozart-at', label: 'Wolfgang Amadeus Mozart', type: 'artist', group: 1 };
+      rerender(
+        <NodeDetailsCard
+          node={mozartNode}
+          details={{
+            summary: 'Classical composer.',
+            details: { artist: 'Wolfgang Amadeus Mozart', genre: 'Classical', origin: 'Austria', founded: '1756' },
+            discography: [{ albumName: 'Symphony No. 40 in G minor, K. 550', releaseYear: '1788' }],
+            links: [],
+          }}
+          isLoading={false}
+          isGlobalLoading={false}
+          graphData={{ nodes: [mozartNode], links: [] }}
+          libraryArtists={[]}
+          seedArtists={['Wolfgang Amadeus Mozart']}
+          onAddArtist={vi.fn()}
+          isSmallScreen={false}
+          isPinned={false}
+          onNodeClick={vi.fn()}
+          onNavigate={vi.fn()}
+          chatHistory={[]}
+          isChatLoading={false}
+          chatMode="instant"
+          liveMessageCount={0}
+          onAddToStack={vi.fn()}
+          isActive={true}
+        />
+      );
+      expect(screen.getByTestId('essential-listening-row-0').textContent).toContain('Symphony No. 40 in G minor, K. 550');
     });
   });
 });

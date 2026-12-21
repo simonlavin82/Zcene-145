@@ -34,6 +34,7 @@ import {
     getCachedArtistCatalogEntries,
     loadVerifiedArtistCatalogEntries,
     buildUnifiedDiscographyWithCatalog,
+    cleanAlbumDisplayTitle,
     subscribeArtistCatalogUpdates,
     prewarmArtistCatalogsInBackground,
     type CachedArtistCatalogEntry,
@@ -2062,7 +2063,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             return baseDiscography as EnrichedDiscographyItem[];
         }
         if (isPreRecordingClassical) {
-            return sortDiscographyChronologically(baseDiscography) as EnrichedDiscographyItem[];
+            return sortDiscographyChronologically(
+            baseDiscography.map((item) => ({
+                ...item,
+                albumName: cleanAlbumDisplayTitle(item.albumName) || item.albumName,
+            }))
+        ) as EnrichedDiscographyItem[];
         }
         if (activeCatalogEntries && activeCatalogEntries.length > 0) {
             return buildUnifiedDiscographyWithCatalog({
@@ -2072,7 +2078,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 founded: details?.details?.founded,
             });
         }
-        return sortDiscographyChronologically(baseDiscography) as EnrichedDiscographyItem[];
+        return sortDiscographyChronologically(
+            baseDiscography.map((item) => ({
+                ...item,
+                albumName: cleanAlbumDisplayTitle(item.albumName) || item.albumName,
+            }))
+        ) as EnrichedDiscographyItem[];
     }, [details, node, isLabelNode, isPreRecordingClassical, activeCatalogEntries]);
 
     const handlePreviewResolved = useCallback((res: { previewUrl: string; previewTrackName: string; itunesArtistId?: number; previewCollectionId?: number | null }) => {
@@ -2903,8 +2914,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                         <img
                                                                             src={sleeveUrl}
                                                                             alt={album.albumName}
-                                                                            loading="lazy"
-                                                                            decoding="async"
+                                                                            decoding="sync"
                                                                             onError={() =>
                                                                                 setFailedSleeveUrls((prev) => {
                                                                                     if (prev.has(sleeveUrl)) return prev;

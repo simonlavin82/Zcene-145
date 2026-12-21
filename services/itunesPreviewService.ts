@@ -602,7 +602,7 @@ const EXPLICIT_EP_RE =
 const EXPLICIT_DEMO_RE = /\bdemo\b/i;
 
 const DISCOGRAPHY_BACKFILL_EXCLUDE_RE =
-  /\b(live at|live in|live from|live recordings?|past live|unplugged|bbc sessions|peel sessions|audiotree|daytrotter|tiny desk|from the basement|in concert|mtv|remix|remixes|rmx|instrumental|instrumentals|acoustic|commentary|karaoke|tribute|in the style of|made famous by|lullaby|8-bit|ringtone|greatest hits|best of|anthology|compilation|rarities|b-sides|box set|complete recordings|complete collection|the singles|soundtrack|original score|film score|christmas|holiday|xmas|anniversary|deluxe|expanded|super deluxe|collector'?s edition|special edition|remastered|bonus track|reissue|legacy edition|oknotok|disk\s*2|disc\s*2)\b|\(\s*live\b[^)]*\)|\[\s*live\b[^\]]*\]|-\s*live\b/i;
+  /\b(live at|live in|live from|live recordings?|past live|unplugged|bbc sessions|peel sessions|audiotree|daytrotter|tiny desk|from the basement|in concert|mtv|itunes\s+(?:session|sessions|originals|festival|live)|apple\s+music\s+(?:session|sessions|home\s+session|originals|live)|spotify\s+(?:session|sessions|singles)|amazon\s+(?:music\s+)?originals|deezer\s+sessions?|siriusxm\s+sessions?|live\s+lounge|kexp|dj\s+mix|mixed\s+by|late\s+night\s+tales|dj-?kicks|fabriclive|back\s+to\s+mine|essential\s+mix|boiler\s+room|remix|remixes|rmx|instrumental|instrumentals|acoustic|commentary|karaoke|tribute|in the style of|made famous by|lullaby|8-bit|ringtone|greatest hits|best of|anthology|compilation|rarities|b-sides|box set|complete recordings|complete collection|the singles|soundtrack|original score|film score|christmas|holiday|xmas|anniversary|deluxe|expanded|super deluxe|collector'?s edition|special edition|remastered|bonus track|reissue|legacy edition|oknotok|disk\s*2|disc\s*2)\b|\(\s*live\b[^)]*\)|\[\s*live\b[^\]]*\]|-\s*live\b|:\s*live(?:\s*$|\s+(?:at|in|from|on|recording|recordings|album|ep|session|sessions|concert|tour|\d{4})\b)/i;
 
 const NON_MUSICAL_APPLE_GENRE_TOKENS = [
   'karaoke',
@@ -627,13 +627,22 @@ const MAX_BACKFILL_EPS = 6;
 const ADAPTIVE_LP_THRESHOLD = 6;
 const ARCHIVAL_BOX_MIN_TRACKS = 28;
 
-const cleanAlbumDisplayTitle = (raw: string): string =>
-  (raw || '')
+const EDITION_PAREN_RE =
+  /\s*\((?:(?:deluxe|expanded|remaster(?:ed)?|special|standard|international|collector'?s|super\s+deluxe|legacy|bonus\s+track(?:s)?|anniversary|reissue|apple\s+digital\s+master)\b[^)]*|(?:uk|us|japan(?:ese)?)\s+(?:version|edition|release|bonus|import)\b[^)]*|(?:explicit|clean)(?:\s+(?:version|edition))?|\d{4}\s+remaster(?:ed)?\b[^)]*|\d+(?:st|nd|rd|th)\s+anniversary\b[^)]*)\)/gi;
+const EDITION_BRACKET_RE =
+  /\s*\[(?:(?:deluxe|expanded|remaster(?:ed)?|special|standard|international|collector'?s|super\s+deluxe|legacy|bonus\s+track(?:s)?|anniversary|reissue|apple\s+digital\s+master)\b[^\]]*|(?:uk|us|japan(?:ese)?)\s+(?:version|edition|release|bonus|import)\b[^\]]*|(?:explicit|clean)(?:\s+(?:version|edition))?|\d{4}\s+remaster(?:ed)?\b[^\]]*|\d+(?:st|nd|rd|th)\s+anniversary\b[^\]]*)\]/gi;
+
+export const cleanAlbumDisplayTitle = (raw: string): string => {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const cleaned = trimmed
     .replace(/\s+-\s+(ep|single)$/i, '')
-    .replace(/\s*\((?:deluxe|expanded|remastered|special|bonus track|anniversary)[^)]*\)/gi, '')
-    .replace(/\s*\[(?:deluxe|expanded|remastered|special|bonus track|anniversary)[^\]]*\]/gi, '')
+    .replace(EDITION_PAREN_RE, '')
+    .replace(EDITION_BRACKET_RE, '')
     .replace(/\s+/g, ' ')
     .trim();
+  return cleaned || trimmed;
+};
 
 const parseFourDigitYear = (raw?: string | null): number | null => {
   if (!raw || typeof raw !== 'string') return null;
@@ -890,7 +899,7 @@ export function buildUnifiedDiscographyWithCatalog(params: {
   if (rawCatalog.length === 0) {
     return sortDiscographyChronologically(
       spine.map((item) => ({
-        albumName: item.albumName,
+        albumName: cleanAlbumDisplayTitle(item.albumName) || item.albumName,
         releaseYear: item.releaseYear || '',
         ...(typeof item.itunesCollectionId === 'number' && item.itunesCollectionId > 0
           ? { itunesCollectionId: item.itunesCollectionId }
@@ -983,7 +992,7 @@ export function buildUnifiedDiscographyWithCatalog(params: {
         : matched?.collectionId;
 
     return {
-      albumName: item.albumName,
+      albumName: cleanAlbumDisplayTitle(item.albumName) || item.albumName,
       releaseYear: item.releaseYear || (matched ? String(parseFourDigitYear(matched.releaseDate) || '') : ''),
       ...(resolvedColId && resolvedColId > 0 ? { itunesCollectionId: resolvedColId } : {}),
       ...(item.previewUrl !== undefined ? { previewUrl: item.previewUrl } : {}),
