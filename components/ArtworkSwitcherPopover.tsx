@@ -99,6 +99,7 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
     setHasLoaded(false);
 
     fetchVerifiedArtistAlbumsForArtworkSwitcher({
+      artistName,
       itunesArtistId,
       countryIso,
       founded,
@@ -125,7 +126,7 @@ export const ArtworkSwitcherPopover: React.FC<ArtworkSwitcherPopoverProps> = ({
     return () => {
       ac.abort();
     };
-  }, [isOpen, itunesArtistId, countryIso, founded, discography, currentCollectionId, currentImageUrl]);
+  }, [isOpen, artistName, itunesArtistId, countryIso, founded, discography, currentCollectionId, currentImageUrl]);
 
   const hasCoords = Boolean(coords);
   useLayoutEffect(() => {

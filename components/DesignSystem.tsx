@@ -7767,9 +7767,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             {/* Spec Cards */}
                             <div className="space-y-4">
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">
-                                    <h4 className="text-sm font-medium text-white">Chronological Ascending Order</h4>
+                                    <h4 className="text-sm font-medium text-white">1:1 Parity &amp; Chronological Order</h4>
                                     <p className="text-xs text-zinc-400 leading-relaxed">
-                                        Covers sort strictly oldest-first by release year (mirroring Deep Cuts <code className="text-zinc-300 font-mono">SELECTED WORKS</code>), breaking same-year ties by studio LP/EP before secondary/single releases, with undated items placed last. The <code className="text-zinc-300 font-mono">ACTIVE</code> badge highlights the current selection in its natural chronological position. Singles remain selectable here for visual hero cover art.
+                                        Covers mirror Deep Cuts <code className="text-zinc-300 font-mono">SELECTED WORKS</code> strictly oldest-first by release year (core studio LPs plus adaptive EPs and demos when core count is under 6), filtering out live sessions, mixes, and clutter while deduplicating identical sleeve art. The <code className="text-zinc-300 font-mono">ACTIVE</code> cover is always preserved, and sparse artists with fewer than 2 core covers fall back to clean singles.
                                     </p>
                                 </div>
                                 <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-1.5 zcene-print-keep">

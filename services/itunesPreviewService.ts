@@ -602,7 +602,7 @@ const EXPLICIT_EP_RE =
 const EXPLICIT_DEMO_RE = /\bdemo\b/i;
 
 const DISCOGRAPHY_BACKFILL_EXCLUDE_RE =
-  /\b(live at|live in|live from|live recordings?|past live|unplugged|bbc sessions|peel sessions|audiotree|daytrotter|tiny desk|from the basement|in concert|mtv|itunes\s+(?:session|sessions|originals|festival|live)|apple\s+music\s+(?:session|sessions|home\s+session|originals|live)|spotify\s+(?:session|sessions|singles)|amazon\s+(?:music\s+)?originals|deezer\s+sessions?|siriusxm\s+sessions?|live\s+lounge|kexp|dj\s+mix|mixed\s+by|late\s+night\s+tales|dj-?kicks|fabriclive|back\s+to\s+mine|essential\s+mix|boiler\s+room|remix|remixes|rmx|instrumental|instrumentals|acoustic|commentary|karaoke|tribute|in the style of|made famous by|lullaby|8-bit|ringtone|greatest hits|best of|anthology|compilation|rarities|b-sides|box set|complete recordings|complete collection|the singles|soundtrack|original score|film score|christmas|holiday|xmas|anniversary|deluxe|expanded|super deluxe|collector'?s edition|special edition|remastered|bonus track|reissue|legacy edition|oknotok|disk\s*2|disc\s*2)\b|\(\s*live\b[^)]*\)|\[\s*live\b[^\]]*\]|-\s*live\b|:\s*live(?:\s*$|\s+(?:at|in|from|on|recording|recordings|album|ep|session|sessions|concert|tour|\d{4})\b)/i;
+  /\b(live at|live in|live from|live recordings?|past live|unplugged|bbc sessions|peel sessions|audiotree|daytrotter|tiny desk|from the basement|in concert|mtv|itunes\s+(?:session|sessions|originals|festival|live)|apple\s+music\s+(?:session|sessions|home\s+session|originals|live)|spotify\s+(?:session|sessions|singles)|amazon\s+(?:music\s+)?originals|deezer\s+sessions?|siriusxm\s+sessions?|live\s+lounge|kexp|dj\s+mix|mixed\s+by|dub\s+mix(?:es)?|play\s+it\s+forward|promo\s+(?:single|ep|mix)|late\s+night\s+tales|dj-?kicks|fabriclive|back\s+to\s+mine|essential\s+mix|boiler\s+room|remix|remixes|rmx|instrumental|instrumentals|acoustic|commentary|karaoke|tribute|in the style of|made famous by|lullaby|8-bit|ringtone|greatest hits|best of|anthology|compilation|rarities|b-sides|box set|complete recordings|complete collection|the singles|soundtrack|original score|film score|christmas|holiday|xmas|anniversary|deluxe|expanded|super deluxe|collector'?s edition|special edition|remastered|bonus track|reissue|legacy edition|oknotok|disk\s*2|disc\s*2)\b|\(\s*live\b[^)]*\)|\[\s*live\b[^\]]*\]|-\s*live\b|:\s*live(?:\s*$|\s+(?:at|in|from|on|recording|recordings|album|ep|session|sessions|concert|tour|\d{4})\b)/i;
 
 const NON_MUSICAL_APPLE_GENRE_TOKENS = [
   'karaoke',
@@ -1135,12 +1135,26 @@ export async function fetchEnrichedDiscographyForArtist(params: {
   });
 }
 
+const normalizeArtworkDedupKey = (url?: string | null): string => {
+  if (!url || typeof url !== 'string') return '';
+  return url
+    .trim()
+    .split(/[?#]/)[0]
+    .replace(/\/\d+x\d+bb[^/]*$/i, '')
+    .toLowerCase();
+};
+
+const MAX_SWITCHER_COVERS = 36;
+
 /**
- * Fetches verified album covers strictly scoped to `itunesArtistId` (homonym-proof)
- * for the Tier 3 Deep Cut 1-Tap Cover Art Switcher.
- * Returns [] immediately if `itunesArtistId` is absent or invalid.
+ * Fetches verified cover art strictly scoped to `itunesArtistId` (homonym-proof)
+ * for the Tier 3 Deep Cut 1-Tap Cover Art Switcher, sharing 1:1 curation parity
+ * with `Selected Works` via `buildUnifiedDiscographyWithCatalog`.
+ * Always preserves the currently active cover and falls back to clean singles
+ * only for sparse artists with fewer than 2 core covers.
  */
 export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
+  artistName?: string;
   itunesArtistId?: number | null;
   countryIso?: string | null;
   founded?: string | null;
@@ -1162,22 +1176,26 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
 
   if (chosenEntries.length === 0) return [];
 
-  const foundedYear = parseFourDigitYear(params.founded);
-  const validArtworkEntries = chosenEntries.filter((e) => {
-    const art600 = upgradeItunesArtworkUrl(e.artworkUrl100, 600);
-    return Boolean(art600);
-  });
+  const catalogById = new Map<number, CachedArtistCatalogEntry>();
+  const validArtworkEntries: CachedArtistCatalogEntry[] = [];
+  for (const entry of chosenEntries) {
+    catalogById.set(entry.collectionId, entry);
+    if (upgradeItunesArtworkUrl(entry.artworkUrl100, 600)) {
+      validArtworkEntries.push(entry);
+    }
+  }
 
   if (validArtworkEntries.length === 0) return [];
 
-  let filteredEntries = validArtworkEntries;
+  const foundedYear = parseFourDigitYear(params.founded);
+  let postFormationEntries = validArtworkEntries;
   if (foundedYear !== null) {
     const postFormation = validArtworkEntries.filter((e) => {
       const releaseYr = parseFourDigitYear(e.releaseDate);
       return releaseYr !== null && releaseYr >= foundedYear - 1;
     });
     if (postFormation.length > 0) {
-      filteredEntries = postFormation;
+      postFormationEntries = postFormation;
     }
   }
 
@@ -1198,64 +1216,36 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
 
   const activeCollectionId = Number(params.currentCollectionId) > 0 ? Number(params.currentCollectionId) : null;
   const activeImageUrl = typeof params.currentImageUrl === 'string' ? params.currentImageUrl.trim() : '';
+  const activeArtworkKey = normalizeArtworkDedupKey(activeImageUrl);
 
-  const dedupedByNorm = new Map<string, CachedArtistCatalogEntry>();
-  for (const entry of filteredEntries) {
-    const existing = dedupedByNorm.get(entry.normName);
-    if (!existing) {
-      dedupedByNorm.set(entry.normName, entry);
-      continue;
-    }
-    const isEntryActive = activeCollectionId !== null && entry.collectionId === activeCollectionId;
-    const isExistingActive = activeCollectionId !== null && existing.collectionId === activeCollectionId;
-    if (isEntryActive && !isExistingActive) {
-      dedupedByNorm.set(entry.normName, entry);
-      continue;
-    }
-    if (isExistingActive && !isEntryActive) {
-      continue;
-    }
-    const entryInDiscog = discogByColId.has(entry.collectionId);
-    const existingInDiscog = discogByColId.has(existing.collectionId);
-    if (entryInDiscog && !existingInDiscog) {
-      dedupedByNorm.set(entry.normName, entry);
-      continue;
-    }
-    if (existingInDiscog && !entryInDiscog) {
-      continue;
-    }
-    const entryTracks = entry.trackCount ?? 0;
-    const existingTracks = existing.trackCount ?? 0;
-    if (entryTracks > existingTracks) {
-      dedupedByNorm.set(entry.normName, entry);
-    }
-  }
+  const isActiveCoverMatch = (collectionId: number, artworkUrl600: string): boolean => {
+    if (activeCollectionId !== null && collectionId === activeCollectionId) return true;
+    const artKey = normalizeArtworkDedupKey(artworkUrl600);
+    return Boolean(activeArtworkKey && artKey && artKey === activeArtworkKey);
+  };
 
-  const covers: Array<VerifiedArtistAlbumCover & { yearNum: number; typeRank: number }> = [];
-  for (const entry of dedupedByNorm.values()) {
+  type RankedCover = VerifiedArtistAlbumCover & { yearNum: number; artworkKey: string };
+
+  const buildCover = (
+    entry: CachedArtistCatalogEntry,
+    overrides?: { cleanTitle?: string; releaseYear?: string; isEssential?: boolean; isInDiscography?: boolean }
+  ): RankedCover | null => {
     const artworkUrl300 = upgradeItunesArtworkUrl(entry.artworkUrl100, 300);
     const artworkUrl600 = upgradeItunesArtworkUrl(entry.artworkUrl100, 600);
-    if (!artworkUrl300 || !artworkUrl600) continue;
-
-    const yearNum = parseFourDigitYear(entry.releaseDate) ?? 0;
+    if (!artworkUrl300 || !artworkUrl600) return null;
+    const entryYearNum = parseFourDigitYear(entry.releaseDate) ?? 0;
+    const overrideYearNum = parseFourDigitYear(overrides?.releaseYear) ?? 0;
+    const yearNum = overrideYearNum > 0 ? overrideYearNum : entryYearNum;
     const releaseYear = yearNum > 0 ? String(yearNum) : '';
     const discogMatch = discogByColId.get(entry.collectionId) || discogByNormTitle.get(entry.normName);
-    const isInDiscography = Boolean(discogMatch);
-    const isEssential = Boolean(discogMatch?.isEssential);
-    const isSecondary = SECONDARY_SWITCHER_ALBUM_RE.test(entry.rawName);
-    const isMultiTrack = (entry.trackCount ?? 0) >= 4;
+    const isInDiscography = overrides?.isInDiscography ?? Boolean(discogMatch);
+    const isEssential = overrides?.isEssential ?? Boolean(discogMatch?.isEssential);
+    const artworkKey = normalizeArtworkDedupKey(artworkUrl600);
 
-    let typeRank = 2;
-    if (isMultiTrack && !isSecondary) {
-      typeRank = 0;
-    } else if (isMultiTrack) {
-      typeRank = 1;
-    }
-
-    covers.push({
+    return {
       collectionId: entry.collectionId,
       collectionName: entry.rawName,
-      cleanTitle: cleanAlbumDisplayTitle(entry.rawName) || entry.rawName,
+      cleanTitle: overrides?.cleanTitle || cleanAlbumDisplayTitle(entry.rawName) || entry.rawName,
       releaseYear,
       artworkUrl300,
       artworkUrl600,
@@ -1264,8 +1254,91 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
       ...(isEssential ? { isEssential: true } : {}),
       ...(isInDiscography ? { isInDiscography: true } : {}),
       yearNum,
-      typeRank,
+      artworkKey,
+    };
+  };
+
+  const unified = buildUnifiedDiscographyWithCatalog({
+    discography: params.discography,
+    catalogEntries: chosenEntries,
+    artistName: params.artistName,
+    founded: params.founded,
+  });
+
+  const covers: RankedCover[] = [];
+  const seenCollectionIds = new Set<number>();
+  const artworkKeyToIndex = new Map<string, number>();
+  const seenNormNames = new Set<string>();
+
+  const addOrReplaceCover = (cover: RankedCover, replaceSameArtworkIfActive: boolean) => {
+    if (seenCollectionIds.has(cover.collectionId)) return;
+    if (cover.artworkKey && artworkKeyToIndex.has(cover.artworkKey)) {
+      const existingIdx = artworkKeyToIndex.get(cover.artworkKey)!;
+      const existing = covers[existingIdx];
+      const coverIsActive = isActiveCoverMatch(cover.collectionId, cover.artworkUrl600);
+      const existingIsActive = isActiveCoverMatch(existing.collectionId, existing.artworkUrl600);
+      if (replaceSameArtworkIfActive && coverIsActive && !existingIsActive) {
+        seenCollectionIds.delete(existing.collectionId);
+        covers[existingIdx] = cover;
+        seenCollectionIds.add(cover.collectionId);
+        const entry = catalogById.get(cover.collectionId);
+        if (entry?.normName) seenNormNames.add(entry.normName);
+      }
+      return;
+    }
+    artworkKeyToIndex.set(cover.artworkKey, covers.length);
+    covers.push(cover);
+    seenCollectionIds.add(cover.collectionId);
+    const entry = catalogById.get(cover.collectionId);
+    if (entry?.normName) seenNormNames.add(entry.normName);
+  };
+
+  // 1. Project unified Selected Works core releases
+  for (const item of unified) {
+    const colId = typeof item.itunesCollectionId === 'number' && item.itunesCollectionId > 0
+      ? item.itunesCollectionId
+      : undefined;
+    if (!colId) continue;
+    const entry = catalogById.get(colId);
+    if (!entry) continue;
+    const built = buildCover(entry, {
+      cleanTitle: item.albumName,
+      releaseYear: item.releaseYear,
+      isEssential: Boolean(item.isEssential),
+      isInDiscography: !item.isBackfilled,
     });
+    if (!built) continue;
+    addOrReplaceCover(built, true);
+  }
+
+  // 2. Safeguard 1: Always preserve the currently active cover so the ACTIVE badge never vanishes
+  const hasActiveCover = covers.some((c) => isActiveCoverMatch(c.collectionId, c.artworkUrl600));
+  if (!hasActiveCover && (activeCollectionId !== null || activeArtworkKey)) {
+    const activeEntry =
+      (activeCollectionId !== null ? catalogById.get(activeCollectionId) : undefined) ||
+      validArtworkEntries.find((e) => {
+        const art600 = upgradeItunesArtworkUrl(e.artworkUrl100, 600);
+        return Boolean(activeArtworkKey && normalizeArtworkDedupKey(art600) === activeArtworkKey);
+      });
+    if (activeEntry) {
+      const builtActive = buildCover(activeEntry);
+      if (builtActive) {
+        addOrReplaceCover(builtActive, true);
+      }
+    }
+  }
+
+  // 3. Safeguard 2: Sparse / single-only artist fallback (< 2 core covers) -> allow clean singles
+  if (covers.length < 2) {
+    for (const entry of postFormationEntries) {
+      if (seenCollectionIds.has(entry.collectionId)) continue;
+      if (seenNormNames.has(entry.normName)) continue;
+      if (isNonMusicalAppleGenre(entry.primaryGenreName)) continue;
+      if (DISCOGRAPHY_BACKFILL_EXCLUDE_RE.test(entry.rawName)) continue;
+      const built = buildCover(entry);
+      if (!built) continue;
+      addOrReplaceCover(built, false);
+    }
   }
 
   covers.sort((a, b) => {
@@ -1273,11 +1346,10 @@ export async function fetchVerifiedArtistAlbumsForArtworkSwitcher(params: {
     const bHasYear = b.yearNum > 0 ? 0 : 1;
     if (aHasYear !== bHasYear) return aHasYear - bHasYear;
     if (a.yearNum !== b.yearNum) return a.yearNum - b.yearNum;
-    if (a.typeRank !== b.typeRank) return a.typeRank - b.typeRank;
     return a.cleanTitle.localeCompare(b.cleanTitle);
   });
 
-  return covers.slice(0, 24).map(({ yearNum: _yn, typeRank: _tr, ...pub }) => pub);
+  return covers.slice(0, MAX_SWITCHER_COVERS).map(({ yearNum: _yn, artworkKey: _ak, ...pub }) => pub);
 }
 
 /**

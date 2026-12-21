@@ -1309,7 +1309,7 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
       expect(merged.every((m) => Boolean(m.artworkUrl100))).toBe(true);
     });
 
-    it('shares artistAlbumCatalogCache between Selected Works and Choose Cover Art (1 fetch) while keeping singles in Choose Cover Art', async () => {
+    it('shares artistAlbumCatalogCache between Selected Works and Choose Cover Art (1 fetch) with 1:1 parity excluding singles on full catalogs', async () => {
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
         ok: true,
         json: async () => ({
@@ -1318,7 +1318,7 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
               wrapperType: 'collection',
               artistId: 606060,
               collectionId: 601,
-              collectionName: 'Full Album',
+              collectionName: 'First Full Album',
               artworkUrl100: 'https://is1-ssl.mzstatic.com/s/601/100x100bb.jpg',
               releaseDate: '2022-01-01T07:00:00Z',
               trackCount: 10,
@@ -1332,6 +1332,15 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
               releaseDate: '2023-01-01T07:00:00Z',
               trackCount: 1,
             },
+            {
+              wrapperType: 'collection',
+              artistId: 606060,
+              collectionId: 603,
+              collectionName: 'Second Full Album',
+              artworkUrl100: 'https://is1-ssl.mzstatic.com/s/603/100x100bb.jpg',
+              releaseDate: '2024-01-01T07:00:00Z',
+              trackCount: 11,
+            },
           ],
         }),
       } as any);
@@ -1340,17 +1349,24 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
         itunesArtistId: 606060,
         artistName: 'Test Band',
         founded: '2020',
-        discography: [{ albumName: 'Full Album', releaseYear: '2022', itunesCollectionId: 601 }],
+        discography: [
+          { albumName: 'First Full Album', releaseYear: '2022', itunesCollectionId: 601 },
+          { albumName: 'Second Full Album', releaseYear: '2024', itunesCollectionId: 603 },
+        ],
       });
       const coverArt = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+        artistName: 'Test Band',
         itunesArtistId: 606060,
         founded: '2020',
-        discography: [{ albumName: 'Full Album', releaseYear: '2022', itunesCollectionId: 601 }],
+        discography: [
+          { albumName: 'First Full Album', releaseYear: '2022', itunesCollectionId: 601 },
+          { albumName: 'Second Full Album', releaseYear: '2024', itunesCollectionId: 603 },
+        ],
       });
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(selectedWorks.map((r) => r.itunesCollectionId)).toEqual([601]);
-      expect(coverArt.map((r) => r.collectionId)).toEqual([601, 602]);
+      expect(selectedWorks.map((r) => r.itunesCollectionId)).toEqual([601, 603]);
+      expect(coverArt.map((r) => r.collectionId)).toEqual([601, 603]);
     });
 
     it('renders 36px sleeve thumbnail with z-[25] inset bezel, print-safe overlay separation, onError fallback, and IntersectionObserver gating', async () => {
@@ -2142,6 +2158,160 @@ describe('V49.7 Zine 1-Tap Editorial Image Picker, Label Chip Fix & Deep Cut Art
         />
       );
       expect(screen.getByTestId('essential-listening-row-0').textContent).toContain('Symphony No. 40 in G minor, K. 550');
+    });
+
+    it('mirrors Selected Works in Choose Cover Art, excludes iTunes Live/Festival/Dub Mix/Play It Forward, dedupes identical sleeves, preserves ACTIVE cover, and falls back to clean singles when <2 core covers exist', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: any) => {
+        const url = String(input);
+        if (url.includes('id=707100')) {
+          return {
+            ok: true,
+            json: async () => ({
+              results: [
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1001,
+                  collectionName: 'Core LP One',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/shared-art/100x100bb.jpg',
+                  releaseDate: '2018-01-01T07:00:00Z',
+                  trackCount: 10,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1002,
+                  collectionName: 'Core LP Two',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/lp2/100x100bb.jpg',
+                  releaseDate: '2020-01-01T07:00:00Z',
+                  trackCount: 11,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1003,
+                  collectionName: 'Core LP Three (Identical Sleeve)',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/shared-art/100x100bb.jpg',
+                  releaseDate: '2021-01-01T07:00:00Z',
+                  trackCount: 9,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1004,
+                  collectionName: 'iTunes Live from London',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/live/100x100bb.jpg',
+                  releaseDate: '2019-01-01T07:00:00Z',
+                  trackCount: 8,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1005,
+                  collectionName: 'iTunes Festival: London 2012',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/fest/100x100bb.jpg',
+                  releaseDate: '2012-01-01T07:00:00Z',
+                  trackCount: 9,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1006,
+                  collectionName: 'Night Track (Dub Mix)',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/dub/100x100bb.jpg',
+                  releaseDate: '2022-01-01T07:00:00Z',
+                  trackCount: 8,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1007,
+                  collectionName: 'Play It Forward Promo',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/promo/100x100bb.jpg',
+                  releaseDate: '2023-01-01T07:00:00Z',
+                  trackCount: 7,
+                },
+                {
+                  wrapperType: 'collection',
+                  artistId: 707100,
+                  collectionId: 1008,
+                  collectionName: 'Active Non-Core Single - Single',
+                  artworkUrl100: 'https://is1-ssl.mzstatic.com/u/active-single/100x100bb.jpg',
+                  releaseDate: '2024-01-01T07:00:00Z',
+                  trackCount: 1,
+                },
+              ],
+            }),
+          } as any;
+        }
+        // Sparse artist with only 1 LP + clean singles + clutter single
+        return {
+          ok: true,
+          json: async () => ({
+            results: [
+              {
+                wrapperType: 'collection',
+                artistId: 707200,
+                collectionId: 2001,
+                collectionName: 'Only EP - EP',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/sp/ep/100x100bb.jpg',
+                releaseDate: '2024-01-01T07:00:00Z',
+                trackCount: 4,
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 707200,
+                collectionId: 2002,
+                collectionName: 'Debut Single - Single',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/sp/s1/100x100bb.jpg',
+                releaseDate: '2023-01-01T07:00:00Z',
+                trackCount: 1,
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 707200,
+                collectionId: 2003,
+                collectionName: 'Duplicate Art Single - Single',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/sp/s1/100x100bb.jpg',
+                releaseDate: '2023-06-01T07:00:00Z',
+                trackCount: 1,
+              },
+              {
+                wrapperType: 'collection',
+                artistId: 707200,
+                collectionId: 2004,
+                collectionName: 'Clutter (Dub Mix)',
+                artworkUrl100: 'https://is1-ssl.mzstatic.com/sp/dub/100x100bb.jpg',
+                releaseDate: '2025-01-01T07:00:00Z',
+                trackCount: 1,
+              },
+            ],
+          }),
+        } as any;
+      });
+
+      // Full-catalog artist: filters out clutter, dedupes identical sleeve art (keeps 1001, drops 1003), preserves ACTIVE 1008
+      const fullCovers = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+        artistName: 'Unified Band',
+        itunesArtistId: 707100,
+        founded: '2010',
+        currentCollectionId: 1008,
+        currentImageUrl: 'https://is1-ssl.mzstatic.com/u/active-single/600x600bb.jpg',
+        discography: [
+          { albumName: 'Core LP One', releaseYear: '2018', itunesCollectionId: 1001 },
+          { albumName: 'Core LP Two', releaseYear: '2020', itunesCollectionId: 1002 },
+        ],
+      });
+      expect(fullCovers.map((c) => c.collectionId)).toEqual([1001, 1002, 1008]);
+
+      // Sparse artist (< 2 core covers): falls back to clean single 2002, dedupes 2003, still excludes Dub Mix 2004
+      const sparseCovers = await fetchVerifiedArtistAlbumsForArtworkSwitcher({
+        artistName: 'New Band',
+        itunesArtistId: 707200,
+        founded: '2022',
+        discography: [{ albumName: 'Only EP', releaseYear: '2024', itunesCollectionId: 2001 }],
+      });
+      expect(sparseCovers.map((c) => c.collectionId)).toEqual([2002, 2001]);
     });
   });
 });
