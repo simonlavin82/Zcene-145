@@ -466,7 +466,7 @@ export function resolveFallbackCuratedSceneNameFromGenre(
 }
 
 /**
- * Resolves either a plain https:// string or a { url, caption } object
+ * Resolves either a plain https:// string or a { url, caption, credit } object
  * into a normalized ZineImageSlot, or null if invalid (stripping deprecated blockOffset).
  */
 export function resolveZineImageSlot(raw: unknown): ZineImageSlot | null {
@@ -483,16 +483,21 @@ export function resolveZineImageSlot(raw: unknown): ZineImageSlot | null {
     typeof candidate.caption === 'string'
       ? candidate.caption.replace(/\s+/g, ' ').trim().slice(0, 140)
       : '';
+  const credit =
+    typeof candidate.credit === 'string'
+      ? candidate.credit.replace(/\u2014/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120)
+      : '';
 
   return {
     url: validUrl,
     ...(caption ? { caption } : {}),
+    ...(credit ? { credit } : {}),
   };
 }
 
 /**
- * Serializes a ZineImageSlot back into plain URL string (when no caption)
- * or compact { url, caption } object for backward-compatible Firestore persistence.
+ * Serializes a ZineImageSlot back into plain URL string (when no caption or credit)
+ * or compact { url, caption?, credit? } object for backward-compatible Firestore persistence.
  */
 export function serializeZineImageEntry(
   slot: ZineImageSlot | null | undefined
@@ -502,10 +507,15 @@ export function serializeZineImageEntry(
     typeof slot.caption === 'string'
       ? slot.caption.replace(/\s+/g, ' ').trim().slice(0, 140)
       : '';
-  if (!caption) return slot.url;
+  const credit =
+    typeof slot.credit === 'string'
+      ? slot.credit.replace(/\u2014/g, '-').replace(/\s+/g, ' ').trim().slice(0, 120)
+      : '';
+  if (!caption && !credit) return slot.url;
   return {
     url: slot.url,
-    caption,
+    ...(caption ? { caption } : {}),
+    ...(credit ? { credit } : {}),
   };
 }
 
@@ -806,6 +816,7 @@ export function normalizeProjectScene(
     ...(normalizedZineTitle ? { zineTitle: normalizedZineTitle } : {}),
     ...(normalizedZineIntro ? { zineIntro: normalizedZineIntro } : {}),
     ...(normalizedZineImages ? { zineImages: normalizedZineImages } : {}),
+    ...(s.zineAutoImagesSeeded === true ? { zineAutoImagesSeeded: true } : {}),
     artistSnippets: s.artistSnippets && typeof s.artistSnippets === 'object' ? s.artistSnippets : {},
     centerOffset,
     status,

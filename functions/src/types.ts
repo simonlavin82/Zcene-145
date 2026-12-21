@@ -155,6 +155,7 @@ export interface SceneCenterOffset {
 export interface ZineImageSlot {
   url: string;
   caption?: string;
+  credit?: string;
   /** @deprecated Legacy column-level offset; migrated to block-indexed slot i + 1 by normalizeZineImages */
   blockOffset?: 0 | 1;
 }
@@ -182,6 +183,7 @@ export interface ProjectScene {
   zineTitle?: string;                 // Optional owner-curated custom editorial headline for this Scene in Zine view (defaults to scene seeds)
   zineIntro?: string;                 // Optional owner-curated intro / dedication note for this Scene's Zine editorial
   zineImages?: ZineEditorialImages;   // Optional up to MAX_ZINE_IMAGE_SLOTS (8) per-block Zine editorial image slots (url | { url, caption })
+  zineAutoImagesSeeded?: boolean;     // One-time lazy Wikidata P2850 auto-seed marker so removed photos never reappear
   artistSnippets?: Record<string, string>; // Scene-specific 1-sentence epicenter hooks keyed by canonical ID
   centerOffset: SceneCenterOffset;    // { x: 1000 + sceneIndex * 1050, y: 1000 }
   status: 'unmapped' | 'curating' | 'ready' | 'failed' | 'completed' | 'idle';
@@ -296,6 +298,7 @@ export interface Project {
   overarchingZineTitle?: string | null;            // Optional owner-curated custom H1 editorial headline for Overarching Zine (defaults to project.name)
   overarchingZineIntro?: string | null;            // Optional owner-curated intro / dedication note below H1 Zine title
   overarchingZineImages?: ZineEditorialImages;     // Optional up to MAX_ZINE_IMAGE_SLOTS (8) per-block image slots for Overarching Zine editorial
+  zineAutoImagesSeeded?: boolean;                  // One-time lazy Wikidata P2850 auto-seed marker so removed photos never reappear
   overarchingHistory?: Record<string, OverarchingHistoryEntry> | string | null; // Archived Overarching Zines keyed by sceneSignature
   crossSceneLinks?: string | CrossSceneLink[] | null; // Deterministic identity + AI sonic_lineage cross-scene bridges
   seedArtistIds?: string[];                        // Union of all scene.seedIds across all scenes
