@@ -2777,18 +2777,16 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                 <span />
               )}
               {onRemove && (
-                <Button
+                <button
                   type="button"
-                  variant="accent"
-                  size="sm"
-                  iconPosition="left"
                   data-testid="validation-remove-artist-btn"
                   disabled={removeDisabled}
                   onClick={onRemove}
+                  className="h-8 pl-2.5 pr-3.5 gap-1.5 text-xs font-medium rounded-xl border border-red-500/50 bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-[color,background-color,border-color,opacity,transform] touch-manipulation inline-flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 shrink-0 leading-none cursor-pointer"
                 >
                   <span className="material-symbols-outlined !text-[14px]">close</span>
                   <span>Remove</span>
-                </Button>
+                </button>
               )}
             </div>
           )}
@@ -3539,7 +3537,7 @@ export function ConsolidatedValidationModal({
                 onClick={handleRestoreRemoved}
                 className="!h-7 !px-2.5 text-zinc-300 hover:text-white shrink-0"
               >
-                Restore
+                Undo
               </Button>
             </div>
           )}
@@ -3576,9 +3574,9 @@ export function ConsolidatedValidationModal({
           {isCancelGuardOpen ? (
             <div
               data-testid="validation-cancel-guard-banner"
-              className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200/90 flex-shrink-0"
+              className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-900/50 flex items-start gap-2.5 text-xs text-amber-200/90 flex-shrink-0"
             >
-              <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0 mt-0.5">warning</span>
+              <span className="material-symbols-outlined text-amber-500 !text-[16px] shrink-0 mt-0.5">warning</span>
               <span className="leading-relaxed">
                 Canceling now forfeits your 1T lookup credit. Remove unverified artists above to continue with your verified {verifiedSceneNoun} instead.
               </span>
@@ -3589,9 +3587,9 @@ export function ConsolidatedValidationModal({
             hasAtLeastOneUnremovedError && (
               <div
                 data-testid="validation-remove-guidance-banner"
-                className="px-4 sm:px-5 py-2.5 bg-amber-950/25 border-t border-amber-500/25 flex items-center gap-2 text-xs text-amber-200/90 flex-shrink-0"
+                className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-300 flex-shrink-0"
               >
-                <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
+                <span className="material-symbols-outlined text-zinc-400 !text-[16px] shrink-0">info</span>
                 <span className="leading-snug">
                   {!isAdmin && effectiveCreditedTokens === 1
                     ? `Remove unverified artists above to continue with your verified ${verifiedSceneNoun} and keep your 1T lookup credit.`

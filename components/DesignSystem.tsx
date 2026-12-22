@@ -2812,9 +2812,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                    Irreversible confirmations (<strong>Delete Forever</strong>, <strong>Move to Trash</strong>, <strong>Exit without Saving</strong>, <strong>Clear</strong>) use <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;Button variant=&quot;destructive&quot; size=&quot;md&quot;&gt;</code> (<code className="text-zinc-300">bg-red-500 hover:bg-red-600 text-white</code>). Secondary soft-red outlined triggers (<strong>Clear Library</strong>, <strong>Overwrite Existing</strong>) pair <code className="text-zinc-300">border-red-500/50 bg-red-500/10 text-red-400</code> with explicit <code className="text-zinc-300">h-9 rounded-xl</code> height parity and a vertical 44px mobile touch halo (<code className="text-zinc-300">before:-inset-y-1</code>).
+                                    Irreversible confirmations (<strong>Delete Forever</strong>, <strong>Move to Trash</strong>, <strong>Exit without Saving</strong>, <strong>Clear</strong>) use <code className="text-primary bg-zinc-950 px-1 py-0.5 rounded font-mono">&lt;Button variant=&quot;destructive&quot; size=&quot;md&quot;&gt;</code> (<code className="text-zinc-300">bg-red-500 hover:bg-red-600 text-white</code>). Secondary soft-red outlined triggers (<strong>Clear Library</strong>, <strong>Overwrite Existing</strong>, <strong>Remove</strong>) pair <code className="text-zinc-300">border-red-500/50 bg-red-500/10 text-red-400</code> with explicit <code className="text-zinc-300">h-9 rounded-xl</code> height parity (or <code className="text-zinc-300">h-8 rounded-xl</code> inside cards) and a vertical 44px mobile touch halo (<code className="text-zinc-300">before:-inset-y-1</code>).
                                 </p>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 bg-zinc-900/30 p-8 rounded-xl border border-zinc-800">
+                                <div className="bg-zinc-900/30 p-8 rounded-xl border border-zinc-800 space-y-6">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                     <div className="space-y-4">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Default Status</p>
                                         <Button type="button" variant="destructive" size="md" fullWidth>
@@ -2850,6 +2851,31 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             </span>
                                         </div>
                                     </div>
+                                </div>
+                                <div className="border-t border-zinc-800/80 pt-6 space-y-4" data-testid="design-system-soft-destructive-specimen">
+                                    <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Secondary Soft-Red Outlined Trigger (Clear Library / Remove)</p>
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <button
+                                            type="button"
+                                            className="relative h-9 px-4 text-xs font-medium rounded-xl border border-red-500/50 bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-[color,background-color,border-color,opacity,transform] touch-manipulation inline-flex items-center justify-center active:scale-95 shrink-0 leading-none cursor-pointer before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] md:before:content-none"
+                                        >
+                                            Clear Library
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="h-8 pl-2.5 pr-3.5 gap-1.5 text-xs font-medium rounded-xl border border-red-500/50 bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-[color,background-color,border-color,opacity,transform] touch-manipulation inline-flex items-center justify-center active:scale-95 shrink-0 leading-none cursor-pointer"
+                                        >
+                                            <span className="material-symbols-outlined !text-[14px]">close</span>
+                                            <span>Remove</span>
+                                        </button>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        <span className="px-1.5 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-zinc-500 flex items-center gap-1.5">
+                                            <span className="w-2 h-2 rounded-sm bg-red-500/15 border border-red-500/50"></span>
+                                            border-red-500/50 bg-red-500/10 text-red-400
+                                        </span>
+                                    </div>
+                                </div>
                                 </div>
                             </div>
 
@@ -3710,7 +3736,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             onClick={() => setDemoValidationMode('cancel_guard')}
                                                             className="!h-7 !px-2.5 text-zinc-300 hover:text-white shrink-0"
                                                         >
-                                                            Restore
+                                                            Undo
                                                         </Button>
                                                     </div>
                                                 )}
@@ -3726,14 +3752,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                 </div>
                                                 {demoValidationMode === 'technical' && (
-                                                    <div className="px-4 sm:px-5 py-2.5 bg-amber-950/25 border-t border-amber-500/25 flex items-center gap-2 text-xs text-amber-200/90">
-                                                        <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
+                                                    <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-300">
+                                                        <span className="material-symbols-outlined text-zinc-400 !text-[16px] shrink-0">info</span>
                                                         <span className="leading-snug">Remove unverified artists above to continue with your verified scene.</span>
                                                     </div>
                                                 )}
                                                 {demoValidationMode === 'cancel_guard' && (
-                                                    <div className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200/90">
-                                                        <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0 mt-0.5">warning</span>
+                                                    <div className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-900/50 flex items-start gap-2.5 text-xs text-amber-200/90">
+                                                        <span className="material-symbols-outlined text-amber-500 !text-[16px] shrink-0 mt-0.5">warning</span>
                                                         <span className="leading-relaxed">Canceling now forfeits your 1T lookup credit. Remove unverified artists above to continue with your verified scene instead.</span>
                                                     </div>
                                                 )}
@@ -3852,7 +3878,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-6 leading-relaxed max-w-3xl">
-                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows. Errored cards in multi-artist batches surface a Tier 2 <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">Button variant=&quot;accent&quot; size=&quot;sm&quot;</code>) alongside <strong>Not this artist?</strong> below the warning box, while single-artist failures omit <strong>Remove</strong>.
+                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows. Errored cards in multi-artist batches surface a soft-red outlined secondary <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">border-red-500/50 bg-red-500/10 text-red-400</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">h-8 rounded-xl</code>) alongside <strong>Not this artist?</strong> below the warning box, while single-artist failures omit <strong>Remove</strong>.
                                 </p>
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                     {/* Standard Verified Artist Card */}

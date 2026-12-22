@@ -289,8 +289,12 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       );
 
       const removeBtn = screen.getByTestId('validation-remove-artist-btn');
-      expect(removeBtn.className).toContain('border-primary/70');
-      expect(screen.getByTestId('validation-remove-guidance-banner').textContent).toContain('1T lookup credit');
+      expect(removeBtn.className).toContain('border-red-500/50');
+      expect(removeBtn.className).toContain('bg-red-500/10');
+      expect(removeBtn.className).toContain('text-red-400');
+      const guidanceBanner = screen.getByTestId('validation-remove-guidance-banner');
+      expect(guidanceBanner.className).toContain('bg-zinc-950/90');
+      expect(guidanceBanner.textContent).toContain('1T lookup credit');
       expect(screen.getByTestId('validation-confirm-button')).toBeDisabled();
 
       fireEvent.click(removeBtn);
@@ -299,6 +303,7 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       expect(screen.getByTestId('validation-scope-update-banner').textContent).toContain(
         'Proceeding with 1 scene (single-scene Zcene, Bridge Scene removed) · 5T total (4T remaining after 1T credit)'
       );
+      expect(screen.getByTestId('validation-restore-removed-btn').textContent).toBe('Undo');
       expect(screen.getByTestId('validation-confirm-button')).not.toBeDisabled();
 
       // Late seeds update does not wipe user removal
@@ -382,7 +387,10 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
 
       // 1. Cancel button opens guard instead of closing
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(screen.getByTestId('validation-cancel-guard-banner')).toBeInTheDocument();
+      const cancelGuard = screen.getByTestId('validation-cancel-guard-banner');
+      expect(cancelGuard).toBeInTheDocument();
+      expect(cancelGuard.className).toContain('border-amber-900/50');
+      expect(cancelGuard.innerHTML).toContain('text-amber-500');
       expect(onCancel).not.toHaveBeenCalled();
 
       // Keep Editing clears guard
@@ -468,6 +476,8 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
 
       expect(dialogsSection).toContain('design-system-validation-modal-preview');
       expect(dialogsSection).toContain('design-system-failure-modal-preview');
+      expect(dsSrc).toContain('design-system-soft-destructive-specimen');
+      expect(dsSrc).toContain('border-red-500/50 bg-red-500/10 text-red-400');
       for (const tab of [
         'ds-validation-tab-${mode}',
         "'verified', 'escape', 'collision', 'unverified', 'technical', 'scope_updated', 'cancel_guard'",
