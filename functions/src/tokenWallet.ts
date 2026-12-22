@@ -429,7 +429,7 @@ export async function chargePreFlightLookupIfNeeded(params: {
   mode?: "initial_preflight" | "escape_hatch";
   expectedProjectCost?: number;
   seedLabel: string;
-}): Promise<{ charged: number; tokenBalance: number | null; curationSessionId: string }> {
+}): Promise<{ charged: number; tokenBalance: number | null; curationSessionId: string; txId: string | null }> {
   const { caller, seedLabel } = params;
   const mode = params.mode === "escape_hatch" ? "escape_hatch" : "initial_preflight";
   const expectedProjectCost: 5 | 10 = params.expectedProjectCost === 10 ? 10 : 5;
@@ -439,7 +439,7 @@ export async function chargePreFlightLookupIfNeeded(params: {
       : db.collection("curationSessions").doc().id;
 
   if (caller.isAdmin) {
-    return { charged: 0, tokenBalance: null, curationSessionId: sessionId };
+    return { charged: 0, tokenBalance: null, curationSessionId: sessionId, txId: null };
   }
 
   const userRef = db.collection("users").doc(caller.uid);
@@ -469,14 +469,18 @@ export async function chargePreFlightLookupIfNeeded(params: {
             initialPreFlightCallsUsed: callsUsed + 1,
             updatedAt: FieldValue.serverTimestamp(),
           });
-          return { charged: 0, tokenBalance: currentBalance };
+          return { charged: 0, tokenBalance: currentBalance, txId: null };
         }
       }
     }
 
     const fee = TOKEN_PRICING.PREFLIGHT_FLASH_FEE;
-    const minRequired =
-      mode === "initial_preflight" && !sessionSnap.exists ? expectedProjectCost : fee;
+    const prevSessionForGate = sessionSnap.exists ? sessionSnap.data() || {} : {};
+    const prevDeductedForGate = Math.max(0, Math.floor(Number(prevSessionForGate.preFlightTokensDeducted) || 0));
+    const isFreshInitialCharge =
+      mode === "initial_preflight" &&
+      (!sessionSnap.exists || (!prevSessionForGate.initialPreFlightCharged && prevDeductedForGate === 0));
+    const minRequired = isFreshInitialCharge ? expectedProjectCost : fee;
 
     if (currentBalance < minRequired) {
       throw new HttpsError(
@@ -539,13 +543,127 @@ export async function chargePreFlightLookupIfNeeded(params: {
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    return { charged: fee, tokenBalance: newBalance };
+    return { charged: fee, tokenBalance: newBalance, txId: txRef.id };
   });
 
   return {
     ...txResult,
     curationSessionId: sessionId,
   };
+}
+
+/**
+ * Atomically refunds a pre-flight or escape-hatch 1-Token lookup debit strictly on
+ * technical verification errors (Gemini exception/parse error, iTunes 429/5xx/timeout).
+ * Clean bouncer rejections (not-found) never invoke this helper.
+ */
+export async function refundPreFlightLookupOnTechnicalError(params: {
+  uid: string;
+  curationSessionId?: string;
+  debitTxId?: string | null;
+  mode: "initial_preflight" | "escape_hatch";
+  amount?: number;
+  reason?: string;
+  seedLabel?: string;
+}): Promise<{ refundedTokens: number; tokenBalance: number | null }> {
+  const { uid, curationSessionId, debitTxId, mode, reason } = params;
+  const safeAmount = Math.max(
+    0,
+    Math.floor(typeof params.amount === "number" ? params.amount : TOKEN_PRICING.PREFLIGHT_FLASH_FEE)
+  );
+  if (!uid || !curationSessionId || !debitTxId || safeAmount <= 0) {
+    return { refundedTokens: 0, tokenBalance: null };
+  }
+
+  const userRef = db.collection("users").doc(uid);
+  const sessionRef = db.collection("curationSessions").doc(curationSessionId);
+  const refundTxRef = userRef.collection("tokenTransactions").doc();
+
+  try {
+    return await db.runTransaction(async (tx) => {
+      const [userSnap, sessionSnap] = await Promise.all([tx.get(userRef), tx.get(sessionRef)]);
+      if (!sessionSnap.exists) {
+        return { refundedTokens: 0, tokenBalance: null };
+      }
+
+      const sData = sessionSnap.data() || {};
+      if (sData.uid !== uid) {
+        return { refundedTokens: 0, tokenBalance: null };
+      }
+      if (sData.status !== "preflight") {
+        return { refundedTokens: 0, tokenBalance: null };
+      }
+
+      const prevRefundedIds: string[] = Array.isArray(sData.refundedPreFlightTxIds)
+        ? sData.refundedPreFlightTxIds
+        : [];
+      if (prevRefundedIds.includes(debitTxId)) {
+        return { refundedTokens: 0, tokenBalance: null };
+      }
+
+      const prevPreFlightDeducted = Math.max(0, Math.floor(Number(sData.preFlightTokensDeducted) || 0));
+      if (prevPreFlightDeducted < safeAmount) {
+        return { refundedTokens: 0, tokenBalance: null };
+      }
+
+      const nextPreFlightDeducted = prevPreFlightDeducted - safeAmount;
+      const nextCreditable = Math.min(TOKEN_PRICING.MAX_CREDITABLE_PREFLIGHT, nextPreFlightDeducted);
+      const prevInitialCalls = Math.max(0, Math.floor(Number(sData.initialPreFlightCallsUsed) || 0));
+      const prevEscapeCalls = Math.max(0, Math.floor(Number(sData.escapeHatchCallsUsed) || 0));
+      const nextInitialCalls =
+        mode === "initial_preflight" ? Math.max(0, prevInitialCalls - 1) : prevInitialCalls;
+      const nextEscapeCalls =
+        mode === "escape_hatch" ? Math.max(0, prevEscapeCalls - 1) : prevEscapeCalls;
+      const nextInitialCharged =
+        mode === "initial_preflight"
+          ? nextInitialCalls > 0 && nextPreFlightDeducted > 0
+            ? Boolean(sData.initialPreFlightCharged)
+            : false
+          : Boolean(sData.initialPreFlightCharged);
+      const nextRefundedIds = [...prevRefundedIds, debitTxId];
+
+      tx.update(sessionRef, {
+        preFlightTokensDeducted: nextPreFlightDeducted,
+        creditablePreFlightTokens: nextCreditable,
+        initialPreFlightCallsUsed: nextInitialCalls,
+        initialPreFlightCharged: nextInitialCharged,
+        escapeHatchCallsUsed: nextEscapeCalls,
+        refundedPreFlightTxIds: nextRefundedIds,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      let newBalance: number | null = null;
+      if (userSnap.exists) {
+        const userData = userSnap.data() || {};
+        const prevBalance = Math.max(0, Math.floor(Number(userData.tokenBalance) || 0));
+        const prevSpent = Math.max(0, Math.floor(Number(userData.lifetimeTokensSpent) || 0));
+        newBalance = prevBalance + safeAmount;
+
+        tx.update(userRef, {
+          tokenBalance: newBalance,
+          lifetimeTokensSpent: Math.max(0, prevSpent - safeAmount),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        tx.set(refundTxRef, {
+          id: refundTxRef.id,
+          uid,
+          type: "refund_pipeline_error",
+          delta: safeAmount,
+          balanceAfter: newBalance,
+          curationSessionId,
+          refundedDebitTxId: debitTxId,
+          description: `Automatic Refund (Artist Lookup Technical Error${reason ? `: ${reason}` : ""})`,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+
+      return { refundedTokens: safeAmount, tokenBalance: newBalance };
+    });
+  } catch (err) {
+    console.error(`[TokenWallet] Failed to refund pre-flight lookup for session ${curationSessionId}:`, err);
+    return { refundedTokens: 0, tokenBalance: null };
+  }
 }
 
 /**

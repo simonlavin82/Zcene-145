@@ -779,7 +779,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoTopUpQty, setDemoTopUpQty] = useState<number>(100);
     const [demoTopUpWaiver, setDemoTopUpWaiver] = useState<boolean>(false);
     const [demoRenameInput, setDemoRenameInput] = useState<string>('Baltimore Hardcore Roots');
-    const [demoValidationMode, setDemoValidationMode] = useState<'verified' | 'escape' | 'collision' | 'unverified'>('escape');
+    const [demoValidationMode, setDemoValidationMode] = useState<'verified' | 'escape' | 'collision' | 'unverified' | 'technical' | 'scope_updated' | 'cancel_guard'>('escape');
     const [demoFailureMode, setDemoFailureMode] = useState<'full' | 'partial' | 'coverage'>('full');
     const [demoEscapeOrigin, setDemoEscapeOrigin] = useState<string>('');
     const [demoEscapeGenre, setDemoEscapeGenre] = useState<string>('');
@@ -3541,13 +3541,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Confirm Your Artists (max-w-lg)</span>
-                                                <span className="text-xs text-zinc-400">Unified recessed verification card, flattened hairline Escape Hatch, searchable Origin &amp; Genre comboboxes, and streamlined estimate strip.</span>
+                                                <span className="text-xs text-zinc-400">Unified verification cards, Escape Hatch comboboxes, multi-artist Remove recovery, technical-error refund notices, live scope and cost updates, and inline Cancel Credit Guard.</span>
                                             </div>
-                                            <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
-                                                {(['verified', 'escape', 'collision', 'unverified'] as const).map((mode) => (
+                                            <div className="flex flex-wrap items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
+                                                {(['verified', 'escape', 'collision', 'unverified', 'technical', 'scope_updated', 'cancel_guard'] as const).map((mode) => (
                                                     <button
                                                         key={mode}
                                                         type="button"
+                                                        data-testid={`ds-validation-tab-${mode}`}
                                                         onClick={() => setDemoValidationMode(mode)}
                                                         className={`px-2.5 py-1 rounded-md text-[10px] font-mono uppercase transition-colors cursor-pointer ${
                                                             demoValidationMode === mode
@@ -3555,7 +3556,19 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 : 'text-zinc-500 hover:text-zinc-300'
                                                         }`}
                                                     >
-                                                        {mode === 'escape' ? 'Escape Hatch' : mode === 'collision' ? 'Collision' : mode === 'unverified' ? 'Unverified' : 'Verified'}
+                                                        {mode === 'escape'
+                                                            ? 'Escape Hatch'
+                                                            : mode === 'collision'
+                                                                ? 'Collision'
+                                                                : mode === 'unverified'
+                                                                    ? 'Unverified'
+                                                                    : mode === 'technical'
+                                                                        ? 'Technical Error'
+                                                                        : mode === 'scope_updated'
+                                                                            ? 'Scope Updated'
+                                                                            : mode === 'cancel_guard'
+                                                                                ? 'Cancel Guard'
+                                                                                : 'Verified'}
                                                     </button>
                                                 ))}
                                             </div>
@@ -3597,6 +3610,49 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                             name="Unknown Demo Band"
                                                             origin=""
                                                             sceneLabels={['Scene 1']}
+                                                            onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                        />
+                                                    ) : demoValidationMode === 'technical' ? (
+                                                        <div className="flex flex-col gap-3.5">
+                                                            <ArtistVerificationCard
+                                                                name="Afraid To Die"
+                                                                origin="United Kingdom"
+                                                                genre="Hardcore Punk"
+                                                                sceneLabels={['Scene 1', 'Bridge Scene']}
+                                                                onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                            />
+                                                            <ArtistVerificationCard
+                                                                name="Banjax Brigade"
+                                                                origin=""
+                                                                sceneLabels={['Scene 2', 'Bridge Scene']}
+                                                                verificationError="Catalog verification is temporarily busy. Your 1 token was refunded. Please try again in a moment."
+                                                                onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                                onRemove={() => setDemoValidationMode('scope_updated')}
+                                                            />
+                                                        </div>
+                                                    ) : demoValidationMode === 'cancel_guard' ? (
+                                                        <div className="flex flex-col gap-3.5">
+                                                            <ArtistVerificationCard
+                                                                name="Afraid To Die"
+                                                                origin="United Kingdom"
+                                                                genre="Hardcore Punk"
+                                                                sceneLabels={['Scene 1', 'Bridge Scene']}
+                                                                onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                            />
+                                                            <ArtistVerificationCard
+                                                                name="Banjax Brigade"
+                                                                origin=""
+                                                                sceneLabels={['Scene 2', 'Bridge Scene']}
+                                                                verificationError={`Couldn't verify "Banjax Brigade". Zcene only maps artists with an established catalog. Check the spelling or try another act.`}
+                                                                onNotThisArtist={() => setDemoValidationMode('escape')}
+                                                                onRemove={() => setDemoValidationMode('scope_updated')}
+                                                            />
+                                                        </div>
+                                                    ) : demoValidationMode === 'scope_updated' ? (
+                                                        <ArtistVerificationCard
+                                                            name="Afraid To Die"
+                                                            origin="United Kingdom"
+                                                            genre="Hardcore Punk"
                                                             onNotThisArtist={() => setDemoValidationMode('escape')}
                                                         />
                                                     ) : (
@@ -3641,24 +3697,66 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         />
                                                     )}
                                                 </ModalBody>
+                                                {demoValidationMode === 'scope_updated' && (
+                                                    <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center justify-between gap-3 text-xs text-zinc-300">
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <span className="material-symbols-outlined text-primary !text-[15px] shrink-0">tune</span>
+                                                            <span className="leading-snug">Proceeding with 1 scene (single-scene Zcene, Bridge Scene removed) · 5T total (4T remaining after 1T credit)</span>
+                                                        </div>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setDemoValidationMode('cancel_guard')}
+                                                            className="!h-7 !px-2.5 text-zinc-300 hover:text-white shrink-0"
+                                                        >
+                                                            Restore
+                                                        </Button>
+                                                    </div>
+                                                )}
                                                 <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400">
                                                     <span className="material-symbols-outlined text-primary !text-[16px] shrink-0">hourglass_top</span>
                                                     <div className="flex items-center gap-1.5 flex-wrap">
                                                         <span>Estimated time:</span>
-                                                        <span className="text-zinc-200 font-medium">~3–5 minutes</span>
+                                                        <span className="text-zinc-200 font-medium">
+                                                            {demoValidationMode === 'technical' || demoValidationMode === 'cancel_guard'
+                                                                ? '~9–15 minutes (3 scenes queued, safe to leave tab)'
+                                                                : '~3–5 minutes'}
+                                                        </span>
                                                     </div>
                                                 </div>
+                                                {demoValidationMode === 'technical' && (
+                                                    <div className="px-4 sm:px-5 py-2.5 bg-amber-950/25 border-t border-amber-500/25 flex items-center gap-2 text-xs text-amber-200/90">
+                                                        <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
+                                                        <span className="leading-snug">Remove unverified artists above to continue with your verified scene.</span>
+                                                    </div>
+                                                )}
+                                                {demoValidationMode === 'cancel_guard' && (
+                                                    <div className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200/90">
+                                                        <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0 mt-0.5">warning</span>
+                                                        <span className="leading-relaxed">Canceling now forfeits your 1T lookup credit. Remove unverified artists above to continue with your verified scene instead.</span>
+                                                    </div>
+                                                )}
                                                 <ModalFooter>
-                                                    <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="primary"
-                                                        size="md"
-                                                        disabled={demoValidationMode === 'escape' || demoValidationMode === 'unverified'}
-                                                        className={demoValidationMode === 'escape' || demoValidationMode === 'unverified' ? 'opacity-50 cursor-not-allowed' : ''}
-                                                    >
-                                                        Confirm &amp; Generate
-                                                    </Button>
+                                                    {demoValidationMode === 'cancel_guard' ? (
+                                                        <>
+                                                            <Button type="button" variant="ghost" size="md" className="!px-4 text-zinc-300 hover:text-white" onClick={() => setDemoValidationMode('unverified')}>Cancel Anyway</Button>
+                                                            <Button type="button" variant="primary" size="md" onClick={() => setDemoValidationMode('verified')}>Keep Editing</Button>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Button type="button" variant="ghost" size="md" className="!px-4">Cancel</Button>
+                                                            <Button
+                                                                type="button"
+                                                                variant="primary"
+                                                                size="md"
+                                                                disabled={demoValidationMode === 'escape' || demoValidationMode === 'unverified' || demoValidationMode === 'technical'}
+                                                                className={demoValidationMode === 'escape' || demoValidationMode === 'unverified' || demoValidationMode === 'technical' ? 'opacity-50 cursor-not-allowed' : ''}
+                                                            >
+                                                                Confirm &amp; Generate
+                                                            </Button>
+                                                        </>
+                                                    )}
                                                 </ModalFooter>
                                             </ModalContainer>
                                         </div>
@@ -3754,7 +3852,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-6 leading-relaxed max-w-3xl">
-                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows.
+                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows. Errored cards in multi-artist batches surface a Tier 2 <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">Button variant=&quot;accent&quot; size=&quot;sm&quot;</code>) alongside <strong>Not this artist?</strong> below the warning box, while single-artist failures omit <strong>Remove</strong>.
                                 </p>
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                     {/* Standard Verified Artist Card */}

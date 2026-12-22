@@ -17,7 +17,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { COUNTRY_ISO_MAP, ISO_TO_COUNTRY_NAME } from '../shared/isoCountries';
 import { 
-  StackItem, Node, UserTaste, DisambiguationCandidateStub, 
+  StackItem, Node, UserTaste, DisambiguationCandidateStub, ProjectScene,
   ERA_MIN_BOUND, ERA_MAX_BOUND, 
   CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT,
   CANONICAL_STYLE_TAXONOMY, CANONICAL_STYLES_FLAT 
@@ -30,6 +30,7 @@ export type { ExpectedCurationSpeed };
 import { Waypoints } from 'lucide-react';
 import { formatSystemTimestamp } from '../utils/formatters';
 import { unlockAudioContext } from '../utils/curationNotifier';
+import { recomputePreFlightDraftAfterSeedRemoval } from '../utils/sceneUiUtils';
 import type { TokenModalDismissReason } from '../services/analyticsEvents';
 import { db, functions } from '../services/firebase';
 import { collection, getDocs } from 'firebase/firestore';
@@ -2595,6 +2596,7 @@ export interface PreFlightSeed {
   itunesArtistId?: number | null;
   rejectedItunesArtistIds?: number[];
   verificationError?: string | null;
+  verificationErrorType?: 'rejected' | 'technical';
   isCorrected?: boolean;
   correctedQuery?: string;
   originalQuery?: string;
@@ -2659,6 +2661,8 @@ export interface ArtistVerificationCardProps {
   verificationError?: string | null;
   isEditing?: boolean;
   onNotThisArtist?: () => void;
+  onRemove?: () => void;
+  removeDisabled?: boolean;
   editorSlot?: React.ReactNode;
 }
 
@@ -2673,9 +2677,12 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
   verificationError,
   isEditing = false,
   onNotThisArtist,
+  onRemove,
+  removeDisabled = false,
   editorSlot,
 }) => {
   const hasOrigin = Boolean(origin && origin.trim() !== '');
+  const isErroredCard = !hasOrigin && !isEditing && !isVerifyingOrigin;
   return (
     <div data-testid="artist-verification-card" className={`flex flex-col gap-2 ${MODAL_RECEIPT_CARD_CLASS}`}>
       <div className="flex flex-col">
@@ -2728,8 +2735,8 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
               </span>
             )}
 
-            {/* "Not this artist?" Escape Hatch */}
-            {onNotThisArtist && (
+            {/* "Not this artist?" Escape Hatch (healthy verified cards keep existing position) */}
+            {onNotThisArtist && !isErroredCard && (
               <div className="mt-2.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
                 <button
                   type="button"
@@ -2747,13 +2754,45 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
         )}
       </div>
 
-      {!hasOrigin && !isEditing && !isVerifyingOrigin && (
-        <div className="bg-amber-950/30 border border-amber-900/50 rounded-lg p-2.5 mt-1 flex items-start gap-2">
-          <span className="material-symbols-outlined text-amber-500 !text-[16px] mt-0.5">warning</span>
-          <p data-testid="validation-card-error" className="text-xs text-amber-200/90 leading-relaxed">
-            {verificationError || "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act."}
-          </p>
-        </div>
+      {isErroredCard && (
+        <>
+          <div className="bg-amber-950/30 border border-amber-900/50 rounded-lg p-2.5 mt-1 flex items-start gap-2">
+            <span className="material-symbols-outlined text-amber-500 !text-[16px] mt-0.5">warning</span>
+            <p data-testid="validation-card-error" className="text-xs text-amber-200/90 leading-relaxed">
+              {verificationError || "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act."}
+            </p>
+          </div>
+          {(onNotThisArtist || onRemove) && (
+            <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+              {onNotThisArtist ? (
+                <button
+                  type="button"
+                  onClick={onNotThisArtist}
+                  className="text-[11px] text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined !text-[13px]">help_outline</span>
+                  Not this artist?
+                </button>
+              ) : (
+                <span />
+              )}
+              {onRemove && (
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  iconPosition="left"
+                  data-testid="validation-remove-artist-btn"
+                  disabled={removeDisabled}
+                  onClick={onRemove}
+                >
+                  <span className="material-symbols-outlined !text-[14px]">close</span>
+                  <span>Remove</span>
+                </Button>
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -2762,7 +2801,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
 export interface ConsolidatedValidationModalProps {
   isOpen: boolean;
   seeds: PreFlightSeed[];
-  onConfirm: (updatedSeeds?: PreFlightSeed[]) => void | Promise<void>;
+  onConfirm: (updatedSeeds?: PreFlightSeed[], removedSeedKeys?: string[]) => void | Promise<void>;
   onCancel: () => void;
   curationSessionId?: string | null;
   isAdmin?: boolean;
@@ -2770,6 +2809,10 @@ export interface ConsolidatedValidationModalProps {
   expectedSpeed?: ExpectedCurationSpeed;
   onOpenTopUp?: (tierId?: TokenTopUpTierId) => void;
   uncachedScenesCount?: number;
+  draftScenes?: ProjectScene[];
+  uncuratedSceneIds?: string[];
+  autoManagedBridgeIds?: string[];
+  creditedPreFlightTokens?: 0 | 1;
 }
 
 export function ConsolidatedValidationModal({
@@ -2783,6 +2826,10 @@ export function ConsolidatedValidationModal({
   expectedSpeed,
   onOpenTopUp,
   uncachedScenesCount,
+  draftScenes,
+  uncuratedSceneIds,
+  autoManagedBridgeIds,
+  creditedPreFlightTokens,
 }: ConsolidatedValidationModalProps) {
   const [localSeeds, setLocalSeeds] = React.useState<PreFlightSeed[]>(seeds);
   const [editingKey, setEditingKey] = React.useState<string | null>(null);
@@ -2792,7 +2839,18 @@ export function ConsolidatedValidationModal({
   const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
   const [verificationError, setVerificationError] = React.useState<string | null>(null);
   const [needsTopUpForEscape, setNeedsTopUpForEscape] = React.useState<boolean>(false);
+  const [removedSeedKeys, setRemovedSeedKeys] = React.useState<Set<string>>(() => new Set());
+  const [isCancelGuardOpen, setIsCancelGuardOpen] = React.useState<boolean>(false);
   const bouncerErrorRef = React.useRef<HTMLDivElement | null>(null);
+
+  const getDedupeKey = (s: PreFlightSeed) => (s.id || s.query).trim().toLowerCase();
+
+  // Reset modal-local removals and cancel guard only when the dialog opens/closes
+  // so late-arriving parallel verification updates never wipe user removals.
+  React.useEffect(() => {
+    setRemovedSeedKeys(new Set());
+    setIsCancelGuardOpen(false);
+  }, [isOpen]);
 
   React.useEffect(() => {
     setLocalSeeds(seeds);
@@ -2808,6 +2866,106 @@ export function ConsolidatedValidationModal({
     }
   }, [verificationError]);
 
+  const initialUniqueArtistCount = React.useMemo(() => {
+    const keys = new Set<string>();
+    for (const s of localSeeds) {
+      keys.add(getDedupeKey(s));
+    }
+    return keys.size;
+  }, [localSeeds]);
+
+  const reconciledDraft = React.useMemo(() => {
+    if (!draftScenes || draftScenes.length === 0 || removedSeedKeys.size === 0) return null;
+    const effectiveUncuratedIds =
+      Array.isArray(uncuratedSceneIds) && uncuratedSceneIds.length > 0
+        ? uncuratedSceneIds
+        : draftScenes.map((sc, idx) => sc.sceneId || sc.id || `scene-${idx + 1}`);
+    return recomputePreFlightDraftAfterSeedRemoval({
+      allTargetScenes: draftScenes,
+      uncuratedSceneIds: effectiveUncuratedIds,
+      removedSeedKeys,
+      autoManagedBridgeIds: autoManagedBridgeIds || [],
+      preFlightSeeds: localSeeds,
+    });
+  }, [draftScenes, uncuratedSceneIds, removedSeedKeys, autoManagedBridgeIds, localSeeds]);
+
+  const visibleSeeds = React.useMemo(() => {
+    if (removedSeedKeys.size === 0) return localSeeds;
+    if (reconciledDraft) return reconciledDraft.survivingSeeds;
+    return localSeeds.filter((s) => !removedSeedKeys.has(getDedupeKey(s)));
+  }, [localSeeds, removedSeedKeys, reconciledDraft]);
+
+  const isSeedErrored = (seed: PreFlightSeed): boolean => {
+    if (seed.isVerifyingOrigin) return false;
+    if (seed.verificationError) return true;
+    if (seed.isAmbiguous) return false;
+    return !seed.predictedOrigin || seed.predictedOrigin.trim() === '' || seed.predictedOrigin === 'Unknown Origin';
+  };
+
+  const isSeedVerified = (seed: PreFlightSeed): boolean => {
+    if (seed.isVerifyingOrigin || isSeedErrored(seed)) return false;
+    if (seed.isAmbiguous) return Boolean(seed.selectedCandidateId);
+    return true;
+  };
+
+  const hasVerifyingSeeds = visibleSeeds.some((seed) => seed.isVerifyingOrigin);
+  const hasInvalidSeeds = visibleSeeds.some((seed) => {
+    if (seed.isVerifyingOrigin || seed.verificationError) return true;
+    if (seed.isAmbiguous) return !seed.selectedCandidateId;
+    return !seed.predictedOrigin || seed.predictedOrigin.trim() === '' || seed.predictedOrigin === 'Unknown Origin';
+  });
+  const hasAtLeastOneVerified = visibleSeeds.some(isSeedVerified);
+  const hasAtLeastOneUnremovedError = visibleSeeds.some(isSeedErrored);
+  const effectiveCreditedTokens: 0 | 1 = isAdmin ? 0 : (creditedPreFlightTokens ?? 0);
+  const shouldGuardCancel =
+    !isAdmin &&
+    effectiveCreditedTokens === 1 &&
+    !hasVerifyingSeeds &&
+    hasAtLeastOneVerified &&
+    hasAtLeastOneUnremovedError;
+
+  // Auto-clear inline Cancel Credit Guard whenever conditions no longer warrant it
+  React.useEffect(() => {
+    if (!shouldGuardCancel && isCancelGuardOpen) {
+      setIsCancelGuardOpen(false);
+    }
+  }, [shouldGuardCancel, isCancelGuardOpen]);
+
+  const handleCancelEdit = React.useCallback(() => {
+    setEditingKey(null);
+    setVerificationError(null);
+    setNeedsTopUpForEscape(false);
+  }, []);
+
+  const handleRequestCancel = React.useCallback(() => {
+    if (isSubmitting) return;
+    if (shouldGuardCancel) {
+      setIsCancelGuardOpen(true);
+      return;
+    }
+    onCancel();
+  }, [isSubmitting, shouldGuardCancel, onCancel]);
+
+  // Route Escape through the exact same guarded cancel handler as Cancel, X, and backdrop click
+  React.useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || isSubmitting) return;
+      e.preventDefault();
+      if (editingKey) {
+        handleCancelEdit();
+        return;
+      }
+      if (isCancelGuardOpen) {
+        setIsCancelGuardOpen(false);
+        return;
+      }
+      handleRequestCancel();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, editingKey, isCancelGuardOpen, handleCancelEdit, handleRequestCancel]);
+
   if (!isOpen) return null;
 
   const triggerTopUp = (tierId?: TokenTopUpTierId) => {
@@ -2818,7 +2976,22 @@ export function ConsolidatedValidationModal({
     }
   };
 
-  const getDedupeKey = (s: PreFlightSeed) => (s.id || s.query).trim().toLowerCase();
+  const handleRemoveSeed = (dedupeKey: string) => {
+    setRemovedSeedKeys((prev) => {
+      const next = new Set(prev);
+      next.add(dedupeKey);
+      return next;
+    });
+    if (editingKey === dedupeKey) {
+      handleCancelEdit();
+    }
+    setIsCancelGuardOpen(false);
+  };
+
+  const handleRestoreRemoved = () => {
+    setRemovedSeedKeys(new Set());
+    setIsCancelGuardOpen(false);
+  };
 
   const handleSelectCandidate = (seed: PreFlightSeed, candidate: DisambiguationCandidateStub) => {
     const targetDedupeKey = getDedupeKey(seed);
@@ -2842,12 +3015,6 @@ export function ConsolidatedValidationModal({
     setEditingKey(getDedupeKey(seed));
     setCustomOrigin('');
     setCustomGenre('');
-    setVerificationError(null);
-    setNeedsTopUpForEscape(false);
-  };
-
-  const handleCancelEdit = () => {
-    setEditingKey(null);
     setVerificationError(null);
     setNeedsTopUpForEscape(false);
   };
@@ -2927,6 +3094,7 @@ export function ConsolidatedValidationModal({
               itunesArtistId: resolvedItunesId,
               rejectedItunesArtistIds: nextRejectedIds,
               verificationError: null,
+              verificationErrorType: undefined,
               isCorrected: true,
               correctedQuery: hasNameChange ? data.id.trim() : s.correctedQuery,
               originalQuery: hasNameChange ? (s.originalQuery || s.query) : s.originalQuery,
@@ -2939,18 +3107,31 @@ export function ConsolidatedValidationModal({
         setEditingKey(null);
         setVerificationError(null);
         setNeedsTopUpForEscape(false);
+        setIsCancelGuardOpen(false);
       } else {
         setVerificationError("No matching artist found. Try a broader region or genre.");
       }
     } catch (err: any) {
       console.warn("[ConsolidatedValidationModal] Re-query bouncer rejected:", err);
+      const errCode = String(err?.code || '').toLowerCase();
+      const isTechnicalError =
+        errCode.includes('unavailable') ||
+        errCode.includes('internal') ||
+        errCode.includes('deadline-exceeded');
+      const rawMsg = typeof err?.message === 'string' ? err.message.replace(/^FirebaseError:\s*/i, '').trim() : '';
+      const hasSpecificTechnicalCopy =
+        rawMsg.length > 18 && !/^(unavailable|internal|deadline[\s_-]?exceeded)$/i.test(rawMsg);
+
       if (err?.message?.includes('INSUFFICIENT_TOKENS') || err?.code === 'functions/failed-precondition') {
         setNeedsTopUpForEscape(true);
         setVerificationError("1 Token needed for another lookup.");
-      } else if (err?.code === 'functions/unavailable' || err?.code === 'unavailable') {
-        setVerificationError("Catalog verification is temporarily busy. Please try again in a moment.");
+      } else if (isTechnicalError) {
+        setVerificationError(
+          hasSpecificTechnicalCopy
+            ? rawMsg.replace(/\u2014/g, ', ')
+            : "Catalog verification is temporarily busy. Please try again in a moment."
+        );
       } else {
-        const rawMsg = typeof err?.message === 'string' ? err.message.replace(/^FirebaseError:\s*/i, '').trim() : '';
         const isCatalogCopy =
           rawMsg.includes("Still couldn't verify") ||
           rawMsg.includes("Couldn't verify") ||
@@ -3072,16 +3253,15 @@ export function ConsolidatedValidationModal({
     );
   };
 
-  const hasVerifyingSeeds = localSeeds.some(seed => seed.isVerifyingOrigin);
-
+  const canRemoveErroredArtists = initialUniqueArtistCount > 1;
   const baseSpeed: ExpectedCurationSpeed =
     expectedSpeed ||
-    (localSeeds.length >= 2 ? 'deep' : localSeeds.every(s => s.isTopologyHit) ? 'instant' : 'deep');
-  const hasUncachedReplacement = localSeeds.some(s => s.isCorrected && !s.isTopologyHit);
+    (visibleSeeds.length >= 2 ? 'deep' : visibleSeeds.every(s => s.isTopologyHit) ? 'instant' : 'deep');
+  const hasUncachedReplacement = visibleSeeds.some(s => s.isCorrected && !s.isTopologyHit);
 
   // Track single-root scenes flipped from cached Topology Hit to uncached via Escape Hatch
   let escapeHatchUncachedDelta = 0;
-  if (typeof uncachedScenesCount === 'number') {
+  if (typeof uncachedScenesCount === 'number' && !reconciledDraft) {
     const propByScene = new Map<string, PreFlightSeed[]>();
     for (const s of seeds) {
       if (!s.sceneId) continue;
@@ -3090,7 +3270,7 @@ export function ConsolidatedValidationModal({
       propByScene.set(s.sceneId, list);
     }
     const localByScene = new Map<string, PreFlightSeed[]>();
-    for (const s of localSeeds) {
+    for (const s of visibleSeeds) {
       if (!s.sceneId) continue;
       const list = localByScene.get(s.sceneId) || [];
       list.push(s);
@@ -3103,27 +3283,24 @@ export function ConsolidatedValidationModal({
       }
     }
   }
-  const effectiveUncachedScenesCount =
-    typeof uncachedScenesCount === 'number' ? uncachedScenesCount + escapeHatchUncachedDelta : undefined;
+  const effectiveUncachedScenesCount = reconciledDraft
+    ? reconciledDraft.uncachedScenesCount
+    : typeof uncachedScenesCount === 'number'
+      ? uncachedScenesCount + escapeHatchUncachedDelta
+      : undefined;
 
   const effectiveSpeed: ExpectedCurationSpeed =
     hasUncachedReplacement || (typeof effectiveUncachedScenesCount === 'number' && effectiveUncachedScenesCount >= 1)
       ? 'deep'
       : baseSpeed;
 
-  const hasInvalidSeeds = localSeeds.some(seed => {
-    if (seed.isVerifyingOrigin || seed.verificationError) {
-      return true;
-    }
-    if (seed.isAmbiguous) {
-      return !seed.selectedCandidateId;
-    }
-    return !seed.predictedOrigin || seed.predictedOrigin.trim() === '' || seed.predictedOrigin === 'Unknown Origin';
-  });
+  const hasZeroRemaining =
+    visibleSeeds.length === 0 ||
+    (reconciledDraft !== null && reconciledDraft.uncuratedScenes.length === 0);
 
-  const isConfirmDisabled = hasInvalidSeeds || hasVerifyingSeeds || !!editingKey || isVerifying || isSubmitting;
+  const isConfirmDisabled = hasZeroRemaining || hasInvalidSeeds || hasVerifyingSeeds || !!editingKey || isVerifying || isSubmitting;
 
-  const distinctSceneIds = Array.from(new Set(localSeeds.map(s => s.sceneId).filter(Boolean)));
+  const distinctSceneIds = Array.from(new Set(visibleSeeds.map(s => s.sceneId).filter(Boolean)));
   const hasMultipleScenes = distinctSceneIds.length > 1;
 
   const deduplicatedGroups: Array<{
@@ -3132,7 +3309,7 @@ export function ConsolidatedValidationModal({
     sceneLabels: string[];
   }> = [];
   const groupByKey = new Map<string, { dedupeKey: string; seed: PreFlightSeed; sceneLabels: string[] }>();
-  for (const seed of localSeeds) {
+  for (const seed of visibleSeeds) {
     const dedupeKey = getDedupeKey(seed);
     let group = groupByKey.get(dedupeKey);
     if (!group) {
@@ -3146,20 +3323,67 @@ export function ConsolidatedValidationModal({
     }
   }
 
+  const verifiedSceneIds = new Set<string>();
+  visibleSeeds.forEach((s) => {
+    if (isSeedVerified(s)) {
+      verifiedSceneIds.add(s.sceneId || 'scene-1');
+    }
+  });
+  const verifiedSceneNoun = verifiedSceneIds.size <= 1 ? 'scene' : 'scenes';
+
+  const buildScopeUpdateCopy = (): string => {
+    if (reconciledDraft) {
+      const count = reconciledDraft.uncuratedScenes.length;
+      const singleSceneNote = count === 1 && reconciledDraft.initialUncuratedSceneCount > 1;
+      const bridgeRemovedNote = reconciledDraft.droppedBridgeCount > 0;
+      const singleSceneOnlySeedCount =
+        count === 1 ? reconciledDraft.survivingSeeds.length : 0;
+
+      const scopeDetails: string[] = [];
+      if (singleSceneNote) scopeDetails.push('single-scene Zcene');
+      if (bridgeRemovedNote) scopeDetails.push('Bridge Scene removed');
+      if (!singleSceneNote && count === 1 && singleSceneOnlySeedCount === 1) {
+        scopeDetails.push('1 root');
+      }
+      const detailSuffix = scopeDetails.length > 0 ? ` (${scopeDetails.join(', ')})` : '';
+      const scenePhrase = `Proceeding with ${count} ${count === 1 ? 'scene' : 'scenes'}${detailSuffix}`;
+
+      if (isAdmin) {
+        return `${scenePhrase} · Admin Bypass (0T)`;
+      }
+      const total = reconciledDraft.totalTokenCost;
+      if (effectiveCreditedTokens === 1) {
+        const remaining = Math.max(0, total - 1);
+        return `${scenePhrase} · ${total}T total (${remaining}T remaining after 1T credit)`;
+      }
+      return `${scenePhrase} · ${total}T total`;
+    }
+
+    const fallbackCount = deduplicatedGroups.length;
+    const basePhrase = `Proceeding with ${fallbackCount} ${fallbackCount === 1 ? 'artist' : 'artists'}`;
+    if (isAdmin) {
+      return `${basePhrase} · Admin Bypass (0T)`;
+    }
+    return effectiveCreditedTokens === 1
+      ? `${basePhrase} · 1T credit kept`
+      : basePhrase;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isConfirmDisabled) return;
     unlockAudioContext();
     setIsSubmitting(true);
     try {
-      await Promise.resolve(onConfirm(localSeeds));
+      const seedsToSubmit = reconciledDraft ? reconciledDraft.survivingSeeds : visibleSeeds;
+      await Promise.resolve(onConfirm(seedsToSubmit, Array.from(removedSeedKeys)));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <ModalBackdrop onClick={() => !isSubmitting && onCancel()} className="z-[1100]">
+    <ModalBackdrop onClick={handleRequestCancel} className="z-[1100]">
       <ModalContainer data-testid="validation-modal" className="relative z-[1150] max-h-[85vh] flex flex-col overflow-hidden">
         <form onSubmit={handleSubmit} className="flex flex-col w-full flex-1 min-h-0 overflow-hidden" onClick={e => e.stopPropagation()}>
           <ModalHeader className="flex-shrink-0">
@@ -3167,7 +3391,7 @@ export function ConsolidatedValidationModal({
               <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">checklist</span>
               <h3 className={MODAL_TITLE_CLASS}>Confirm Your Artists</h3>
             </div>
-            <ModalCloseButton disabled={isSubmitting} onClick={onCancel} />
+            <ModalCloseButton disabled={isSubmitting} onClick={handleRequestCancel} />
           </ModalHeader>
           <ModalBody className="p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto text-sm text-zinc-400">
             {hasVerifyingSeeds && (
@@ -3175,11 +3399,33 @@ export function ConsolidatedValidationModal({
                 Checking artist origins...
               </p>
             )}
+            {hasZeroRemaining ? (
+              <div
+                data-testid="validation-empty-removed-notice"
+                className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-4 text-center space-y-3"
+              >
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  No artists remaining. Restore removed artists or cancel to adjust your scenes in ROOTS.
+                </p>
+                <div className="flex justify-center">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-testid="validation-restore-removed-btn"
+                    onClick={handleRestoreRemoved}
+                  >
+                    Restore Artists
+                  </Button>
+                </div>
+              </div>
+            ) : (
             <div className="flex flex-col gap-3.5">
               {deduplicatedGroups.map(({ dedupeKey, seed, sceneLabels }) => {
                 const isAmbiguous = !!(seed.isAmbiguous && seed.candidates && seed.candidates.length > 1);
                 const isEditing = editingKey === dedupeKey;
                 const displaySceneLabels = hasMultipleScenes ? sceneLabels : undefined;
+                const showRemoveButton = canRemoveErroredArtists && isSeedErrored(seed);
 
                 if (isAmbiguous) {
                   return (
@@ -3267,13 +3513,37 @@ export function ConsolidatedValidationModal({
                     verificationError={seed.verificationError}
                     isEditing={isEditing}
                     onNotThisArtist={() => handleStartEdit(seed)}
+                    onRemove={showRemoveButton ? () => handleRemoveSeed(dedupeKey) : undefined}
+                    removeDisabled={isSubmitting}
                     editorSlot={renderEscapeHatchEditor(seed, false)}
                   />
                 );
               })}
             </div>
+            )}
           </ModalBody>
-          {!hasVerifyingSeeds && (
+          {removedSeedKeys.size > 0 && !hasZeroRemaining && (
+            <div
+              data-testid="validation-scope-update-banner"
+              className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center justify-between gap-3 text-xs text-zinc-300 flex-shrink-0"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-primary !text-[15px] shrink-0">tune</span>
+                <span className="leading-snug">{buildScopeUpdateCopy()}</span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-testid="validation-restore-removed-btn"
+                onClick={handleRestoreRemoved}
+                className="!h-7 !px-2.5 text-zinc-300 hover:text-white shrink-0"
+              >
+                Restore
+              </Button>
+            </div>
+          )}
+          {!hasVerifyingSeeds && !hasZeroRemaining && (
             <div
               data-testid="curation-time-estimate"
               className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400 flex-shrink-0"
@@ -3303,39 +3573,94 @@ export function ConsolidatedValidationModal({
               </div>
             </div>
           )}
+          {isCancelGuardOpen ? (
+            <div
+              data-testid="validation-cancel-guard-banner"
+              className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-500/40 flex items-start gap-2.5 text-xs text-amber-200/90 flex-shrink-0"
+            >
+              <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0 mt-0.5">warning</span>
+              <span className="leading-relaxed">
+                Canceling now forfeits your 1T lookup credit. Remove unverified artists above to continue with your verified {verifiedSceneNoun} instead.
+              </span>
+            </div>
+          ) : (
+            !hasVerifyingSeeds &&
+            hasAtLeastOneVerified &&
+            hasAtLeastOneUnremovedError && (
+              <div
+                data-testid="validation-remove-guidance-banner"
+                className="px-4 sm:px-5 py-2.5 bg-amber-950/25 border-t border-amber-500/25 flex items-center gap-2 text-xs text-amber-200/90 flex-shrink-0"
+              >
+                <span className="material-symbols-outlined text-amber-400 !text-[16px] shrink-0">info</span>
+                <span className="leading-snug">
+                  {!isAdmin && effectiveCreditedTokens === 1
+                    ? `Remove unverified artists above to continue with your verified ${verifiedSceneNoun} and keep your 1T lookup credit.`
+                    : `Remove unverified artists above to continue with your verified ${verifiedSceneNoun}.`}
+                </span>
+              </div>
+            )
+          )}
           <ModalFooter className="flex-shrink-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              disabled={isSubmitting}
-              onClick={onCancel}
-              className="!px-4"
-            >
-              Cancel
-            </Button>
-            <Button
-              data-testid="validation-confirm-button"
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={isConfirmDisabled}
-              className={`whitespace-nowrap ${isConfirmDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
-            >
-              {isSubmitting ? (
-                <>
-                  <span className="material-symbols-outlined !text-[15px] animate-spin">progress_activity</span>
-                  <span>Generating...</span>
-                </>
-              ) : hasVerifyingSeeds ? (
-                <>
-                  <span className="material-symbols-outlined !text-[15px] animate-spin">progress_activity</span>
-                  <span>Verifying Artists...</span>
-                </>
-              ) : (
-                <span>Confirm & Generate</span>
-              )}
-            </Button>
+            {isCancelGuardOpen ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="md"
+                  data-testid="validation-cancel-anyway-btn"
+                  disabled={isSubmitting}
+                  onClick={onCancel}
+                  className="!px-4 text-zinc-300 hover:text-white"
+                >
+                  Cancel Anyway
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  data-testid="validation-keep-editing-btn"
+                  disabled={isSubmitting}
+                  onClick={() => setIsCancelGuardOpen(false)}
+                >
+                  Keep Editing
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="md"
+                  disabled={isSubmitting}
+                  onClick={handleRequestCancel}
+                  className="!px-4"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  data-testid="validation-confirm-button"
+                  type="submit"
+                  variant="primary"
+                  size="md"
+                  disabled={isConfirmDisabled}
+                  className={`whitespace-nowrap ${isConfirmDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <span className="material-symbols-outlined !text-[15px] animate-spin">progress_activity</span>
+                      <span>Generating...</span>
+                    </>
+                  ) : hasVerifyingSeeds ? (
+                    <>
+                      <span className="material-symbols-outlined !text-[15px] animate-spin">progress_activity</span>
+                      <span>Verifying Artists...</span>
+                    </>
+                  ) : (
+                    <span>Confirm & Generate</span>
+                  )}
+                </Button>
+              </>
+            )}
           </ModalFooter>
         </form>
       </ModalContainer>

@@ -47,6 +47,7 @@ import {
 import {
   requireAuthenticatedCaller,
   chargePreFlightLookupIfNeeded,
+  refundPreFlightLookupOnTechnicalError,
   recordPreFlightApiUsage,
   settleCurationProjectTokens,
   refundProjectSettlementOnError,
@@ -675,6 +676,7 @@ export const validateSeedOriginCallable = onCall({
     seedLabel: effectiveLabel,
   });
 
+  try {
   const validationResult: any = await validateSeedOriginBackend(seed, { originHint, genreHint });
 
   // Persist Flash pre-flight micro-cost telemetry BEFORE any Rule 11 rejection or Box 4 cancellation
@@ -902,6 +904,39 @@ export const validateSeedOriginCallable = onCall({
     curationSessionId: lookupBilling.curationSessionId,
     tokenBalance: lookupBilling.tokenBalance,
   };
+  } catch (err: any) {
+    // Clean bouncer rejections (not-found) retain the 1-Token lookup fee.
+    if (err instanceof HttpsError && err.code === "not-found") {
+      throw err;
+    }
+
+    const isItunesUnavailable = err instanceof HttpsError && err.code === "unavailable";
+    const reason = isItunesUnavailable ? "itunes_unavailable" : "validation_service_error";
+    let wasRefunded = false;
+
+    if (lookupBilling.charged > 0 && lookupBilling.txId) {
+      const refundOutcome = await refundPreFlightLookupOnTechnicalError({
+        uid: caller.uid,
+        curationSessionId: lookupBilling.curationSessionId,
+        debitTxId: lookupBilling.txId,
+        mode: resolvedMode,
+        amount: lookupBilling.charged,
+        reason,
+        seedLabel: effectiveLabel,
+      });
+      wasRefunded = refundOutcome.refundedTokens > 0;
+    }
+
+    const errorMessage = isItunesUnavailable
+      ? wasRefunded
+        ? "Catalog verification is temporarily busy. Your 1 token was refunded. Please try again in a moment."
+        : "Catalog verification is temporarily busy. Please try again in a moment."
+      : wasRefunded
+        ? "Artist verification is temporarily unavailable. Your 1 token was refunded. Please try again in a moment."
+        : "Artist verification is temporarily unavailable. Please try again in a moment.";
+
+    throw new HttpsError("unavailable", errorMessage);
+  }
 });
 
 /**

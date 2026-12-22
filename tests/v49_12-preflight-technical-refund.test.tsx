@@ -1,0 +1,483 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
+import { ConsolidatedValidationModal, PreFlightSeed } from '../components/SharedModals';
+import { recomputePreFlightDraftAfterSeedRemoval } from '../utils/sceneUiUtils';
+import { createEmptyProjectScene, normalizeProjectScene } from '../shared/multiSceneUtils';
+import { ProjectScene } from '../types';
+
+const mockHttpsCallable = vi.fn();
+
+vi.mock('firebase/functions', () => ({
+  httpsCallable: (...args: any[]) => mockHttpsCallable(...args),
+}));
+
+vi.mock('../services/firebase', () => ({
+  db: {},
+  auth: {},
+  functions: {},
+}));
+
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn((_db, ...segments) => ({ path: segments.join('/') })),
+  getDocs: vi.fn(async () => ({ docs: [] })),
+}));
+
+const makeDraftScene = (
+  index: number,
+  seeds: string[],
+  opts?: { customName?: string; isCurated?: boolean }
+): ProjectScene =>
+  normalizeProjectScene(
+    {
+      ...createEmptyProjectScene(index),
+      customName: opts?.customName || '',
+      title: opts?.customName || seeds.join(', '),
+      name: opts?.customName || seeds.join(', '),
+      seedArtists: seeds.join('::'),
+      seedIds: seeds.map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
+      seedArtistIds: seeds.map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')),
+      discoveryFilters: {},
+      graphData: opts?.isCurated
+        ? { nodes: [{ id: 'curated-1', label: seeds[0] || 'Curated', type: 'artist', group: 1 }], links: [] }
+        : { nodes: [], links: [] },
+    },
+    index
+  );
+
+describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /design Parity', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('1. Part A Frontend Technical-Error Surfacing', () => {
+    it('surfaces backend unavailable refund copy verbatim and avoids bouncer fallback on internal/deadline errors in Escape Hatch', async () => {
+      const refundedMsg =
+        'Catalog verification is temporarily busy. Your 1 token was refunded. Please try again in a moment.';
+      mockHttpsCallable.mockReturnValueOnce(async () => {
+        const err: any = new Error(`FirebaseError: ${refundedMsg}`);
+        err.code = 'functions/unavailable';
+        throw err;
+      });
+
+      const seeds: PreFlightSeed[] = [
+        {
+          id: 'banjax-brigade',
+          query: 'Banjax Brigade',
+          predictedOrigin: '',
+          genre: '',
+          isKnownCacheHit: false,
+          verificationError: 'Initial check failed.',
+        },
+      ];
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          curationSessionId="sess-eh-1"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Not this artist?'));
+      const originInput = screen.getByLabelText('Origin / Country (required)');
+      fireEvent.change(originInput, { target: { value: 'United States' } });
+      fireEvent.click(screen.getByText('Apply'));
+
+      const bouncerError = await screen.findByTestId('bouncer-error');
+      expect(bouncerError.textContent).toContain(refundedMsg);
+      expect(bouncerError.textContent).not.toContain('\u2014');
+
+      // Non-specific internal error falls back to transient busy copy (never "No matching artist found")
+      mockHttpsCallable.mockReturnValueOnce(async () => {
+        const err: any = new Error('internal');
+        err.code = 'functions/internal';
+        throw err;
+      });
+      fireEvent.click(screen.getByText('Apply'));
+      await screen.findByText(/Catalog verification is temporarily busy\. Please try again in a moment\./);
+    });
+
+    it('keeps App.tsx technical-error handling aligned with verbatim unavailable copy and zero em-dashes', () => {
+      const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
+      expect(appSrc).toContain("errCode.includes('unavailable') ||");
+      expect(appSrc).toContain("errCode.includes('internal') ||");
+      expect(appSrc).toContain("errCode.includes('deadline-exceeded')");
+      expect(appSrc).toContain("verificationErrorType: 'technical'");
+      expect(appSrc).toContain("verificationErrorType: 'rejected'");
+      expect(appSrc).toContain('creditedPreFlightTokens={consolidatedValidationDialog?.creditedPreFlightTokens}');
+    });
+  });
+
+  describe('2. Part B recomputePreFlightDraftAfterSeedRemoval Reconciliation', () => {
+    it('recalculates 2-root single scene (10T -> 5T)', () => {
+      const scenes = [makeDraftScene(0, ['Radiohead', 'Banjax Brigade'])];
+      const seeds: PreFlightSeed[] = [
+        { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: 'UK', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+      ];
+      const res = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes: scenes,
+        uncuratedSceneIds: ['scene-1'],
+        removedSeedKeys: ['banjax-brigade'],
+        preFlightSeeds: seeds,
+      });
+      expect(res.scenes).toHaveLength(1);
+      expect(res.uncuratedScenes).toHaveLength(1);
+      expect(res.totalTokenCost).toBe(5);
+      expect(res.droppedBridgeCount).toBe(0);
+      expect(res.survivingSeeds).toHaveLength(1);
+      expect(res.survivingSeeds[0].id).toBe('radiohead');
+    });
+
+    it('prunes emptied scene in 2-scene board (10T -> 5T)', () => {
+      const scenes = [
+        makeDraftScene(0, ['Afraid To Die']),
+        makeDraftScene(1, ['Banjax Brigade']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: 'UK', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-2', sceneLabel: 'Scene 2', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+      ];
+      const res = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes: scenes,
+        uncuratedSceneIds: ['scene-1', 'scene-2'],
+        removedSeedKeys: ['banjax-brigade'],
+        preFlightSeeds: seeds,
+      });
+      expect(res.scenes).toHaveLength(1);
+      expect(res.totalTokenCost).toBe(5);
+      expect(res.droppedSceneCount).toBe(1);
+      expect(res.survivingSeeds.map((s) => s.id)).toEqual(['afraid-to-die']);
+    });
+
+    it('prunes orphaned auto-Bridge in 3-scene board (15T -> 5T single-scene Zcene)', () => {
+      const scenes = [
+        makeDraftScene(0, ['Afraid To Die']),
+        makeDraftScene(1, ['Afraid To Die', 'Banjax Brigade'], { customName: 'Bridge Scene' }),
+        makeDraftScene(2, ['Banjax Brigade']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: 'UK', isKnownCacheHit: false },
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Bridge Scene', predictedOrigin: 'UK', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Bridge Scene', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-3', sceneLabel: 'Scene 3', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+      ];
+      const res = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes: scenes,
+        uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3'],
+        removedSeedKeys: ['banjax-brigade'],
+        autoManagedBridgeIds: ['scene-2'],
+        preFlightSeeds: seeds,
+      });
+      expect(res.scenes).toHaveLength(1);
+      expect(res.droppedBridgeCount).toBe(1);
+      expect(res.totalTokenCost).toBe(5);
+      expect(res.survivingSeeds).toHaveLength(1);
+      expect(res.survivingSeeds[0].sceneId).toBe('scene-1');
+    });
+
+    it('prunes flanking auto-Bridges in 5-scene board (25T -> 10T, no surprise Bridge insertion)', () => {
+      const scenes = [
+        makeDraftScene(0, ['Radiohead']),
+        makeDraftScene(1, ['Radiohead', 'Banjax Brigade'], { customName: 'Bridge Scene 1' }),
+        makeDraftScene(2, ['Banjax Brigade']),
+        makeDraftScene(3, ['Banjax Brigade', 'Fugazi'], { customName: 'Bridge Scene 2' }),
+        makeDraftScene(4, ['Fugazi']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: 'UK', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-3', sceneLabel: 'Scene 3', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+        { id: 'fugazi', query: 'Fugazi', sceneId: 'scene-5', sceneLabel: 'Scene 5', predictedOrigin: 'USA', isKnownCacheHit: false },
+      ];
+      const res = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes: scenes,
+        uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3', 'scene-4', 'scene-5'],
+        removedSeedKeys: ['banjax-brigade'],
+        autoManagedBridgeIds: ['scene-2', 'scene-4'],
+        preFlightSeeds: seeds,
+      });
+      expect(res.scenes).toHaveLength(2);
+      expect(res.droppedBridgeCount).toBe(2);
+      expect(res.totalTokenCost).toBe(10);
+      expect(res.survivingSeeds.map((s) => `${s.id}@${s.sceneId}`)).toEqual([
+        'radiohead@scene-1',
+        'fugazi@scene-2',
+      ]);
+    });
+
+    it('preserves already-curated scenes when pruning a bad draft scene', () => {
+      const scenes = [
+        makeDraftScene(0, ['Fugazi'], { isCurated: true }),
+        makeDraftScene(1, ['Banjax Brigade']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-2', sceneLabel: 'Scene 2', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+      ];
+      const res = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes: scenes,
+        uncuratedSceneIds: ['scene-2'],
+        removedSeedKeys: ['banjax-brigade'],
+        preFlightSeeds: seeds,
+      });
+      expect(res.scenes).toHaveLength(1);
+      expect(res.scenes[0].graphData?.nodes).toHaveLength(1);
+      expect(res.uncuratedScenes).toHaveLength(0);
+    });
+  });
+
+  describe('3. ConsolidatedValidationModal Remove, Scope Banner & Inline Cancel Credit Guard', () => {
+    it('hides Remove and skips Cancel Guard on single-artist failures (seeds.length === 1)', () => {
+      const onCancel = vi.fn();
+      const seeds: PreFlightSeed[] = [
+        {
+          id: 'banjax-brigade',
+          query: 'Banjax Brigade',
+          predictedOrigin: '',
+          isKnownCacheHit: false,
+          verificationError: "Couldn't verify this artist.",
+        },
+      ];
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          creditedPreFlightTokens={1}
+          onConfirm={vi.fn()}
+          onCancel={onCancel}
+        />
+      );
+
+      expect(screen.queryByTestId('validation-remove-artist-btn')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('validation-remove-guidance-banner')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByTestId('validation-cancel-guard-banner')).not.toBeInTheDocument();
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('supports prominent accent Remove, contextual guidance, Scope Update Strip, Restore, and survives late seeds updates', () => {
+      const onConfirm = vi.fn();
+      const draftScenes = [
+        makeDraftScene(0, ['Afraid To Die']),
+        makeDraftScene(1, ['Afraid To Die', 'Banjax Brigade'], { customName: 'Bridge Scene' }),
+        makeDraftScene(2, ['Banjax Brigade']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-1', sceneLabel: 'Scene 1', predictedOrigin: 'UK', genre: 'Hardcore Punk', isKnownCacheHit: false },
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Bridge Scene', predictedOrigin: 'UK', genre: 'Hardcore Punk', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Bridge Scene', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found.' },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-3', sceneLabel: 'Scene 3', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found.' },
+      ];
+
+      const { rerender } = render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          draftScenes={draftScenes}
+          uncuratedSceneIds={['scene-1', 'scene-2', 'scene-3']}
+          autoManagedBridgeIds={['scene-2']}
+          creditedPreFlightTokens={1}
+          onConfirm={onConfirm}
+          onCancel={vi.fn()}
+        />
+      );
+
+      const removeBtn = screen.getByTestId('validation-remove-artist-btn');
+      expect(removeBtn.className).toContain('border-primary/70');
+      expect(screen.getByTestId('validation-remove-guidance-banner').textContent).toContain('1T lookup credit');
+      expect(screen.getByTestId('validation-confirm-button')).toBeDisabled();
+
+      fireEvent.click(removeBtn);
+
+      expect(screen.queryByTestId('validation-remove-guidance-banner')).not.toBeInTheDocument();
+      expect(screen.getByTestId('validation-scope-update-banner').textContent).toContain(
+        'Proceeding with 1 scene (single-scene Zcene, Bridge Scene removed) · 5T total (4T remaining after 1T credit)'
+      );
+      expect(screen.getByTestId('validation-confirm-button')).not.toBeDisabled();
+
+      // Late seeds update does not wipe user removal
+      rerender(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={[...seeds]}
+          draftScenes={draftScenes}
+          uncuratedSceneIds={['scene-1', 'scene-2', 'scene-3']}
+          autoManagedBridgeIds={['scene-2']}
+          creditedPreFlightTokens={1}
+          onConfirm={onConfirm}
+          onCancel={vi.fn()}
+        />
+      );
+      expect(screen.getByTestId('validation-scope-update-banner')).toBeInTheDocument();
+
+      // Confirm passes surviving seeds and removed keys
+      fireEvent.click(screen.getByTestId('validation-confirm-button'));
+      expect(onConfirm).toHaveBeenCalledTimes(1);
+      const [submittedSeeds, submittedRemoved] = onConfirm.mock.calls[0];
+      expect(submittedSeeds.map((s: PreFlightSeed) => s.id)).toEqual(['afraid-to-die']);
+      expect(submittedRemoved).toEqual(['banjax-brigade']);
+
+      // Restore brings removed artist back
+      fireEvent.click(screen.getByTestId('validation-restore-removed-btn'));
+      expect(screen.queryByTestId('validation-scope-update-banner')).not.toBeInTheDocument();
+      expect(screen.getByTestId('validation-remove-artist-btn')).toBeInTheDocument();
+    });
+
+    it('omits 1T credit wording when creditedPreFlightTokens === 0 (auto-refunded technical error) and shows safe floor when all artists removed', () => {
+      const draftScenes = [
+        makeDraftScene(0, ['Bad One']),
+        makeDraftScene(1, ['Bad Two']),
+      ];
+      const seeds: PreFlightSeed[] = [
+        { id: 'bad-one', query: 'Bad One', sceneId: 'scene-1', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Busy' },
+        { id: 'bad-two', query: 'Bad Two', sceneId: 'scene-2', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Busy' },
+      ];
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          draftScenes={draftScenes}
+          uncuratedSceneIds={['scene-1', 'scene-2']}
+          creditedPreFlightTokens={0}
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+
+      // Remove first -> safe floor not hit yet, scope banner omits 1T credit
+      const removeBtns = screen.getAllByTestId('validation-remove-artist-btn');
+      fireEvent.click(removeBtns[0]);
+      expect(screen.getByTestId('validation-scope-update-banner').textContent).toContain('5T total');
+      expect(screen.getByTestId('validation-scope-update-banner').textContent).not.toContain('after 1T credit');
+
+      // Remove second -> safe floor locks Confirm disabled
+      fireEvent.click(screen.getByTestId('validation-remove-artist-btn'));
+      expect(screen.getByTestId('validation-empty-removed-notice')).toBeInTheDocument();
+      expect(screen.getByTestId('validation-confirm-button')).toBeDisabled();
+    });
+
+    it('routes Cancel, X, Backdrop click, and Escape through the inline Cancel Credit Guard when 1T credit is at risk', () => {
+      const onCancel = vi.fn();
+      const seeds: PreFlightSeed[] = [
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-1', predictedOrigin: 'UK', genre: 'Hardcore', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-2', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found.' },
+      ];
+
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          creditedPreFlightTokens={1}
+          onConfirm={vi.fn()}
+          onCancel={onCancel}
+        />
+      );
+
+      // 1. Cancel button opens guard instead of closing
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByTestId('validation-cancel-guard-banner')).toBeInTheDocument();
+      expect(onCancel).not.toHaveBeenCalled();
+
+      // Keep Editing clears guard
+      fireEvent.click(screen.getByTestId('validation-keep-editing-btn'));
+      expect(screen.queryByTestId('validation-cancel-guard-banner')).not.toBeInTheDocument();
+
+      // 2. X button opens guard
+      fireEvent.click(screen.getByLabelText('Close dialog'));
+      expect(screen.getByTestId('validation-cancel-guard-banner')).toBeInTheDocument();
+      expect(onCancel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('validation-keep-editing-btn'));
+
+      // 3. Backdrop click opens guard
+      const backdrop = document.querySelector('[data-modal-backdrop="true"]') as HTMLElement;
+      fireEvent.click(backdrop);
+      expect(screen.getByTestId('validation-cancel-guard-banner')).toBeInTheDocument();
+      expect(onCancel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('validation-keep-editing-btn'));
+
+      // 4. Escape key opens guard (cannot bypass!); second Escape closes guard cleanly without calling onCancel
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.getByTestId('validation-cancel-guard-banner')).toBeInTheDocument();
+      expect(onCancel).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByTestId('validation-cancel-guard-banner')).not.toBeInTheDocument();
+      expect(onCancel).not.toHaveBeenCalled();
+
+      // 5. Remove auto-clears guard
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.getByTestId('validation-cancel-guard-banner')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('validation-remove-artist-btn'));
+      expect(screen.queryByTestId('validation-cancel-guard-banner')).not.toBeInTheDocument();
+
+      // Restore and verify Cancel Anyway exits
+      fireEvent.click(screen.getByTestId('validation-restore-removed-btn'));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByTestId('validation-cancel-anyway-btn'));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('bypasses Cancel Guard immediately when creditedPreFlightTokens === 0 or isAdmin === true', () => {
+      const onCancel1 = vi.fn();
+      const seeds: PreFlightSeed[] = [
+        { id: 'afraid-to-die', query: 'Afraid To Die', sceneId: 'scene-1', predictedOrigin: 'UK', isKnownCacheHit: false },
+        { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-2', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Busy' },
+      ];
+
+      const { unmount } = render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          creditedPreFlightTokens={0}
+          onConfirm={vi.fn()}
+          onCancel={onCancel1}
+        />
+      );
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onCancel1).toHaveBeenCalledTimes(1);
+      unmount();
+
+      const onCancel2 = vi.fn();
+      render(
+        <ConsolidatedValidationModal
+          isOpen={true}
+          seeds={seeds}
+          isAdmin={true}
+          creditedPreFlightTokens={1}
+          onConfirm={vi.fn()}
+          onCancel={onCancel2}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onCancel2).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('4. /design Parity (DesignSystem.tsx)', () => {
+    it('exposes all 7 interactive Confirm Your Artists tabs, leaves Variant 6 untouched, and keeps zero em-dashes in dialogs', () => {
+      const dsSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf-8');
+      const dialogsStart = dsSrc.indexOf('<section id="dialogs">');
+      const dialogsEnd = dsSrc.indexOf('<section id="docs-navigation"');
+      const dialogsSection = dsSrc.slice(dialogsStart, dialogsEnd);
+
+      expect(dialogsSection).toContain('design-system-validation-modal-preview');
+      expect(dialogsSection).toContain('design-system-failure-modal-preview');
+      for (const tab of [
+        'ds-validation-tab-${mode}',
+        "'verified', 'escape', 'collision', 'unverified', 'technical', 'scope_updated', 'cancel_guard'",
+        'Technical Error',
+        'Scope Updated',
+        'Cancel Guard',
+      ]) {
+        expect(dialogsSection).toContain(tab);
+      }
+      expect(dialogsSection).not.toContain('\u2014');
+    });
+  });
+});

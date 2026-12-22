@@ -5181,7 +5181,6 @@ export const verifySeedInItunesCatalogBackend = async (
   );
 
   const deadline = Date.now() + Math.max(400, timeoutMs);
-  let hadAnySuccessfulHttp = false;
   let hadTransportOrRateError = false;
 
   const fetchProofJson = async (url: string): Promise<any | null> => {
@@ -5198,7 +5197,6 @@ export const verifySeedInItunesCatalogBackend = async (
         hadTransportOrRateError = true;
         return null;
       }
-      hadAnySuccessfulHttp = true;
       return await res.json();
     } catch {
       hadTransportOrRateError = true;
@@ -5225,7 +5223,7 @@ export const verifySeedInItunesCatalogBackend = async (
         };
       }
     }
-    if (!hadAnySuccessfulHttp && hadTransportOrRateError) {
+    if (hadTransportOrRateError) {
       return { verified: false, itunesArtistId: null, verifiedDisplayName: null, matchedReleases: [], itunesUnavailable: true, reason: 'itunes_unavailable' };
     }
     return { verified: false, itunesArtistId: null, verifiedDisplayName: null, matchedReleases: [], reason: 'no_classical_match' };
@@ -5263,7 +5261,10 @@ export const verifySeedInItunesCatalogBackend = async (
     });
 
   for (const storefront of storefrontsToTry) {
-    if (deadline - Date.now() <= 80) break;
+    if (deadline - Date.now() <= 80) {
+      hadTransportOrRateError = true;
+      break;
+    }
     const countryParam = storefront ? `&country=${encodeURIComponent(storefront)}&lang=en_us` : '';
     const primaryUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=musicArtist&limit=15${countryParam}`;
     const data = await fetchProofJson(primaryUrl);
@@ -5297,11 +5298,15 @@ export const verifySeedInItunesCatalogBackend = async (
 
     addQualifyingCandidates(rawResults);
 
-    if (candidateById.size === 0 && canTryOptionalThe && articleVariantName && deadline - Date.now() > 200) {
-      const variantUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(articleVariantName)}&entity=musicArtist&limit=15${countryParam}`;
-      const variantData = await fetchProofJson(variantUrl);
-      const variantResults: any[] = Array.isArray(variantData?.results) ? variantData.results : [];
-      addQualifyingCandidates(variantResults);
+    if (candidateById.size === 0 && canTryOptionalThe && articleVariantName) {
+      if (deadline - Date.now() > 200) {
+        const variantUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(articleVariantName)}&entity=musicArtist&limit=15${countryParam}`;
+        const variantData = await fetchProofJson(variantUrl);
+        const variantResults: any[] = Array.isArray(variantData?.results) ? variantData.results : [];
+        addQualifyingCandidates(variantResults);
+      } else {
+        hadTransportOrRateError = true;
+      }
     }
 
     const candidates = Array.from(candidateById.values()).sort((a: any, b: any) => {
@@ -5321,7 +5326,10 @@ export const verifySeedInItunesCatalogBackend = async (
     const topCandidates = candidates.slice(0, 3);
 
     for (const cand of topCandidates) {
-      if (deadline - Date.now() <= 80) break;
+      if (deadline - Date.now() <= 80) {
+        hadTransportOrRateError = true;
+        break;
+      }
       const candId = Number(cand.artistId);
       const lookupUrl = `https://itunes.apple.com/lookup?id=${candId}&entity=album&limit=25${countryParam}`;
       const lookupData = await fetchProofJson(lookupUrl);
@@ -5437,51 +5445,55 @@ export const verifySeedInItunesCatalogBackend = async (
     }
 
     // Step 3: 1-call entity=song conflation rescue for distinctive releases (only if Steps 1-2 missed)
-    if (distinctiveReleases.length > 0 && deadline - Date.now() > 250) {
-      const targetRel = distinctiveReleases[0];
-      const relYear = parseFoundedYear(targetRel.year);
-      const songQuery = `${cleanName} ${cleanSongQueryAlbumTitle(targetRel.title)}`.trim();
-      const songUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(songQuery)}&entity=song&limit=15${countryParam}`;
-      const songData = await fetchProofJson(songUrl);
-      const songResults: any[] = Array.isArray(songData?.results) ? songData.results : [];
-      const matchingTracks = songResults.filter((r: any) => {
-        if (!r || r.wrapperType !== 'track' || r.kind !== 'song') return false;
-        const tArtistId = Number(r.artistId);
-        if (!Number.isFinite(tArtistId) || tArtistId <= 0 || rejectedSet.has(tArtistId)) return false;
-        if (typeof r.artistName !== 'string' || r.artistName.trim().toLowerCase() === 'various artists') return false;
-        if (!artistNamesMatchWithOptionalThe(r.artistName, cleanName, { normalizeConjunctions: true })) return false;
-        const rGenre = String(r.primaryGenreName || '').trim();
-        const genreOk =
-          !rGenre ||
-          evaluateGenreMatch(rGenre, genre || '', disambiguationSnippet || '') ||
-          isCatalogCorroboratedNonHostileGenre(rGenre, genre || undefined);
-        if (!genreOk) return false;
-        const trackYear = parseFoundedYear(r.releaseDate);
-        if (foundedNum && trackYear && trackYear < foundedNum - 1) return false;
-        if (relYear && trackYear && Math.abs(trackYear - relYear) > 2) return false;
-        return (
-          titlesMatchFuzzy(String(r.collectionName || ''), targetRel.title, trackYear, relYear) ||
-          titlesMatchFuzzy(String(r.trackName || ''), targetRel.title, trackYear, relYear)
-        );
-      });
-      const uniqueIds = new Set(matchingTracks.map((t: any) => Number(t.artistId)));
-      if (uniqueIds.size === 1) {
-        const onlyId = Array.from(uniqueIds)[0];
-        const verifiedDisplayName = resolveVerifiedItunesArtistDisplayName(
-          matchingTracks.map((t: any) => t?.artistName),
-          cleanName
-        );
-        return {
-          verified: true,
-          itunesArtistId: onlyId,
-          verifiedDisplayName,
-          matchedReleases: [targetRel.title],
-        };
+    if (distinctiveReleases.length > 0) {
+      if (deadline - Date.now() > 250) {
+        const targetRel = distinctiveReleases[0];
+        const relYear = parseFoundedYear(targetRel.year);
+        const songQuery = `${cleanName} ${cleanSongQueryAlbumTitle(targetRel.title)}`.trim();
+        const songUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(songQuery)}&entity=song&limit=15${countryParam}`;
+        const songData = await fetchProofJson(songUrl);
+        const songResults: any[] = Array.isArray(songData?.results) ? songData.results : [];
+        const matchingTracks = songResults.filter((r: any) => {
+          if (!r || r.wrapperType !== 'track' || r.kind !== 'song') return false;
+          const tArtistId = Number(r.artistId);
+          if (!Number.isFinite(tArtistId) || tArtistId <= 0 || rejectedSet.has(tArtistId)) return false;
+          if (typeof r.artistName !== 'string' || r.artistName.trim().toLowerCase() === 'various artists') return false;
+          if (!artistNamesMatchWithOptionalThe(r.artistName, cleanName, { normalizeConjunctions: true })) return false;
+          const rGenre = String(r.primaryGenreName || '').trim();
+          const genreOk =
+            !rGenre ||
+            evaluateGenreMatch(rGenre, genre || '', disambiguationSnippet || '') ||
+            isCatalogCorroboratedNonHostileGenre(rGenre, genre || undefined);
+          if (!genreOk) return false;
+          const trackYear = parseFoundedYear(r.releaseDate);
+          if (foundedNum && trackYear && trackYear < foundedNum - 1) return false;
+          if (relYear && trackYear && Math.abs(trackYear - relYear) > 2) return false;
+          return (
+            titlesMatchFuzzy(String(r.collectionName || ''), targetRel.title, trackYear, relYear) ||
+            titlesMatchFuzzy(String(r.trackName || ''), targetRel.title, trackYear, relYear)
+          );
+        });
+        const uniqueIds = new Set(matchingTracks.map((t: any) => Number(t.artistId)));
+        if (uniqueIds.size === 1) {
+          const onlyId = Array.from(uniqueIds)[0];
+          const verifiedDisplayName = resolveVerifiedItunesArtistDisplayName(
+            matchingTracks.map((t: any) => t?.artistName),
+            cleanName
+          );
+          return {
+            verified: true,
+            itunesArtistId: onlyId,
+            verifiedDisplayName,
+            matchedReleases: [targetRel.title],
+          };
+        }
+      } else {
+        hadTransportOrRateError = true;
       }
     }
   }
 
-  if (!hadAnySuccessfulHttp && hadTransportOrRateError) {
+  if (hadTransportOrRateError) {
     return {
       verified: false,
       itunesArtistId: null,

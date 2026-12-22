@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('43 test suites (1163 unit/integration tests');
+      expect(runbookContent).toContain('45 test suites (1186 unit/integration tests');
+      expect(runbookContent).not.toContain('43 test suites (1163 unit/integration tests');
+      expect(runbookContent).not.toContain('1163 unit/integration tests');
       expect(runbookContent).not.toContain('43 test suites (1159 unit/integration tests');
       expect(runbookContent).not.toContain('1159 unit/integration tests');
       expect(runbookContent).not.toContain('42 test suites (1149 unit/integration tests');
@@ -869,7 +871,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('11 suites, 295 tests');
+      expect(runbookContent).toContain('12 suites, 305 tests');
+      expect(runbookContent).not.toContain('11 suites, 295 tests');
       expect(runbookContent).not.toContain('11 suites, 293 tests');
       expect(runbookContent).not.toContain('11 suites, 288 tests');
       expect(runbookContent).not.toContain('11 suites, 282 tests');
@@ -914,6 +917,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).toContain('npx vitest run tests/v49_8-onboarding-walkthrough.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v49_10-artwork-overscan-personal-note-and-auto-zine.test.tsx');
       expect(runbookContent).toContain('npx vitest run tests/v49_11-fluid-crates-and-route.test.tsx');
+      expect(runbookContent).toContain('cd functions && npx vitest run tests/preFlightTechnicalRefund.test.ts');
+      expect(runbookContent).toContain('npx vitest run tests/v49_12-preflight-technical-refund.test.tsx');
       expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');
@@ -968,6 +973,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         expect(docSurface).toContain('isCatalogVerifiedArtist');
         expect(docSurface).toContain('rejectedItunesArtistIds');
         expect(docSurface).toContain('UNVERIFIED_SEED_ENTITY');
+        expect(docSurface).toContain('refundPreFlightLookupOnTechnicalError');
+        expect(docSurface).toContain('recomputePreFlightDraftAfterSeedRemoval');
         expect(docSurface).toContain('pruneUnverifiedPeerArtistsFromGraph');
         expect(docSurface).toContain('buildArtistSearchTokens');
         expect(docSurface).toContain('normalizeScraperArtistName');

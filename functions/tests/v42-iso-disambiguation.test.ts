@@ -1464,6 +1464,36 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
         outageFetch.mockRestore();
       }
 
+      // V49.12: Mid-flow lookup outage (entity=musicArtist 200 OK, lookup?entity=album 429) -> itunesUnavailable: true
+      const midFlowFetch = vi.spyOn(global, 'fetch' as any).mockImplementation(async (url: string) => {
+        if (String(url).includes('entity=musicArtist')) {
+          return {
+            ok: true,
+            json: async () => ({
+              resultCount: 1,
+              results: [{ artistId: 12345, artistName: 'Fugazi', primaryGenreName: 'Alternative' }],
+            }),
+          } as any;
+        }
+        return { ok: false, status: 429 } as any;
+      });
+
+      try {
+        const midFlowRes = await verifySeedInItunesCatalogBackend({
+          artistName: 'Fugazi',
+          genre: 'Post-Hardcore',
+          origin: 'USA',
+          foundedYear: '1987',
+          knownReleases: [{ title: 'Repeater', year: '1990' }],
+          isEscapeHatch: false,
+        });
+        expect(midFlowRes.verified).toBe(false);
+        expect(midFlowRes.itunesUnavailable).toBe(true);
+        expect(midFlowRes.reason).toBe('itunes_unavailable');
+      } finally {
+        midFlowFetch.mockRestore();
+      }
+
       expect(pipelineSrc).toContain('if (proof.itunesUnavailable)');
       expect(pipelineSrc).toContain('throw new HttpsError("unavailable"');
       expect(pipelineSrc).toContain('throw new HttpsError("not-found", buildNotFoundMessage())');

@@ -46,6 +46,7 @@ import {
   pruneEmptyDraftScenes,
   pruneStaleDismissedBridgePairs,
   reconcileDraftBridgeScenes,
+  recomputePreFlightDraftAfterSeedRemoval,
   renumberDefaultBridgeScenes,
   reorderDraftScenesWithBridgeReconcile,
   resolveActiveNodesFromGraph,
@@ -1946,7 +1947,11 @@ const App: React.FC = () => {
     seeds: PreFlightSeed[];
     expectedSpeed?: ExpectedCurationSpeed;
     uncachedScenesCount?: number;
-    onConfirm: (updatedSeeds?: PreFlightSeed[]) => void;
+    draftScenes?: ProjectScene[];
+    uncuratedSceneIds?: string[];
+    autoManagedBridgeIds?: string[];
+    creditedPreFlightTokens?: 0 | 1;
+    onConfirm: (updatedSeeds?: PreFlightSeed[], removedSeedKeys?: string[]) => void;
     onCancel: () => void;
   } | null>(null);
   const [isPreFlightChecking, _setIsPreFlightChecking] = useState<boolean>(false);
@@ -6878,7 +6883,7 @@ const App: React.FC = () => {
         }, 0)];
 
     const prunedDraftResult = pruneEmptyDraftScenes(syncedTargetScenes);
-    const allTargetScenes: ProjectScene[] = prunedDraftResult.scenes;
+    let allTargetScenes: ProjectScene[] = prunedDraftResult.scenes;
     if (allTargetScenes.length === 0) {
       return;
     }
@@ -7060,7 +7065,7 @@ const App: React.FC = () => {
     try {
       const hasActiveFilters = hasActiveDiscoveryFilters(activeDiscoveryFilters);
 
-      const isBatchMultiScene = uncuratedOrDirtyScenes.length > 1;
+      let isBatchMultiScene = uncuratedOrDirtyScenes.length > 1;
       const isLiveSynthesis = hasActiveFilters || artistList.length > 1 || isBatchMultiScene;
 
       // 1. Silent Phase: Build PreFlightSeeds for all artists across all queued scenes
@@ -7274,7 +7279,7 @@ const App: React.FC = () => {
         const scIsAutoBridge = isAutoBridgeSceneForPricing(sc, allTargetScenes);
         return sum + computeBaseProjectTokenCost(scSeeds.length, scHasFilters, scIsAutoBridge);
       }, 0);
-      const projectTokenCost = aggregateBatchCost;
+      let projectTokenCost = aggregateBatchCost;
 
       const batchBridgeScenes = uncuratedOrDirtyScenes.filter((sc) =>
         isAutoBridgeSceneForPricing(sc, allTargetScenes)
@@ -7413,6 +7418,18 @@ const App: React.FC = () => {
           });
         };
 
+        let hasActivePreFlightCredit = false;
+        const updateModalCreditState = (credited: 0 | 1) => {
+          setConsolidatedValidationDialog(prev => {
+            if (!prev || validationRunIdRef.current !== currentRunId) return prev;
+            if (prev.creditedPreFlightTokens === credited) return prev;
+            return {
+              ...prev,
+              creditedPreFlightTokens: credited,
+            };
+          });
+        };
+
         if (!skipCacheLookup && uniqueUncachedSeeds.length > 0) {
           (async () => {
             const validate = httpsCallable(functions, 'validateSeedOriginCallable');
@@ -7501,6 +7518,7 @@ const App: React.FC = () => {
                     candidateId,
                     itunesArtistId: resolvedItunesArtistId,
                     verificationError: null,
+                    verificationErrorType: undefined,
                     isCorrected,
                     correctedQuery,
                     originalQuery,
@@ -7508,13 +7526,18 @@ const App: React.FC = () => {
                     isTopologyHit,
                   };
 
+                  hasActivePreFlightCredit = true;
+                  updateModalCreditState(1);
                   applyResolvedIdentityToSlots(s.id, resolvedIdentity, true);
                 } else {
+                  hasActivePreFlightCredit = true;
+                  updateModalCreditState(1);
                   applyResolvedIdentityToSlots(s.id, {
                     isVerifyingOrigin: false,
                     predictedOrigin: '',
                     genre: '',
                     verificationError: "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act.",
+                    verificationErrorType: 'rejected',
                   });
                 }
               } catch (e: any) {
@@ -7529,20 +7552,42 @@ const App: React.FC = () => {
                   return;
                 }
                 const errCode = String(e?.code || '').toLowerCase();
-                const isUnavailable = errCode.includes('unavailable');
+                const isTechnicalError =
+                  errCode.includes('unavailable') ||
+                  errCode.includes('internal') ||
+                  errCode.includes('deadline-exceeded');
                 const rawMsg = typeof e?.message === 'string' ? e.message.replace(/^FirebaseError:\s*/i, '').trim() : '';
-                const hasSpecificCopy = rawMsg.length > 18 && !/^not[\s_-]?found$/i.test(rawMsg);
-                const cleanErrorMsg = isUnavailable
-                  ? 'Catalog verification is temporarily busy. Please try again in a moment.'
-                  : (hasSpecificCopy
-                      ? rawMsg.replace(/\u2014/g, ', ')
-                      : "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act.");
-                applyResolvedIdentityToSlots(s.id, {
-                  isVerifyingOrigin: false,
-                  predictedOrigin: '',
-                  genre: '',
-                  verificationError: cleanErrorMsg,
-                });
+                if (isTechnicalError) {
+                  // Only claim an active 1T lookup credit if an earlier lookup already retained one;
+                  // auto-refunded technical errors leave creditedPreFlightTokens at 0 when no other lookup ran.
+                  const hasSpecificTechnicalCopy =
+                    rawMsg.length > 18 && !/^(unavailable|internal|deadline[\s_-]?exceeded)$/i.test(rawMsg);
+                  const cleanTechnicalMsg = hasSpecificTechnicalCopy
+                    ? rawMsg.replace(/\u2014/g, ', ')
+                    : 'Catalog verification is temporarily busy. Please try again in a moment.';
+                  updateModalCreditState(hasActivePreFlightCredit ? 1 : 0);
+                  applyResolvedIdentityToSlots(s.id, {
+                    isVerifyingOrigin: false,
+                    predictedOrigin: '',
+                    genre: '',
+                    verificationError: cleanTechnicalMsg,
+                    verificationErrorType: 'technical',
+                  });
+                } else {
+                  hasActivePreFlightCredit = true;
+                  updateModalCreditState(1);
+                  const hasSpecificCopy = rawMsg.length > 18 && !/^not[\s_-]?found$/i.test(rawMsg);
+                  const cleanErrorMsg = hasSpecificCopy
+                    ? rawMsg.replace(/\u2014/g, ', ')
+                    : "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act.";
+                  applyResolvedIdentityToSlots(s.id, {
+                    isVerifyingOrigin: false,
+                    predictedOrigin: '',
+                    genre: '',
+                    verificationError: cleanErrorMsg,
+                    verificationErrorType: 'rejected',
+                  });
+                }
               }
             }
           })();
@@ -7561,35 +7606,96 @@ const App: React.FC = () => {
             });
         setExpectedCurationSpeed(calculatedExpectedSpeed);
 
-        const confirmed = await new Promise<boolean>((resolve) => {
+        const initialUncuratedSceneIds = uncuratedOrDirtyScenes.map(
+          (sc, idx) => sc.sceneId || sc.id || `scene-${idx + 1}`
+        );
+        const modalResult = await new Promise<{
+          confirmed: boolean;
+          updatedSeeds?: PreFlightSeed[];
+          removedSeedKeys: string[];
+        }>((resolve) => {
           setConsolidatedValidationDialog({
             isOpen: true,
             seeds: initialModalSeeds,
             expectedSpeed: calculatedExpectedSpeed,
             uncachedScenesCount,
-            onConfirm: (updatedSeeds) => {
-              if (updatedSeeds) {
-                for (let idx = 0; idx < updatedSeeds.length; idx++) {
-                  cacheCandidatesPerSeed[idx] = updatedSeeds[idx];
-                }
-              }
+            draftScenes: allTargetScenes,
+            uncuratedSceneIds: initialUncuratedSceneIds,
+            autoManagedBridgeIds: Array.from(autoManagedBridgeIdsRef.current),
+            creditedPreFlightTokens: 0,
+            onConfirm: (updatedSeeds, removedSeedKeys) => {
               setConsolidatedValidationDialog(null);
-              resolve(true);
+              resolve({
+                confirmed: true,
+                updatedSeeds,
+                removedSeedKeys: Array.isArray(removedSeedKeys) ? removedSeedKeys : [],
+              });
             },
             onCancel: () => {
               validationRunIdRef.current++;
               setConsolidatedValidationDialog(null);
-              resolve(false);
+              resolve({ confirmed: false, removedSeedKeys: [] });
             }
           });
         });
 
         setIsPreFlightChecking(false);
 
-        if (!confirmed) {
-          // Rule 43: On Box 4 Cancel, 0T spent if cached; non-refundable 1T Flash fee retained if Flash ran.
+        if (!modalResult.confirmed) {
+          // Rule 43: On Box 4 Cancel, 0T spent if cached; 1T retained on clean rejection; auto-refunded on technical errors.
           resetAbortedPreFlightState();
           return;
+        }
+
+        if (modalResult.removedSeedKeys.length > 0) {
+          const reconciled = recomputePreFlightDraftAfterSeedRemoval({
+            allTargetScenes,
+            uncuratedSceneIds: initialUncuratedSceneIds,
+            removedSeedKeys: modalResult.removedSeedKeys,
+            autoManagedBridgeIds: autoManagedBridgeIdsRef.current,
+            preFlightSeeds: modalResult.updatedSeeds || cacheCandidatesPerSeed,
+          });
+          if (reconciled.uncuratedScenes.length === 0) {
+            resetAbortedPreFlightState();
+            return;
+          }
+          allTargetScenes = reconciled.scenes;
+          uncuratedOrDirtyScenes = reconciled.uncuratedScenes;
+          cacheCandidatesPerSeed = reconciled.survivingSeeds;
+          autoManagedBridgeIdsRef.current = reconciled.nextAutoManagedBridgeIds;
+          scenesRef.current = allTargetScenes;
+          setScenes(allTargetScenes);
+
+          const remappedLockedId = reconciled.sceneIdMap[lockedTargetSceneId];
+          if (remappedLockedId && uncuratedOrDirtyScenes.some(sc => (sc.sceneId || sc.id) === remappedLockedId)) {
+            lockedTargetSceneId = remappedLockedId;
+          } else {
+            lockedTargetSceneId = uncuratedOrDirtyScenes[0].sceneId || uncuratedOrDirtyScenes[0].id || 'scene-1';
+          }
+
+          if (
+            pendingMiddleInsertRef.current &&
+            !allTargetScenes.some(sc => (sc.sceneId || sc.id) === pendingMiddleInsertRef.current?.draftSceneId)
+          ) {
+            updatePendingMiddleInsert(null);
+          }
+
+          isBatchMultiScene = uncuratedOrDirtyScenes.length > 1;
+          projectTokenCost = reconciled.totalTokenCost;
+
+          const survivingTargetScene =
+            uncuratedOrDirtyScenes.find(sc => (sc.sceneId || sc.id) === lockedTargetSceneId) ||
+            uncuratedOrDirtyScenes[0];
+          const survivingSeedsForTarget = toSeedArtistsArray(survivingTargetScene?.seedArtists);
+          artists = survivingSeedsForTarget.join('::');
+          artistList = survivingSeedsForTarget.map(a => normalizeArtistId(a)).filter(Boolean);
+          activeDiscoveryFilters = overrideFilters
+            ? sanitizeDiscoveryFilters(overrideFilters)
+            : sanitizeDiscoveryFilters(survivingTargetScene?.discoveryFilters || {});
+        } else if (modalResult.updatedSeeds) {
+          for (let idx = 0; idx < modalResult.updatedSeeds.length; idx++) {
+            cacheCandidatesPerSeed[idx] = modalResult.updatedSeeds[idx];
+          }
         }
 
         // Safeguard 1: Step 4 confirmed: curation execution begins. Clear pending fork guards.
@@ -14654,8 +14760,12 @@ const App: React.FC = () => {
         isAdminPreview={isAdminPreview}
         expectedSpeed={consolidatedValidationDialog?.expectedSpeed}
         uncachedScenesCount={consolidatedValidationDialog?.uncachedScenesCount}
+        draftScenes={consolidatedValidationDialog?.draftScenes}
+        uncuratedSceneIds={consolidatedValidationDialog?.uncuratedSceneIds}
+        autoManagedBridgeIds={consolidatedValidationDialog?.autoManagedBridgeIds}
+        creditedPreFlightTokens={consolidatedValidationDialog?.creditedPreFlightTokens}
         onOpenTopUp={(tierId) => setSimulatedStripeModal({ isOpen: true, initialTierId: tierId || 'gbp_5' })}
-        onConfirm={(updatedSeeds) => consolidatedValidationDialog?.onConfirm(updatedSeeds)}
+        onConfirm={(updatedSeeds, removedSeedKeys) => consolidatedValidationDialog?.onConfirm(updatedSeeds, removedSeedKeys)}
         onCancel={() => consolidatedValidationDialog?.onCancel()}
       />
 

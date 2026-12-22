@@ -1,5 +1,6 @@
 import { DiscoveryFilters, ERA_MAX_BOUND, ERA_MIN_BOUND, GraphData, Node, ProjectScene } from '../types';
 import { hasActiveDiscoveryFilters } from '../services/cacheQualification';
+import { computeBaseProjectTokenCost } from '../shared/tokenEconomy';
 import {
   MAX_SCENES_PER_PROJECT,
   ProjectCardMetrics,
@@ -7,6 +8,7 @@ import {
   createEmptyProjectScene,
   getAllProjectSeedArtistsList,
   getSceneCenterOffset,
+  isAutoBridgeSceneForPricing,
   isCanonicalSeedMatch,
   isCrossoverSceneOnBoard,
   normalizeCanonicalEntityId,
@@ -1597,4 +1599,339 @@ export function computeUncachedScenesCount(
     }
   }
   return count;
+}
+
+export interface PreFlightRemovalSeedLike extends UncachedSceneSeedSlot {
+  query: string;
+  sceneLabel?: string;
+}
+
+export interface RecomputePreFlightRemovalParams<TSeed extends PreFlightRemovalSeedLike> {
+  allTargetScenes: ProjectScene[];
+  uncuratedSceneIds: string[];
+  removedSeedKeys: Iterable<string>;
+  autoManagedBridgeIds?: Iterable<string>;
+  preFlightSeeds: TSeed[];
+}
+
+export interface RecomputePreFlightRemovalResult<TSeed extends PreFlightRemovalSeedLike> {
+  scenes: ProjectScene[];
+  uncuratedScenes: ProjectScene[];
+  survivingSeeds: TSeed[];
+  sceneIdMap: Record<string, string>;
+  nextAutoManagedBridgeIds: Set<string>;
+  totalTokenCost: number;
+  uncachedScenesCount: number;
+  droppedBridgeCount: number;
+  droppedSceneCount: number;
+  initialUncuratedSceneCount: number;
+  didChange: boolean;
+}
+
+/**
+ * Pure Box 4 pre-flight draft reconciliation helper invoked both inside
+ * ConsolidatedValidationModal (live preview) and App.tsx on Confirm.
+ * Prune-only for untouched auto-managed Bridge Scenes: never auto-inserts new
+ * Bridge Scenes inside Box 4, while re-syncing surviving Bridge Scenes whose
+ * flanking neighbors both remain non-empty.
+ */
+export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightRemovalSeedLike>(
+  params: RecomputePreFlightRemovalParams<TSeed>
+): RecomputePreFlightRemovalResult<TSeed> {
+  const {
+    allTargetScenes,
+    uncuratedSceneIds,
+    removedSeedKeys,
+    autoManagedBridgeIds = [],
+    preFlightSeeds,
+  } = params;
+
+  const removedKeySet = new Set<string>();
+  for (const rawKey of removedSeedKeys) {
+    const clean = String(rawKey || '').trim().toLowerCase();
+    if (clean) removedKeySet.add(clean);
+  }
+
+  const uncuratedIdSet = new Set<string>(
+    (Array.isArray(uncuratedSceneIds) ? uncuratedSceneIds : [])
+      .map((id) => String(id || '').trim())
+      .filter(Boolean)
+  );
+  const autoBridgeIdSet = new Set<string>(
+    Array.from(autoManagedBridgeIds)
+      .map((id) => String(id || '').trim())
+      .filter(Boolean)
+  );
+
+  const safeScenes = Array.isArray(allTargetScenes) ? allTargetScenes : [];
+  const safeSeeds = Array.isArray(preFlightSeeds) ? preFlightSeeds : [];
+  const initialUncuratedSceneCount = safeScenes.filter((sc, idx) => {
+    const key = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+    return uncuratedIdSet.has(key);
+  }).length;
+
+  const getSeedKey = (s: PreFlightRemovalSeedLike): string =>
+    (s.id || s.query || '').trim().toLowerCase();
+
+  if (removedKeySet.size === 0 || safeScenes.length === 0) {
+    const identityMap: Record<string, string> = {};
+    safeScenes.forEach((sc, idx) => {
+      const sid = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+      identityMap[sid] = sid;
+    });
+    const uncuratedScenes = safeScenes.filter((sc, idx) => {
+      const sid = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+      return uncuratedIdSet.has(sid);
+    });
+    const totalTokenCost = uncuratedScenes.reduce((sum, sc) => {
+      const scSeeds = toSeedArtistsArray(sc?.seedArtists);
+      return (
+        sum +
+        computeBaseProjectTokenCost(
+          scSeeds.length,
+          hasActiveDiscoveryFilters(sc?.discoveryFilters),
+          isAutoBridgeSceneForPricing(sc, safeScenes)
+        )
+      );
+    }, 0);
+    return {
+      scenes: safeScenes,
+      uncuratedScenes,
+      survivingSeeds: safeSeeds,
+      sceneIdMap: identityMap,
+      nextAutoManagedBridgeIds: new Set(autoBridgeIdSet),
+      totalTokenCost,
+      uncachedScenesCount: computeUncachedScenesCount(uncuratedScenes, safeSeeds),
+      droppedBridgeCount: 0,
+      droppedSceneCount: 0,
+      initialUncuratedSceneCount,
+      didChange: false,
+    };
+  }
+
+  // Expand match keys from removed PreFlightSeeds so raw display names in seedArtists match cleanly
+  const removedMatchKeys = new Set<string>();
+  const removedCanonicalIds: string[] = [];
+  for (const key of removedKeySet) {
+    const normMatch = normalizeArtistMatchKey(key);
+    const normId = normalizeArtistId(key);
+    if (normMatch) removedMatchKeys.add(normMatch);
+    if (normId) removedCanonicalIds.push(normId);
+  }
+  for (const seed of safeSeeds) {
+    if (!removedKeySet.has(getSeedKey(seed))) continue;
+    for (const candidate of [seed.id, seed.query, seed.correctedQuery, seed.originalQuery, seed.candidateId]) {
+      if (!candidate) continue;
+      const normMatch = normalizeArtistMatchKey(candidate);
+      const normId = normalizeArtistId(candidate);
+      if (normMatch) removedMatchKeys.add(normMatch);
+      if (normId) removedCanonicalIds.push(normId);
+    }
+  }
+
+  const isRemovedSeedName = (rawName: string): boolean => {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) return false;
+    const lower = trimmed.toLowerCase();
+    if (removedKeySet.has(lower)) return true;
+    const matchKey = normalizeArtistMatchKey(trimmed);
+    if (matchKey && removedMatchKeys.has(matchKey)) return true;
+    const normId = normalizeArtistId(trimmed);
+    if (normId && removedCanonicalIds.length > 0 && isCanonicalSeedMatch(normId, removedCanonicalIds)) {
+      return true;
+    }
+    return false;
+  };
+
+  // Identify untouched auto-managed uncurated Bridge Scenes upfront
+  const isAutoBridgeFlags: boolean[] = safeScenes.map((sc, idx) => {
+    const scKey = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+    const isMapped = (sc?.graphData?.nodes?.length ?? 0) > 0;
+    if (isMapped) return false;
+    return autoBridgeIdSet.has(scKey) || isDraftUntouchedBridgeAtIndex(safeScenes, idx);
+  });
+
+  // Pass 1: Strip removed seeds from uncurated/dirty non-auto-bridge scenes
+  const pass1Scenes: ProjectScene[] = safeScenes.map((sc, idx) => {
+    const scKey = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+    const isMapped = (sc?.graphData?.nodes?.length ?? 0) > 0;
+    if (isMapped && !uncuratedIdSet.has(scKey)) {
+      return sc;
+    }
+    if (isAutoBridgeFlags[idx]) {
+      return sc;
+    }
+
+    const existingSeeds = toSeedArtistsArray(sc?.seedArtists);
+    const filteredSeeds = existingSeeds.filter((name) => !isRemovedSeedName(name));
+    if (filteredSeeds.length === existingSeeds.length) {
+      return sc;
+    }
+
+    const derivedIds = filteredSeeds.map((s) => normalizeArtistId(s)).filter(Boolean);
+    const existingSeedIds = Array.isArray(sc?.seedIds) ? sc.seedIds : [];
+    const nextSeedIds = derivedIds.map((derivedId, slotIdx) => {
+      const slotExisting = existingSeedIds[slotIdx];
+      if (slotExisting && isCanonicalSeedMatch(slotExisting, [derivedId])) {
+        return slotExisting;
+      }
+      const match = existingSeedIds.find((id) => isCanonicalSeedMatch(id, [derivedId]));
+      return match || derivedId;
+    });
+    const nextTitle =
+      sc.customName && sc.customName.trim()
+        ? sc.customName.trim()
+        : filteredSeeds.join(', ');
+
+    return normalizeProjectScene(
+      {
+        ...sc,
+        title: nextTitle,
+        name: nextTitle,
+        seedArtists: filteredSeeds.join('::'),
+        curatedSeedArtists: filteredSeeds.length > 0 ? filteredSeeds.join('::') : '',
+        seedIds: nextSeedIds,
+        seedArtistIds: nextSeedIds,
+      },
+      idx
+    );
+  });
+
+  // Pass 2: Prune-only check for untouched auto-managed Bridge Scenes
+  let droppedBridgeCount = 0;
+  const survivingPass2: ProjectScene[] = [];
+  const survivingPass2OrigKeys: string[] = [];
+  const survivingPass2IsAutoBridge: boolean[] = [];
+
+  for (let i = 0; i < pass1Scenes.length; i++) {
+    const sc = pass1Scenes[i];
+    const origKey = (sc?.sceneId || sc?.id || `scene-${i + 1}`).trim();
+    if (!isAutoBridgeFlags[i]) {
+      survivingPass2.push(sc);
+      survivingPass2OrigKeys.push(origKey);
+      survivingPass2IsAutoBridge.push(false);
+      continue;
+    }
+
+    const left = i > 0 ? pass1Scenes[i - 1] : null;
+    const right = i < pass1Scenes.length - 1 ? pass1Scenes[i + 1] : null;
+    const leftSeeds = left ? toSeedArtistsArray(left.seedArtists) : [];
+    const rightSeeds = right ? toSeedArtistsArray(right.seedArtists) : [];
+
+    if (!left || !right || leftSeeds.length === 0 || rightSeeds.length === 0) {
+      droppedBridgeCount++;
+      continue;
+    }
+
+    const combined = combineBridgeSeeds(leftSeeds, rightSeeds);
+    if (!combined.seedArtists) {
+      droppedBridgeCount++;
+      continue;
+    }
+
+    survivingPass2.push(
+      normalizeProjectScene(
+        {
+          ...sc,
+          seedArtists: combined.seedArtists,
+          curatedSeedArtists: combined.seedArtists,
+          seedIds: combined.seedIds,
+          seedArtistIds: combined.seedIds,
+        },
+        i
+      )
+    );
+    survivingPass2OrigKeys.push(origKey);
+    survivingPass2IsAutoBridge.push(true);
+  }
+
+  // Pass 3: Prune newly emptied draft scenes and canonicalize scene IDs / Bridge numbers
+  const prunedResult = pruneEmptyDraftScenes(survivingPass2);
+  const finalScenes = prunedResult.scenes;
+  const sceneIdMap: Record<string, string> = {};
+  const nextAutoManagedBridgeIds = new Set<string>();
+
+  for (let i = 0; i < survivingPass2.length; i++) {
+    const oldId = survivingPass2OrigKeys[i];
+    const pass2Id = (survivingPass2[i]?.sceneId || survivingPass2[i]?.id || `scene-${i + 1}`).trim();
+    const mappedId = prunedResult.sceneIdMap[pass2Id];
+    if (oldId && mappedId) {
+      sceneIdMap[oldId] = mappedId;
+      if (survivingPass2IsAutoBridge[i]) {
+        nextAutoManagedBridgeIds.add(mappedId);
+      }
+    }
+  }
+
+  // Remap uncurated scenes that survived
+  const survivingUncuratedIdSet = new Set<string>();
+  for (const origUncuratedId of uncuratedIdSet) {
+    const mappedId = sceneIdMap[origUncuratedId];
+    if (mappedId) survivingUncuratedIdSet.add(mappedId);
+  }
+  const uncuratedScenes = finalScenes.filter((sc, idx) => {
+    const sid = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+    return survivingUncuratedIdSet.has(sid);
+  });
+
+  // Remap surviving PreFlightSeeds (drop removed keys AND seeds from pruned scenes like orphaned Bridges)
+  const sceneByFinalId = new Map<string, { scene: ProjectScene; idx: number }>();
+  finalScenes.forEach((sc, idx) => {
+    const sid = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
+    sceneByFinalId.set(sid, { scene: sc, idx });
+  });
+
+  const survivingSeeds: TSeed[] = [];
+  for (const seed of safeSeeds) {
+    if (removedKeySet.has(getSeedKey(seed))) continue;
+    const origSeedSceneId = (seed.sceneId || '').trim();
+    if (origSeedSceneId) {
+      const mappedSceneId = sceneIdMap[origSeedSceneId];
+      if (!mappedSceneId) continue;
+      const meta = sceneByFinalId.get(mappedSceneId);
+      const customOrCurated =
+        meta?.scene?.customName?.trim() || meta?.scene?.curatedSceneName?.trim();
+      const nextSceneLabel = meta
+        ? customOrCurated
+          ? `Scene ${meta.idx + 1} • ${customOrCurated}`
+          : `Scene ${meta.idx + 1}`
+        : seed.sceneLabel;
+      survivingSeeds.push({
+        ...seed,
+        sceneId: mappedSceneId,
+        sceneLabel: nextSceneLabel,
+      });
+    } else {
+      survivingSeeds.push(seed);
+    }
+  }
+
+  const totalTokenCost = uncuratedScenes.reduce((sum, sc) => {
+    const scSeeds = toSeedArtistsArray(sc?.seedArtists);
+    return (
+      sum +
+      computeBaseProjectTokenCost(
+        scSeeds.length,
+        hasActiveDiscoveryFilters(sc?.discoveryFilters),
+        isAutoBridgeSceneForPricing(sc, finalScenes)
+      )
+    );
+  }, 0);
+
+  const uncachedScenesCount = computeUncachedScenesCount(uncuratedScenes, survivingSeeds);
+  const droppedSceneCount = Math.max(0, initialUncuratedSceneCount - uncuratedScenes.length);
+
+  return {
+    scenes: finalScenes,
+    uncuratedScenes,
+    survivingSeeds,
+    sceneIdMap,
+    nextAutoManagedBridgeIds,
+    totalTokenCost,
+    uncachedScenesCount,
+    droppedBridgeCount,
+    droppedSceneCount,
+    initialUncuratedSceneCount,
+    didChange: true,
+  };
 }
