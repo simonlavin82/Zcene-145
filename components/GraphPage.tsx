@@ -1,3 +1,4 @@
+import { rankArtistsByWordPrefix } from '../shared/artistWordPrefixMatch';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { GraphData, Node, ParsedArtist, View, NodeDetails, Link, ChatMessage, StackItem, DiscoveryFilters, UserTaste, CanvasNodeRef, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ERA_MIN_BOUND, ERA_MAX_BOUND, CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT } from '../types';
@@ -2643,78 +2644,71 @@ const GraphPage: React.FC<GraphPageProps> = ({
     };
   }, [searchTerm]);
 
-  const matchingLibraryArtists = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-    if (!query || !libraryArtists || libraryArtists.length === 0) return [];
+  type UnifiedArtistSuggestion = {
+    key: string;
+    name: string;
+    isInLibrary: boolean;
+  };
+
+  // V49.13: single unified, relevance-ranked list merging Library and Global Archive suggestions
+  const unifiedArtistSuggestions = useMemo<UnifiedArtistSuggestion[]>(() => {
+    const query = searchTerm.trim();
+    if (!query) return [];
 
     const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistMatchKey(s.name)));
-    const seenNorms = new Set<string>();
+    const byNorm = new Map<string, UnifiedArtistSuggestion>();
 
-    const startsWithMatches: ParsedArtist[] = [];
-    const containsMatches: ParsedArtist[] = [];
-
-    for (const artist of libraryArtists) {
+    // Merge Library first so duplicates preserve isInLibrary: true
+    for (const artist of libraryArtists || []) {
       if (!artist || !artist.name) continue;
       const norm = normalizeArtistMatchKey(artist.name);
-      if (!norm || selectedNorms.has(norm) || seenNorms.has(norm)) continue;
-      seenNorms.add(norm);
-
-      const lowerName = artist.name.toLowerCase();
-      if (lowerName.startsWith(query)) {
-        startsWithMatches.push(artist);
-      } else if (lowerName.includes(query)) {
-        containsMatches.push(artist);
-      }
+      if (!norm || selectedNorms.has(norm) || byNorm.has(norm)) continue;
+      byNorm.set(norm, { key: norm, name: artist.name, isInLibrary: true });
     }
 
-    startsWithMatches.sort((a, b) => a.name.localeCompare(b.name));
-    containsMatches.sort((a, b) => a.name.localeCompare(b.name));
-
-    return [...startsWithMatches, ...containsMatches].slice(0, 15);
-  }, [libraryArtists, searchTerm, selectedSeedArtists]);
-
-  // Deduplicate Global Autocomplete Suggestions by Normalized Artist Name & Suppress Library Overlaps
-  const filteredGlobalSuggestions = useMemo(() => {
-    if (!globalSuggestions || globalSuggestions.length === 0) return [];
-
-    const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistMatchKey(s.name)));
-    const libraryNorms = new Set(matchingLibraryArtists.map(a => normalizeArtistMatchKey(a.name)));
-    const seenGlobalNorms = new Set<string>();
-
-    return globalSuggestions.filter(suggestion => {
+    // Merge Global Archive suggestions (skipping duplicates already in Library)
+    for (const suggestion of globalSuggestions || []) {
+      if (!suggestion || !suggestion.name) continue;
       const norm = normalizeArtistMatchKey(suggestion.name);
-      if (!norm) return false;
+      if (!norm || selectedNorms.has(norm) || byNorm.has(norm)) continue;
+      byNorm.set(norm, { key: norm, name: suggestion.name, isInLibrary: false });
+    }
 
-      // Always filter out if already selected as a seed
-      if (selectedNorms.has(norm)) return false;
-
-      // Always suppress if already displayed in FROM YOUR LIBRARY
-      if (libraryNorms.has(norm)) return false;
-
-      // Deduplicate by normalized artist name so homonym stubs only appear once
-      if (seenGlobalNorms.has(norm)) return false;
-      seenGlobalNorms.add(norm);
-
-      return true;
-    });
-  }, [globalSuggestions, selectedSeedArtists, matchingLibraryArtists]);
+    return rankArtistsByWordPrefix<UnifiedArtistSuggestion>(
+      Array.from(byNorm.values()),
+      searchTerm,
+      item => item.name
+    ).slice(0, 20);
+  }, [libraryArtists, globalSuggestions, searchTerm, selectedSeedArtists]);
 
   type CombinedSuggestionItem =
-    | { type: 'library'; artist: ParsedArtist }
-    | { type: 'global'; suggestion: GlobalArtistSuggestion };
+    | { type: 'custom'; name: string }
+    | { type: 'artist'; suggestion: UnifiedArtistSuggestion };
+
+  // V49.13: pinned free-text "+ Add" row, hidden when the typed text exactly matches a suggestion or selected root
+  const trimmedTypedArtist = searchTerm.trim();
+  const canAddTypedArtist = useMemo(() => {
+    if (!trimmedTypedArtist || trimmedTypedArtist.includes(';')) return false;
+    const typedNorm = normalizeArtistMatchKey(trimmedTypedArtist);
+    if (!typedNorm) return false;
+    if (selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === typedNorm)) return false;
+    if (unifiedArtistSuggestions.some(item => item.key === typedNorm)) return false;
+    return true;
+  }, [trimmedTypedArtist, selectedSeedArtists, unifiedArtistSuggestions]);
+  const customRowOffset = canAddTypedArtist ? 1 : 0;
 
   const combinedSuggestions: CombinedSuggestionItem[] = useMemo(() => {
     const items: CombinedSuggestionItem[] = [];
-    matchingLibraryArtists.forEach(artist => {
-      items.push({ type: 'library', artist });
-    });
-    filteredGlobalSuggestions.forEach(suggestion => {
-      items.push({ type: 'global', suggestion });
+    if (canAddTypedArtist) {
+      items.push({ type: 'custom', name: trimmedTypedArtist });
+    }
+    unifiedArtistSuggestions.forEach(suggestion => {
+      items.push({ type: 'artist', suggestion });
     });
     return items;
-  }, [matchingLibraryArtists, filteredGlobalSuggestions]);
+  }, [canAddTypedArtist, trimmedTypedArtist, unifiedArtistSuggestions]);
 
-  const handleSelectLibraryArtist = (artistName: string) => {
+  const handleSelectSeedArtist = (artistName: string) => {
     const normName = normalizeArtistMatchKey(artistName);
     const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
     if (isAlreadySelected) {
@@ -2740,32 +2734,6 @@ const GraphPage: React.FC<GraphPageProps> = ({
     artistInputRef.current?.blur();
   };
 
-  const handleSelectGlobalArtist = (suggestion: GlobalArtistSuggestion) => {
-    const artistName = suggestion.name;
-    const normName = normalizeArtistMatchKey(artistName);
-    const isAlreadySelected = selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === normName);
-    if (isAlreadySelected) {
-      setSearchTerm('');
-      setIsSeedDropdownOpen(false);
-      setHighlightedSeedIndex(-1);
-      return;
-    }
-    if (selectedSeedArtists.length >= MAX_SEED_ARTISTS) {
-      setShowLimitDialog(true);
-      return;
-    }
-    const prevEnabledCount = selectedSeedArtists.filter(a => a.enabled).length;
-    const next = [...selectedSeedArtists, { name: artistName, enabled: true }];
-    setSelectedSeedArtists(next);
-    notifySeedArtistsChange(next);
-    handlePostRootCommit(prevEnabledCount, next.filter(a => a.enabled).length);
-    setSearchTerm('');
-    setIsSeedDropdownOpen(false);
-    setHighlightedSeedIndex(-1);
-    if (!onboardingProgress.step1) updateOnboarding('step1');
-    artistInputRef.current?.blur();
-  };
-
   const handleSeedInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!isSeedDropdownOpen) return;
 
@@ -2786,11 +2754,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
         e.preventDefault();
         e.stopPropagation();
         const item = combinedSuggestions[highlightedSeedIndex];
-        if (item.type === 'library') {
-          handleSelectLibraryArtist(item.artist.name);
-        } else {
-          handleSelectGlobalArtist(item.suggestion);
-        }
+        handleSelectSeedArtist(item.type === 'custom' ? item.name : item.suggestion.name);
       }
       // If highlightedSeedIndex === -1, default form submission handleAddFromSearch handles custom seed
     } else if (e.key === 'Escape') {
@@ -4116,108 +4080,76 @@ const GraphPage: React.FC<GraphPageProps> = ({
           >
             {combinedSuggestions.length > 0 ? (
               <>
-                {matchingLibraryArtists.length > 0 && (
-                  <div>
-                    <div className="px-3.5 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest bg-zinc-950 flex items-center justify-between sticky top-0 z-10 border-b border-zinc-800/60">
-                      <span>From Your Library</span>
-                      <span className="font-mono text-[9px] text-zinc-600">{matchingLibraryArtists.length}</span>
-                    </div>
-                    {matchingLibraryArtists.map((artist, idx) => {
-                      const isHighlighted = idx === highlightedSeedIndex;
-                      const normalizedId = normalizeArtistId(artist.name);
-                      const artistGenres = artistGenreMap.get(normalizedId) || artistGenreMap.get(artist.name) || artistGenreMap.get(artist.name.trim());
-                      const primaryGenreRaw = artistGenres && artistGenres.size > 0 ? Array.from(artistGenres)[0] : null;
-                      const primaryGenre = getPrimaryGenreLabel(typeof primaryGenreRaw === 'string' ? primaryGenreRaw : null);
-
-                      return (
-                        <button
-                          key={`lib-${artist.name}-${idx}`}
-                          role="option"
-                          aria-selected={isHighlighted}
-                          type="button"
-                          ref={(el) => {
-                            if (isHighlighted && el) {
-                              el.scrollIntoView({ block: 'nearest' });
-                            }
-                          }}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleSelectLibraryArtist(artist.name)}
-                          onMouseEnter={() => setHighlightedSeedIndex(idx)}
-                          className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
-                            isHighlighted
-                              ? 'bg-zinc-800 text-white'
-                              : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
-                          }`}
-                        >
-                          <span className="truncate font-medium text-zinc-200 group-hover:text-white">{artist.name}</span>
-                          {primaryGenre && (
-                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0 ml-2">
-                              {primaryGenre}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                {canAddTypedArtist && (
+                  <button
+                    key="custom-add-artist"
+                    data-testid="seed-add-custom-row"
+                    role="option"
+                    aria-selected={highlightedSeedIndex === 0}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => handleSelectSeedArtist(trimmedTypedArtist)}
+                    onMouseEnter={() => setHighlightedSeedIndex(0)}
+                    className={`w-full text-left px-3.5 py-2.5 text-sm font-medium text-primary transition-colors border-b border-zinc-800/80 cursor-pointer ${
+                      highlightedSeedIndex === 0 ? 'bg-zinc-800' : 'hover:bg-zinc-800'
+                    }`}
+                  >
+                    <span className="break-words">+ Add &ldquo;{trimmedTypedArtist}&rdquo;</span>
+                  </button>
                 )}
+                {unifiedArtistSuggestions.map((suggestion, idx) => {
+                  const overallIdx = customRowOffset + idx;
+                  const isHighlighted = overallIdx === highlightedSeedIndex;
 
-                {filteredGlobalSuggestions.length > 0 && (
-                  <div>
-                    <div className="px-3.5 py-1.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest bg-zinc-950 flex items-center justify-between sticky top-0 z-10 border-b border-zinc-800/60">
-                      <span>Global Archive</span>
-                      <div className="flex items-center gap-1.5">
-                        {isSearchingGlobal && (
-                          <span className="material-symbols-outlined !text-[12px] animate-spin text-zinc-500">progress_activity</span>
-                        )}
-                        <span className="font-mono text-[9px] text-zinc-600">{filteredGlobalSuggestions.length}</span>
-                      </div>
-                    </div>
-                    {filteredGlobalSuggestions.map((suggestion, gIdx) => {
-                      const globalOverallIdx = matchingLibraryArtists.length + gIdx;
-                      const isHighlighted = globalOverallIdx === highlightedSeedIndex;
-                      const primaryGenre = getPrimaryGenreLabel(suggestion.genre) || suggestion.genre;
-
-                      return (
-                        <button
-                          key={`glob-${suggestion.id}-${gIdx}`}
-                          role="option"
-                          aria-selected={isHighlighted}
-                          type="button"
-                          ref={(el) => {
-                            if (isHighlighted && el) {
-                              el.scrollIntoView({ block: 'nearest' });
-                            }
-                          }}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handleSelectGlobalArtist(suggestion)}
-                          onMouseEnter={() => setHighlightedSeedIndex(globalOverallIdx)}
-                          className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
-                            isHighlighted
-                              ? 'bg-zinc-800 text-white'
-                              : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
-                          }`}
+                  return (
+                    <button
+                      key={`artist-${suggestion.key}`}
+                      role="option"
+                      aria-selected={isHighlighted}
+                      type="button"
+                      ref={(el) => {
+                        if (isHighlighted && el) {
+                          el.scrollIntoView({ block: 'nearest' });
+                        }
+                      }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleSelectSeedArtist(suggestion.name)}
+                      onMouseEnter={() => setHighlightedSeedIndex(overallIdx)}
+                      className={`group w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2.5 transition-colors ${
+                        isHighlighted
+                          ? 'bg-zinc-800 text-white'
+                          : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+                      }`}
+                    >
+                      <span className="truncate font-medium text-zinc-200 group-hover:text-white">{suggestion.name}</span>
+                      {suggestion.isInLibrary && (
+                        <span
+                          data-testid="seed-library-indicator"
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-zinc-500 shrink-0 ml-2"
                         >
-                          <span className="truncate font-medium text-zinc-200 group-hover:text-white">{suggestion.name}</span>
-                          {primaryGenre && (
-                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0 ml-2">
-                              {primaryGenre}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                          <span className="material-symbols-outlined !text-[12px]" aria-hidden="true">queue_music</span>
+                          <span>Library</span>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {isSearchingGlobal && (
+                  <div className="px-3.5 py-2 text-[11px] text-zinc-500 flex items-center gap-1.5 border-t border-zinc-800/60">
+                    <span className="material-symbols-outlined !text-[12px] animate-spin text-zinc-500">progress_activity</span>
+                    <span>Searching artists...</span>
                   </div>
                 )}
               </>
             ) : isSearchingGlobal ? (
               <div className="px-3.5 py-3 text-xs text-zinc-400 flex items-center gap-2">
                 <span className="material-symbols-outlined !text-[14px] animate-spin text-zinc-400">progress_activity</span>
-                <span>Searching global archive...</span>
+                <span>Searching artists...</span>
               </div>
             ) : (
               <div className="px-3 py-2.5 text-xs text-zinc-400 flex flex-col gap-1">
                 <div className="text-[11px] text-zinc-400">
-                  No matching artists in your library or global archive.
+                  No matching artists in your library or the artist catalog.
                 </div>
                 <div className="text-[10px] text-zinc-500">
                   Press <kbd className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px]">Enter</kbd> or click <span className="text-zinc-300 font-bold">+</span> to add as custom root.

@@ -756,9 +756,10 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Global Archive')).toBeInTheDocument();
       expect(screen.getByText('25hours')).toBeInTheDocument();
-      expect(screen.getByText('INDIE POP')).toBeInTheDocument();
+      expect(screen.queryByText('Artists')).not.toBeInTheDocument();
+      expect(screen.queryByText('From Your Library')).not.toBeInTheDocument();
+      expect(screen.queryByText('INDIE POP')).not.toBeInTheDocument();
       expect(screen.queryByText('ARCHIVE')).not.toBeInTheDocument();
     });
   });
