@@ -2202,7 +2202,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   // Compute viewport-aware portal position for #seed-autocomplete-list (auto flip-up near pinned CTA footer)
   useEffect(() => {
-    if (!isSeedDropdownOpen || searchTerm.trim().length === 0) {
+    if (!isSeedDropdownOpen || searchTerm.trim().length < 2) {
       setSeedDropdownStyle(null);
       return;
     }
@@ -2770,7 +2770,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
   };
 
   const handleSeedInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!isSeedDropdownOpen) return;
+    if (!isSeedDropdownOpen || searchTerm.trim().length < 2) return;
 
     if (e.key === 'ArrowDown') {
       if (combinedSuggestions.length === 0) return;
@@ -3801,7 +3801,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                     if (!isProgrammaticFocusRef.current && !onboardingProgress.step1) {
                                       updateOnboarding('step1');
                                     }
-                                    if (searchTerm.trim().length > 0) {
+                                    if (searchTerm.trim().length >= 2) {
                                       setIsSeedDropdownOpen(true);
                                     }
                                   }}
@@ -3811,13 +3811,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
                                   placeholder={emptyDraftPlaceholder}
                                   value={searchTerm}
                                   onChange={(e) => {
-                                    setSearchTerm(e.target.value);
-                                    setIsSeedDropdownOpen(true);
+                                    const nextValue = e.target.value;
+                                    setSearchTerm(nextValue);
+                                    setIsSeedDropdownOpen(nextValue.trim().length >= 2);
                                     setHighlightedSeedIndex(-1);
                                   }}
                                   role="combobox"
                                   aria-autocomplete="list"
-                                  aria-expanded={isSeedDropdownOpen && searchTerm.trim().length > 0}
+                                  aria-expanded={isSeedDropdownOpen && searchTerm.trim().length >= 2}
                                   aria-controls="seed-autocomplete-list"
                                   className={`w-full min-w-0 h-10 appearance-none rounded-xl border ${
                                     isOptionalEmptyDraftScene
@@ -4095,7 +4096,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
       {/* Portaled Blended Autocomplete Dropdown (#seed-autocomplete-list -> document.body at z-[90], auto flip-up near pinned CTA footer) */}
       {!isGuest &&
         isSeedDropdownOpen &&
-        searchTerm.trim().length > 0 &&
+        searchTerm.trim().length >= 2 &&
         typeof document !== 'undefined' &&
         createPortal(
           <div

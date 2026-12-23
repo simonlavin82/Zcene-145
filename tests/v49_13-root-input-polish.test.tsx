@@ -211,6 +211,24 @@ describe('V49.13 Root Artist Combobox', () => {
     scenes: [{ sceneId: 'scene-1', title: 'Scene 1', customName: 'Scene 1', seedArtists: [], graphData: { nodes: [], links: [] } }],
   });
 
+  it('keeps the dropdown closed for 1-character input while allowing Enter/+ submit for 1-letter acts, and opens at 2+ chars', async () => {
+    render(<GraphPage {...props()} />);
+    const input = screen.getByTestId('seed-input');
+
+    fireEvent.change(input, { target: { value: 'c' } });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.change(input, { target: { value: 'X' } });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(screen.getByText('X')).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: 'ba' } });
+    await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument());
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('pins a + Add row, renders a single unified list without headers or genres, shows subtle Library indicator, and applies word-prefix filtering', async () => {
     render(<GraphPage {...props()} />);
     const input = screen.getByTestId('seed-input');
