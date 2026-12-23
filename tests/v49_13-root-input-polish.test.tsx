@@ -2,7 +2,7 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom';
 import GraphPage from '../components/GraphPage';
 import {
@@ -11,6 +11,16 @@ import {
   rankArtistsByWordPrefix,
   normalizeArtistWords,
 } from '../shared/artistWordPrefixMatch';
+import {
+  STATIC_CATALOG_STOP_WORDS as CLIENT_STOP_WORDS,
+  pickStaticCatalogPrefix,
+  searchStaticArtistCatalog,
+  clearStaticArtistCatalogCache,
+} from '../services/staticArtistCatalog';
+import {
+  STATIC_CATALOG_STOP_WORDS as BUILDER_STOP_WORDS,
+  extractCleanArtistName,
+} from '../scripts/buildArtistCatalog.mjs';
 
 const mockGetDocs = vi.fn();
 const mockGetDoc = vi.fn();
@@ -161,7 +171,16 @@ describe('V49.13 Word-Prefix Match Helper', () => {
 });
 
 describe('V49.13 Root Artist Combobox', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
+    clearStaticArtistCatalogCache();
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      headers: { get: () => 'text/html' },
+      json: async () => [],
+    }) as any;
     mockGetDocs.mockReset();
     mockGetDocs.mockResolvedValue({ docs: [], size: 0, empty: true });
     Object.defineProperty(window, 'matchMedia', {
@@ -174,6 +193,10 @@ describe('V49.13 Root Artist Combobox', () => {
     });
     global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as any;
     (Element.prototype as any).scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
   const props = () => ({
@@ -295,18 +318,134 @@ describe('V49.13 Root Artist Combobox', () => {
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
     expect(input).toHaveValue('');
   });
+
+  it('surfaces Metallica, Ludwig van Beethoven, and David Bowie from lazy static shards, dedupes against Library, and hides + Add on exact match', async () => {
+    const shards: Record<string, string[]> = {
+      me: ['Metallica', 'Melt-Banana'],
+      be: ['Ludwig van Beethoven', 'The Beatles'],
+      bo: ['David Bowie', 'The Boomtown Rats'],
+    };
+    global.fetch = vi.fn(async (url: string) => {
+      const match = String(url).match(/\/catalog\/v1\/([a-z0-9]{2})\.json$/);
+      const data = match ? shards[match[1]] : undefined;
+      if (!data) {
+        return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => [] };
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => data };
+    }) as any;
+
+    render(
+      <GraphPage
+        {...props()}
+        libraryArtists={[{ name: 'Metallica', dateAdded: new Date() }]}
+      />
+    );
+    const input = screen.getByTestId('seed-input');
+
+    fireEvent.change(input, { target: { value: 'metal' } });
+    await waitFor(() => expect(screen.getByText('Metallica')).toBeInTheDocument());
+    const metalOptions = screen.getAllByRole('option').filter(el => el.textContent?.includes('Metallica'));
+    expect(metalOptions).toHaveLength(1);
+    expect(metalOptions[0]).toHaveTextContent('Library');
+
+    fireEvent.change(input, { target: { value: 'Metallica' } });
+    await waitFor(() => expect(screen.getByText('Metallica')).toBeInTheDocument());
+    expect(screen.queryByTestId('seed-add-custom-row')).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'beet' } });
+    await waitFor(() => expect(screen.getByText('Ludwig van Beethoven')).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: 'bow' } });
+    await waitFor(() => expect(screen.getByText('David Bowie')).toBeInTheDocument());
+  });
+});
+
+describe('V49.13 Static Artist Catalog Fetcher & Builder Guardrails', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    clearStaticArtistCatalogCache();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('keeps stop-word lists strictly identical between builder and client fetcher', () => {
+    expect(Array.from(CLIENT_STOP_WORDS)).toEqual(Array.from(BUILDER_STOP_WORDS));
+  });
+
+  it('extractCleanArtistName rejects raw Q-ID labels and strips Wikipedia parenthetical disambiguators', () => {
+    expect(extractCleanArtistName('Metallica', 'https://en.wikipedia.org/wiki/Metallica')).toBe('Metallica');
+    expect(extractCleanArtistName('Q42', 'https://en.wikipedia.org/wiki/The_Band_(band)')).toBe('The Band');
+    expect(extractCleanArtistName('', 'https://en.wikipedia.org/wiki/David_Bowie_(musician)')).toBe('David Bowie');
+    expect(extractCleanArtistName('Q12345', '')).toBeNull();
+  });
+
+  it('pickStaticCatalogPrefix picks the longest significant token and skips stop words', () => {
+    expect(pickStaticCatalogPrefix('metal')).toBe('me');
+    expect(pickStaticCatalogPrefix('beet')).toBe('be');
+    expect(pickStaticCatalogPrefix('bow')).toBe('bo');
+    expect(pickStaticCatalogPrefix('the time')).toBe('ti');
+    expect(pickStaticCatalogPrefix('the')).toBe('th');
+    expect(pickStaticCatalogPrefix('a')).toBeNull();
+  });
+
+  it('caches hits and 404/HTML SPA-rewrite misses, but evicts thrown network errors so retries recover', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json; charset=utf-8' },
+        json: async () => ['Metallica'],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'text/html; charset=utf-8' },
+        json: async () => { throw new Error('not json'); },
+      })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => ['David Bowie'],
+      });
+    global.fetch = fetchMock as any;
+
+    expect(await searchStaticArtistCatalog('metal')).toEqual(['Metallica']);
+    expect(await searchStaticArtistCatalog('metallica')).toEqual(['Metallica']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // HTML SPA rewrite fallback cached as []
+    expect(await searchStaticArtistCatalog('zz')).toEqual([]);
+    expect(await searchStaticArtistCatalog('zzz')).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Thrown network error evicted from cache, so retry recovers
+    expect(await searchStaticArtistCatalog('bow')).toEqual([]);
+    expect(await searchStaticArtistCatalog('bow')).toEqual(['David Bowie']);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
 });
 
 describe('V49.13 Hosting Cache Headers & Source Guardrails', () => {
   const read = (p: string) => fs.readFileSync(path.resolve(__dirname, p), 'utf8');
 
-  it('firebase.json places the catch-all no-store rule first so immutable bundles win', () => {
+  it('firebase.json places the catch-all no-store rule first, immutable shards after, and no-cache manifest last', () => {
     const cfg = JSON.parse(read('../firebase.json'));
     const headers = cfg.hosting.headers;
     expect(headers[0].source).toBe('/**');
     expect(headers[0].headers[0].value).toContain('no-store');
     expect(headers[1].source).toBe('**/*.@(js|css)');
     expect(headers[1].headers[0].value).toContain('immutable');
+    const catalogIdx = headers.findIndex((h: any) => h.source === '/catalog/v1/**');
+    const manifestIdx = headers.findIndex((h: any) => h.source === '/catalog/v1/manifest.json');
+    expect(catalogIdx).toBeGreaterThan(0);
+    expect(headers[catalogIdx].headers[0].value).toContain('immutable');
+    expect(manifestIdx).toBeGreaterThan(catalogIdx);
+    expect(headers[manifestIdx].headers[0].value).toContain('no-cache');
     expect(headers.slice(1).some((h: any) => h.source === '/**')).toBe(false);
   });
 
@@ -324,10 +463,16 @@ describe('V49.13 Hosting Cache Headers & Source Guardrails', () => {
     expect(ds).toContain('Unified Relevance-Ranked List');
     expect(ds).toContain('+ Add &ldquo;Typed Artist&rdquo;');
     expect(ds).toContain('queue_music');
+    expect(ds).toContain('services/staticArtistCatalog.ts');
   });
 
   it('new V49.13 sources contain zero em-dashes', () => {
-    for (const f of ['../shared/artistWordPrefixMatch.ts', '../firebase.json']) {
+    for (const f of [
+      '../shared/artistWordPrefixMatch.ts',
+      '../services/staticArtistCatalog.ts',
+      '../scripts/buildArtistCatalog.mjs',
+      '../firebase.json',
+    ]) {
       expect(read(f)).not.toContain(EM_DASH);
     }
   });

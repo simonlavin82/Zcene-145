@@ -32,6 +32,9 @@ dist-ssr
 firebase-service-account.json
 scripts/backups/
 
+# Generated Static Artist Catalog (built via npm run catalog:build)
+public/catalog/v1/
+
 # Playwright
 /test-results/
 /playwright-report/

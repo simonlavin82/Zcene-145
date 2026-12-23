@@ -1,4 +1,5 @@
 import { rankArtistsByWordPrefix } from '../shared/artistWordPrefixMatch';
+import { searchStaticArtistCatalog } from '../services/staticArtistCatalog';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { GraphData, Node, ParsedArtist, View, NodeDetails, Link, ChatMessage, StackItem, DiscoveryFilters, UserTaste, CanvasNodeRef, ProjectScene, CrossSceneLink, ZineEditorialImageEntry, ERA_MIN_BOUND, ERA_MAX_BOUND, CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT } from '../types';
@@ -2611,6 +2612,32 @@ const GraphPage: React.FC<GraphPageProps> = ({
 
   const [globalSuggestions, setGlobalSuggestions] = useState<GlobalArtistSuggestion[]>([]);
   const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
+  const [staticSuggestions, setStaticSuggestions] = useState<string[]>([]);
+
+  useEffect(() => {
+    const trimmed = searchTerm.trim();
+    if (trimmed.length < 2) {
+      setStaticSuggestions([]);
+      return;
+    }
+
+    let isCancelled = false;
+    searchStaticArtistCatalog(trimmed)
+      .then(results => {
+        if (!isCancelled) {
+          setStaticSuggestions(results);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setStaticSuggestions([]);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [searchTerm]);
 
   useEffect(() => {
     const trimmed = searchTerm.trim();
@@ -2650,7 +2677,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     isInLibrary: boolean;
   };
 
-  // V49.13: single unified, relevance-ranked list merging Library and Global Archive suggestions
+  // V49.13: single unified, relevance-ranked list merging Library, Global Archive, and Static Catalog suggestions
   const unifiedArtistSuggestions = useMemo<UnifiedArtistSuggestion[]>(() => {
     const query = searchTerm.trim();
     if (!query) return [];
@@ -2674,12 +2701,20 @@ const GraphPage: React.FC<GraphPageProps> = ({
       byNorm.set(norm, { key: norm, name: suggestion.name, isInLibrary: false });
     }
 
+    // Merge Static Wikidata Artist Directory hits (skipping duplicates already in Library or Global Archive)
+    for (const name of staticSuggestions || []) {
+      if (!name) continue;
+      const norm = normalizeArtistMatchKey(name);
+      if (!norm || selectedNorms.has(norm) || byNorm.has(norm)) continue;
+      byNorm.set(norm, { key: norm, name, isInLibrary: false });
+    }
+
     return rankArtistsByWordPrefix<UnifiedArtistSuggestion>(
       Array.from(byNorm.values()),
       searchTerm,
       item => item.name
     ).slice(0, 20);
-  }, [libraryArtists, globalSuggestions, searchTerm, selectedSeedArtists]);
+  }, [libraryArtists, globalSuggestions, staticSuggestions, searchTerm, selectedSeedArtists]);
 
   type CombinedSuggestionItem =
     | { type: 'custom'; name: string }
