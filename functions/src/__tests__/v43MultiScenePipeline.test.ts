@@ -73,6 +73,7 @@ import {
   resolveBatchTargetScene,
   mergeTargetSceneForPipeline,
   computePipelineSettlementPlan,
+  resolvePipelineWorkerRouting,
 } from '../executeCurationPipeline';
 import { stripCountrySlug } from '../shared/isoCountries';
 import {
@@ -2603,6 +2604,88 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
           seedNamesMap: {},
         }).totalProjectCost
       ).toBe(10);
+    });
+
+    it('never skips background hydration or downgrades to overarching_only for a mixed 3-scene batch (Scene 1 cached + Bridge + Scene 3 cold)', () => {
+      const mkDraft = (idx: number, seeds: string, seedIds: string[], customName?: string) => ({
+        ...createEmptyProjectScene(idx, seeds),
+        seedIds,
+        seedArtistIds: seedIds,
+        ...(customName ? { customName, title: customName, name: customName } : {}),
+      });
+      const mkCurated = (idx: number, seeds: string, seedIds: string[]) => ({
+        ...mkDraft(idx, seeds, seedIds),
+        graphData: {
+          nodes: seedIds.map((id, i) => ({
+            id,
+            label: seeds.split('::')[i] || id,
+            type: 'artist' as const,
+            group: 0,
+          })),
+          links: [],
+        },
+        status: 'ready' as const,
+      });
+
+      const s1Cached = mkCurated(0, 'Rufio', ['rufio-us']);
+      const s2Bridge = mkDraft(1, 'Rufio::Against Me!', ['rufio-us', 'against-me-us'], 'Bridge Scene');
+      const s3Cold = mkDraft(2, 'Against Me!', ['against-me-us']);
+      const s1Draft = mkDraft(0, 'Rufio', ['rufio-us']);
+
+      // Mixed batch where Scene 1 is cached but Bridge Scene and Scene 3 are uncurated
+      const mixedRouting = resolvePipelineWorkerRouting({
+        updatedScenes: [s1Cached, s2Bridge, s3Cold],
+        targetSceneId: 'scene-1',
+        isUpfrontBatch: false,
+        determinedGenerationType: 'Direct Hit',
+      });
+      expect(mixedRouting.hasOtherUncuratedScenes).toBe(true);
+      expect(mixedRouting.shouldDeferToWorker).toBe(true);
+      expect(mixedRouting.shouldSpawnCurationJob).toBe(true);
+      expect(mixedRouting.jobMode).toBe('standard');
+
+      // Genuine 1-scene Direct Hit still short-circuits
+      const singleDirectHit = resolvePipelineWorkerRouting({
+        updatedScenes: [s1Cached],
+        targetSceneId: 'scene-1',
+        isUpfrontBatch: false,
+        determinedGenerationType: 'Direct Hit',
+      });
+      expect(singleDirectHit.hasOtherUncuratedScenes).toBe(false);
+      expect(singleDirectHit.shouldDeferToWorker).toBe(false);
+      expect(singleDirectHit.shouldSpawnCurationJob).toBe(false);
+      expect(singleDirectHit.jobMode).toBe('standard');
+
+      // Fully curated 2-scene Direct Hit still uses overarching_only
+      const s2Curated = mkCurated(1, 'Against Me!', ['against-me-us']);
+      const multiCuratedDirectHit = resolvePipelineWorkerRouting({
+        updatedScenes: [s1Cached, s2Curated],
+        targetSceneId: 'scene-1',
+        isUpfrontBatch: false,
+        determinedGenerationType: 'Direct Hit',
+      });
+      expect(multiCuratedDirectHit.hasOtherUncuratedScenes).toBe(false);
+      expect(multiCuratedDirectHit.shouldDeferToWorker).toBe(false);
+      expect(multiCuratedDirectHit.shouldSpawnCurationJob).toBe(true);
+      expect(multiCuratedDirectHit.jobMode).toBe('overarching_only');
+
+      // Exact settlement math for mixed 3-scene draft: 5T + 5T + 5T = 15T
+      const settlement = computePipelineSettlementPlan({
+        updatedScenes: [s1Draft, s2Bridge, s3Cold],
+        uncuratedScenesInBatch: [s1Draft, s2Bridge, s3Cold],
+        isUpfrontBatch: true,
+        targetSceneId: 'scene-1',
+        effectiveArtistList: ['rufio-us'],
+        effectiveHasActiveFilters: false,
+        seedNamesMap: {
+          'rufio-us': 'Rufio',
+          'against-me-us': 'Against Me!',
+          Rufio: 'Rufio',
+          'Against Me!': 'Against Me!',
+        },
+      });
+      expect(settlement.totalProjectCost).toBe(15);
+      expect(settlement.batchDisplaySeeds).toBe('Rufio + Against Me!');
     });
   });
 

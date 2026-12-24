@@ -51,7 +51,14 @@ import {
   canonicalizeProjectScenes,
   reorderProjectScenes,
 } from '../../shared/multiSceneUtils';
-import { graduateCustomizedBridgeSceneTitle, applyUnifiedSceneRename, isUntouchedBridgeScene, resolveClientDirectHitCuratedSceneName } from '../../utils/sceneUiUtils';
+import {
+  graduateCustomizedBridgeSceneTitle,
+  applyUnifiedSceneRename,
+  isUntouchedBridgeScene,
+  resolveClientDirectHitCuratedSceneName,
+  resolveConfirmedBatchScenesForJob,
+  shouldBypassStaleProjectSnapshotDuringSetup,
+} from '../../utils/sceneUiUtils';
 import { normalizeArtistId, normalizeLabelId, normalizeGraphData, stripCountrySlug, stripLeadingTheFromSlug, cleanArtistDisplayName, isNodeInSeedList, getProjectDisplayTitle, getEntityDocWithRedirect } from '../../services/artistCacheService';
 import { TOKEN_PRICING, computeBaseProjectTokenCost } from '../../shared/tokenEconomy';
 import { sanitizeDiscoveryFilters, hasActiveDiscoveryFilters } from '../../services/cacheQualification';
@@ -5893,6 +5900,100 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       // 3. batchHydrateDetailsCache never mutates project docs directly
       expect(batchSlice).not.toContain('setDoc(');
       expect(batchSlice).not.toContain('updateDoc(');
+    });
+  });
+
+  describe('Mixed Multi-Scene Draft Retention & Stale Snapshot Setup Lock', () => {
+    it('preserves all 3 drafted scenes (Rufio, Bridge Scene, Against Me!) even when liveScenesRef is clobbered to [] or [scene-1]', () => {
+      const s1 = normalizeProjectScene({
+        ...createEmptyProjectScene(0, 'Rufio'),
+        id: 'scene-1',
+        sceneId: 'scene-1',
+        seedIds: ['rufio-us'],
+        seedArtistIds: ['rufio-us'],
+      }, 0);
+      const s2 = normalizeProjectScene({
+        ...createEmptyProjectScene(1, 'Rufio::Against Me!'),
+        id: 'scene-2',
+        sceneId: 'scene-2',
+        title: 'Bridge Scene',
+        name: 'Bridge Scene',
+        customName: 'Bridge Scene',
+        seedIds: ['rufio-us', 'against-me-us'],
+        seedArtistIds: ['rufio-us', 'against-me-us'],
+      }, 1);
+      const s3 = normalizeProjectScene({
+        ...createEmptyProjectScene(2, 'Against Me!'),
+        id: 'scene-3',
+        sceneId: 'scene-3',
+        seedIds: ['against-me-us'],
+        seedArtistIds: ['against-me-us'],
+      }, 2);
+      const confirmedBatch = [s1, s2, s3];
+
+      const fromEmptyRef = resolveConfirmedBatchScenesForJob({
+        confirmedBatchScenes: confirmedBatch,
+        liveScenesRef: [],
+      });
+      expect(fromEmptyRef.map(s => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3']);
+      expect(fromEmptyRef[1].customName).toBe('Bridge Scene');
+
+      const fromClobberedOneSceneRef = resolveConfirmedBatchScenesForJob({
+        confirmedBatchScenes: confirmedBatch,
+        liveScenesRef: [s1],
+      });
+      expect(fromClobberedOneSceneRef.map(s => s.sceneId)).toEqual(['scene-1', 'scene-2', 'scene-3']);
+      expect(fromClobberedOneSceneRef[2].seedArtists).toBe('Against Me!');
+
+      // Falls back cleanly to liveScenesRef or empty scene when confirmedBatchScenes is empty
+      expect(resolveConfirmedBatchScenesForJob({
+        confirmedBatchScenes: [],
+        liveScenesRef: [s1],
+      }).map(s => s.sceneId)).toEqual(['scene-1']);
+      expect(resolveConfirmedBatchScenesForJob({
+        confirmedBatchScenes: [],
+        liveScenesRef: [],
+      }).map(s => s.sceneId)).toEqual(['scene-1']);
+    });
+
+    it('blocks stale null, undefined, idle, and completed snapshots without activeJobId during in-flight setup', () => {
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: true,
+        incomingStatus: null,
+        incomingJobId: null,
+      })).toBe(true);
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: true,
+        incomingStatus: undefined,
+        incomingJobId: undefined,
+      })).toBe(true);
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: true,
+        incomingStatus: 'idle',
+        incomingJobId: null,
+      })).toBe(true);
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: true,
+        incomingStatus: 'completed',
+        incomingJobId: null,
+      })).toBe(true);
+
+      // Never blocks active job snapshots, curating transitions, or non-setup snapshots
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: true,
+        incomingStatus: 'idle',
+        incomingJobId: 'job-123',
+      })).toBe(false);
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: true,
+        incomingStatus: 'curating',
+        incomingJobId: null,
+      })).toBe(false);
+      expect(shouldBypassStaleProjectSnapshotDuringSetup({
+        isInFlightSetupLock: false,
+        incomingStatus: 'idle',
+        incomingJobId: null,
+      })).toBe(false);
     });
   });
 });

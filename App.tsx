@@ -51,6 +51,8 @@ import {
   reorderDraftScenesWithBridgeReconcile,
   resolveActiveNodesFromGraph,
   resolveClientDirectHitCuratedSceneName,
+  resolveConfirmedBatchScenesForJob,
+  shouldBypassStaleProjectSnapshotDuringSetup,
 } from './utils/sceneUiUtils';
 import { auth, signInWithGoogle, reauthenticateWithGoogle, logout, onAuthStateChanged, User, db, functions, handleFirestoreError, OperationType } from './services/firebase';
 import { translateError, translateToast } from './services/errorTranslationLayer';
@@ -6887,6 +6889,7 @@ const App: React.FC = () => {
     if (allTargetScenes.length === 0) {
       return;
     }
+    let confirmedBatchScenes: ProjectScene[] = [...allTargetScenes];
 
     const mappedTargetOverride = targetSceneIdOverride
       ? (prunedDraftResult.sceneIdMap[targetSceneIdOverride] || targetSceneIdOverride)
@@ -6931,8 +6934,9 @@ const App: React.FC = () => {
 
     if (bypassDisambiguation) {
       if (prunedDraftResult.didPrune) {
-        scenesRef.current = allTargetScenes;
-        setScenes(allTargetScenes);
+        confirmedBatchScenes = [...allTargetScenes];
+        scenesRef.current = confirmedBatchScenes;
+        setScenes(confirmedBatchScenes);
       }
       const lockedTargetSeedStr = toSeedArtistsString(lockedTargetScene?.seedArtists || effectiveRawArtists);
       activeSceneIdRef.current = lockedTargetSceneId;
@@ -7663,8 +7667,9 @@ const App: React.FC = () => {
           uncuratedOrDirtyScenes = reconciled.uncuratedScenes;
           cacheCandidatesPerSeed = reconciled.survivingSeeds;
           autoManagedBridgeIdsRef.current = reconciled.nextAutoManagedBridgeIds;
-          scenesRef.current = allTargetScenes;
-          setScenes(allTargetScenes);
+          confirmedBatchScenes = [...allTargetScenes];
+          scenesRef.current = confirmedBatchScenes;
+          setScenes(confirmedBatchScenes);
 
           const remappedLockedId = reconciled.sceneIdMap[lockedTargetSceneId];
           if (remappedLockedId && uncuratedOrDirtyScenes.some(sc => (sc.sceneId || sc.id) === remappedLockedId)) {
@@ -7820,8 +7825,9 @@ const App: React.FC = () => {
           }
           return s;
         });
-        scenesRef.current = updatedProjectScenes;
-        setScenes(updatedProjectScenes);
+        confirmedBatchScenes = updatedProjectScenes;
+        scenesRef.current = confirmedBatchScenes;
+        setScenes(confirmedBatchScenes);
 
         // True middle-slot post-curation Crossover materialization (Hosting-only):
         // Now that Box 4 is confirmed, shift curated scenes >= targetIndex right by +1050px,
@@ -7893,8 +7899,9 @@ const App: React.FC = () => {
             });
 
             shiftedCanvasLayoutForJob = JSON.stringify(materialized.shiftedLayout);
-            scenesRef.current = materialized.shiftedScenes;
-            setScenes(materialized.shiftedScenes);
+            confirmedBatchScenes = materialized.shiftedScenes;
+            scenesRef.current = confirmedBatchScenes;
+            setScenes(confirmedBatchScenes);
             activeSceneIdRef.current = lockedTargetSceneId;
             setActiveSceneId(lockedTargetSceneId);
             lastSettledLayoutRef.current = shiftedCanvasLayoutForJob;
@@ -7929,7 +7936,9 @@ const App: React.FC = () => {
         artistList = targetArtistSeeds;
 
         // Atomically sync activeSceneId, seedArtists, and discoveryFilters to lockedTargetScene now that Box 4 is confirmed
-        const syncedTargetScene = scenesRef.current.find(s => (s.sceneId || s.id) === lockedTargetSceneId);
+        const syncedTargetScene = (confirmedBatchScenes.length > 0 ? confirmedBatchScenes : scenesRef.current).find(
+          s => (s.sceneId || s.id) === lockedTargetSceneId
+        );
         const syncedTargetSeeds = toSeedArtistsString(syncedTargetScene?.seedArtists || targetArtists);
         const syncedTargetFilters = overrideFilters
           ? sanitizeDiscoveryFilters(overrideFilters)
@@ -8119,8 +8128,12 @@ const App: React.FC = () => {
         currentProjectIdRef.current = newId;
         navigate(`/p/${newId}`);
 
-        const stepZeroScenes: ProjectScene[] = scenesRef.current.length > 1
-          ? scenesRef.current.map((s, idx) => {
+        const stepZeroBaseScenes = resolveConfirmedBatchScenesForJob({
+          confirmedBatchScenes,
+          liveScenesRef: scenesRef.current,
+        });
+        const stepZeroScenes: ProjectScene[] = stepZeroBaseScenes.length > 1
+          ? stepZeroBaseScenes.map((s, idx) => {
               if ((s.sceneId || s.id) === lockedTargetSceneId) {
                 const nextStepZeroTitle = s.customName && s.customName.trim()
                   ? s.customName.trim()
@@ -8151,6 +8164,7 @@ const App: React.FC = () => {
               discoveryFilters: activeDiscoveryFilters,
               status: 'curating'
             }, 0)];
+        confirmedBatchScenes = stepZeroScenes;
         scenesRef.current = stepZeroScenes;
         setScenes(stepZeroScenes);
         activeSceneIdRef.current = lockedTargetSceneId;
@@ -8303,7 +8317,11 @@ const App: React.FC = () => {
     // Instantly commit the clean-slate pruned graph to React state to purge stale lineage data
     // (When other settled scenes exist on the multi-scene board, preserve them during curation)
     const activeSceneKey = lockedTargetSceneId;
-    const otherSettledScenes = scenesRef.current.filter(
+    const baseScenesList = resolveConfirmedBatchScenesForJob({
+      confirmedBatchScenes,
+      liveScenesRef: scenesRef.current,
+    });
+    const otherSettledScenes = baseScenesList.filter(
       s => (s.sceneId || s.id) !== activeSceneKey && s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0
     );
     if (otherSettledScenes.length === 0) {
@@ -8313,7 +8331,6 @@ const App: React.FC = () => {
     // Synchronously update scenesRef.current and setScenes for the active scene BEFORE executeCurationPipeline is invoked
     {
       const nextSeedIds = resolvedSeedIds;
-      const baseScenesList = scenesRef.current.length > 0 ? [...scenesRef.current] : [createEmptyScene(0)];
       let sIdx = baseScenesList.findIndex(s => (s.sceneId || s.id) === activeSceneKey);
       if (sIdx === -1) {
         sIdx = 0;
@@ -8328,6 +8345,7 @@ const App: React.FC = () => {
         seedArtistIds: nextSeedIds,
         discoveryFilters: activeDiscoveryFilters
       }, sIdx);
+      confirmedBatchScenes = baseScenesList;
       scenesRef.current = baseScenesList;
       setScenes(baseScenesList);
     }
@@ -9342,18 +9360,25 @@ const App: React.FC = () => {
           // and forcefully derive the name from the fresh artists string.
           const isNewOrUntitled = !liveProjectName || liveProjectName === "Untitled Zcene";
           const targetSceneId = lockedTargetSceneId;
-          const targetSceneIdx = Math.max(0, scenesRef.current.findIndex(s => (s.sceneId || s.id) === targetSceneId));
-          const allSceneSeedStrs = scenesRef.current.length > 1
+          const preJobScenes = resolveConfirmedBatchScenesForJob({
+            confirmedBatchScenes,
+            liveScenesRef: scenesRef.current,
+          });
+          confirmedBatchScenes = preJobScenes;
+          scenesRef.current = preJobScenes;
+          setScenes(preJobScenes);
+          const targetSceneIdx = Math.max(0, preJobScenes.findIndex(s => (s.sceneId || s.id) === targetSceneId));
+          const allSceneSeedStrs = preJobScenes.length > 1
             ? Array.from(new Set([
-                ...scenesRef.current.filter(s => (s.sceneId || s.id) !== targetSceneId).flatMap(s => toSeedArtistsArray(s.seedArtists)),
+                ...preJobScenes.filter(s => (s.sceneId || s.id) !== targetSceneId).flatMap(s => toSeedArtistsArray(s.seedArtists)),
                 ...toSeedArtistsArray(displayArtists)
               ]))
             : toSeedArtistsArray(displayArtists);
           // V43.1: top-level seedArtists is project-scoped (all scenes), never only the active scene.
           const projectScopedSeedArtists = allSceneSeedStrs.length > 0 ? allSceneSeedStrs.join('::') : displayArtists;
-          const isAutoTitle = isAutoGeneratedProjectTitle(liveProjectName, scenesRef.current, detailsCacheRef.current as Map<string, any>);
-          if (isAutoTitle && (isNewOrUntitled || (isLiveSynthesisTemp && !isRegeneration) || scenesRef.current.length > 1)) {
-            defaultName = generateProjectTitleFromScenes(scenesRef.current, detailsCacheRef.current as Map<string, any>);
+          const isAutoTitle = isAutoGeneratedProjectTitle(liveProjectName, preJobScenes, detailsCacheRef.current as Map<string, any>);
+          if (isAutoTitle && (isNewOrUntitled || (isLiveSynthesisTemp && !isRegeneration) || preJobScenes.length > 1)) {
+            defaultName = generateProjectTitleFromScenes(preJobScenes, detailsCacheRef.current as Map<string, any>);
             syncProjectName(defaultName);
           }
 
@@ -9363,8 +9388,8 @@ const App: React.FC = () => {
               activeJobId: jobId,
               seedArtists: projectScopedSeedArtists,
               activeSceneId: targetSceneId,
-              scenes: JSON.stringify(scenesRef.current),
-              sceneCount: scenesRef.current.length,
+              scenes: JSON.stringify(preJobScenes),
+              sceneCount: preJobScenes.length,
               name: defaultName,
               discoveryFilters: JSON.stringify(activeDiscoveryFilters),
               ...(overarchingHistoryRef.current && Object.keys(overarchingHistoryRef.current).length > 0
@@ -9382,8 +9407,8 @@ const App: React.FC = () => {
               activeJobId: jobId,
               seedArtists: projectScopedSeedArtists,
               activeSceneId: targetSceneId,
-              scenes: JSON.stringify(scenesRef.current),
-              sceneCount: scenesRef.current.length,
+              scenes: JSON.stringify(preJobScenes),
+              sceneCount: preJobScenes.length,
               name: defaultName,
               discoveryFilters: JSON.stringify(activeDiscoveryFilters),
               ...(shiftedCanvasLayoutForJob ? { canvasLayout: shiftedCanvasLayoutForJob } : {}),
@@ -9411,10 +9436,14 @@ const App: React.FC = () => {
         
         const seedImageUrl = undefined;
         const targetSceneIdForJob = lockedTargetSceneId;
-        const targetSceneIdxForJob = Math.max(0, scenesRef.current.findIndex(s => (s.sceneId || s.id) === targetSceneIdForJob));
+        const jobSourceScenes = resolveConfirmedBatchScenesForJob({
+          confirmedBatchScenes,
+          liveScenesRef: scenesRef.current,
+        });
+        const targetSceneIdxForJob = Math.max(0, jobSourceScenes.findIndex(s => (s.sceneId || s.id) === targetSceneIdForJob));
         // V43.1: sanitizeScenesForTransport strips D3-mutated link object refs (source/target → string IDs)
         // and undefined fields so the HTTPS Callable payload always serializes cleanly.
-        const synchronizedScenesForJob = sanitizeScenesForTransport((scenesRef.current.length > 0 ? scenesRef.current : [createEmptyScene(0)]).map((s, idx) => {
+        const synchronizedScenesForJob = sanitizeScenesForTransport(jobSourceScenes.map((s, idx) => {
           if ((s.sceneId || s.id) === targetSceneIdForJob || idx === targetSceneIdxForJob) {
             const nextJobSceneTitle = s.customName && s.customName.trim()
               ? s.customName.trim()
@@ -9437,7 +9466,9 @@ const App: React.FC = () => {
           }
           return normalizeProjectScene(s, idx);
         }));
+        confirmedBatchScenes = synchronizedScenesForJob;
         scenesRef.current = synchronizedScenesForJob;
+        setScenes(synchronizedScenesForJob);
 
         graphPromise = generateGraphDataViaCloudJob(
           artists, // Raw display names or resolved canonical seed IDs paired with activeSeedNames
@@ -10787,8 +10818,8 @@ const App: React.FC = () => {
       // ignore stale incoming snapshots that report status: 'completed' without an activeJobId.
       // That snapshot is the stale pre-curation document state from before the new curation was started.
       const isInFlightSetupLock = isHydratingSessionRef.current || isPreFlightCheckingRef.current;
-      if (isInFlightSetupLock && incomingStatus === 'completed' && !incomingJobId) {
-        console.log('[ProjectLoader] Bypassing stale completed snapshot: curation setup is in flight');
+      if (shouldBypassStaleProjectSnapshotDuringSetup({ isInFlightSetupLock, incomingStatus, incomingJobId })) {
+        console.log(`[ProjectLoader] Bypassing stale ${incomingStatus || 'idle'} snapshot: curation setup is in flight`);
         return false;
       }
 

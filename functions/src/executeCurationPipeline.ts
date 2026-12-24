@@ -1322,6 +1322,59 @@ export function computePipelineSettlementPlan(params: {
   return { totalProjectCost, batchDisplaySeeds, targetSceneDisplaySeeds };
 }
 
+export interface PipelineWorkerRouting {
+  hasOtherUncuratedScenes: boolean;
+  shouldDeferToWorker: boolean;
+  shouldSpawnCurationJob: boolean;
+  jobMode: "standard" | "overarching_only";
+}
+
+export function resolvePipelineWorkerRouting(params: {
+  updatedScenes: ProjectScene[];
+  targetSceneId: string;
+  isUpfrontBatch: boolean;
+  deferPhase1ToWorker?: boolean;
+  determinedGenerationType?: string;
+  requestedMode?: string;
+}): PipelineWorkerRouting {
+  const {
+    updatedScenes,
+    targetSceneId,
+    isUpfrontBatch,
+    deferPhase1ToWorker,
+    determinedGenerationType = "Root Generation",
+    requestedMode,
+  } = params;
+
+  const hasOtherUncuratedScenes = updatedScenes.some(
+    (s) =>
+      (s.sceneId || s.id) !== targetSceneId &&
+      (s.graphData?.nodes?.length ?? 0) === 0
+  );
+  const shouldDeferToWorker =
+    deferPhase1ToWorker === true || isUpfrontBatch || hasOtherUncuratedScenes;
+  const hasMultiSceneOrPendingBatch =
+    updatedScenes.length >= 2 || hasOtherUncuratedScenes || isUpfrontBatch;
+  const shouldSpawnCurationJob =
+    determinedGenerationType !== "Direct Hit" || hasMultiSceneOrPendingBatch;
+  const jobMode: "standard" | "overarching_only" =
+    requestedMode === "overarching_only"
+      ? "overarching_only"
+      : determinedGenerationType === "Direct Hit" &&
+          updatedScenes.length >= 2 &&
+          !hasOtherUncuratedScenes &&
+          !isUpfrontBatch
+        ? "overarching_only"
+        : "standard";
+
+  return {
+    hasOtherUncuratedScenes,
+    shouldDeferToWorker,
+    shouldSpawnCurationJob,
+    jobMode,
+  };
+}
+
 export const executeCurationPipeline = onCall({
   secrets: ["GEMINI_API_KEY"],
   timeoutSeconds: 540,
@@ -1410,7 +1463,13 @@ export const executeCurationPipeline = onCall({
   let collectedTokens: Record<string, any> = {};
 
   try {
-  const shouldDeferToWorker = payload.deferPhase1ToWorker === true || isUpfrontBatch;
+  const initialRouting = resolvePipelineWorkerRouting({
+    updatedScenes,
+    targetSceneId,
+    isUpfrontBatch,
+    deferPhase1ToWorker: payload.deferPhase1ToWorker,
+  });
+  const shouldDeferToWorker = initialRouting.shouldDeferToWorker;
 
   let finalGraph = payload.baseGraph || { nodes: [], links: [] };
   let resolvedSeedArray: any[] = [];
@@ -1550,7 +1609,16 @@ export const executeCurationPipeline = onCall({
       await projectDocRef.set(projectUpdate, { merge: true });
       console.log(`[Pipeline Diamond] -> Successfully updated project ${payload.projectId} graphData & scenes via Admin SDK`);
       
-      if (determinedGenerationType !== "Direct Hit" || updatedScenes.length >= 2) {
+      const postMergeRouting = resolvePipelineWorkerRouting({
+        updatedScenes,
+        targetSceneId,
+        isUpfrontBatch,
+        deferPhase1ToWorker: payload.deferPhase1ToWorker,
+        determinedGenerationType,
+        requestedMode: payload.mode,
+      });
+
+      if (postMergeRouting.shouldSpawnCurationJob) {
         // Persist end-to-end lockedSeeds map (keyed by BOTH canonical suffixed ID and bare ID)
         // so Column 3 hydration & iTunes scraping never suffer disambiguation amnesia.
         const lockedSeeds: Record<string, { id: string; bareId: string; name: string; origin: string; countryIso: string | null; genre: string; itunesArtistId?: number | null }> = {};
@@ -1598,7 +1666,7 @@ export const executeCurationPipeline = onCall({
           updatedAt: FieldValue.serverTimestamp(),
           inputPayload: {
              ...payload,
-             mode: payload.mode === "overarching_only" ? "overarching_only" : (determinedGenerationType === "Direct Hit" && updatedScenes.length >= 2 ? "overarching_only" : "standard"),
+             mode: postMergeRouting.jobMode,
              deferPhase1ToWorker: shouldDeferToWorker,
              targetSceneId,
              sceneIndex: targetSceneIndex,

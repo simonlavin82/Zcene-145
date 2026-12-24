@@ -1935,3 +1935,39 @@ export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightR
     didChange: true,
   };
 }
+
+/**
+ * Resolves the authoritative scenes array for Step Zero minting, pre-job persistence,
+ * and executeCurationPipeline payloads so an in-flight stale snapshot cannot clobber
+ * a confirmed multi-scene draft back to [scene-1].
+ */
+export function resolveConfirmedBatchScenesForJob(params: {
+  confirmedBatchScenes: ProjectScene[];
+  liveScenesRef: ProjectScene[];
+  fallbackScene?: ProjectScene;
+}): ProjectScene[] {
+  const { confirmedBatchScenes, liveScenesRef, fallbackScene } = params;
+  if (Array.isArray(confirmedBatchScenes) && confirmedBatchScenes.length > 0) {
+    return [...confirmedBatchScenes];
+  }
+  if (Array.isArray(liveScenesRef) && liveScenesRef.length > 0) {
+    return [...liveScenesRef];
+  }
+  return [fallbackScene || createEmptyProjectScene(0)];
+}
+
+/**
+ * Blocks stale pre-curation Firestore snapshots (null, 'idle', or 'completed' without
+ * an activeJobId) while curation setup is in flight so they never overwrite local multi-scene drafts.
+ */
+export function shouldBypassStaleProjectSnapshotDuringSetup(params: {
+  isInFlightSetupLock: boolean;
+  incomingStatus: string | null | undefined;
+  incomingJobId: string | null | undefined;
+}): boolean {
+  const { isInFlightSetupLock, incomingStatus, incomingJobId } = params;
+  if (!isInFlightSetupLock || Boolean(incomingJobId)) {
+    return false;
+  }
+  return !incomingStatus || incomingStatus === 'idle' || incomingStatus === 'completed';
+}

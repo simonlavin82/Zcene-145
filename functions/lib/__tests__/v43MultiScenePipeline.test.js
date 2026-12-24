@@ -2215,6 +2215,82 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 seedNamesMap: {},
             }).totalProjectCost).toBe(10);
         });
+        (0, vitest_1.it)('never skips background hydration or downgrades to overarching_only for a mixed 3-scene batch (Scene 1 cached + Bridge + Scene 3 cold)', () => {
+            const mkDraft = (idx, seeds, seedIds, customName) => ({
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(idx, seeds),
+                seedIds,
+                seedArtistIds: seedIds,
+                ...(customName ? { customName, title: customName, name: customName } : {}),
+            });
+            const mkCurated = (idx, seeds, seedIds) => ({
+                ...mkDraft(idx, seeds, seedIds),
+                graphData: {
+                    nodes: seedIds.map((id, i) => ({
+                        id,
+                        label: seeds.split('::')[i] || id,
+                        type: 'artist',
+                        group: 0,
+                    })),
+                    links: [],
+                },
+                status: 'ready',
+            });
+            const s1Cached = mkCurated(0, 'Rufio', ['rufio-us']);
+            const s2Bridge = mkDraft(1, 'Rufio::Against Me!', ['rufio-us', 'against-me-us'], 'Bridge Scene');
+            const s3Cold = mkDraft(2, 'Against Me!', ['against-me-us']);
+            const s1Draft = mkDraft(0, 'Rufio', ['rufio-us']);
+            // Mixed batch where Scene 1 is cached but Bridge Scene and Scene 3 are uncurated
+            const mixedRouting = (0, executeCurationPipeline_1.resolvePipelineWorkerRouting)({
+                updatedScenes: [s1Cached, s2Bridge, s3Cold],
+                targetSceneId: 'scene-1',
+                isUpfrontBatch: false,
+                determinedGenerationType: 'Direct Hit',
+            });
+            (0, vitest_1.expect)(mixedRouting.hasOtherUncuratedScenes).toBe(true);
+            (0, vitest_1.expect)(mixedRouting.shouldDeferToWorker).toBe(true);
+            (0, vitest_1.expect)(mixedRouting.shouldSpawnCurationJob).toBe(true);
+            (0, vitest_1.expect)(mixedRouting.jobMode).toBe('standard');
+            // Genuine 1-scene Direct Hit still short-circuits
+            const singleDirectHit = (0, executeCurationPipeline_1.resolvePipelineWorkerRouting)({
+                updatedScenes: [s1Cached],
+                targetSceneId: 'scene-1',
+                isUpfrontBatch: false,
+                determinedGenerationType: 'Direct Hit',
+            });
+            (0, vitest_1.expect)(singleDirectHit.hasOtherUncuratedScenes).toBe(false);
+            (0, vitest_1.expect)(singleDirectHit.shouldDeferToWorker).toBe(false);
+            (0, vitest_1.expect)(singleDirectHit.shouldSpawnCurationJob).toBe(false);
+            (0, vitest_1.expect)(singleDirectHit.jobMode).toBe('standard');
+            // Fully curated 2-scene Direct Hit still uses overarching_only
+            const s2Curated = mkCurated(1, 'Against Me!', ['against-me-us']);
+            const multiCuratedDirectHit = (0, executeCurationPipeline_1.resolvePipelineWorkerRouting)({
+                updatedScenes: [s1Cached, s2Curated],
+                targetSceneId: 'scene-1',
+                isUpfrontBatch: false,
+                determinedGenerationType: 'Direct Hit',
+            });
+            (0, vitest_1.expect)(multiCuratedDirectHit.hasOtherUncuratedScenes).toBe(false);
+            (0, vitest_1.expect)(multiCuratedDirectHit.shouldDeferToWorker).toBe(false);
+            (0, vitest_1.expect)(multiCuratedDirectHit.shouldSpawnCurationJob).toBe(true);
+            (0, vitest_1.expect)(multiCuratedDirectHit.jobMode).toBe('overarching_only');
+            // Exact settlement math for mixed 3-scene draft: 5T + 5T + 5T = 15T
+            const settlement = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
+                updatedScenes: [s1Draft, s2Bridge, s3Cold],
+                uncuratedScenesInBatch: [s1Draft, s2Bridge, s3Cold],
+                isUpfrontBatch: true,
+                targetSceneId: 'scene-1',
+                effectiveArtistList: ['rufio-us'],
+                effectiveHasActiveFilters: false,
+                seedNamesMap: {
+                    'rufio-us': 'Rufio',
+                    'against-me-us': 'Against Me!',
+                    Rufio: 'Rufio',
+                    'Against Me!': 'Against Me!',
+                },
+            });
+            (0, vitest_1.expect)(settlement.totalProjectCost).toBe(15);
+            (0, vitest_1.expect)(settlement.batchDisplaySeeds).toBe('Rufio + Against Me!');
+        });
     });
     (0, vitest_1.describe)('V49.7 Tier 1 Artwork Customization Write-Back Immunity', () => {
         (0, vitest_1.it)('restores original defaultImageUrl/defaultHeroItunesCollectionId and strips Tier 3 keys before Tier 1 writes while leaving Tier 3 intact', () => {
