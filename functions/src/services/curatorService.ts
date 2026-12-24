@@ -11,7 +11,8 @@ import {
 } from "../types";
 import {
   extractCountrySlug as extractIsoCountrySlug,
-  extractTrailingCountryIso,
+  canonicalizeArtistSlugWithOrigin,
+  resolveCanonicalNodeCountryIso,
   stripCountrySlug,
   stripLeadingTheFromSlug,
   doesOriginMatchExpectedIso,
@@ -2705,10 +2706,7 @@ export const generateGraphDataBackend = async (
       
       // Phase 3 Fix: Natively Slug Seed Nodes using origin data before graph injection
       if (disambiguationHints && disambiguationHints[seedNorm]) {
-          const originSlug = extractCountrySlug(disambiguationHints[seedNorm]);
-          if (originSlug && originSlug !== 'global') {
-              sluggedSeedId = `${seedNorm}-${originSlug}`;
-          }
+          sluggedSeedId = canonicalizeArtistSlugWithOrigin(seedNorm, disambiguationHints[seedNorm], seed);
       }
 
       const exists = finalNodes.some(n => {
@@ -3422,12 +3420,12 @@ export const fetchNodeDetailsBackend = async (
   }
 
   const resolvedCountryIso = !isLabelNode
-    ? (
-        normalizeIsoCode(structuredHints.countryIso) ||
-        extractTrailingCountryIso(node.id) ||
-        (structuredHints.originHint ? normalizeIsoCode(extractCountrySlug(structuredHints.originHint)) : null) ||
-        ((node as any).origin ? normalizeIsoCode(extractCountrySlug((node as any).origin)) : null)
-      )
+    ? resolveCanonicalNodeCountryIso({
+        entityId: node.id,
+        displayName: searchArtistName,
+        explicitIso: structuredHints.countryIso,
+        originHint: structuredHints.originHint || (node as any).origin || null,
+      })
     : null;
 
   const resolvedOriginHint =

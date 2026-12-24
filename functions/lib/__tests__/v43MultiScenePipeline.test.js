@@ -2258,5 +2258,175 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(result).toEqual(regularProfile);
         });
     });
+    (0, vitest_1.describe)('ISO Collision Baton Handoff, Batch-1 Primary-Seed Fail-Fast & Partial Hop Title Hygiene', () => {
+        (0, vitest_1.it)('resolveChainedSceneSeedArtistsPayload prefers canonical seedIds over raw display strings', () => {
+            (0, vitest_1.expect)((0, processCurationJob_1.resolveChainedSceneSeedArtistsPayload)({
+                seedArtists: 'Against Me!',
+                seedIds: ['against-me-us'],
+            })).toBe('against-me-us');
+            (0, vitest_1.expect)((0, processCurationJob_1.resolveChainedSceneSeedArtistsPayload)({
+                seedArtists: 'Rufio::Against Me!',
+                seedArtistIds: ['rufio-us', 'against-me-us'],
+            })).toBe('rufio-us::against-me-us');
+            (0, vitest_1.expect)((0, processCurationJob_1.resolveChainedSceneSeedArtistsPayload)({
+                seedArtists: 'Against Me!',
+                seedIds: [],
+            })).toBe('Against Me!');
+        });
+        (0, vitest_1.it)('resolveSceneTopologyBackend locks raw "Against Me!" to "against-me-us" without Montenegro collision or extra Flash validation', async () => {
+            const mockDb = {
+                collection: () => ({
+                    where: () => ({
+                        where: () => ({
+                            limit: () => ({
+                                get: async () => ({ empty: true, docs: [] }),
+                            }),
+                        }),
+                    }),
+                    doc: (id) => ({
+                        id,
+                        get: async () => ({ id, exists: false, data: () => undefined }),
+                    }),
+                }),
+            };
+            mockGenerateContent.mockReset();
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    nodes: [
+                        { id: 'against-me', label: 'Against Me!', type: 'artist', group: 1, origin: 'Gainesville, USA' },
+                        { id: 'the-gaslight-anthem', label: 'The Gaslight Anthem', type: 'artist', group: 1, origin: 'New Brunswick, USA' },
+                    ],
+                    links: [
+                        {
+                            source: 'against-me',
+                            target: 'the-gaslight-anthem',
+                            value: 1,
+                            forwardContext: 'shared heartland punk urgency with',
+                            inverseContext: 'drew anthemic punk phrasing from',
+                        },
+                    ],
+                }),
+                usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50, totalTokenCount: 150 },
+            });
+            const topo = await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
+                db: mockDb,
+                artistList: ['Against Me!'],
+                filters: {},
+                seedNamesMap: { 'against-me-us': 'Against Me!' },
+                disambiguationHints: { 'against-me-us': 'United States' },
+                disambiguationGenres: { 'against-me-us': 'Punk Rock' },
+            });
+            // Exactly 1 Gemini call (Step 1 graph generation, zero redundant Flash seed re-validation)
+            (0, vitest_1.expect)(mockGenerateContent).toHaveBeenCalledTimes(1);
+            (0, vitest_1.expect)(topo.resolvedSeedArray).toHaveLength(1);
+            (0, vitest_1.expect)(topo.resolvedSeedArray[0].id).toBe('against-me-us');
+            (0, vitest_1.expect)(topo.resolvedSeedArray[0].name).toBe('Against Me!');
+            (0, vitest_1.expect)(topo.finalGraph.nodes.some((n) => n.id === 'against-me-us')).toBe(true);
+            (0, vitest_1.expect)(topo.finalGraph.nodes.some((n) => n.id === 'against-me')).toBe(false);
+        });
+        (0, vitest_1.it)('hoistPrimarySeedsFirst and findFailedPrimarySeedInBatch abort early on failed seeds while preserving classical and read-only cache exemptions', () => {
+            const queue = [
+                { id: 'peer-1-us', name: 'Peer One', type: 'artist' },
+                { id: 'epitaph', name: 'Epitaph', type: 'label' },
+                { id: 'against-me-us', name: 'Against Me!', type: 'artist' },
+                { id: 'peer-2-us', name: 'Peer Two', type: 'artist' },
+            ];
+            const hoisted = (0, processCurationJob_1.hoistPrimarySeedsFirst)(queue, ['against-me-us']);
+            (0, vitest_1.expect)(hoisted.map((e) => e.id)).toEqual(['against-me-us', 'peer-1-us', 'epitaph', 'peer-2-us']);
+            const seedMap = new Map([['against-me-us', 'against-me-us']]);
+            // 1. Fails fast when primary seed returned null (non-transient hydration failure)
+            (0, vitest_1.expect)((0, processCurationJob_1.findFailedPrimarySeedInBatch)({
+                chunk: hoisted.slice(0, 3),
+                nonNullChunkResults: [
+                    { isLabel: false, pair: ['peer-1-us', { imageUrl: 'not-found', itunesArtistId: null }] },
+                ],
+                artistList: ['against-me-us'],
+                resolvedSeedNormMap: seedMap,
+            })).toEqual({ canonicalSeedId: 'against-me-us', seedDetails: null });
+            // 2. Fails fast when newly hydrated primary seed lacks catalog verification
+            (0, vitest_1.expect)((0, processCurationJob_1.findFailedPrimarySeedInBatch)({
+                chunk: hoisted.slice(0, 3),
+                nonNullChunkResults: [
+                    { isLabel: false, pair: ['against-me-us', { imageUrl: 'not-found', itunesArtistId: null }] },
+                ],
+                artistList: ['against-me-us'],
+                resolvedSeedNormMap: seedMap,
+            })?.canonicalSeedId).toBe('against-me-us');
+            // 3. Does NOT abort when a non-seed peer fails
+            (0, vitest_1.expect)((0, processCurationJob_1.findFailedPrimarySeedInBatch)({
+                chunk: hoisted.slice(0, 3),
+                nonNullChunkResults: [
+                    {
+                        isLabel: false,
+                        pair: [
+                            'against-me-us',
+                            { imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/art/600x600bb.jpg', itunesArtistId: 5000 },
+                        ],
+                    },
+                ],
+                artistList: ['against-me-us'],
+                resolvedSeedNormMap: seedMap,
+            })).toBeNull();
+            // 4. Does NOT abort on verified _isReadOnly legacy cache hit
+            (0, vitest_1.expect)((0, processCurationJob_1.findFailedPrimarySeedInBatch)({
+                chunk: hoisted.slice(0, 3),
+                nonNullChunkResults: [
+                    { isLabel: false, pair: ['against-me-us', { _isReadOnly: true, imageUrl: 'not-found', itunesArtistId: null }] },
+                ],
+                artistList: ['against-me-us'],
+                resolvedSeedNormMap: seedMap,
+            })).toBeNull();
+            // 5. Does NOT abort on <1920 pre-recording classical composer with verified Apple artwork
+            const classicalMap = new Map([['claude-debussy-fr', 'claude-debussy-fr']]);
+            (0, vitest_1.expect)((0, processCurationJob_1.findFailedPrimarySeedInBatch)({
+                chunk: [{ id: 'claude-debussy-fr', name: 'Claude Debussy', type: 'artist' }],
+                nonNullChunkResults: [
+                    {
+                        isLabel: false,
+                        pair: [
+                            'claude-debussy-fr',
+                            {
+                                imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/classical/600x600bb.jpg',
+                                itunesArtistId: null,
+                                details: { genre: 'Classical', founded: '1884' },
+                            },
+                        ],
+                    },
+                ],
+                artistList: ['claude-debussy-fr'],
+                resolvedSeedNormMap: classicalMap,
+            })).toBeNull();
+        });
+        (0, vitest_1.it)('resolvePartialHopFailureProjectTitle recomputes surviving auto-titles while honoring Rule 16 bespoke locks', () => {
+            const scene1Completed = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(0, 'Rufio'),
+                seedIds: ['rufio-us'],
+                status: 'ready',
+                graphData: {
+                    nodes: [
+                        { id: 'rufio-us', label: 'Rufio', type: 'artist', group: 1 },
+                        { id: 'mxpx-us', label: 'MxPx', type: 'artist', group: 1 },
+                    ],
+                    links: [],
+                },
+            };
+            const scene3Failed = {
+                ...(0, multiSceneUtils_1.createEmptyProjectScene)(1, 'Against Me!'),
+                seedIds: ['against-me-us'],
+                status: 'failed',
+                graphData: { nodes: [], links: [] },
+            };
+            (0, vitest_1.expect)((0, processCurationJob_1.resolvePartialHopFailureProjectTitle)({
+                currentName: 'Rufio + Against Me!',
+                allScenes: [scene1Completed, scene3Failed],
+                completedScenes: [scene1Completed],
+            })).toBe('Rufio');
+            (0, vitest_1.expect)((0, processCurationJob_1.resolvePartialHopFailureProjectTitle)({
+                currentName: '90s Skate Punk Favorites',
+                allScenes: [scene1Completed, scene3Failed],
+                completedScenes: [scene1Completed],
+            })).toBeNull();
+        });
+    });
 });
 //# sourceMappingURL=v43MultiScenePipeline.test.js.map

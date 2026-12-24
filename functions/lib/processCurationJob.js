@@ -5,6 +5,10 @@ exports.isStructuralBridgeSceneOnBoard = isStructuralBridgeSceneOnBoard;
 exports.pickNextUncuratedScene = pickNextUncuratedScene;
 exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
 exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
+exports.resolveChainedSceneSeedArtistsPayload = resolveChainedSceneSeedArtistsPayload;
+exports.hoistPrimarySeedsFirst = hoistPrimarySeedsFirst;
+exports.findFailedPrimarySeedInBatch = findFailedPrimarySeedInBatch;
+exports.resolvePartialHopFailureProjectTitle = resolvePartialHopFailureProjectTitle;
 exports.canonicalizeAndPruneSceneGraph = canonicalizeAndPruneSceneGraph;
 exports.derivePersistedProjectEntityLists = derivePersistedProjectEntityLists;
 exports.validateArtistDetailsSchema = validateArtistDetailsSchema;
@@ -294,6 +298,95 @@ function resolveCompletedActiveSceneId(nextChainedJobId, nextChainedTargetSceneI
         return nextChainedTargetSceneId || targetSceneId;
     }
     return finalProjectScenes[0]?.sceneId || finalProjectScenes[0]?.id || 'scene-1';
+}
+/**
+ * Resolves the `artists` string passed to chained Baton Handoff and Catch 2 retargeted jobs.
+ * Prefers canonical suffixed `seedIds` / `seedArtistIds` (e.g. `against-me-us`) over raw display
+ * strings (`Against Me!`) so downstream workers receive unambiguous canonical identities while
+ * keeping human display labels in `seedNames`.
+ */
+function resolveChainedSceneSeedArtistsPayload(scene) {
+    if (!scene)
+        return '';
+    const canonicalIds = Array.isArray(scene.seedIds) && scene.seedIds.length > 0
+        ? scene.seedIds
+        : (Array.isArray(scene.seedArtistIds) && scene.seedArtistIds.length > 0 ? scene.seedArtistIds : []);
+    const cleanedIds = canonicalIds
+        .map((id) => String(id || '').trim())
+        .filter(Boolean);
+    if (cleanedIds.length > 0) {
+        return cleanedIds.join('::');
+    }
+    return String(scene.seedArtists || '').trim();
+}
+/**
+ * Stably partitions the Step 2 hydration queue so primary seed artists are always hydrated
+ * in Batch 1 before peer batches (enabling early primary-seed fail-fast before spending
+ * Gemini/iTunes compute on remaining batches).
+ */
+function hoistPrimarySeedsFirst(entities, artistList) {
+    if (!Array.isArray(entities) || entities.length <= 1 || !Array.isArray(artistList) || artistList.length === 0) {
+        return entities;
+    }
+    const primarySeeds = [];
+    const others = [];
+    for (const entity of entities) {
+        const isLabel = String(entity?.type || 'artist').toLowerCase() === 'label';
+        const isSeed = !isLabel && artistList.some((seed) => (0, isoCountries_1.isEntitySeedMatch)(seed, entity.id) || (entity.name ? (0, isoCountries_1.isEntitySeedMatch)(seed, entity.name) : false));
+        if (isSeed) {
+            primarySeeds.push(entity);
+        }
+        else {
+            others.push(entity);
+        }
+    }
+    return [...primarySeeds, ...others];
+}
+/**
+ * Checks only primary seed artists belonging to a just-completed hydration batch.
+ * Mirrors the post-loop Step 2B gate exactly: allows `_isReadOnly` verified legacy docs
+ * and `<1920` pre-recording classical composers (via `isCatalogVerifiedArtist`), and returns
+ * the first failed primary seed so the worker can abort immediately before subsequent batches.
+ */
+function findFailedPrimarySeedInBatch(params) {
+    const { chunk, nonNullChunkResults, artistList, resolvedSeedNormMap } = params;
+    if (!Array.isArray(chunk) || chunk.length === 0 || !Array.isArray(artistList) || artistList.length === 0) {
+        return null;
+    }
+    for (const entity of chunk) {
+        if (String(entity?.type || 'artist').toLowerCase() === 'label')
+            continue;
+        const matchedSeed = artistList.find((seed) => (0, isoCountries_1.isEntitySeedMatch)(seed, entity.id) || (entity.name ? (0, isoCountries_1.isEntitySeedMatch)(seed, entity.name) : false));
+        if (!matchedSeed)
+            continue;
+        const seedNorm = (0, curatorService_1.normalizeArtistId)(matchedSeed);
+        const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? (0, curatorService_1.normalizeArtistId)(entity.id);
+        const stagedSeed = nonNullChunkResults.find((r) => !r.isLabel &&
+            (r.pair[0] === entity.id ||
+                r.pair[0] === canonicalSeedId ||
+                (0, isoCountries_1.isEntitySeedMatch)(matchedSeed, r.pair[0])));
+        const seedDetails = stagedSeed?.pair?.[1] ?? null;
+        if (!seedDetails || (!seedDetails._isReadOnly && !(0, cacheQualification_1.isCatalogVerifiedArtist)(seedDetails))) {
+            return { canonicalSeedId, seedDetails };
+        }
+    }
+    return null;
+}
+/**
+ * Recomputes a project's auto-generated title from surviving completed scenes after a
+ * partial multi-scene hop failure (e.g. `"Rufio + Against Me!"` -> `"Rufio"`), strictly
+ * preserving bespoke user-customized titles under Rule 16 (`isAutoGeneratedProjectTitle`).
+ */
+function resolvePartialHopFailureProjectTitle(params) {
+    const { currentName, allScenes, completedScenes, detailsCache } = params;
+    if (!Array.isArray(completedScenes) || completedScenes.length === 0) {
+        return null;
+    }
+    if (!(0, multiSceneUtils_1.isAutoGeneratedProjectTitle)(currentName, allScenes, detailsCache)) {
+        return null;
+    }
+    const nextTitle = (0, multiSceneUtils_1.generateProjectTitleFromScenes)(completedScenes, detailsCache);
+    return nextTitle && nextTitle !== 'Untitled Zcene' ? nextTitle : null;
 }
 /**
  * Canonicalizes label node IDs (collapsing suffix and alias variants such as `rca-victor` -> `rca`),
@@ -1189,6 +1282,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             ? parsedTargetIdx - 1
             : 0;
     let existingProjectScenes = (0, multiSceneUtils_1.parseProjectScenes)(inputPayload?.scenes);
+    const existingProjectDetailsMap = new Map();
+    let initialProjectDocData = null;
     let artistList = (inputPayload?.artists || '')
         .split('::')
         .map((a) => a.trim())
@@ -1237,7 +1332,6 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 // Ignore malformed layout
             }
         }
-        const existingProjectDetailsMap = new Map();
         const existingArtistDetailsMap = new Map();
         const existingLabelDetailsMap = new Map();
         const inferIsLabelProfile = (profile) => {
@@ -1357,7 +1451,6 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
             }
         };
         ingestDetailsCacheIntoMap(inputPayload?.detailsCache || inputPayload?.existingDetailsCache);
-        let initialProjectDocData = null;
         if (inputPayload?.projectId && jobData.userId) {
             try {
                 const projSnap = await db
@@ -1560,10 +1653,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 if (remainingUncurated) {
                     targetSceneId = remainingUncurated.sceneId || remainingUncurated.id || "scene-1";
                     targetSceneIndex = remainingUncurated.sceneIndex ?? 0;
-                    artistList = (remainingUncurated.seedArtists || '').split('::').map((s) => s.trim()).filter(Boolean);
+                    const retargetedArtistsStr = resolveChainedSceneSeedArtistsPayload(remainingUncurated);
+                    artistList = retargetedArtistsStr.split('::').map((s) => s.trim()).filter(Boolean);
                     inputPayload.targetSceneId = targetSceneId;
                     inputPayload.sceneIndex = targetSceneIndex;
-                    inputPayload.artists = remainingUncurated.seedArtists;
+                    inputPayload.artists = retargetedArtistsStr;
                     inputPayload.filters = remainingUncurated.discoveryFilters || {};
                     inputPayload.baseGraph = { nodes: [], links: [] };
                     // Guard 2: Clean stale seed locks so nextScene curates fresh
@@ -1690,18 +1784,69 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 const disambigHintsMap = inputPayload.disambiguationHints || {};
                 const disambigGenresMap = inputPayload.disambiguationGenres || {};
                 const seedStubsMap = inputPayload.seedStubs || {};
-                const getSeedLock = (idOrName) => {
+                const lookupUnambiguousMapEntry = (map, idOrName, norm, bare, requireUniqueIso) => {
+                    if (!map)
+                        return null;
+                    for (const k of [norm, bare, idOrName]) {
+                        if (k && map[k] !== undefined && map[k] !== null && map[k] !== '') {
+                            return { key: k, value: map[k] };
+                        }
+                    }
+                    const matches = [];
+                    for (const [k, v] of Object.entries(map)) {
+                        if (v === undefined || v === null || v === '' || k.startsWith('__MAP__'))
+                            continue;
+                        if ((0, isoCountries_1.isEntitySeedMatch)(norm, k)) {
+                            matches.push({ key: k, value: v });
+                        }
+                    }
+                    if (matches.length === 0)
+                        return null;
+                    if (matches.length === 1)
+                        return matches[0];
+                    if (requireUniqueIso) {
+                        const distinctIsos = new Set();
+                        for (const m of matches) {
+                            const rawVal = m.value;
+                            const iso = typeof rawVal === 'string'
+                                ? (0, isoCountries_1.normalizeIsoCode)((0, curatorService_1.extractCountrySlug)(rawVal))
+                                : (rawVal?.countryIso ? (0, isoCountries_1.normalizeIsoCode)(rawVal.countryIso) : (rawVal?.origin ? (0, isoCountries_1.normalizeIsoCode)((0, curatorService_1.extractCountrySlug)(String(rawVal.origin))) : null));
+                            if (iso)
+                                distinctIsos.add(iso);
+                        }
+                        if (distinctIsos.size === 1)
+                            return matches[0];
+                    }
+                    return null;
+                };
+                const getSeedLock = (idOrName, displayNameHint) => {
                     if (!idOrName)
                         return null;
                     const norm = (0, curatorService_1.normalizeArtistId)(idOrName);
                     const bare = (0, curatorService_1.normalizeArtistId)((0, isoCountries_1.stripCountrySlug)(idOrName));
-                    const direct = lockedSeedsMap[norm] || lockedSeedsMap[bare] || lockedSeedsMap[idOrName];
-                    const stub = seedStubsMap[norm] || seedStubsMap[bare];
-                    const hintOrigin = direct?.origin || disambigHintsMap[norm] || disambigHintsMap[bare] || disambigHintsMap[idOrName] || stub?.details?.origin || null;
+                    const directMatch = lookupUnambiguousMapEntry(lockedSeedsMap, idOrName, norm, bare, true);
+                    const direct = directMatch?.value;
+                    const stub = lookupUnambiguousMapEntry(seedStubsMap, idOrName, norm, bare)?.value;
+                    const hintOriginMatch = lookupUnambiguousMapEntry(disambigHintsMap, idOrName, norm, bare, true);
+                    const hintOrigin = direct?.origin || hintOriginMatch?.value || stub?.details?.origin || null;
                     const cleanOrigin = hintOrigin && hintOrigin !== 'Unknown' ? String(hintOrigin) : null;
-                    const hintGenre = direct?.genre || disambigGenresMap[norm] || disambigGenresMap[bare] || disambigGenresMap[idOrName] || stub?.details?.genre || null;
+                    const hintGenreMatch = lookupUnambiguousMapEntry(disambigGenresMap, idOrName, norm, bare);
+                    const matchedKey = directMatch?.key || hintOriginMatch?.key;
+                    const hintGenre = direct?.genre || hintGenreMatch?.value || (matchedKey ? disambigGenresMap[matchedKey] : null) || stub?.details?.genre || null;
                     const cleanGenre = hintGenre && hintGenre !== 'Unknown' ? String(hintGenre) : null;
-                    const countryIso = direct?.countryIso || (0, isoCountries_1.extractTrailingCountryIso)(idOrName) || (cleanOrigin ? (0, isoCountries_1.normalizeIsoCode)((0, curatorService_1.extractCountrySlug)(cleanOrigin)) : null);
+                    const resolvedDisplayName = (typeof displayNameHint === 'string' && displayNameHint.trim() ? displayNameHint.trim() : null) ||
+                        direct?.name ||
+                        seedNamesMap[norm] ||
+                        seedNamesMap[bare] ||
+                        seedNamesMap[idOrName] ||
+                        (matchedKey ? seedNamesMap[matchedKey] : null) ||
+                        idOrName;
+                    const countryIso = (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                        entityId: idOrName,
+                        displayName: resolvedDisplayName,
+                        explicitIso: direct?.countryIso,
+                        originHint: cleanOrigin,
+                    });
                     if (!cleanOrigin && !countryIso && !cleanGenre)
                         return null;
                     return { origin: cleanOrigin, countryIso, genre: cleanGenre };
@@ -1720,10 +1865,21 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 const resolvedSeedNormMap = new Map();
                 for (const seed of artistList) {
                     const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
-                    const seedLock = getSeedLock(seed);
-                    const expectedSeedIso = seedLock?.countryIso || (0, isoCountries_1.extractTrailingCountryIso)(seed);
+                    const seedDisplayHint = seedNamesMap[seedNorm] ||
+                        seedNamesMap[seed] ||
+                        seedNamesMap[seed.toLowerCase()] ||
+                        seed;
+                    const seedLock = getSeedLock(seed, seedDisplayHint);
+                    const expectedSeedIso = (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                        entityId: seed,
+                        displayName: seedDisplayHint,
+                        explicitIso: seedLock?.countryIso,
+                        originHint: seedLock?.origin,
+                    });
                     const strippedSeed = (0, curatorService_1.normalizeArtistId)((0, isoCountries_1.stripCountrySlug)(seed, expectedSeedIso || seedLock?.origin));
-                    let canonicalId = (seedNorm === strippedSeed && expectedSeedIso) ? (strippedSeed + '-' + expectedSeedIso) : seedNorm;
+                    let canonicalId = expectedSeedIso
+                        ? (0, isoCountries_1.canonicalizeEntitySlugWithCountry)(seedNorm, expectedSeedIso, seedDisplayHint)
+                        : seedNorm;
                     try {
                         let effectiveStrippedSeed = strippedSeed;
                         let dedupQuery = await db.collection('artists')
@@ -1800,7 +1956,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         seedNamesMap[seed.toLowerCase()] ||
                         seedNamesMap[(0, isoCountries_1.stripCountrySlug)(seedNorm)] ||
                         (0, isoCountries_1.stripCountrySlug)(seed);
-                    const seedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
+                    const seedLock = getSeedLock(canonicalSeedId, cleanSeedDisplayName) || getSeedLock(seed, cleanSeedDisplayName);
                     const expectedSeedIso = seedLock?.countryIso || (0, isoCountries_1.extractTrailingCountryIso)(canonicalSeedId);
                     if ((0, cacheQualification_1.isFullyQualifiedEntityProfile)(cachedDetails, false, expectedSeedIso, { requireMembersAndPeers: true })) {
                         console.log(`[Phase 1] Cache Hit for seed: ${seed}`);
@@ -1841,9 +1997,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         const resolvedTrailingIso = (0, isoCountries_1.extractTrailingCountryIso)(canonicalSeedId);
                         const hasLockedWorkerSeedIdentity = Boolean(resolvedTrailingIso &&
                             !canonicalSeedId.endsWith('-uk') &&
+                            !(0, isoCountries_1.isBareDisplayNameIsoCollision)(canonicalSeedId, preValidatedName) &&
                             preValidatedOrigin &&
                             String(preValidatedOrigin).trim() &&
                             String(preValidatedOrigin).trim() !== 'Unknown' &&
+                            (0, isoCountries_1.doesOriginMatchExpectedIso)(String(preValidatedOrigin).trim(), resolvedTrailingIso) &&
                             preValidatedGenre &&
                             String(preValidatedGenre).trim() &&
                             String(preValidatedGenre).trim() !== 'Unknown' &&
@@ -2052,7 +2210,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         ? (0, curatorService_1.cleanLabelDisplayName)(n.label || n.id)
                         : (seedNamesMap[canonical] || seedNamesMap[norm] || seedNamesMap[n.id] || (n.label ? (0, curatorService_1.cleanArtistDisplayName)(n.label) : n.id));
                     const isSeed = !isLabelNode && artistList.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, n.id));
-                    const nodeSeedLock = isSeed ? (getSeedLock(n.id) || getSeedLock(canonical)) : null;
+                    const nodeSeedLock = isSeed ? (getSeedLock(n.id, cleanName) || getSeedLock(canonical, cleanName)) : null;
                     const labelCtx = isLabelNode ? resolveLabelSceneContext(n) : null;
                     return {
                         id: n.id,
@@ -2107,6 +2265,10 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         console.log(`[Curation Backend] Explicitly pushing missing seed artist into gap-filling queue: ${seed} (${cleanName})`);
                     }
                 }
+                // Hoist primary seed artists to Batch 1 so non-transient seed failures abort early
+                const orderedRecommendedEntities = hoistPrimarySeedsFirst(recommendedEntities, artistList);
+                recommendedEntities.length = 0;
+                recommendedEntities.push(...orderedRecommendedEntities);
                 console.log(`[Curation Backend] [Step 2: Hydration Loop Started] Hydrating details for ${recommendedEntities.length} entities in the graph:`, recommendedEntities.map((e) => `${e.name} (${e.type})`));
                 const detailsCacheEntries = [];
                 const skipTier1LabelKeys = new Set();
@@ -2143,9 +2305,14 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         entityObj.id = artistNormId; // Keep entityObj.id in sync so hydration result at line 700 is clean
                         // ── Slug Deduplication Guard (Cross-Homonym Protected) ─────────────────
                         const isSeedEntity = !isLabel && artistList.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, artistNormId));
-                        const entitySeedLock = isSeedEntity ? (getSeedLock(artistNormId) || getSeedLock(rawName)) : null;
+                        const entitySeedLock = isSeedEntity ? (getSeedLock(artistNormId, rawName) || getSeedLock(rawName, rawName)) : null;
                         let expectedNodeIso = !isLabel
-                            ? (entitySeedLock?.countryIso || (0, isoCountries_1.extractTrailingCountryIso)(artistNormId) || (entityObj.origin ? (0, isoCountries_1.normalizeIsoCode)((0, curatorService_1.extractCountrySlug)(entityObj.origin)) : null))
+                            ? (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                                entityId: artistNormId,
+                                displayName: rawName,
+                                explicitIso: entitySeedLock?.countryIso,
+                                originHint: entitySeedLock?.origin || entityObj.origin || null,
+                            })
                             : null;
                         const resolvedOriginHint = !isLabel
                             ? (entitySeedLock?.origin || entityObj.origin || (expectedNodeIso ? isoCountries_1.ISO_TO_COUNTRY_NAME[expectedNodeIso] : null) || null)
@@ -2214,7 +2381,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             artistNormId = artistNormId.replace(/-(after|before|genre|inc_genres|exc_origins|inc_origins|label|inc_labels|anchor_labels):[^\s]+/gi, '');
                             entityObj.id = artistNormId;
                             if (!expectedNodeIso) {
-                                expectedNodeIso = (0, isoCountries_1.extractTrailingCountryIso)(artistNormId);
+                                expectedNodeIso = (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+                                    entityId: artistNormId,
+                                    displayName: rawName,
+                                    originHint: resolvedOriginHint,
+                                });
                             }
                         }
                         // 0. V43 Cross-Scene Project Cache Reuse ([Rule 44]):
@@ -2560,7 +2731,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                                     currentBareSlug &&
                                     verifiedBareSlug !== currentBareSlug &&
                                     (0, isoCountries_1.stripLeadingTheFromSlug)(verifiedBareSlug) === (0, isoCountries_1.stripLeadingTheFromSlug)(currentBareSlug)) {
-                                    const rekeyedPeerId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(verifiedBareSlug, expectedNodeIso || details.details.origin || resolvedOriginHint || currentIso || undefined);
+                                    const rekeyedPeerId = (0, executeCurationPipeline_1.canonicalizeArtistSlugWithOrigin)(verifiedBareSlug, expectedNodeIso || details.details.origin || resolvedOriginHint || currentIso || undefined, verifiedItunesArtistName);
                                     if (rekeyedPeerId && rekeyedPeerId !== artistNormId) {
                                         console.log(`[Curation Backend] [Pillar C.3 Cold Peer Re-Key] Re-keying new peer "${artistNormId}" → "${rekeyedPeerId}" ("${verifiedItunesArtistName}")`);
                                         artistNormId = rekeyedPeerId;
@@ -2611,6 +2782,15 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             stagedEntries.push(res);
                             detailsCacheEntries.push(res.pair);
                         }
+                    }
+                    const failedBatchSeed = findFailedPrimarySeedInBatch({
+                        chunk,
+                        nonNullChunkResults,
+                        artistList,
+                        resolvedSeedNormMap,
+                    });
+                    if (failedBatchSeed) {
+                        throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${failedBatchSeed.canonicalSeedId}" failed digital catalog verification in Batch ${Math.floor(i / batchSize) + 1} (imageUrl=${failedBatchSeed.seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${failedBatchSeed.seedDetails?.itunesArtistId ?? 'null'}). Aborting curation early and refunding tokens.`);
                     }
                     if (Date.now() - lastLockRefreshMs >= 180_000) {
                         await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, jobId, maxLockExpiresAtMs);
@@ -4738,7 +4918,7 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         targetSceneId: nextChainedTargetSceneId,
                         sceneIndex: nextScene.sceneIndex,
                         scenes: finalProjectScenes,
-                        artists: nextScene.seedArtists,
+                        artists: resolveChainedSceneSeedArtistsPayload(nextScene),
                         filters: nextScene.discoveryFilters || {},
                         isChainedHop: true,
                         tokensSpent: 0,
@@ -4860,7 +5040,8 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
         console.error(`[Curation Backend] Failed processing job ${jobId}:`, error);
         // Unified error messaging using the shared errorTranslationLayer
         const translatedError = (0, errorTranslationLayer_1.translateError)(error);
-        const hasCompletedScenes = existingProjectScenes.some((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
+        const completedScenes = existingProjectScenes.filter((s) => s.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0);
+        const hasCompletedScenes = completedScenes.length > 0;
         const totalSunkApiUsage = (0, tokenWallet_1.mergeApiUsageMaps)(jobData?.inputPayload?.foregroundApiUsage, collectedTokens);
         const { costUsd: sunkCostUsd } = (0, tokenWallet_1.computeApiUsageCostUsd)(totalSunkApiUsage);
         let refundOutcome = { refundedTokens: 0, isFullRefund: !hasCompletedScenes };
@@ -4916,10 +5097,38 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
         if (jobData?.inputPayload?.projectId && jobData?.userId) {
             if (hasCompletedScenes) {
                 console.warn(`[Curation Backend] Partial hop failure for scene ${targetSceneId}. Preserving completed scenes on project document.`);
+                let liveProjData = null;
+                try {
+                    const liveProjSnap = await db
+                        .collection("users")
+                        .doc(jobData.userId)
+                        .collection("projects")
+                        .doc(jobData.inputPayload.projectId)
+                        .get();
+                    if (liveProjSnap && liveProjSnap.exists) {
+                        liveProjData = liveProjSnap.data();
+                    }
+                }
+                catch {
+                    // Fall back to initialProjectDocData if live read fails
+                }
+                const liveName = liveProjData?.name ??
+                    initialProjectDocData?.name ??
+                    jobData?.inputPayload?.projectName;
+                const liveDetailsCache = liveProjData?.detailsCache ??
+                    initialProjectDocData?.detailsCache ??
+                    existingProjectDetailsMap;
+                const recomputedTitle = resolvePartialHopFailureProjectTitle({
+                    currentName: liveName,
+                    allScenes: existingProjectScenes,
+                    completedScenes,
+                    detailsCache: liveDetailsCache,
+                });
                 await updateProjectStatus(jobData.userId, jobData.inputPayload.projectId, {
                     status: "completed",
                     activeJobId: null,
                     partialError: translatedError.userFriendlyMessage,
+                    ...(recomputedTitle ? { name: recomputedTitle } : {}),
                 });
             }
             else {

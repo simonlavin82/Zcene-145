@@ -24,6 +24,10 @@ import {
   areCountryIsosCompatible,
   normalizeIsoCode,
   canonicalizeArtistSlugWithOrigin,
+  canonicalizeEntitySlugWithCountry,
+  doesOriginMatchExpectedIso,
+  isBareDisplayNameIsoCollision,
+  resolveCanonicalNodeCountryIso,
   shouldAdoptCanonicalSlugCandidate,
   inspectSlugDedupAmbiguity,
   inferNodeOriginsFromCountryLinks,
@@ -138,16 +142,85 @@ export async function resolveSceneTopologyBackend(
   let hasCacheMiss = false;
   const cachedDocsData: Record<string, any> = {};
 
+  const lookupUnambiguousSeedHint = (
+    map: Record<string, string> | undefined,
+    seedRaw: string,
+    seedNormVal: string,
+    preliminaryBareVal: string,
+    strippedSeedVal: string | null,
+    requireUniqueIso: boolean
+  ): { key: string; value: string } | null => {
+    if (!map) return null;
+    const directKeys = [seedNormVal, strippedSeedVal, preliminaryBareVal, seedRaw].filter(Boolean) as string[];
+    for (const k of directKeys) {
+      if (map[k]) {
+        return { key: k, value: map[k] };
+      }
+    }
+    const matches: Array<{ key: string; value: string }> = [];
+    for (const [k, v] of Object.entries(map)) {
+      if (!v || k.startsWith("__MAP__")) continue;
+      if (isEntitySeedMatch(seedNormVal, k)) {
+        matches.push({ key: k, value: v });
+      }
+    }
+    if (matches.length === 0) return null;
+    if (matches.length === 1) return matches[0];
+    if (requireUniqueIso) {
+      const distinctIsos = new Set<string>();
+      for (const m of matches) {
+        const iso = normalizeIsoCode(extractCountrySlug(m.value));
+        if (iso) distinctIsos.add(iso);
+      }
+      if (distinctIsos.size === 1) {
+        return matches[0];
+      }
+    }
+    return null;
+  };
+
   for (const seed of artistList) {
      const seedNorm = normalizeArtistId(seed);
      const preliminaryBare = normalizeArtistId(stripIsoCountrySlug(seed));
-     const hintCountry = (disambiguationHints && (disambiguationHints[seedNorm] || disambiguationHints[preliminaryBare] || disambiguationHints[seed])) || null;
-     const strippedSeed = normalizeArtistId(stripIsoCountrySlug(seed, hintCountry));
-     const hintGenre = (disambiguationGenres && (disambiguationGenres[seedNorm] || disambiguationGenres[strippedSeed] || disambiguationGenres[preliminaryBare] || disambiguationGenres[seed])) || null;
-     const expectedSeedIso = (hintCountry ? normalizeIsoCode(extractCountrySlug(hintCountry)) : null) || extractTrailingCountryIso(seed);
+     const hintCountryMatch = lookupUnambiguousSeedHint(
+       disambiguationHints,
+       seed,
+       seedNorm,
+       preliminaryBare,
+       null,
+       true
+     );
+     const hintCountry = hintCountryMatch?.value || null;
+     const seedDisplayHint =
+       seedNamesMap[seedNorm] ||
+       seedNamesMap[preliminaryBare] ||
+       seedNamesMap[seed] ||
+       seedNamesMap[seed.toLowerCase()] ||
+       (hintCountryMatch?.key ? seedNamesMap[hintCountryMatch.key] : undefined) ||
+       seed;
+     const expectedSeedIso = resolveCanonicalNodeCountryIso({
+       entityId: seed,
+       displayName: seedDisplayHint,
+       originHint: hintCountry,
+     });
+     const strippedSeed = normalizeArtistId(stripIsoCountrySlug(seed, expectedSeedIso || hintCountry));
+     const hintGenreMatch = lookupUnambiguousSeedHint(
+       disambiguationGenres,
+       seed,
+       seedNorm,
+       preliminaryBare,
+       strippedSeed,
+       false
+     );
+     const hintGenre =
+       hintGenreMatch?.value ||
+       (hintCountryMatch?.key && disambiguationGenres ? disambiguationGenres[hintCountryMatch.key] : null) ||
+       null;
      let cachedDetails: any = null;
 
-     let resolvedSeedNorm = seedNorm;
+     let resolvedSeedNorm = expectedSeedIso
+       ? canonicalizeEntitySlugWithCountry(seedNorm, expectedSeedIso, seedDisplayHint)
+       : seedNorm;
      try {
        let effectiveStrippedSeed = strippedSeed;
        let dedupQuery = await db.collection("artists")
@@ -292,14 +365,6 @@ export async function resolveSceneTopologyBackend(
         // When a cold or degraded seed already arrives from Box 4 (<ConsolidatedValidationModal>)
         // with a valid trailing ISO country code, origin hint, genre hint, and display name,
         // honor its locked identity directly without invoking a redundant second Flash call.
-        const resolvedTrailingIso = extractTrailingCountryIso(resolvedSeedNorm);
-        const lockedOriginHint =
-          hintCountry ||
-          (typeof cachedDetails?.details?.origin === "string" ? cachedDetails.details.origin.trim() : "");
-        const lockedGenreHint =
-          hintGenre ||
-          (disambiguationGenres && disambiguationGenres[resolvedSeedNorm]) ||
-          (typeof cachedDetails?.details?.genre === "string" ? cachedDetails.details.genre.trim() : "");
         const lockedDisplayName =
           seedNamesMap[resolvedSeedNorm] ||
           seedNamesMap[seedNorm] ||
@@ -308,12 +373,22 @@ export async function resolveSceneTopologyBackend(
           seedNamesMap[seed] ||
           seedNamesMap[seed.toLowerCase()] ||
           (typeof cachedDetails?.details?.artist === "string" ? cachedDetails.details.artist.trim() : "");
+        const resolvedTrailingIso = extractTrailingCountryIso(resolvedSeedNorm);
+        const lockedOriginHint =
+          hintCountry ||
+          (typeof cachedDetails?.details?.origin === "string" ? cachedDetails.details.origin.trim() : "");
+        const lockedGenreHint =
+          hintGenre ||
+          (disambiguationGenres && disambiguationGenres[resolvedSeedNorm]) ||
+          (typeof cachedDetails?.details?.genre === "string" ? cachedDetails.details.genre.trim() : "");
         const hasLockedPreFlightIdentity = Boolean(
           resolvedTrailingIso &&
           !resolvedSeedNorm.endsWith("-uk") &&
+          !isBareDisplayNameIsoCollision(resolvedSeedNorm, lockedDisplayName) &&
           lockedOriginHint &&
           lockedOriginHint.trim() &&
           lockedOriginHint.trim() !== "Unknown" &&
+          doesOriginMatchExpectedIso(lockedOriginHint, resolvedTrailingIso) &&
           lockedGenreHint &&
           lockedGenreHint.trim() &&
           lockedGenreHint.trim() !== "Unknown" &&
@@ -538,7 +613,7 @@ export async function resolveSceneTopologyBackend(
           }
           newId = seedMatch.id;
         } else if (n.type === 'artist' && n.origin) {
-          newId = canonicalizeArtistSlugWithOrigin(originalNormId, n.origin);
+          newId = canonicalizeArtistSlugWithOrigin(originalNormId, n.origin, n.label);
         }
       }
 

@@ -72,6 +72,8 @@ import {
   areCountryIsosCompatible,
   canonicalizeEntitySlugWithCountry,
   canonicalizeArtistSlugWithOrigin,
+  isBareDisplayNameIsoCollision,
+  resolveCanonicalNodeCountryIso,
   shouldAdoptCanonicalSlugCandidate,
   inferNodeOriginsFromCountryLinks,
   inspectSlugDedupAmbiguity,
@@ -2664,6 +2666,94 @@ describe('Architecture V42: Global 249-Country ISO-3166 Registry & End-to-End Di
         connectedGenres: ['Black Metal'],
       });
       expect(rejectedEnd).toBeNull();
+    });
+  });
+
+  describe('Display-Name Trailing ISO Collision Guard (isBareDisplayNameIsoCollision & resolveCanonicalNodeCountryIso)', () => {
+    it('prevents bare names ending in 2-letter ISO codes from locking to foreign countries or staying unsuffixed', () => {
+      const collidingActs = [
+        { slug: 'against-me', displayName: 'Against Me!', origin: 'Gainesville, USA', expectedIso: 'us', expectedId: 'against-me-us' },
+        { slug: 'end-it', displayName: 'End It', origin: 'Baltimore, MD, USA', expectedIso: 'us', expectedId: 'end-it-us' },
+        { slug: 'over-it', displayName: 'Over It', origin: 'California, USA', expectedIso: 'us', expectedId: 'over-it-us' },
+        { slug: 'at-the-drive-in', displayName: 'At the Drive-In', origin: 'El Paso, Texas, USA', expectedIso: 'us', expectedId: 'at-the-drive-in-us' },
+        { slug: 'vein-fm', displayName: 'Vein.fm', origin: 'Boston, USA', expectedIso: 'us', expectedId: 'vein-fm-us' },
+        { slug: 'as-it-is', displayName: 'As It Is', origin: 'Brighton, United Kingdom', expectedIso: 'gb', expectedId: 'as-it-is-gb' },
+      ];
+
+      for (const act of collidingActs) {
+        expect(isBareDisplayNameIsoCollision(act.slug, act.displayName)).toBe(true);
+        expect(isBareDisplayNameIsoCollision(act.expectedId, act.displayName)).toBe(false);
+        expect(isBareDisplayNameIsoCollision(act.slug, act.slug)).toBe(false);
+
+        expect(
+          resolveCanonicalNodeCountryIso({
+            entityId: act.slug,
+            displayName: act.displayName,
+            originHint: act.origin,
+          })
+        ).toBe(act.expectedIso);
+        expect(
+          resolveCanonicalNodeCountryIso({
+            entityId: act.slug,
+            displayName: act.displayName,
+          })
+        ).toBeNull();
+
+        expect(canonicalizeEntitySlugWithCountry(act.slug, act.expectedIso, act.displayName)).toBe(act.expectedId);
+        expect(canonicalizeEntitySlugWithCountry(act.expectedId, act.expectedIso, act.displayName)).toBe(act.expectedId);
+        expect(canonicalizeEntitySlugWithCountry(act.slug, undefined, act.displayName)).toBe(act.slug);
+        expect(canonicalizeArtistSlugWithOrigin(act.slug, act.origin, act.displayName)).toBe(act.expectedId);
+      }
+
+      // Same-ISO display name collision stays suffixed and idempotent
+      expect(isBareDisplayNameIsoCollision('all-of-us', 'All of Us')).toBe(true);
+      expect(canonicalizeEntitySlugWithCountry('all-of-us', 'us', 'All of Us')).toBe('all-of-us-us');
+      expect(canonicalizeEntitySlugWithCountry('all-of-us-us', 'us', 'All of Us')).toBe('all-of-us-us');
+      expect(canonicalizeEntitySlugWithCountry('end-it', 'it', 'End It')).toBe('end-it-it');
+      expect(canonicalizeEntitySlugWithCountry('end-it-it', 'it', 'End It')).toBe('end-it-it');
+
+      // Authentic suffixed homonyms retain their explicit country ISO lock
+      expect(isBareDisplayNameIsoCollision('klear-th', 'Klear')).toBe(false);
+      expect(resolveCanonicalNodeCountryIso({ entityId: 'klear-th', displayName: 'Klear' })).toBe('th');
+      expect(resolveCanonicalNodeCountryIso({ entityId: 'against-me-us', displayName: 'Against Me!' })).toBe('us');
+    });
+
+    it('infers origin from artist<->country links for colliding bare peer nodes and preserves shared module parity', () => {
+      const nodes: any[] = [
+        { id: 'against-me', label: 'Against Me!', type: 'artist', group: 1 },
+        { id: 'end-it', label: 'End It', type: 'artist', group: 1 },
+        { id: 'over-it', label: 'Over It', type: 'artist', group: 1 },
+        { id: 'at-the-drive-in', label: 'At the Drive-In', type: 'artist', group: 1 },
+        { id: 'vein-fm', label: 'Vein.fm', type: 'artist', group: 1 },
+        { id: 'as-it-is', label: 'As It Is', type: 'artist', group: 1 },
+        { id: 'klear-th', label: 'Klear', type: 'artist', group: 1 },
+        { id: 'united-states', label: 'United States', type: 'country', group: 2 },
+        { id: 'united-kingdom', label: 'United Kingdom', type: 'country', group: 2 },
+      ];
+      const links: any[] = [
+        { source: 'against-me', target: 'united-states', value: 1 },
+        { source: 'united-states', target: 'end-it', value: 1 },
+        { source: 'over-it', target: 'united-states', value: 1 },
+        { source: 'at-the-drive-in', target: 'united-states', value: 1 },
+        { source: 'vein-fm', target: 'united-states', value: 1 },
+        { source: 'as-it-is', target: 'united-kingdom', value: 1 },
+        // Authentic suffixed homonym klear-th must refuse conflicting US country edge
+        { source: 'klear-th', target: 'united-states', value: 1 },
+      ];
+
+      const inferred = inferNodeOriginsFromCountryLinks(nodes, links);
+      expect(inferred).toBe(6);
+      expect(nodes.find((n) => n.id === 'against-me').origin).toBe('United States');
+      expect(nodes.find((n) => n.id === 'end-it').origin).toBe('United States');
+      expect(nodes.find((n) => n.id === 'over-it').origin).toBe('United States');
+      expect(nodes.find((n) => n.id === 'at-the-drive-in').origin).toBe('United States');
+      expect(nodes.find((n) => n.id === 'vein-fm').origin).toBe('United States');
+      expect(nodes.find((n) => n.id === 'as-it-is').origin).toBe('United Kingdom');
+      expect(nodes.find((n) => n.id === 'klear-th').origin).toBeUndefined();
+
+      const sharedSrc = fs.readFileSync(path.resolve(__dirname, '../../shared/isoCountries.ts'), 'utf8');
+      const fnSrc = fs.readFileSync(path.resolve(__dirname, '../src/shared/isoCountries.ts'), 'utf8');
+      expect(fnSrc).toBe(sharedSrc);
     });
   });
 });

@@ -1223,11 +1223,61 @@ export function isEntitySeedMatch(seedNorm: string, candidateNorm: string): bool
 }
 
 /**
+ * Detects when a canonical lowercase entity slug ends in a 2-letter ISO code that is actually
+ * part of the artist's human display name rather than a country routing suffix
+ * (e.g. `"against-me"` + `"Against Me!"`, `"end-it"` + `"End It"`, `"over-it"` + `"Over It"`,
+ * `"at-the-drive-in"` + `"At the Drive-In"`, `"vein-fm"` + `"Vein.fm"`, `"as-it-is"` + `"As It Is"`).
+ *
+ * Returns `false` for genuine suffixed slugs (`"against-me-us"` + `"Against Me!"`, `"klear-th"` + `"Klear"`)
+ * and when `displayName` simply echoes the raw slug verbatim.
+ */
+export const isBareDisplayNameIsoCollision = (
+  slug?: string | null,
+  displayName?: string | null
+): boolean => {
+  if (!slug || !displayName || typeof slug !== 'string' || typeof displayName !== 'string') {
+    return false;
+  }
+  const trimmedSlug = slug.trim();
+  const trimmedDisplay = displayName.trim();
+  if (!trimmedSlug || !trimmedDisplay || trimmedDisplay === trimmedSlug) {
+    return false;
+  }
+  if (!isCanonicalLowercaseSlug(trimmedSlug)) return false;
+  if (!/^.+[-_]([a-z]{2})$/.test(trimmedSlug)) return false;
+  if (!extractTrailingCountryIso(trimmedSlug)) return false;
+  return normalizeEntitySlugInternal(trimmedDisplay) === normalizeEntitySlugInternal(trimmedSlug);
+};
+
+/**
+ * Resolves the authoritative 2-letter ISO country code for an artist node while preventing
+ * bare display-name ISO collisions (e.g. `"against-me"` + `"Against Me!"` + `"United States"` -> `"us"`,
+ * never `"me"` Montenegro).
+ */
+export const resolveCanonicalNodeCountryIso = (params: {
+  entityId?: string | null;
+  displayName?: string | null;
+  explicitIso?: string | null;
+  originHint?: string | null;
+}): string | null => {
+  const normExplicit = params.explicitIso ? normalizeIsoCode(params.explicitIso) : null;
+  if (normExplicit) return normExplicit;
+
+  const originIso = params.originHint ? normalizeIsoCode(extractCountrySlug(params.originHint)) : null;
+  const trailingIso = extractTrailingCountryIso(params.entityId);
+  if (isBareDisplayNameIsoCollision(params.entityId, params.displayName)) {
+    return originIso;
+  }
+  return trailingIso || originIso;
+};
+
+/**
  * Canonicalizes an entity slug with a country code or origin string ([Rule 2] & [Rule 36]):
  * - Strips any trailing 2-letter or 3-letter/full-word country suffix (including stacked `-usa-us` or `-usa`)
  *   before appending the canonical 2-letter ISO-3166-1 alpha-2 code (`-us`).
- * - Preserves spaced/hyphenated band names ending in 2-letter ISO words when origin differs
- *   (e.g., `"end-it"` + `"us"` -> `"end-it-us"`).
+ * - Preserves spaced/hyphenated band names ending in 2-letter ISO words both when origin differs
+ *   (e.g., `"end-it"` + `"us"` -> `"end-it-us"`) AND when origin matches the trailing word
+ *   (e.g., `"all-of-us"` + `"us"` + `"All of Us"` -> `"all-of-us-us"`, idempotent).
  */
 export const canonicalizeEntitySlugWithCountry = (
   rawId: string,
@@ -1237,7 +1287,8 @@ export const canonicalizeEntitySlugWithCountry = (
   const normId = normalizeEntitySlugInternal(rawId);
   if (!normId) return '';
   const explicitIso = countrySlugOrOrigin ? normalizeIsoCode(countrySlugOrOrigin) : null;
-  const resolvedIso = explicitIso || extractTrailingCountryIso(normId);
+  const isBareCollision = isBareDisplayNameIsoCollision(normId, displayName);
+  const resolvedIso = explicitIso || (isBareCollision ? null : extractTrailingCountryIso(normId));
   if (!resolvedIso) return normId;
 
   const normDisplay = displayName ? normalizeEntitySlugInternal(displayName) : '';
@@ -1246,7 +1297,10 @@ export const canonicalizeEntitySlugWithCountry = (
   while (guard++ < 4) {
     const trailingIso = extractTrailingCountryIso(baseId);
     if (trailingIso && areCountryIsosCompatible(trailingIso, resolvedIso)) {
-      if (!/-[a-z]{2}$/i.test(baseId) && normDisplay && baseId === normDisplay) {
+      if (
+        isBareDisplayNameIsoCollision(baseId, displayName) ||
+        (!/-[a-z]{2}$/i.test(baseId) && normDisplay && baseId === normDisplay)
+      ) {
         break;
       }
       const pass = stripSingleCountrySlugPass(baseId, [resolvedIso]);
@@ -1255,6 +1309,9 @@ export const canonicalizeEntitySlugWithCountry = (
     } else {
       break;
     }
+  }
+  if (isBareDisplayNameIsoCollision(baseId, displayName)) {
+    return `${baseId}-${resolvedIso}`;
   }
   return baseId.endsWith(`-${resolvedIso}`) ? baseId : `${baseId}-${resolvedIso}`;
 };
@@ -1404,7 +1461,11 @@ export const inferNodeOriginsFromCountryLinks = (
         nodeMap.get(sId) || nodeMap.get(sId.toLowerCase()) || nodeMap.get(normalizeEntitySlugInternal(sId));
       const nType = String(entityNode?.type || 'artist').toLowerCase();
       if (entityNode && (nType === 'artist' || nType === 'label') && (!entityNode.origin || !String(entityNode.origin).trim())) {
-        const existingSuffixIso = nType === 'artist' ? extractTrailingCountryIso(String(entityNode.id || '')) : null;
+        const entityIdStr = String(entityNode.id || '');
+        const entityDisplayLabel = typeof entityNode.label === 'string' ? entityNode.label : null;
+        const existingSuffixIso = (nType === 'artist' && !isBareDisplayNameIsoCollision(entityIdStr, entityDisplayLabel))
+          ? extractTrailingCountryIso(entityIdStr)
+          : null;
         const linkIso = normalizeIsoCode(extractCountrySlug(tCountry));
         if (!existingSuffixIso || areCountryIsosCompatible(existingSuffixIso, linkIso)) {
           entityNode.origin = tCountry;
@@ -1416,7 +1477,11 @@ export const inferNodeOriginsFromCountryLinks = (
         nodeMap.get(tId) || nodeMap.get(tId.toLowerCase()) || nodeMap.get(normalizeEntitySlugInternal(tId));
       const nType = String(entityNode?.type || 'artist').toLowerCase();
       if (entityNode && (nType === 'artist' || nType === 'label') && (!entityNode.origin || !String(entityNode.origin).trim())) {
-        const existingSuffixIso = nType === 'artist' ? extractTrailingCountryIso(String(entityNode.id || '')) : null;
+        const entityIdStr = String(entityNode.id || '');
+        const entityDisplayLabel = typeof entityNode.label === 'string' ? entityNode.label : null;
+        const existingSuffixIso = (nType === 'artist' && !isBareDisplayNameIsoCollision(entityIdStr, entityDisplayLabel))
+          ? extractTrailingCountryIso(entityIdStr)
+          : null;
         const linkIso = normalizeIsoCode(extractCountrySlug(sCountry));
         if (!existingSuffixIso || areCountryIsosCompatible(existingSuffixIso, linkIso)) {
           entityNode.origin = sCountry;

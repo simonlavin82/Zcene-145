@@ -89,6 +89,10 @@ import {
   pickNextUncuratedScene,
   buildBridgeEditorialContext,
   resolveCompletedActiveSceneId,
+  resolveChainedSceneSeedArtistsPayload,
+  hoistPrimarySeedsFirst,
+  findFailedPrimarySeedInBatch,
+  resolvePartialHopFailureProjectTitle,
   stripTier3ArtworkCustomizationForTier1Write,
   normalizeDetailsForWrite,
 } from '../processCurationJob';
@@ -2645,6 +2649,213 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       };
       const result = stripTier3ArtworkCustomizationForTier1Write(regularProfile);
       expect(result).toEqual(regularProfile);
+    });
+  });
+
+  describe('ISO Collision Baton Handoff, Batch-1 Primary-Seed Fail-Fast & Partial Hop Title Hygiene', () => {
+    it('resolveChainedSceneSeedArtistsPayload prefers canonical seedIds over raw display strings', () => {
+      expect(
+        resolveChainedSceneSeedArtistsPayload({
+          seedArtists: 'Against Me!',
+          seedIds: ['against-me-us'],
+        })
+      ).toBe('against-me-us');
+
+      expect(
+        resolveChainedSceneSeedArtistsPayload({
+          seedArtists: 'Rufio::Against Me!',
+          seedArtistIds: ['rufio-us', 'against-me-us'],
+        })
+      ).toBe('rufio-us::against-me-us');
+
+      expect(
+        resolveChainedSceneSeedArtistsPayload({
+          seedArtists: 'Against Me!',
+          seedIds: [],
+        })
+      ).toBe('Against Me!');
+    });
+
+    it('resolveSceneTopologyBackend locks raw "Against Me!" to "against-me-us" without Montenegro collision or extra Flash validation', async () => {
+      const mockDb = {
+        collection: () => ({
+          where: () => ({
+            where: () => ({
+              limit: () => ({
+                get: async () => ({ empty: true, docs: [] }),
+              }),
+            }),
+          }),
+          doc: (id: string) => ({
+            id,
+            get: async () => ({ id, exists: false, data: () => undefined }),
+          }),
+        }),
+      };
+
+      mockGenerateContent.mockReset();
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          nodes: [
+            { id: 'against-me', label: 'Against Me!', type: 'artist', group: 1, origin: 'Gainesville, USA' },
+            { id: 'the-gaslight-anthem', label: 'The Gaslight Anthem', type: 'artist', group: 1, origin: 'New Brunswick, USA' },
+          ],
+          links: [
+            {
+              source: 'against-me',
+              target: 'the-gaslight-anthem',
+              value: 1,
+              forwardContext: 'shared heartland punk urgency with',
+              inverseContext: 'drew anthemic punk phrasing from',
+            },
+          ],
+        }),
+        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50, totalTokenCount: 150 },
+      });
+
+      const topo = await resolveSceneTopologyBackend({
+        db: mockDb as any,
+        artistList: ['Against Me!'],
+        filters: {},
+        seedNamesMap: { 'against-me-us': 'Against Me!' },
+        disambiguationHints: { 'against-me-us': 'United States' },
+        disambiguationGenres: { 'against-me-us': 'Punk Rock' },
+      });
+
+      // Exactly 1 Gemini call (Step 1 graph generation, zero redundant Flash seed re-validation)
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+      expect(topo.resolvedSeedArray).toHaveLength(1);
+      expect(topo.resolvedSeedArray[0].id).toBe('against-me-us');
+      expect(topo.resolvedSeedArray[0].name).toBe('Against Me!');
+      expect(topo.finalGraph.nodes.some((n: any) => n.id === 'against-me-us')).toBe(true);
+      expect(topo.finalGraph.nodes.some((n: any) => n.id === 'against-me')).toBe(false);
+    });
+
+    it('hoistPrimarySeedsFirst and findFailedPrimarySeedInBatch abort early on failed seeds while preserving classical and read-only cache exemptions', () => {
+      const queue = [
+        { id: 'peer-1-us', name: 'Peer One', type: 'artist' },
+        { id: 'epitaph', name: 'Epitaph', type: 'label' },
+        { id: 'against-me-us', name: 'Against Me!', type: 'artist' },
+        { id: 'peer-2-us', name: 'Peer Two', type: 'artist' },
+      ];
+      const hoisted = hoistPrimarySeedsFirst(queue, ['against-me-us']);
+      expect(hoisted.map((e) => e.id)).toEqual(['against-me-us', 'peer-1-us', 'epitaph', 'peer-2-us']);
+
+      const seedMap = new Map<string, string>([['against-me-us', 'against-me-us']]);
+
+      // 1. Fails fast when primary seed returned null (non-transient hydration failure)
+      expect(
+        findFailedPrimarySeedInBatch({
+          chunk: hoisted.slice(0, 3),
+          nonNullChunkResults: [
+            { isLabel: false, pair: ['peer-1-us', { imageUrl: 'not-found', itunesArtistId: null }] },
+          ],
+          artistList: ['against-me-us'],
+          resolvedSeedNormMap: seedMap,
+        })
+      ).toEqual({ canonicalSeedId: 'against-me-us', seedDetails: null });
+
+      // 2. Fails fast when newly hydrated primary seed lacks catalog verification
+      expect(
+        findFailedPrimarySeedInBatch({
+          chunk: hoisted.slice(0, 3),
+          nonNullChunkResults: [
+            { isLabel: false, pair: ['against-me-us', { imageUrl: 'not-found', itunesArtistId: null }] },
+          ],
+          artistList: ['against-me-us'],
+          resolvedSeedNormMap: seedMap,
+        })?.canonicalSeedId
+      ).toBe('against-me-us');
+
+      // 3. Does NOT abort when a non-seed peer fails
+      expect(
+        findFailedPrimarySeedInBatch({
+          chunk: hoisted.slice(0, 3),
+          nonNullChunkResults: [
+            {
+              isLabel: false,
+              pair: [
+                'against-me-us',
+                { imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/art/600x600bb.jpg', itunesArtistId: 5000 },
+              ],
+            },
+          ],
+          artistList: ['against-me-us'],
+          resolvedSeedNormMap: seedMap,
+        })
+      ).toBeNull();
+
+      // 4. Does NOT abort on verified _isReadOnly legacy cache hit
+      expect(
+        findFailedPrimarySeedInBatch({
+          chunk: hoisted.slice(0, 3),
+          nonNullChunkResults: [
+            { isLabel: false, pair: ['against-me-us', { _isReadOnly: true, imageUrl: 'not-found', itunesArtistId: null }] },
+          ],
+          artistList: ['against-me-us'],
+          resolvedSeedNormMap: seedMap,
+        })
+      ).toBeNull();
+
+      // 5. Does NOT abort on <1920 pre-recording classical composer with verified Apple artwork
+      const classicalMap = new Map<string, string>([['claude-debussy-fr', 'claude-debussy-fr']]);
+      expect(
+        findFailedPrimarySeedInBatch({
+          chunk: [{ id: 'claude-debussy-fr', name: 'Claude Debussy', type: 'artist' }],
+          nonNullChunkResults: [
+            {
+              isLabel: false,
+              pair: [
+                'claude-debussy-fr',
+                {
+                  imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/classical/600x600bb.jpg',
+                  itunesArtistId: null,
+                  details: { genre: 'Classical', founded: '1884' },
+                },
+              ],
+            },
+          ],
+          artistList: ['claude-debussy-fr'],
+          resolvedSeedNormMap: classicalMap,
+        })
+      ).toBeNull();
+    });
+
+    it('resolvePartialHopFailureProjectTitle recomputes surviving auto-titles while honoring Rule 16 bespoke locks', () => {
+      const scene1Completed = {
+        ...createEmptyProjectScene(0, 'Rufio'),
+        seedIds: ['rufio-us'],
+        status: 'ready' as const,
+        graphData: {
+          nodes: [
+            { id: 'rufio-us', label: 'Rufio', type: 'artist' as const, group: 1 },
+            { id: 'mxpx-us', label: 'MxPx', type: 'artist' as const, group: 1 },
+          ],
+          links: [],
+        },
+      };
+      const scene3Failed = {
+        ...createEmptyProjectScene(1, 'Against Me!'),
+        seedIds: ['against-me-us'],
+        status: 'failed' as const,
+        graphData: { nodes: [], links: [] },
+      };
+
+      expect(
+        resolvePartialHopFailureProjectTitle({
+          currentName: 'Rufio + Against Me!',
+          allScenes: [scene1Completed, scene3Failed],
+          completedScenes: [scene1Completed],
+        })
+      ).toBe('Rufio');
+
+      expect(
+        resolvePartialHopFailureProjectTitle({
+          currentName: '90s Skate Punk Favorites',
+          allScenes: [scene1Completed, scene3Failed],
+          completedScenes: [scene1Completed],
+        })
+      ).toBeNull();
     });
   });
 });

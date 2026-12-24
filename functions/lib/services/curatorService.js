@@ -2397,10 +2397,7 @@ const generateGraphDataBackend = async (artists, filters, cachedSubgraphsContext
         let sluggedSeedId = seedNorm;
         // Phase 3 Fix: Natively Slug Seed Nodes using origin data before graph injection
         if (disambiguationHints && disambiguationHints[seedNorm]) {
-            const originSlug = (0, exports.extractCountrySlug)(disambiguationHints[seedNorm]);
-            if (originSlug && originSlug !== 'global') {
-                sluggedSeedId = `${seedNorm}-${originSlug}`;
-            }
+            sluggedSeedId = (0, isoCountries_1.canonicalizeArtistSlugWithOrigin)(seedNorm, disambiguationHints[seedNorm], seed);
         }
         const exists = finalNodes.some(n => {
             const nNorm = (0, exports.normalizeArtistId)(n.id);
@@ -3051,10 +3048,12 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
         searchArtistName = structuredHints.rawLabelName.trim();
     }
     const resolvedCountryIso = !isLabelNode
-        ? ((0, isoCountries_1.normalizeIsoCode)(structuredHints.countryIso) ||
-            (0, isoCountries_1.extractTrailingCountryIso)(node.id) ||
-            (structuredHints.originHint ? (0, isoCountries_1.normalizeIsoCode)((0, exports.extractCountrySlug)(structuredHints.originHint)) : null) ||
-            (node.origin ? (0, isoCountries_1.normalizeIsoCode)((0, exports.extractCountrySlug)(node.origin)) : null))
+        ? (0, isoCountries_1.resolveCanonicalNodeCountryIso)({
+            entityId: node.id,
+            displayName: searchArtistName,
+            explicitIso: structuredHints.countryIso,
+            originHint: structuredHints.originHint || node.origin || null,
+        })
         : null;
     const resolvedOriginHint = (structuredHints.originHint && structuredHints.originHint !== 'Unknown' ? structuredHints.originHint : null) ||
         (node.origin && node.origin !== 'Unknown' ? node.origin : null) ||
