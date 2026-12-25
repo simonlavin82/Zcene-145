@@ -659,6 +659,7 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
         genre="Hardcore Punk"
         sceneLabels={['Scene 1', 'Bridge Scene']}
         showCacheHit={true}
+        onNotThisArtist={vi.fn()}
       />
     );
     const sceneTags = screen.getByTestId('validation-scene-tags');
@@ -671,5 +672,9 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
     const artistTitle = screen.getByText('Spaced');
     expect(sceneTags.compareDocumentPosition(artistTitle) & 4).toBe(4);
     expect(screen.getByText('CACHE HIT').className).toContain('rounded-full');
+    const escapeBtn = screen.getByRole('button', { name: /Not this artist\?/i });
+    expect(escapeBtn.className).not.toContain('underline');
+    expect(escapeBtn.querySelector('.material-symbols-outlined')?.className).toContain('no-underline');
+    expect(within(escapeBtn).getByText('Not this artist?').className).toContain('group-hover:underline');
   });
 });

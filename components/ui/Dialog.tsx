@@ -162,7 +162,7 @@ export interface ModalFooterLinkProps {
 }
 
 const MODAL_FOOTER_LINK_BASE_CLASS =
-  'text-zinc-400 hover:text-primary transition-colors text-sm underline underline-offset-4 decoration-zinc-700 hover:decoration-primary/60 cursor-pointer whitespace-nowrap shrink-0';
+  'inline-flex items-center justify-center h-9 px-3 -ml-3 rounded-xl text-sm font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/50 transition-colors cursor-pointer whitespace-nowrap shrink-0 leading-none';
 
 export const ModalFooterLink: React.FC<ModalFooterLinkProps> = ({
   children,

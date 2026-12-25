@@ -2754,10 +2754,10 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                 <button
                   type="button"
                   onClick={onNotThisArtist}
-                  className="text-xs text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                  className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer"
                 >
-                  <span className="material-symbols-outlined !text-[14px]">help_outline</span>
-                  Not this artist?
+                  <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
+                  <span className="group-hover:underline underline-offset-4">Not this artist?</span>
                 </button>
               </div>
             )}
@@ -2780,10 +2780,10 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                 <button
                   type="button"
                   onClick={onNotThisArtist}
-                  className="text-xs text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                  className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer"
                 >
-                  <span className="material-symbols-outlined !text-[14px]">help_outline</span>
-                  Not this artist?
+                  <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
+                  <span className="group-hover:underline underline-offset-4">Not this artist?</span>
                 </button>
               ) : (
                 <span />
@@ -3496,10 +3496,10 @@ export function ConsolidatedValidationModal({
                             <button
                               type="button"
                               onClick={() => handleStartEdit(seed)}
-                              className="text-xs text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                              className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer"
                             >
-                              <span className="material-symbols-outlined !text-[14px]">help_outline</span>
-                              Not listed? Specify another origin
+                              <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
+                              <span className="group-hover:underline underline-offset-4">Not listed? Specify another origin</span>
                             </button>
                           </div>
                         </>
