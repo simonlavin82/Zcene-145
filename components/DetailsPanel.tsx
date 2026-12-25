@@ -7900,18 +7900,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     ]);
 
     const isZineAudioAuthenticated = Boolean(user && !isGuest);
-    const canListenZine = visibleZineAudioChapters.length > 0;
     const isCurrentZineNarrationActive =
         unifiedAudioState.mode === 'narration' &&
         unifiedAudioState.projectId === effectiveZineProjectKey;
     const hasCurrentZineBookmark =
         unifiedAudioState.mode !== 'narration' &&
         unifiedAudioState.pausedNarrationBookmark?.projectId === effectiveZineProjectKey;
-    const isCurrentZineNarrationPlaying = isCurrentZineNarrationActive && unifiedAudioState.isPlaying;
-    const isCurrentZineNarrationLoading = isCurrentZineNarrationActive && unifiedAudioState.isLoading;
-    const isCurrentZineNarrationPaused =
-        (isCurrentZineNarrationActive && !unifiedAudioState.isPlaying && !unifiedAudioState.isLoading) ||
-        hasCurrentZineBookmark;
 
     const handleNarrationGuestUncached = useCallback(() => {
         onShowToast?.('Audio narration is not cached for this chapter yet. Sign in to generate it.');
@@ -7975,10 +7969,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             handleNarrationError,
         ]
     );
-
-    const handleZineToolbarListen = useCallback(() => {
-        startOrToggleZineChapter();
-    }, [startOrToggleZineChapter]);
 
     const getChapterPlaybackFlags = useCallback(
         (chapterId: string) => {
@@ -8123,47 +8113,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             aria-hidden={isMagazineSearchOpen ? true : undefined}
                             inert={isMagazineSearchOpen}
                         >
-                            {canListenZine && (
-                                <Button
-                                    variant={isCurrentZineNarrationActive || hasCurrentZineBookmark ? 'accent' : 'secondary'}
-                                    size="toolbar"
-                                    type="button"
-                                    data-testid="zine-listen-btn-mobile"
-                                    disabled={isCurrentZineNarrationLoading}
-                                    onClick={handleZineToolbarListen}
-                                    className="w-9 !px-0 justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
-                                    title={
-                                        isCurrentZineNarrationLoading
-                                            ? 'Preparing audio...'
-                                            : isCurrentZineNarrationPlaying
-                                                ? 'Pause narration'
-                                                : isCurrentZineNarrationPaused
-                                                    ? 'Resume narration'
-                                                    : 'Listen to Zine'
-                                    }
-                                    aria-label={
-                                        isCurrentZineNarrationLoading
-                                            ? 'Preparing audio narration'
-                                            : isCurrentZineNarrationPlaying
-                                                ? 'Pause narration'
-                                                : isCurrentZineNarrationPaused
-                                                    ? 'Resume narration'
-                                                    : 'Listen to Zine'
-                                    }
-                                >
-                                    {isCurrentZineNarrationLoading ? (
-                                        <Spinner size="xs" tone="primary" />
-                                    ) : (
-                                        <span className="material-symbols-outlined !text-[18px]">
-                                            {isCurrentZineNarrationPlaying
-                                                ? 'pause'
-                                                : isCurrentZineNarrationPaused
-                                                    ? 'play_arrow'
-                                                    : 'headphones'}
-                                        </span>
-                                    )}
-                                </Button>
-                            )}
                             <Button
                                 variant="secondary"
                                 size="toolbar"
@@ -8238,47 +8187,6 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             </div>
                             {!isSmallScreen && (
                                 <div className="flex items-center gap-2 ml-4 shrink-0">
-                                    {canListenZine && (
-                                        <Button
-                                            variant={isCurrentZineNarrationActive || hasCurrentZineBookmark ? 'accent' : 'secondary'}
-                                            size="toolbar"
-                                            iconPosition="left"
-                                            type="button"
-                                            data-testid="zine-listen-btn"
-                                            disabled={isCurrentZineNarrationLoading}
-                                            onClick={handleZineToolbarListen}
-                                            title={
-                                                isCurrentZineNarrationLoading
-                                                    ? 'Preparing audio...'
-                                                    : isCurrentZineNarrationPlaying
-                                                        ? 'Pause narration'
-                                                        : isCurrentZineNarrationPaused
-                                                            ? 'Resume narration'
-                                                            : 'Listen to Zine'
-                                            }
-                                        >
-                                            {isCurrentZineNarrationLoading ? (
-                                                <Spinner size="xs" tone="primary" />
-                                            ) : (
-                                                <span className="material-symbols-outlined !text-[18px] -ml-0.5">
-                                                    {isCurrentZineNarrationPlaying
-                                                        ? 'pause'
-                                                        : isCurrentZineNarrationPaused
-                                                            ? 'play_arrow'
-                                                            : 'headphones'}
-                                                </span>
-                                            )}
-                                            <span>
-                                                {isCurrentZineNarrationLoading
-                                                    ? 'Loading...'
-                                                    : isCurrentZineNarrationPlaying
-                                                        ? 'Pause'
-                                                        : isCurrentZineNarrationPaused
-                                                            ? 'Resume'
-                                                            : 'Listen'}
-                                            </span>
-                                        </Button>
-                                    )}
                                     <Button
                                         variant="secondary"
                                         size="toolbar"

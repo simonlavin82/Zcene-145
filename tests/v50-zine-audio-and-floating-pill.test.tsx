@@ -427,6 +427,15 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(btn.className).toContain('h-7');
       expect(btn.className).toContain('px-2.5');
       expect(btn.className).toContain('before:inset-[-4px]');
+
+      // Confirm sticky toolbar does not duplicate per-chapter Listen triggers
+      const detailsSrc = fs.readFileSync(
+        path.resolve(__dirname, '../components/DetailsPanel.tsx'),
+        'utf8'
+      );
+      expect(detailsSrc).toContain('zine-chapter-listen-');
+      expect(detailsSrc).not.toContain('zine-listen-btn');
+      expect(detailsSrc).not.toContain('zine-listen-btn-mobile');
     });
 
     it('documents #audio, #magazine-view, and preserved Floating Audio Pill specimens in /design with zero em-dashes', () => {
