@@ -49,6 +49,7 @@ import { FloatingAudioPill } from '../components/FloatingAudioPill';
 import {
   ZineChapterListenButton,
   buildZineAudioChapters,
+  shouldStepPreviewArtistSilently,
 } from '../components/DetailsPanel';
 import {
   clearZineAudioSessionCacheForTests,
@@ -870,6 +871,69 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(onNoPlayableNext).toHaveBeenCalledTimes(1);
       expect(audioController.getUnifiedState().mode).toBe('idle');
       audioController.setPreviewDeckContext(null);
+    });
+
+    it('preserves active mobile CONNECTIONS and ROOTS tabs when stepping Next Artist Preview', () => {
+      // Mobile on CONNECTIONS or ROOTS steps silently (keeps tab, spotlights node, no Deep Cuts Opened)
+      expect(
+        shouldStepPreviewArtistSilently({
+          isMagazineViewOpen: false,
+          isCollapsed: false,
+          isSmallScreen: true,
+          activeMobileTab: 'spiderweb',
+        })
+      ).toBe(true);
+      expect(
+        shouldStepPreviewArtistSilently({
+          isMagazineViewOpen: false,
+          isCollapsed: false,
+          isSmallScreen: true,
+          activeMobileTab: 'artists',
+        })
+      ).toBe(true);
+
+      // Zine View and desktop collapsed Deep Cuts also step silently
+      expect(
+        shouldStepPreviewArtistSilently({
+          isMagazineViewOpen: true,
+          isCollapsed: false,
+          isSmallScreen: true,
+          activeMobileTab: 'details',
+        })
+      ).toBe(true);
+      expect(
+        shouldStepPreviewArtistSilently({
+          isMagazineViewOpen: false,
+          isCollapsed: true,
+          isSmallScreen: false,
+          activeMobileTab: undefined,
+        })
+      ).toBe(true);
+
+      // Mobile already on DEEP CUTS and desktop expanded Deep Cuts update in place directly
+      expect(
+        shouldStepPreviewArtistSilently({
+          isMagazineViewOpen: false,
+          isCollapsed: false,
+          isSmallScreen: true,
+          activeMobileTab: 'details',
+        })
+      ).toBe(false);
+      expect(
+        shouldStepPreviewArtistSilently({
+          isMagazineViewOpen: false,
+          isCollapsed: false,
+          isSmallScreen: false,
+          activeMobileTab: undefined,
+        })
+      ).toBe(false);
+
+      // Verify GraphPage passes activeMobileTab into DetailsPanel
+      const graphPageSrc = fs.readFileSync(
+        path.resolve(__dirname, '../components/GraphPage.tsx'),
+        'utf8'
+      );
+      expect(graphPageSrc).toContain('activeMobileTab={isSmallScreen ? activeTab : undefined}');
     });
   });
 });

@@ -4600,6 +4600,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
           isCollapsed={isSmallScreen ? false : isDetailsPanelCollapsed} 
           onToggleCollapse={handleDetailsToggleCollapse} 
           isSmallScreen={isSmallScreen} 
+          activeMobileTab={isSmallScreen ? activeTab : undefined}
           onNodeClick={handleNodeClickInternal} 
           onNavigate={onNavigate} 
           isGlobalLoading={isLoading || Boolean(isHydrating)} 

@@ -5716,6 +5716,7 @@ interface DetailsPanelProps {
     dimmedDuplicateNodeIds?: Set<string>;
     activeFilters?: Record<string, boolean>;
     isPassiveSelection?: boolean;
+    activeMobileTab?: 'artists' | 'spiderweb' | 'details';
     onCollapsedStepNode?: (node: Node) => void;
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
@@ -5726,10 +5727,25 @@ interface DetailsPanelProps {
     ) => void;
 }
 
+export function shouldStepPreviewArtistSilently(params: {
+    isMagazineViewOpen: boolean;
+    isCollapsed: boolean;
+    isSmallScreen: boolean;
+    activeMobileTab?: 'artists' | 'spiderweb' | 'details';
+}): boolean {
+    return (
+        params.isMagazineViewOpen ||
+        params.isCollapsed ||
+        (params.isSmallScreen &&
+            params.activeMobileTab !== undefined &&
+            params.activeMobileTab !== 'details')
+    );
+}
+
 const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     selectedNode, activeNodes, detailsCache, onUpdateDetailsCache, loadingNodeIds, onTogglePinNode, onReorderPinNode, pinnedNodes, onRefreshNode,
     error, systemError, graphData, libraryArtists, seedArtists, onAddArtist, isCollapsed, onToggleCollapse,
-    isSmallScreen, onNodeClick, onNavigate, isGlobalLoading, onCancelGlobalLoading, unreadCount, isActive, collapseBtnRef,
+    isSmallScreen, activeMobileTab, onNodeClick, onNavigate, isGlobalLoading, onCancelGlobalLoading, unreadCount, isActive, collapseBtnRef,
     detailsBodyAnchorRef, zineBtnRef, onZineButtonVisibilityChange,
     isMagazineViewOpen, onMagazineViewToggle, chatHistories, onUpdateChatHistories, onAddToStack,
     isGuest = false, onAuthRequest, user, userTaste, isAdmin = false, tokenBalance = 0, projectId,
@@ -8048,7 +8064,14 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const handleStepToPreviewArtist = useCallback(
         (node: Node) => {
             syncViewedIndexForNode(node);
-            if (isMagazineViewOpen || isCollapsed) {
+            if (
+                shouldStepPreviewArtistSilently({
+                    isMagazineViewOpen,
+                    isCollapsed,
+                    isSmallScreen,
+                    activeMobileTab,
+                })
+            ) {
                 if (onCollapsedStepNode) {
                     onCollapsedStepNode(node);
                 } else {
@@ -8058,7 +8081,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             }
             onNodeClick(node, true);
         },
-        [syncViewedIndexForNode, isMagazineViewOpen, isCollapsed, onCollapsedStepNode, onNodeClick]
+        [syncViewedIndexForNode, isMagazineViewOpen, isCollapsed, isSmallScreen, activeMobileTab, onCollapsedStepNode, onNodeClick]
     );
 
     const handleDeckPreviewResolved = useCallback(
