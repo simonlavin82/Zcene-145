@@ -2611,36 +2611,54 @@ export interface PreFlightSeed {
 export interface DisambiguationRadioProps {
   key?: React.Key;
   candidate: DisambiguationCandidateStub;
+  parentArtistName?: string;
   isSelected: boolean;
   onSelect: () => void;
 }
 
-export const DisambiguationRadio: React.FC<DisambiguationRadioProps> = ({ candidate, isSelected, onSelect }) => {
+export const DisambiguationRadio: React.FC<DisambiguationRadioProps> = ({
+  candidate,
+  parentArtistName,
+  isSelected,
+  onSelect,
+}) => {
+  const isExactHomonym = Boolean(
+    parentArtistName &&
+      candidate.name.trim().toLowerCase() === parentArtistName.trim().toLowerCase()
+  );
+  const originGenreText = `${candidate.origin}${candidate.genre ? ` • ${candidate.genre}` : ''}`;
+
   return (
     <div
       onClick={onSelect}
       className={`flex items-start gap-3 p-3 rounded-lg border transition-all cursor-pointer ${
         isSelected
-          ? 'border-amber-500/80 bg-amber-500/10 shadow-[0_0_12px_rgba(245,158,11,0.15)]'
-          : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 hover:bg-zinc-800/40'
+          ? 'border-primary/70 bg-zinc-800/80'
+          : 'border-zinc-800 bg-zinc-900/60 hover:border-zinc-700 hover:bg-zinc-800/50'
       }`}
     >
       <div className="pt-0.5 flex-shrink-0">
         <div
           className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${
-            isSelected ? 'border-amber-400 bg-amber-500' : 'border-zinc-600 bg-transparent'
+            isSelected ? 'border-primary bg-primary' : 'border-zinc-600 bg-transparent'
           }`}
         >
           {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-brand-black" />}
         </div>
       </div>
       <div className="flex flex-col flex-1 min-w-0">
-        <span className="text-white text-sm font-medium truncate">{candidate.name}</span>
-        <span className="text-xs text-zinc-400 font-light truncate mt-0.5">
-          {candidate.origin}{candidate.genre ? ` • ${candidate.genre}` : ''}
-        </span>
+        {isExactHomonym ? (
+          <span className="text-sm font-medium text-white truncate">{originGenreText}</span>
+        ) : (
+          <>
+            <span className="text-sm font-medium text-white truncate">{candidate.name}</span>
+            <span className="text-xs font-medium text-zinc-300 truncate mt-0.5">
+              {originGenreText}
+            </span>
+          </>
+        )}
         {candidate.disambiguationSnippet && (
-          <p className="text-[11px] text-zinc-400 font-light mt-1 leading-relaxed">
+          <p className="text-xs text-zinc-400 font-normal mt-1 leading-relaxed">
             {candidate.disambiguationSnippet}
           </p>
         )}
@@ -2685,6 +2703,19 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
   return (
     <div data-testid="artist-verification-card" className={`flex flex-col gap-2 ${MODAL_RECEIPT_CARD_CLASS}`}>
       <div className="flex flex-col">
+        {sceneLabels && sceneLabels.length > 0 && (
+          <HairlineRow
+            wrap
+            data-testid="validation-scene-tags"
+            dividerClassName="border-zinc-700/80"
+            className="mb-1 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+            items={sceneLabels.map((label) => (
+              <span key={label} title={label}>
+                {label}
+              </span>
+            ))}
+          />
+        )}
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-white font-medium text-base truncate min-w-0" title={name}>
@@ -2700,28 +2731,15 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
             </Pill>
           )}
         </div>
-        {sceneLabels && sceneLabels.length > 0 && (
-          <HairlineRow
-            wrap
-            data-testid="validation-scene-tags"
-            dividerClassName="border-zinc-700/80"
-            className="mt-1 text-[11px] font-medium text-zinc-400"
-            items={sceneLabels.map((label) => (
-              <span key={label} title={label}>
-                {label}
-              </span>
-            ))}
-          />
-        )}
 
         {isVerifyingOrigin ? (
-          <div className="flex items-center gap-1.5 mt-1.5 text-xs text-zinc-400 font-light">
-            <span className="material-symbols-outlined !text-[13px] animate-spin text-primary">progress_activity</span>
+          <div className="flex items-center gap-1.5 mt-1.5 text-xs text-zinc-400 font-normal">
+            <span className="material-symbols-outlined !text-[14px] animate-spin text-primary">progress_activity</span>
             <span>Looking up origin & genre...</span>
           </div>
         ) : !isEditing ? (
           <>
-            <span data-testid="validation-origin-text" className="text-xs text-zinc-400 font-light truncate mt-0.5">
+            <span data-testid="validation-origin-text" className="text-xs text-zinc-400 font-normal truncate mt-0.5">
               {origin || 'Unknown Origin'}{genre ? ` • ${genre}` : ''}
             </span>
 
@@ -2737,9 +2755,9 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                 <button
                   type="button"
                   onClick={onNotThisArtist}
-                  className="text-[11px] text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                  className="text-xs text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined !text-[13px]">help_outline</span>
+                  <span className="material-symbols-outlined !text-[14px]">help_outline</span>
                   Not this artist?
                 </button>
               </div>
@@ -2763,9 +2781,9 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                 <button
                   type="button"
                   onClick={onNotThisArtist}
-                  className="text-[11px] text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                  className="text-xs text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined !text-[13px]">help_outline</span>
+                  <span className="material-symbols-outlined !text-[14px]">help_outline</span>
                   Not this artist?
                 </button>
               ) : (
@@ -3154,14 +3172,14 @@ export function ConsolidatedValidationModal({
     return seed.query;
   };
 
-  const renderEscapeHatchEditor = (seed: PreFlightSeed, isAmbiguousCard = false) => {
+  const renderEscapeHatchEditor = (seed: PreFlightSeed, _isAmbiguousCard = false) => {
     const safeKey = getDedupeKey(seed).replace(/[^a-zA-Z0-9_-]/g, '-');
     const originInputId = `escape-hatch-origin-${safeKey}`;
     const genreInputId = `escape-hatch-genre-${safeKey}`;
     return (
       <div
         data-testid="escape-hatch-editor"
-        className={`mt-3 pt-3 border-t ${isAmbiguousCard ? 'border-amber-500/25' : 'border-zinc-800/80'} flex flex-col gap-3.5`}
+        className="mt-3 pt-3 border-t border-zinc-800/80 flex flex-col gap-3.5"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <EscapeHatchCombobox
@@ -3210,7 +3228,7 @@ export function ConsolidatedValidationModal({
         )}
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-zinc-500 font-mono">
+          <span className="text-xs text-zinc-500 font-mono">
             {!isAdmin && curationSessionId ? '1-Token lookup' : ''}
           </span>
           <div className="flex justify-end gap-2">
@@ -3421,65 +3439,67 @@ export function ConsolidatedValidationModal({
                 const showRemoveButton = canRemoveErroredArtists && isSeedErrored(seed);
 
                 if (isAmbiguous) {
+                  const headerDisplayName = resolveSeedHeaderDisplayName(seed);
                   return (
-                    <div key={dedupeKey} className="flex flex-col gap-3 p-3 bg-amber-950/20 border border-amber-500/40 rounded-2xl">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-white font-medium text-base truncate">
-                            {resolveSeedHeaderDisplayName(seed)}
+                    <div key={dedupeKey} className={`flex flex-col gap-2.5 ${MODAL_RECEIPT_CARD_CLASS}`}>
+                      <div className="flex flex-col">
+                        {displaySceneLabels && displaySceneLabels.length > 0 && (
+                          <HairlineRow
+                            wrap
+                            data-testid="validation-scene-tags"
+                            dividerClassName="border-zinc-700/80"
+                            className="mb-1 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                            items={displaySceneLabels.map((label) => (
+                              <span key={label} title={label}>
+                                {label}
+                              </span>
+                            ))}
+                          />
+                        )}
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="text-white font-medium text-base truncate min-w-0">
+                            {headerDisplayName}
                           </span>
-                          {seed.isCorrected && seed.originalQuery && (
-                            <span className="text-[10px] text-amber-500/80 font-medium truncate mt-0.5">
-                              Auto-corrected from "{seed.originalQuery}"
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {isEditing && (
-                            <Pill tone="primary" variant="outlined" size="sm" mono>
-                              Editing
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isEditing && (
+                              <Pill tone="primary" variant="outlined" size="sm" mono>
+                                Editing
+                              </Pill>
+                            )}
+                            <Pill tone="warning" variant="outlined" size="sm">
+                              COLLISION DETECTED
                             </Pill>
-                          )}
-                          <Pill tone="warning" variant="outlined" size="sm">
-                            COLLISION DETECTED
-                          </Pill>
+                          </div>
                         </div>
+                        {seed.isCorrected && seed.originalQuery && (
+                          <span className="text-[10px] text-amber-500/80 font-medium truncate mt-0.5">
+                            Auto-corrected from "{seed.originalQuery}"
+                          </span>
+                        )}
                       </div>
-                      {displaySceneLabels && displaySceneLabels.length > 0 && (
-                        <HairlineRow
-                          wrap
-                          data-testid="validation-scene-tags"
-                          dividerClassName="border-zinc-700/80"
-                          className="-mt-1 text-[11px] font-medium text-zinc-400"
-                          items={displaySceneLabels.map((label) => (
-                            <span key={label} title={label}>
-                              {label}
-                            </span>
-                          ))}
-                        />
-                      )}
                       {!isEditing ? (
                         <>
-                          <p className="text-xs text-zinc-300 font-light">
+                          <p className="text-xs text-zinc-400 font-normal">
                             More than one artist uses this name. Pick the right one:
                           </p>
-                          <div className="flex flex-col gap-2 mt-1">
+                          <div className="flex flex-col gap-2">
                             {seed.candidates!.map(candidate => (
                               <DisambiguationRadio
                                 key={candidate.id}
                                 candidate={candidate}
+                                parentArtistName={headerDisplayName}
                                 isSelected={seed.selectedCandidateId === candidate.id}
                                 onSelect={() => handleSelectCandidate(seed, candidate)}
                               />
                             ))}
                           </div>
-                          <div className="mt-1 pt-2 border-t border-amber-500/20 flex items-center justify-between">
+                          <div className="mt-0.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
                             <button
                               type="button"
                               onClick={() => handleStartEdit(seed)}
-                              className="text-[11px] text-zinc-400 hover:text-amber-400 transition-colors flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2 cursor-pointer"
+                              className="text-xs text-zinc-400 hover:text-primary transition-colors flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2 cursor-pointer"
                             >
-                              <span className="material-symbols-outlined !text-[13px]">help_outline</span>
+                              <span className="material-symbols-outlined !text-[14px]">help_outline</span>
                               Not listed? Specify another origin
                             </button>
                           </div>

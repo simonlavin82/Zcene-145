@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import { HairlineDivider, HairlineRow } from '../components/ui/HairlineRow';
@@ -595,7 +595,7 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
   });
 
   it('keeps modal provenance on HairlineRow and DisambiguationRadio origin/genre as plain text', () => {
-    const { container: radioContainer } = render(
+    const { container: radioContainer, rerender: rerenderRadio } = render(
       <DisambiguationRadio
         candidate={{
           id: 'cand-1',
@@ -604,14 +604,41 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
           genre: 'Hardcore Punk',
           disambiguationSnippet: 'Formed in 2020.',
         }}
+        parentArtistName="Spaced"
+        isSelected={true}
+        onSelect={vi.fn()}
+      />
+    );
+    const homonymCard = radioContainer.firstElementChild as HTMLElement;
+    expect(homonymCard.className).toContain('rounded-lg');
+    expect(homonymCard.className).toContain('border-primary/70');
+    expect(homonymCard.className).toContain('bg-zinc-800/80');
+    expect(homonymCard.className).not.toContain('border-amber-500');
+    expect(homonymCard.querySelectorAll('span.rounded-full').length).toBe(0);
+    // Exact-name homonym suppresses repeated candidate name and promotes origin/genre to 14px primary line
+    expect(homonymCard.textContent).not.toContain('Spaced');
+    const primaryLine = within(homonymCard).getByText('Buffalo, USA • Hardcore Punk');
+    expect(primaryLine.className).toContain('text-sm');
+
+    // Variant spelling keeps both candidate name (14px) and origin/genre (12px)
+    rerenderRadio(
+      <DisambiguationRadio
+        candidate={{
+          id: 'cand-2',
+          name: 'The Times',
+          origin: 'London, UK',
+          genre: 'Post-Punk',
+          disambiguationSnippet: 'Formed in 1979.',
+        }}
+        parentArtistName="Times"
         isSelected={false}
         onSelect={vi.fn()}
       />
     );
-    const radioCard = radioContainer.firstElementChild as HTMLElement;
-    expect(radioCard.className).toContain('rounded-lg');
-    expect(radioCard.textContent).toContain('Buffalo, USA • Hardcore Punk');
-    expect(radioCard.querySelectorAll('span.rounded-full').length).toBe(0);
+    const variantCard = radioContainer.firstElementChild as HTMLElement;
+    expect(variantCard.className).toContain('border-zinc-800');
+    expect(within(variantCard).getByText('The Times').className).toContain('text-sm');
+    expect(within(variantCard).getByText('London, UK • Post-Punk').className).toContain('text-xs');
 
     render(
       <ArtistVerificationCard
@@ -623,8 +650,14 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
       />
     );
     const sceneTags = screen.getByTestId('validation-scene-tags');
+    expect(sceneTags.className).toContain('text-[10px]');
+    expect(sceneTags.className).toContain('font-mono');
+    expect(sceneTags.className).toContain('uppercase');
     expect(sceneTags.querySelectorAll('[data-hairline="true"]').length).toBeGreaterThanOrEqual(1);
     expect(sceneTags.querySelectorAll('.rounded-full').length).toBe(0);
+    // Eyebrow sits above the 16px artist name row
+    const artistTitle = screen.getByText('Spaced');
+    expect(sceneTags.compareDocumentPosition(artistTitle) & 4).toBe(4);
     expect(screen.getByText('CACHE HIT').className).toContain('rounded-full');
   });
 });

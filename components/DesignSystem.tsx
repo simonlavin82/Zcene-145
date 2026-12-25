@@ -25,6 +25,7 @@ import {
   ModalReceiptCard,
   ModalReceiptRow,
   MODAL_TITLE_CLASS,
+  MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
 import { TOP_UP_PRESET_QUANTITIES, formatGbpFromTokens, MIN_TOP_UP_TOKENS } from '../shared/tokenEconomy';
 import { PROJECT_TABLE_COLUMNS, ProjectCardMetricRows, ProjectTimestampDisplay, ProjectTableMetricValue, ProjectStatusBadge, ProjectMobileListCard } from './ui/ProjectMetrics';
@@ -1091,7 +1092,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <code className="text-[11px] font-mono text-primary bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">R_outer = R_inner + Padding</code>
                                 </div>
                                 <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-                                    When a padded control tray wraps inner buttons or cards, derive the outer shell radius from the inner corner radius plus the tray padding so both curves stay optically parallel without pinching. Inside <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-2xl</code> (16px) modals, apply the modal ceiling rule: keep nested frames at or below 16px and step inner interactive rows down to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-lg</code> (8px) rather than inflating a child frame beyond its parent dialog.
+                                    When a padded control tray wraps inner buttons or cards, derive the outer shell radius from the inner corner radius plus the tray padding so both curves stay optically parallel without pinching. Inside <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-2xl</code> (16px) modals, apply the modal ceiling rule: keep nested frames at or below 16px (for example, verification cards follow <strong>16px Dialog → 12px Card → 8px Inner Row / Compact Callout</strong> via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-2xl → rounded-xl → rounded-lg</code>) rather than inflating a child frame beyond its parent dialog.
                                 </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                     <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
@@ -1101,8 +1102,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
                                         <span className="text-xs font-mono font-semibold text-primary">16px = 8px + 8px</span>
-                                        <p className="text-xs font-medium text-white">PinSlotPopover &amp; Modal Frames</p>
-                                        <p className="text-[11px] text-zinc-400"><code>rounded-2xl</code> shell with <code>p-2</code> (or modal ceiling <code>p-3</code>) wrapping <code>rounded-lg</code> controls.</p>
+                                        <p className="text-xs font-medium text-white">PinSlotPopover &amp; Low-Balance Box</p>
+                                        <p className="text-[11px] text-zinc-400"><code>rounded-2xl</code> shell with <code>p-2</code> / <code>p-3</code> wrapping <code>rounded-lg</code> controls.</p>
                                     </div>
                                     <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
                                         <span className="text-xs font-mono font-semibold text-primary">20px = 12px + 8px</span>
@@ -3759,14 +3760,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </ModalHeader>
                                                 <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
                                                     {demoValidationMode === 'collision' ? (
-                                                        <div className="flex flex-col gap-3 p-3 bg-amber-950/20 border border-amber-500/40 rounded-2xl">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <span className="text-white font-medium text-base truncate">Spaced</span>
-                                                                <Pill tone="warning" variant="outlined" size="sm">
-                                                                    COLLISION DETECTED
-                                                                </Pill>
+                                                        <div className={`flex flex-col gap-2.5 ${MODAL_RECEIPT_CARD_CLASS}`}>
+                                                            <div className="flex flex-col">
+                                                                <HairlineRow
+                                                                    wrap
+                                                                    dividerClassName="border-zinc-700/80"
+                                                                    className="mb-1 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                                                                    items={[
+                                                                        <span key="s1" title="Scene 1">Scene 1</span>,
+                                                                        <span key="s2" title="Bridge Scene">Bridge Scene</span>,
+                                                                    ]}
+                                                                />
+                                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                                    <span className="text-white font-medium text-base truncate min-w-0">Spaced</span>
+                                                                    <Pill tone="warning" variant="outlined" size="sm" className="shrink-0">
+                                                                        COLLISION DETECTED
+                                                                    </Pill>
+                                                                </div>
                                                             </div>
-                                                            <p className="text-xs text-zinc-300 font-light">
+                                                            <p className="text-xs text-zinc-400 font-normal">
                                                                 More than one artist uses this name. Pick the right one:
                                                             </p>
                                                             <div className="flex flex-col gap-2">
@@ -3774,6 +3786,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                     <DisambiguationRadio
                                                                         key={candidate.id}
                                                                         candidate={candidate}
+                                                                        parentArtistName="Spaced"
                                                                         isSelected={demoSelectedCandidateId === candidate.id}
                                                                         onSelect={() => setDemoSelectedCandidateId(candidate.id)}
                                                                     />
@@ -3861,7 +3874,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                         />
                                                                     </div>
                                                                     <div className="flex items-center justify-between gap-2">
-                                                                        <span className="text-[11px] text-zinc-500 font-mono">1-Token lookup</span>
+                                                                        <span className="text-xs text-zinc-500 font-mono">1-Token lookup</span>
                                                                         <div className="flex justify-end gap-2">
                                                                             <Button type="button" variant="ghost" size="sm" onClick={() => setDemoValidationMode('verified')} className="!px-3">Back</Button>
                                                                             <Button type="button" variant="primary" size="sm" disabled={!demoEscapeOrigin.trim()} onClick={() => setDemoValidationMode('verified')}>Apply</Button>
@@ -4027,7 +4040,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-6 leading-relaxed max-w-3xl">
-                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance hairlines (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code> via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;HairlineRow wrap /&gt;</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-2xl</code> disambiguation frame with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-lg</code> <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows using plain muted origin/genre text. Curation failure refund notices render via the shared positive <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;Callout tone=&quot;positive&quot; /&gt;</code>. Errored cards in multi-artist batches surface a soft-red outlined secondary <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">border-red-500/50 bg-red-500/10 text-red-400</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">h-8 rounded-xl</code>) alongside <strong>Not this artist?</strong> below the warning callout, while single-artist failures omit <strong>Remove</strong>.
+                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. All verification states (Verified, Unverified, Escape Hatch, and Collision) share the neutral <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">MODAL_RECEIPT_CARD_CLASS</code> (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-xl</code>) shell inside the <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-2xl</code> dialog. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance as a <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">10px</code> mono uppercase <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;HairlineRow wrap /&gt;</code> eyebrow above the <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">16px</code> artist title row so header pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">EDITING</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">COLLISION DETECTED</code>) stay aligned with the title. Homonym collisions keep warning color inside the amber <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">COLLISION DETECTED</code> pill while active <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-lg</code> <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection uses elevated neutral zinc + Brand Yellow (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">border-primary/70</code>). Exact-name homonyms suppress the repeated artist name and promote origin/genre to the primary <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">14px</code> line, while variant spellings keep both lines. Curation failure refund notices render via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;Callout tone=&quot;positive&quot; /&gt;</code>. Errored cards in multi-artist batches surface a soft-red outlined secondary <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">border-red-500/50 bg-red-500/10 text-red-400</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">h-8 rounded-xl</code>) alongside <strong>Not this artist?</strong> below the warning callout, while single-artist failures omit <strong>Remove</strong>.
                                 </p>
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                     {/* Standard Verified Artist Card */}
@@ -4065,14 +4078,25 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Collision / Disambiguation State */}
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-3">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Collision Disambiguation State (Interactive)</p>
-                                        <div className="flex flex-col gap-3 p-3 bg-amber-950/20 border border-amber-500/40 rounded-2xl">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="text-white font-medium text-base truncate">Spaced</span>
-                                                <Pill tone="warning" variant="outlined" size="sm">
-                                                    COLLISION DETECTED
-                                                </Pill>
+                                        <div className={`flex flex-col gap-2.5 ${MODAL_RECEIPT_CARD_CLASS}`}>
+                                            <div className="flex flex-col">
+                                                <HairlineRow
+                                                    wrap
+                                                    dividerClassName="border-zinc-700/80"
+                                                    className="mb-1 text-[10px] font-mono uppercase tracking-[0.16em] text-zinc-400"
+                                                    items={[
+                                                        <span key="s1" title="Scene 1">Scene 1</span>,
+                                                        <span key="s2" title="Bridge Scene">Bridge Scene</span>,
+                                                    ]}
+                                                />
+                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                    <span className="text-white font-medium text-base truncate min-w-0">Spaced</span>
+                                                    <Pill tone="warning" variant="outlined" size="sm" className="shrink-0">
+                                                        COLLISION DETECTED
+                                                    </Pill>
+                                                </div>
                                             </div>
-                                            <p className="text-xs text-zinc-300 font-light">
+                                            <p className="text-xs text-zinc-400 font-normal">
                                                 More than one artist uses this name. Pick the right one:
                                             </p>
                                             <div className="flex flex-col gap-2">
@@ -4080,14 +4104,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     <DisambiguationRadio
                                                         key={candidate.id}
                                                         candidate={candidate}
+                                                        parentArtistName="Spaced"
                                                         isSelected={demoSelectedCandidateId === candidate.id}
                                                         onSelect={() => setDemoSelectedCandidateId(candidate.id)}
                                                     />
                                                 ))}
                                             </div>
-                                            <div className="mt-1 pt-2 border-t border-amber-500/20 flex items-center justify-between">
-                                                <span className="text-[11px] text-zinc-400 flex items-center gap-1 font-light underline decoration-zinc-700 underline-offset-2">
-                                                    <span className="material-symbols-outlined !text-[13px]">help_outline</span>
+                                            <div className="mt-0.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
+                                                <span className="text-xs text-zinc-400 flex items-center gap-1 font-normal underline decoration-zinc-700 underline-offset-2">
+                                                    <span className="material-symbols-outlined !text-[14px]">help_outline</span>
                                                     Not listed? Specify another origin
                                                 </span>
                                             </div>
