@@ -675,6 +675,9 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
     const escapeBtn = screen.getByRole('button', { name: /Not this artist\?/i });
     expect(escapeBtn.className).not.toContain('underline');
     expect(escapeBtn.querySelector('.material-symbols-outlined')?.className).toContain('no-underline');
-    expect(within(escapeBtn).getByText('Not this artist?').className).toContain('group-hover:underline');
+    const escapeLabel = within(escapeBtn).getByText('Not this artist?');
+    expect(escapeLabel.className).toContain('underline');
+    expect(escapeLabel.className).toContain('underline-offset-4');
+    expect(escapeLabel.className).not.toContain('group-hover:underline');
   });
 });

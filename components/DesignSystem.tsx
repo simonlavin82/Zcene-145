@@ -4125,7 +4125,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="mt-0.5 pt-2 border-t border-zinc-800/80 flex items-center justify-between">
                                                 <span className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer">
                                                     <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
-                                                    <span className="group-hover:underline underline-offset-4">Not listed? Specify another origin</span>
+                                                    <span className="underline decoration-zinc-700 group-hover:decoration-primary/60 underline-offset-4">Not listed? Specify another origin</span>
                                                 </span>
                                             </div>
                                         </div>

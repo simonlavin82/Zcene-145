@@ -2757,7 +2757,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                   className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer"
                 >
                   <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
-                  <span className="group-hover:underline underline-offset-4">Not this artist?</span>
+                  <span className="underline decoration-zinc-700 group-hover:decoration-primary/60 underline-offset-4">Not this artist?</span>
                 </button>
               </div>
             )}
@@ -2783,7 +2783,7 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
                   className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer"
                 >
                   <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
-                  <span className="group-hover:underline underline-offset-4">Not this artist?</span>
+                  <span className="underline decoration-zinc-700 group-hover:decoration-primary/60 underline-offset-4">Not this artist?</span>
                 </button>
               ) : (
                 <span />
@@ -3499,7 +3499,7 @@ export function ConsolidatedValidationModal({
                               className="group text-xs text-zinc-400 hover:text-primary transition-colors inline-flex items-center gap-1.5 font-normal cursor-pointer"
                             >
                               <span className="material-symbols-outlined !text-[14px] no-underline">help_outline</span>
-                              <span className="group-hover:underline underline-offset-4">Not listed? Specify another origin</span>
+                              <span className="underline decoration-zinc-700 group-hover:decoration-primary/60 underline-offset-4">Not listed? Specify another origin</span>
                             </button>
                           </div>
                         </>
