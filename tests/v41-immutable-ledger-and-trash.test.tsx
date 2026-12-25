@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('46 test suites (1215 unit/integration tests');
+      expect(runbookContent).toContain('48 test suites (1234 unit/integration tests');
+      expect(runbookContent).not.toContain('46 test suites (1215 unit/integration tests');
+      expect(runbookContent).not.toContain('1215 unit/integration tests');
       expect(runbookContent).not.toContain('46 test suites (1213 unit/integration tests');
       expect(runbookContent).not.toContain('1213 unit/integration tests');
       expect(runbookContent).not.toContain('46 test suites (1210 unit/integration tests');
@@ -885,7 +887,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('12 suites, 312 tests');
+      expect(runbookContent).toContain('13 suites, 323 tests');
+      expect(runbookContent).not.toContain('12 suites, 312 tests');
       expect(runbookContent).not.toContain('12 suites, 311 tests');
       expect(runbookContent).not.toContain('12 suites, 305 tests');
       expect(runbookContent).not.toContain('11 suites, 295 tests');

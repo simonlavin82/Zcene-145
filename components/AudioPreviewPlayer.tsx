@@ -9,6 +9,7 @@ import {
   isAlbumPreviewConfirmedUnavailable,
   AudioPreviewResult,
 } from '../services/itunesPreviewService';
+import { resolveZineChapterAudio } from '../services/zineAudioService';
 import { extractTrailingCountryIso } from '../shared/isoCountries';
 import { stripSceneNamespace } from '../shared/multiSceneUtils';
 
@@ -33,16 +34,90 @@ export interface GlobalAudioPlaybackState {
   trackName: string | null;
 }
 
+export interface AudioTrackMeta {
+  artistName?: string;
+  artworkUrl?: string | null;
+}
+
+export type UnifiedAudioMode = 'idle' | 'preview' | 'narration';
+
+export interface ZineNarrationChapterItem {
+  id: string;
+  sectionKey: string;
+  chapterLabel: string;
+  rawMarkdown: string;
+}
+
+export interface PausedNarrationBookmark {
+  projectId: string;
+  zceneTitle: string;
+  queue: ZineNarrationChapterItem[];
+  chapterIndex: number;
+  currentTime: number;
+  isAuthenticated: boolean;
+}
+
+export interface UnifiedGlobalAudioState {
+  mode: UnifiedAudioMode;
+  isVisible: boolean;
+  isPlaying: boolean;
+  isLoading: boolean;
+  needsGestureRetry: boolean;
+  trackId: string | null;
+  primaryLabel: string;
+  secondaryLabel: string;
+  artworkUrl: string | null;
+  currentTime: number;
+  duration: number;
+  projectId: string | null;
+  chapterIndex: number;
+  chapterCount: number;
+  activeChapterId: string | null;
+  hasNextChapter: boolean;
+  pausedNarrationBookmark: PausedNarrationBookmark | null;
+}
+
+export interface PlayNarrationQueueParams {
+  projectId: string;
+  zceneTitle: string;
+  chapters: ZineNarrationChapterItem[];
+  startIndex?: number;
+  initialTime?: number;
+  isAuthenticated: boolean;
+  onGuestUncached?: (chapter: ZineNarrationChapterItem) => void;
+  onError?: (err: unknown) => void;
+}
+
 // ─── SINGLETON GLOBAL AUDIO MANAGER ──────────────────────────────────────────
-// Guarantees only ONE audio preview plays at any time across the entire application.
+// Guarantees only ONE audio source (30s preview OR Zine narration) plays at any time across the entire application.
 class GlobalAudioController {
   private static instance: GlobalAudioController;
   private audio: HTMLAudioElement | null = null;
+  private mode: UnifiedAudioMode = 'idle';
   private currentTrackId: string | null = null;
   private currentPreviewUrl: string | null = null;
   private currentTrackName: string | null = null;
+  private currentArtistName: string | null = null;
+  private currentArtworkUrl: string | null = null;
+
+  // Narration state
+  private narrationProjectId: string | null = null;
+  private narrationZceneTitle: string = '';
+  private narrationQueue: ZineNarrationChapterItem[] = [];
+  private narrationChapterIndex: number = 0;
+  private narrationIsAuthenticated: boolean = false;
+  private narrationIsLoading: boolean = false;
+  private narrationNeedsGestureRetry: boolean = false;
+  private narrationCurrentUrl: string | null = null;
+  private narrationOnGuestUncached?: (chapter: ZineNarrationChapterItem) => void;
+  private narrationOnError?: (err: unknown) => void;
+  private narrationRequestId: number = 0;
+  private narrationWarmedChapterKeys = new Set<string>();
+  private pausedNarrationBookmark: PausedNarrationBookmark | null = null;
+
   private listenerAbortController: AbortController | null = null;
   private listeners = new Set<(trackId: string | null, isPlaying: boolean, currentTime: number, duration: number) => void>();
+  private unifiedListeners = new Set<(state: UnifiedGlobalAudioState) => void>();
 
   private constructor() {
     if (typeof window !== 'undefined') {
@@ -66,18 +141,52 @@ class GlobalAudioController {
     };
   }
 
+  public subscribeUnified(listener: (state: UnifiedGlobalAudioState) => void) {
+    this.unifiedListeners.add(listener);
+    listener(this.getUnifiedState());
+    return () => {
+      this.unifiedListeners.delete(listener);
+    };
+  }
+
+  private getEffectiveDuration(): number {
+    if (this.audio && !isNaN(this.audio.duration) && this.audio.duration > 0) {
+      return this.audio.duration;
+    }
+    return this.mode === 'narration' ? 0 : 30;
+  }
+
   private notify() {
+    const isPreview = this.mode === 'preview';
     const isPlaying = !!this.audio && !this.audio.paused && !this.audio.ended;
     const time = this.audio ? this.audio.currentTime : 0;
-    const dur = this.audio && !isNaN(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : 30;
-    this.listeners.forEach(fn => fn(this.currentTrackId, isPlaying, time, dur));
+    const dur = this.getEffectiveDuration();
+
+    const previewTrackId = isPreview ? this.currentTrackId : null;
+    const previewPlaying = isPreview ? isPlaying : false;
+    const previewTime = isPreview ? time : 0;
+    const previewDur = isPreview ? (dur > 0 ? dur : 30) : 30;
+    this.listeners.forEach(fn => fn(previewTrackId, previewPlaying, previewTime, previewDur));
+
+    const unified = this.getUnifiedState();
+    this.unifiedListeners.forEach(fn => fn(unified));
   }
 
   public getCurrentTrackId(): string | null {
-    return this.currentTrackId;
+    return this.mode === 'preview' ? this.currentTrackId : null;
   }
 
   public getPlaybackState(): GlobalAudioPlaybackState {
+    if (this.mode !== 'preview') {
+      return {
+        trackId: null,
+        isPlaying: false,
+        currentTime: 0,
+        duration: 30,
+        previewUrl: null,
+        trackName: null,
+      };
+    }
     const isPlaying = !!this.audio && !this.audio.paused && !this.audio.ended;
     const currentTime = this.audio ? this.audio.currentTime : 0;
     const duration = this.audio && !isNaN(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : 30;
@@ -91,8 +200,63 @@ class GlobalAudioController {
     };
   }
 
+  public getUnifiedState(): UnifiedGlobalAudioState {
+    const isPlaying = !!this.audio && !this.audio.paused && !this.audio.ended;
+    const currentTime = this.audio ? this.audio.currentTime : 0;
+    const duration = this.getEffectiveDuration();
+    const isVisible = this.mode === 'preview'
+      ? Boolean(this.currentTrackId && this.currentPreviewUrl)
+      : this.mode === 'narration'
+        ? Boolean(this.narrationQueue.length > 0 && (this.narrationIsLoading || this.narrationCurrentUrl || this.audio))
+        : false;
+
+    const activeChapter =
+      this.mode === 'narration' && this.narrationQueue[this.narrationChapterIndex]
+        ? this.narrationQueue[this.narrationChapterIndex]
+        : null;
+
+    const primaryLabel =
+      this.mode === 'preview'
+        ? (this.currentTrackName || 'Preview')
+        : this.mode === 'narration'
+          ? (activeChapter?.chapterLabel || 'Zine Narration')
+          : '';
+
+    const secondaryLabel =
+      this.mode === 'preview'
+        ? (this.currentArtistName || '30s Preview')
+        : this.mode === 'narration'
+          ? (this.narrationIsLoading
+              ? 'Preparing audio...'
+              : this.narrationNeedsGestureRetry
+                ? 'Tap play to listen'
+                : (this.narrationZceneTitle || 'Zine Narration'))
+          : '';
+
+    return {
+      mode: this.mode,
+      isVisible,
+      isPlaying,
+      isLoading: this.mode === 'narration' ? this.narrationIsLoading : false,
+      needsGestureRetry: this.mode === 'narration' ? this.narrationNeedsGestureRetry : false,
+      trackId: this.mode === 'preview' ? this.currentTrackId : null,
+      primaryLabel,
+      secondaryLabel,
+      artworkUrl: this.mode === 'preview' ? this.currentArtworkUrl : null,
+      currentTime,
+      duration,
+      projectId: this.mode === 'narration' ? this.narrationProjectId : null,
+      chapterIndex: this.mode === 'narration' ? this.narrationChapterIndex : 0,
+      chapterCount: this.mode === 'narration' ? this.narrationQueue.length : 0,
+      activeChapterId: activeChapter?.id ?? null,
+      hasNextChapter:
+        this.mode === 'narration' && this.narrationChapterIndex < this.narrationQueue.length - 1,
+      pausedNarrationBookmark: this.pausedNarrationBookmark,
+    };
+  }
+
   public isTrackPlaying(trackId: string): boolean {
-    if (!this.audio || this.audio.paused || this.audio.ended) return false;
+    if (this.mode !== 'preview' || !this.audio || this.audio.paused || this.audio.ended) return false;
     if (this.currentTrackId === trackId) return true;
     if (!trackId.includes('::album::')) {
       return isMatchingHeroTrackId(this.currentTrackId, trackId);
@@ -100,18 +264,88 @@ class GlobalAudioController {
     return false;
   }
 
-  public play(trackId: string, previewUrl: string, onError?: (err: any) => void, trackName?: string) {
+  private teardownAudioElement() {
+    if (this.listenerAbortController) {
+      try {
+        this.listenerAbortController.abort();
+      } catch {}
+      this.listenerAbortController = null;
+    }
+
+    const prevAudio = this.audio;
+    this.audio = null;
+
+    if (prevAudio) {
+      try {
+        prevAudio.pause();
+        prevAudio.currentTime = 0;
+        prevAudio.removeAttribute('src');
+        if (typeof prevAudio.load === 'function' && typeof navigator !== 'undefined' && !navigator.userAgent?.includes('jsdom')) {
+          prevAudio.load();
+        }
+      } catch {}
+    }
+  }
+
+  private clearPreviewFields() {
+    this.currentTrackId = null;
+    this.currentPreviewUrl = null;
+    this.currentTrackName = null;
+    this.currentArtistName = null;
+    this.currentArtworkUrl = null;
+  }
+
+  private clearNarrationFields() {
+    this.narrationProjectId = null;
+    this.narrationZceneTitle = '';
+    this.narrationQueue = [];
+    this.narrationChapterIndex = 0;
+    this.narrationIsLoading = false;
+    this.narrationNeedsGestureRetry = false;
+    this.narrationCurrentUrl = null;
+    this.narrationOnGuestUncached = undefined;
+    this.narrationOnError = undefined;
+    this.narrationWarmedChapterKeys.clear();
+  }
+
+  private snapshotNarrationBookmarkIfActive() {
+    if (
+      this.mode === 'narration' &&
+      this.narrationProjectId &&
+      this.narrationQueue.length > 0 &&
+      this.narrationQueue[this.narrationChapterIndex]
+    ) {
+      this.pausedNarrationBookmark = {
+        projectId: this.narrationProjectId,
+        zceneTitle: this.narrationZceneTitle,
+        queue: this.narrationQueue,
+        chapterIndex: this.narrationChapterIndex,
+        currentTime: this.audio ? Math.max(0, this.audio.currentTime || 0) : 0,
+        isAuthenticated: this.narrationIsAuthenticated,
+      };
+    }
+  }
+
+  public play(
+    trackId: string,
+    previewUrl: string,
+    onError?: (err: any) => void,
+    trackName?: string,
+    meta?: AudioTrackMeta
+  ) {
     const isSameTrack =
-      this.currentTrackId === trackId ||
-      (!trackId.includes('::album::') && isMatchingHeroTrackId(this.currentTrackId, trackId));
+      this.mode === 'preview' &&
+      (this.currentTrackId === trackId ||
+        (!trackId.includes('::album::') && isMatchingHeroTrackId(this.currentTrackId, trackId)));
     if (isSameTrack && this.audio) {
-      // If audio reached the end, restart from beginning; otherwise resume from paused timestamp
+      if (meta?.artistName !== undefined) this.currentArtistName = meta.artistName || null;
+      if (meta?.artworkUrl !== undefined) this.currentArtworkUrl = meta.artworkUrl || null;
       if (this.audio.ended || (this.audio.duration > 0 && this.audio.currentTime >= this.audio.duration - 0.2)) {
         this.audio.currentTime = 0;
       }
       if (this.audio.paused) {
         this.audio.play().catch(err => {
-          if (err.name === 'AbortError') return; // Silence rapid tap interruption
+          if (err.name === 'AbortError') return;
           console.warn('[GlobalAudioController] Resume failed:', err);
           this.notify();
         });
@@ -119,13 +353,23 @@ class GlobalAudioController {
       return;
     }
 
-    // Stop current audio if playing different track
-    this.stop();
+    // Strict mutual exclusion: starting a 30s preview pauses active narration and preserves a resume bookmark
+    if (this.mode === 'narration') {
+      this.narrationRequestId++;
+      this.snapshotNarrationBookmarkIfActive();
+      this.teardownAudioElement();
+      this.clearNarrationFields();
+    } else {
+      this.teardownAudioElement();
+    }
 
     try {
+      this.mode = 'preview';
       this.currentTrackId = trackId;
       this.currentPreviewUrl = previewUrl;
       this.currentTrackName = trackName ?? null;
+      this.currentArtistName = meta?.artistName ?? null;
+      this.currentArtworkUrl = meta?.artworkUrl ?? null;
       const audio = new Audio(previewUrl);
       this.audio = audio;
       audio.volume = 0.85;
@@ -149,37 +393,293 @@ class GlobalAudioController {
         this.notify();
       }, { signal });
 
+      audio.addEventListener('loadedmetadata', () => {
+        if (this.audio !== audio) return;
+        this.notify();
+      }, { signal });
+
       audio.addEventListener('ended', () => {
         if (this.audio !== audio) return;
-        this.stop();
+        this.stopPreviewOnly();
       }, { signal });
 
       audio.addEventListener('error', (e) => {
         if (this.audio !== audio) return;
-        // Architecture V40: Ignore harmless teardown events triggered when audio.src is cleared on stop/unmount
         if (!audio.src || audio.src === '' || audio.src === window.location.href || !this.currentTrackId) return;
         if (onError) {
           onError(e);
         } else {
           console.warn('[GlobalAudioController] Audio playback error:', e);
         }
-        this.stop();
+        this.stopPreviewOnly();
       }, { signal });
+
+      this.notify();
 
       audio.play().catch(err => {
         if (this.audio !== audio) return;
-        if (err.name === 'AbortError') return; // Silence rapid tap interruption
+        if (err.name === 'AbortError') return;
         if (onError) {
           onError(err);
         } else {
           console.warn('[GlobalAudioController] Play stream error:', err);
         }
-        this.stop();
+        this.stopPreviewOnly();
       });
     } catch (e) {
       console.warn('[GlobalAudioController] Initialization failed:', e);
-      this.stop();
+      this.stopPreviewOnly();
     }
+  }
+
+  private stopPreviewOnly() {
+    this.teardownAudioElement();
+    this.clearPreviewFields();
+    this.mode = 'idle';
+    this.notify();
+  }
+
+  private maybeWarmNextChapter(audio: HTMLAudioElement) {
+    if (this.mode !== 'narration') return;
+    const nextIdx = this.narrationChapterIndex + 1;
+    if (nextIdx >= this.narrationQueue.length) return;
+    if (!audio.duration || isNaN(audio.duration) || audio.duration <= 0) return;
+    if (audio.currentTime / audio.duration < 0.75) return;
+
+    const nextChapter = this.narrationQueue[nextIdx];
+    const warmKey = `${this.narrationProjectId || ''}::${nextChapter.id}`;
+    if (this.narrationWarmedChapterKeys.has(warmKey)) return;
+    this.narrationWarmedChapterKeys.add(warmKey);
+
+    resolveZineChapterAudio({
+      rawMarkdown: nextChapter.rawMarkdown,
+      isAuthenticated: this.narrationIsAuthenticated,
+      probeOnly: true,
+    }).catch(() => {
+      // Best-effort silent cache warm only
+    });
+  }
+
+  private async loadAndPlayNarrationChapter(
+    index: number,
+    initialTime: number,
+    requestId: number
+  ): Promise<void> {
+    const chapter = this.narrationQueue[index];
+    if (!chapter) {
+      this.stop();
+      return;
+    }
+
+    this.teardownAudioElement();
+    this.narrationChapterIndex = index;
+    this.narrationIsLoading = true;
+    this.narrationNeedsGestureRetry = false;
+    this.narrationCurrentUrl = null;
+    this.notify();
+
+    try {
+      const result = await resolveZineChapterAudio({
+        rawMarkdown: chapter.rawMarkdown,
+        isAuthenticated: this.narrationIsAuthenticated,
+      });
+
+      if (requestId !== this.narrationRequestId || this.mode !== 'narration') {
+        return;
+      }
+
+      if (result.status === 'guest_uncached') {
+        const guestCb = this.narrationOnGuestUncached;
+        this.stop();
+        guestCb?.(chapter);
+        return;
+      }
+
+      this.narrationIsLoading = false;
+      this.narrationCurrentUrl = result.audioUrl;
+
+      const audio = new Audio(result.audioUrl);
+      this.audio = audio;
+      audio.volume = 0.9;
+      if (initialTime > 0) {
+        try {
+          audio.currentTime = initialTime;
+        } catch {}
+      }
+
+      const ac = new AbortController();
+      this.listenerAbortController = ac;
+      const signal = ac.signal;
+
+      audio.addEventListener('play', () => {
+        if (this.audio !== audio) return;
+        this.narrationNeedsGestureRetry = false;
+        this.notify();
+      }, { signal });
+
+      audio.addEventListener('pause', () => {
+        if (this.audio !== audio) return;
+        this.notify();
+      }, { signal });
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (this.audio !== audio) return;
+        if (initialTime > 0 && audio.currentTime < 0.1 && audio.duration > initialTime) {
+          try {
+            audio.currentTime = initialTime;
+          } catch {}
+        }
+        this.notify();
+      }, { signal });
+
+      audio.addEventListener('timeupdate', () => {
+        if (this.audio !== audio) return;
+        this.maybeWarmNextChapter(audio);
+        this.notify();
+      }, { signal });
+
+      audio.addEventListener('ended', () => {
+        if (this.audio !== audio) return;
+        if (this.narrationChapterIndex + 1 < this.narrationQueue.length) {
+          const nextReqId = ++this.narrationRequestId;
+          this.loadAndPlayNarrationChapter(this.narrationChapterIndex + 1, 0, nextReqId);
+        } else {
+          this.stop();
+        }
+      }, { signal });
+
+      audio.addEventListener('error', (e) => {
+        if (this.audio !== audio) return;
+        if (!audio.src || audio.src === '' || audio.src === window.location.href) return;
+        const errCb = this.narrationOnError;
+        this.stop();
+        errCb?.(e);
+      }, { signal });
+
+      this.notify();
+
+      audio.play().catch((err) => {
+        if (this.audio !== audio || requestId !== this.narrationRequestId) return;
+        if (err?.name === 'AbortError') return;
+        if (err?.name === 'NotAllowedError') {
+          // iOS Safari async gesture expiry after cold synthesis: keep pill open for one-tap resume
+          this.narrationNeedsGestureRetry = true;
+          this.notify();
+          return;
+        }
+        const errCb = this.narrationOnError;
+        this.stop();
+        errCb?.(err);
+      });
+    } catch (err) {
+      if (requestId !== this.narrationRequestId || this.mode !== 'narration') {
+        return;
+      }
+      const errCb = this.narrationOnError;
+      this.stop();
+      errCb?.(err);
+    }
+  }
+
+  public async playNarrationQueue({
+    projectId,
+    zceneTitle,
+    chapters,
+    startIndex = 0,
+    initialTime = 0,
+    isAuthenticated,
+    onGuestUncached,
+    onError,
+  }: PlayNarrationQueueParams): Promise<void> {
+    if (!Array.isArray(chapters) || chapters.length === 0) return;
+
+    const clampedIndex = Math.max(0, Math.min(chapters.length - 1, startIndex));
+    const targetChapter = chapters[clampedIndex];
+
+    // If same chapter is already active in narration mode, resume instead of restarting
+    if (
+      this.mode === 'narration' &&
+      this.narrationProjectId === projectId &&
+      this.narrationQueue[this.narrationChapterIndex]?.id === targetChapter.id &&
+      this.audio &&
+      !this.narrationIsLoading
+    ) {
+      if (this.audio.paused) {
+        this.narrationNeedsGestureRetry = false;
+        this.audio.play().catch((err) => {
+          if (err?.name === 'AbortError') return;
+          if (err?.name === 'NotAllowedError') {
+            this.narrationNeedsGestureRetry = true;
+          }
+          this.notify();
+        });
+      }
+      return;
+    }
+
+    // Strict mutual exclusion: starting narration stops any active 30s preview
+    this.teardownAudioElement();
+    this.clearPreviewFields();
+    this.pausedNarrationBookmark = null;
+    this.narrationWarmedChapterKeys.clear();
+
+    this.mode = 'narration';
+    this.narrationProjectId = projectId;
+    this.narrationZceneTitle = zceneTitle;
+    this.narrationQueue = chapters;
+    this.narrationChapterIndex = clampedIndex;
+    this.narrationIsAuthenticated = isAuthenticated;
+    this.narrationOnGuestUncached = onGuestUncached;
+    this.narrationOnError = onError;
+
+    const requestId = ++this.narrationRequestId;
+    await this.loadAndPlayNarrationChapter(clampedIndex, initialTime, requestId);
+  }
+
+  public async resumePausedNarration(): Promise<boolean> {
+    const bookmark = this.pausedNarrationBookmark;
+    if (!bookmark || bookmark.queue.length === 0) return false;
+    this.pausedNarrationBookmark = null;
+    await this.playNarrationQueue({
+      projectId: bookmark.projectId,
+      zceneTitle: bookmark.zceneTitle,
+      chapters: bookmark.queue,
+      startIndex: bookmark.chapterIndex,
+      initialTime: bookmark.currentTime,
+      isAuthenticated: bookmark.isAuthenticated,
+      onGuestUncached: this.narrationOnGuestUncached,
+      onError: this.narrationOnError,
+    });
+    return true;
+  }
+
+  public async nextChapter(): Promise<void> {
+    if (this.mode !== 'narration') return;
+    if (this.narrationChapterIndex + 1 >= this.narrationQueue.length) return;
+    const requestId = ++this.narrationRequestId;
+    await this.loadAndPlayNarrationChapter(this.narrationChapterIndex + 1, 0, requestId);
+  }
+
+  public togglePlayPause(): void {
+    if (this.mode === 'idle' || (this.mode === 'narration' && this.narrationIsLoading)) return;
+    if (!this.audio) return;
+
+    if (!this.audio.paused && !this.audio.ended) {
+      this.audio.pause();
+      return;
+    }
+
+    if (this.audio.ended || (this.audio.duration > 0 && this.audio.currentTime >= this.audio.duration - 0.2)) {
+      this.audio.currentTime = 0;
+    }
+    this.narrationNeedsGestureRetry = false;
+    this.audio.play().catch((err) => {
+      if (err?.name === 'AbortError') return;
+      if (this.mode === 'narration' && err?.name === 'NotAllowedError') {
+        this.narrationNeedsGestureRetry = true;
+      }
+      this.notify();
+    });
   }
 
   public pause() {
@@ -188,34 +688,27 @@ class GlobalAudioController {
     }
   }
 
+  public dismiss() {
+    this.stop();
+  }
+
   public stop() {
-    if (this.listenerAbortController) {
-      try {
-        this.listenerAbortController.abort();
-      } catch (e) {}
-      this.listenerAbortController = null;
-    }
+    this.narrationRequestId++;
+    this.teardownAudioElement();
 
-    const prevAudio = this.audio;
-    this.audio = null;
+    const hadState =
+      this.mode !== 'idle' ||
+      Boolean(this.currentTrackId) ||
+      this.narrationQueue.length > 0 ||
+      Boolean(this.pausedNarrationBookmark);
 
-    if (prevAudio) {
-      try {
-        prevAudio.pause();
-        prevAudio.currentTime = 0;
-        prevAudio.removeAttribute('src');
-        if (typeof prevAudio.load === 'function' && typeof navigator !== 'undefined' && !navigator.userAgent?.includes('jsdom')) {
-          prevAudio.load();
-        }
-      } catch (e) {}
-    }
+    this.mode = 'idle';
+    this.clearPreviewFields();
+    this.clearNarrationFields();
+    this.pausedNarrationBookmark = null;
 
-    const prevId = this.currentTrackId;
-    this.currentTrackId = null;
-    this.currentPreviewUrl = null;
-    this.currentTrackName = null;
-    if (prevId) {
-      this.listeners.forEach(fn => fn(null, false, 0, 30));
+    if (hadState) {
+      this.notify();
     }
   }
 }
@@ -229,6 +722,7 @@ export const stopGlobalAudio = () => {
 export interface AudioPreviewPlayerProps {
   nodeId: string;
   artistName?: string;
+  artworkUrl?: string | null;
   previewUrl?: string | null;
   previewTrackName?: string | null;
   previewCollectionId?: number | null;
@@ -260,6 +754,7 @@ const canUseInitialPreview = (
 export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
   nodeId,
   artistName,
+  artworkUrl,
   previewUrl: initialPreviewUrl,
   previewTrackName: initialTrackName,
   previewCollectionId: initialPreviewCollectionId,
@@ -414,7 +909,13 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
                 itunesArtistId: freshRes.itunesArtistId,
                 previewCollectionId: resolvedPreviewCollectionId,
               });
-              audioController.play(nodeId, freshRes.previewUrl, undefined, freshRes.previewTrackName);
+              audioController.play(
+                nodeId,
+                freshRes.previewUrl,
+                undefined,
+                freshRes.previewTrackName,
+                { artistName, artworkUrl }
+              );
             } else {
               console.warn(`[AudioPreviewPlayer] Self-healing failed for ${nodeId}: No preview found.`);
             }
@@ -426,8 +927,8 @@ export const AudioPreviewPlayer = React.memo<AudioPreviewPlayerProps>(({
       } else {
         console.warn('[GlobalAudioController] Audio playback error:', mediaErr);
       }
-    }, trackPreviewName);
-  }, [nodeId, itunesArtistId, heroCollectionId, resolveHeroPreview]);
+    }, trackPreviewName, { artistName, artworkUrl });
+  }, [nodeId, artistName, artworkUrl, itunesArtistId, heroCollectionId, resolveHeroPreview]);
 
   // On-demand fetch if previewUrl is missing and verified heroCollectionId or itunesArtistId exists
   useEffect(() => {
@@ -674,6 +1175,7 @@ export interface AlbumAudioPreviewButtonProps {
   albumIndex: number;
   artistName: string;
   albumName: string;
+  artworkUrl?: string | null;
   itunesArtistId?: number | null;
   itunesCollectionId?: number | null;
   variant?: 'circle' | 'sleeve';
@@ -690,6 +1192,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
   albumIndex,
   artistName,
   albumName,
+  artworkUrl,
   itunesArtistId,
   itunesCollectionId,
   variant = 'circle',
@@ -831,7 +1334,7 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
                   if (retryErr?.name === 'NotAllowedError') {
                     setNeedsGestureRetry(true);
                   }
-                }, fresh.previewTrackName || albumName);
+                }, fresh.previewTrackName || albumName, { artistName, artworkUrl });
               } else if (
                 isAlbumPreviewConfirmedUnavailable({
                   nodeId,
@@ -848,9 +1351,9 @@ export const AlbumAudioPreviewButton = React.memo<AlbumAudioPreviewButtonProps>(
               setIsLoading(false);
             });
         }
-      }, trackPreviewName || albumName);
+      }, trackPreviewName || albumName, { artistName, artworkUrl });
     },
-    [trackId, nodeId, artistName, albumName, itunesArtistId, itunesCollectionId, countryIso]
+    [trackId, nodeId, artistName, albumName, artworkUrl, itunesArtistId, itunesCollectionId, countryIso]
   );
 
   const handleTogglePlay = useCallback(

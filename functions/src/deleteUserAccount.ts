@@ -128,9 +128,11 @@ export async function executeDeleteUserAccount(
   // 3. Gather user document + subcollections before deletion
   const userRef = db.collection("users").doc(uid);
   const cooldownRef = db.collection("curationCooldowns").doc(uid);
+  const ttsUsageRef = db.collection("ttsDailyUsage").doc(uid);
   const [
     userSnap,
     cooldownSnap,
+    ttsUsageSnap,
     projectsSnap,
     stackSnap,
     userSessionSnap,
@@ -145,6 +147,7 @@ export async function executeDeleteUserAccount(
   ] = await Promise.all([
     userRef.get(),
     cooldownRef.get(),
+    ttsUsageRef.get(),
     userRef.collection("projects").get(),
     userRef.collection("stack").get(),
     userRef.collection("userSession").get(),
@@ -264,6 +267,9 @@ export async function executeDeleteUserAccount(
   }
   if (cooldownSnap.exists) {
     refsToDelete.push(cooldownRef);
+  }
+  if (ttsUsageSnap.exists) {
+    refsToDelete.push(ttsUsageRef);
   }
   if (userSnap.exists) {
     refsToDelete.push(userRef);

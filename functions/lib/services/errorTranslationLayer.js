@@ -16,6 +16,13 @@ class ZceneError extends Error {
 exports.ZceneError = ZceneError;
 exports.ERROR_MAPPING_RULES = [
     {
+        scenario: "Daily TTS Audio Narration Limit Reached",
+        rawPattern: "TTS_DAILY_LIMIT_REACHED",
+        finalMessage: "Daily audio narration limit reached. Already-cached chapters remain free to play.",
+        severity: "transient",
+        targetComponent: "GLOBAL TOAST"
+    },
+    {
         scenario: "Active Curation Concurrency Lock",
         rawPattern: "ACTIVE_CURATION_IN_PROGRESS",
         finalMessage: "Another Zcene is already curating. Please wait for it to finish before starting a new one.",

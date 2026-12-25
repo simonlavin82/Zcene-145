@@ -3,6 +3,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from '
 import { getAuth, GoogleAuthProvider, signInWithPopup, reauthenticateWithPopup, signOut, onAuthStateChanged, User, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -34,6 +35,13 @@ export { appCheck };
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const functions = getFunctions(app);
+export const storage: FirebaseStorage | null = (() => {
+  try {
+    return getStorage(app);
+  } catch {
+    return null;
+  }
+})();
 
 // Emulator bindings have been explicitly removed to ensure localhost strictly connects to the live production database.
 

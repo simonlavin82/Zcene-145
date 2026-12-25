@@ -8539,9 +8539,9 @@ describe('DetailsPanel', () => {
                 expect(scrollInner?.className).toContain('md:pb-20');
                 expect(scrollInner?.className).not.toContain('sm:pb-20');
 
-                // Mobile DetailsPanel Zine button wrapper uses +5.5rem clearance
+                // Mobile DetailsPanel Zine button wrapper uses +5.5rem clearance (lifted by active audio pill offset)
                 const detailsPanelSrc = fs.readFileSync(path.resolve(__dirname, './DetailsPanel.tsx'), 'utf-8');
-                expect(detailsPanelSrc).toContain("bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]");
+                expect(detailsPanelSrc).toContain("bottom-[calc(env(safe-area-inset-bottom)+5.5rem+var(--zcene-audio-pill-offset,0px))]");
             });
 
             it('auto-links on-board artists in Instant and Deep Web assistant Q&A replies with case-sensitive, diacritic-aware, dimmed-duplicate-safe routing', () => {

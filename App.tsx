@@ -87,6 +87,7 @@ import {
 } from './services/analyticsEvents';
 import { ZceneLogo, Spinner } from './components/Icons';
 import CookieConsent from './components/CookieConsent';
+import { FloatingAudioPill } from './components/FloatingAudioPill';
 import { isBetaUnlocked } from './components/GlobalWall';
 
 const EMPTY_GRAPH_DATA: GraphData = { nodes: [], links: [] };
@@ -11091,7 +11092,6 @@ const App: React.FC = () => {
                 merged.set(nodeId, incomingMsgs);
                 hasChanges = true;
               }
-              // If localMsgs.length >= incomingMsgs.length, or hasRecentLocalUpdate is true,
               // we PRESERVE localMsgs! Never allow a stale Firestore snapshot to wipe local in-flight or newer messages.
             }
 
@@ -14869,6 +14869,11 @@ const App: React.FC = () => {
           </ModalBackdrop>
         )}
       </AnimatePresence>
+      <FloatingAudioPill
+        isSmallScreen={isSmallScreen}
+        isMobileWorkspace={isSmallScreen && currentView === View.Graph && !isMagazineViewOpen}
+        isMobileZineOpen={isSmallScreen && currentView === View.Graph && isMagazineViewOpen}
+      />
       <CookieConsent />
     </div>
   );

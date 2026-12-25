@@ -2084,11 +2084,11 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
       expect(mobileSearch.className).toContain('right-4');
       expect(mobileSearch.className).not.toContain('right-6');
       expect(mobileZoom.className).toContain('right-4');
-      expect(mobileZoom.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem)]');
+      expect(mobileZoom.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem+var(--zcene-audio-pill-offset,0px))]');
       expect(mobileZoom.className).toContain('gap-2');
       expect(mobileZoom.className).not.toContain('gap-3');
       expect(mobileLegend.className).toContain('left-4');
-      expect(mobileLegend.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem)]');
+      expect(mobileLegend.className).toContain('bottom-[calc(env(safe-area-inset-bottom)+5rem+var(--zcene-audio-pill-offset,0px))]');
     } finally {
       global.ResizeObserver = origResizeObserver;
     }

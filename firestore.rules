@@ -426,6 +426,10 @@ service cloud.firestore {
       allow read, write: if false; // Exclusively managed by Cloud Functions via Firebase Admin SDK
     }
 
+    match /ttsDailyUsage/{userId} {
+      allow read, write: if false; // Exclusively managed by Cloud Functions via Firebase Admin SDK
+    }
+
     // --- Admin Ledger & Telemetry (Phase 3) ---
     match /adminLedger/system {
       allow read: if isAdmin();

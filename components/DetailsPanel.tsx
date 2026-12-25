@@ -28,7 +28,8 @@ import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOpti
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
-import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId } from './AudioPreviewPlayer';
+import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId, type UnifiedGlobalAudioState, type ZineNarrationChapterItem } from './AudioPreviewPlayer';
+import { translateError } from '../services/errorTranslationLayer';
 import { ArtworkSwitcherPopover } from './ArtworkSwitcherPopover';
 import { searchWikimediaEditorialPhotos, fetchVerifiedWikidataArtistPhoto, formatAutoSeededZineCaption, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
 import {
@@ -2279,6 +2280,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     key={node.id}
                                     nodeId={node.id}
                                     artistName={getArtistDisplayName(details, node)}
+                                    artworkUrl={currentImageUrl}
                                     previewUrl={details?.previewUrl}
                                     previewTrackName={details?.previewTrackName}
                                     previewCollectionId={details?.previewCollectionId}
@@ -2311,6 +2313,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 key={node.id}
                                 nodeId={node.id}
                                 artistName={getArtistDisplayName(details, node)}
+                                artworkUrl={null}
                                 previewUrl={details?.previewUrl}
                                 previewTrackName={details?.previewTrackName}
                                 previewCollectionId={details?.previewCollectionId}
@@ -2957,6 +2960,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                 albumIndex={i}
                                                                                 artistName={displayName}
                                                                                 albumName={album.albumName}
+                                                                                artworkUrl={sleeveUrl}
                                                                                 itunesArtistId={details.itunesArtistId}
                                                                                 itunesCollectionId={album.itunesCollectionId}
                                                                             />
@@ -2971,6 +2975,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                                                 albumIndex={i}
                                                                                 artistName={displayName}
                                                                                 albumName={album.albumName}
+                                                                                artworkUrl={details?.imageUrl || null}
                                                                                 itunesArtistId={details.itunesArtistId}
                                                                                 itunesCollectionId={album.itunesCollectionId}
                                                                             />
@@ -4300,6 +4305,138 @@ export const ZineEditorialHeading: React.FC<ZineEditorialHeadingProps> = ({
         </div>
     );
 };
+
+export interface ZineChapterListenButtonProps {
+    chapterId: string;
+    isPlaying: boolean;
+    isPaused: boolean;
+    isLoading: boolean;
+    onClick: () => void;
+    testId: string;
+    ariaLabel: string;
+}
+
+/**
+ * Quiet inline per-chapter Listen trigger.
+ * Uses rounded-xl (matching Compact Header Utility Controls in /design) with
+ * an invisible mobile touch halo for comfortable tapping.
+ */
+export const ZineChapterListenButton: React.FC<ZineChapterListenButtonProps> = ({
+    chapterId,
+    isPlaying,
+    isPaused,
+    isLoading,
+    onClick,
+    testId,
+    ariaLabel,
+}) => {
+    const isActive = isPlaying || isPaused || isLoading;
+    return (
+        <button
+            type="button"
+            data-testid={testId}
+            data-chapter-id={chapterId}
+            disabled={isLoading}
+            onClick={onClick}
+            aria-label={ariaLabel}
+            aria-pressed={isPlaying}
+            className={`h-7 px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 shrink-0 print:hidden transition-colors cursor-pointer relative before:absolute before:inset-[-4px] before:content-[''] md:before:content-none disabled:opacity-70 disabled:cursor-wait ${
+                isActive
+                    ? 'border-primary/60 bg-primary/10 text-primary hover:bg-primary/20'
+                    : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-white hover:border-zinc-700 hover:bg-zinc-800/70'
+            }`}
+        >
+            {isLoading ? (
+                <>
+                    <Spinner className="w-3 h-3 text-primary" />
+                    <span>Preparing...</span>
+                </>
+            ) : (
+                <>
+                    <span className="material-symbols-outlined !text-[15px] leading-none">
+                        {isPlaying ? 'pause' : isPaused ? 'play_arrow' : 'headphones'}
+                    </span>
+                    <span>{isPlaying ? 'Pause' : isPaused ? 'Resume' : 'Listen'}</span>
+                </>
+            )}
+        </button>
+    );
+};
+
+export interface BuildZineAudioChaptersParams {
+    scenes: ProjectScene[];
+    sanitizedOverarchingRationale: string;
+    sanitizedSingleRationale: string;
+    activeSceneFilterKey: string | null;
+    activeOverlapSceneKeys: string[] | null;
+    isAllBridgesFilterActive: boolean;
+    singleSceneTitle: string;
+    getSceneChapterTitle: (scene: ProjectScene, idx: number) => string;
+}
+
+/**
+ * Deterministically maps the visible Zine scope to an ordered narration queue
+ * using strictly curated editorial markdown (excluding Personal Notes and custom titles
+ * from hashed speech input).
+ */
+export function buildZineAudioChapters({
+    scenes,
+    sanitizedOverarchingRationale,
+    sanitizedSingleRationale,
+    activeSceneFilterKey,
+    activeOverlapSceneKeys,
+    isAllBridgesFilterActive,
+    singleSceneTitle,
+    getSceneChapterTitle,
+}: BuildZineAudioChaptersParams): ZineNarrationChapterItem[] {
+    const chapters: ZineNarrationChapterItem[] = [];
+
+    if (scenes.length >= 2) {
+        const showOverarching = !activeSceneFilterKey && !activeOverlapSceneKeys;
+        if (showOverarching && sanitizedOverarchingRationale.trim().length >= 20) {
+            chapters.push({
+                id: 'overarching',
+                sectionKey: 'overarching',
+                chapterLabel: 'Overarching Zine',
+                rawMarkdown: sanitizedOverarchingRationale,
+            });
+        }
+
+        if (!isAllBridgesFilterActive) {
+            scenes.forEach((scene, idx) => {
+                const sceneKey = scene.sceneId || scene.id || `scene-${idx + 1}`;
+                if (activeSceneFilterKey && activeSceneFilterKey !== sceneKey) return;
+                if (activeOverlapSceneKeys && !activeOverlapSceneKeys.includes(sceneKey)) return;
+                const cleanedMarkdown = sanitizeZineEditorialMarkdown(
+                    scene.synthesisRationale,
+                    scene.graphData?.nodes?.length
+                );
+                if (!cleanedMarkdown || cleanedMarkdown.trim().length < 20) return;
+                const chapterTitle = getSceneChapterTitle(scene, idx);
+                chapters.push({
+                    id: sceneKey,
+                    sectionKey: sceneKey,
+                    chapterLabel: `${formatZineSceneBadgeLabel(scene, idx)}: ${chapterTitle}`,
+                    rawMarkdown: cleanedMarkdown,
+                });
+            });
+        }
+        return chapters;
+    }
+
+    if (sanitizedSingleRationale.trim().length >= 20) {
+        const singleScene = scenes[0];
+        const singleSceneKey = singleScene?.sceneId || singleScene?.id || 'scene-1';
+        chapters.push({
+            id: singleSceneKey,
+            sectionKey: singleSceneKey,
+            chapterLabel: singleSceneTitle || 'Zine Editorial',
+            rawMarkdown: sanitizedSingleRationale,
+        });
+    }
+
+    return chapters;
+}
 
 export interface ZineIntroNoteProps {
     sectionKey: string;
@@ -7709,6 +7846,162 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         return formatZinePrintDocumentTitle(baseTitle);
     }, [activeSceneFilterEntry, activeOverlapFilterEntry, isAllBridgesFilterActive, scenes, overarchingZineTitle, projectName, allScenesSeedArtists, detailsCache]);
 
+    const [unifiedAudioState, setUnifiedAudioState] = useState<UnifiedGlobalAudioState>(() =>
+        audioController.getUnifiedState()
+    );
+
+    useEffect(() => {
+        return audioController.subscribeUnified(setUnifiedAudioState);
+    }, []);
+
+    const effectiveZineProjectKey = projectId || projectName || 'current-zine';
+    const effectiveZineDisplayTitle = useMemo(() => {
+        const customEditorialTitle = normalizeZineTitle(overarchingZineTitle);
+        return customEditorialTitle || projectName || (allScenesSeedArtists.length > 0 ? allScenesSeedArtists.join(' / ') : 'Zine');
+    }, [overarchingZineTitle, projectName, allScenesSeedArtists]);
+
+    const visibleZineAudioChapters = useMemo<ZineNarrationChapterItem[]>(() => {
+        return buildZineAudioChapters({
+            scenes,
+            sanitizedOverarchingRationale,
+            sanitizedSingleRationale: sanitizedRationaleText,
+            activeSceneFilterKey: activeSceneFilterEntry?.sceneKey ?? null,
+            activeOverlapSceneKeys: activeOverlapFilterEntry?.sceneKeys ?? null,
+            isAllBridgesFilterActive,
+            singleSceneTitle: effectiveZineDisplayTitle,
+            getSceneChapterTitle: (scene, idx) => {
+                const rawSeeds = toSeedArtistsArray(scene.curatedSeedArtists || scene.seedArtists);
+                const resolvedSeeds = rawSeeds.map(seed => {
+                    return cleanArtistDisplayName(seed, scene.graphData?.nodes) ||
+                        detailsCache.get(normalizeArtistId(seed))?.details?.artist ||
+                        titleCaseArtistId(stripCountrySlug(seed));
+                });
+                return resolveZineChapterCustomTitle(scene) ||
+                    resolveZineChapterDefaultTitle(scene, idx, scenes, resolvedSeeds);
+            },
+        });
+    }, [
+        scenes,
+        sanitizedOverarchingRationale,
+        sanitizedRationaleText,
+        activeSceneFilterEntry,
+        activeOverlapFilterEntry,
+        isAllBridgesFilterActive,
+        effectiveZineDisplayTitle,
+        detailsCache,
+    ]);
+
+    const isZineAudioAuthenticated = Boolean(user && !isGuest);
+    const canListenZine = visibleZineAudioChapters.length > 0;
+    const isCurrentZineNarrationActive =
+        unifiedAudioState.mode === 'narration' &&
+        unifiedAudioState.projectId === effectiveZineProjectKey;
+    const hasCurrentZineBookmark =
+        unifiedAudioState.mode !== 'narration' &&
+        unifiedAudioState.pausedNarrationBookmark?.projectId === effectiveZineProjectKey;
+    const isCurrentZineNarrationPlaying = isCurrentZineNarrationActive && unifiedAudioState.isPlaying;
+    const isCurrentZineNarrationLoading = isCurrentZineNarrationActive && unifiedAudioState.isLoading;
+    const isCurrentZineNarrationPaused =
+        (isCurrentZineNarrationActive && !unifiedAudioState.isPlaying && !unifiedAudioState.isLoading) ||
+        hasCurrentZineBookmark;
+
+    const handleNarrationGuestUncached = useCallback(() => {
+        onShowToast?.('Audio narration is not cached for this chapter yet. Sign in to generate it.');
+    }, [onShowToast]);
+
+    const handleNarrationError = useCallback((err: unknown) => {
+        const translated = translateError(err);
+        onShowToast?.(translated.userFriendlyMessage || 'Unable to play audio narration right now.');
+    }, [onShowToast]);
+
+    const startOrToggleZineChapter = useCallback(
+        (chapterId?: string) => {
+            if (visibleZineAudioChapters.length === 0) return;
+
+            if (isCurrentZineNarrationActive) {
+                if (!chapterId || unifiedAudioState.activeChapterId === chapterId) {
+                    if (!unifiedAudioState.isLoading) {
+                        audioController.togglePlayPause();
+                    }
+                    return;
+                }
+            }
+
+            if (
+                hasCurrentZineBookmark &&
+                (!chapterId ||
+                    unifiedAudioState.pausedNarrationBookmark?.queue[
+                        unifiedAudioState.pausedNarrationBookmark.chapterIndex
+                    ]?.id === chapterId)
+            ) {
+                audioController.resumePausedNarration().catch(handleNarrationError);
+                return;
+            }
+
+            const startIndex = chapterId
+                ? Math.max(0, visibleZineAudioChapters.findIndex((c) => c.id === chapterId))
+                : 0;
+
+            audioController
+                .playNarrationQueue({
+                    projectId: effectiveZineProjectKey,
+                    zceneTitle: effectiveZineDisplayTitle,
+                    chapters: visibleZineAudioChapters,
+                    startIndex,
+                    isAuthenticated: isZineAudioAuthenticated,
+                    onGuestUncached: handleNarrationGuestUncached,
+                    onError: handleNarrationError,
+                })
+                .catch(handleNarrationError);
+        },
+        [
+            visibleZineAudioChapters,
+            isCurrentZineNarrationActive,
+            unifiedAudioState.activeChapterId,
+            unifiedAudioState.isLoading,
+            unifiedAudioState.pausedNarrationBookmark,
+            hasCurrentZineBookmark,
+            effectiveZineProjectKey,
+            effectiveZineDisplayTitle,
+            isZineAudioAuthenticated,
+            handleNarrationGuestUncached,
+            handleNarrationError,
+        ]
+    );
+
+    const handleZineToolbarListen = useCallback(() => {
+        startOrToggleZineChapter();
+    }, [startOrToggleZineChapter]);
+
+    const getChapterPlaybackFlags = useCallback(
+        (chapterId: string) => {
+            const isActiveChapter =
+                isCurrentZineNarrationActive && unifiedAudioState.activeChapterId === chapterId;
+            const isBookmarkedChapter =
+                hasCurrentZineBookmark &&
+                unifiedAudioState.pausedNarrationBookmark?.queue[
+                    unifiedAudioState.pausedNarrationBookmark.chapterIndex
+                ]?.id === chapterId;
+            return {
+                isLoading: isActiveChapter && unifiedAudioState.isLoading,
+                isPlaying: isActiveChapter && unifiedAudioState.isPlaying,
+                isPaused:
+                    (isActiveChapter && !unifiedAudioState.isPlaying && !unifiedAudioState.isLoading) ||
+                    isBookmarkedChapter,
+                existsInQueue: visibleZineAudioChapters.some((c) => c.id === chapterId),
+            };
+        },
+        [
+            isCurrentZineNarrationActive,
+            unifiedAudioState.activeChapterId,
+            unifiedAudioState.isLoading,
+            unifiedAudioState.isPlaying,
+            unifiedAudioState.pausedNarrationBookmark,
+            hasCurrentZineBookmark,
+            visibleZineAudioChapters,
+        ]
+    );
+
     const handleSaveAsPdf = useCallback(() => {
         if (typeof window === 'undefined' || typeof document === 'undefined') return;
         stopGlobalAudio();
@@ -7823,6 +8116,47 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             aria-hidden={isMagazineSearchOpen ? true : undefined}
                             inert={isMagazineSearchOpen}
                         >
+                            {canListenZine && (
+                                <Button
+                                    variant={isCurrentZineNarrationActive || hasCurrentZineBookmark ? 'accent' : 'secondary'}
+                                    size="toolbar"
+                                    type="button"
+                                    data-testid="zine-listen-btn-mobile"
+                                    disabled={isCurrentZineNarrationLoading}
+                                    onClick={handleZineToolbarListen}
+                                    className="w-9 !px-0 justify-center shrink-0 relative before:absolute before:inset-[-4px] before:content-['']"
+                                    title={
+                                        isCurrentZineNarrationLoading
+                                            ? 'Preparing audio...'
+                                            : isCurrentZineNarrationPlaying
+                                                ? 'Pause narration'
+                                                : isCurrentZineNarrationPaused
+                                                    ? 'Resume narration'
+                                                    : 'Listen to Zine'
+                                    }
+                                    aria-label={
+                                        isCurrentZineNarrationLoading
+                                            ? 'Preparing audio narration'
+                                            : isCurrentZineNarrationPlaying
+                                                ? 'Pause narration'
+                                                : isCurrentZineNarrationPaused
+                                                    ? 'Resume narration'
+                                                    : 'Listen to Zine'
+                                    }
+                                >
+                                    {isCurrentZineNarrationLoading ? (
+                                        <Spinner className="w-4 h-4 text-primary" />
+                                    ) : (
+                                        <span className="material-symbols-outlined !text-[18px]">
+                                            {isCurrentZineNarrationPlaying
+                                                ? 'pause'
+                                                : isCurrentZineNarrationPaused
+                                                    ? 'play_arrow'
+                                                    : 'headphones'}
+                                        </span>
+                                    )}
+                                </Button>
+                            )}
                             <Button
                                 variant="secondary"
                                 size="toolbar"
@@ -7897,6 +8231,47 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                             </div>
                             {!isSmallScreen && (
                                 <div className="flex items-center gap-2 ml-4 shrink-0">
+                                    {canListenZine && (
+                                        <Button
+                                            variant={isCurrentZineNarrationActive || hasCurrentZineBookmark ? 'accent' : 'secondary'}
+                                            size="toolbar"
+                                            iconPosition="left"
+                                            type="button"
+                                            data-testid="zine-listen-btn"
+                                            disabled={isCurrentZineNarrationLoading}
+                                            onClick={handleZineToolbarListen}
+                                            title={
+                                                isCurrentZineNarrationLoading
+                                                    ? 'Preparing audio...'
+                                                    : isCurrentZineNarrationPlaying
+                                                        ? 'Pause narration'
+                                                        : isCurrentZineNarrationPaused
+                                                            ? 'Resume narration'
+                                                            : 'Listen to Zine'
+                                            }
+                                        >
+                                            {isCurrentZineNarrationLoading ? (
+                                                <Spinner className="w-3.5 h-3.5 text-primary" />
+                                            ) : (
+                                                <span className="material-symbols-outlined !text-[18px] -ml-0.5">
+                                                    {isCurrentZineNarrationPlaying
+                                                        ? 'pause'
+                                                        : isCurrentZineNarrationPaused
+                                                            ? 'play_arrow'
+                                                            : 'headphones'}
+                                                </span>
+                                            )}
+                                            <span>
+                                                {isCurrentZineNarrationLoading
+                                                    ? 'Loading...'
+                                                    : isCurrentZineNarrationPlaying
+                                                        ? 'Pause'
+                                                        : isCurrentZineNarrationPaused
+                                                            ? 'Resume'
+                                                            : 'Listen'}
+                                            </span>
+                                        </Button>
+                                    )}
                                     <Button
                                         variant="secondary"
                                         size="toolbar"
@@ -8147,10 +8522,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     data-zine-anchor="section:overarching"
                                 >
                                     <div className="zine-print-section-header">
+                                    <div className="flex items-start justify-between gap-3 mb-5">
                                     <HairlineRow
                                         wrap
                                         dividerClassName="border-zinc-700"
-                                        className="zine-print-masthead-dateline mb-5 text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700"
+                                        className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700 min-w-0 flex-1"
                                         items={[
                                             <span key="overarching" className="text-zinc-200 font-semibold whitespace-nowrap">
                                                 OVERARCHING ZINE
@@ -8188,6 +8564,22 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             ) : null,
                                         ]}
                                     />
+                                    {(() => {
+                                        const flags = getChapterPlaybackFlags('overarching');
+                                        if (!flags.existsInQueue) return null;
+                                        return (
+                                            <ZineChapterListenButton
+                                                chapterId="overarching"
+                                                testId="zine-chapter-listen-overarching"
+                                                ariaLabel={flags.isPlaying ? 'Pause Overarching Zine narration' : 'Listen to Overarching Zine'}
+                                                isPlaying={flags.isPlaying}
+                                                isPaused={flags.isPaused}
+                                                isLoading={flags.isLoading}
+                                                onClick={() => startOrToggleZineChapter('overarching')}
+                                            />
+                                        );
+                                    })()}
+                                    </div>
                                     <ZineEditorialHeading
                                         level="h1"
                                         sectionKey="overarching"
@@ -8281,10 +8673,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
                                                 <div className="zine-print-section-header">
+                                                <div className={`flex items-start justify-between gap-3 ${sceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}>
                                                 <HairlineRow
                                                     wrap
                                                     dividerClassName="border-zinc-700"
-                                                    className={`zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 ${sceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}
+                                                    className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 min-w-0 flex-1"
                                                     items={[
                                                         <span key="scene-badge" className="text-zinc-200 font-semibold whitespace-nowrap">
                                                             {formatZineSceneBadgeLabel(scene, idx)}
@@ -8321,6 +8714,23 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         ) : null,
                                                     ]}
                                                 />
+                                                {(() => {
+                                                    const flags = getChapterPlaybackFlags(sceneKey);
+                                                    if (!flags.existsInQueue) return null;
+                                                    const badge = formatZineSceneBadgeLabel(scene, idx);
+                                                    return (
+                                                        <ZineChapterListenButton
+                                                            chapterId={sceneKey}
+                                                            testId={`zine-chapter-listen-${sceneKey}`}
+                                                            ariaLabel={flags.isPlaying ? `Pause ${badge} narration` : `Listen to ${badge}`}
+                                                            isPlaying={flags.isPlaying}
+                                                            isPaused={flags.isPaused}
+                                                            isLoading={flags.isLoading}
+                                                            onClick={() => startOrToggleZineChapter(sceneKey)}
+                                                        />
+                                                    );
+                                                })()}
+                                                </div>
                                                 {sceneSeeds.length > 0 && (
                                                     <p className="text-[11px] font-mono tracking-wide text-zinc-400 mb-4 leading-relaxed">
                                                         <span className="uppercase tracking-[0.16em] text-zinc-500 mr-2">ROOTS</span>
@@ -8395,10 +8805,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 className={`${LayoutSizes.zineEditorialMax} pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                             >
                                 <div className="zine-print-section-header">
+                                <div className="flex items-start justify-between gap-3 mb-5">
                                 <HairlineRow
                                     wrap
                                     dividerClassName="border-zinc-700"
-                                    className="zine-print-masthead-dateline mb-5 text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700"
+                                    className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700 min-w-0 flex-1"
                                     items={[
                                         <span key="roots" className="whitespace-nowrap">
                                             <span className="text-zinc-200 font-semibold tabular-nums">{seedCount}</span>{' '}
@@ -8420,6 +8831,22 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                         </span>,
                                     ]}
                                 />
+                                {(() => {
+                                    const flags = getChapterPlaybackFlags(singleSceneKey);
+                                    if (!flags.existsInQueue) return null;
+                                    return (
+                                        <ZineChapterListenButton
+                                            chapterId={singleSceneKey}
+                                            testId={`zine-chapter-listen-${singleSceneKey}`}
+                                            ariaLabel={flags.isPlaying ? 'Pause Zine narration' : 'Listen to Zine editorial'}
+                                            isPlaying={flags.isPlaying}
+                                            isPaused={flags.isPaused}
+                                            isLoading={flags.isLoading}
+                                            onClick={() => startOrToggleZineChapter(singleSceneKey)}
+                                        />
+                                    );
+                                })()}
+                                </div>
                                 <ZineEditorialHeading
                                     level="h1"
                                     sectionKey="overarching"
@@ -8733,7 +9160,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                         )}
 
                         {!isStaticMockup && !isMagazineViewOpen && isProfileGenuinelyDisplayed && (
-                            <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5.5rem)]' : 'bottom-6'} left-0 right-0 flex justify-center pointer-events-none z-50`}>
+                            <div className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5.5rem+var(--zcene-audio-pill-offset,0px))] transition-[bottom] duration-200' : 'bottom-6'} left-0 right-0 flex justify-center pointer-events-none z-50`}>
                                 <Button
                                     ref={zineBtnRef}
                                     data-testid="details-floating-zine-btn"

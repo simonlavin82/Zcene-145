@@ -1,0 +1,472 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import fs from 'fs';
+import path from 'path';
+
+const mockGetDownloadURL = vi.fn();
+const mockStorageRef = vi.fn((_storage: any, storagePath: string) => ({ fullPath: storagePath }));
+const mockHttpsCallable = vi.fn();
+
+vi.mock('firebase/storage', () => ({
+  getStorage: vi.fn(() => ({})),
+  ref: (s: any, p: string) => mockStorageRef(s, p),
+  getDownloadURL: (r: any) => mockGetDownloadURL(r),
+}));
+
+vi.mock('firebase/functions', () => ({
+  httpsCallable: (...args: any[]) => mockHttpsCallable(...args),
+}));
+
+vi.mock('../services/firebase', () => ({
+  db: {},
+  auth: {},
+  functions: {},
+  storage: { name: 'mock-bucket' },
+  appCheck: null,
+}));
+
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn((_db, ...segments) => ({ path: segments.join('/') })),
+  doc: vi.fn((_db, ...segments) => ({ path: segments.join('/') })),
+  getDocs: vi.fn().mockResolvedValue({ docs: [], forEach: () => {} }),
+  getDoc: vi.fn().mockResolvedValue({ exists: () => false, data: () => ({}) }),
+  setDoc: vi.fn().mockResolvedValue(undefined),
+  updateDoc: vi.fn().mockResolvedValue(undefined),
+  serverTimestamp: vi.fn(() => ({ _methodName: 'serverTimestamp' })),
+  query: vi.fn((r) => r),
+  orderBy: vi.fn(),
+  limit: vi.fn(),
+  where: vi.fn(),
+  Timestamp: {
+    fromMillis: (ms: number) => ({ toMillis: () => ms, seconds: Math.floor(ms / 1000) }),
+    now: () => ({ toMillis: () => Date.now(), seconds: Math.floor(Date.now() / 1000) }),
+  },
+}));
+
+import { audioController, stopGlobalAudio } from '../components/AudioPreviewPlayer';
+import { FloatingAudioPill } from '../components/FloatingAudioPill';
+import {
+  ZineChapterListenButton,
+  buildZineAudioChapters,
+} from '../components/DetailsPanel';
+import {
+  clearZineAudioSessionCacheForTests,
+  computeChapterAudioKey,
+  resolveZineChapterAudio,
+} from '../services/zineAudioService';
+import { StyleGuidePage } from '../components/DesignSystem';
+
+describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', () => {
+  const createdAudioInstances: HTMLAudioElement[] = [];
+  const origAudio = global.Audio;
+  const origMatchMedia = window.matchMedia;
+  const origResizeObserver = global.ResizeObserver;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearZineAudioSessionCacheForTests();
+    stopGlobalAudio();
+    createdAudioInstances.length = 0;
+
+    global.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as any;
+
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((q: string) => ({
+        matches: false,
+        media: q,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: any) {
+      Object.defineProperty(this, 'paused', { value: false, configurable: true });
+      this.dispatchEvent(new Event('play'));
+    });
+    vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: any) {
+      Object.defineProperty(this, 'paused', { value: true, configurable: true });
+      this.dispatchEvent(new Event('pause'));
+    });
+
+    const BaseAudio = origAudio;
+    // Track created Audio instances so tests can simulate timeupdate/ended events
+    (global as any).Audio = function MockTrackedAudio(src?: string) {
+      const el = new BaseAudio(src);
+      Object.defineProperty(el, 'duration', { value: 60, configurable: true, writable: true });
+      createdAudioInstances.push(el);
+      return el;
+    };
+  });
+
+  afterEach(() => {
+    stopGlobalAudio();
+    clearZineAudioSessionCacheForTests();
+    document.documentElement.style.setProperty('--zcene-audio-pill-offset', '0px');
+    (global as any).Audio = origAudio;
+    global.ResizeObserver = origResizeObserver;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: origMatchMedia,
+    });
+    vi.restoreAllMocks();
+  });
+
+  describe('GlobalAudioController Mutual Exclusion & Auto-Advance', () => {
+    it('pauses active narration with a resume bookmark when a 30s preview starts, and resumes cleanly', async () => {
+      mockGetDownloadURL.mockResolvedValue('https://storage.example.com/ch1.mp3');
+
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-1',
+          zceneTitle: '90s Midwest Emo',
+          chapters: [
+            {
+              id: 'overarching',
+              sectionKey: 'overarching',
+              label: undefined as any,
+              chapterLabel: 'Overarching Zine',
+              rawMarkdown:
+                'Overarching synthesis tracing **Sunny Day Real Estate** and **Mineral** across independent underground networks.',
+            },
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              label: undefined as any,
+              chapterLabel: 'Scene 1: Pacific Northwest',
+              rawMarkdown:
+                'Seattle clubs and **Sub Pop** records shaped the quiet-loud blueprint of early emo.',
+            },
+          ] as any,
+          isAuthenticated: true,
+        });
+      });
+
+      const narrationEl = createdAudioInstances[0];
+      Object.defineProperty(narrationEl, 'currentTime', { value: 14.5, configurable: true, writable: true });
+
+      expect(audioController.getUnifiedState().mode).toBe('narration');
+      expect(audioController.getUnifiedState().hasNextChapter).toBe(true);
+
+      // Starting a 30s preview pauses narration and saves bookmark
+      act(() => {
+        audioController.play('artist-1', 'https://audio-ssl.itunes.apple.com/preview.m4a', undefined, 'Seven', {
+          artistName: 'Sunny Day Real Estate',
+          artworkUrl: 'https://img.example.com/cover.jpg',
+        });
+      });
+
+      const afterPreview = audioController.getUnifiedState();
+      expect(afterPreview.mode).toBe('preview');
+      expect(afterPreview.primaryLabel).toBe('Seven');
+      expect(afterPreview.secondaryLabel).toBe('Sunny Day Real Estate');
+      expect(afterPreview.artworkUrl).toBe('https://img.example.com/cover.jpg');
+      expect(afterPreview.pausedNarrationBookmark?.currentTime).toBe(14.5);
+      expect(afterPreview.pausedNarrationBookmark?.chapterIndex).toBe(0);
+
+      // Resuming narration stops the preview cleanly and restores timestamp
+      await act(async () => {
+        const resumed = await audioController.resumePausedNarration();
+        expect(resumed).toBe(true);
+      });
+      const resumedState = audioController.getUnifiedState();
+      expect(resumedState.mode).toBe('narration');
+      expect(resumedState.trackId).toBeNull();
+      expect(resumedState.activeChapterId).toBe('overarching');
+    });
+
+    it('auto-advances across narration chapters on ended and stops on beforeprint', async () => {
+      mockGetDownloadURL
+        .mockResolvedValueOnce('https://storage.example.com/ch1.mp3')
+        .mockResolvedValueOnce('https://storage.example.com/ch2.mp3');
+
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-2',
+          zceneTitle: 'Test Zine',
+          chapters: [
+            {
+              id: 'overarching',
+              sectionKey: 'overarching',
+              chapterLabel: 'Overarching Zine',
+              rawMarkdown:
+                'First chapter essay exploring the roots of independent underground guitar music.',
+            },
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              chapterLabel: 'Scene 1: Roots',
+              rawMarkdown:
+                'Second chapter essay exploring the touring circuits that followed in the late nineties.',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      expect(audioController.getUnifiedState().activeChapterId).toBe('overarching');
+
+      await act(async () => {
+        createdAudioInstances[0].dispatchEvent(new Event('ended'));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(audioController.getUnifiedState().activeChapterId).toBe('scene-1');
+      });
+
+      // Print lifecycle clears playback and hides pill
+      act(() => {
+        window.dispatchEvent(new Event('beforeprint'));
+      });
+      expect(audioController.getUnifiedState().mode).toBe('idle');
+      expect(audioController.getUnifiedState().isVisible).toBe(false);
+    });
+  });
+
+  describe('FloatingAudioPill UI, Typography & Safe-Zone Offsets', () => {
+    it('stays invisible at rest and sets mobile workspace offset only when visible', () => {
+      const { queryByTestId } = render(
+        <FloatingAudioPill isSmallScreen={true} isMobileWorkspace={true} isMobileZineOpen={false} />
+      );
+      expect(queryByTestId('floating-audio-pill')).toBeNull();
+      expect(document.documentElement.style.getPropertyValue('--zcene-audio-pill-offset')).toBe('0px');
+
+      act(() => {
+        audioController.play('track-1', 'https://audio-ssl.itunes.apple.com/t1.m4a', undefined, 'Siberian Breaks', {
+          artistName: 'MGMT',
+          artworkUrl: 'https://img.example.com/mgmt.jpg',
+        });
+      });
+
+      const pill = screen.getByTestId('floating-audio-pill');
+      expect(pill).toBeInTheDocument();
+      expect(pill.className).toContain('z-[1060]');
+      expect(pill.className).toContain('print:hidden');
+      expect(pill.className).not.toContain('text-[11px]');
+      expect(screen.getByTestId('floating-audio-artwork')).toHaveAttribute('src', 'https://img.example.com/mgmt.jpg');
+      expect(screen.queryByTestId('floating-audio-next-chapter')).toBeNull();
+      expect(document.documentElement.style.getPropertyValue('--zcene-audio-pill-offset')).toBe('64px');
+
+      // Governed typography + touch halos
+      expect(screen.getByTestId('floating-audio-primary-label').className).toContain('text-xs');
+      expect(screen.getByTestId('floating-audio-secondary-label').className).toContain('text-[10px]');
+      expect(screen.getByTestId('floating-audio-play-pause').className).toContain("before:inset-[-4px]");
+      expect(screen.getByTestId('floating-audio-dismiss').className).toContain("before:inset-[-4px]");
+
+      // Dismiss stops audio and resets offset
+      fireEvent.click(screen.getByTestId('floating-audio-dismiss'));
+      expect(queryByTestId('floating-audio-pill')).toBeNull();
+      expect(document.documentElement.style.getPropertyValue('--zcene-audio-pill-offset')).toBe('0px');
+    });
+
+    it('renders Brand Yellow icon and Next Chapter skip button on multi-chapter Zine narration', async () => {
+      mockGetDownloadURL.mockResolvedValue('https://storage.example.com/narration.mp3');
+
+      render(
+        <FloatingAudioPill isSmallScreen={true} isMobileWorkspace={false} isMobileZineOpen={true} />
+      );
+
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-nav',
+          zceneTitle: '90s DIY Underground',
+          chapters: [
+            {
+              id: 'overarching',
+              sectionKey: 'overarching',
+              chapterLabel: 'Overarching Zine',
+              rawMarkdown: 'Overarching chapter editorial body for multi-chapter narration playback test.',
+            },
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              chapterLabel: 'Scene 1: Midwest',
+              rawMarkdown: 'Scene chapter editorial body for multi-chapter narration playback test.',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      const pill = screen.getByTestId('floating-audio-pill');
+      expect(pill.className).toContain('5.25rem');
+      expect(screen.getByTestId('floating-audio-narration-icon')).toBeInTheDocument();
+      expect(screen.getByTestId('floating-audio-next-chapter')).toBeInTheDocument();
+      expect(screen.getByTestId('floating-audio-next-chapter').className).toContain('before:inset-[-4px]');
+    });
+  });
+
+  describe('Storage-First Resolution & Guest Guardrails', () => {
+    it('lets guests play cached chapters directly from Storage and blocks cold synthesis on miss', async () => {
+      const sampleText =
+        'Curated editorial essay about post-punk record labels and independent distribution networks.';
+      const key = await computeChapterAudioKey(sampleText);
+
+      // 1. Cache miss for guest -> never invokes Cloud Function
+      mockGetDownloadURL.mockRejectedValueOnce({ code: 'storage/object-not-found' });
+      const missResult = await resolveZineChapterAudio({
+        rawMarkdown: sampleText,
+        isAuthenticated: false,
+      });
+      expect(missResult).toEqual({
+        status: 'guest_uncached',
+        hash: key.hash,
+        voiceId: key.voiceId,
+      });
+      expect(mockHttpsCallable).not.toHaveBeenCalled();
+
+      // 2. Cache hit for guest -> streams directly from Storage at $0.00
+      mockGetDownloadURL.mockResolvedValueOnce('https://storage.example.com/cached-guest.mp3');
+      const hitResult = await resolveZineChapterAudio({
+        rawMarkdown: sampleText,
+        isAuthenticated: false,
+      });
+      expect(hitResult).toMatchObject({
+        status: 'ready',
+        audioUrl: 'https://storage.example.com/cached-guest.mp3',
+        cached: true,
+      });
+      expect(mockHttpsCallable).not.toHaveBeenCalled();
+    });
+
+    it('invokes synthesizeZineAudio for signed-in user on cache miss', async () => {
+      const sampleText =
+        'Authenticated cold synthesis editorial essay covering early nineties shoegaze studios.';
+      mockGetDownloadURL.mockRejectedValueOnce({ code: 'storage/object-not-found' });
+      const callableFn = vi.fn().mockResolvedValue({
+        data: {
+          audioUrl: 'https://storage.example.com/synthesized.mp3',
+          hash: 'a'.repeat(64),
+          voiceId: 'en-US-Chirp3-HD-Charon',
+          cached: false,
+          byteLength: 4096,
+        },
+      });
+      mockHttpsCallable.mockReturnValue(callableFn);
+
+      const res = await resolveZineChapterAudio({
+        rawMarkdown: sampleText,
+        isAuthenticated: true,
+      });
+      expect(res.status).toBe('ready');
+      if (res.status === 'ready') {
+        expect(res.audioUrl).toBe('https://storage.example.com/synthesized.mp3');
+        expect(res.cached).toBe(false);
+      }
+      expect(mockHttpsCallable).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Zine Chapter Queue, Personal Note Exclusion & Design System Parity', () => {
+    it('excludes Personal Notes and custom scene titles from narration text and renders rounded-xl chapter button', () => {
+      const scenes: any[] = [
+        {
+          sceneId: 'scene-1',
+          sceneIndex: 0,
+          customName: 'My Custom Title',
+          zineIntro: 'This personal dedication note must NEVER be narrated.',
+          synthesisRationale: 'Curated essay paragraph for scene one covering underground bands and labels.',
+          graphData: { nodes: [] },
+        },
+        {
+          sceneId: 'scene-2',
+          sceneIndex: 1,
+          customName: 'Second Scene',
+          zineIntro: 'Another editable personal note excluded from audio cache hash.',
+          synthesisRationale: 'Curated essay paragraph for scene two covering touring circuits and zines.',
+          graphData: { nodes: [] },
+        },
+      ];
+
+      const chapters = buildZineAudioChapters({
+        scenes,
+        sanitizedOverarchingRationale:
+          'Master overarching synthesis connecting both scenes cleanly without editable personal notes.',
+        sanitizedSingleRationale: '',
+        activeSceneFilterKey: null,
+        activeOverlapSceneKeys: null,
+        isAllBridgesFilterActive: false,
+        singleSceneTitle: 'Demo',
+        getSceneChapterTitle: (s) => s.customName || 'Scene',
+      });
+
+      expect(chapters.map((c) => c.id)).toEqual(['overarching', 'scene-1', 'scene-2']);
+      for (const ch of chapters) {
+        expect(ch.rawMarkdown).not.toContain('NEVER be narrated');
+        expect(ch.rawMarkdown).not.toContain('personal note excluded');
+        expect(ch.rawMarkdown).not.toContain('My Custom Title');
+      }
+
+      render(
+        <ZineChapterListenButton
+          chapterId="scene-1"
+          testId="zine-chapter-listen-scene-1"
+          ariaLabel="Listen to Scene 1"
+          isPlaying={false}
+          isPaused={false}
+          isLoading={false}
+          onClick={() => {}}
+        />
+      );
+      const btn = screen.getByTestId('zine-chapter-listen-scene-1');
+      expect(btn.className).toContain('rounded-xl');
+      expect(btn.className).toContain('h-7');
+      expect(btn.className).toContain('px-2.5');
+      expect(btn.className).toContain('before:inset-[-4px]');
+    });
+
+    it('documents #audio, #magazine-view, and preserved Floating Audio Pill specimens in /design with zero em-dashes', () => {
+      const { container } = render(
+        <StyleGuidePage
+          onNavigate={vi.fn()}
+          onNavigateMenu={vi.fn()}
+          isActive={true}
+          profile={{ tokenBalance: 50 }}
+          onUpdateProfile={vi.fn()}
+          user={{ uid: 'u-admin', email: 'zcene.online@gmail.com' }}
+          onLogoClick={vi.fn()}
+          isSmallScreen={false}
+          stackCount={0}
+          isStackNew={false}
+          onOpenStack={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isAdmin={true}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+          tokenBalance={50}
+        />
+      );
+
+      const audioSection = screen.getByTestId('design-system-audio-section');
+      expect(audioSection.id).toBe('audio');
+      expect(audioSection.querySelectorAll('.print-preserve-surface').length).toBeGreaterThanOrEqual(2);
+      expect(audioSection.textContent).not.toContain('\u2014');
+      expect(container.querySelector('#magazine-view')).not.toBeNull();
+
+      // Confirm FloatingAudioPill source itself uses zero text-[11px] and zero literal em-dashes
+      const pillSrc = fs.readFileSync(
+        path.resolve(__dirname, '../components/FloatingAudioPill.tsx'),
+        'utf8'
+      );
+      expect(pillSrc).not.toContain('text-[11px]');
+      expect(pillSrc).not.toContain('\u2014');
+    });
+  });
+});

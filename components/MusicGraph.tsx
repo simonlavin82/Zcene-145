@@ -5962,7 +5962,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
 
             <div
                 data-testid="musicgraph-zoom-controls"
-                className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] right-4 gap-2' : 'bottom-6 right-6 gap-3'} flex flex-col z-30`}
+                className={`absolute ${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem+var(--zcene-audio-pill-offset,0px))] right-4 gap-2 transition-[bottom] duration-200' : 'bottom-6 right-6 gap-3'} flex flex-col z-30`}
             >
                 <button onClick={handleCenter} className={CanvasControlStyles}>
                     <span className="material-symbols-outlined !text-[20px]">center_focus_strong</span>
@@ -5983,7 +5983,7 @@ const MusicGraph: React.FC<MusicGraphProps> = ({
                 ref={legendRef}
                 data-testid="musicgraph-legend-container"
                 className={`absolute ${!isCompactMode && isSceneConsoleExpanded ? 'z-50' : 'z-30'} pointer-events-none flex flex-col ${isCompactMode
-                    ? `${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem)] left-4' : 'bottom-6 left-6'} items-start`
+                    ? `${isSmallScreen ? 'bottom-[calc(env(safe-area-inset-bottom)+5rem+var(--zcene-audio-pill-offset,0px))] left-4 transition-[bottom] duration-200' : 'bottom-6 left-6'} items-start`
                     : 'top-6 left-1/2 -translate-x-1/2 items-center w-full max-w-[95%]'
                     }`}
             >

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.notifyAdminOnCurationFailure = exports.unlockDeepWebSessionCallable = exports.authorizeDirectHitCallable = exports.simulateStripeTopUpCallable = exports.adminGrantTokens = exports.deleteUserAccount = exports.reapStaleCurationJobs = exports.healOrphanedAsset = exports.verifyBetaPassword = exports.validateSeedOriginCallable = exports.executeCurationPipeline = exports.processCurationJob = void 0;
+exports.synthesizeZineAudio = exports.notifyAdminOnCurationFailure = exports.unlockDeepWebSessionCallable = exports.authorizeDirectHitCallable = exports.simulateStripeTopUpCallable = exports.adminGrantTokens = exports.deleteUserAccount = exports.reapStaleCurationJobs = exports.healOrphanedAsset = exports.verifyBetaPassword = exports.validateSeedOriginCallable = exports.executeCurationPipeline = exports.processCurationJob = void 0;
 const processCurationJob_1 = require("./processCurationJob");
 Object.defineProperty(exports, "processCurationJob", { enumerable: true, get: function () { return processCurationJob_1.processCurationJob; } });
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
@@ -21,4 +21,6 @@ Object.defineProperty(exports, "authorizeDirectHitCallable", { enumerable: true,
 Object.defineProperty(exports, "unlockDeepWebSessionCallable", { enumerable: true, get: function () { return tokenWallet_1.unlockDeepWebSessionCallable; } });
 const notifyAdminOnCurationFailure_1 = require("./notifyAdminOnCurationFailure");
 Object.defineProperty(exports, "notifyAdminOnCurationFailure", { enumerable: true, get: function () { return notifyAdminOnCurationFailure_1.notifyAdminOnCurationFailure; } });
+const synthesizeZineAudio_1 = require("./synthesizeZineAudio");
+Object.defineProperty(exports, "synthesizeZineAudio", { enumerable: true, get: function () { return synthesizeZineAudio_1.synthesizeZineAudio; } });
 //# sourceMappingURL=index.js.map

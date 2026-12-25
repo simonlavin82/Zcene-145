@@ -1,0 +1,13 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /zine-audio/{voiceId}/{fileName} {
+      allow get: if voiceId.matches('^[a-zA-Z0-9_-]{3,64}$')
+                 && fileName.matches('^[a-f0-9]{64}\\.mp3$');
+      allow list, write: if false;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

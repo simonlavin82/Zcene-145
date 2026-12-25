@@ -11,6 +11,7 @@ import {
   unlockDeepWebSessionCallable,
 } from "./tokenWallet";
 import { notifyAdminOnCurationFailure } from "./notifyAdminOnCurationFailure";
+import { synthesizeZineAudio } from "./synthesizeZineAudio";
 
 export { 
   processCurationJob, 
@@ -25,4 +26,5 @@ export {
   authorizeDirectHitCallable,
   unlockDeepWebSessionCallable,
   notifyAdminOnCurationFailure,
+  synthesizeZineAudio,
 };

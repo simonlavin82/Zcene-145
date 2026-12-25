@@ -883,6 +883,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                     { id: 'viewports', title: 'Viewports' },
                     { id: 'zine-photo-picker', title: 'Zine Photo Picker' },
                     { id: 'album-cover-switcher', title: 'Cover Art Switcher' },
+                    { id: 'audio', title: 'Audio & Narration' },
                 ],
             },
             {
@@ -1210,7 +1211,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Iconography</h2>
                         
                         <div className="space-y-16">
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-xl font-medium text-primary mb-4">Icon Size Scale</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Zcene uses two standardised icon sizes to ensure visual clarity and consistent touch targets across the interface. Standard UI icons are optimized at <strong>18px</strong> for a refined, modern aesthetic.
@@ -1258,7 +1259,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <IconDisplay icon={<span className="material-symbols-outlined">edit_note</span>} name="Personal Note" pxSize="18px" description="Opens the owner-editable Zine Personal Note in editorial mode." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">add_photo_alternate</span>} name="Add Editorial Image" pxSize="18px" description="Attaches a curated https:// editorial photo above a Zine text block." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<Pin size={18} />} name="Pin Deep Cut" pxSize="18px" description="Pins a Deep Cut card to the top of the workspace details stack." implementation="&lt;Pin size={18} /&gt;" overrideIconClass="" />
-                                    <IconDisplay icon={<span className="material-symbols-outlined">play_circle</span>} name="Audio Preview" pxSize="18px" description="Plays zero-token 30-second track previews that persist site-wide across modals, Deep Cuts pagination, Zine View open/close, and subpage navigation with zero extra global UI (stops on clip end, card pause, starting another preview, outbound YouTube/Bandcamp links, or Save as PDF). Hero previews match canonically across scenes and resolve via heroItunesCollectionId, falling back to isEssential / latest verified studio album and itunesArtistId." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">play_circle</span>} name="Audio Preview" pxSize="18px" description="Plays zero-token 30-second track previews via the singleton GlobalAudioController and surfaces the unified Floating Audio Pill (z-[1060], print:hidden) across modals, Deep Cuts pagination, Zine View, and subpage navigation. Strict mutual exclusion pauses Zine narration with a resume bookmark; playback stops on clip end, pause, dismiss, outbound YouTube/Bandcamp links, or Save as PDF." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
+                                    <IconDisplay icon={<span className="material-symbols-outlined">headphones</span>} name="Zine Narration" pxSize="18px" description="On-demand per-chapter editorial narration using Google Cloud Text-to-Speech Chirp 3: HD (en-US-Chirp3-HD-Charon) with content-hashed Firebase Storage caching (0T user cost). Triggered from the Zine sticky toolbar Listen button or quiet inline rounded-xl chapter triggers; narrates strictly the curated essay body, skipping Personal Notes and custom titles." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<MicIcon />} name="Speech-to-Text" pxSize="18px" description="Starts continuous voice dictation in Q&A Deep Web & Personal Note." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>stop</span>} name="Stop Dictation" pxSize="18px" description="Stops active continuous dictation recording (paired with Mic)." implementation="!text-[18px] FILL 1" overrideIconClass="!text-[18px]" />
                                     <IconDisplay icon={<span className="material-symbols-outlined">arrow_upward</span>} name="Submit Query" pxSize="18px" description="Sends text prompts inside Q&A Deep Web chat." implementation="!text-[18px]" overrideIconClass="!text-[18px]" />
@@ -1628,7 +1630,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Visuals</h2>
                         
                         <div className="space-y-12">
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-xl font-medium text-primary mb-4">Intent & Aesthetic</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Zcene features use high-fidelity, atmospheric visuals to demonstrate the platform's immersive nature.
@@ -6592,7 +6594,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-lg font-medium text-white mb-4">Error Humanization</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed mb-6">
                                     Zcene implements an error translation layer in <code>App.tsx</code> to ensure technical jargon (like 429 Rate Limits) is converted into our brand's "Expert Curator" tone.
@@ -7002,7 +7004,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </p>
                             </div>
 
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-xl font-medium text-white mb-4">Mobile Gesture Safety</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed mb-8 max-w-3xl">
                                     To protect the active graph state and prevent session loss, Zcene suppresses native browser refresh gestures on mobile and contains swipe navigation within the Deep Cut carousel.
@@ -7972,7 +7974,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <div className="flex items-start justify-between mb-6">
                                     <div className="space-y-2">
                                         <h3 className="text-xl font-medium text-white">Magazine View / Zine</h3>
@@ -7987,7 +7989,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">Trigger</p>
-                                        <p className="text-sm text-zinc-300"><code className="text-xs text-primary font-mono">auto_stories</code> icon in Deep Cuts header; owner-only <code className="text-xs text-zinc-200 font-mono">[ Edit ]</code> / <code className="text-xs text-zinc-200 font-mono">[ Done ]</code> toggle paired with <code className="text-xs text-zinc-200 font-mono">[ Close ]</code> using canonical <code className="text-xs text-zinc-200 font-mono">size=&quot;toolbar&quot;</code> (<code className="text-xs text-zinc-200 font-mono">h-9</code>, <code className="text-xs text-zinc-200 font-mono">pl-3 pr-4</code> / <code className="text-xs text-zinc-200 font-mono">pl-4 pr-3</code>, <code className="text-xs text-zinc-200 font-mono">w-[88px]</code> mobile / <code className="text-xs text-zinc-200 font-mono">min-w-[88px]</code> desktop, <code className="text-xs text-zinc-200 font-mono">rounded-xl</code>, <code className="text-xs text-zinc-200 font-mono">text-sm</code>, <code className="text-xs text-zinc-200 font-mono">!text-[18px]</code> icon) Zine header action geometry.</p>
+                                        <p className="text-sm text-zinc-300"><code className="text-xs text-primary font-mono">auto_stories</code> icon in Deep Cuts header; sticky toolbar pairs <code className="text-xs text-zinc-200 font-mono">[ Listen ]</code> (desktop <code className="text-xs text-zinc-200 font-mono">size=&quot;toolbar&quot;</code>, mobile <code className="text-xs text-zinc-200 font-mono">w-9</code> icon), <code className="text-xs text-zinc-200 font-mono">[ Save as PDF ]</code>, owner-only <code className="text-xs text-zinc-200 font-mono">[ Edit ]</code> / <code className="text-xs text-zinc-200 font-mono">[ Done ]</code>, and <code className="text-xs text-zinc-200 font-mono">[ Close ]</code> using canonical <code className="text-xs text-zinc-200 font-mono">h-9 rounded-xl text-sm</code> geometry, plus quiet inline per-chapter <code className="text-xs text-zinc-200 font-mono">h-7 px-2.5 rounded-xl</code> Listen triggers beside each section dateline.</p>
                                     </div>
                                     <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
                                         <p className="text-[10px] font-semibold text-zinc-600 uppercase tracking-widest mb-1">State &amp; Layout</p>
@@ -8254,6 +8256,104 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         </div>
                     </section>
 
+                    <section id="audio" className="scroll-mt-6" data-testid="design-system-audio-section">
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">Floating Audio Pill &amp; Zine Narration</h2>
+                        <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl mb-8">
+                            Both 30-second iTunes track previews and on-demand Zine editorial narration (Google Cloud Text-to-Speech <strong>Chirp 3: HD</strong>, house voice <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">en-US-Chirp3-HD-Charon</code>) flow through the singleton <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">GlobalAudioController</code>. The compact Floating Audio Pill stays completely hidden at rest and appears only while audio is loading, playing, or paused (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">z-[1060] print:hidden</code>).
+                        </p>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                            {/* Specimen 1: 30s iTunes Preview State */}
+                            <div className="zcene-print-keep print-preserve-surface p-6 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                                        30s Preview State
+                                    </span>
+                                    <span className="text-[10px] font-mono text-zinc-500">No Next Chapter button</span>
+                                </div>
+                                <div className="max-w-[360px] rounded-2xl p-2 bg-zinc-950/95 border border-zinc-700/90 shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center gap-2.5">
+                                    <div className="relative w-8 h-8 rounded-lg shrink-0 overflow-hidden bg-gradient-to-br from-amber-900/60 via-zinc-800 to-zinc-950 flex items-center justify-center">
+                                        <span className="material-symbols-outlined !text-[16px] text-zinc-300/80">album</span>
+                                        <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/12" />
+                                    </div>
+                                    <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
+                                        <div className="flex flex-col min-w-0 leading-tight">
+                                            <span className="text-xs font-medium text-white truncate leading-tight">Siberian Breaks</span>
+                                            <span className="text-[10px] text-zinc-400 truncate leading-tight mt-0.5">MGMT</span>
+                                        </div>
+                                        <div className="h-[2px] w-full rounded-full bg-zinc-800 overflow-hidden">
+                                            <div className="h-full w-3/5 bg-primary" />
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-300 bg-zinc-900/60">
+                                            <span className="material-symbols-outlined !text-[18px] leading-none">pause</span>
+                                        </span>
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400">
+                                            <span className="material-symbols-outlined !text-[18px] leading-none">close</span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Specimen 2: Multi-Chapter Zine Narration State */}
+                            <div className="zcene-print-keep print-preserve-surface p-6 rounded-2xl border border-zinc-800 bg-zinc-900/40 space-y-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+                                        Multi-Chapter Narration State
+                                    </span>
+                                    <span className="text-[10px] font-mono text-primary">Auto-advances</span>
+                                </div>
+                                <div className="max-w-[380px] rounded-2xl p-2 bg-zinc-950/95 border border-zinc-700/90 shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center gap-2.5">
+                                    <div className="w-8 h-8 rounded-lg shrink-0 bg-primary/15 border border-primary/40 text-primary flex items-center justify-center">
+                                        <span className="material-symbols-outlined !text-[18px] leading-none">graphic_eq</span>
+                                    </div>
+                                    <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
+                                        <div className="flex flex-col min-w-0 leading-tight">
+                                            <span className="text-xs font-medium text-white truncate leading-tight">Scene 1: Midwest Emo Roots</span>
+                                            <span className="text-[10px] text-zinc-400 truncate leading-tight mt-0.5">90s DIY Underground</span>
+                                        </div>
+                                        <div className="h-[2px] w-full rounded-full bg-zinc-800 overflow-hidden">
+                                            <div className="h-full w-2/5 bg-primary" />
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-300 bg-zinc-900/60">
+                                            <span className="material-symbols-outlined !text-[18px] leading-none">pause</span>
+                                        </span>
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-300">
+                                            <span className="material-symbols-outlined !text-[18px] leading-none">skip_next</span>
+                                        </span>
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400">
+                                            <span className="material-symbols-outlined !text-[18px] leading-none">close</span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2 zcene-print-keep">
+                                <h4 className="text-sm font-medium text-white">Concentric Geometry &amp; Type Scale</h4>
+                                <p className="text-xs text-zinc-400 leading-relaxed">
+                                    Outer tray uses <code className="text-zinc-300 font-mono">rounded-2xl p-2</code> (16px = 8px + 8px) framing <code className="text-zinc-300 font-mono">w-8 h-8 rounded-lg</code> artwork and controls with invisible <code className="text-zinc-300 font-mono">before:inset-[-4px]</code> touch halos. Labels stay strictly on the governed scale (<code className="text-zinc-300 font-mono">text-xs</code> primary, <code className="text-zinc-300 font-mono">text-[10px]</code> secondary) above a <code className="text-zinc-300 font-mono">2px</code> Brand Yellow progress hairline. Quiet inline per-chapter Listen triggers use <code className="text-zinc-300 font-mono">h-7 px-2.5 rounded-xl</code> to match compact header utility controls.
+                                </p>
+                            </div>
+                            <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2 zcene-print-keep">
+                                <h4 className="text-sm font-medium text-white">Safe Zones &amp; Z-Index (z-[1060])</h4>
+                                <p className="text-xs text-zinc-400 leading-relaxed">
+                                    Docked bottom-center on desktop (<code className="text-zinc-300 font-mono">bottom-6</code>), clear of Toasts, Connections legends, Zine toolbars, and CookieConsent. On mobile, <code className="text-zinc-300 font-mono">--zcene-audio-pill-offset</code> lifts the Deep Cuts floating <code className="text-zinc-300 font-mono">Zine</code> button and Connections controls when the pill sits above the bottom navigation bar (<code className="text-zinc-300 font-mono">bottom-[calc(4.5rem+env(safe-area-inset-bottom))]</code>), and clears mobile Zine <code className="text-zinc-300 font-mono">Close</code>/<code className="text-zinc-300 font-mono">Top</code> at <code className="text-zinc-300 font-mono">5.25rem</code>.
+                                </p>
+                            </div>
+                            <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2 zcene-print-keep">
+                                <h4 className="text-sm font-medium text-white">Mutual Exclusion &amp; 0T Caching</h4>
+                                <p className="text-xs text-zinc-400 leading-relaxed">
+                                    Starting a 30s preview pauses active narration and keeps a resume bookmark; starting narration stops any active preview. Outbound YouTube/Bandcamp links, <code className="text-zinc-300 font-mono">beforeprint</code>, and Save as PDF stop all playback. Audio files are keyed by <code className="text-zinc-300 font-mono">sha256(voiceId + cleanedText)</code> over strictly the curated essay body (Personal Notes excluded) in Firebase Storage so Direct Hits, clones, and <code className="text-zinc-300 font-mono">/z/:id</code> guests stream cached chapters at zero cost.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
                     {/* ==================== ARCHIVED ==================== */}
 
                     <section id="advertisement">
@@ -8270,7 +8370,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             </span>
                         </div>
                         <div className="space-y-12">
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-2xl font-medium text-primary mb-4">Responsive Ad Strategy (Reference Spec)</h3>
                                 <p className="text-base text-zinc-300 leading-relaxed max-w-3xl">
                                     Archived reference specification for a <strong>Dual-Instance Responsive Ad Strategy</strong>. If re-enabled in the future, standalone landing pages would scale between mobile slim and desktop leaderboard banners using standard CSS queries, while interactive workspace surfaces would remain restricted to the compact 320x50 standard to preserve vertical canvas space.
@@ -8404,7 +8504,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </div>
                             </div>
 
-                            <div className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800">
+                            <div id="magazine-view" className="p-8 bg-zinc-900/50 rounded-xl border border-zinc-800 scroll-mt-6">
                                 <h3 className="text-lg font-medium text-white mb-4">Technical Implementation Details (Archived)</h3>
                                 <p className="text-sm text-zinc-400 leading-relaxed mb-6">
                                     To prevent <strong>Cumulative Layout Shift (CLS)</strong> if banner units are ever re-introduced, mobile containers should reserve <strong>min-height: 50px</strong> inside a high-contrast <strong>bg-[#18181b]</strong> footer wrapper with zero vertical padding, while public landing banners scale up to <strong>min-height: 90px</strong> on wide viewports.

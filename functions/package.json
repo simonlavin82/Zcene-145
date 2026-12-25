@@ -1,7 +1,7 @@
 {
   "name": "functions",
   "scripts": {
-    "build": "mkdir -p src/services src/shared lib/data && cp src/data/geoPlacesByIso.json.gz lib/data/geoPlacesByIso.json.gz && cp ../services/errorTranslationLayer.ts src/services/errorTranslationLayer.ts && cp ../services/cacheQualification.ts src/services/cacheQualification.ts && cp ../shared/tokenEconomy.ts src/shared/tokenEconomy.ts && cp ../shared/isoCountries.ts src/shared/isoCountries.ts && cp ../shared/linkContext.ts src/shared/linkContext.ts && cp ../shared/genreNormalization.ts src/shared/genreNormalization.ts && cp ../shared/labelRules.json src/shared/labelRules.json && cp ../shared/labelNormalization.ts src/shared/labelNormalization.ts && cp ../shared/multiSceneUtils.ts src/shared/multiSceneUtils.ts && cp ../shared/gravity.ts src/shared/gravity.ts && cp ../shared/artistSearchTokens.ts src/shared/artistSearchTokens.ts && cp ../types.ts src/types.ts && tsc",
+    "build": "mkdir -p src/services src/shared lib/data && cp src/data/geoPlacesByIso.json.gz lib/data/geoPlacesByIso.json.gz && cp ../services/errorTranslationLayer.ts src/services/errorTranslationLayer.ts && cp ../services/cacheQualification.ts src/services/cacheQualification.ts && cp ../shared/tokenEconomy.ts src/shared/tokenEconomy.ts && cp ../shared/isoCountries.ts src/shared/isoCountries.ts && cp ../shared/linkContext.ts src/shared/linkContext.ts && cp ../shared/genreNormalization.ts src/shared/genreNormalization.ts && cp ../shared/labelRules.json src/shared/labelRules.json && cp ../shared/labelNormalization.ts src/shared/labelNormalization.ts && cp ../shared/multiSceneUtils.ts src/shared/multiSceneUtils.ts && cp ../shared/gravity.ts src/shared/gravity.ts && cp ../shared/artistSearchTokens.ts src/shared/artistSearchTokens.ts && cp ../shared/zineAudioText.ts src/shared/zineAudioText.ts && cp ../types.ts src/types.ts && tsc",
     "test": "vitest run --exclude tests/scraperWaterfall.test.ts",
     "serve": "npm run build && firebase emulators:start --only functions",
     "shell": "npm run build && firebase functions:shell",
@@ -13,6 +13,7 @@
   },
   "main": "lib/index.js",
   "dependencies": {
+    "@google-cloud/text-to-speech": "^7.3.1",
     "@google/genai": "^1.22.0",
     "dotenv": "^17.4.2",
     "firebase-admin": "^14.2.0",
