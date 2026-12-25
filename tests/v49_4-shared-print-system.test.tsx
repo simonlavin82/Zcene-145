@@ -426,6 +426,9 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
     expect(savePdfSpec.textContent).not.toContain('—');
     const printContract = screen.getByTestId('design-system-print-contract');
     expect(printContract.textContent).not.toContain('—');
+    const alertsSection = screen.getByTestId('design-system-alerts-callouts');
+    expect(alertsSection.textContent).not.toContain('\u2014');
+    expect(alertsSection.querySelectorAll('.print-preserve-surface').length).toBeGreaterThanOrEqual(1);
 
     let capturedTitle = '';
     printSpy.mockImplementation(() => {

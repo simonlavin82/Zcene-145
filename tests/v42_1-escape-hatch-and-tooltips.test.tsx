@@ -844,9 +844,9 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
       const bouncerError = await screen.findByTestId('bouncer-error');
-      expect(bouncerError.className).toContain('text-amber-200/90');
-      expect(bouncerError.className).toContain('bg-amber-950/30');
-      expect(bouncerError.className).toContain('border-amber-900/50');
+      expect(bouncerError.className).toContain('text-zinc-200');
+      expect(bouncerError.className).toContain('bg-amber-500/10');
+      expect(bouncerError.className).toContain('border-amber-500/30');
       expect(bouncerError.className).not.toContain('text-red-400');
       expect(bouncerError.className).not.toContain('text-rose-400');
 
@@ -950,9 +950,9 @@ describe('Architecture V42.1: Blank-Input Escape Hatch UX, Warm Ambiguous 3rd-Ho
       const escapeBanner = await screen.findByTestId('bouncer-error');
       expect(escapeBanner.textContent).toContain(escapeNotFoundMsg);
       expect(escapeBanner.textContent).not.toContain('\u2014');
-      expect(escapeBanner.className).toContain('text-amber-200/90');
-      expect(escapeBanner.className).toContain('bg-amber-950/30');
-      expect(escapeBanner.className).toContain('border-amber-900/50');
+      expect(escapeBanner.className).toContain('text-zinc-200');
+      expect(escapeBanner.className).toContain('bg-amber-500/10');
+      expect(escapeBanner.className).toContain('border-amber-500/30');
       expect(escapeBanner.className).not.toContain('text-red-400');
       expect(screen.getByRole('button', { name: 'Confirm & Generate' })).toBeDisabled();
 

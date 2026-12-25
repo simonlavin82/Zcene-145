@@ -65,7 +65,7 @@ export const RailGhostButtonActiveStyles = RailGhostButtonSelectedStyles;
 // --- Connections Legend & Scene Visibility Primitives ---
 
 export const LegendPillTokens = {
-  container: `flex flex-col border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/90 md:backdrop-blur-md p-2 shadow-2xl ${LayoutSizes.panelRadius} max-w-full`,
+  container: `flex flex-col border border-zinc-700 bg-zinc-900/95 md:bg-zinc-900/90 md:backdrop-blur-md p-2 shadow-2xl rounded-[20px] max-w-full`,
   row: 'flex flex-nowrap justify-center items-center gap-2',
   entityPillBase: 'h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all select-none whitespace-nowrap cursor-pointer',
   entityPillActive: 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-zinc-600 hover:text-white',
@@ -73,7 +73,7 @@ export const LegendPillTokens = {
   drawerToggleBase: 'relative w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-all cursor-pointer shrink-0',
   drawerToggleExpanded: 'bg-zinc-800 border-zinc-600 text-white',
   drawerToggleIdle: 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600 hover:bg-zinc-800',
-  compactDrawer: `w-[304px] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-3 shadow-2xl ${LayoutSizes.panelRadius}`,
+  compactDrawer: `w-[304px] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto border border-zinc-700 bg-zinc-900/98 md:backdrop-blur-xl p-2 shadow-2xl rounded-[20px]`,
   compactEntityGrid: 'grid grid-cols-2 gap-2',
   compactEntityItemBase: 'h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs font-medium transition-all cursor-pointer',
   compactEntityItemActive: 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-zinc-600 hover:text-white',
@@ -470,6 +470,118 @@ export const BackButton: React.FC<BackButtonProps> = ({
     </button>
   );
 };
+
+export type CalloutTone = 'info' | 'positive' | 'warning' | 'error';
+export type CalloutDensity = 'default' | 'compact';
+
+export interface CalloutProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
+  tone: CalloutTone;
+  title?: React.ReactNode;
+  icon?: React.ReactNode | null;
+  action?: React.ReactNode;
+  onDismiss?: () => void;
+  density?: CalloutDensity;
+}
+
+const CALLOUT_TONE_STYLES: Record<
+  CalloutTone,
+  { container: string; icon: string; title: string; defaultIcon: string }
+> = {
+  info: {
+    container: 'bg-sky-500/10 border-sky-500/30',
+    icon: 'text-sky-400',
+    title: 'text-sky-300',
+    defaultIcon: 'info',
+  },
+  positive: {
+    container: 'bg-emerald-500/10 border-emerald-500/30',
+    icon: 'text-emerald-400',
+    title: 'text-emerald-300',
+    defaultIcon: 'check_circle',
+  },
+  warning: {
+    container: 'bg-amber-500/10 border-amber-500/30',
+    icon: 'text-amber-400',
+    title: 'text-amber-300',
+    defaultIcon: 'warning',
+  },
+  error: {
+    container: 'bg-red-500/10 border-red-500/30',
+    icon: 'text-red-400',
+    title: 'text-red-300',
+    defaultIcon: 'error',
+  },
+};
+
+export const Callout = React.forwardRef<HTMLDivElement, CalloutProps>(
+  (
+    {
+      tone,
+      title,
+      icon,
+      action,
+      onDismiss,
+      density = 'default',
+      role,
+      className = '',
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const toneStyle = CALLOUT_TONE_STYLES[tone];
+    const isCompact = density === 'compact';
+    const resolvedRole = role ?? (tone === 'error' ? 'alert' : 'status');
+    const resolvedIcon =
+      icon === null ? null : icon !== undefined ? icon : (
+        <span
+          aria-hidden="true"
+          className={`material-symbols-outlined ${toneStyle.icon} ${
+            isCompact ? '!text-[16px]' : '!text-[18px]'
+          } mt-0.5 shrink-0`}
+        >
+          {toneStyle.defaultIcon}
+        </span>
+      );
+
+    return (
+      <div
+        ref={ref}
+        role={resolvedRole}
+        className={`border text-xs leading-relaxed text-zinc-200 flex flex-wrap sm:flex-nowrap items-start justify-between ${
+          isCompact ? 'rounded-lg p-2.5 gap-2' : 'rounded-xl p-3.5 gap-2.5'
+        } ${toneStyle.container}${className ? ` ${className}` : ''}`}
+        {...props}
+      >
+        <div className={`flex items-start min-w-0 flex-1 ${isCompact ? 'gap-2' : 'gap-2.5'}`}>
+          {resolvedIcon}
+          <div className="min-w-0 flex-1 space-y-1">
+            {title !== undefined && title !== null && title !== '' && (
+              <div className={`font-semibold leading-snug ${toneStyle.title}`}>{title}</div>
+            )}
+            <div className="min-w-0">{children}</div>
+          </div>
+        </div>
+        {(action || onDismiss) && (
+          <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
+            {action}
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={onDismiss}
+                aria-label="Dismiss notice"
+                className="w-6 h-6 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined !text-[14px]">close</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+);
+Callout.displayName = 'Callout';
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   variant?: 'sm' | 'md';

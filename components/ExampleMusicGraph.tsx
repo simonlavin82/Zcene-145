@@ -400,7 +400,7 @@ const ExampleMusicGraph: React.FC = () => {
                         {/* Legend / Filter Ribbon (Matching MusicGraph.tsx: permanent ribbon on desktop >= 730px, compact drawer on mobile < 730px) */}
                         <div ref={legendContainerRef} className={`absolute z-30 pointer-events-auto flex flex-col ${isCompactMode ? 'bottom-6 left-6 items-start' : 'top-6 left-1/2 -translate-x-1/2 items-center w-full max-w-[95%]'}`}>
                             {!isCompactMode ? (
-                                <div className="flex flex-nowrap justify-center overflow-hidden border border-zinc-700 bg-zinc-900/90 backdrop-blur-md p-3 items-center gap-3 shadow-2xl rounded-xl">
+                                <div className="flex flex-nowrap justify-center overflow-hidden border border-zinc-700 bg-zinc-900/90 backdrop-blur-md p-2 items-center gap-2 shadow-2xl rounded-[20px]">
                                     {legendOrder.map(f => (
                                         <div 
                                             key={f}
@@ -424,7 +424,7 @@ const ExampleMusicGraph: React.FC = () => {
                                     </button>
                                     
                                     <div
-                                        className={`w-[280px] border border-zinc-700 bg-zinc-900/98 backdrop-blur-xl p-4 shadow-2xl transition-all duration-300 origin-bottom-left absolute bottom-16 left-0 z-50 rounded-2xl pointer-events-auto ${isLegendExpanded ? 'opacity-100 translate-y-0 scale-100 visible' : 'opacity-0 translate-y-4 scale-90 invisible'}`}
+                                        className={`w-[280px] border border-zinc-700 bg-zinc-900/98 backdrop-blur-xl p-2 shadow-2xl transition-all duration-300 origin-bottom-left absolute bottom-16 left-0 z-50 rounded-[20px] pointer-events-auto ${isLegendExpanded ? 'opacity-100 translate-y-0 scale-100 visible' : 'opacity-0 translate-y-4 scale-90 invisible'}`}
                                     >
                                         <div className="grid grid-cols-2 gap-2">
                                             {legendOrder.map(f => (

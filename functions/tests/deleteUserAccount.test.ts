@@ -397,7 +397,9 @@ describe("V47.4 Server-Side deleteUserAccount, GDPR Erasure & Anonymised P&L", (
     expect(modalSlice).toContain("<ModalFooter");
     expect(modalSlice).toContain("<Checkbox");
     expect(modalSlice).toContain("text-red-400");
-    expect(modalSlice).toContain("bg-red-500");
+    expect(modalSlice).toContain('<Callout');
+    expect(modalSlice).toContain('tone="error"');
+    expect(modalSlice).toContain('tone="warning"');
     expect(modalSlice).toContain('data-testid="delete-account-token-warning"');
     expect(modalSlice).toContain('data-testid="delete-account-confirm-checkbox"');
     expect(modalSlice).toContain('data-testid="delete-account-error"');

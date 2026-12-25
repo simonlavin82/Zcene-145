@@ -4,6 +4,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import fs from 'fs';
 import path from 'path';
 import { HairlineDivider, HairlineRow } from '../components/ui/HairlineRow';
+import { Callout, LegendPillTokens } from '../components/ui/Primitives';
+import { ArtistVerificationCard, DisambiguationRadio } from '../components/SharedModals';
 import {
   ProjectCardMetricRows,
   ProjectStatusBadge,
@@ -536,5 +538,93 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
     expect(dsSrc).toContain('ProjectCardMetricRows');
     expect(hairlineSrc).not.toContain('\u2014');
     expect(metricsSrc).not.toContain('\u2014');
+  });
+
+  it('enforces concentric LegendPillTokens geometry and shared Callout semantic tones, density, and slots', () => {
+    expect(LegendPillTokens.container).toContain('p-2');
+    expect(LegendPillTokens.container).toContain('rounded-[20px]');
+    expect(LegendPillTokens.compactDrawer).toContain('p-2');
+    expect(LegendPillTokens.compactDrawer).toContain('rounded-[20px]');
+
+    const onDismiss = vi.fn();
+    const { rerender } = render(
+      <Callout tone="info" title="Info title" data-testid="callout-specimen">
+        Body copy
+      </Callout>
+    );
+    const infoEl = screen.getByTestId('callout-specimen');
+    expect(infoEl.getAttribute('role')).toBe('status');
+    expect(infoEl.className).toContain('bg-sky-500/10');
+    expect(infoEl.className).toContain('border-sky-500/30');
+    expect(infoEl.className).toContain('rounded-xl');
+
+    rerender(
+      <Callout tone="positive" title="Refunded" data-testid="callout-specimen">
+        Tokens returned
+      </Callout>
+    );
+    expect(screen.getByTestId('callout-specimen').className).toContain('bg-emerald-500/10');
+
+    rerender(
+      <Callout tone="warning" density="compact" data-testid="callout-specimen">
+        Warning copy
+      </Callout>
+    );
+    const warnEl = screen.getByTestId('callout-specimen');
+    expect(warnEl.className).toContain('bg-amber-500/10');
+    expect(warnEl.className).toContain('rounded-lg');
+
+    rerender(
+      <Callout
+        tone="error"
+        title="Failure"
+        action={<button type="button">Retry</button>}
+        onDismiss={onDismiss}
+        data-testid="callout-specimen"
+      >
+        Error copy
+      </Callout>
+    );
+    const errEl = screen.getByTestId('callout-specimen');
+    expect(errEl.getAttribute('role')).toBe('alert');
+    expect(errEl.className).toContain('bg-red-500/10');
+    expect(errEl.className).toContain('border-red-500/30');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps modal provenance on HairlineRow and DisambiguationRadio origin/genre as plain text', () => {
+    const { container: radioContainer } = render(
+      <DisambiguationRadio
+        candidate={{
+          id: 'cand-1',
+          name: 'Spaced',
+          origin: 'Buffalo, USA',
+          genre: 'Hardcore Punk',
+          disambiguationSnippet: 'Formed in 2020.',
+        }}
+        isSelected={false}
+        onSelect={vi.fn()}
+      />
+    );
+    const radioCard = radioContainer.firstElementChild as HTMLElement;
+    expect(radioCard.className).toContain('rounded-lg');
+    expect(radioCard.textContent).toContain('Buffalo, USA • Hardcore Punk');
+    expect(radioCard.querySelectorAll('span.rounded-full').length).toBe(0);
+
+    render(
+      <ArtistVerificationCard
+        name="Spaced"
+        origin="Buffalo, USA"
+        genre="Hardcore Punk"
+        sceneLabels={['Scene 1', 'Bridge Scene']}
+        showCacheHit={true}
+      />
+    );
+    const sceneTags = screen.getByTestId('validation-scene-tags');
+    expect(sceneTags.querySelectorAll('[data-hairline="true"]').length).toBeGreaterThanOrEqual(1);
+    expect(sceneTags.querySelectorAll('.rounded-full').length).toBe(0);
+    expect(screen.getByText('CACHE HIT').className).toContain('rounded-full');
   });
 });

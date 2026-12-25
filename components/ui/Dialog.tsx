@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { Callout } from './Primitives';
 
 export const ModalBackdrop: React.FC<{ children: React.ReactNode; onClick?: () => void; className?: string }> = ({ children, onClick, className = '' }) => {
   const hasCustomZ = /\bz-(?:\[[^\]]+\]|\d+)/.test(className);
@@ -137,12 +138,14 @@ export const ModalErrorBanner: React.FC<{
   [key: string]: any;
 }> = ({ children, className = '', ...rest }) => (
   <div className="shrink-0 px-4 sm:px-5 py-2.5 border-t border-zinc-800/80 bg-background-dark">
-    <div
-      className={`text-xs font-medium text-red-400 bg-red-950/30 border border-red-800/50 rounded-lg p-2.5 ${className}`.trim()}
+    <Callout
+      tone="error"
+      density="compact"
+      className={className}
       {...rest}
     >
       {children}
-    </div>
+    </Callout>
   </div>
 );
 

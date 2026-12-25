@@ -26,7 +26,7 @@ import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
 } from '../shared/tokenEconomy';
-import { Button, Pill, type PillTone, ToolbarSearch, LayoutSizes } from './ui/Primitives';
+import { Button, Pill, type PillTone, Callout, ToolbarSearch, LayoutSizes } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { isAutoBridgeSceneForPricing } from '../shared/multiSceneUtils';
 
@@ -3893,35 +3893,43 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
 
                     {/* Admin Inspection / Personal View Exit Banner */}
                     {isAdmin && simulateNormalUser && (
-                        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm">
-                            <div className="flex items-center gap-3 text-amber-200">
-                                <span className="material-symbols-outlined text-amber-400 !text-xl flex-shrink-0">visibility</span>
-                                <span>
-                                    {isInspectingOtherUser ? (
-                                        <>
-                                            Previewing wallet &amp; curation history as <strong className="text-white">{inspectedAuthor?.email || currentUserTelemetry?.email || DEFAULT_CUSTOMER_EMAIL}</strong>. Real money API costs and cache statistics are masked according to Standard User permissions.
-                                        </>
-                                    ) : (
-                                        <>
-                                            Viewing your personal Discovery Ledger &amp; Stack Archive (<strong className="text-white">{user?.email || 'Admin'}</strong>).
-                                        </>
-                                    )}
+                        <Callout
+                            tone="warning"
+                            icon={
+                                <span
+                                    aria-hidden="true"
+                                    className="material-symbols-outlined text-amber-400 !text-[18px] mt-0.5 shrink-0"
+                                >
+                                    visibility
                                 </span>
-                            </div>
-                            <button
-                                onClick={() => {
-                                    setSimulateNormalUser(false);
-                                    setInspectedAuthor(null);
-                                    setActivityFilter('all');
-                                    setActiveLedgerTab('activity');
-                                    setArchiveSearchQuery('');
-                                    setIsArchiveSearchOpen(false);
-                                }}
-                                className="h-8 px-3.5 inline-flex items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto print:hidden"
-                            >
-                                {isInspectingOtherUser ? 'Exit Inspection' : 'Return to Admin View'}
-                            </button>
-                        </div>
+                            }
+                            className="text-sm"
+                            action={
+                                <button
+                                    onClick={() => {
+                                        setSimulateNormalUser(false);
+                                        setInspectedAuthor(null);
+                                        setActivityFilter('all');
+                                        setActiveLedgerTab('activity');
+                                        setArchiveSearchQuery('');
+                                        setIsArchiveSearchOpen(false);
+                                    }}
+                                    className="h-8 px-3.5 inline-flex items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap print:hidden"
+                                >
+                                    {isInspectingOtherUser ? 'Exit Inspection' : 'Return to Admin View'}
+                                </button>
+                            }
+                        >
+                            {isInspectingOtherUser ? (
+                                <>
+                                    Previewing wallet &amp; curation history as <strong className="text-white">{inspectedAuthor?.email || currentUserTelemetry?.email || DEFAULT_CUSTOMER_EMAIL}</strong>. Real money API costs and cache statistics are masked according to Standard User permissions.
+                                </>
+                            ) : (
+                                <>
+                                    Viewing your personal Discovery Ledger &amp; Stack Archive (<strong className="text-white">{user?.email || 'Admin'}</strong>).
+                                </>
+                            )}
+                        </Callout>
                     )}
 
                     {/* Token Economics Reference Key & Executive P&L KPI Cards (Admin Exclusive) */}
@@ -4143,25 +4151,21 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             </div>
 
                             {grantFeedback && (
-                                <div
+                                <Callout
+                                    tone={grantFeedback.type === 'success' ? 'positive' : 'error'}
+                                    density="compact"
                                     data-testid="admin-grant-feedback"
-                                    className={`text-xs rounded-lg px-3 py-2 border ${
-                                        grantFeedback.type === 'success'
-                                            ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-300'
-                                            : 'bg-rose-950/30 border-rose-500/40 text-rose-300'
-                                    }`}
                                 >
                                     {grantFeedback.message}
-                                </div>
+                                </Callout>
                             )}
                         </form>
                     )}
 
                     {error && (
-                        <div className="bg-red-950/20 border border-red-500/30 text-red-200 p-4 font-mono text-xs flex items-center gap-3">
-                            <span className="material-symbols-outlined text-red-400 text-sm">warning</span>
-                            <span>{error}</span>
-                        </div>
+                        <Callout tone="error" className="font-mono">
+                            {error}
+                        </Callout>
                     )}
 
                     {isNormalUserView ? (
@@ -4644,38 +4648,41 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                     ) : (
                         <>
                             {failuresLast24hStats.count > 0 && (
-                                <div
+                                <Callout
+                                    tone="error"
                                     data-testid="admin-failures-24h-banner"
-                                    className={`border border-rose-500/35 bg-rose-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${RADIUS_TOKENS.frame}`}
-                                >
-                                    <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                                        <span className="material-symbols-outlined text-rose-400 !text-[18px] shrink-0 mt-0.5 sm:mt-0">
+                                    icon={
+                                        <span
+                                            aria-hidden="true"
+                                            className="material-symbols-outlined text-red-400 !text-[18px] mt-0.5 shrink-0"
+                                        >
                                             notifications_active
                                         </span>
-                                        <div className="text-xs text-rose-100 leading-relaxed min-w-0">
-                                            <span className="font-semibold">
-                                                {failuresLast24hStats.count} curation {failuresLast24hStats.count === 1 ? 'failure' : 'failures'} in the last 24h
-                                            </span>
-                                            <span className="text-rose-200/80 ml-2 font-mono">
-                                                +{failuresLast24hStats.tokensRefunded}T refunded · ${failuresLast24hStats.sunkCostUsd.toFixed(4)} sunk API cost
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        data-testid="admin-inspect-failures-btn"
-                                        onClick={() => {
-                                            if (typeof document !== 'undefined') {
-                                                document.getElementById('admin-curation-failures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                                            }
-                                        }}
-                                        className="shrink-0 whitespace-nowrap print:hidden"
-                                    >
-                                        Inspect Failures
-                                    </Button>
-                                </div>
+                                    }
+                                    action={
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            data-testid="admin-inspect-failures-btn"
+                                            onClick={() => {
+                                                if (typeof document !== 'undefined') {
+                                                    document.getElementById('admin-curation-failures')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                                }
+                                            }}
+                                            className="shrink-0 whitespace-nowrap print:hidden"
+                                        >
+                                            Inspect Failures
+                                        </Button>
+                                    }
+                                >
+                                    <span className="font-semibold text-red-300">
+                                        {failuresLast24hStats.count} curation {failuresLast24hStats.count === 1 ? 'failure' : 'failures'} in the last 24h
+                                    </span>
+                                    <span className="text-zinc-300 ml-2 font-mono">
+                                        +{failuresLast24hStats.tokensRefunded}T refunded · ${failuresLast24hStats.sunkCostUsd.toFixed(4)} sunk API cost
+                                    </span>
+                                </Callout>
                             )}
 
                             {/* Master Ledger List (Admin Mode - Author P&L) */}

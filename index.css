@@ -633,8 +633,12 @@
       color: #047857 !important;
     }
 
-    .zcene-print-root :is(.text-red-400, .text-red-500, .text-rose-400, .text-rose-300, .text-rose-200, .text-rose-100):not(.print-preserve-surface, .print-preserve-surface *) {
+    .zcene-print-root :is(.text-red-300, .text-red-400, .text-red-500, .text-rose-400, .text-rose-300, .text-rose-200, .text-rose-100):not(.print-preserve-surface, .print-preserve-surface *) {
       color: #b91c1c !important;
+    }
+
+    .zcene-print-root :is(.text-sky-400, .text-sky-300):not(.print-preserve-surface, .print-preserve-surface *) {
+      color: #0369a1 !important;
     }
 
     .zcene-print-root .text-blue-400:not(.print-preserve-surface, .print-preserve-surface *) {
@@ -694,13 +698,19 @@
       print-color-adjust: exact;
     }
 
-    .zcene-print-root :is(.bg-emerald-500\/15, .bg-emerald-500\/20):not(.print-preserve-surface, .print-preserve-surface *) {
+    .zcene-print-root .bg-sky-500\/10:not(.print-preserve-surface, .print-preserve-surface *) {
+      background-color: #f0f9ff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .zcene-print-root :is(.bg-emerald-500\/10, .bg-emerald-500\/15, .bg-emerald-500\/20):not(.print-preserve-surface, .print-preserve-surface *) {
       background-color: #ecfdf5 !important;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
 
-    .zcene-print-root :is(.bg-rose-500\/15, .bg-rose-500\/20, .bg-rose-950\/20):not(.print-preserve-surface, .print-preserve-surface *) {
+    .zcene-print-root :is(.bg-red-500\/10, .bg-rose-500\/10, .bg-rose-500\/15, .bg-rose-500\/20, .bg-rose-950\/20):not(.print-preserve-surface, .print-preserve-surface *) {
       background-color: #fef2f2 !important;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
@@ -734,12 +744,16 @@
       border-color: #ca8a04 !important;
     }
 
+    .zcene-print-root .border-sky-500\/30:not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #0284c7 !important;
+    }
+
     .zcene-print-root .border-emerald-500\/30:not(.print-preserve-surface, .print-preserve-surface *) {
       border-color: #10b981 !important;
     }
 
-    .zcene-print-root :is(.border-rose-500\/30, .border-rose-500\/35):not(.print-preserve-surface, .print-preserve-surface *) {
-      border-color: #f43f5e !important;
+    .zcene-print-root :is(.border-red-500\/30, .border-rose-500\/30, .border-rose-500\/35):not(.print-preserve-surface, .print-preserve-surface *) {
+      border-color: #dc2626 !important;
     }
 
     .zcene-print-root :is(.border-amber-500\/30, .border-amber-500\/50):not(.print-preserve-surface, .print-preserve-surface *) {

@@ -3015,13 +3015,10 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         const checkIcon = within(rowBtn).getByText('check_circle');
         expect(checkIcon.className).toContain('text-primary');
         const tagsWrap = within(rowBtn).getByTestId('library-row-scene-tags');
-        const pill = within(tagsWrap).getByText('Scene 1');
-        expect(pill.className).toContain('rounded-full');
-        expect(pill.className).toContain('normal-case');
-        expect(pill.className).toContain('font-medium');
-        expect(pill.className).toContain('tracking-normal');
-        expect(pill.className).not.toContain('uppercase');
-        expect(pill.className).toContain('bg-zinc-900/70');
+        const sceneLabel = within(tagsWrap).getByText('Scene 1');
+        expect(sceneLabel.className).not.toContain('rounded-full');
+        expect(tagsWrap.querySelectorAll('[data-hairline="true"]').length).toBeGreaterThanOrEqual(1);
+        expect(tagsWrap.querySelectorAll('.rounded-full').length).toBe(0);
       }
       for (const otherName of ['Alpha', 'Beta', 'Gamma']) {
         const rowBtn = within(dialog).getByText(otherName).closest('button') as HTMLButtonElement;
@@ -3177,7 +3174,8 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
         const jivebombPill = within(within(jivebombBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2');
         const gelPill = within(within(gelBtn).getByTestId('library-row-scene-tags')).getByText('Scene 2');
         expect(spacedPill).toHaveTextContent('Scene 1');
-        expect(spacedPill.className).toContain('rounded-full');
+        expect(spacedPill.className).not.toContain('rounded-full');
+        expect(spacedTags.querySelectorAll('[data-hairline="true"]').length).toBeGreaterThanOrEqual(1);
         expect(jivebombPill).toHaveTextContent('Scene 2');
         expect(gelPill).toHaveTextContent('Scene 2');
         expect(within(turnstileBtn).queryByTestId('library-row-scene-tags')).not.toBeInTheDocument();
@@ -3369,16 +3367,12 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       const spacedDraftBtn = within(draftDialog).getByText('Spaced').closest('button')!;
       const spacedDraftTags = within(spacedDraftBtn).getByTestId('library-row-scene-tags');
       expect(within(spacedDraftBtn).queryByText('Scene 1 & Bridge Scene')).not.toBeInTheDocument();
-      const draftPills = Array.from(spacedDraftTags.querySelectorAll('span'));
+      const draftPills = Array.from(spacedDraftTags.querySelectorAll('span[title]'));
       expect(draftPills.map(p => p.textContent)).toEqual(['Scene 1', 'Bridge Scene']);
       expect(draftPills[0]).toHaveAttribute('title', 'Scene 1');
       expect(draftPills[1]).toHaveAttribute('title', 'Bridge Scene');
-      for (const pill of draftPills) {
-        expect(pill.className).toContain('rounded-full');
-        expect(pill.className).toContain('normal-case');
-        expect(pill.className).not.toContain('uppercase');
-        expect(pill.className).toContain('bg-zinc-900/70');
-      }
+      expect(spacedDraftTags.querySelectorAll('[data-hairline="true"]').length).toBeGreaterThanOrEqual(2);
+      expect(spacedDraftTags.querySelectorAll('.rounded-full').length).toBe(0);
 
       fireEvent.click(spacedDraftBtn);
       expect(draftSetup.onRemoveRootArtistFromScenes).toHaveBeenCalledWith('Spaced');
@@ -3402,7 +3396,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       const spacedCuratedBtn = within(curatedDialog).getByText('Spaced').closest('button')!;
       const spacedCuratedTags = within(spacedCuratedBtn).getByTestId('library-row-scene-tags');
       expect(within(spacedCuratedBtn).queryByText('Groove Hardcore & Bridge Scene')).not.toBeInTheDocument();
-      const curatedPills = Array.from(spacedCuratedTags.querySelectorAll('span'));
+      const curatedPills = Array.from(spacedCuratedTags.querySelectorAll('span[title]'));
       expect(curatedPills.map(p => p.textContent)).toEqual(['Groove Hardcore', 'Bridge Scene']);
       expect(curatedPills[0]).toHaveAttribute('title', 'Groove Hardcore');
       expect(curatedPills[1]).toHaveAttribute('title', 'Bridge Scene');

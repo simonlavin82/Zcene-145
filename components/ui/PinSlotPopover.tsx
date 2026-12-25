@@ -167,7 +167,7 @@ export const PinSlotPopover: React.FC<PinSlotPopoverProps> = ({
                 visibility: 'hidden',
               }
       }
-      className={`${widthClass} rounded-xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-2 antialiased print:hidden`}
+      className={`${widthClass} rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-md shadow-2xl shadow-black/80 p-2 antialiased print:hidden`}
     >
       <p className="text-[9px] font-mono uppercase tracking-widest text-zinc-500 px-1 pb-1.5 select-none">
         Pin Position

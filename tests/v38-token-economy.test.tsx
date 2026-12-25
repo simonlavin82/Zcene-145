@@ -1184,7 +1184,9 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(tokenShell.className).not.toContain('sm:max-w-[480px]');
     expect(tokenBody.className).toContain('p-4 sm:p-5 space-y-4 text-sm text-zinc-400');
     expect(tokenReceipt.className).toContain(MODAL_RECEIPT_CARD_CLASS);
-    expect(tokenError.className).toContain('text-red-400');
+    expect(tokenError.className).toContain('bg-red-500/10');
+    expect(tokenError.className).toContain('border-red-500/30');
+    expect(tokenError.className).toContain('text-zinc-200');
     expect(tokenShell.textContent).not.toContain('\u2014');
     expect(tokenShell.querySelector('.material-symbols-outlined')?.textContent).toBe('bolt');
     tokenRender.unmount();

@@ -61,6 +61,10 @@ import {
   ButtonOpticalPadding,
   Button,
   ContextualIndicator,
+  Callout,
+  type CalloutProps,
+  type CalloutTone,
+  type CalloutDensity,
   Pill,
   type PillProps,
   type PillTone,
@@ -110,6 +114,10 @@ export {
   Button,
   type ContextualIndicatorProps,
   ContextualIndicator,
+  type CalloutProps,
+  type CalloutTone,
+  type CalloutDensity,
+  Callout,
   type PillProps,
   type PillTone,
   type PillVariant,
@@ -733,6 +741,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
     const [demoSingleZineSort, setDemoSingleZineSort] = useState<ZineSortBy>('default');
     const [demoMobileZineMenuOpen, setDemoMobileZineMenuOpen] = useState(false);
     const [demoMobileZineScope, setDemoMobileZineScope] = useState<string>('all');
+    const [demoCalloutDismissed, setDemoCalloutDismissed] = useState(false);
     const [demoMobileZineType, setDemoMobileZineType] = useState<ZineTypeFilter>('all');
     const [demoMobileZineSort, setDemoMobileZineSort] = useState<ZineSortBy>('default');
     const [demoPinSlot, setDemoPinSlot] = useState<number>(3);
@@ -835,6 +844,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
             {
                 label: 'Components',
                 items: [
+                    { id: 'alerts-callouts', title: 'Alerts & Callouts' },
                     { id: 'badges-tags', title: 'Pills' },
                     { id: 'buttons', title: 'Buttons' },
                     { id: 'cards-crates', title: 'Cards & Crates' },
@@ -1071,6 +1081,38 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <li>List item hover states (8px)</li>
                                             <li>Status counters &amp; micro badges</li>
                                         </ul>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="p-6 sm:p-8 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-5 zcene-print-keep" data-testid="design-system-concentric-shells">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-lg font-medium text-white">Derived Concentric Shells (Outer = Inner + Padding)</h3>
+                                    <code className="text-[11px] font-mono text-primary bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">R_outer = R_inner + Padding</code>
+                                </div>
+                                <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
+                                    When a padded control tray wraps inner buttons or cards, derive the outer shell radius from the inner corner radius plus the tray padding so both curves stay optically parallel without pinching. Inside <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-2xl</code> (16px) modals, apply the modal ceiling rule: keep nested frames at or below 16px and step inner interactive rows down to <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">rounded-lg</code> (8px) rather than inflating a child frame beyond its parent dialog.
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="text-xs font-mono font-semibold text-primary">12px = 8px + 4px</span>
+                                        <p className="text-xs font-medium text-white">Mobile Nav &amp; ViewToggle</p>
+                                        <p className="text-[11px] text-zinc-400"><code>rounded-xl</code> shell with <code>p-1</code> wrapping <code>rounded-lg</code> tabs.</p>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="text-xs font-mono font-semibold text-primary">16px = 8px + 8px</span>
+                                        <p className="text-xs font-medium text-white">PinSlotPopover &amp; Modal Frames</p>
+                                        <p className="text-[11px] text-zinc-400"><code>rounded-2xl</code> shell with <code>p-2</code> (or modal ceiling <code>p-3</code>) wrapping <code>rounded-lg</code> controls.</p>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="text-xs font-mono font-semibold text-primary">20px = 12px + 8px</span>
+                                        <p className="text-xs font-medium text-white">Connections Legend Bar &amp; Drawer</p>
+                                        <p className="text-[11px] text-zinc-400"><code>rounded-[20px]</code> shell with <code>p-2</code> wrapping governed <code>rounded-xl</code> chips.</p>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="text-xs font-mono font-semibold text-primary">28px = 16px + 12px</span>
+                                        <p className="text-xs font-medium text-white">Crates Shell &amp; Dropzone</p>
+                                        <p className="text-[11px] text-zinc-400"><code>rounded-[28px]</code> crate with <code>p-3</code> framing <code>rounded-2xl</code> project cards.</p>
                                     </div>
                                 </div>
                             </div>
@@ -1776,6 +1818,121 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                     {/* ==================== COMPONENTS ==================== */}
 
+                    <section id="alerts-callouts" data-testid="design-system-alerts-callouts">
+                        <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Alerts &amp; Callouts</h2>
+
+                        <div className="space-y-12">
+                            <div className="space-y-3 max-w-3xl">
+                                <p className="text-base text-zinc-400 leading-relaxed">
+                                    Persistent, in-flow notices embedded inside modals, cards, and page sections. Backed by the shared <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded font-mono">&lt;Callout /&gt;</code> primitive in <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded font-mono">components/ui/Primitives.tsx</code>. All four semantic tones share one surface grammar: translucent <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">*-500/10</code> fill, <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">border-*-500/30</code> stroke, leading semantic icon, bold <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">*-300</code> title, and uniform high-contrast <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 rounded font-mono">text-zinc-200</code> body copy.
+                                </p>
+                            </div>
+
+                            {/* 4-Tone Semantic Matrix */}
+                            <div className="space-y-4">
+                                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-zinc-800 pb-3">
+                                    <h3 className="text-xl font-medium text-zinc-200">Semantic Tone Matrix (Default Density)</h3>
+                                    <span className="text-xs font-mono text-zinc-500">rounded-xl · p-3.5 · gap-2.5</span>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-zinc-950 border border-zinc-800 rounded-2xl p-5 print-preserve-surface">
+                                    <Callout tone="info" title="Info">
+                                        Shared artist metadata is read from the Global Archive first to avoid redundant lookups.
+                                    </Callout>
+                                    <Callout tone="positive" title="Tokens refunded">
+                                        Your tokens have been returned to your balance and no incomplete scene was saved.
+                                    </Callout>
+                                    <Callout tone="warning" title="Unused Token Balance Forfeiture">
+                                        Any remaining unused tokens or active Deep Web passes are permanently forfeited upon voluntary deletion.
+                                    </Callout>
+                                    <Callout tone="error" title="Action required">
+                                        We could not complete this request. Review the details below and try again.
+                                    </Callout>
+                                </div>
+                            </div>
+
+                            {/* Compact Density, Action Slot & Dismissible Specimen */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div className="p-5 bg-zinc-900/30 border border-zinc-800 rounded-2xl space-y-4 print-preserve-surface">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h4 className="text-sm font-semibold text-white uppercase tracking-wider">Compact Density</h4>
+                                        <code className="text-[11px] font-mono text-zinc-400">density=&quot;compact&quot; · rounded-lg p-2.5</code>
+                                    </div>
+                                    <div className="space-y-3">
+                                        <Callout tone="warning" density="compact">
+                                            Couldn&apos;t verify this artist. Check the spelling or try another act.
+                                        </Callout>
+                                        <Callout tone="error" density="compact">
+                                            Payment authorization failed. Verify your card details and retry.
+                                        </Callout>
+                                        <Callout tone="positive" density="compact">
+                                            Granted 25T to account wallet.
+                                        </Callout>
+                                    </div>
+                                </div>
+
+                                <div className="p-5 bg-zinc-900/30 border border-zinc-800 rounded-2xl space-y-4 print-preserve-surface">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h4 className="text-sm font-semibold text-white uppercase tracking-wider">Action &amp; Dismiss Slots</h4>
+                                        <code className="text-[11px] font-mono text-zinc-400">action · onDismiss</code>
+                                    </div>
+                                    <div className="space-y-3">
+                                        <Callout
+                                            tone="error"
+                                            title="2 curation failures in the last 24h"
+                                            action={
+                                                <Button type="button" variant="secondary" size="sm">
+                                                    Inspect Failures
+                                                </Button>
+                                            }
+                                        >
+                                            <span className="font-mono text-zinc-300">+10T refunded · $0.0142 sunk API cost</span>
+                                        </Callout>
+                                        {demoCalloutDismissed ? (
+                                            <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                onClick={() => setDemoCalloutDismissed(false)}
+                                            >
+                                                Restore Dismissible Callout
+                                            </Button>
+                                        ) : (
+                                            <Callout
+                                                tone="info"
+                                                title="Preview mode active"
+                                                onDismiss={() => setDemoCalloutDismissed(true)}
+                                            >
+                                                Dismissible notices expose an accessible close button with keyboard focus styling.
+                                            </Callout>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Division of Responsibility & Print Contract */}
+                            <div className="p-6 bg-zinc-900/40 border border-zinc-800 rounded-2xl space-y-4 zcene-print-keep">
+                                <h3 className="text-sm font-semibold text-primary uppercase tracking-widest">Division of Responsibility &amp; Print Contract</h3>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-zinc-400 leading-relaxed">
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="font-semibold text-white block">Alerts &amp; Callouts</span>
+                                        <p>Persistent, in-flow inline notices inside modals, cards, or pages. Automatically emit <code>role=&quot;alert&quot;</code> for <code>error</code> and <code>role=&quot;status&quot;</code> for other tones.</p>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="font-semibold text-white block">Toasts (#toasts)</span>
+                                        <p>Transient, floating confirmations (3s to 8s) anchored at the top viewport edge for non-blocking background feedback.</p>
+                                    </div>
+                                    <div className="p-4 bg-zinc-950/70 border border-zinc-800/80 rounded-xl space-y-1.5">
+                                        <span className="font-semibold text-white block">Error Messages (#error-messages)</span>
+                                        <p>System-level error architecture, severity tiers (Global Overlay vs. Inline Panel vs. Toast), and the humanized error translation layer.</p>
+                                    </div>
+                                </div>
+                                <p className="text-xs text-zinc-400 leading-relaxed">
+                                    In <code>@media print</code>, live callouts inside <code>.zcene-print-root</code> automatically remap to ink-friendly light editorial tints (<code>#f0f9ff</code>, <code>#ecfdf5</code>, <code>#fefce8</code>, <code>#fef2f2</code>) with darkened semantic borders and text. Wrap reference specimens in <code>.print-preserve-surface</code> so dark UI previews stay verbatim in PDF exports.
+                                </p>
+                            </div>
+                        </div>
+                    </section>
+
                     <section id="badges-tags">
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Pills</h2>
 
@@ -1832,16 +1989,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <Pill tone="neutral" variant="soft" size="xs">LABEL</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Neutral (Soft &amp; Outlined)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">UNMAPPED / ARCHIVED statuses, neutral ledger scopes, and Stack type tags. Routine Deep Cuts and Zine scene labels use <code>border-l</code> hairlines instead of pills (dropping redundant <code>ARTIST</code> while keeping <code>LABEL</code>).</p>
-                                    </div>
-
-                                    <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
-                                        <div className="flex flex-wrap items-center gap-1.5 bg-zinc-700/80 px-3 py-2 rounded-lg print-preserve-surface">
-                                            <Pill tone="neutral" variant="recessed" size="sm" preserveCase>Groove Hardcore</Pill>
-                                            <Pill tone="neutral" variant="recessed" size="sm" preserveCase>Bridge Scene</Pill>
-                                        </div>
-                                        <h4 className="font-medium text-white text-sm">Neutral Recessed (Music Library Rows)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Separate normal-case live scene pills stacked cleanly below the artist name on checked Library rows left of the yellow check (via <code>variant=&quot;recessed&quot; preserveCase</code>), matching Confirm Your Artists.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">UNMAPPED / ARCHIVED statuses, neutral ledger scopes, and Stack type tags. Routine Deep Cuts, Zine, Confirm Your Artists, and checked Music Library scene labels use <code>border-l</code> hairlines instead of pills (dropping redundant <code>ARTIST</code> while keeping <code>LABEL</code>).</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
@@ -1849,9 +1997,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <Pill tone="primary" variant="outlined" size="xs">ROOT</Pill>
                                             <Pill tone="primary" variant="outlined" size="xs" mono>ESSENTIAL</Pill>
                                             <Pill tone="primary" variant="soft" size="xs">CACHE HIT</Pill>
+                                            <Pill tone="primary" variant="outlined" size="sm" mono>EDITING</Pill>
                                         </div>
                                         <h4 className="font-medium text-white text-sm">Primary (Yellow Accent)</h4>
-                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor micro-pills (explicit amber ink in PDF print), Selected Works <code>ESSENTIAL</code> callouts, and Cache Hit telemetry. Completed list rows use quiet plain <code>Mapped</code> text instead of a yellow pill.</p>
+                                        <p className="text-xs text-zinc-400 leading-relaxed">Root anchor micro-pills (explicit amber ink in PDF print), Selected Works <code>ESSENTIAL</code> callouts, Admin <code>CACHE HIT</code> telemetry, and active <code>EDITING</code> mode stamps. Completed list rows use quiet plain <code>Mapped</code> text instead of a yellow pill.</p>
                                     </div>
 
                                     <div className="p-5 border border-zinc-800 rounded-xl bg-zinc-900/20 space-y-3 zcene-print-keep">
@@ -1896,7 +2045,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </code>
                                 </div>
                                 <p className="text-xs text-zinc-400 leading-relaxed max-w-3xl">
-                                    All routine metadata separators use explicit <code>border-l</code> <code>1px</code> vertical hairlines (never background fills) so <code>print-color-adjust: economy</code> preserves them cleanly in PDF exports. Pills are reserved for high-signal exceptions and earned markers.
+                                    All routine metadata separators use explicit <code>border-l</code> <code>1px</code> vertical hairlines (never background fills) so <code>print-color-adjust: economy</code> preserves them cleanly in PDF exports. Both <strong>Confirm Your Artists</strong> and checked <strong>Music Library</strong> rows render multi-scene provenance with <code>&lt;HairlineRow wrap /&gt;</code>, while inline <code>origin • genre</code> metadata renders as plain muted text and high-signal stamps (<code>COLLISION DETECTED</code>, <code>EDITING</code>, <code>CACHE HIT</code>) keep pill treatment.
                                 </p>
                                 <div className="p-3.5 bg-zinc-950 border border-zinc-800 rounded-lg space-y-2.5 print-preserve-surface">
                                     <div className="flex flex-wrap items-center gap-2">
@@ -3610,7 +3759,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 </ModalHeader>
                                                 <ModalBody className="p-4 sm:p-5 space-y-4 text-sm text-zinc-400">
                                                     {demoValidationMode === 'collision' ? (
-                                                        <div className="flex flex-col gap-3 p-3.5 sm:p-4 bg-amber-950/20 border border-amber-500/40 rounded-xl">
+                                                        <div className="flex flex-col gap-3 p-3 bg-amber-950/20 border border-amber-500/40 rounded-2xl">
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <span className="text-white font-medium text-base truncate">Spaced</span>
                                                                 <Pill tone="warning" variant="outlined" size="sm">
@@ -3878,7 +4027,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-sm text-zinc-400 mb-6 leading-relaxed max-w-3xl">
-                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance pills (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber disambiguation frame with interactive <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows. Errored cards in multi-artist batches surface a soft-red outlined secondary <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">border-red-500/50 bg-red-500/10 text-red-400</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">h-8 rounded-xl</code>) alongside <strong>Not this artist?</strong> below the warning box, while single-artist failures omit <strong>Remove</strong>.
+                                    Live production components from <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">SharedModals.tsx</code> rendered inside <strong>Confirm Your Artists</strong>. Multi-scene drafts deduplicate shared roots via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">getDedupeKey</code>, displaying scene provenance hairlines (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">sceneLabels</code> via <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;HairlineRow wrap /&gt;</code>) and propagating candidate or escape-hatch updates across matching scenes. Standard verified entities present a calm confirmation card with an inline <strong>Not this artist?</strong> escape hatch (Admin-only <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">CACHE HIT</code> pill), while homonym collisions elevate into an amber <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-2xl</code> disambiguation frame with <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">rounded-lg</code> <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 rounded border border-zinc-800">&lt;DisambiguationRadio /&gt;</code> selection rows using plain muted origin/genre text. Curation failure refund notices render via the shared positive <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">&lt;Callout tone=&quot;positive&quot; /&gt;</code>. Errored cards in multi-artist batches surface a soft-red outlined secondary <strong>Remove</strong> action (<code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">border-red-500/50 bg-red-500/10 text-red-400</code>, <code className="text-xs bg-zinc-950 text-zinc-300 px-1.5 py-0.5 rounded border border-zinc-800">h-8 rounded-xl</code>) alongside <strong>Not this artist?</strong> below the warning callout, while single-artist failures omit <strong>Remove</strong>.
                                 </p>
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                     {/* Standard Verified Artist Card */}
@@ -3916,7 +4065,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     {/* Collision / Disambiguation State */}
                                     <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 space-y-3">
                                         <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Collision Disambiguation State (Interactive)</p>
-                                        <div className="flex flex-col gap-3 p-3.5 bg-amber-950/20 border border-amber-500/40 rounded-xl">
+                                        <div className="flex flex-col gap-3 p-3 bg-amber-950/20 border border-amber-500/40 rounded-2xl">
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="text-white font-medium text-base truncate">Spaced</span>
                                                 <Pill tone="warning" variant="outlined" size="sm">
@@ -6331,7 +6480,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                         <h2 className="text-3xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-8">Error Messages</h2>
                         <div className="space-y-12">
                             <p className="text-base text-zinc-400 leading-relaxed max-w-3xl">
-                                Zcene uses a tiered error handling system to maintain immersion while providing critical feedback when the curation engine or network encounters issues.
+                                Zcene uses a tiered error handling system to maintain immersion while providing critical feedback when the curation engine or network encounters issues. For the visual styling of inline persistent callouts across all four semantic tones (Info, Positive, Warning, Error), see <a href="#alerts-callouts" className="text-primary underline underline-offset-4 hover:opacity-80">Alerts &amp; Callouts</a>.
                             </p>
 
                             {/* Rules of Engagement */}

@@ -31,6 +31,7 @@ import { trackCurationDraftStarted } from '../services/analyticsEvents';
 import OnboardingTooltip from './OnboardingTooltip';
 import * as d3 from 'd3';
 import { Pill, Button, ContextualIndicator, Select, InputSizes, LayoutSizes, Checkbox, CanvasControlStyles, RailGhostButtonStyles, RailGhostButtonSelectedStyles, RailTooltip } from './ui/Primitives';
+import { HairlineRow } from './ui/HairlineRow';
 import { COMMON_COUNTRIES } from './SharedModals';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalBody, ModalFooter, ModalCloseButton, MODAL_TITLE_CLASS } from './ui/Dialog';
 import { nodeTypeColorMap } from '../utils/formatters';
@@ -1306,23 +1307,17 @@ const LibraryDialog: React.FC<{
                                 <div className="min-w-0 flex-1 flex flex-col gap-1.5">
                                     <span className="truncate select-none">{artist.name}</span>
                                     {isSelected && sceneLabels.length > 0 && (
-                                        <div
+                                        <HairlineRow
+                                            wrap
                                             data-testid="library-row-scene-tags"
-                                            className="flex items-center flex-wrap gap-1.5 min-w-0"
-                                        >
-                                            {sceneLabels.map((label, idx) => (
-                                                <Pill
-                                                    key={`${label}-${idx}`}
-                                                    tone="neutral"
-                                                    variant="recessed"
-                                                    size="sm"
-                                                    preserveCase
-                                                    title={label}
-                                                >
+                                            dividerClassName="border-zinc-500/80"
+                                            className="text-xs font-normal text-zinc-200/90"
+                                            items={sceneLabels.map((label, idx) => (
+                                                <span key={`${label}-${idx}`} title={label}>
                                                     {label}
-                                                </Pill>
+                                                </span>
                                             ))}
-                                        </div>
+                                        />
                                     )}
                                 </div>
                                 <span className={`material-symbols-outlined shrink-0 transition-colors ${isSelected ? 'text-primary' : 'text-transparent'}`}>

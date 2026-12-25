@@ -70,7 +70,7 @@ import SplashScreen from './components/SplashScreen';
 import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody, ModalCloseButton, MODAL_TITLE_CLASS } from './components/ui/Dialog';
-import { Button, Checkbox } from './components/ui/Primitives';
+import { Button, Checkbox, Callout } from './components/ui/Primitives';
 
 import { ShareModal } from './components/ShareModal';
 import { analyticsService } from './services/analyticsService';
@@ -14648,17 +14648,17 @@ const App: React.FC = () => {
                   This will permanently erase your profile, Zcenes, Zines, saved Stack, Markers, shared links, and login credentials. This action is irreversible.
                 </p>
 
-                <div
+                <Callout
+                  tone="warning"
+                  title="Unused Token Balance Forfeiture"
                   data-testid="delete-account-token-warning"
-                  className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed space-y-1"
                 >
-                  <p className="font-semibold text-amber-300">Unused Token Balance Forfeiture</p>
                   <p>
                     {(profile?.tokenBalance ?? 0) > 0
                       ? `Your remaining balance of ${profile?.tokenBalance ?? 0}T (and any active Deep Web pass) will be permanently forfeited and is non-refundable upon voluntary deletion.`
                       : 'Any remaining unused tokens or active Deep Web passes are permanently forfeited and non-refundable upon voluntary deletion.'}
                   </p>
-                </div>
+                </Callout>
 
                 <p className="text-xs text-zinc-500 leading-relaxed">
                   Minimal anonymized billing totals (no personal data) are kept for statutory accounting, per our Terms of Service.
@@ -14680,13 +14680,14 @@ const App: React.FC = () => {
 
               {/* Pinned Error Banner outside ModalBody so it stays visible without scrolling */}
               {deleteAccountError && (
-                <div
-                  role="alert"
+                <Callout
+                  tone="error"
+                  density="compact"
                   data-testid="delete-account-error"
-                  className="mx-4 mb-3 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium leading-relaxed shrink-0"
+                  className="mx-4 mb-3 shrink-0"
                 >
                   {deleteAccountError}
-                </div>
+                </Callout>
               )}
 
               <ModalFooter className="shrink-0">

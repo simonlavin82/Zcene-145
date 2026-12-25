@@ -12,7 +12,8 @@ import {
   MODAL_TITLE_CLASS,
   MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
-import { Input, Button, Checkbox, Pill } from './ui/Primitives';
+import { Input, Button, Checkbox, Pill, Callout } from './ui/Primitives';
+import { HairlineRow } from './ui/HairlineRow';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { COUNTRY_ISO_MAP, ISO_TO_COUNTRY_NAME } from '../shared/isoCountries';
@@ -1372,7 +1373,7 @@ export const TokenConfirmationDialog: React.FC<{
           )}
 
           {!isAdmin && !hasSufficientBalance && (
-            <div className="bg-amber-950/20 border border-amber-500/30 rounded-xl p-3.5 space-y-2.5" data-testid="low-balance-topup-box">
+            <div className="bg-amber-950/20 border border-amber-500/30 rounded-2xl p-3 space-y-2.5" data-testid="low-balance-topup-box">
               <p className="text-xs text-amber-200/90 leading-relaxed">
                 Top up your Zcene wallet to continue immediately without losing your selection:
               </p>
@@ -2618,7 +2619,7 @@ export const DisambiguationRadio: React.FC<DisambiguationRadioProps> = ({ candid
   return (
     <div
       onClick={onSelect}
-      className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer ${
+      className={`flex items-start gap-3 p-3 rounded-lg border transition-all cursor-pointer ${
         isSelected
           ? 'border-amber-500/80 bg-amber-500/10 shadow-[0_0_12px_rgba(245,158,11,0.15)]'
           : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700 hover:bg-zinc-800/40'
@@ -2634,12 +2635,10 @@ export const DisambiguationRadio: React.FC<DisambiguationRadioProps> = ({ candid
         </div>
       </div>
       <div className="flex flex-col flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-white text-sm font-medium truncate">{candidate.name}</span>
-          <Pill tone="neutral" variant="outlined" size="xs" preserveCase>
-            {candidate.origin}{candidate.genre ? ` • ${candidate.genre}` : ''}
-          </Pill>
-        </div>
+        <span className="text-white text-sm font-medium truncate">{candidate.name}</span>
+        <span className="text-xs text-zinc-400 font-light truncate mt-0.5">
+          {candidate.origin}{candidate.genre ? ` • ${candidate.genre}` : ''}
+        </span>
         {candidate.disambiguationSnippet && (
           <p className="text-[11px] text-zinc-400 font-light mt-1 leading-relaxed">
             {candidate.disambiguationSnippet}
@@ -2702,20 +2701,17 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
           )}
         </div>
         {sceneLabels && sceneLabels.length > 0 && (
-          <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 mt-1.5">
-            {sceneLabels.map((label) => (
-              <Pill
-                key={label}
-                title={label}
-                tone="neutral"
-                variant="outlined"
-                size="sm"
-                preserveCase
-              >
+          <HairlineRow
+            wrap
+            data-testid="validation-scene-tags"
+            dividerClassName="border-zinc-700/80"
+            className="mt-1 text-[11px] font-medium text-zinc-400"
+            items={sceneLabels.map((label) => (
+              <span key={label} title={label}>
                 {label}
-              </Pill>
+              </span>
             ))}
-          </div>
+          />
         )}
 
         {isVerifyingOrigin ? (
@@ -2756,12 +2752,11 @@ export const ArtistVerificationCard: React.FC<ArtistVerificationCardProps> = ({
 
       {isErroredCard && (
         <>
-          <div className="bg-amber-950/30 border border-amber-900/50 rounded-lg p-2.5 mt-1 flex items-start gap-2">
-            <span className="material-symbols-outlined text-amber-500 !text-[16px] mt-0.5">warning</span>
-            <p data-testid="validation-card-error" className="text-xs text-amber-200/90 leading-relaxed">
+          <Callout tone="warning" density="compact" className="mt-1">
+            <p data-testid="validation-card-error" className="leading-relaxed">
               {verificationError || "Couldn't verify this artist. Zcene only maps artists with an established catalog. Check the spelling or try another act."}
             </p>
-          </div>
+          </Callout>
           {(onNotThisArtist || onRemove) && (
             <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between gap-2">
               {onNotThisArtist ? (
@@ -3193,25 +3188,25 @@ export function ConsolidatedValidationModal({
         </div>
 
         {verificationError && (
-          <div
+          <Callout
             ref={bouncerErrorRef}
+            tone="warning"
+            density="compact"
             data-testid="bouncer-error"
-            className="flex items-center justify-between gap-2 text-amber-200/90 text-xs font-medium bg-amber-950/30 border border-amber-900/50 rounded-xl p-2.5"
+            action={
+              needsTopUpForEscape ? (
+                <button
+                  type="button"
+                  onClick={() => triggerTopUp('gbp_5')}
+                  className="h-7 px-2.5 inline-flex items-center justify-center text-[11px] font-medium bg-white text-brand-black rounded-xl hover:opacity-90 whitespace-nowrap cursor-pointer"
+                >
+                  Top Up
+                </button>
+              ) : undefined
+            }
           >
-            <div className="flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-amber-500 !text-[16px] flex-shrink-0">warning</span>
-              <span>{verificationError}</span>
-            </div>
-            {needsTopUpForEscape && (
-              <button
-                type="button"
-                onClick={() => triggerTopUp('gbp_5')}
-                className="h-7 px-2.5 inline-flex items-center justify-center text-[11px] font-medium bg-white text-brand-black rounded-xl hover:opacity-90 whitespace-nowrap cursor-pointer"
-              >
-                Top Up
-              </button>
-            )}
-          </div>
+            <span className="font-medium">{verificationError}</span>
+          </Callout>
         )}
 
         <div className="flex items-center justify-between gap-2">
@@ -3427,7 +3422,7 @@ export function ConsolidatedValidationModal({
 
                 if (isAmbiguous) {
                   return (
-                    <div key={dedupeKey} className="flex flex-col gap-3 p-3.5 sm:p-4 bg-amber-950/20 border border-amber-500/40 rounded-xl">
+                    <div key={dedupeKey} className="flex flex-col gap-3 p-3 bg-amber-950/20 border border-amber-500/40 rounded-2xl">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-col min-w-0">
                           <span className="text-white font-medium text-base truncate">
@@ -3451,19 +3446,17 @@ export function ConsolidatedValidationModal({
                         </div>
                       </div>
                       {displaySceneLabels && displaySceneLabels.length > 0 && (
-                        <div data-testid="validation-scene-tags" className="flex items-center flex-wrap gap-1.5 -mt-1">
-                          {displaySceneLabels.map((label) => (
-                            <Pill
-                              key={label}
-                              tone="neutral"
-                              variant="outlined"
-                              size="sm"
-                              preserveCase
-                            >
+                        <HairlineRow
+                          wrap
+                          data-testid="validation-scene-tags"
+                          dividerClassName="border-zinc-700/80"
+                          className="-mt-1 text-[11px] font-medium text-zinc-400"
+                          items={displaySceneLabels.map((label) => (
+                            <span key={label} title={label}>
                               {label}
-                            </Pill>
+                            </span>
                           ))}
-                        </div>
+                        />
                       )}
                       {!isEditing ? (
                         <>
@@ -3720,21 +3713,13 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
           {trimmedMessage}
         </p>
 
-        <ModalReceiptCard data-testid="curation-failure-refund-card">
-          <div className="flex items-start gap-2.5">
-            <span className="material-symbols-outlined text-emerald-400 !text-[18px] shrink-0 mt-0.5">
-              check_circle
-            </span>
-            <div className="space-y-1 min-w-0">
-              <div className="text-xs font-medium text-emerald-300">
-                {refundHeading}
-              </div>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                {refundDetail}
-              </p>
-            </div>
-          </div>
-        </ModalReceiptCard>
+        <Callout
+          tone="positive"
+          title={refundHeading}
+          data-testid="curation-failure-refund-card"
+        >
+          {refundDetail}
+        </Callout>
       </ModalBody>
 
       <ModalFooter className="shrink-0">
