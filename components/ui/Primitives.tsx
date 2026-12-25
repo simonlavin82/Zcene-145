@@ -481,6 +481,8 @@ export interface CalloutProps extends Omit<React.HTMLAttributes<HTMLDivElement>,
   action?: React.ReactNode;
   onDismiss?: () => void;
   density?: CalloutDensity;
+  /** Renders an edge-to-edge full-bleed strip (e.g., stacked above a ModalFooter) using top border only. */
+  flush?: boolean;
 }
 
 const CALLOUT_TONE_STYLES: Record<
@@ -522,6 +524,7 @@ export const Callout = React.forwardRef<HTMLDivElement, CalloutProps>(
       action,
       onDismiss,
       density = 'default',
+      flush = false,
       role,
       className = '',
       children,
@@ -543,14 +546,17 @@ export const Callout = React.forwardRef<HTMLDivElement, CalloutProps>(
           {toneStyle.defaultIcon}
         </span>
       );
+    const frameClass = flush
+      ? `rounded-none border-x-0 border-b-0 border-t px-4 sm:px-5 py-2.5 ${isCompact ? 'gap-2' : 'gap-2.5'}`
+      : isCompact
+        ? 'border rounded-lg p-2.5 gap-2'
+        : 'border rounded-xl p-3.5 gap-2.5';
 
     return (
       <div
         ref={ref}
         role={resolvedRole}
-        className={`border text-xs leading-relaxed text-zinc-200 flex flex-wrap sm:flex-nowrap items-start justify-between ${
-          isCompact ? 'rounded-lg p-2.5 gap-2' : 'rounded-xl p-3.5 gap-2.5'
-        } ${toneStyle.container}${className ? ` ${className}` : ''}`}
+        className={`text-xs leading-relaxed text-zinc-200 flex flex-wrap sm:flex-nowrap items-start justify-between ${frameClass} ${toneStyle.container}${className ? ` ${className}` : ''}`}
         {...props}
       >
         <div className={`flex items-start min-w-0 flex-1 ${isCompact ? 'gap-2' : 'gap-2.5'}`}>

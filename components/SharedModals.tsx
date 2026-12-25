@@ -1287,21 +1287,17 @@ export const TokenConfirmationDialog: React.FC<{
                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                   Selected Artists
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {allSelectedSubjects.map(subject => (
-                    <Pill
-                      key={subject}
-                      title={subject}
-                      tone="neutral"
-                      variant="outlined"
-                      size="sm"
-                      mono
-                      preserveCase
-                    >
+                <HairlineRow
+                  wrap
+                  data-testid="token-gate-selected-artists"
+                  dividerClassName="border-zinc-700"
+                  className="text-sm font-medium text-white"
+                  items={allSelectedSubjects.map((subject) => (
+                    <span key={subject} title={subject}>
                       {subject}
-                    </Pill>
+                    </span>
                   ))}
-                </div>
+                />
               </div>
             )
           )}
@@ -2466,13 +2462,16 @@ export const FilterGuidanceModal: React.FC<{
               <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                 Target Root Artists
               </span>
-              <div className="flex flex-wrap gap-1.5">
-                {seedArtists.map(artist => (
-                  <Pill key={artist} title={artist} tone="neutral" variant="outlined" size="sm" mono preserveCase>
+              <HairlineRow
+                wrap
+                dividerClassName="border-zinc-700"
+                className="text-sm font-medium text-white"
+                items={seedArtists.map((artist) => (
+                  <span key={artist} title={artist}>
                     {artist}
-                  </Pill>
+                  </span>
                 ))}
-              </div>
+              />
             </div>
 
             <hr className="border-zinc-800" />
@@ -3534,25 +3533,35 @@ export function ConsolidatedValidationModal({
             )}
           </ModalBody>
           {removedSeedKeys.size > 0 && !hasZeroRemaining && (
-            <div
+            <Callout
+              tone="info"
+              flush
+              density="compact"
               data-testid="validation-scope-update-banner"
-              className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center justify-between gap-3 text-xs text-zinc-300 flex-shrink-0"
+              className="flex-shrink-0"
+              icon={
+                <span
+                  aria-hidden="true"
+                  className="material-symbols-outlined text-sky-400 !text-[16px] mt-0.5 shrink-0"
+                >
+                  tune
+                </span>
+              }
+              action={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="validation-restore-removed-btn"
+                  onClick={handleRestoreRemoved}
+                  className="!h-7 !px-2.5 text-zinc-200 hover:text-white shrink-0"
+                >
+                  Undo
+                </Button>
+              }
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="material-symbols-outlined text-primary !text-[15px] shrink-0">tune</span>
-                <span className="leading-snug">{buildScopeUpdateCopy()}</span>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="validation-restore-removed-btn"
-                onClick={handleRestoreRemoved}
-                className="!h-7 !px-2.5 text-zinc-300 hover:text-white shrink-0"
-              >
-                Undo
-              </Button>
-            </div>
+              <span className="leading-snug">{buildScopeUpdateCopy()}</span>
+            </Callout>
           )}
           {!hasVerifyingSeeds && !hasZeroRemaining && (
             <div
@@ -3585,30 +3594,34 @@ export function ConsolidatedValidationModal({
             </div>
           )}
           {isCancelGuardOpen ? (
-            <div
+            <Callout
+              tone="warning"
+              flush
+              density="compact"
               data-testid="validation-cancel-guard-banner"
-              className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-900/50 flex items-start gap-2.5 text-xs text-amber-200/90 flex-shrink-0"
+              className="flex-shrink-0"
             >
-              <span className="material-symbols-outlined text-amber-500 !text-[16px] shrink-0 mt-0.5">warning</span>
               <span className="leading-relaxed">
                 Canceling now forfeits your 1T lookup credit. Remove unverified artists above to continue with your verified {verifiedSceneNoun} instead.
               </span>
-            </div>
+            </Callout>
           ) : (
             !hasVerifyingSeeds &&
             hasAtLeastOneVerified &&
             hasAtLeastOneUnremovedError && (
-              <div
+              <Callout
+                tone="info"
+                flush
+                density="compact"
                 data-testid="validation-remove-guidance-banner"
-                className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-300 flex-shrink-0"
+                className="flex-shrink-0"
               >
-                <span className="material-symbols-outlined text-zinc-400 !text-[16px] shrink-0">info</span>
                 <span className="leading-snug">
                   {!isAdmin && effectiveCreditedTokens === 1
                     ? `Remove unverified artists above to continue with your verified ${verifiedSceneNoun} and keep your 1T lookup credit.`
                     : `Remove unverified artists above to continue with your verified ${verifiedSceneNoun}.`}
                 </span>
-              </div>
+              </Callout>
             )
           )}
           <ModalFooter className="flex-shrink-0">

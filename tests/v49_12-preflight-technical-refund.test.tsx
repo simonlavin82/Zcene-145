@@ -293,7 +293,9 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       expect(removeBtn.className).toContain('bg-red-500/10');
       expect(removeBtn.className).toContain('text-red-400');
       const guidanceBanner = screen.getByTestId('validation-remove-guidance-banner');
-      expect(guidanceBanner.className).toContain('bg-zinc-950/90');
+      expect(guidanceBanner.className).toContain('bg-sky-500/10');
+      expect(guidanceBanner.className).toContain('border-sky-500/30');
+      expect(guidanceBanner.className).toContain('rounded-none');
       expect(guidanceBanner.textContent).toContain('1T lookup credit');
       expect(screen.getByTestId('validation-confirm-button')).toBeDisabled();
 
@@ -389,8 +391,10 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       const cancelGuard = screen.getByTestId('validation-cancel-guard-banner');
       expect(cancelGuard).toBeInTheDocument();
-      expect(cancelGuard.className).toContain('border-amber-900/50');
-      expect(cancelGuard.innerHTML).toContain('text-amber-500');
+      expect(cancelGuard.className).toContain('bg-amber-500/10');
+      expect(cancelGuard.className).toContain('border-amber-500/30');
+      expect(cancelGuard.className).toContain('rounded-none');
+      expect(cancelGuard.innerHTML).toContain('text-amber-400');
       expect(onCancel).not.toHaveBeenCalled();
 
       // Keep Editing clears guard

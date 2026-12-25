@@ -1928,7 +1928,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                                 <p className="text-xs text-zinc-400 leading-relaxed">
-                                    In <code>@media print</code>, live callouts inside <code>.zcene-print-root</code> automatically remap to ink-friendly light editorial tints (<code>#f0f9ff</code>, <code>#ecfdf5</code>, <code>#fefce8</code>, <code>#fef2f2</code>) with darkened semantic borders and text. Wrap reference specimens in <code>.print-preserve-surface</code> so dark UI previews stay verbatim in PDF exports.
+                                    Use <code>flush</code> for edge-to-edge modal footer strips (<code>Cancel Credit Guard</code>, <code>Scope Updated</code>, <code>Remove Guidance</code>) so they share the exact same semantic surface, border, icon, and <code>text-zinc-200</code> body tokens as inline cards. In <code>@media print</code>, live callouts inside <code>.zcene-print-root</code> automatically remap to ink-friendly light editorial tints (<code>#f0f9ff</code>, <code>#ecfdf5</code>, <code>#fefce8</code>, <code>#fef2f2</code>) with darkened semantic borders and text. Wrap reference specimens in <code>.print-preserve-surface</code> so dark UI previews stay verbatim in PDF exports.
                                 </p>
                             </div>
                         </div>
@@ -3525,13 +3525,16 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">
                                                             Selected Artists
                                                         </span>
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                            {['Nations Afire', 'Anberlin'].map((artist) => (
-                                                                <Pill key={artist} tone="neutral" variant="outlined" size="sm" mono preserveCase>
+                                                        <HairlineRow
+                                                            wrap
+                                                            dividerClassName="border-zinc-700"
+                                                            className="text-sm font-medium text-white"
+                                                            items={['Nations Afire', 'Anberlin'].map((artist) => (
+                                                                <span key={artist} title={artist}>
                                                                     {artist}
-                                                                </Pill>
+                                                                </span>
                                                             ))}
-                                                        </div>
+                                                        />
                                                     </div>
 
                                                     <ModalReceiptCard>
@@ -3886,21 +3889,32 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     )}
                                                 </ModalBody>
                                                 {demoValidationMode === 'scope_updated' && (
-                                                    <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center justify-between gap-3 text-xs text-zinc-300">
-                                                        <div className="flex items-center gap-2 min-w-0">
-                                                            <span className="material-symbols-outlined text-primary !text-[15px] shrink-0">tune</span>
-                                                            <span className="leading-snug">Proceeding with 1 scene (single-scene Zcene, Bridge Scene removed) · 5T total (4T remaining after 1T credit)</span>
-                                                        </div>
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            onClick={() => setDemoValidationMode('cancel_guard')}
-                                                            className="!h-7 !px-2.5 text-zinc-300 hover:text-white shrink-0"
-                                                        >
-                                                            Undo
-                                                        </Button>
-                                                    </div>
+                                                    <Callout
+                                                        tone="info"
+                                                        flush
+                                                        density="compact"
+                                                        icon={
+                                                            <span
+                                                                aria-hidden="true"
+                                                                className="material-symbols-outlined text-sky-400 !text-[16px] mt-0.5 shrink-0"
+                                                            >
+                                                                tune
+                                                            </span>
+                                                        }
+                                                        action={
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                onClick={() => setDemoValidationMode('cancel_guard')}
+                                                                className="!h-7 !px-2.5 text-zinc-200 hover:text-white shrink-0"
+                                                            >
+                                                                Undo
+                                                            </Button>
+                                                        }
+                                                    >
+                                                        <span className="leading-snug">Proceeding with 1 scene (single-scene Zcene, Bridge Scene removed) · 5T total (4T remaining after 1T credit)</span>
+                                                    </Callout>
                                                 )}
                                                 <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/60 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-400">
                                                     <span className="material-symbols-outlined text-primary !text-[16px] shrink-0">hourglass_top</span>
@@ -3914,16 +3928,14 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                     </div>
                                                 </div>
                                                 {demoValidationMode === 'technical' && (
-                                                    <div className="px-4 sm:px-5 py-2.5 bg-zinc-950/90 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-300">
-                                                        <span className="material-symbols-outlined text-zinc-400 !text-[16px] shrink-0">info</span>
+                                                    <Callout tone="info" flush density="compact">
                                                         <span className="leading-snug">Remove unverified artists above to continue with your verified scene.</span>
-                                                    </div>
+                                                    </Callout>
                                                 )}
                                                 {demoValidationMode === 'cancel_guard' && (
-                                                    <div className="px-4 sm:px-5 py-3 bg-amber-950/30 border-t border-amber-900/50 flex items-start gap-2.5 text-xs text-amber-200/90">
-                                                        <span className="material-symbols-outlined text-amber-500 !text-[16px] shrink-0 mt-0.5">warning</span>
+                                                    <Callout tone="warning" flush density="compact">
                                                         <span className="leading-relaxed">Canceling now forfeits your 1T lookup credit. Remove unverified artists above to continue with your verified scene instead.</span>
-                                                    </div>
+                                                    </Callout>
                                                 )}
                                                 <ModalFooter>
                                                     {demoValidationMode === 'cancel_guard' ? (

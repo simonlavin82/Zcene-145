@@ -575,6 +575,18 @@ describe('V49.9: Pill-Diet, Print-Safe Hairline Metadata, Unified Sticky Deep Cu
     expect(warnEl.className).toContain('rounded-lg');
 
     rerender(
+      <Callout tone="warning" flush density="compact" data-testid="callout-specimen">
+        Flush warning strip
+      </Callout>
+    );
+    const flushWarnEl = screen.getByTestId('callout-specimen');
+    expect(flushWarnEl.className).toContain('rounded-none');
+    expect(flushWarnEl.className).toContain('border-x-0');
+    expect(flushWarnEl.className).toContain('border-t');
+    expect(flushWarnEl.className).toContain('bg-amber-500/10');
+    expect(flushWarnEl.className).toContain('text-zinc-200');
+
+    rerender(
       <Callout
         tone="error"
         title="Failure"
