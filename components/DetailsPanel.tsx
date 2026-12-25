@@ -28,7 +28,7 @@ import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOpti
 import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
-import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId, type UnifiedGlobalAudioState, type ZineNarrationChapterItem } from './AudioPreviewPlayer';
+import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId, normalizeHeroAudioTrackId, type PreviewDeckArtistCandidate, type UnifiedGlobalAudioState, type ZineNarrationChapterItem } from './AudioPreviewPlayer';
 import { translateAudioNarrationError } from '../services/errorTranslationLayer';
 import { ArtworkSwitcherPopover } from './ArtworkSwitcherPopover';
 import { searchWikimediaEditorialPhotos, fetchVerifiedWikidataArtistPhoto, formatAutoSeededZineCaption, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
@@ -7998,6 +7998,129 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             visibleZineAudioChapters,
         ]
     );
+
+    const visiblePreviewDeckArtists = useMemo<PreviewDeckArtistCandidate[]>(() => {
+        const sourceNodes = isMagazineViewOpen ? filteredAndSortedNodes : collapsedNavigableNodes;
+        if (!Array.isArray(sourceNodes) || sourceNodes.length === 0) return [];
+        const seen = new Set<string>();
+        const out: PreviewDeckArtistCandidate[] = [];
+
+        for (const node of sourceNodes) {
+            if (!node || node.type !== 'artist') continue;
+            const canonicalTrackId = normalizeHeroAudioTrackId(node.id);
+            if (!canonicalTrackId || seen.has(canonicalTrackId)) continue;
+            seen.add(canonicalTrackId);
+
+            const canonRaw = stripSceneNamespace(node.canonicalId || node.id);
+            const normId = normalizeArtistId(canonRaw);
+            const details =
+                detailsCache.get(node.id) ||
+                detailsCache.get(node.id.toLowerCase()) ||
+                detailsCache.get(normId) ||
+                null;
+            const heroTarget = resolveHeroPreviewTarget(details);
+            const isClassical = isPreRecordingClassicalComposer(
+                details?.details?.genre,
+                details?.details?.founded
+            );
+            const rawImg = typeof details?.imageUrl === 'string' && details.imageUrl.trim() && details.imageUrl !== 'not-found'
+                ? details.imageUrl.trim()
+                : null;
+
+            out.push({
+                node,
+                nodeId: node.id,
+                canonicalTrackId,
+                artistName: getArtistDisplayName(details, node) || cleanArtistDisplayName(node.label || canonRaw, graphData?.nodes),
+                artworkUrl: rawImg,
+                previewUrl: details?.previewUrl ?? null,
+                previewTrackName: details?.previewTrackName ?? null,
+                previewCollectionId: details?.previewCollectionId ?? null,
+                itunesArtistId: details?.itunesArtistId ?? null,
+                heroCollectionId: heroTarget.collectionId ?? null,
+                heroAlbumName: heroTarget.albumName ?? null,
+                isPreRecordingClassical: isClassical,
+            });
+        }
+        return out;
+    }, [isMagazineViewOpen, filteredAndSortedNodes, collapsedNavigableNodes, detailsCache, graphData?.nodes]);
+
+    const handleStepToPreviewArtist = useCallback(
+        (node: Node) => {
+            syncViewedIndexForNode(node);
+            if (isMagazineViewOpen || isCollapsed) {
+                if (onCollapsedStepNode) {
+                    onCollapsedStepNode(node);
+                } else {
+                    onNodeClick(node, true);
+                }
+                return;
+            }
+            onNodeClick(node, true);
+        },
+        [syncViewedIndexForNode, isMagazineViewOpen, isCollapsed, onCollapsedStepNode, onNodeClick]
+    );
+
+    const handleDeckPreviewResolved = useCallback(
+        (
+            nodeId: string,
+            resolved: {
+                previewUrl: string;
+                previewTrackName: string;
+                itunesArtistId?: number;
+                previewCollectionId?: number | null;
+            }
+        ) => {
+            const normId = normalizeArtistId(stripSceneNamespace(nodeId));
+            const target =
+                detailsCache.get(nodeId) ||
+                detailsCache.get(nodeId.toLowerCase()) ||
+                detailsCache.get(normId);
+            if (!target) return;
+            target.previewUrl = resolved.previewUrl;
+            target.previewTrackName = resolved.previewTrackName;
+            if (resolved.previewCollectionId && resolved.previewCollectionId > 0) {
+                target.previewCollectionId = resolved.previewCollectionId;
+            }
+            const isClassical = isPreRecordingClassicalComposer(
+                target.details?.genre,
+                target.details?.founded
+            );
+            if (resolved.itunesArtistId && !isClassical) {
+                target.itunesArtistId = resolved.itunesArtistId;
+            }
+        },
+        [detailsCache]
+    );
+
+    const handleNoPlayableNextPreview = useCallback(() => {
+        onShowToast?.('No more playable artist previews in this view.');
+    }, [onShowToast]);
+
+    useEffect(() => {
+        if (!isActive || isStaticMockup || visiblePreviewDeckArtists.length === 0) {
+            audioController.setPreviewDeckContext(null);
+            return;
+        }
+        audioController.setPreviewDeckContext({
+            projectId: effectiveZineProjectKey,
+            artists: visiblePreviewDeckArtists,
+            onStepToArtist: handleStepToPreviewArtist,
+            onPreviewResolved: handleDeckPreviewResolved,
+            onNoPlayableNext: handleNoPlayableNextPreview,
+        });
+        return () => {
+            audioController.setPreviewDeckContext(null);
+        };
+    }, [
+        isActive,
+        isStaticMockup,
+        effectiveZineProjectKey,
+        visiblePreviewDeckArtists,
+        handleStepToPreviewArtist,
+        handleDeckPreviewResolved,
+        handleNoPlayableNextPreview,
+    ]);
 
     const handleSaveAsPdf = useCallback(() => {
         if (typeof window === 'undefined' || typeof document === 'undefined') return;

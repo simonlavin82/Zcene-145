@@ -8269,9 +8269,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
                                         30s Preview State
                                     </span>
-                                    <span className="text-[10px] font-mono text-zinc-500">No Next Chapter button</span>
+                                    <span className="text-[10px] font-mono text-zinc-500">Manual Next Artist (no auto-advance)</span>
                                 </div>
-                                <div className="max-w-[360px] rounded-2xl p-2 bg-zinc-950/95 border border-zinc-700/90 shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center gap-2.5">
+                                <div className="max-w-[380px] rounded-2xl p-2 bg-zinc-950/95 border border-zinc-700/90 shadow-[0_12px_32px_rgba(0,0,0,0.75),0_2px_10px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] flex items-center gap-2.5">
                                     <div className="relative w-8 h-8 rounded-lg shrink-0 overflow-hidden bg-gradient-to-br from-amber-900/60 via-zinc-800 to-zinc-950 flex items-center justify-center">
                                         <span className="material-symbols-outlined !text-[16px] text-zinc-300/80">album</span>
                                         <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/12" />
@@ -8288,6 +8288,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <div className="flex items-center gap-1 shrink-0">
                                         <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-300 bg-zinc-900/60">
                                             <span className="material-symbols-outlined !text-[18px] leading-none">pause</span>
+                                        </span>
+                                        <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-300">
+                                            <span className="material-symbols-outlined !text-[18px] leading-none">skip_next</span>
                                         </span>
                                         <span className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-400">
                                             <span className="material-symbols-outlined !text-[18px] leading-none">close</span>
@@ -8334,9 +8337,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2 zcene-print-keep">
-                                <h4 className="text-sm font-medium text-white">Concentric Geometry &amp; Type Scale</h4>
+                                <h4 className="text-sm font-medium text-white">Concentric Geometry, Scrubbing &amp; Type Scale</h4>
                                 <p className="text-xs text-zinc-400 leading-relaxed">
-                                    Outer tray uses <code className="text-zinc-300 font-mono">rounded-2xl p-2</code> (16px = 8px + 8px) framing <code className="text-zinc-300 font-mono">w-8 h-8 rounded-lg</code> artwork and controls with invisible <code className="text-zinc-300 font-mono">before:inset-[-4px]</code> touch halos. Labels stay strictly on the governed scale (<code className="text-zinc-300 font-mono">text-xs</code> primary, <code className="text-zinc-300 font-mono">text-[10px]</code> secondary) above a <code className="text-zinc-300 font-mono">2px</code> Brand Yellow progress hairline. Quiet inline per-chapter Listen triggers use <code className="text-zinc-300 font-mono">h-7 px-2.5 rounded-xl</code> to match compact header utility controls.
+                                    Outer tray uses <code className="text-zinc-300 font-mono">rounded-2xl p-2</code> (16px = 8px + 8px) framing <code className="text-zinc-300 font-mono">w-8 h-8 rounded-lg</code> artwork and controls with invisible <code className="text-zinc-300 font-mono">before:inset-[-4px]</code> touch halos. Labels stay strictly on the governed scale (<code className="text-zinc-300 font-mono">text-xs</code> primary, <code className="text-zinc-300 font-mono">text-[10px]</code> secondary) above an interactive <code className="text-zinc-300 font-mono">role=&quot;slider&quot;</code> <code className="text-zinc-300 font-mono">2px</code> progress hairline (<code className="text-zinc-300 font-mono">3px</code> on hover/drag, invisible <code className="text-zinc-300 font-mono">before:-inset-y-2.5</code> touch target, release-commit drag scrubbing, arrow/Home/End keyboard nudging). Quiet inline per-chapter Listen triggers use <code className="text-zinc-300 font-mono">h-7 px-2.5 rounded-xl</code> to match compact header utility controls.
                                 </p>
                             </div>
                             <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2 zcene-print-keep">
@@ -8346,9 +8349,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 </p>
                             </div>
                             <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800 space-y-2 zcene-print-keep">
-                                <h4 className="text-sm font-medium text-white">Mutual Exclusion &amp; 0T Caching</h4>
+                                <h4 className="text-sm font-medium text-white">Mutual Exclusion, Manual Skip &amp; 0T Caching</h4>
                                 <p className="text-xs text-zinc-400 leading-relaxed">
-                                    Starting a 30s preview pauses active narration and keeps a resume bookmark; starting narration stops any active preview. Outbound YouTube/Bandcamp links, <code className="text-zinc-300 font-mono">beforeprint</code>, and Save as PDF stop all playback. Audio files are keyed by <code className="text-zinc-300 font-mono">sha256(voiceId + cleanedText)</code> over strictly the curated essay body (Personal Notes excluded) in Firebase Storage so Direct Hits, clones, and <code className="text-zinc-300 font-mono">/z/:id</code> guests stream cached chapters at zero cost.
+                                    Starting a 30s preview pauses active narration and keeps a resume bookmark; starting narration stops any active preview. 30s previews never auto-advance at clip end, while manual <code className="text-zinc-300 font-mono">skip_next</code> steps through the active Ordering A + pinned-first artist deck (bounded lookahead up to 3 uncached iTunes probes, hidden outside projects, at end of deck, or on Selected Works album tracks). Outbound YouTube/Bandcamp links, <code className="text-zinc-300 font-mono">beforeprint</code>, and Save as PDF stop all playback. Narration files are keyed by <code className="text-zinc-300 font-mono">sha256(voiceId + cleanedText)</code> over strictly the curated essay body (Personal Notes excluded) in Firebase Storage at zero cost for cached replays and <code className="text-zinc-300 font-mono">/z/:id</code> guests.
                                 </p>
                             </div>
                         </div>

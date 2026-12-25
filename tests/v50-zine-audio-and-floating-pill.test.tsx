@@ -44,7 +44,7 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-import { audioController, stopGlobalAudio } from '../components/AudioPreviewPlayer';
+import { audioController, stopGlobalAudio, MAX_PREVIEW_SKIP_LOOKAHEAD } from '../components/AudioPreviewPlayer';
 import { FloatingAudioPill } from '../components/FloatingAudioPill';
 import {
   ZineChapterListenButton,
@@ -591,6 +591,285 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(translateAudioNarrationError(new Error('Random TTS codec error'))).not.toContain(
         'Something unexpected interrupted this Zcene'
       );
+    });
+  });
+
+  describe('Interactive Progress Seek & Manual Next Artist Preview Skip', () => {
+    it('supports release-commit pointer drag scrubbing, pointercancel safety, keyboard seek, and clamping', () => {
+      render(
+        <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+      );
+
+      act(() => {
+        audioController.play('artist-1', 'https://audio-ssl.itunes.apple.com/a1.m4a', undefined, 'Track One', {
+          artistName: 'Artist One',
+        });
+      });
+
+      const audioEl = createdAudioInstances[0];
+      Object.defineProperty(audioEl, 'duration', { value: 30, configurable: true, writable: true });
+      Object.defineProperty(audioEl, 'currentTime', { value: 5, configurable: true, writable: true });
+      act(() => {
+        audioEl.dispatchEvent(new Event('loadedmetadata'));
+      });
+
+      const slider = screen.getByTestId('floating-audio-progress-slider');
+      slider.getBoundingClientRect = () =>
+        ({ left: 100, width: 200, top: 0, bottom: 2, right: 300, height: 2, x: 100, y: 0, toJSON: () => {} }) as DOMRect;
+
+      const seekSpy = vi.spyOn(audioController, 'seek');
+
+      // Drag updates visual fill on pointermove WITHOUT spamming seek()
+      fireEvent.pointerDown(slider, { pointerId: 1, clientX: 150 });
+      fireEvent.pointerMove(slider, { pointerId: 1, clientX: 200 });
+      expect(seekSpy).not.toHaveBeenCalled();
+      expect(screen.getByTestId('floating-audio-progress-fill')).toHaveStyle({ width: '50%' });
+
+      // Release commits seek cleanly once
+      fireEvent.pointerUp(slider, { pointerId: 1, clientX: 250 });
+      expect(seekSpy).toHaveBeenCalledTimes(1);
+      expect(seekSpy).toHaveBeenCalledWith(22.5);
+      expect(audioEl.currentTime).toBe(22.5);
+
+      // pointercancel aborts without committing seek
+      seekSpy.mockClear();
+      fireEvent.pointerDown(slider, { pointerId: 2, clientX: 120 });
+      fireEvent.pointerMove(slider, { pointerId: 2, clientX: 180 });
+      fireEvent.pointerCancel(slider, { pointerId: 2 });
+      expect(seekSpy).not.toHaveBeenCalled();
+
+      // Keyboard nudging (+2s preview, Home -> 0, End -> clamped safely below duration)
+      fireEvent.keyDown(slider, { key: 'ArrowRight' });
+      expect(audioEl.currentTime).toBe(24.5);
+      fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+      expect(audioEl.currentTime).toBe(22.5);
+      fireEvent.keyDown(slider, { key: 'Home' });
+      expect(audioEl.currentTime).toBe(0);
+      fireEvent.keyDown(slider, { key: 'End' });
+      expect(audioEl.currentTime).toBe(29.9);
+
+      // Safe no-op when duration is 0 / unavailable
+      Object.defineProperty(audioEl, 'duration', { value: 0, configurable: true, writable: true });
+      audioEl.currentTime = 4;
+      audioController.seek(20);
+      expect(audioEl.currentTime).toBe(4);
+      seekSpy.mockRestore();
+    });
+
+    it('never auto-advances 30s previews on ended even with a multi-artist deck registered', () => {
+      const onStepToArtist = vi.fn();
+      audioController.setPreviewDeckContext({
+        projectId: 'proj-no-auto',
+        artists: [
+          {
+            node: { id: 'scene-1::artist-1', type: 'artist', label: 'Artist One' },
+            nodeId: 'scene-1::artist-1',
+            canonicalTrackId: 'artist-1',
+            artistName: 'Artist One',
+            artworkUrl: null,
+            previewUrl: 'https://audio-ssl.itunes.apple.com/a1.m4a',
+          },
+          {
+            node: { id: 'scene-1::artist-2', type: 'artist', label: 'Artist Two' },
+            nodeId: 'scene-1::artist-2',
+            canonicalTrackId: 'artist-2',
+            artistName: 'Artist Two',
+            artworkUrl: null,
+            previewUrl: 'https://audio-ssl.itunes.apple.com/a2.m4a',
+          },
+        ],
+        onStepToArtist,
+      });
+
+      act(() => {
+        audioController.play('scene-1::artist-1', 'https://audio-ssl.itunes.apple.com/a1.m4a', undefined, 'One');
+      });
+
+      act(() => {
+        createdAudioInstances[0].dispatchEvent(new Event('ended'));
+      });
+
+      expect(onStepToArtist).not.toHaveBeenCalled();
+      expect(audioController.getUnifiedState().mode).toBe('idle');
+      expect(audioController.getUnifiedState().isVisible).toBe(false);
+      audioController.setPreviewDeckContext(null);
+    });
+
+    it('manually skips unplayable artists with bounded lookahead, syncs workspace, and preserves pill on NotAllowedError', async () => {
+      const onStepToArtist = vi.fn();
+      const onPreviewResolved = vi.fn();
+      const onNoPlayableNext = vi.fn();
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              wrapperType: 'track',
+              kind: 'song',
+              artistId: 222,
+              trackName: 'Resolved Song',
+              previewUrl: 'https://audio-ssl.itunes.apple.com/resolved-222.m4a',
+            },
+          ],
+        }),
+      });
+      global.fetch = fetchMock;
+
+      render(
+        <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+      );
+
+      audioController.setPreviewDeckContext({
+        projectId: 'proj-skip',
+        artists: [
+          {
+            node: { id: 'scene-1::artist-1', type: 'artist', label: 'First' },
+            nodeId: 'scene-1::artist-1',
+            canonicalTrackId: 'artist-1',
+            artistName: 'First',
+            artworkUrl: null,
+            previewUrl: 'https://audio-ssl.itunes.apple.com/first.m4a',
+          },
+          {
+            // No cached preview and no iTunes anchor -> skipped with 0 network calls
+            node: { id: 'scene-1::artist-unanchored', type: 'artist', label: 'Unanchored' },
+            nodeId: 'scene-1::artist-unanchored',
+            canonicalTrackId: 'artist-unanchored',
+            artistName: 'Unanchored',
+            artworkUrl: null,
+          },
+          {
+            node: { id: 'scene-1::artist-2', type: 'artist', label: 'Second' },
+            nodeId: 'scene-1::artist-2',
+            canonicalTrackId: 'artist-2',
+            artistName: 'Second',
+            artworkUrl: 'https://img.example.com/second.jpg',
+            itunesArtistId: 222,
+          },
+        ],
+        onStepToArtist,
+        onPreviewResolved,
+        onNoPlayableNext,
+      });
+
+      act(() => {
+        audioController.play('scene-1::artist-1', 'https://audio-ssl.itunes.apple.com/first.m4a', undefined, 'First Track', {
+          artistName: 'First',
+        });
+      });
+
+      const nextBtn = screen.getByTestId('floating-audio-next-artist');
+      expect(nextBtn).toBeInTheDocument();
+
+      // Simulate iOS NotAllowedError on async playback start
+      const notAllowedErr = new Error('Gesture expired');
+      notAllowedErr.name = 'NotAllowedError';
+      vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockRejectedValueOnce(notAllowedErr);
+
+      await act(async () => {
+        fireEvent.click(nextBtn);
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(onStepToArtist).toHaveBeenCalledWith(expect.objectContaining({ id: 'scene-1::artist-2' }));
+      });
+      expect(onPreviewResolved).toHaveBeenCalledWith(
+        'scene-1::artist-2',
+        expect.objectContaining({ previewUrl: 'https://audio-ssl.itunes.apple.com/resolved-222.m4a' })
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(onNoPlayableNext).not.toHaveBeenCalled();
+
+      // Pill stays visible with one-tap retry copy
+      expect(audioController.getUnifiedState().needsGestureRetry).toBe(true);
+      expect(screen.getByTestId('floating-audio-secondary-label')).toHaveTextContent('Tap play to listen');
+      expect(MAX_PREVIEW_SKIP_LOOKAHEAD).toBe(3);
+
+      audioController.setPreviewDeckContext(null);
+    });
+
+    it('hides skip_next outside projects, at end of deck, and on Selected Works album tracks, and notifies when no playable next exists', async () => {
+      const onNoPlayableNext = vi.fn();
+
+      render(
+        <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+      );
+
+      audioController.setPreviewDeckContext({
+        projectId: 'proj-hide',
+        artists: [
+          {
+            node: { id: 'scene-1::artist-1', type: 'artist', label: 'Artist 1' },
+            nodeId: 'scene-1::artist-1',
+            canonicalTrackId: 'artist-1',
+            artistName: 'Artist 1',
+            artworkUrl: null,
+            previewUrl: 'https://audio-ssl.itunes.apple.com/a1.m4a',
+          },
+          {
+            node: { id: 'scene-1::artist-last', type: 'artist', label: 'Last Artist' },
+            nodeId: 'scene-1::artist-last',
+            canonicalTrackId: 'artist-last',
+            artistName: 'Last Artist',
+            artworkUrl: null,
+          },
+        ],
+        onStepToArtist: vi.fn(),
+        onNoPlayableNext,
+      });
+
+      // 1. Selected Works album track -> skip_next hidden
+      act(() => {
+        audioController.play('scene-1::artist-1::album::0', 'https://audio-ssl.itunes.apple.com/alb.m4a', undefined, 'Album Cut');
+      });
+      expect(screen.queryByTestId('floating-audio-next-artist')).toBeNull();
+
+      // 2. Hero preview on final artist -> skip_next hidden
+      act(() => {
+        audioController.play('scene-1::artist-last', 'https://audio-ssl.itunes.apple.com/last.m4a', undefined, 'Last Cut');
+      });
+      expect(screen.queryByTestId('floating-audio-next-artist')).toBeNull();
+
+      // 3. Hero preview on artist-1 outside project (deck cleared) -> skip_next hidden
+      act(() => {
+        audioController.play('scene-1::artist-1', 'https://audio-ssl.itunes.apple.com/a1.m4a', undefined, 'First Cut');
+        audioController.setPreviewDeckContext(null);
+      });
+      expect(screen.queryByTestId('floating-audio-next-artist')).toBeNull();
+
+      // 4. Re-register deck with unplayable remaining artist -> calls onNoPlayableNext and stops cleanly
+      act(() => {
+        audioController.setPreviewDeckContext({
+          projectId: 'proj-hide',
+          artists: [
+            {
+              node: { id: 'scene-1::artist-1', type: 'artist', label: 'Artist 1' },
+              nodeId: 'scene-1::artist-1',
+              canonicalTrackId: 'artist-1',
+              artistName: 'Artist 1',
+              artworkUrl: null,
+              previewUrl: 'https://audio-ssl.itunes.apple.com/a1.m4a',
+            },
+            {
+              node: { id: 'scene-1::artist-last', type: 'artist', label: 'Last Artist' },
+              nodeId: 'scene-1::artist-last',
+              canonicalTrackId: 'artist-last',
+              artistName: 'Last Artist',
+              artworkUrl: null,
+            },
+          ],
+          onStepToArtist: vi.fn(),
+          onNoPlayableNext,
+        });
+      });
+
+      await act(async () => {
+        await audioController.nextPreviewArtist();
+      });
+      expect(onNoPlayableNext).toHaveBeenCalledTimes(1);
+      expect(audioController.getUnifiedState().mode).toBe('idle');
+      audioController.setPreviewDeckContext(null);
     });
   });
 });

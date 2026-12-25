@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { audioController, UnifiedGlobalAudioState } from './AudioPreviewPlayer';
 import { Spinner } from './Icons';
@@ -8,6 +8,13 @@ export interface FloatingAudioPillProps {
   isMobileWorkspace: boolean;
   isMobileZineOpen: boolean;
 }
+
+const formatSecondsCompact = (seconds: number): string => {
+  const safe = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+};
 
 /**
  * Unified Floating Audio Pill bound to the singleton GlobalAudioController.
@@ -23,6 +30,9 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
   isMobileZineOpen,
 }) => {
   const [state, setState] = useState<UnifiedGlobalAudioState>(() => audioController.getUnifiedState());
+  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
+  const isDraggingRef = useRef(false);
+  const sliderRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return audioController.subscribeUnified(setState);
@@ -37,14 +47,99 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
     };
   }, [state.isVisible, isMobileWorkspace]);
 
+  // Cancel any in-progress drag if audio stops or starts loading
+  useEffect(() => {
+    if (!state.isVisible || state.isLoading) {
+      isDraggingRef.current = false;
+      setScrubRatio(null);
+    }
+  }, [state.isVisible, state.isLoading]);
+
   if (!state.isVisible) {
     return null;
   }
 
   const isNarration = state.mode === 'narration';
   const showNextChapter = isNarration && state.chapterCount > 1;
+  const showNextPreview = !isNarration && state.hasNextPreviewArtist;
+  const canSeek = !state.isLoading && Number.isFinite(state.duration) && state.duration > 0;
+
   const progressPct =
     state.duration > 0 ? Math.min(100, Math.max(0, (state.currentTime / state.duration) * 100)) : 0;
+  const displayedPct = scrubRatio !== null ? Math.min(100, Math.max(0, scrubRatio * 100)) : progressPct;
+  const displayedTime =
+    scrubRatio !== null && canSeek ? scrubRatio * state.duration : state.currentTime;
+
+  const computeRatioFromClientX = (clientX: number): number => {
+    const rect = sliderRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) {
+      return scrubRatio ?? 0;
+    }
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canSeek) return;
+    e.preventDefault();
+    isDraggingRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {}
+    setScrubRatio(computeRatioFromClientX(e.clientX));
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current || !canSeek) return;
+    setScrubRatio(computeRatioFromClientX(e.clientX));
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+      }
+    } catch {}
+    const rect = sliderRef.current?.getBoundingClientRect();
+    const finalRatio =
+      rect && rect.width > 0
+        ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width))
+        : (scrubRatio ?? 0);
+    setScrubRatio(null);
+    if (canSeek) {
+      audioController.seek(finalRatio * state.duration);
+    }
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+      }
+    } catch {}
+    setScrubRatio(null);
+  };
+
+  const handleSeekKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!canSeek) return;
+    const step = isNarration ? 5 : 2;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      audioController.seek(state.currentTime + step);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      audioController.seek(state.currentTime - step);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      audioController.seek(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      audioController.seek(state.duration);
+    }
+  };
 
   const mobileBottomClass = isMobileZineOpen
     ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
@@ -94,7 +189,7 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
           </div>
         )}
 
-        {/* Center: Governed typography (text-xs primary, text-[10px] secondary) + 2px #F6E468 progress hairline */}
+        {/* Center: Governed typography (text-xs primary, text-[10px] secondary) + interactive 2px #F6E468 progress hairline */}
         <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
           <div className="flex flex-col min-w-0 leading-tight">
             <span
@@ -111,16 +206,47 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
             </span>
           </div>
           <div
-            data-testid="floating-audio-progress-track"
-            className="h-[2px] w-full rounded-full bg-zinc-800 overflow-hidden"
+            ref={sliderRef}
+            data-testid="floating-audio-progress-slider"
+            role="slider"
+            tabIndex={canSeek ? 0 : -1}
+            aria-label="Seek audio position"
+            aria-valuemin={0}
+            aria-valuemax={Math.max(0, Math.round(state.duration))}
+            aria-valuenow={Math.max(0, Math.round(displayedTime))}
+            aria-valuetext={`${formatSecondsCompact(displayedTime)} of ${formatSecondsCompact(state.duration)}`}
+            aria-disabled={!canSeek ? true : undefined}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
+            onKeyDown={handleSeekKeyDown}
+            className={`group/seek relative w-full h-[2px] flex items-center rounded-full touch-none select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/70 ${
+              canSeek ? "cursor-pointer before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-['']" : 'cursor-default'
+            }`}
           >
             <div
-              data-testid="floating-audio-progress-fill"
-              className={`h-full bg-primary transition-[width] duration-150 ease-linear ${
-                state.isLoading ? 'w-2/5 animate-pulse' : ''
+              data-testid="floating-audio-progress-track"
+              className={`w-full rounded-full bg-zinc-800 overflow-hidden transition-[height] duration-150 ${
+                scrubRatio !== null
+                  ? 'h-[3px]'
+                  : canSeek
+                    ? 'h-[2px] group-hover/seek:h-[3px]'
+                    : 'h-[2px]'
               }`}
-              style={state.isLoading ? undefined : { width: `${progressPct}%` }}
-            />
+            >
+              <div
+                data-testid="floating-audio-progress-fill"
+                className={`h-full bg-primary ${
+                  state.isLoading
+                    ? 'w-2/5 animate-pulse'
+                    : scrubRatio !== null
+                      ? ''
+                      : 'transition-[width] duration-150 ease-linear'
+                }`}
+                style={state.isLoading ? undefined : { width: `${displayedPct}%` }}
+              />
+            </div>
           </div>
         </div>
 
@@ -133,14 +259,14 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
             onClick={() => audioController.togglePlayPause()}
             aria-label={
               state.isLoading
-                ? 'Preparing audio narration'
+                ? (isNarration ? 'Preparing audio narration' : 'Finding next preview')
                 : state.isPlaying
                   ? 'Pause audio'
                   : 'Play audio'
             }
             title={
               state.isLoading
-                ? 'Preparing audio...'
+                ? (isNarration ? 'Preparing audio...' : 'Finding next preview...')
                 : state.isPlaying
                   ? 'Pause'
                   : 'Play'
@@ -164,6 +290,20 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
               onClick={() => audioController.nextChapter()}
               aria-label="Next chapter"
               title={state.hasNextChapter ? 'Next chapter' : 'Final chapter'}
+              className="w-8 h-8 rounded-lg relative before:absolute before:inset-[-4px] before:content-[''] flex items-center justify-center text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
+            >
+              <span className="material-symbols-outlined !text-[18px] leading-none">skip_next</span>
+            </button>
+          )}
+
+          {showNextPreview && (
+            <button
+              type="button"
+              data-testid="floating-audio-next-artist"
+              disabled={state.isLoading}
+              onClick={() => audioController.nextPreviewArtist()}
+              aria-label="Next artist preview"
+              title="Next artist preview"
               className="w-8 h-8 rounded-lg relative before:absolute before:inset-[-4px] before:content-[''] flex items-center justify-center text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 transition-colors cursor-pointer disabled:opacity-30 disabled:pointer-events-none"
             >
               <span className="material-symbols-outlined !text-[18px] leading-none">skip_next</span>
