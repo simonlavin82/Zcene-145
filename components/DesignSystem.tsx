@@ -8310,7 +8310,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                     <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
                                         <div className="flex flex-col min-w-0 leading-tight">
-                                            <span className="text-xs font-medium text-white truncate leading-tight">Scene 1: Midwest Emo Roots</span>
+                                            <span className="text-xs font-medium text-white truncate leading-tight">Scene 1 · Midwest Emo Roots</span>
                                             <span className="text-[10px] text-zinc-400 truncate leading-tight mt-0.5">90s DIY Underground</span>
                                         </div>
                                         <div className="h-[2px] w-full rounded-full bg-zinc-800 overflow-hidden">

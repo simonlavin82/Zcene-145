@@ -130,15 +130,20 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
     );
 };
 
-export const Spinner: React.FC<{ size?: 'sm' | 'md' | 'lg'; className?: string }> = ({ size = 'md', className = '' }) => {
+export const Spinner: React.FC<{ size?: 'xs' | 'sm' | 'md' | 'lg'; tone?: 'default' | 'primary'; className?: string }> = ({ size = 'md', tone = 'default', className = '' }) => {
     const sizeClasses = {
+        xs: 'w-3.5 h-3.5 border-[1.5px]',
         sm: 'w-4 h-4 border-2',
         md: 'w-8 h-8 border-2',
         lg: 'w-12 h-12 border-4',
     };
+    const toneClasses = {
+        default: 'border-zinc-600 border-t-zinc-200',
+        primary: 'border-primary/30 border-t-primary',
+    };
 
     return (
-        <div className={`animate-spin rounded-full border-zinc-600 border-t-zinc-200 ${sizeClasses[size]} ${className}`} role="status">
+        <div className={`animate-spin rounded-full shrink-0 ${toneClasses[tone]} ${sizeClasses[size]} ${className}`} role="status">
             <span className="sr-only">Loading...</span>
         </div>
     );

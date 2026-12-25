@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.translateToast = exports.translateError = exports.TOAST_MAPPING_RULES = exports.ERROR_MAPPING_RULES = exports.ZceneError = void 0;
+exports.translateToast = exports.translateAudioNarrationError = exports.translateError = exports.TOAST_MAPPING_RULES = exports.ERROR_MAPPING_RULES = exports.ZceneError = void 0;
 class ZceneError extends Error {
     severity;
     userFriendlyMessage;
@@ -271,6 +271,32 @@ const translateError = (error) => {
     return new ZceneError(rawMessage, 'system', "Something unexpected interrupted this Zcene before it could finish. Our team has been alerted so we can look into it.", error);
 };
 exports.translateError = translateError;
+/**
+ * Translates Zine audio narration errors into clear, audio-specific toast copy
+ * without falling back to the curation-interrupted message.
+ */
+const translateAudioNarrationError = (error) => {
+    const rawMessage = error?.message || String(error || '');
+    const code = String(error?.code || '').toLowerCase();
+    if (rawMessage.includes('TTS_DAILY_LIMIT_REACHED')) {
+        return 'Daily audio narration limit reached. Already-cached chapters remain free to play.';
+    }
+    if (code === 'unauthenticated' ||
+        code === 'functions/unauthenticated' ||
+        /sign in/i.test(rawMessage)) {
+        return 'Please sign in to generate audio narration.';
+    }
+    if (/temporarily unavailable/i.test(rawMessage)) {
+        return 'Audio narration is temporarily unavailable. Please try again later.';
+    }
+    if (code === 'unavailable' ||
+        code === 'functions/unavailable' ||
+        /failed to fetch|networkerror|network|timeout|offline/i.test(rawMessage)) {
+        return 'Could not load audio narration. Check your connection and try again.';
+    }
+    return 'Could not play audio narration right now. Please try again.';
+};
+exports.translateAudioNarrationError = translateAudioNarrationError;
 /**
  * Maps toast alerts and messages to the "Expert Curator" voice with UK English spelling.
  */

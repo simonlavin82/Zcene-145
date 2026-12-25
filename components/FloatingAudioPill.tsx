@@ -148,7 +148,7 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
             className="w-8 h-8 rounded-lg relative before:absolute before:inset-[-4px] before:content-[''] flex items-center justify-center text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
           >
             {state.isLoading ? (
-              <Spinner className="w-3.5 h-3.5 text-primary" />
+              <Spinner size="sm" tone="primary" />
             ) : (
               <span className="material-symbols-outlined !text-[18px] leading-none">
                 {state.isPlaying ? 'pause' : 'play_arrow'}

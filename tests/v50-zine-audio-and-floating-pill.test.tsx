@@ -56,6 +56,8 @@ import {
   resolveZineChapterAudio,
 } from '../services/zineAudioService';
 import { StyleGuidePage } from '../components/DesignSystem';
+import { Spinner } from '../components/Icons';
+import { translateAudioNarrationError } from '../services/errorTranslationLayer';
 
 describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', () => {
   const createdAudioInstances: HTMLAudioElement[] = [];
@@ -467,6 +469,119 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       );
       expect(pillSrc).not.toContain('text-[11px]');
       expect(pillSrc).not.toContain('\u2014');
+    });
+
+    it('sizes narration Spinner crisply (xs/sm primary) without altering default md Spinner', async () => {
+      const { rerender } = render(<Spinner />);
+      const defaultSpinner = screen.getByRole('status');
+      expect(defaultSpinner.className).toContain('w-8');
+      expect(defaultSpinner.className).toContain('h-8');
+      expect(defaultSpinner.className).toContain('border-t-zinc-200');
+
+      rerender(<Spinner size="xs" tone="primary" />);
+      const xsSpinner = screen.getByRole('status');
+      expect(xsSpinner.className).toContain('w-3.5');
+      expect(xsSpinner.className).toContain('h-3.5');
+      expect(xsSpinner.className).toContain('border-t-primary');
+      expect(xsSpinner.className).not.toContain('w-8');
+
+      rerender(
+        <ZineChapterListenButton
+          chapterId="scene-1"
+          testId="zine-chapter-listen-loading"
+          ariaLabel="Preparing Scene 1"
+          isPlaying={false}
+          isPaused={false}
+          isLoading={true}
+          onClick={() => {}}
+        />
+      );
+      const chapterBtn = screen.getByTestId('zine-chapter-listen-loading');
+      const chapterSpinner = chapterBtn.querySelector('[role="status"]');
+      expect(chapterSpinner?.className).toContain('w-3.5');
+      expect(chapterSpinner?.className).toContain('border-t-primary');
+      expect(chapterSpinner?.className).not.toContain('w-8');
+
+      // Pill loading state uses sm (16px) primary Spinner
+      mockGetDownloadURL.mockImplementationOnce(() => new Promise(() => {}));
+      rerender(
+        <FloatingAudioPill isSmallScreen={false} isMobileWorkspace={false} isMobileZineOpen={false} />
+      );
+      act(() => {
+        void audioController.playNarrationQueue({
+          projectId: 'proj-spin',
+          zceneTitle: 'Radiohead + Madball',
+          chapters: [
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              chapterLabel: 'Scene 1 · Widescreen Alt Rock',
+              rawMarkdown: 'A pending cold synthesis essay for testing the crisp spinner size in the floating audio pill.',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      await waitFor(() => {
+        const playBtn = screen.getByTestId('floating-audio-play-pause');
+        const pillSpinner = playBtn.querySelector('[role="status"]');
+        expect(pillSpinner).not.toBeNull();
+        expect(pillSpinner?.className).toContain('w-4');
+        expect(pillSpinner?.className).toContain('h-4');
+        expect(pillSpinner?.className).toContain('border-t-primary');
+        expect(pillSpinner?.className).not.toContain('w-8');
+      });
+    });
+
+    it('uses calm mixed-case chapter labels and audio-specific error fallback copy', () => {
+      const chapters = buildZineAudioChapters({
+        scenes: [
+          {
+            sceneId: 'scene-1',
+            sceneIndex: 0,
+            customName: 'Widescreen Alt Rock',
+            synthesisRationale: 'Curated essay paragraph for scene one covering widescreen alternative rock.',
+            graphData: { nodes: [] },
+          } as any,
+          {
+            sceneId: 'scene-2',
+            sceneIndex: 1,
+            synthesisRationale: 'Curated essay paragraph for scene two covering underground crossover roots.',
+            graphData: { nodes: [] },
+          } as any,
+        ],
+        sanitizedOverarchingRationale:
+          'Overarching Zine essay connecting both curated scenes across independent labels.',
+        sanitizedSingleRationale: '',
+        activeSceneFilterKey: null,
+        activeOverlapSceneKeys: null,
+        isAllBridgesFilterActive: false,
+        singleSceneTitle: 'Demo',
+        getSceneChapterTitle: (s, idx) => s.customName || `Scene ${idx + 1}`,
+      });
+
+      expect(chapters.map((c) => c.chapterLabel)).toEqual([
+        'Overarching Zine',
+        'Scene 1 · Widescreen Alt Rock',
+        'Scene 2',
+      ]);
+
+      expect(translateAudioNarrationError(new Error('TTS_DAILY_LIMIT_REACHED: cap hit'))).toBe(
+        'Daily audio narration limit reached. Already-cached chapters remain free to play.'
+      );
+      expect(translateAudioNarrationError({ code: 'functions/unauthenticated', message: 'Denied' })).toBe(
+        'Please sign in to generate audio narration.'
+      );
+      expect(translateAudioNarrationError(new Error('Failed to fetch'))).toBe(
+        'Could not load audio narration. Check your connection and try again.'
+      );
+      expect(translateAudioNarrationError(new Error('Random TTS codec error'))).toBe(
+        'Could not play audio narration right now. Please try again.'
+      );
+      expect(translateAudioNarrationError(new Error('Random TTS codec error'))).not.toContain(
+        'Something unexpected interrupted this Zcene'
+      );
     });
   });
 });

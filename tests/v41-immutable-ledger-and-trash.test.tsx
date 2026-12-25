@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('48 test suites (1234 unit/integration tests');
+      expect(runbookContent).toContain('48 test suites (1236 unit/integration tests');
+      expect(runbookContent).not.toContain('48 test suites (1234 unit/integration tests');
+      expect(runbookContent).not.toContain('1234 unit/integration tests');
       expect(runbookContent).not.toContain('46 test suites (1215 unit/integration tests');
       expect(runbookContent).not.toContain('1215 unit/integration tests');
       expect(runbookContent).not.toContain('46 test suites (1213 unit/integration tests');
@@ -938,6 +940,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).toContain('npx vitest run tests/v49_11-fluid-crates-and-route.test.tsx');
       expect(runbookContent).toContain('cd functions && npx vitest run tests/preFlightTechnicalRefund.test.ts');
       expect(runbookContent).toContain('npx vitest run tests/v49_12-preflight-technical-refund.test.tsx');
+      expect(runbookContent).toContain('cd functions && npx vitest run tests/synthesizeZineAudio.test.ts');
+      expect(runbookContent).toContain('npx vitest run tests/v50-zine-audio-and-floating-pill.test.tsx');
       expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');
@@ -998,6 +1002,10 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         expect(docSurface).toContain('buildArtistSearchTokens');
         expect(docSurface).toContain('normalizeScraperArtistName');
         expect(docSurface).toContain('The Chesterf!elds');
+        expect(docSurface).toContain('synthesizeZineAudio');
+        expect(docSurface).toContain('FloatingAudioPill');
+        expect(docSurface).toContain('ttsDailyUsage');
+        expect(docSurface).not.toContain('zero extra global UI');
         expect(docSurface).not.toContain('Kindred');
         expect(docSurface).not.toContain('Curation in Progress');
       }

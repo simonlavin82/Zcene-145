@@ -29,7 +29,7 @@ import { Pin } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId, type UnifiedGlobalAudioState, type ZineNarrationChapterItem } from './AudioPreviewPlayer';
-import { translateError } from '../services/errorTranslationLayer';
+import { translateAudioNarrationError } from '../services/errorTranslationLayer';
 import { ArtworkSwitcherPopover } from './ArtworkSwitcherPopover';
 import { searchWikimediaEditorialPhotos, fetchVerifiedWikidataArtistPhoto, formatAutoSeededZineCaption, type WikimediaPhotoCandidate } from '../services/wikimediaImageService';
 import {
@@ -4348,7 +4348,7 @@ export const ZineChapterListenButton: React.FC<ZineChapterListenButtonProps> = (
         >
             {isLoading ? (
                 <>
-                    <Spinner className="w-3 h-3 text-primary" />
+                    <Spinner size="xs" tone="primary" />
                     <span>Preparing...</span>
                 </>
             ) : (
@@ -4413,10 +4413,18 @@ export function buildZineAudioChapters({
                 );
                 if (!cleanedMarkdown || cleanedMarkdown.trim().length < 20) return;
                 const chapterTitle = getSceneChapterTitle(scene, idx);
+                const sceneOrdinal =
+                    (typeof scene?.sceneIndex === 'number' && Number.isFinite(scene.sceneIndex) && scene.sceneIndex >= 0
+                        ? Math.floor(scene.sceneIndex)
+                        : idx) + 1;
+                const scenePrefix = `Scene ${sceneOrdinal}`;
+                const trimmedTitle = (chapterTitle || '').trim();
+                const isRedundantDefault =
+                    !trimmedTitle || trimmedTitle.toLowerCase() === scenePrefix.toLowerCase();
                 chapters.push({
                     id: sceneKey,
                     sectionKey: sceneKey,
-                    chapterLabel: `${formatZineSceneBadgeLabel(scene, idx)}: ${chapterTitle}`,
+                    chapterLabel: isRedundantDefault ? scenePrefix : `${scenePrefix} · ${trimmedTitle}`,
                     rawMarkdown: cleanedMarkdown,
                 });
             });
@@ -7910,8 +7918,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     }, [onShowToast]);
 
     const handleNarrationError = useCallback((err: unknown) => {
-        const translated = translateError(err);
-        onShowToast?.(translated.userFriendlyMessage || 'Unable to play audio narration right now.');
+        onShowToast?.(translateAudioNarrationError(err));
     }, [onShowToast]);
 
     const startOrToggleZineChapter = useCallback(
@@ -8145,7 +8152,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     }
                                 >
                                     {isCurrentZineNarrationLoading ? (
-                                        <Spinner className="w-4 h-4 text-primary" />
+                                        <Spinner size="xs" tone="primary" />
                                     ) : (
                                         <span className="material-symbols-outlined !text-[18px]">
                                             {isCurrentZineNarrationPlaying
@@ -8251,7 +8258,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             }
                                         >
                                             {isCurrentZineNarrationLoading ? (
-                                                <Spinner className="w-3.5 h-3.5 text-primary" />
+                                                <Spinner size="xs" tone="primary" />
                                             ) : (
                                                 <span className="material-symbols-outlined !text-[18px] -ml-0.5">
                                                     {isCurrentZineNarrationPlaying

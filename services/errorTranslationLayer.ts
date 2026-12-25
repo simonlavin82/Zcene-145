@@ -290,6 +290,38 @@ export const translateError = (error: any): ZceneError => {
 };
 
 /**
+ * Translates Zine audio narration errors into clear, audio-specific toast copy
+ * without falling back to the curation-interrupted message.
+ */
+export const translateAudioNarrationError = (error: unknown): string => {
+  const rawMessage = (error as any)?.message || String(error || '');
+  const code = String((error as any)?.code || '').toLowerCase();
+
+  if (rawMessage.includes('TTS_DAILY_LIMIT_REACHED')) {
+    return 'Daily audio narration limit reached. Already-cached chapters remain free to play.';
+  }
+  if (
+    code === 'unauthenticated' ||
+    code === 'functions/unauthenticated' ||
+    /sign in/i.test(rawMessage)
+  ) {
+    return 'Please sign in to generate audio narration.';
+  }
+  if (/temporarily unavailable/i.test(rawMessage)) {
+    return 'Audio narration is temporarily unavailable. Please try again later.';
+  }
+  if (
+    code === 'unavailable' ||
+    code === 'functions/unavailable' ||
+    /failed to fetch|networkerror|network|timeout|offline/i.test(rawMessage)
+  ) {
+    return 'Could not load audio narration. Check your connection and try again.';
+  }
+
+  return 'Could not play audio narration right now. Please try again.';
+};
+
+/**
  * Maps toast alerts and messages to the "Expert Curator" voice with UK English spelling.
  */
 export const translateToast = (message: string): string => {
