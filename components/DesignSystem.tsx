@@ -4472,7 +4472,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <span className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest block">Curation Personal Note (max-w-lg)</span>
-                                                <span className="text-xs text-zinc-400">Optional top-level Project Personal Note opened after Confirm &amp; Generate while cloud curation runs. Reuses the governed PersonalNoteComposer primitive (0/600 counter, clear &times;, voice dictation).</span>
+                                                <span className="text-xs text-zinc-400">Optional top-level Project Personal Note for first-time initial builds (both Direct Cache Hits and cloud curations; never on updates, add-scene runs, forks, or shared views). Reuses the governed PersonalNoteComposer primitive (0/600 counter, clear &times;, voice dictation) with 1-click Open Zcene dismissal when ready.</span>
                                             </div>
                                             <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
                                                 {(['curating', 'ready'] as const).map((phase) => (

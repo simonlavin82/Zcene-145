@@ -1979,6 +1979,7 @@ const App: React.FC = () => {
   const curationNoteStateRef = useRef<CurationPersonalNoteState | null>(null);
   const curationNoteSessionCounterRef = useRef<number>(0);
   const curationNoteActivityRef = useRef<{ hasText: boolean; isDictating: boolean }>({ hasText: false, isDictating: false });
+  const curationNoteEligibleForRunRef = useRef<boolean>(false);
   useEffect(() => { curationNoteStateRef.current = curationNoteState; }, [curationNoteState]);
   const [pendingAuthAction, setPendingAuthAction] = useState<{ type: string; payload: any } | null>(null);
   const [tokenConfirmation, setTokenConfirmation] = useState<{
@@ -4389,13 +4390,15 @@ const App: React.FC = () => {
   }, [applySceneZineTransform, syncOverarchingHistoryCustomizations]);
 
   const discardCurationPersonalNote = useCallback(() => {
+    curationNoteEligibleForRunRef.current = false;
     curationNoteActivityRef.current = { hasText: false, isDictating: false };
     curationNoteStateRef.current = null;
     setCurationNoteState(null);
   }, []);
 
   const openCurationPersonalNoteForJob = useCallback((targetProjectId: string | null) => {
-    // Safeguard 1: Skip if project already has a saved Project Personal Note
+    // First-time initial curation only (latched on Pass 1; never shown on updates, add-scene, forks, or shares)
+    if (!curationNoteEligibleForRunRef.current) return;
     if (normalizeZineIntro(overarchingZineIntroRef.current)) return;
     const existing = curationNoteStateRef.current;
     if (existing && existing.isOpen && existing.projectId === targetProjectId) return;
@@ -4428,6 +4431,7 @@ const App: React.FC = () => {
   }, [user, isGuest, syncOverarchingHistoryCustomizations]);
 
   const handleCurationFinishedForPersonalNote = useCallback((completedProjectId: string | null) => {
+    curationNoteEligibleForRunRef.current = false;
     const state = curationNoteStateRef.current;
     if (!state) return;
     if (state.projectId && completedProjectId && state.projectId !== completedProjectId) return;
@@ -4439,16 +4443,14 @@ const App: React.FC = () => {
       return;
     }
 
-    // Active drafting path: hold modal open so user is never cut off mid-sentence
-    const { hasText, isDictating } = curationNoteActivityRef.current;
-    if (state.isOpen && (hasText || isDictating)) {
+    // Simple ready transition: hold open so user clicks Open Zcene or Save & Open Zcene (no auto-close timing)
+    if (state.isOpen) {
       const readyState: CurationPersonalNoteState = { ...state, phase: 'ready' };
       curationNoteStateRef.current = readyState;
       setCurationNoteState(readyState);
       return;
     }
 
-    // Untouched path: auto-close cleanly and reveal the completed Zcene
     discardCurationPersonalNote();
   }, [attachCompletedCurationPersonalNote, discardCurationPersonalNote]);
 
@@ -6969,6 +6971,20 @@ const App: React.FC = () => {
       graphToEnhance = null;
     }
 
+    // Latch first-time initial curation eligibility on Pass 1 before any mutations or Pass 2 disambiguation re-entry
+    if (!bypassDisambiguation) {
+      const hasAnyMappedSceneOnBoard =
+        (scenesRef.current || []).some((s) => (s.graphData?.nodes?.length ?? 0) > 0) ||
+        Boolean(graphDataRef.current?.nodes && graphDataRef.current.nodes.length > 0);
+      curationNoteEligibleForRunRef.current =
+        !isViewingShare &&
+        !isRegeneration &&
+        !graphToEnhance &&
+        !pendingForkOriginIdRef.current &&
+        !hasAnyMappedSceneOnBoard &&
+        !normalizeZineIntro(overarchingZineIntroRef.current);
+    }
+
     const departingDiscoveryFilters = sanitizeDiscoveryFilters(overrideFilters || discoveryFilters);
     // V43.1: Sandbox mode is reserved for the local sandbox project only — never aliased to live synthesis.
     const isSandboxMode = currentProjectId === 'sandbox-project-1';
@@ -8216,15 +8232,23 @@ const App: React.FC = () => {
             resetAbortedPreFlightState();
             return;
           }
+          const directHitProjectId = explicitProjectId || currentProjectIdRef.current || currentProjectId || null;
+          openCurationPersonalNoteForJob(directHitProjectId);
           await applyLocalTopologyHit(artistList[0], singleCacheDocData, artistList, artists, explicitProjectId, lockedTargetSceneId);
-          // Multi-scene Direct Hit with queued overarching_only cloud job: open Personal Note modal
-          if (activeJobIdRef.current) {
-            openCurationPersonalNoteForJob(explicitProjectId || currentProjectIdRef.current || currentProjectId || null);
+          const resolvedDirectHitProjectId = explicitProjectId || currentProjectIdRef.current || currentProjectId || directHitProjectId;
+          if (resolvedDirectHitProjectId && curationNoteStateRef.current && !curationNoteStateRef.current.projectId) {
+            const boundState: CurationPersonalNoteState = {
+              ...curationNoteStateRef.current,
+              projectId: resolvedDirectHitProjectId,
+            };
+            curationNoteStateRef.current = boundState;
+            setCurationNoteState(boundState);
           }
           isHydratingSessionRef.current = false;
           isProjectLoadingRef.current = false;
           if (!activeJobIdRef.current) {
             setIsLoading(false);
+            handleCurationFinishedForPersonalNote(resolvedDirectHitProjectId);
           }
           return;
       }
@@ -9602,8 +9626,8 @@ const App: React.FC = () => {
         scenesRef.current = synchronizedScenesForJob;
         setScenes(synchronizedScenesForJob);
 
-        // Safeguards 3 & 4: Open optional Project Personal Note modal strictly after Box 4 and Pass 2 disambiguation settle,
-        // right as the background cloud curation job begins (never on sub-second single-scene Direct Cache Hits).
+        // Open optional Project Personal Note modal strictly on eligible first-time builds
+        // after Box 4 and Pass 2 disambiguation settle.
         openCurationPersonalNoteForJob(activeProjId || explicitProjectId || currentProjectIdRef.current || currentProjectId || null);
 
         graphPromise = generateGraphDataViaCloudJob(

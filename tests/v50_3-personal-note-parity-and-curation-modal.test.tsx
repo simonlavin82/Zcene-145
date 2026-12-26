@@ -297,7 +297,7 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
   });
 
   describe('3. CurationPersonalNoteModal States & Draft Protection', () => {
-    it('supports curating and ready phases, blocks accidental backdrop/Escape dismissal while drafting, and allows explicit Skip', () => {
+    it('supports curating and ready phases, instant copy, 1-click Open Zcene when empty, and draft protection while drafting', () => {
       const onSaveNote = vi.fn();
       const onSkip = vi.fn();
       const onDraftActivityChange = vi.fn();
@@ -306,14 +306,14 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
         <CurationPersonalNoteModal
           isOpen
           phase="curating"
-          expectedSpeed="deep"
+          expectedSpeed="instant"
           onDraftActivityChange={onDraftActivityChange}
           onSaveNote={onSaveNote}
           onSkip={onSkip}
         />
       );
 
-      expect(screen.getByTestId('curation-note-progress-status')).toBeInTheDocument();
+      expect(screen.getByTestId('curation-note-progress-status')).toHaveTextContent('Loading your Zcene now.');
       expect(screen.getByTestId('curation-note-skip-btn')).toHaveTextContent('Skip');
       expect(screen.getByTestId('curation-note-save-btn')).toHaveTextContent('Save Note');
       expect(screen.getByTestId('curation-note-save-btn')).toBeDisabled();
@@ -326,7 +326,26 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       fireEvent.click(backdrop);
       expect(onSkip).toHaveBeenCalledTimes(2);
 
-      // Type text -> draft protection blocks backdrop & Escape
+      // Ready phase with empty draft shows single 1-click Open Zcene primary button
+      rerender(
+        <CurationPersonalNoteModal
+          isOpen
+          phase="ready"
+          expectedSpeed="instant"
+          onDraftActivityChange={onDraftActivityChange}
+          onSaveNote={onSaveNote}
+          onSkip={onSkip}
+        />
+      );
+      expect(screen.getByTestId('curation-note-ready-status')).toHaveTextContent('Your Zcene is ready');
+      expect(screen.getByTestId('curation-note-open-btn')).toHaveTextContent('Open Zcene');
+      expect(screen.queryByTestId('curation-note-save-btn')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('curation-note-skip-btn')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('curation-note-open-btn'));
+      expect(onSkip).toHaveBeenCalledTimes(3);
+
+      // Type text -> switches to Skip & Open + Save & Open Zcene, and blocks backdrop & Escape
       const input = screen.getByTestId('curation-personal-note-input') as HTMLTextAreaElement;
       fireEvent.change(input, { target: { value: 'Drafted during curation' } });
       expect(onDraftActivityChange).toHaveBeenLastCalledWith({
@@ -334,27 +353,13 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
         isDictating: false,
         draftText: 'Drafted during curation',
       });
+      expect(screen.getByTestId('curation-note-skip-btn')).toHaveTextContent('Skip & Open');
+      expect(screen.getByTestId('curation-note-save-btn')).toHaveTextContent('Save & Open Zcene');
       expect(screen.getByTestId('curation-note-save-btn')).toBeEnabled();
 
       fireEvent.keyDown(window, { key: 'Escape' });
       fireEvent.click(backdrop);
-      expect(onSkip).toHaveBeenCalledTimes(2);
-
-      // Transition to ready phase while user is drafting
-      rerender(
-        <CurationPersonalNoteModal
-          isOpen
-          phase="ready"
-          expectedSpeed="deep"
-          onDraftActivityChange={onDraftActivityChange}
-          onSaveNote={onSaveNote}
-          onSkip={onSkip}
-        />
-      );
-
-      expect(screen.getByTestId('curation-note-ready-status')).toHaveTextContent('Your Zcene is ready');
-      expect(screen.getByTestId('curation-note-skip-btn')).toHaveTextContent('Skip & Open');
-      expect(screen.getByTestId('curation-note-save-btn')).toHaveTextContent('Save & Open Zcene');
+      expect(onSkip).toHaveBeenCalledTimes(3);
 
       // Explicit Save & Open Zcene flushes normalized note
       fireEvent.click(screen.getByTestId('curation-note-save-btn'));
@@ -362,7 +367,7 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
 
       // Explicit Skip & Open still dismisses even with text
       fireEvent.click(screen.getByTestId('curation-note-skip-btn'));
-      expect(onSkip).toHaveBeenCalledTimes(3);
+      expect(onSkip).toHaveBeenCalledTimes(4);
     });
 
     it('renders inline without backdrop portal for the DesignSystem showcase', () => {
@@ -391,10 +396,17 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       expect(appSrc).toContain(
         "const preservedProjectIntro = normalizeZineIntro(overarchingZineIntroRef.current) || '';"
       );
-      // Existing note skip guard
-      expect(appSrc).toContain('if (normalizeZineIntro(overarchingZineIntroRef.current)) return;');
-      // Opens only on real background cloud job (never sub-second single-scene Direct Cache Hit)
-      expect(appSrc).toContain('if (activeJobIdRef.current) {\n            openCurationPersonalNoteForJob(');
+      // First-time-only eligibility predicate latched on Pass 1 (excludes shares, regenerations, updates, add-scene, forks, existing notes)
+      expect(appSrc).toContain('curationNoteEligibleForRunRef.current =');
+      expect(appSrc).toContain('!isViewingShare &&');
+      expect(appSrc).toContain('!isRegeneration &&');
+      expect(appSrc).toContain('!graphToEnhance &&');
+      expect(appSrc).toContain('!pendingForkOriginIdRef.current &&');
+      expect(appSrc).toContain('!hasAnyMappedSceneOnBoard &&');
+      expect(appSrc).toContain('if (!curationNoteEligibleForRunRef.current) return;');
+      // Opens on Direct Cache Hit path AND transitions cleanly to ready when no background job runs
+      expect(appSrc).toContain('openCurationPersonalNoteForJob(directHitProjectId);');
+      expect(appSrc).toContain('handleCurationFinishedForPersonalNote(resolvedDirectHitProjectId);');
       // Failure unwind discards local draft
       expect(appSrc).toContain('discardCurationPersonalNote();');
       // Completion handler executes after incoming overarchingZineIntro sync
@@ -416,7 +428,7 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
 
       expect(designSrc).toContain('design-system-curation-note-modal-preview');
       expect(designSrc).toContain('PersonalNoteComposer');
-      expect(helpSrc).toContain('While a new Zcene curates in the background');
+      expect(helpSrc).toContain('While a brand-new Zcene loads for the first time (cached or fresh)');
       expect(engineSrc).toContain('CurationPersonalNoteModal');
       expect(truthSrc).toContain('v50.3');
       expect(runbookSrc).toContain('v50_3-personal-note-parity-and-curation-modal.test.tsx');

@@ -3857,7 +3857,8 @@ export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps>
     });
   }, [displayedDraft, isListening]);
 
-  const hasActiveDraft = displayedDraft.trim().length > 0 || isListening;
+  const hasTypedText = displayedDraft.trim().length > 0;
+  const hasActiveDraft = hasTypedText || isListening;
 
   const handleExplicitSkip = () => {
     composerRef.current?.stopDiscard();
@@ -3880,9 +3881,11 @@ export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps>
 
   const isReady = phase === 'ready';
   const etaCopy =
-    expectedSpeed === 'partial'
-      ? 'Usually ready in 1 to 2 minutes. Write an optional note while you wait.'
-      : 'Usually takes 3 to 5 minutes. Write an optional note while you wait.';
+    expectedSpeed === 'instant'
+      ? 'Loading your Zcene now. Write an optional note while you wait.'
+      : expectedSpeed === 'partial'
+        ? 'Usually ready in 1 to 2 minutes. Write an optional note while you wait.'
+        : 'Usually takes 3 to 5 minutes. Write an optional note while you wait.';
 
   const handleSave = () => {
     const finalText = composerRef.current?.flushAndStop() ?? displayedDraft;
@@ -3962,27 +3965,67 @@ export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps>
       </ModalBody>
 
       <ModalFooter className="shrink-0">
-        <Button
-          type="button"
-          variant="ghost"
-          size="md"
-          data-testid="curation-note-skip-btn"
-          onClick={handleExplicitSkip}
-          className="!px-4 whitespace-nowrap"
-        >
-          {isReady ? 'Skip & Open' : 'Skip'}
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          size="md"
-          data-testid="curation-note-save-btn"
-          disabled={!displayedDraft.trim()}
-          onClick={handleSave}
-          className="whitespace-nowrap"
-        >
-          {isReady ? 'Save & Open Zcene' : 'Save Note'}
-        </Button>
+        {isReady ? (
+          hasTypedText ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="md"
+                data-testid="curation-note-skip-btn"
+                onClick={handleExplicitSkip}
+                className="!px-4 whitespace-nowrap"
+              >
+                Skip &amp; Open
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                data-testid="curation-note-save-btn"
+                onClick={handleSave}
+                className="whitespace-nowrap"
+              >
+                Save &amp; Open Zcene
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              data-testid="curation-note-open-btn"
+              onClick={handleExplicitSkip}
+              className="whitespace-nowrap"
+            >
+              Open Zcene
+            </Button>
+          )
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              data-testid="curation-note-skip-btn"
+              onClick={handleExplicitSkip}
+              className="!px-4 whitespace-nowrap"
+            >
+              Skip
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              data-testid="curation-note-save-btn"
+              disabled={!hasTypedText}
+              onClick={handleSave}
+              className="whitespace-nowrap"
+            >
+              Save Note
+            </Button>
+          </>
+        )}
       </ModalFooter>
     </ModalContainer>
   );
