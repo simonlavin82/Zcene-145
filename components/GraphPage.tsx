@@ -26,6 +26,7 @@ import {
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
 import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
 import { countActiveDiscoveryAnchors, findDraftReorderTargetIndex, isDraftUntouchedBridgeAtIndex, isUntouchedBridgeScene } from '../utils/sceneUiUtils';
+import { evaluateOnboardingStatus, buildRestartOnboardingProgress, OnboardingProgress } from '../utils/onboardingStatus';
 import { INPUT_LIMITS, clampText } from '../shared/inputLimits';
 import { OverarchingHistoryEntry } from '../types';
 import Header from './Header';
@@ -2040,7 +2041,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
   visibleStep5Ref.current = Boolean(visibleTooltips.step5);
 
   const applyOnboardingPatch = useCallback((patch: Record<string, boolean>) => {
-    const next = { ...onboardingProgress, ...patch };
+    const merged: OnboardingProgress = { ...onboardingProgress, ...patch };
+    const next: OnboardingProgress = evaluateOnboardingStatus(merged).isComplete
+      ? { ...merged, everCompleted: true }
+      : merged;
     if (user) {
       onUpdateProfile({ onboardingProgress: next });
     } else {
@@ -2087,12 +2091,17 @@ const GraphPage: React.FC<GraphPageProps> = ({
   }, [isActive]);
 
   const handleRestartWalkthrough = useCallback(() => {
+    const resetProgress = buildRestartOnboardingProgress(onboardingProgress);
     if (user) {
-      onUpdateProfile({ onboardingProgress: {} });
+      onUpdateProfile({ onboardingProgress: resetProgress });
     } else {
-      setLocalOnboarding({});
+      setLocalOnboarding(resetProgress);
       try {
-        localStorage.removeItem('zcene_onboarding_progress');
+        if (resetProgress.everCompleted) {
+          localStorage.setItem('zcene_onboarding_progress', JSON.stringify(resetProgress));
+        } else {
+          localStorage.removeItem('zcene_onboarding_progress');
+        }
       } catch (e) {
         console.error(e);
       }
@@ -2110,7 +2119,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     
     // Show a toast to notify user
 
-  }, [user, onUpdateProfile, onNodeClick, onUpdateIsMagazineViewOpen, onShowToast]);
+  }, [user, onboardingProgress, onUpdateProfile, onNodeClick, onUpdateIsMagazineViewOpen, onShowToast]);
 
   useEffect(() => {
     if (!isActive || isMagazineViewOpen || Boolean(isHydrating)) {

@@ -29,6 +29,7 @@ import {
 import { Button, Pill, type PillTone, Callout, ToolbarSearch, LayoutSizes } from './ui/Primitives';
 import { INPUT_LIMITS } from '../shared/inputLimits';
 import { computeBatchScenesTokenCost, isAutoBridgeSceneForPricing } from '../shared/multiSceneUtils';
+import { evaluateOnboardingStatus, OnboardingProgress } from '../utils/onboardingStatus';
 
 export const DEFAULT_CUSTOMER_EMAIL = 'simon.lavin1@gmail.com';
 
@@ -107,14 +108,7 @@ export interface UserTelemetry {
         cacheHits: number;
     };
     deepCutsOpened: number;
-    onboardingProgress?: {
-        step1?: boolean;
-        step2?: boolean;
-        step3?: boolean;
-        step4?: boolean;
-        step5?: boolean;
-        step6?: boolean;
-    };
+    onboardingProgress?: OnboardingProgress;
     exactCost: number;
     hasExactCost: boolean;
     preflightLookups?: {
@@ -245,6 +239,9 @@ export interface TelemetryAggregateMetrics {
     customerTopRootSeeds: Array<{ name: string; count: number }>;
     customerRepeatMultiScenePairsCount: number;
     customerTopRepeatPair: { label: string; count: number } | null;
+
+    customerTotalAuthorsCount?: number;
+    customerWalkthroughCompleteCount?: number;
 }
 
 export type ActivityFilterCategory = 'all' | 'curations' | 'deep_connections' | 'topups_refunds';
@@ -476,6 +473,8 @@ export const computeAggregateMetrics = (
     let customerDeepCutsOpened = 0;
     let customerDeepWebConsults = 0;
     let customerClonedSharesCount = 0;
+    let customerTotalAuthorsCount = 0;
+    let customerWalkthroughCompleteCount = 0;
     const customerSeedCounts = new Map<string, { name: string; count: number }>();
     const customerPairCounts = new Map<string, { label: string; count: number }>();
 
@@ -491,6 +490,10 @@ export const computeAggregateMetrics = (
             customerAiCostUsd += userAiCost;
             customerDeepCutsOpened += Math.max(0, Number(u.deepCutsOpened) || 0);
             customerDeepWebConsults += Math.max(0, Number(u.deepWebConsults?.calls) || 0);
+            customerTotalAuthorsCount += 1;
+            if (evaluateOnboardingStatus(u.onboardingProgress).everCompleted) {
+                customerWalkthroughCompleteCount += 1;
+            }
         }
 
         let userCustomerCurations = 0;
@@ -761,6 +764,8 @@ export const computeAggregateMetrics = (
         customerTopRootSeeds,
         customerRepeatMultiScenePairsCount,
         customerTopRepeatPair,
+        customerTotalAuthorsCount,
+        customerWalkthroughCompleteCount,
     };
 };
 
@@ -1561,6 +1566,8 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
     const hasCurations = aggregateMetrics.customerCurationsCount > 0;
     const hasReturning = aggregateMetrics.customerReturningAuthorsCount > 0;
     const hasProjects = aggregateMetrics.customerTotalProjectsCount > 0;
+    const totalCustomerAuthors = aggregateMetrics.customerTotalAuthorsCount ?? 0;
+    const walkthroughCompleteAuthors = aggregateMetrics.customerWalkthroughCompleteCount ?? 0;
     const topSeeds = aggregateMetrics.customerTopRootSeeds || [];
     const topSeed = topSeeds[0] || null;
     const secondSeed = topSeeds[1] || null;
@@ -1710,6 +1717,14 @@ export const ProductDiscoveryOverviewCards: React.FC<TelemetryOverviewCardsProps
                             'No customer Zcenes recorded yet'
                         )}
                     </div>
+                    {totalCustomerAuthors > 0 && (
+                        <div data-testid="kpi-walkthrough-complete" className="font-mono">
+                            Walkthrough Complete:{' '}
+                            <span className="text-zinc-200">
+                                {walkthroughCompleteAuthors} / {totalCustomerAuthors}
+                            </span>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -2189,6 +2204,35 @@ export const DiscoveryLedgerTable: React.FC<DiscoveryLedgerTableProps> = ({
                                         </>
                                     )}
                                 </span>
+                            </div>
+                        );
+                    })()}
+                    {(() => {
+                        const walkthroughStatus = evaluateOnboardingStatus(user.onboardingProgress);
+                        return (
+                            <div
+                                className="flex justify-between gap-3 border-b border-zinc-800/50 pb-1"
+                                data-testid={`author-walkthrough-status-${user.uid || user.email}`}
+                            >
+                                <span className="text-zinc-400">Walkthrough:</span>
+                                {walkthroughStatus.isComplete ? (
+                                    <span
+                                        className="text-emerald-400 font-mono shrink-0"
+                                        title={walkthroughStatus.isLegacyComplete ? 'Completed pre-V49.8 (legacy 4-step)' : undefined}
+                                    >
+                                        5/5 Complete
+                                    </span>
+                                ) : (
+                                    <span className="text-zinc-200 font-mono shrink-0 text-right">
+                                        {walkthroughStatus.completedCount}/5
+                                        {walkthroughStatus.nextStepLabel ? (
+                                            <span className="text-zinc-500"> · Next: {walkthroughStatus.nextStepLabel}</span>
+                                        ) : null}
+                                        {walkthroughStatus.isReplaying ? (
+                                            <span className="text-zinc-500"> (Replaying)</span>
+                                        ) : null}
+                                    </span>
+                                )}
                             </div>
                         );
                     })()}
@@ -3436,7 +3480,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                 const uData = userDocSnap.exists() ? userDocSnap.data() : {
                     email: targetEmail,
                     displayName: '',
-                    onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true, step6: true }
+                    onboardingProgress: {}
                 };
                 
                 const singleTelemetry = calculateTelemetryForUser(
@@ -3722,6 +3766,13 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
     const liveLifetimeSpent = (isAdmin && simulateNormalUser)
         ? Math.max(0, Math.floor(Number(currentUserTelemetry?.lifetimeTokensSpent ?? 0)))
         : Math.max(0, Math.floor(Number(profile?.lifetimeTokensSpent ?? currentUserTelemetry?.lifetimeTokensSpent ?? 0)));
+    const liveOnboardingProgress = (isAdmin && simulateNormalUser)
+        ? currentUserTelemetry?.onboardingProgress
+        : (profile?.onboardingProgress ?? currentUserTelemetry?.onboardingProgress);
+    const liveWalkthroughStatus = useMemo(
+        () => evaluateOnboardingStatus(liveOnboardingProgress),
+        [liveOnboardingProgress]
+    );
 
     const aggregateMetrics = useMemo(
         () => computeAggregateMetrics(ledgerData, jitHeals, curationFailures, deletedAccountTelemetry, ttsSyntheses),
@@ -4075,7 +4126,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                 </div>
 
                                 {/* Compact Inline Metrics Row */}
-                                <div className="grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-8 sm:gap-y-2 pt-3 border-t border-zinc-800/80">
+                                <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-8 sm:gap-y-2 pt-3 border-t border-zinc-800/80">
                                     <div className="min-w-0 sm:flex sm:items-baseline sm:gap-2">
                                         <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block sm:inline">Zcenes Curated</span>
                                         <span className="text-sm font-bold font-mono text-white block sm:inline mt-0.5 sm:mt-0">
@@ -4098,6 +4149,26 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                                         </span>
                                         <span className="text-sm font-bold font-mono text-zinc-200 block sm:inline mt-0.5 sm:mt-0">
                                             {liveLifetimeSpent} T
+                                        </span>
+                                    </div>
+                                    <div
+                                        data-testid="wallet-walkthrough-status"
+                                        className="min-w-0 sm:flex sm:items-baseline sm:gap-2"
+                                        title={
+                                            !liveWalkthroughStatus.isComplete && liveWalkthroughStatus.nextStepLabel
+                                                ? `Next: ${liveWalkthroughStatus.nextStepLabel}`
+                                                : undefined
+                                        }
+                                    >
+                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block sm:inline">Walkthrough</span>
+                                        <span
+                                            className={`text-sm font-bold font-mono block sm:inline mt-0.5 sm:mt-0 ${
+                                                liveWalkthroughStatus.isComplete ? 'text-emerald-300' : 'text-zinc-200'
+                                            }`}
+                                        >
+                                            {liveWalkthroughStatus.isComplete
+                                                ? '5/5 Complete'
+                                                : `${liveWalkthroughStatus.completedCount}/5 Steps`}
                                         </span>
                                     </div>
                                 </div>

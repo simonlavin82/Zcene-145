@@ -23,6 +23,7 @@ import {
 export { canonicalizeEntitySlugWithCountry };
 import { qualifyCacheEntry, deriveRoutingDecision, isLocallyRenderable, CacheVerdict, RoutingDecision, hasActiveDiscoveryFilters, hasActiveTier2Filters, sanitizeDiscoveryFilters, classifyCurationSpeed, ExpectedCurationSpeed } from './services/cacheQualification';
 import { normalizeCountry } from './utils/normalization';
+import { buildRestartOnboardingProgress } from './utils/onboardingStatus';
 import { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature } from './utils/projectHydrationFingerprint';
 export { computeProjectHydrationFingerprint, computeAutosaveDocSnapshot, extractCanonicalGraphSignature };
 import {
@@ -6216,7 +6217,8 @@ const App: React.FC = () => {
 
   const handleDashboardRestartWalkthrough = useCallback(async () => {
     if (user) {
-      await handleUpdateProfile({ onboardingProgress: {} });
+      const resetProgress = buildRestartOnboardingProgress(profile?.onboardingProgress);
+      await handleUpdateProfile({ onboardingProgress: resetProgress });
     } else {
       try {
         localStorage.removeItem('zcene_onboarding_progress');
@@ -6225,7 +6227,7 @@ const App: React.FC = () => {
       }
     }
 
-  }, [user, handleUpdateProfile, showToast]);
+  }, [user, profile?.onboardingProgress, handleUpdateProfile, showToast]);
 
   const handleDeleteAccount = async () => {
     if (!user || isProtectedAdmin) return;
@@ -10091,7 +10093,7 @@ const App: React.FC = () => {
         const initialProfile = {
           email: user.email || '',
           displayName: user.displayName || '',
-          onboardingProgress: { step1: true, step2: true, step3: true, step4: true, step5: true, step6: true }
+          onboardingProgress: {}
         };
         setProfile(initialProfile);
         setDoc(userRef, initialProfile, { merge: true }).catch(console.error);
@@ -14500,6 +14502,7 @@ const App: React.FC = () => {
                 isMenuOpen={isMenuOpen}
                 setIsMenuOpen={setIsMenuOpen}
                 onRestartWalkthrough={handleDashboardRestartWalkthrough}
+                onboardingProgress={profile?.onboardingProgress}
                 tokenBalance={profile?.tokenBalance ?? 0}
               />
             </div>

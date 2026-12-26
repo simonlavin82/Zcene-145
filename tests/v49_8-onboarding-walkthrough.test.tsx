@@ -1,11 +1,25 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '@testing-library/jest-dom';
+import { getDocs, getDoc } from 'firebase/firestore';
 import GraphPage from '../components/GraphPage';
 import OnboardingTooltip from '../components/OnboardingTooltip';
+import {
+  UsageAnalyticsPage,
+  DiscoveryLedgerTable,
+  ProductDiscoveryOverviewCards,
+  computeAggregateMetrics,
+  UserTelemetry,
+} from '../components/UsageAnalyticsPage';
+import HelpPage from '../components/HelpPage';
+import {
+  evaluateOnboardingStatus,
+  buildRestartOnboardingProgress,
+} from '../utils/onboardingStatus';
+import { ADMIN_EMAIL } from '../shared/tokenEconomy';
 
 vi.mock('firebase/firestore', async (importOriginal) => {
   const actual: any = await importOriginal();
@@ -20,6 +34,7 @@ vi.mock('firebase/firestore', async (importOriginal) => {
     serverTimestamp: vi.fn(),
     increment: vi.fn(),
     query: vi.fn((ref) => ref),
+    orderBy: vi.fn(),
     where: vi.fn(),
     limit: vi.fn(),
     documentId: vi.fn(() => '__name__'),
@@ -35,6 +50,13 @@ vi.mock('../services/firebaseConfig', () => ({
   functions: {},
   db: {},
   auth: {},
+}));
+
+vi.mock('../services/firebase', () => ({
+  db: {},
+  auth: {},
+  functions: {},
+  appCheck: null,
 }));
 
 const EXPECTED_COPY = {
@@ -345,15 +367,15 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
     expect(tipStep5).toHaveAttribute('data-onboarding-step', 'step6');
     expect(tipStep5).toHaveTextContent(EXPECTED_COPY.step6);
 
-    // Clicking floating Zine button marks step6: true and opens Zine
+    // Clicking floating Zine button marks step6: true (and everCompleted: true) and opens Zine
     onUpdateProfile.mockClear();
     fireEvent.click(screen.getByTestId('details-floating-zine-btn'));
     expect(onUpdateProfile).toHaveBeenCalledWith({
-      onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+      onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true, everCompleted: true },
     });
     expect(onUpdateIsMagazineViewOpen).toHaveBeenCalledWith(true);
 
-    // Opening Zine directly during Step 04 atomically marks both step5 and step6 true
+    // Opening Zine directly during Step 04 atomically marks step5, step6, and everCompleted true
     onUpdateProfile.mockClear();
     rerender(
       <GraphPage
@@ -368,7 +390,7 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
     );
     fireEvent.click(screen.getByTestId('details-floating-zine-btn'));
     expect(onUpdateProfile).toHaveBeenCalledWith({
-      onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+      onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true, everCompleted: true },
     });
 
     // Tooltips stay hidden whenever isMagazineViewOpen is true
@@ -522,5 +544,562 @@ describe('V49.8 5-Step Onboarding Walkthrough, Anchors & Empty-State Parity', ()
     filterEl.remove();
     deepTabEl.remove();
     offscreenEl.remove();
+  });
+
+  it('evaluates onboarding status (0/5, mid-flow, armed, full, legacy, sparse) and builds restart payloads preserving everCompleted', () => {
+    expect(evaluateOnboardingStatus(undefined)).toEqual({
+      completedCount: 0,
+      totalSteps: 5,
+      isComplete: false,
+      isLegacyComplete: false,
+      everCompleted: false,
+      isReplaying: false,
+      nextStepLabel: 'Add Roots',
+    });
+    expect(evaluateOnboardingStatus(null).completedCount).toBe(0);
+    expect(evaluateOnboardingStatus({}).nextStepLabel).toBe('Add Roots');
+
+    expect(evaluateOnboardingStatus({ step1: true, step2: true, step3: true })).toEqual({
+      completedCount: 3,
+      totalSteps: 5,
+      isComplete: false,
+      isLegacyComplete: false,
+      everCompleted: false,
+      isReplaying: false,
+      nextStepLabel: 'Deep Cuts',
+    });
+
+    expect(evaluateOnboardingStatus({ step1: true, step2: true, step3: true, step5: true, step6: false })).toEqual({
+      completedCount: 4,
+      totalSteps: 5,
+      isComplete: false,
+      isLegacyComplete: false,
+      everCompleted: false,
+      isReplaying: false,
+      nextStepLabel: 'Read the Zine',
+    });
+
+    expect(evaluateOnboardingStatus({ step1: true, step2: true, step3: true, step5: true, step6: true })).toEqual({
+      completedCount: 5,
+      totalSteps: 5,
+      isComplete: true,
+      isLegacyComplete: false,
+      everCompleted: true,
+      isReplaying: false,
+      nextStepLabel: null,
+    });
+
+    // Legacy 4-step complete (step6 === undefined) with and without retired step4
+    expect(evaluateOnboardingStatus({ step1: true, step2: true, step3: true, step5: true })).toEqual({
+      completedCount: 5,
+      totalSteps: 5,
+      isComplete: true,
+      isLegacyComplete: true,
+      everCompleted: true,
+      isReplaying: false,
+      nextStepLabel: null,
+    });
+    expect(evaluateOnboardingStatus({ step1: true, step2: true, step3: true, step4: true, step5: true })).toEqual({
+      completedCount: 5,
+      totalSteps: 5,
+      isComplete: true,
+      isLegacyComplete: true,
+      everCompleted: true,
+      isReplaying: false,
+      nextStepLabel: null,
+    });
+
+    // Sparse/out-of-order keys must NOT qualify as legacy complete, and retired step4 is ignored
+    expect(evaluateOnboardingStatus({ step1: true, step3: true, step4: true, step5: true })).toEqual({
+      completedCount: 3,
+      totalSteps: 5,
+      isComplete: false,
+      isLegacyComplete: false,
+      everCompleted: false,
+      isReplaying: false,
+      nextStepLabel: 'Build or Blend',
+    });
+
+    // Restart preserves everCompleted monotonically and writes explicit false keys for Firestore merge safety
+    expect(buildRestartOnboardingProgress({ step1: true, step2: true, step3: true, step5: true, step6: true })).toEqual({
+      step1: false,
+      step2: false,
+      step3: false,
+      step5: false,
+      step6: false,
+      everCompleted: true,
+    });
+    expect(buildRestartOnboardingProgress({ step1: true, step2: true, step3: true, step5: true })).toEqual({
+      step1: false,
+      step2: false,
+      step3: false,
+      step5: false,
+      step6: false,
+      everCompleted: true,
+    });
+    expect(buildRestartOnboardingProgress({ step1: true, step2: false })).toEqual({
+      step1: false,
+      step2: false,
+      step3: false,
+      step5: false,
+      step6: false,
+    });
+    expect(evaluateOnboardingStatus(buildRestartOnboardingProgress({ everCompleted: true }))).toEqual({
+      completedCount: 0,
+      totalSteps: 5,
+      isComplete: false,
+      isLegacyComplete: false,
+      everCompleted: true,
+      isReplaying: true,
+      nextStepLabel: 'Add Roots',
+    });
+  });
+
+  it('prevents Step 05 from triggering prematurely after restart and writes explicit false keys with everCompleted on Restart Walkthrough', () => {
+    const graph = makePopulatedGraph();
+    const restarted = buildRestartOnboardingProgress({
+      step1: true,
+      step2: true,
+      step3: true,
+      step5: true,
+      step6: true,
+    });
+    const onUpdateProfile = vi.fn();
+
+    const { rerender } = render(
+      <GraphPage
+        {...makeBaseProps({
+          ...graph,
+          profile: { onboardingProgress: restarted },
+          onUpdateProfile,
+        })}
+      />
+    );
+
+    // Explicit step6: false with step5: false must start at Step 01, never Step 05
+    const tipStart = screen.getByTestId('onboarding-tooltip');
+    expect(tipStart).toHaveAttribute('data-onboarding-step', 'step1');
+    expect(tipStart).toHaveTextContent(EXPECTED_COPY.step1);
+
+    // Even when step1..step3 are true and step5 is still false, Step 04 shows and NOT Step 05
+    rerender(
+      <GraphPage
+        {...makeBaseProps({
+          ...graph,
+          profile: {
+            onboardingProgress: {
+              ...restarted,
+              step1: true,
+              step2: true,
+              step3: true,
+            },
+          },
+          onUpdateProfile,
+        })}
+      />
+    );
+    const tipStep4 = screen.getByTestId('onboarding-tooltip');
+    expect(tipStep4).toHaveAttribute('data-onboarding-step', 'step5');
+    expect(tipStep4).toHaveTextContent(EXPECTED_COPY.step5);
+
+    // Clicking Restart Walkthrough from a completed state writes explicit false keys + everCompleted: true
+    onUpdateProfile.mockClear();
+    rerender(
+      <GraphPage
+        {...makeBaseProps({
+          ...graph,
+          isProfileOpen: true,
+          profile: { onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true } },
+          onUpdateProfile,
+        })}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Restart Walkthrough/i }));
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      onboardingProgress: {
+        step1: false,
+        step2: false,
+        step3: false,
+        step5: false,
+        step6: false,
+        everCompleted: true,
+      },
+    });
+  });
+
+  it('initializes new real user signups in App.tsx with empty onboardingProgress (0/5) instead of all-true', () => {
+    const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
+    const match = appSrc.match(/const initialProfile = \{[\s\S]*?\};/);
+    expect(match).not.toBeNull();
+    expect(match![0]).toContain('onboardingProgress: {}');
+    expect(match![0]).not.toContain('step1: true');
+  });
+
+  it('surfaces Walkthrough status in Admin Author P&L expanded drawer without reintroducing Onboarding Progress', () => {
+    const makeAuthor = (overrides: Partial<UserTelemetry>): UserTelemetry => ({
+      uid: 'author-1',
+      email: 'full@example.com',
+      projectsCount: 2,
+      actionTriggers: { createCount: 2, updateCount: 4 },
+      artistSearches: { globalCount: 2, topSearches: [] },
+      cacheEfficiency: { liveQueries: 2, cacheHits: 0 },
+      deepCutsOpened: 3,
+      exactCost: 0.1,
+      hasExactCost: true,
+      tokenBalance: 50,
+      lifetimeTokensPurchased: 100,
+      lifetimeTokensSpent: 50,
+      projects: [],
+      ...overrides,
+    });
+
+    const fullUser = makeAuthor({
+      uid: 'u-full',
+      email: 'full@example.com',
+      onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+    });
+    const legacyUser = makeAuthor({
+      uid: 'u-legacy',
+      email: 'legacy@example.com',
+      onboardingProgress: { step1: true, step2: true, step3: true, step5: true },
+    });
+    const midUser = makeAuthor({
+      uid: 'u-mid',
+      email: 'mid@example.com',
+      onboardingProgress: { step1: true, step2: true, step3: true },
+    });
+    const replayUser = makeAuthor({
+      uid: 'u-replay',
+      email: 'replay@example.com',
+      onboardingProgress: { step1: false, step2: false, step3: false, step5: false, step6: false, everCompleted: true },
+    });
+
+    const { rerender } = render(
+      <DiscoveryLedgerTable
+        isLoading={false}
+        filteredLedger={[fullUser, legacyUser, midUser, replayUser]}
+        expandedRow="full@example.com"
+        toggleRow={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('author-walkthrough-status-u-full')).toHaveTextContent('Walkthrough:5/5 Complete');
+    expect(screen.queryByText('Onboarding Progress')).not.toBeInTheDocument();
+
+    rerender(
+      <DiscoveryLedgerTable
+        isLoading={false}
+        filteredLedger={[fullUser, legacyUser, midUser, replayUser]}
+        expandedRow="legacy@example.com"
+        toggleRow={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('author-walkthrough-status-u-legacy')).toHaveTextContent('Walkthrough:5/5 Complete');
+
+    rerender(
+      <DiscoveryLedgerTable
+        isLoading={false}
+        filteredLedger={[fullUser, legacyUser, midUser, replayUser]}
+        expandedRow="mid@example.com"
+        toggleRow={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('author-walkthrough-status-u-mid')).toHaveTextContent('Walkthrough:3/5 · Next: Deep Cuts');
+
+    rerender(
+      <DiscoveryLedgerTable
+        isLoading={false}
+        filteredLedger={[fullUser, legacyUser, midUser, replayUser]}
+        expandedRow="replay@example.com"
+        toggleRow={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('author-walkthrough-status-u-replay')).toHaveTextContent(
+      'Walkthrough:0/5 · Next: Add Roots (Replaying)'
+    );
+  });
+
+  it('aggregates monotonic Walkthrough Complete count in Row 2 KPI Card 3 excluding admins and safely handling partial mocks', () => {
+    const makeUser = (overrides: Partial<UserTelemetry>): UserTelemetry => ({
+      uid: 'u-1',
+      email: 'cust@example.com',
+      projectsCount: 0,
+      actionTriggers: { createCount: 0, updateCount: 0 },
+      artistSearches: { globalCount: 0, topSearches: [] },
+      cacheEfficiency: { liveQueries: 0, cacheHits: 0 },
+      deepCutsOpened: 0,
+      exactCost: 0,
+      hasExactCost: true,
+      tokenBalance: 50,
+      lifetimeTokensPurchased: 50,
+      lifetimeTokensSpent: 0,
+      projects: [],
+      ...overrides,
+    });
+
+    // 0-customer state (admin only) omits the line
+    const emptyMetrics = computeAggregateMetrics([
+      makeUser({
+        uid: 'u-admin',
+        email: ADMIN_EMAIL,
+        onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+      }),
+    ]);
+    expect(emptyMetrics.customerTotalAuthorsCount).toBe(0);
+    expect(emptyMetrics.customerWalkthroughCompleteCount).toBe(0);
+
+    const { rerender, container } = render(
+      <ProductDiscoveryOverviewCards aggregateMetrics={emptyMetrics} isNormalUserView={false} />
+    );
+    expect(screen.queryByTestId('kpi-walkthrough-complete')).not.toBeInTheDocument();
+
+    // Partial mock omitting optional fields must not render undefined/NaN
+    const partialMetrics = { ...emptyMetrics } as any;
+    delete partialMetrics.customerTotalAuthorsCount;
+    delete partialMetrics.customerWalkthroughCompleteCount;
+    rerender(<ProductDiscoveryOverviewCards aggregateMetrics={partialMetrics} isNormalUserView={false} />);
+    expect(screen.queryByTestId('kpi-walkthrough-complete')).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain('undefined');
+    expect(container.textContent).not.toContain('NaN');
+
+    // Replaying veteran (everCompleted: true) + legacy complete + mid-flow customer, plus admin excluded
+    const metrics = computeAggregateMetrics([
+      makeUser({
+        uid: 'c1',
+        email: 'c1@example.com',
+        onboardingProgress: { step1: false, step2: false, step3: false, step5: false, step6: false, everCompleted: true },
+      }),
+      makeUser({
+        uid: 'c2',
+        email: 'c2@example.com',
+        onboardingProgress: { step1: true, step2: true, step3: true, step5: true },
+      }),
+      makeUser({
+        uid: 'c3',
+        email: 'c3@example.com',
+        onboardingProgress: { step1: true, step2: true },
+      }),
+      makeUser({
+        uid: 'u-admin',
+        email: ADMIN_EMAIL,
+        onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+      }),
+    ]);
+    expect(metrics.customerTotalAuthorsCount).toBe(3);
+    expect(metrics.customerWalkthroughCompleteCount).toBe(2);
+
+    rerender(<ProductDiscoveryOverviewCards aggregateMetrics={metrics} isNormalUserView={false} />);
+    expect(screen.getByTestId('kpi-walkthrough-complete')).toHaveTextContent('Walkthrough Complete: 2 / 3');
+    expect(container.textContent).not.toContain('\u2014');
+  });
+
+  it('renders Standard User and Admin Preview Walkthrough nod in wallet-hero-card and reflects replay state', async () => {
+    const baseAnalyticsProps = {
+      onNavigate: vi.fn(),
+      isActive: true,
+      onLogoClick: vi.fn(),
+      stackCount: 0,
+      isStackNew: false,
+      onOpenStack: vi.fn(),
+      onLogout: vi.fn(),
+      onDeleteAccount: vi.fn(),
+      isProfileOpen: false,
+      setIsProfileOpen: vi.fn(),
+      isDeleteAccountModalOpen: false,
+      setIsDeleteAccountModalOpen: vi.fn(),
+      isMenuOpen: false,
+      setIsMenuOpen: vi.fn(),
+    };
+
+    // Standard User: 5/5 Complete
+    vi.mocked(getDoc).mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        email: 'user@example.com',
+        tokenBalance: 50,
+        lifetimeTokensPurchased: 100,
+        lifetimeTokensSpent: 50,
+        onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+      }),
+    } as any);
+    vi.mocked(getDocs).mockResolvedValue({ docs: [] } as any);
+
+    const { unmount } = render(
+      <UsageAnalyticsPage
+        {...baseAnalyticsProps}
+        user={{ uid: 'u-std-1', email: 'user@example.com' }}
+        isAdmin={false}
+        profile={{
+          tokenBalance: 50,
+          lifetimeTokensPurchased: 100,
+          lifetimeTokensSpent: 50,
+          onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+        }}
+      />
+    );
+    expect(await screen.findByTestId('wallet-walkthrough-status')).toHaveTextContent('5/5 Complete');
+    unmount();
+
+    // Standard User mid-flow: 3/5 Steps
+    vi.mocked(getDoc).mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        email: 'user@example.com',
+        tokenBalance: 50,
+        lifetimeTokensPurchased: 100,
+        lifetimeTokensSpent: 50,
+        onboardingProgress: { step1: true, step2: true, step3: true },
+      }),
+    } as any);
+
+    const midView = render(
+      <UsageAnalyticsPage
+        {...baseAnalyticsProps}
+        user={{ uid: 'u-std-2', email: 'user@example.com' }}
+        isAdmin={false}
+        profile={{
+          tokenBalance: 50,
+          lifetimeTokensPurchased: 100,
+          lifetimeTokensSpent: 50,
+          onboardingProgress: { step1: true, step2: true, step3: true },
+        }}
+      />
+    );
+    expect(await screen.findByTestId('wallet-walkthrough-status')).toHaveTextContent('3/5 Steps');
+    expect(screen.getByTestId('wallet-walkthrough-status')).toHaveAttribute('title', 'Next: Deep Cuts');
+    midView.unmount();
+
+    // Replaying user: 0/5 Steps (active run honesty)
+    vi.mocked(getDoc).mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        email: 'user@example.com',
+        tokenBalance: 50,
+        lifetimeTokensPurchased: 100,
+        lifetimeTokensSpent: 50,
+        onboardingProgress: { step1: false, step2: false, step3: false, step5: false, step6: false, everCompleted: true },
+      }),
+    } as any);
+
+    const replayView = render(
+      <UsageAnalyticsPage
+        {...baseAnalyticsProps}
+        user={{ uid: 'u-std-3', email: 'user@example.com' }}
+        isAdmin={false}
+        profile={{
+          tokenBalance: 50,
+          lifetimeTokensPurchased: 100,
+          lifetimeTokensSpent: 50,
+          onboardingProgress: { step1: false, step2: false, step3: false, step5: false, step6: false, everCompleted: true },
+        }}
+      />
+    );
+    expect(await screen.findByTestId('wallet-walkthrough-status')).toHaveTextContent('0/5 Steps');
+    replayView.unmount();
+
+    // Admin Preview / Inspect Wallet shows inspected user's status (3/5 Steps), not admin's (5/5 Complete)
+    vi.mocked(getDocs).mockImplementation(async (ref: any) => {
+      if (ref?.path === 'users') {
+        return {
+          docs: [
+            {
+              id: 'u-inspected',
+              data: () => ({
+                email: 'customer@example.com',
+                tokenBalance: 40,
+                lifetimeTokensPurchased: 50,
+                lifetimeTokensSpent: 10,
+                onboardingProgress: { step1: true, step2: true, step3: true },
+              }),
+            },
+          ],
+        } as any;
+      }
+      return { docs: [] } as any;
+    });
+    vi.mocked(getDoc).mockResolvedValue({
+      exists: () => true,
+      data: () => ({
+        email: 'customer@example.com',
+        tokenBalance: 40,
+        lifetimeTokensPurchased: 50,
+        lifetimeTokensSpent: 10,
+        onboardingProgress: { step1: true, step2: true, step3: true },
+      }),
+    } as any);
+
+    render(
+      <UsageAnalyticsPage
+        {...baseAnalyticsProps}
+        user={{ uid: 'u-admin', email: ADMIN_EMAIL }}
+        isAdmin={true}
+        profile={{
+          tokenBalance: 0,
+          onboardingProgress: { step1: true, step2: true, step3: true, step5: true, step6: true },
+        }}
+      />
+    );
+
+    const inspectBtn = await screen.findByRole('button', { name: /Inspect Wallet/i });
+    fireEvent.click(inspectBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('wallet-walkthrough-status')).toHaveTextContent('3/5 Steps');
+    });
+  });
+
+  it('renders quiet signed-in walkthrough status on /help, omits for guests, and keeps DesignSystem Telemetry Blocks in 4-stat parity', () => {
+    const baseHelpProps = {
+      onNavigate: vi.fn(),
+      isActive: true,
+      onLogoClick: vi.fn(),
+      isSmallScreen: false,
+      stackCount: 0,
+      isStackNew: false,
+      onOpenStack: vi.fn(),
+      onLogout: vi.fn(),
+      onDeleteAccount: vi.fn(),
+      isProfileOpen: false,
+      setIsProfileOpen: vi.fn(),
+      isDeleteAccountModalOpen: false,
+      setIsDeleteAccountModalOpen: vi.fn(),
+      isMenuOpen: false,
+      setIsMenuOpen: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <HelpPage
+        {...baseHelpProps}
+        user={null}
+        onboardingProgress={{ step1: true, step2: true, step3: true }}
+      />
+    );
+    expect(screen.queryByTestId('help-walkthrough-status')).not.toBeInTheDocument();
+
+    rerender(
+      <HelpPage
+        {...baseHelpProps}
+        user={{ uid: 'u-help', email: 'help@example.com' }}
+        onboardingProgress={{ step1: true, step2: true, step3: true }}
+      />
+    );
+    expect(screen.getByTestId('help-walkthrough-status')).toHaveTextContent('(Walkthrough: 3/5 · Next: Deep Cuts)');
+
+    rerender(
+      <HelpPage
+        {...baseHelpProps}
+        user={{ uid: 'u-help', email: 'help@example.com' }}
+        onboardingProgress={{ step1: true, step2: true, step3: true, step5: true, step6: true }}
+      />
+    );
+    expect(screen.getByTestId('help-walkthrough-status')).toHaveTextContent('(Walkthrough: 5/5 Complete)');
+
+    const designSrc = fs.readFileSync(path.resolve(__dirname, '../components/DesignSystem.tsx'), 'utf8');
+    expect(designSrc).toContain('flat 4-stat inline footer row.');
+    expect(designSrc).not.toContain('flat 3-stat inline footer row.');
+    const stripStart = designSrc.indexOf('Compact Wallet Summary Strip');
+    const stripEnd = designSrc.indexOf('Responsive Ledger Mobile Card Anatomy');
+    const stripSection = designSrc.slice(stripStart, stripEnd);
+    expect(stripSection).toContain('5/5 Complete');
+    expect(stripSection).not.toContain('\u2014');
   });
 });

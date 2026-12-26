@@ -10,6 +10,7 @@ import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { GlobalFooter } from './GlobalFooter';
 import { nodeTypeColorMap } from '../utils/formatters';
+import { evaluateOnboardingStatus, OnboardingProgress } from '../utils/onboardingStatus';
 import {
     ZCENE_SUPPORT_EMAIL,
     ZCENE_SUPPORT_MAILTO,
@@ -591,6 +592,7 @@ interface HelpPageProps {
     isMenuOpen: boolean;
     setIsMenuOpen: (open: boolean) => void;
     onRestartWalkthrough?: () => void;
+    onboardingProgress?: OnboardingProgress;
     tokenBalance?: number;
 }
 
@@ -615,10 +617,15 @@ const HelpPage: React.FC<HelpPageProps> = ({
     isMenuOpen,
     setIsMenuOpen,
     onRestartWalkthrough,
+    onboardingProgress,
     onNavigateMenu,
     tokenBalance = 0
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const walkthroughStatus = useMemo(
+        () => evaluateOnboardingStatus(onboardingProgress),
+        [onboardingProgress]
+    );
     const { handlePrint } = usePrintDocument({
         title: 'Help',
         fallbackTitle: 'Help',
@@ -804,6 +811,16 @@ const HelpPage: React.FC<HelpPageProps> = ({
                     <HelpSection id="getting-around" title="Getting around the map">
                         <p className="text-zinc-400 max-w-3xl mb-10 text-base leading-relaxed">
                             The Connections map is built for tactile exploration. Pan across clusters, hover for quick context, and toggle node types on the fly. You can replay the 5-step walkthrough anytime from <strong>Profile -&gt; Restart Walkthrough</strong>.
+                            {user && (
+                                <span
+                                    data-testid="help-walkthrough-status"
+                                    className="ml-2 inline-block text-xs font-mono text-zinc-500"
+                                >
+                                    {walkthroughStatus.isComplete
+                                        ? '(Walkthrough: 5/5 Complete)'
+                                        : `(Walkthrough: ${walkthroughStatus.completedCount}/5${walkthroughStatus.nextStepLabel ? ` · Next: ${walkthroughStatus.nextStepLabel}` : ''})`}
+                                </span>
+                            )}
                         </p>
 
                         <InteractionVisual />

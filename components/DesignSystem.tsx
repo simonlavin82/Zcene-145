@@ -7721,7 +7721,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                             <div className="space-y-6">
                                 <h3 className="text-xl font-medium text-zinc-200">Compact Wallet Summary Strip</h3>
                                 <p className="text-sm text-zinc-400 max-w-2xl leading-relaxed">
-                                    Standard User Discovery Ledger wallet summary designed to keep tabs and receipts above the fold. Replaces lifetime-ratio progress bars and duplicate tier buttons with one balance readout, a single runway line (shifting to amber below 10T; neutral bypass copy for Admin personal view), one Primary White <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Top Up</code> CTA (hidden in read-only Admin inspection), and a flat 3-stat inline footer row.
+                                    Standard User Discovery Ledger wallet summary designed to keep tabs and receipts above the fold. Replaces lifetime-ratio progress bars and duplicate tier buttons with one balance readout, a single runway line (shifting to amber below 10T; neutral bypass copy for Admin personal view), one Primary White <code className="text-xs bg-zinc-950 text-primary px-1.5 py-0.5 font-mono">+ Top Up</code> CTA (hidden in read-only Admin inspection), and a flat 4-stat inline footer row.
                                 </p>
                                 <div className="space-y-4">
                                     <div className="bg-zinc-900/40 border border-zinc-800 p-4 sm:p-5 space-y-3.5 rounded-2xl max-w-3xl">
@@ -7737,7 +7737,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                 + Top Up
                                             </span>
                                         </div>
-                                        <div className="grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-8 sm:gap-y-2 pt-3 border-t border-zinc-800/80">
+                                        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-8 sm:gap-y-2 pt-3 border-t border-zinc-800/80">
                                             <div className="min-w-0 sm:flex sm:items-baseline sm:gap-2">
                                                 <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block sm:inline">Zcenes Curated</span>
                                                 <span className="text-sm font-bold font-mono text-white block sm:inline mt-0.5 sm:mt-0">63</span>
@@ -7749,6 +7749,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             <div className="min-w-0 sm:flex sm:items-baseline sm:gap-2">
                                                 <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block sm:inline">Lifetime Spent</span>
                                                 <span className="text-sm font-bold font-mono text-zinc-200 block sm:inline mt-0.5 sm:mt-0">461 T</span>
+                                            </div>
+                                            <div className="min-w-0 sm:flex sm:items-baseline sm:gap-2">
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block sm:inline">Walkthrough</span>
+                                                <span className="text-sm font-bold font-mono text-emerald-300 block sm:inline mt-0.5 sm:mt-0">5/5 Complete</span>
                                             </div>
                                         </div>
                                     </div>
