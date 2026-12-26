@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('50 test suites (1262 unit/integration tests');
+      expect(runbookContent).toContain('50 test suites (1269 unit/integration tests');
+      expect(runbookContent).not.toContain('50 test suites (1262 unit/integration tests');
+      expect(runbookContent).not.toContain('1262 unit/integration tests');
       expect(runbookContent).not.toContain('50 test suites (1258 unit/integration tests');
       expect(runbookContent).not.toContain('1258 unit/integration tests');
       expect(runbookContent).not.toContain('50 test suites (1255 unit/integration tests');
@@ -899,7 +901,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('14 suites, 328 tests');
+      expect(runbookContent).toContain('14 suites, 331 tests');
+      expect(runbookContent).not.toContain('14 suites, 328 tests');
       expect(runbookContent).not.toContain('14 suites, 327 tests');
       expect(runbookContent).not.toContain('13 suites, 323 tests');
       expect(runbookContent).not.toContain('12 suites, 312 tests');
@@ -1019,6 +1022,7 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
         expect(docSurface).toContain('synthesizeZineAudio');
         expect(docSurface).toContain('FloatingAudioPill');
         expect(docSurface).toContain('ttsDailyUsage');
+        expect(docSurface).toContain('ttsSyntheses');
         expect(docSurface).not.toContain('zero extra global UI');
         expect(docSurface).not.toContain('Kindred');
         expect(docSurface).not.toContain('Curation in Progress');
@@ -1680,6 +1684,83 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       const archivedRow = rows.find((r) => r.id === 'tx-archived-legacy');
       expect(activeRow?.title).toBe('Radiohead + Madball');
       expect(archivedRow?.title).toBe('Radiohead + Madball');
+    });
+
+    it('sums raw ttsSyntheses costUsd before rounding, separates customer vs admin TTS margin, and preserves cold curation averages', () => {
+      const customerUser = {
+        uid: 'u-tts-cust',
+        email: 'listener@example.com',
+        projectsCount: 1,
+        actionTriggers: { createCount: 1, updateCount: 1 },
+        artistSearches: { globalCount: 1, topSearches: [] },
+        cacheEfficiency: { liveQueries: 1, cacheHits: 0 },
+        deepCutsOpened: 0,
+        exactCost: 0.40,
+        hasExactCost: true,
+        tokenBalance: 90,
+        lifetimeTokensPurchased: 100,
+        lifetimeTokensSpent: 10, // $1.30 earned
+        projects: [
+          {
+            id: 'proj-tts-cold',
+            seedArtist: 'Fugazi',
+            generationType: 'Root Generation',
+            userFacingScope: 'Single-Seed Zcene',
+            tokensSpent: 10,
+            hasRecordedTokens: true,
+            cost: 0.40,
+            curationOnlyCost: 0.40,
+            isEstimate: false,
+            createdAt: 1762300000000,
+            status: 'active',
+            sceneCount: 1,
+            expectedTokenPrice: 10,
+          },
+        ],
+      };
+
+      // 100 tiny customer narrations @ $0.00004 each:
+      // - Rounding each before summing to 4 decimals gives $0.0000 * 100 = $0.0000 (wrong!)
+      // - Summing raw before roundUsd4 gives $0.0040 (exact!)
+      const tinyCustomerTts = Array.from({ length: 100 }, (_, i) => ({
+        id: `tts-c-${i}`,
+        voiceId: 'en-US-Chirp3-HD-Charon',
+        characterCount: 1,
+        chunkCount: 1,
+        byteLength: 100,
+        costUsd: 0.00004,
+        isAdmin: false,
+        audioHashPrefix: `cust${i}`.padEnd(12, '0'),
+        createdAtMs: 1762300000000 + i,
+      }));
+      const adminTts = {
+        id: 'tts-a-1',
+        voiceId: 'en-US-Chirp3-HD-Charon',
+        characterCount: 1000,
+        chunkCount: 1,
+        byteLength: 45000,
+        costUsd: 0.03,
+        isAdmin: true,
+        audioHashPrefix: 'admin0000000',
+        createdAtMs: 1762300500000,
+      };
+
+      const metrics = computeAggregateMetrics([customerUser], [], [], [], [...tinyCustomerTts, adminTts]);
+      expect(metrics.ttsSynthesesCount).toBe(101);
+      expect(metrics.ttsTotalCharacters).toBe(1100);
+      expect(metrics.customerTtsCostUsd).toBeCloseTo(0.004, 6);
+      expect(metrics.adminTtsCostUsd).toBeCloseTo(0.03, 6);
+      expect(metrics.ttsCostUsd).toBeCloseTo(0.034, 6);
+      // Total platform cost = 0.4000 + 0.0340 = 0.4340
+      expect(metrics.totalPlatformAiCostUsd).toBe(0.434);
+      // Customer net profit excludes admin TTS: 1.30 - (0.40 + 0.004) = 0.896
+      expect(metrics.customerNetProfitUsd).toBeCloseTo(0.896, 6);
+      expect(metrics.customerGrossMarginPct).toBeCloseTo((0.896 / 1.30) * 100, 4);
+      // Platform net profit includes all TTS: 1.30 - 0.434 = 0.866
+      expect(metrics.platformNetProfitUsd).toBeCloseTo(0.866, 6);
+      // Cold curation averages stay strictly Gemini-only
+      expect(metrics.avgColdCurationCostUsd).toBeCloseTo(0.40, 6);
+      expect(metrics.avgColdSceneCostUsd).toBeCloseTo(0.40, 6);
     });
 
     it('Pass 10.4 guardrail: lazy-loads StyleGuidePage, UsageAnalyticsPage, and HelpPage, splits Primitives.tsx from DesignSystem, deduplicates Google Fonts, and keeps zero em-dashes in Law 49-50 docs', () => {

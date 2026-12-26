@@ -4,6 +4,11 @@ import {
   ZINE_AUDIO_VOICE_ID,
   MAX_ZINE_NARRATION_INPUT_BYTES,
   TTS_MAX_CHUNK_BYTES,
+  CHIRP3_HD_USD_PER_MILLION_CHARS,
+  CHIRP3_HD_USD_PER_CHAR,
+  countUnicodeCodePoints,
+  countTtsBilledCharacters,
+  computeChirp3HdCostUsd,
   prepareZineNarrationText,
   chunkNarrationText,
   utf8ByteLength,
@@ -331,7 +336,29 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
       expect(ttsClient.synthesizeSpeech).not.toHaveBeenCalled();
     });
 
-    it("synthesizes cold multi-chunk MP3, stores immutable metadata, and increments daily quota", async () => {
+    it("counts Unicode code points and computes Chirp 3: HD list-price cost ($30/1M chars)", () => {
+      expect(CHIRP3_HD_USD_PER_MILLION_CHARS).toBe(30.0);
+      expect(CHIRP3_HD_USD_PER_CHAR).toBe(0.00003);
+
+      // ASCII / Latin BMP: code points match UTF-16 length 1:1
+      const latin = "Sunny Day Real Estate shaped Seattle's 90s emo scene.";
+      expect(countUnicodeCodePoints(latin)).toBe(latin.length);
+
+      // Astral-plane Unicode character (UTF-16 length 2, Unicode code point count 1)
+      const astral = "Hi \u{1F3B8}!";
+      expect(astral.length).toBe(6);
+      expect(countUnicodeCodePoints(astral)).toBe(5);
+      expect(countTtsBilledCharacters([latin, astral])).toBe(latin.length + 5);
+      expect(countTtsBilledCharacters([])).toBe(0);
+
+      // Exact list-price math rounded to 6 decimal places
+      expect(computeChirp3HdCostUsd(0)).toBe(0);
+      expect(computeChirp3HdCostUsd(1_000_000)).toBe(30);
+      expect(computeChirp3HdCostUsd(1_000)).toBe(0.03);
+      expect(computeChirp3HdCostUsd(1_234)).toBe(0.03702);
+    });
+
+    it("synthesizes cold multi-chunk MP3, stores immutable metadata, increments daily quota, and writes one zero-PII ledger receipt", async () => {
       const db = makeInMemoryDb();
       const bucket = makeInMemoryBucket();
       const synthesizeSpeech = vi.fn().mockResolvedValue([
@@ -343,6 +370,11 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
         "Regional punk scenes built lasting infrastructure through zines, basement venues, and mail-order record labels. ".repeat(
           48
         );
+      const expectedChunks = chunkNarrationText(prepareZineNarrationText(longParagraph));
+      const expectedChars = countTtsBilledCharacters(expectedChunks);
+      const expectedCostUsd = computeChirp3HdCostUsd(expectedChars);
+      const nowMs = Date.parse("2026-12-25T12:00:00Z");
+
       const res = await executeSynthesizeZineAudio(
         {
           auth: { uid: "u-cold", token: { email: "listener@example.com" } },
@@ -352,8 +384,9 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
           db,
           bucket,
           ttsClient,
-          nowMs: Date.parse("2026-12-25T12:00:00Z"),
+          nowMs,
           generateToken: () => "new-token-abc",
+          generateEventId: () => "evt-cold-001",
         }
       );
 
@@ -375,6 +408,154 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
         dateKey: "2026-12-25",
         count: 1,
       });
+
+      const receipt = db._store.get("adminLedger/system/ttsSyntheses/evt-cold-001");
+      expect(receipt).toBeDefined();
+      expect(receipt).toMatchObject({
+        createdAtMs: nowMs,
+        voiceId: ZINE_AUDIO_VOICE_ID,
+        characterCount: expectedChars,
+        chunkCount: expectedChunks.length,
+        byteLength: res.byteLength,
+        costUsd: expectedCostUsd,
+        isAdmin: false,
+        audioHashPrefix: res.hash.slice(0, 12),
+      });
+      // Strictly zero PII fields on receipt
+      for (const piiKey of ["uid", "userEmail", "email", "projectId", "projectName", "text", "audioUrl"]) {
+        expect(receipt).not.toHaveProperty(piiKey);
+      }
+    });
+
+    it("records zero telemetry receipts on standard cache hits, token-backfill cache hits, and TTS failures", async () => {
+      const db = makeInMemoryDb({
+        "ttsDailyUsage/u-fail": { dateKey: "2026-12-25", count: 1 },
+      });
+      const bucket = makeInMemoryBucket();
+      const cleaned = prepareZineNarrationText(sampleMarkdown);
+      const hash = crypto
+        .createHash("sha256")
+        .update(buildZineAudioHashInput(cleaned, ZINE_AUDIO_VOICE_ID), "utf8")
+        .digest("hex");
+      const storagePath = buildZineAudioStoragePath(hash, ZINE_AUDIO_VOICE_ID);
+      bucket._files.set(storagePath, {
+        data: Buffer.from("cached-bytes"),
+        metadata: {
+          contentType: "audio/mpeg",
+          metadata: { firebaseStorageDownloadTokens: "tok-1" },
+        },
+      });
+
+      const okTts: TtsClientLike = { synthesizeSpeech: vi.fn() };
+      await executeSynthesizeZineAudio(
+        { auth: { uid: "u-hit", token: {} }, data: { text: sampleMarkdown } } as any,
+        { db, bucket, ttsClient: okTts, generateEventId: () => "evt-hit" }
+      );
+
+      // Remove token to force backfill cache hit
+      bucket._files.set(storagePath, {
+        data: Buffer.from("cached-bytes"),
+        metadata: { contentType: "audio/mpeg", metadata: {} },
+      });
+      await executeSynthesizeZineAudio(
+        { auth: { uid: "u-hit", token: {} }, data: { text: sampleMarkdown } } as any,
+        {
+          db,
+          bucket,
+          ttsClient: okTts,
+          generateToken: () => "tok-backfill",
+          generateEventId: () => "evt-backfill",
+        }
+      );
+
+      // Failing cold synthesis rolls back quota and writes no receipt
+      const failingTts: TtsClientLike = {
+        synthesizeSpeech: vi.fn().mockRejectedValue(new Error("TTS 503")),
+      };
+      await expect(
+        executeSynthesizeZineAudio(
+          {
+            auth: { uid: "u-fail", token: { email: "fail@example.com" } },
+            data: { text: `${sampleMarkdown} Cold failure variant text.` },
+          } as any,
+          {
+            db,
+            bucket,
+            ttsClient: failingTts,
+            nowMs: Date.parse("2026-12-25T15:00:00Z"),
+            generateEventId: () => "evt-fail",
+          }
+        )
+      ).rejects.toThrow(/Unable to generate audio narration/i);
+
+      const receiptKeys = Array.from(db._store.keys()).filter((k) =>
+        k.startsWith("adminLedger/system/ttsSyntheses/")
+      );
+      expect(receiptKeys).toEqual([]);
+      expect(db._store.get("ttsDailyUsage/u-fail")?.count).toBe(1);
+    });
+
+    it("logs a warning and still returns audioUrl if writing the TTS telemetry receipt fails", async () => {
+      const baseDb = makeInMemoryDb();
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const dbWithFailingLedger = {
+        ...baseDb,
+        collection: (name: string) => {
+          const orig = baseDb.collection(name);
+          if (name !== "adminLedger") return orig;
+          return {
+            ...orig,
+            doc: (id: string) => {
+              const docRef = orig.doc(id);
+              return {
+                ...docRef,
+                collection: (sub: string) => {
+                  const subRef = docRef.collection(sub);
+                  if (sub !== "ttsSyntheses") return subRef;
+                  return {
+                    ...subRef,
+                    doc: (eventId: string) => ({
+                      ...subRef.doc(eventId),
+                      set: async () => {
+                        throw new Error("Simulated Firestore telemetry outage");
+                      },
+                    }),
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+
+      const bucket = makeInMemoryBucket();
+      const ttsClient: TtsClientLike = {
+        synthesizeSpeech: vi.fn().mockResolvedValue([
+          { audioContent: Buffer.from([0xff, 0xfb, 0x90, 0x64]) },
+        ]),
+      };
+
+      const res = await executeSynthesizeZineAudio(
+        {
+          auth: { uid: "u-resilient", token: { email: "resilient@example.com" } },
+          data: { text: sampleMarkdown },
+        } as any,
+        {
+          db: dbWithFailingLedger,
+          bucket,
+          ttsClient,
+          generateToken: () => "resilient-tok",
+          generateEventId: () => "evt-fail-write",
+        }
+      );
+
+      expect(res.cached).toBe(false);
+      expect(res.audioUrl).toContain("token=resilient-tok");
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[synthesizeZineAudio] Failed to record TTS telemetry receipt:",
+        expect.any(Error)
+      );
+      warnSpy.mockRestore();
     });
 
     it("enforces daily cap for standard users, exempts Admin, and rolls back quota on TTS failure", async () => {

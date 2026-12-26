@@ -60,6 +60,7 @@ const ADMIN_LEDGER_SUBCOLLECTION_TARGETS = [
   'jitHeals',
   'curationFailures',
   'deletedAccountTelemetry',
+  'ttsSyntheses',
 ];
 
 const BASE_OWNER_RESET_FIELD_SPEC = [
@@ -505,7 +506,7 @@ async function main() {
     }
   }
 
-  // 2. Build complete purge target manifest (18 explicit paths grouped into the 3 categories)
+  // 2. Build complete purge target manifest (grouped into the 3 categories)
   const purgeTargets = [];
 
   // Category A: Owner subcollections (5 subcollections across verified owners)
@@ -530,7 +531,7 @@ async function main() {
     });
   }
 
-  // Category C: Admin telemetry subcollections (3 subcollections)
+  // Category C: Admin telemetry subcollections (4 subcollections)
   const adminSysRef = db.collection('adminLedger').doc('system');
   for (const subName of ADMIN_LEDGER_SUBCOLLECTION_TARGETS) {
     purgeTargets.push({

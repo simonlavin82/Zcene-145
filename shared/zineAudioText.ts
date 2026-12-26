@@ -15,6 +15,31 @@ export const MAX_ZINE_NARRATION_INPUT_BYTES = 12_000;
 /** Safe margin under Google Cloud TTS's 5,000-byte synchronous SynthesizeSpeech limit. */
 export const TTS_MAX_CHUNK_BYTES = 4_500;
 
+/** Official Google Cloud Text-to-Speech Chirp 3: HD list price ($30.00 / 1M characters). */
+export const CHIRP3_HD_USD_PER_MILLION_CHARS = 30.0;
+export const CHIRP3_HD_USD_PER_CHAR = CHIRP3_HD_USD_PER_MILLION_CHARS / 1_000_000;
+
+export function countUnicodeCodePoints(text: string): number {
+  if (!text) return 0;
+  return Array.from(text).length;
+}
+
+export function countTtsBilledCharacters(chunks: readonly string[]): number {
+  if (!Array.isArray(chunks) || chunks.length === 0) return 0;
+  let total = 0;
+  for (const chunk of chunks) {
+    if (typeof chunk === 'string' && chunk.length > 0) {
+      total += countUnicodeCodePoints(chunk);
+    }
+  }
+  return total;
+}
+
+export function computeChirp3HdCostUsd(characterCount: number): number {
+  const safeChars = Math.max(0, Math.floor(Number(characterCount) || 0));
+  return Math.round(safeChars * CHIRP3_HD_USD_PER_CHAR * 1_000_000) / 1_000_000;
+}
+
 const utf8Encoder = new TextEncoder();
 
 export function utf8ByteLength(text: string): number {

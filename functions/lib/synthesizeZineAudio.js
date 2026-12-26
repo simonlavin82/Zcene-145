@@ -235,6 +235,33 @@ async function executeSynthesizeZineAudio(request, deps = {}) {
         console.error("[synthesizeZineAudio] Synthesis or Storage upload failed:", err?.message || err);
         throw new https_1.HttpsError("internal", "Unable to generate audio narration right now. Please try again.");
     }
+    // 5. Record zero-PII cold-synthesis telemetry receipt for Admin Discovery Ledger P&L
+    // (non-blocking: a telemetry write failure never breaks or fails audio playback)
+    try {
+        const generateEventId = deps.generateEventId || (() => crypto_1.default.randomUUID());
+        const eventId = generateEventId();
+        const characterCount = (0, zineAudioText_1.countTtsBilledCharacters)(chunks);
+        const costUsd = (0, zineAudioText_1.computeChirp3HdCostUsd)(characterCount);
+        await db
+            .collection("adminLedger")
+            .doc("system")
+            .collection("ttsSyntheses")
+            .doc(eventId)
+            .set({
+            createdAt: firestore_1.FieldValue.serverTimestamp(),
+            createdAtMs: nowMs,
+            voiceId,
+            characterCount,
+            chunkCount: chunks.length,
+            byteLength: mp3Buffer.length,
+            costUsd,
+            isAdmin: Boolean(caller.isAdmin),
+            audioHashPrefix: hash.slice(0, 12),
+        });
+    }
+    catch (telemetryErr) {
+        console.warn("[synthesizeZineAudio] Failed to record TTS telemetry receipt:", telemetryErr);
+    }
     return {
         audioUrl: buildFirebaseStorageDownloadUrl(bucket.name, storagePath, downloadToken),
         hash,

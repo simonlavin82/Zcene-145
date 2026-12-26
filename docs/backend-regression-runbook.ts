@@ -1,15 +1,15 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 50 test suites (1262 unit/integration tests; backend subset: 14 suites, 328 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 50 test suites (1269 unit/integration tests; backend subset: 14 suites, 331 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (50 test files, 1262 offline deterministic tests)
+# Run entire full-stack regression test suite (50 test files, 1269 offline deterministic tests)
 npm test
 
-# Run Cloud Functions backend regression suite (14 test files, 328 offline tests)
+# Run Cloud Functions backend regression suite (14 test files, 331 offline tests)
 cd functions && npm test
 
 # Run backend pipeline tests
@@ -150,7 +150,7 @@ npx vitest run tests/v49_12-preflight-technical-refund.test.tsx
 # Run V49.13 Root Artist Input Polish (+ Add row, word-prefix search) & Hosting Cache-Header Order tests
 npx vitest run tests/v49_13-root-input-polish.test.tsx
 
-# Run V50 Zine Editorial Audio Narration (Chirp 3: HD + content-hashed Storage cache, token backfill, daily cap & GDPR sweep) & Unified Floating Audio Pill (FloatingAudioPill, synthesizeZineAudio, ttsDailyUsage) tests
+# Run V50 Zine Editorial Audio Narration (Chirp 3: HD + content-hashed Storage cache, token backfill, daily cap, zero-PII ttsSyntheses P&L receipts & GDPR sweep) & Unified Floating Audio Pill (FloatingAudioPill, synthesizeZineAudio, ttsDailyUsage, ttsSyntheses) tests
 cd functions && npx vitest run tests/synthesizeZineAudio.test.ts
 npx vitest run tests/v50-zine-audio-and-floating-pill.test.tsx
 
@@ -277,7 +277,7 @@ When rolling out structural schema migrations, Tier 1 Global Assets (\`/artists\
 * **Tier 1 Global Assets (\`/artists\`, \`/labels\`, & \`/genres\`)** - Canonical verified entity biographies, discographies, iTunes artwork, single-root subgraphs, and reusable genre definitions.
 * Root \`users/{uid}\` documents - User accounts, authentication data, token balances (\`tokenBalance\`), settings, and custom Markers (\`taste\` / \`tasteProfiles\`).
 * \`users/{uid}/tokenTransactions\` — Immutable user token transaction and top-up receipts.
-* \`adminLedger\` (\`adminLedger/system/settings\`, \`adminLedger/system/jitHeals\`) — Platform-wide settings, JIT kill-switch toggles, and historical cost telemetry.
+* \`adminLedger\` (\`adminLedger/system/settings\`, \`adminLedger/system/jitHeals\`, \`adminLedger/system/ttsSyntheses\`) - Platform-wide settings, JIT kill-switch toggles, and historical cost telemetry.
 * \`deepWebSessions\`: Account-wide 3-message Q&A Deep Web passes (\`{uid}_global_deepweb_pass\`).
 
 ### Execution Command:
@@ -293,6 +293,6 @@ To upgrade legacy cached topologies to calibrated artist-only Box 5 weights (~10
 
 ### Option B (V49 Hard \`sonicDna\` Clean-Slate & Discovery Ledger Reset):
 For intentional pre-launch clean-slate resets requiring 100% mathematical V49 \`sonicDna\` baseline parity and a zeroed Discovery Ledger across \`zcene-production\`, use \`scripts/execute_v49_clean_reset.cjs\` (always previewing with \`--dry-run\` before signing off on \`--execute --confirm-project=zcene-production\`):
-* Clears legacy \`sonicDna\`-less global artist/label/genre cache docs, user project workspaces, stack items, \`sharedZcenes\`, \`curationJobs\`, \`curationSessions\`, \`curationLocks\`, \`deepWebSessions\`, \`tokenTransactions\`, \`deepWebQueries\`, \`userSession\`, and \`adminLedger/system\` telemetry subcollections (\`jitHeals\`, \`curationFailures\`, \`deletedAccountTelemetry\`) while retaining \`adminLedger/system\` with \`{ jitEnabled: true }\`.
+* Clears legacy \`sonicDna\`-less global artist/label/genre cache docs, user project workspaces, stack items, \`sharedZcenes\`, \`curationJobs\`, \`curationSessions\`, \`curationLocks\`, \`deepWebSessions\`, \`ttsDailyUsage\`, \`tokenTransactions\`, \`deepWebQueries\`, \`userSession\`, and \`adminLedger/system\` telemetry subcollections (\`jitHeals\`, \`curationFailures\`, \`deletedAccountTelemetry\`, \`ttsSyntheses\`) while retaining \`adminLedger/system\` with \`{ jitEnabled: true }\`.
 * Strictly preserves owner accounts (\`zcene.online@gmail.com\` and \`simon.lavin1@gmail.com\`) via targeted \`.update(...)\` (retaining auth identity, admin role, Markers \`taste\`, \`libraryArtists\`, \`libraryBaseGraph\`, \`onboardingProgress\`, \`pageAuth\`, and \`crateColors\`) while resetting only the 7 ledger/analytics fields (\`tokenBalance: 0\`, \`lifetimeTokensPurchased: 0\`, \`lifetimeTokensSpent: 0\`, \`lastTopUpAt: null\`, \`deepCutsOpened: 0\`, \`preflightApiUsage: null\`, \`deepWebApiUsage: null\`).
 `;

@@ -179,6 +179,22 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       );
       expect(cooldownsBlock).toContain('allow read, write: if false;');
     });
+
+    it('locks adminLedger/system/ttsSyntheses to Admin-read / server-write-only and includes it in clean reset targets', () => {
+      const ttsBlock = rulesSrc.slice(
+        rulesSrc.indexOf('match /adminLedger/system/ttsSyntheses/{eventId}'),
+        rulesSrc.indexOf('match /curationSessions/{sessionId}')
+      );
+      expect(ttsBlock).toContain('allow read: if isAdmin();');
+      expect(ttsBlock).toContain('allow write: if false;');
+
+      const resetSrc = readRepoFile('scripts/execute_v49_clean_reset.cjs');
+      const ledgerTargetsMatch = resetSrc.match(
+        /const ADMIN_LEDGER_SUBCOLLECTION_TARGETS = \[([\s\S]*?)\];/
+      );
+      expect(ledgerTargetsMatch).not.toBeNull();
+      expect(ledgerTargetsMatch![1]).toContain("'ttsSyntheses'");
+    });
   });
 
   describe('2. Dev/Unauthenticated Endpoint Gating & Admin Alignment', () => {

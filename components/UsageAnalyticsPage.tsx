@@ -164,6 +164,18 @@ export interface DeletedAccountTelemetryRecord {
     directHitCurations: number;
 }
 
+export interface TtsSynthesisRecord {
+    id: string;
+    voiceId: string;
+    characterCount: number;
+    chunkCount: number;
+    byteLength: number;
+    costUsd: number;
+    isAdmin: boolean;
+    audioHashPrefix: string;
+    createdAtMs: number;
+}
+
 export interface TelemetryAggregateMetrics {
     // Card 1: Token Revenue (Earned)
     customerTokensSpent: number;
@@ -186,6 +198,11 @@ export interface TelemetryAggregateMetrics {
     jitAiCostUsd: number;
     sunkFailureAiCostUsd: number;
     curationFailuresCount: number;
+    ttsSynthesesCount: number;
+    ttsTotalCharacters: number;
+    ttsCostUsd: number;
+    customerTtsCostUsd: number;
+    adminTtsCostUsd: number;
 
     // Card 3: Net Gross Profit & Margin
     customerNetProfitUsd: number;
@@ -430,7 +447,8 @@ export const computeAggregateMetrics = (
     ledgerData: UserTelemetry[],
     jitHeals: JitHealRecord[] = [],
     curationFailures: CurationFailureRecord[] = [],
-    deletedAccountTelemetry: DeletedAccountTelemetryRecord[] = []
+    deletedAccountTelemetry: DeletedAccountTelemetryRecord[] = [],
+    ttsSyntheses: TtsSynthesisRecord[] = []
 ): TelemetryAggregateMetrics => {
     let customerTokensSpent = 0;
     let customerGrossPurchasedTokens = 0;
@@ -600,8 +618,28 @@ export const computeAggregateMetrics = (
     const jitAiCostUsd = jitHeals.reduce((sum, h) => sum + (Number(h.costUsd) || 0), 0);
     const sunkFailureAiCostUsd = curationFailures.reduce((sum, f) => sum + (Number(f.sunkCostUsd) || 0), 0);
     const curationFailuresCount = curationFailures.length;
+    const ttsSynthesesCount = ttsSyntheses.length;
+    let ttsTotalCharacters = 0;
+    let ttsCostUsd = 0;
+    let customerTtsCostUsd = 0;
+    let adminTtsCostUsd = 0;
+    ttsSyntheses.forEach((rec) => {
+        const chars = Math.max(0, Number(rec.characterCount) || 0);
+        const rawCost = Math.max(0, Number(rec.costUsd) || 0);
+        ttsTotalCharacters += chars;
+        ttsCostUsd += rawCost;
+        if (rec.isAdmin) {
+            adminTtsCostUsd += rawCost;
+        } else {
+            customerTtsCostUsd += rawCost;
+        }
+    });
     const totalPlatformAiCostUsd = roundUsd4(
-        roundUsd4(customerAiCostUsd) + roundUsd4(adminAiCostUsd) + roundUsd4(jitAiCostUsd) + roundUsd4(sunkFailureAiCostUsd)
+        roundUsd4(customerAiCostUsd) +
+        roundUsd4(adminAiCostUsd) +
+        roundUsd4(jitAiCostUsd) +
+        roundUsd4(sunkFailureAiCostUsd) +
+        roundUsd4(ttsCostUsd)
     );
     const totalPlatformAiCostGbp = usdToGbp(totalPlatformAiCostUsd);
 
@@ -612,7 +650,7 @@ export const computeAggregateMetrics = (
     const customerUnspentFloatGbp = tokensToGbp(customerUnspentFloatTokens);
     const customerUnspentFloatUsd = tokensToUsd(customerUnspentFloatTokens);
 
-    const customerNetProfitUsd = customerEarnedUsd - customerAiCostUsd;
+    const customerNetProfitUsd = customerEarnedUsd - (customerAiCostUsd + customerTtsCostUsd);
     const customerGrossMarginPct = customerEarnedUsd > 0
         ? (customerNetProfitUsd / customerEarnedUsd) * 100
         : null;
@@ -685,6 +723,11 @@ export const computeAggregateMetrics = (
         jitAiCostUsd,
         sunkFailureAiCostUsd,
         curationFailuresCount,
+        ttsSynthesesCount,
+        ttsTotalCharacters,
+        ttsCostUsd,
+        customerTtsCostUsd,
+        adminTtsCostUsd,
         customerNetProfitUsd,
         customerGrossMarginPct,
         platformNetProfitUsd,
@@ -1389,7 +1432,7 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">Actual AI API Cost</span>
-                        <InfoTooltip align="right" content="Total real Gemini 3.1 Pro + 3.6 Flash API expenditure across customer curations, Admin/Sandbox test runs, and background JIT Auto-Healing." />
+                        <InfoTooltip align="right" content="Total real Gemini 3.1 Pro + 3.6 Flash and Google Cloud Text-to-Speech Chirp 3: HD ($30/1M chars) expenditure across customer curations, Admin/Sandbox test runs, background JIT Auto-Healing, failed/reaped runs, and cold Zine Audio narration." />
                     </div>
                     <div className="flex flex-wrap items-baseline gap-2 mt-2">
                         <span className="text-3xl font-bold font-mono text-red-400">
@@ -1411,6 +1454,10 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                         {' • '}
                         Failed / Reaped: <span className={aggregateMetrics.sunkFailureAiCostUsd > 0 ? 'text-rose-400' : 'text-zinc-300'}>${formatUsd4(aggregateMetrics.sunkFailureAiCostUsd)}</span>
                     </div>
+                    <div data-testid="kpi-tts-audio-line">
+                        Zine Audio (Chirp 3: HD): <span className="text-zinc-200">${formatUsd4(aggregateMetrics.ttsCostUsd ?? 0)}</span>{' '}
+                        <span className="text-zinc-500">({aggregateMetrics.ttsSynthesesCount ?? 0} cold · {(aggregateMetrics.ttsTotalCharacters ?? 0).toLocaleString()} chars)</span>
+                    </div>
                 </div>
             </div>
 
@@ -1419,7 +1466,7 @@ export const TelemetryOverviewCards: React.FC<TelemetryOverviewCardsProps> = ({
                 <div>
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-primary">Net Gross Profit & Margin</span>
-                        <InfoTooltip align="right" content="Customer Earned Revenue minus Customer AI Cost. Subtitle reports platform-wide net profit after Admin R&D/Sandbox and JIT healing spend, alongside cold synthesis unit economics." />
+                        <InfoTooltip align="right" content="Customer Earned Revenue minus Customer AI Cost and Customer Cloud TTS Chirp 3: HD narration ($30/1M chars). Subtitle reports platform-wide net profit after Admin R&D/Sandbox, JIT healing, failed/reaped, and all cold TTS spend, alongside curation-only cold synthesis unit economics." />
                     </div>
                     <div className="flex flex-wrap items-baseline gap-2 mt-2">
                         <span className={`text-3xl font-bold font-mono ${isProfitable ? 'text-primary' : 'text-red-400'}`}>
@@ -3117,6 +3164,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
     const [jitHeals, setJitHeals] = useState<JitHealRecord[]>([]);
     const [curationFailures, setCurationFailures] = useState<CurationFailureRecord[]>([]);
     const [deletedAccountTelemetry, setDeletedAccountTelemetry] = useState<DeletedAccountTelemetryRecord[]>([]);
+    const [ttsSyntheses, setTtsSyntheses] = useState<TtsSynthesisRecord[]>([]);
     const [isJitEnabled, setIsJitEnabled] = useState<boolean>(true);
     const [isTogglingJit, setIsTogglingJit] = useState<boolean>(false);
     const [grantEmail, setGrantEmail] = useState<string>('');
@@ -3542,10 +3590,45 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                     console.warn("[UsageAnalyticsPage] Could not query deletedAccountTelemetry collection:", delErr.message);
                     setDeletedAccountTelemetry([]);
                 }
+                try {
+                    const ttsRef = collection(db, 'adminLedger', 'system', 'ttsSyntheses');
+                    const ttsQuery = query(ttsRef, orderBy('createdAtMs', 'desc'));
+                    const ttsSnap = await getDocs(ttsQuery);
+                    if (!isLatestLedgerFetch()) return;
+                    const parsedTts: TtsSynthesisRecord[] = ttsSnap.docs.map(d => {
+                        const tr = d.data() || {};
+                        let createdAtMs = 0;
+                        if (typeof tr.createdAtMs === 'number') {
+                            createdAtMs = tr.createdAtMs;
+                        } else if (tr.createdAt?.toMillis) {
+                            createdAtMs = tr.createdAt.toMillis();
+                        } else if (tr.createdAt?.seconds) {
+                            createdAtMs = tr.createdAt.seconds * 1000;
+                        }
+                        return {
+                            id: d.id,
+                            voiceId: typeof tr.voiceId === 'string' ? tr.voiceId : 'en-US-Chirp3-HD-Charon',
+                            characterCount: Math.max(0, Number(tr.characterCount) || 0),
+                            chunkCount: Math.max(0, Number(tr.chunkCount) || 0),
+                            byteLength: Math.max(0, Number(tr.byteLength) || 0),
+                            costUsd: Math.max(0, Number(tr.costUsd) || 0),
+                            isAdmin: Boolean(tr.isAdmin),
+                            audioHashPrefix: typeof tr.audioHashPrefix === 'string' ? tr.audioHashPrefix : '',
+                            createdAtMs,
+                        };
+                    });
+                    setTtsSyntheses(parsedTts);
+                } catch (ttsErr: any) {
+                    console.warn("[UsageAnalyticsPage] Could not query ttsSyntheses collection:", ttsErr.message);
+                    if (isLatestLedgerFetch()) {
+                        setTtsSyntheses([]);
+                    }
+                }
             } else {
                 setJitHeals([]);
                 setCurationFailures([]);
                 setDeletedAccountTelemetry([]);
+                setTtsSyntheses([]);
             }
         } catch (err: any) {
             if (!isLatestLedgerFetch()) return;
@@ -3641,8 +3724,8 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
         : Math.max(0, Math.floor(Number(profile?.lifetimeTokensSpent ?? currentUserTelemetry?.lifetimeTokensSpent ?? 0)));
 
     const aggregateMetrics = useMemo(
-        () => computeAggregateMetrics(ledgerData, jitHeals, curationFailures, deletedAccountTelemetry),
-        [ledgerData, jitHeals, curationFailures, deletedAccountTelemetry]
+        () => computeAggregateMetrics(ledgerData, jitHeals, curationFailures, deletedAccountTelemetry, ttsSyntheses),
+        [ledgerData, jitHeals, curationFailures, deletedAccountTelemetry, ttsSyntheses]
     );
 
     const unifiedUserRows = useMemo(
@@ -3851,7 +3934,7 @@ export const UsageAnalyticsPage: React.FC<UsageAnalyticsPageProps> = ({
                             <p className="text-zinc-400 text-sm max-w-2xl leading-relaxed">
                                 {isNormalUserView 
                                     ? "Your personal Token Wallet, curated Zcene history, token receipts, and archived Stack discoveries."
-                                    : "Executive P&L ledger tracking earned token revenue, real Gemini API expenditure, gross margin, cache efficiency, and author activity."
+                                    : "Executive P&L ledger tracking earned token revenue, real Gemini and Cloud TTS expenditure, gross margin, cache efficiency, and author activity."
                                 }
                             </p>
                         </div>

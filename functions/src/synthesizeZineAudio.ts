@@ -15,6 +15,8 @@ import {
   chunkNarrationText,
   buildZineAudioHashInput,
   buildZineAudioStoragePath,
+  countTtsBilledCharacters,
+  computeChirp3HdCostUsd,
 } from "./shared/zineAudioText";
 
 export const DAILY_TTS_SYNTHESIS_CAP = 25;
@@ -118,6 +120,7 @@ export interface SynthesizeZineAudioDeps {
   ttsClient?: TtsClientLike;
   nowMs?: number;
   generateToken?: () => string;
+  generateEventId?: () => string;
 }
 
 export interface SynthesizeZineAudioResult {
@@ -323,6 +326,34 @@ export async function executeSynthesizeZineAudio(
       "internal",
       "Unable to generate audio narration right now. Please try again."
     );
+  }
+
+  // 5. Record zero-PII cold-synthesis telemetry receipt for Admin Discovery Ledger P&L
+  // (non-blocking: a telemetry write failure never breaks or fails audio playback)
+  try {
+    const generateEventId = deps.generateEventId || (() => crypto.randomUUID());
+    const eventId = generateEventId();
+    const characterCount = countTtsBilledCharacters(chunks);
+    const costUsd = computeChirp3HdCostUsd(characterCount);
+
+    await db
+      .collection("adminLedger")
+      .doc("system")
+      .collection("ttsSyntheses")
+      .doc(eventId)
+      .set({
+        createdAt: FieldValue.serverTimestamp(),
+        createdAtMs: nowMs,
+        voiceId,
+        characterCount,
+        chunkCount: chunks.length,
+        byteLength: mp3Buffer.length,
+        costUsd,
+        isAdmin: Boolean(caller.isAdmin),
+        audioHashPrefix: hash.slice(0, 12),
+      });
+  } catch (telemetryErr) {
+    console.warn("[synthesizeZineAudio] Failed to record TTS telemetry receipt:", telemetryErr);
   }
 
   return {

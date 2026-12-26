@@ -58,6 +58,13 @@ import {
 } from '../services/zineAudioService';
 import { StyleGuidePage } from '../components/DesignSystem';
 import { Spinner } from '../components/Icons';
+import {
+  UsageAnalyticsPage,
+  TelemetryOverviewCards,
+  computeAggregateMetrics,
+} from '../components/UsageAnalyticsPage';
+import { ADMIN_EMAIL, ADMIN_UID } from '../shared/tokenEconomy';
+import { getDocs as mockGetDocsFn } from 'firebase/firestore';
 import { translateAudioNarrationError } from '../services/errorTranslationLayer';
 
 describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', () => {
@@ -934,6 +941,194 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
         'utf8'
       );
       expect(graphPageSrc).toContain('activeMobileTab={isSmallScreen ? activeTab : undefined}');
+    });
+  });
+
+  describe('Admin-Only Discovery Ledger TTS (Chirp 3: HD) Cost Tracking', () => {
+    const baseAnalyticsProps = (overrides: Record<string, any> = {}) => ({
+      onNavigate: vi.fn(),
+      isActive: true,
+      user: { uid: 'u-member-1', email: 'member@zcene.online' } as any,
+      isAdmin: false,
+      profile: { tokenBalance: 50, lifetimeTokensPurchased: 100, lifetimeTokensSpent: 50 },
+      isProfileOpen: false,
+      setIsProfileOpen: vi.fn(),
+      isDeleteAccountModalOpen: false,
+      setIsDeleteAccountModalOpen: vi.fn(),
+      isMenuOpen: false,
+      setIsMenuOpen: vi.fn(),
+      isSmallScreen: false,
+      stackCount: 0,
+      isStackNew: false,
+      onOpenStack: vi.fn(),
+      onLogoClick: vi.fn(),
+      onLogout: vi.fn(),
+      onDeleteAccount: vi.fn(),
+      ...overrides,
+    });
+
+    it('fetches ttsSyntheses for Admin, rolls cost into Card 2/3 P&L, keeps cold curation avg clean, and has zero em-dashes', async () => {
+      const mockedGetDocs = vi.mocked(mockGetDocsFn);
+      mockedGetDocs.mockImplementation(async (ref: any) => {
+        if (ref?.path === 'users') {
+          return {
+            docs: [
+              {
+                id: 'u-cust-1',
+                data: () => ({
+                  email: 'fan@example.com',
+                  tokenBalance: 95,
+                  lifetimeTokensPurchased: 100,
+                  lifetimeTokensSpent: 5,
+                }),
+              },
+            ],
+            forEach: () => {},
+          } as any;
+        }
+        if (ref?.path === 'users/u-cust-1/projects') {
+          return {
+            docs: [
+              {
+                id: 'proj-cold-1',
+                data: () => ({
+                  name: 'Fugazi',
+                  seedArtists: 'Fugazi',
+                  status: 'completed',
+                  generationType: 'Root Generation',
+                  tokensSpent: 5,
+                  apiUsage: {
+                    'gemini-3.1-pro-preview': { prompt: 100000, candidates: 10000, total: 110000 },
+                  },
+                  createdAt: { toMillis: () => 1762300000000 },
+                }),
+              },
+            ],
+            forEach: () => {},
+          } as any;
+        }
+        if (ref?.path === 'adminLedger/system/ttsSyntheses') {
+          return {
+            docs: [
+              {
+                id: 'tts-1',
+                data: () => ({
+                  voiceId: 'en-US-Chirp3-HD-Charon',
+                  characterCount: 4000,
+                  chunkCount: 1,
+                  byteLength: 180000,
+                  costUsd: 0.12,
+                  isAdmin: false,
+                  audioHashPrefix: 'abcdef123456',
+                  createdAtMs: 1762300100000,
+                }),
+              },
+              {
+                id: 'tts-2',
+                data: () => ({
+                  voiceId: 'en-US-Chirp3-HD-Charon',
+                  characterCount: 1000,
+                  chunkCount: 1,
+                  byteLength: 45000,
+                  costUsd: 0.03,
+                  isAdmin: true,
+                  audioHashPrefix: '123456abcdef',
+                  createdAtMs: 1762300200000,
+                }),
+              },
+            ],
+            forEach: () => {},
+          } as any;
+        }
+        return { docs: [], forEach: () => {} } as any;
+      });
+
+      render(
+        <UsageAnalyticsPage
+          {...baseAnalyticsProps({
+            user: { uid: ADMIN_UID, email: ADMIN_EMAIL },
+            isAdmin: true,
+            profile: { tokenBalance: 0, lifetimeTokensPurchased: 0, lifetimeTokensSpent: 0 },
+          })}
+        />
+      );
+
+      const ttsLine = await screen.findByTestId('kpi-tts-audio-line');
+      await waitFor(() => {
+        expect(ttsLine).toHaveTextContent('Zine Audio (Chirp 3: HD): $0.1500 (2 cold · 5,000 chars)');
+      });
+      expect(ttsLine.textContent).not.toContain('\u2014');
+
+      // Card 2 total = Gemini ($0.4550) + TTS ($0.1500) = $0.6050
+      expect(screen.getByText('$0.6050')).toBeInTheDocument();
+      // Cold curation avg stays strictly Gemini-only (~$0.46)
+      expect(screen.getByText(/Avg Cold Scene:/).textContent).toContain('~$0.46');
+      expect(mockedGetDocs.mock.calls.some(([r]: any) => r?.path === 'adminLedger/system/ttsSyntheses')).toBe(true);
+
+      // Card 2 retains zcene-print-keep for Save as PDF parity
+      expect(ttsLine.closest('.zcene-print-keep')).not.toBeNull();
+    });
+
+    it('performs zero reads on ttsSyntheses and hides TTS cost/chars for normal users and Admin preview mode', async () => {
+      const mockedGetDocs = vi.mocked(mockGetDocsFn);
+      mockedGetDocs.mockResolvedValue({ docs: [], forEach: () => {} } as any);
+
+      // 1. Standard non-admin user
+      const { unmount } = render(<UsageAnalyticsPage {...baseAnalyticsProps()} />);
+      await waitFor(() => {
+        expect(screen.getByText('The Discovery Ledger')).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('kpi-tts-audio-line')).toBeNull();
+      expect(screen.queryByText(/Chirp 3: HD/i)).toBeNull();
+      expect(mockedGetDocs.mock.calls.some(([r]: any) => r?.path === 'adminLedger/system/ttsSyntheses')).toBe(false);
+      unmount();
+
+      // 2. Admin switching to Preview as Standard User
+      mockedGetDocs.mockClear();
+      mockedGetDocs.mockImplementation(async (ref: any) => {
+        if (ref?.path === 'users') {
+          return {
+            docs: [{ id: 'u-1', data: () => ({ email: 'fan@example.com', tokenBalance: 10 }) }],
+            forEach: () => {},
+          } as any;
+        }
+        return { docs: [], forEach: () => {} } as any;
+      });
+      render(
+        <UsageAnalyticsPage
+          {...baseAnalyticsProps({
+            user: { uid: ADMIN_UID, email: ADMIN_EMAIL },
+            isAdmin: true,
+          })}
+        />
+      );
+      await screen.findByTestId('kpi-tts-audio-line');
+      mockedGetDocs.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Preview$/i }));
+      await waitFor(() => {
+        expect(screen.queryByTestId('kpi-tts-audio-line')).toBeNull();
+      });
+      expect(mockedGetDocs.mock.calls.some(([r]: any) => r?.path === 'adminLedger/system/ttsSyntheses')).toBe(false);
+
+      // Unit guard: TelemetryOverviewCards returns null when isNormalUserView is true
+      const emptyMetrics = computeAggregateMetrics([], [], [], [], [
+        {
+          id: 't1',
+          voiceId: 'en-US-Chirp3-HD-Charon',
+          characterCount: 1000,
+          chunkCount: 1,
+          byteLength: 5000,
+          costUsd: 0.03,
+          isAdmin: false,
+          audioHashPrefix: 'abc',
+          createdAtMs: 1,
+        },
+      ]);
+      const { container } = render(
+        <TelemetryOverviewCards aggregateMetrics={emptyMetrics} isNormalUserView={true} />
+      );
+      expect(container.firstChild).toBeNull();
     });
   });
 });

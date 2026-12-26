@@ -7,7 +7,10 @@
  * so client and backend compute byte-for-byte identical SHA-256 cache keys.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TTS_MAX_CHUNK_BYTES = exports.MAX_ZINE_NARRATION_INPUT_BYTES = exports.MIN_ZINE_NARRATION_CHARS = exports.ZINE_AUDIO_STORAGE_PREFIX = exports.ALLOWED_ZINE_AUDIO_VOICES = exports.ZINE_AUDIO_VOICE_ID = void 0;
+exports.CHIRP3_HD_USD_PER_CHAR = exports.CHIRP3_HD_USD_PER_MILLION_CHARS = exports.TTS_MAX_CHUNK_BYTES = exports.MAX_ZINE_NARRATION_INPUT_BYTES = exports.MIN_ZINE_NARRATION_CHARS = exports.ZINE_AUDIO_STORAGE_PREFIX = exports.ALLOWED_ZINE_AUDIO_VOICES = exports.ZINE_AUDIO_VOICE_ID = void 0;
+exports.countUnicodeCodePoints = countUnicodeCodePoints;
+exports.countTtsBilledCharacters = countTtsBilledCharacters;
+exports.computeChirp3HdCostUsd = computeChirp3HdCostUsd;
 exports.utf8ByteLength = utf8ByteLength;
 exports.isAllowedZineVoice = isAllowedZineVoice;
 exports.prepareZineNarrationText = prepareZineNarrationText;
@@ -22,6 +25,29 @@ exports.MIN_ZINE_NARRATION_CHARS = 20;
 exports.MAX_ZINE_NARRATION_INPUT_BYTES = 12_000;
 /** Safe margin under Google Cloud TTS's 5,000-byte synchronous SynthesizeSpeech limit. */
 exports.TTS_MAX_CHUNK_BYTES = 4_500;
+/** Official Google Cloud Text-to-Speech Chirp 3: HD list price ($30.00 / 1M characters). */
+exports.CHIRP3_HD_USD_PER_MILLION_CHARS = 30.0;
+exports.CHIRP3_HD_USD_PER_CHAR = exports.CHIRP3_HD_USD_PER_MILLION_CHARS / 1_000_000;
+function countUnicodeCodePoints(text) {
+    if (!text)
+        return 0;
+    return Array.from(text).length;
+}
+function countTtsBilledCharacters(chunks) {
+    if (!Array.isArray(chunks) || chunks.length === 0)
+        return 0;
+    let total = 0;
+    for (const chunk of chunks) {
+        if (typeof chunk === 'string' && chunk.length > 0) {
+            total += countUnicodeCodePoints(chunk);
+        }
+    }
+    return total;
+}
+function computeChirp3HdCostUsd(characterCount) {
+    const safeChars = Math.max(0, Math.floor(Number(characterCount) || 0));
+    return Math.round(safeChars * exports.CHIRP3_HD_USD_PER_CHAR * 1_000_000) / 1_000_000;
+}
 const utf8Encoder = new TextEncoder();
 function utf8ByteLength(text) {
     if (!text)
