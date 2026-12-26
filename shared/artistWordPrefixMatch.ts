@@ -1,18 +1,47 @@
 // V49.13: Pure, client-side word-prefix matching for the Root Artist autocomplete.
 // Every typed word must match the start of a distinct word in the artist name.
 
-export const normalizeArtistWords = (raw?: string | null): string[] => {
-  if (!raw) return [];
-  return raw
+const DOTTED_INITIALISM_RE = /(^|[^a-z0-9])((?:[a-z]\.\s*)+[a-z]\.?)(?![a-z0-9])/g;
+const DOTTED_INITIALISM_TEST_RE = /(^|[^a-z0-9])(?:[a-z]\.\s*)+[a-z]\.?(?![a-z0-9])/;
+
+const normalizeBaseArtistText = (raw: string): string =>
+  raw
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/['\u2019\u2018`]/g, '') // strip apostrophes without splitting words
+    .replace(/['\u2019\u2018`]/g, '');
+
+const collapseDottedInitialisms = (normalized: string): string =>
+  normalized.replace(DOTTED_INITIALISM_RE, (_, lead: string, seq: string) =>
+    `${lead}${seq.replace(/[.\s]+/g, '')}`
+  );
+
+export const normalizeArtistWords = (raw?: string | null): string[] => {
+  if (!raw) return [];
+  return collapseDottedInitialisms(normalizeBaseArtistText(raw))
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')
     .filter(Boolean);
 };
+
+export const hasDottedInitialism = (raw?: string | null): boolean => {
+  if (!raw) return false;
+  return DOTTED_INITIALISM_TEST_RE.test(normalizeBaseArtistText(raw));
+};
+
+export const stripFeaturedArtistCredit = (raw?: string | null): string => {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return trimmed
+    .replace(/\s*[\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+[^\)\]]+[\)\]]/gi, '')
+    .replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/i, '')
+    .trim();
+};
+
+export const getCanonicalArtistSuggestionKey = (raw?: string | null): string =>
+  normalizeArtistWords(stripFeaturedArtistCredit(raw)).join(' ');
 
 export type ArtistMatchRank = 0 | 1 | 2;
 

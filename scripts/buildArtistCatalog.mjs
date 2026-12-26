@@ -43,6 +43,8 @@ const STOP_WORD_SET = new Set(STATIC_CATALOG_STOP_WORDS);
 const Q_ID_PATTERN = /^Q\d+$/i;
 const PREFIX_PATTERN = /^[a-z0-9]{2}$/;
 
+const DOTTED_INITIALISM_RE = /(^|[^a-z0-9])((?:[a-z]\.\s*)+[a-z]\.?)(?![a-z0-9])/g;
+
 // Matches shared/artistWordPrefixMatch.ts word normalization
 export const normalizeArtistWords = (raw) => {
   if (!raw) return [];
@@ -51,6 +53,7 @@ export const normalizeArtistWords = (raw) => {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/['\u2019\u2018`]/g, '') // strip apostrophes without splitting words
+    .replace(DOTTED_INITIALISM_RE, (_, lead, seq) => `${lead}${seq.replace(/[.\s]+/g, '')}`)
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')

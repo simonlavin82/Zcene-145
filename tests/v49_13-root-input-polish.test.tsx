@@ -10,9 +10,13 @@ import {
   matchesArtistWordPrefix,
   rankArtistsByWordPrefix,
   normalizeArtistWords,
+  getCanonicalArtistSuggestionKey,
+  stripFeaturedArtistCredit,
+  hasDottedInitialism,
 } from '../shared/artistWordPrefixMatch';
 import {
   STATIC_CATALOG_STOP_WORDS as CLIENT_STOP_WORDS,
+  CATALOG_SHARD_REVISION,
   pickStaticCatalogPrefix,
   searchStaticArtistCatalog,
   clearStaticArtistCatalogCache,
@@ -20,6 +24,8 @@ import {
 import {
   STATIC_CATALOG_STOP_WORDS as BUILDER_STOP_WORDS,
   extractCleanArtistName,
+  normalizeArtistWords as BUILDER_NORMALIZE_WORDS,
+  getShardPrefixesForName,
 } from '../scripts/buildArtistCatalog.mjs';
 
 const mockGetDocs = vi.fn();
@@ -167,6 +173,62 @@ describe('V49.13 Word-Prefix Match Helper', () => {
       n => n
     );
     expect(ranked).toEqual(['Beet Farmers', 'Ludwig van Beethoven']);
+  });
+
+  it('matches dotted initialisms without requiring dots while avoiding pollution and over-collapse', () => {
+    expect(normalizeArtistWords('R.E.M.')).toEqual(['rem']);
+    expect(normalizeArtistWords('R.E.M')).toEqual(['rem']);
+    expect(normalizeArtistWords('R.E')).toEqual(['re']);
+    expect(normalizeArtistWords('r.e.')).toEqual(['re']);
+    expect(normalizeArtistWords('N.W.A')).toEqual(['nwa']);
+    expect(normalizeArtistWords('D.R.I.')).toEqual(['dri']);
+    expect(normalizeArtistWords('M.I.A.')).toEqual(['mia']);
+    expect(normalizeArtistWords('B.B. King')).toEqual(['bb', 'king']);
+    expect(normalizeArtistWords('B. B. King')).toEqual(['bb', 'king']);
+
+    expect(getArtistWordPrefixRank('R.E.M.', 'rem')).toBe(0);
+    expect(getArtistWordPrefixRank('R.E.M.', 'r.e.m')).toBe(0);
+    expect(getArtistWordPrefixRank('R.E.M.', 'r.e.m.')).toBe(0);
+    expect(getArtistWordPrefixRank('R.E.M.', 'r.e')).toBe(1);
+    expect(
+      rankArtistsByWordPrefix(['Rema', 'Remady', 'REMI', 'Remi Wolf', 'R.E.M.'], 'rem', n => n)[0]
+    ).toBe('R.E.M.');
+
+    expect(getArtistWordPrefixRank('N.W.A', 'nwa')).toBe(0);
+    expect(getArtistWordPrefixRank('N.W.A', 'n.w.a')).toBe(0);
+    expect(getArtistWordPrefixRank('D.R.I.', 'dri')).toBe(0);
+    expect(getArtistWordPrefixRank('D.R.I.', 'd.r.i.')).toBe(0);
+    expect(getArtistWordPrefixRank('M.I.A.', 'mia')).toBe(0);
+    expect(getArtistWordPrefixRank('M.I.A.', 'm.i.a.')).toBe(0);
+    expect(getArtistWordPrefixRank('B.B. King', 'bb king')).toBe(0);
+    expect(getArtistWordPrefixRank('B. B. King', 'bb king')).toBe(0);
+    expect(getArtistWordPrefixRank('B.B. King', 'b.b. king')).toBe(0);
+    expect(getArtistWordPrefixRank('B. B. King', 'bb')).toBe(1);
+
+    // Non-pollution & non-over-collapse
+    expect(matchesArtistWordPrefix('Everything In Slow Motion (feat. Ryan Clark)', 'R.E')).toBe(false);
+    expect(normalizeArtistWords('T. Rex')).toEqual(['t', 'rex']);
+    expect(normalizeArtistWords('J. Cole')).toEqual(['j', 'cole']);
+    expect(normalizeArtistWords('Mr. Bungle')).toEqual(['mr', 'bungle']);
+    expect(normalizeArtistWords('Dr. Dre')).toEqual(['dr', 'dre']);
+    expect(normalizeArtistWords('A & B')).toEqual(['a', 'b']);
+    expect(normalizeArtistWords('Vein.fm')).toEqual(['vein', 'fm']);
+    expect(normalizeArtistWords("Guns N' Roses")).toEqual(['guns', 'n', 'roses']);
+
+    // Existing word-prefix ranking preserved
+    expect(rankArtistsByWordPrefix(['The Life and Times', 'The Times'], 'the time', n => n)).toEqual([
+      'The Times',
+      'The Life and Times',
+    ]);
+
+    // Canonical suggestion key & featured credit helpers
+    expect(hasDottedInitialism('R.E.M.')).toBe(true);
+    expect(hasDottedInitialism('B. B. King')).toBe(true);
+    expect(hasDottedInitialism('REM')).toBe(false);
+    expect(stripFeaturedArtistCredit('Everything In Slow Motion (feat. Ryan Clark)')).toBe('Everything In Slow Motion');
+    expect(stripFeaturedArtistCredit('Reggie & The Full Effect')).toBe('Reggie & The Full Effect');
+    expect(stripFeaturedArtistCredit('Little Feat')).toBe('Little Feat');
+    expect(getCanonicalArtistSuggestionKey('REM')).toBe(getCanonicalArtistSuggestionKey('R.E.M.'));
   });
 });
 
@@ -344,7 +406,7 @@ describe('V49.13 Root Artist Combobox', () => {
       bo: ['David Bowie', 'The Boomtown Rats'],
     };
     global.fetch = vi.fn(async (url: string) => {
-      const match = String(url).match(/\/catalog\/v1\/([a-z0-9]{2})\.json$/);
+      const match = String(url).match(/\/catalog\/v1\/([a-z0-9]{2})\.json(?:\?v=\d+)?$/);
       const data = match ? shards[match[1]] : undefined;
       if (!data) {
         return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => [] };
@@ -375,6 +437,114 @@ describe('V49.13 Root Artist Combobox', () => {
 
     fireEvent.change(input, { target: { value: 'bow' } });
     await waitFor(() => expect(screen.getByText('David Bowie')).toBeInTheDocument());
+  });
+
+  it('surfaces dotted initialisms from ?v=2 catalog shards on rem, r.e.m., r.e, bb, and bb king queries', async () => {
+    const shards: Record<string, string[]> = {
+      re: ['R.E.M.', 'Rema', 'Remady', 'REMI', 'Remi Wolf'],
+      bb: ['B. B. King'],
+      ki: ['B. B. King'],
+    };
+    global.fetch = vi.fn(async (url: string) => {
+      const match = String(url).match(/\/catalog\/v1\/([a-z0-9]{2})\.json\?v=2$/);
+      const data = match ? shards[match[1]] : undefined;
+      if (!data) {
+        return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => [] };
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => data };
+    }) as any;
+
+    render(
+      <GraphPage
+        {...props()}
+        libraryArtists={[{ name: 'Everything In Slow Motion (feat. Ryan Clark)', dateAdded: new Date() }]}
+      />
+    );
+    const input = screen.getByTestId('seed-input');
+
+    fireEvent.change(input, { target: { value: 'rem' } });
+    await waitFor(() => expect(screen.getByText('R.E.M.')).toBeInTheDocument());
+    const remOptions = screen.getAllByRole('option');
+    expect(remOptions[0]).toHaveTextContent('+ Add \u201crem\u201d');
+    expect(remOptions[1]).toHaveTextContent('R.E.M.');
+
+    fireEvent.change(input, { target: { value: 'r.e.m.' } });
+    await waitFor(() => expect(screen.getByText('R.E.M.')).toBeInTheDocument());
+    expect(screen.queryByTestId('seed-add-custom-row')).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'r.e' } });
+    await waitFor(() => expect(screen.getByText('R.E.M.')).toBeInTheDocument());
+    expect(screen.queryByText(/Everything In Slow Motion/)).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'bb' } });
+    await waitFor(() => expect(screen.getByText('B. B. King')).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: 'bb king' } });
+    await waitFor(() => expect(screen.getByText('B. B. King')).toBeInTheDocument());
+  });
+
+  it('dedupes featured-credit Library rows, upgrades dotted punctuation across sources, preserves Library indicator, and sets title tooltips', async () => {
+    const shards: Record<string, string[]> = {
+      re: ['R.E.M.', 'Rema'],
+      bb: ['B. B. King'],
+    };
+    global.fetch = vi.fn(async (url: string) => {
+      const match = String(url).match(/\/catalog\/v1\/([a-z0-9]{2})\.json\?v=2$/);
+      const data = match ? shards[match[1]] : undefined;
+      if (!data) {
+        return { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => [] };
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => data };
+    }) as any;
+
+    render(
+      <GraphPage
+        {...props()}
+        libraryArtists={[
+          { name: 'Everything In Slow Motion (feat. Ryan Clark)', dateAdded: new Date() },
+          { name: 'Everything In Slow Motion (feat. Rory Rodriguez)', dateAdded: new Date() },
+          { name: 'Everything In Slow Motion', dateAdded: new Date() },
+          { name: 'Reggie & The Full Effect', dateAdded: new Date() },
+          { name: 'Little Feat', dateAdded: new Date() },
+          { name: 'REM', dateAdded: new Date() },
+          { name: 'BB King', dateAdded: new Date() },
+        ]}
+      />
+    );
+    const input = screen.getByTestId('seed-input');
+
+    fireEvent.change(input, { target: { value: 'everything' } });
+    await waitFor(() => expect(screen.getByText('Everything In Slow Motion')).toBeInTheDocument());
+    const slowMotionRows = screen.getAllByRole('option').filter(el =>
+      el.textContent?.includes('Everything In Slow Motion')
+    );
+    expect(slowMotionRows).toHaveLength(1);
+    expect(slowMotionRows[0]).toHaveTextContent('Library');
+    expect(slowMotionRows[0].querySelector('span[title="Everything In Slow Motion"]')).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'reggie' } });
+    await waitFor(() => expect(screen.getByText('Reggie & The Full Effect')).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: 'little' } });
+    await waitFor(() => expect(screen.getByText('Little Feat')).toBeInTheDocument());
+
+    fireEvent.change(input, { target: { value: 'rem' } });
+    await waitFor(() => expect(screen.getByText('R.E.M.')).toBeInTheDocument());
+    const remMatches = screen.getAllByRole('option').filter(el =>
+      /^R\.E\.M\.|^REM\b/i.test((el.textContent || '').trim())
+    );
+    expect(remMatches).toHaveLength(1);
+    expect(remMatches[0]).toHaveTextContent('R.E.M.');
+    expect(remMatches[0]).toHaveTextContent('Library');
+
+    fireEvent.change(input, { target: { value: 'bb' } });
+    await waitFor(() => expect(screen.getByText('B. B. King')).toBeInTheDocument());
+    const bbMatches = screen.getAllByRole('option').filter(el =>
+      /B\.?\s*B\.?\s*King/i.test(el.textContent || '')
+    );
+    expect(bbMatches).toHaveLength(1);
+    expect(bbMatches[0]).toHaveTextContent('B. B. King');
+    expect(bbMatches[0]).toHaveTextContent('Library');
   });
 });
 
@@ -445,6 +615,51 @@ describe('V49.13 Static Artist Catalog Fetcher & Builder Guardrails', () => {
     expect(await searchStaticArtistCatalog('bow')).toEqual([]);
     expect(await searchStaticArtistCatalog('bow')).toEqual(['David Bowie']);
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps builder and client normalization, shard routing, and ?v=2 cache busting in parity for dotted initialisms', async () => {
+    for (const sample of [
+      'R.E.M.',
+      'N.W.A',
+      'D.R.I.',
+      'M.I.A.',
+      'B. B. King',
+      'J. S. Bach',
+      'Fontaines D.C.',
+      'T. Rex',
+      'Mr. Bungle',
+      'Vein.fm',
+    ]) {
+      expect(BUILDER_NORMALIZE_WORDS(sample)).toEqual(normalizeArtistWords(sample));
+    }
+
+    expect(getShardPrefixesForName('R.E.M.')).toEqual(['re']);
+    expect(getShardPrefixesForName('N.W.A')).toEqual(['nw']);
+    expect(getShardPrefixesForName('D.R.I.')).toEqual(['dr']);
+    expect(getShardPrefixesForName('M.I.A.')).toEqual(['mi']);
+    expect(getShardPrefixesForName('B. B. King')).toEqual(['bb', 'ki']);
+
+    expect(pickStaticCatalogPrefix('rem')).toBe('re');
+    expect(pickStaticCatalogPrefix('r.e.m')).toBe('re');
+    expect(pickStaticCatalogPrefix('r.e')).toBe('re');
+    expect(pickStaticCatalogPrefix('n.w.a')).toBe('nw');
+    expect(pickStaticCatalogPrefix('d.r.i.')).toBe('dr');
+    expect(pickStaticCatalogPrefix('m.i.a.')).toBe('mi');
+    expect(pickStaticCatalogPrefix('bb')).toBe('bb');
+    expect(pickStaticCatalogPrefix('b.b.')).toBe('bb');
+    expect(pickStaticCatalogPrefix('bb king')).toBe('ki');
+    expect(pickStaticCatalogPrefix('b.b. king')).toBe('ki');
+
+    expect(CATALOG_SHARD_REVISION).toBe('2');
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      json: async () => ['R.E.M.'],
+    });
+    global.fetch = fetchMock as any;
+    expect(await searchStaticArtistCatalog('rem')).toEqual(['R.E.M.']);
+    expect(fetchMock).toHaveBeenCalledWith('/catalog/v1/re.json?v=2');
   });
 });
 

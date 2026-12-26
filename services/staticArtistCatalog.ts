@@ -32,6 +32,7 @@ export const STATIC_CATALOG_STOP_WORDS = [
 
 const STOP_WORD_SET = new Set<string>(STATIC_CATALOG_STOP_WORDS);
 const PREFIX_PATTERN = /^[a-z0-9]{2}$/;
+export const CATALOG_SHARD_REVISION = '2';
 
 const shardCache = new Map<string, Promise<string[]>>();
 
@@ -74,7 +75,7 @@ export const searchStaticArtistCatalog = (query: string): Promise<string[]> => {
 
   const pending = (async (): Promise<string[]> => {
     try {
-      const res = await fetch(`/catalog/v1/${prefix}.json`);
+      const res = await fetch(`/catalog/v1/${prefix}.json?v=${CATALOG_SHARD_REVISION}`);
       if (!res.ok) return [];
       const contentType = res.headers?.get?.('content-type') || '';
       if (!contentType.toLowerCase().includes('application/json')) return [];

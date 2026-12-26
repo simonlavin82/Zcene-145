@@ -1,4 +1,9 @@
-import { rankArtistsByWordPrefix } from '../shared/artistWordPrefixMatch';
+import {
+  rankArtistsByWordPrefix,
+  getCanonicalArtistSuggestionKey,
+  stripFeaturedArtistCredit,
+  hasDottedInitialism,
+} from '../shared/artistWordPrefixMatch';
 import { searchStaticArtistCatalog } from '../services/staticArtistCatalog';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,6 +21,7 @@ import {
   searchGlobalArtistSuggestions,
   GlobalArtistSuggestion,
   getPrimaryGenreLabel,
+  stripCountrySlug,
 } from '../services/artistCacheService';
 import { hasActiveDiscoveryFilters, sanitizeAnchorLabelInput } from '../services/cacheQualification';
 import { toSeedArtistsArray, stripSceneNamespace, MAX_SCENES_PER_PROJECT, computeSceneSetSignature, parseOverarchingHistory, getAllProjectSeedArtistsList, computeSceneDuplicateNodeMap, computeLiveSceneDuplicateState, buildCompositeSceneDuplicateMap, computeBridgeSceneArtistCounts, computeDefaultDimmedCrossoverSceneIds, getSceneDisplayName } from '../shared/multiSceneUtils';
@@ -2677,35 +2683,52 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const query = searchTerm.trim();
     if (!query) return [];
 
-    const selectedNorms = new Set(selectedSeedArtists.map(s => normalizeArtistMatchKey(s.name)));
-    const byNorm = new Map<string, UnifiedArtistSuggestion>();
+    const toCanonicalKey = (raw: string) => getCanonicalArtistSuggestionKey(stripCountrySlug(raw));
+    const selectedKeys = new Set(selectedSeedArtists.map(s => toCanonicalKey(s.name)).filter(Boolean));
+    const byCanonicalKey = new Map<string, UnifiedArtistSuggestion>();
+
+    const mergeSuggestion = (displayName: string, isInLibrary: boolean) => {
+      const trimmed = displayName.trim();
+      if (!trimmed) return;
+      const canonicalKey = toCanonicalKey(trimmed);
+      if (!canonicalKey || selectedKeys.has(canonicalKey)) return;
+      const existing = byCanonicalKey.get(canonicalKey);
+      if (!existing) {
+        byCanonicalKey.set(canonicalKey, { key: canonicalKey, name: trimmed, isInLibrary });
+      } else {
+        if (isInLibrary && !existing.isInLibrary) {
+          existing.isInLibrary = true;
+        }
+        // When a canonical collision occurs and the incoming name carries dotted initialism
+        // punctuation while the existing name does not (e.g. "REM" vs "R.E.M."), upgrade the
+        // display name while preserving isInLibrary.
+        if (!hasDottedInitialism(existing.name) && hasDottedInitialism(trimmed)) {
+          existing.name = trimmed;
+        }
+      }
+    };
 
     // Merge Library first so duplicates preserve isInLibrary: true
     for (const artist of libraryArtists || []) {
       if (!artist || !artist.name) continue;
-      const norm = normalizeArtistMatchKey(artist.name);
-      if (!norm || selectedNorms.has(norm) || byNorm.has(norm)) continue;
-      byNorm.set(norm, { key: norm, name: artist.name, isInLibrary: true });
+      const cleanName = stripFeaturedArtistCredit(artist.name);
+      if (cleanName) mergeSuggestion(cleanName, true);
     }
 
-    // Merge Global Archive suggestions (skipping duplicates already in Library)
+    // Merge Global Archive suggestions (upgrading dotted punctuation when applicable)
     for (const suggestion of globalSuggestions || []) {
       if (!suggestion || !suggestion.name) continue;
-      const norm = normalizeArtistMatchKey(suggestion.name);
-      if (!norm || selectedNorms.has(norm) || byNorm.has(norm)) continue;
-      byNorm.set(norm, { key: norm, name: suggestion.name, isInLibrary: false });
+      mergeSuggestion(suggestion.name, false);
     }
 
-    // Merge Static Wikidata Artist Directory hits (skipping duplicates already in Library or Global Archive)
+    // Merge Static Wikidata Artist Directory hits (upgrading dotted punctuation when applicable)
     for (const name of staticSuggestions || []) {
       if (!name) continue;
-      const norm = normalizeArtistMatchKey(name);
-      if (!norm || selectedNorms.has(norm) || byNorm.has(norm)) continue;
-      byNorm.set(norm, { key: norm, name, isInLibrary: false });
+      mergeSuggestion(name, false);
     }
 
     return rankArtistsByWordPrefix<UnifiedArtistSuggestion>(
-      Array.from(byNorm.values()),
+      Array.from(byCanonicalKey.values()),
       searchTerm,
       item => item.name
     ).slice(0, 20);
@@ -2722,7 +2745,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
     const typedNorm = normalizeArtistMatchKey(trimmedTypedArtist);
     if (!typedNorm) return false;
     if (selectedSeedArtists.some(a => normalizeArtistMatchKey(a.name) === typedNorm)) return false;
-    if (unifiedArtistSuggestions.some(item => item.key === typedNorm)) return false;
+    if (unifiedArtistSuggestions.some(item => normalizeArtistMatchKey(item.name) === typedNorm)) return false;
     return true;
   }, [trimmedTypedArtist, selectedSeedArtists, unifiedArtistSuggestions]);
   const customRowOffset = canAddTypedArtist ? 1 : 0;
@@ -4152,7 +4175,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                           : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
                       }`}
                     >
-                      <span className="truncate font-medium text-zinc-200 group-hover:text-white">{suggestion.name}</span>
+                      <span title={suggestion.name} className="truncate font-medium text-zinc-200 group-hover:text-white">{suggestion.name}</span>
                       {suggestion.isInLibrary && (
                         <span
                           data-testid="seed-library-indicator"
