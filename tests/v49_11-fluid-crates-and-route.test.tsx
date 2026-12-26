@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import Dashboard from '../components/Dashboard';
+import Header from '../components/Header';
 import {
   getCrateOuterWidthPx,
   getDefaultCrateColorForBucket,
@@ -255,8 +256,15 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
     it('packs Recent Grid, keeps List chronological, keeps A-Z alphabetical, and preserves IDM color', () => {
       const { container } = renderCrates(sampleProjects);
 
-      // Keeps YOUR ZCENES heading
-      expect(screen.getByRole('heading', { level: 1, name: 'YOUR ZCENES' })).toBeInTheDocument();
+      // Keeps elevated Destination Page Title heading (Your Zcenes)
+      const cratesHeading = screen.getByRole('heading', { level: 1, name: 'Your Zcenes' });
+      expect(cratesHeading).toBeInTheDocument();
+      expect(cratesHeading.className).toContain('text-2xl');
+      expect(cratesHeading.className).toContain('sm:text-3xl');
+      expect(cratesHeading.className).toContain('font-medium');
+      expect(cratesHeading.className).toContain('text-white');
+      expect(cratesHeading.className).toContain('tracking-tight');
+      expect(cratesHeading.className).not.toContain('uppercase');
 
       // Recent Grid packs IDM (302px) beside POST HARDCORE (886px)
       expect(getRenderedTabOrder(container)).toEqual([
@@ -364,6 +372,81 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
         truthSrc.split('\n').find((l) => l.includes('`v49.11` Hosting-Only Upgrade')) || '';
       expect(v4911Line.length).toBeGreaterThan(50);
       expect(v4911Line).not.toContain('\u2014');
+    });
+
+    it('renders borderless mobile Header overflow menu button and syncs DesignSystem living specs', () => {
+      const { rerender } = render(
+        <Header
+          user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+          onLogoClick={vi.fn()}
+          view="dashboard"
+          isSmallScreen={true}
+          isMagazineViewOpen={false}
+          stackCount={0}
+          isStackNew={false}
+          onOpenStack={vi.fn()}
+          onNavigate={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isAdmin={false}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+
+      const menuBtn = screen.getByTestId('header-mobile-menu-button');
+      expect(menuBtn.className).toContain('bg-transparent');
+      expect(menuBtn.className).toContain('border-transparent');
+      expect(menuBtn.className).toContain('w-9');
+      expect(menuBtn.className).toContain('h-9');
+      expect(menuBtn.className).toContain("before:inset-[-4px]");
+      expect(menuBtn.className).toContain('focus-visible:ring-primary/70');
+      expect(menuBtn.className).not.toContain('bg-zinc-900');
+      expect(menuBtn.className).not.toContain('shadow-lg');
+      expect(menuBtn).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(menuBtn);
+      expect(menuBtn).toHaveAttribute('aria-expanded', 'true');
+      expect(menuBtn.className).toContain('bg-zinc-800');
+      expect(menuBtn.className).toContain('text-white');
+
+      rerender(
+        <Header
+          user={{ uid: 'u-1', email: 'fan@zcene.online' } as any}
+          onLogoClick={vi.fn()}
+          view="dashboard"
+          isSmallScreen={true}
+          isMagazineViewOpen={false}
+          stackCount={0}
+          isStackNew={false}
+          onOpenStack={vi.fn()}
+          onNavigate={vi.fn()}
+          onLogout={vi.fn()}
+          onDeleteAccount={vi.fn()}
+          isAdmin={false}
+          isProfileOpen={false}
+          setIsProfileOpen={vi.fn()}
+          isDeleteAccountModalOpen={false}
+          setIsDeleteAccountModalOpen={vi.fn()}
+          isMenuOpen={false}
+          setIsMenuOpen={vi.fn()}
+        />
+      );
+      expect(screen.getByTestId('header-mobile-menu-button')).toBeInTheDocument();
+
+      const dsSrc = fs.readFileSync(
+        path.resolve(__dirname, '../components/DesignSystem.tsx'),
+        'utf8'
+      );
+      expect(dsSrc).toContain('HeaderGhostIconButtonStyles');
+      expect(dsSrc).toContain('Destination Page Title');
+      expect(dsSrc).toContain('Your Zcenes');
+      expect(dsSrc).toContain('group-hover:scale-[1.09]');
+      expect(dsSrc).not.toContain('"YOUR ZCENES"');
     });
   });
 });

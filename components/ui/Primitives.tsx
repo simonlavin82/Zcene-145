@@ -62,6 +62,17 @@ export const RailGhostButtonSelectedStyles =
 
 export const RailGhostButtonActiveStyles = RailGhostButtonSelectedStyles;
 
+// --- Header & Mobile Ghost Icon Controls ---
+
+export const HeaderGhostIconButtonBaseStyles =
+  "w-9 h-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-transparent border border-transparent active:scale-95 transition-[color,background-color,transform] leading-none cursor-pointer pointer-events-auto touch-manipulation select-none relative before:absolute before:inset-[-4px] before:content-[''] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/70";
+
+export const HeaderGhostIconButtonStyles =
+  `${HeaderGhostIconButtonBaseStyles} text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800`;
+
+export const HeaderGhostIconButtonOpenStyles =
+  `${HeaderGhostIconButtonBaseStyles} text-white bg-zinc-800`;
+
 // --- Connections Legend & Scene Visibility Primitives ---
 
 export const LegendPillTokens = {
@@ -461,7 +472,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
     <button
       type="button"
       onClick={handleClick}
-      className={`w-9 h-9 flex flex-shrink-0 items-center justify-center rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 active:scale-95 transition-colors leading-none border border-transparent cursor-pointer pointer-events-auto relative before:absolute before:inset-[-4px] before:content-[''] ${className}`}
+      className={`${HeaderGhostIconButtonStyles}${className ? ` ${className}` : ''}`}
       title={label}
       aria-label={label}
       {...props}

@@ -11,6 +11,7 @@ import {
 } from '../components/DetailsPanel';
 import { ArtworkSwitcherPopover } from '../components/ArtworkSwitcherPopover';
 import { DashboardProjectCard } from '../components/DashboardProjectCard';
+import { CreateProjectCard } from '../components/CreateProjectCard';
 import {
   formatWikimediaCredit,
   formatAutoSeededZineCaption,
@@ -268,6 +269,101 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       for (const s of snippets) {
         expect(s).toContain('scale-[1.05]');
       }
+    });
+
+    it('uses artwork-zoom hover with neutral edges and keyboard-only yellow focus on DashboardProjectCard and idle CreateProjectCard', () => {
+      const onSelectProject = vi.fn();
+      const setActiveMenuId = vi.fn();
+      const { rerender, container } = render(
+        <DashboardProjectCard
+          project={makeBaseProject()}
+          onSelectProject={onSelectProject}
+          activeMenuId={null}
+          setActiveMenuId={setActiveMenuId}
+          handleRenameClick={vi.fn()}
+          setProjectToDelete={vi.fn()}
+        />
+      );
+
+      const getCardRoot = () => container.querySelector('.group.relative.border') as HTMLElement;
+      const singleCardRoot = getCardRoot();
+      expect(singleCardRoot).not.toBeNull();
+      expect(singleCardRoot.getAttribute('tabindex')).toBe('0');
+      expect(singleCardRoot.className).toContain('hover:border-white/25');
+      expect(singleCardRoot.className).toContain('focus-visible:border-primary');
+      expect(singleCardRoot.className).toContain('focus-visible:ring-1');
+      expect(singleCardRoot.className).toContain('focus-visible:ring-primary/70');
+      expect(singleCardRoot.className).not.toContain('hover:border-primary');
+
+      const singleImgs = container.querySelectorAll('img');
+      expect(singleImgs.length).toBe(1);
+      expect(singleImgs[0].className).toContain('scale-[1.06]');
+      expect(singleImgs[0].className).toContain('group-hover:scale-[1.09]');
+      expect(singleImgs[0].className).toContain('transition-[transform,scale]');
+
+      // Pressing Enter on the card root opens the project, but pressing Enter on nested more_vert does not
+      fireEvent.keyDown(singleCardRoot, { key: 'Enter' });
+      expect(onSelectProject).toHaveBeenCalledTimes(1);
+      expect(onSelectProject).toHaveBeenCalledWith('proj-spaced');
+      const moreBtn = screen.getByRole('button', { name: 'more_vert' });
+      fireEvent.keyDown(moreBtn, { key: 'Enter' });
+      expect(onSelectProject).toHaveBeenCalledTimes(1);
+
+      // 2-image split-cover card
+      rerender(
+        <DashboardProjectCard
+          project={makeBaseProject({
+            seedImageUrls: [
+              'https://is1-ssl.mzstatic.com/image/thumb/spaced/600x600bb.jpg',
+              'https://is1-ssl.mzstatic.com/image/thumb/verve/600x600bb.jpg',
+            ],
+          })}
+          onSelectProject={onSelectProject}
+          activeMenuId={null}
+          setActiveMenuId={setActiveMenuId}
+          handleRenameClick={vi.fn()}
+          setProjectToDelete={vi.fn()}
+        />
+      );
+      const splitImgs = container.querySelectorAll('img');
+      expect(splitImgs.length).toBe(2);
+      for (const img of Array.from(splitImgs)) {
+        expect(img.className).toContain('scale-[1.06]');
+        expect(img.className).toContain('group-hover:scale-[1.09]');
+        expect(img.className).toContain('transition-[transform,scale]');
+      }
+
+      // 0-image monogram fallback
+      rerender(
+        <DashboardProjectCard
+          project={makeBaseProject({ seedImageUrls: [] })}
+          onSelectProject={onSelectProject}
+          activeMenuId={null}
+          setActiveMenuId={setActiveMenuId}
+          handleRenameClick={vi.fn()}
+          setProjectToDelete={vi.fn()}
+        />
+      );
+      expect(container.querySelectorAll('img').length).toBe(0);
+      expect(getCardRoot().className).toContain('hover:border-white/25');
+      expect(getCardRoot().className).not.toContain('hover:border-primary');
+
+      // CreateProjectCard: idle neutral hover vs. active curation lock retaining yellow
+      rerender(<CreateProjectCard onCreateProject={vi.fn()} />);
+      const idleCreateBtn = screen.getByTestId('create-project-card');
+      expect(idleCreateBtn.className).toContain('hover:border-zinc-600');
+      expect(idleCreateBtn.className).toContain('focus-visible:border-primary');
+      expect(idleCreateBtn.className).not.toContain('hover:border-primary/50');
+
+      rerender(
+        <CreateProjectCard
+          onCreateProject={vi.fn()}
+          activeCuratingProject={makeBaseProject({ status: 'curating' })}
+        />
+      );
+      const lockedCreateBtn = screen.getByTestId('create-project-card-curating-lock');
+      expect(lockedCreateBtn.className).toContain('border-primary/40');
+      expect(lockedCreateBtn.className).toContain('hover:border-primary/70');
     });
 
     it('leaves 16:10 Zine editorial photos at scale-100 without overscan', () => {

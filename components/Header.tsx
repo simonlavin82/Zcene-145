@@ -1,6 +1,6 @@
 import React from 'react';
 import { FaviconLogo, StackIcon, Spinner, TokenIcon } from './Icons';
-import { LayoutSizes, ContextualIndicator, BackButton, Pill } from './ui/Primitives';
+import { LayoutSizes, ContextualIndicator, BackButton, Pill, HeaderGhostIconButtonStyles, HeaderGhostIconButtonOpenStyles } from './ui/Primitives';
 import { User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UserTaste } from '../types';
@@ -339,10 +339,15 @@ const Header: React.FC<HeaderProps> = ({
             {/* Mobile Overflow Menu Button */}
             {isSmallScreen && (user || onShare) && (
                 <div className="relative">
-                    <button 
+                    <button
+                        type="button"
+                        data-testid="header-mobile-menu-button"
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                        className="h-9 w-9 flex flex-shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 active:text-white active:bg-zinc-800 transition-colors leading-none shadow-lg border border-zinc-700/50 relative before:absolute before:inset-[-4px] before:content-['']"
+                        className={isMobileMenuOpen ? HeaderGhostIconButtonOpenStyles : HeaderGhostIconButtonStyles}
                         title="Menu"
+                        aria-label="Menu"
+                        aria-haspopup="menu"
+                        aria-expanded={isMobileMenuOpen}
                     >
                         <MoreVertical size={18} />
                     </button>

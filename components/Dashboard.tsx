@@ -693,8 +693,8 @@ const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             <div>
-              <h1 className="text-base font-medium uppercase tracking-widest text-zinc-200">
-                YOUR ZCENES
+              <h1 className="text-2xl sm:text-3xl font-medium text-white tracking-tight">
+                Your Zcenes
               </h1>
             </div>
           </div>

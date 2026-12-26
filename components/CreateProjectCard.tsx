@@ -32,10 +32,10 @@ export const CreateProjectCard: React.FC<CreateProjectCardProps> = ({
         onClick={handleClick}
         disabled={isCreatingProject}
         data-testid={isLockedByActiveCuration ? 'create-project-card-curating-lock' : 'create-project-card'}
-        className={`group relative bg-zinc-950/40 border-2 border-dashed rounded-[28px] p-5 flex flex-col items-center justify-center gap-3 transition-all h-[236px] md:h-[244px] w-full md:w-[300px] disabled:opacity-50 cursor-pointer overflow-hidden ${
+        className={`group relative bg-zinc-950/40 border-2 border-dashed rounded-[28px] p-5 flex flex-col items-center justify-center gap-3 transition-all h-[236px] md:h-[244px] w-full md:w-[300px] disabled:opacity-50 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/70 ${
           isLockedByActiveCuration
             ? 'border-primary/40 hover:border-primary/70'
-            : 'border-zinc-800/80 hover:border-primary/50'
+            : 'border-zinc-800/80 hover:border-zinc-600 hover:bg-zinc-950/60'
         }`}
         title={isLockedByActiveCuration ? 'View Active Curation' : 'Create New Zcene'}
       >

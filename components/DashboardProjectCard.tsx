@@ -64,8 +64,16 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
 
   return (
     <div
+      tabIndex={0}
       onClick={() => onSelectProject(project.id)}
-      className={`group relative border border-transparent hover:border-primary rounded-2xl p-4 transition-colors cursor-pointer flex flex-col justify-between w-full md:w-[276px] h-[212px] md:h-[220px] shadow-[0_0_40px_rgba(0,0,0,0.7)] ${activeMenuId === project.id ? 'z-50' : 'overflow-hidden z-0'}`}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelectProject(project.id);
+        }
+      }}
+      className={`group relative border border-transparent hover:border-white/25 focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary/70 rounded-2xl p-4 transition-colors duration-300 cursor-pointer flex flex-col justify-between w-full md:w-[276px] h-[212px] md:h-[220px] shadow-[0_0_40px_rgba(0,0,0,0.7)] ${activeMenuId === project.id ? 'z-50' : 'overflow-hidden z-0'}`}
       style={{
         ...(hasAccentColor ? {
           '--scene-accent': dominantColor,
@@ -90,7 +98,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
               <img 
                 src={imageUrls[0]} 
                 alt={displayTitle} 
-                className="absolute inset-0 w-full h-full object-cover object-left scale-[1.06]" 
+                className="absolute inset-0 w-full h-full object-cover object-left scale-[1.06] group-hover:scale-[1.09] transition-[transform,scale] duration-300 ease-out" 
                 loading="lazy"
                 decoding="async"
               />
@@ -106,7 +114,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
               <img 
                 src={imageUrls[1]} 
                 alt={displayTitle} 
-                className="absolute inset-0 w-full h-full object-cover object-right scale-[1.06]" 
+                className="absolute inset-0 w-full h-full object-cover object-right scale-[1.06] group-hover:scale-[1.09] transition-[transform,scale] duration-300 ease-out" 
                 loading="lazy"
                 decoding="async"
               />
@@ -117,7 +125,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
             <img 
               src={imageUrls[0]} 
               alt={displayTitle} 
-              className="absolute inset-0 w-full h-full object-cover scale-[1.06]" 
+              className="absolute inset-0 w-full h-full object-cover scale-[1.06] group-hover:scale-[1.09] transition-[transform,scale] duration-300 ease-out" 
               loading="lazy"
               decoding="async"
               onError={() => setImgError(true)}
@@ -126,7 +134,7 @@ export const DashboardProjectCard: React.FC<DashboardProjectCardProps> = React.m
         ) : (
           <div className="absolute inset-0 w-full h-full bg-gradient-to-br from-zinc-800/40 to-zinc-900/80 relative overflow-hidden">
              {/* Monogram for missing images */}
-             <div className="absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] text-white/10 font-black text-8xl uppercase select-none leading-none">
+             <div className="absolute bottom-0 right-0 translate-y-[14%] translate-x-[8%] text-white/10 group-hover:text-white/15 group-hover:scale-[1.04] transition-[color,transform,scale] duration-300 ease-out font-black text-8xl uppercase select-none leading-none">
                {extractInitials(displayTitle)}
              </div>
           </div>
