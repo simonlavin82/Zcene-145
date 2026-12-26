@@ -859,7 +859,10 @@ interface NodeDetailsCardProps {
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
     isEditingZine?: boolean;
     zineSpotlightMarkerId?: string | null;
-    hiddenZineMarkerIds?: ReadonlySet<string>;
+    zinePinnedSpotlightMarkerId?: string | null;
+    onZineHoverSpotlight?: (markerId: string | null) => void;
+    onZineTogglePinSpotlight?: (markerId: string, sourceNodeId: string) => void;
+    onZineClearSpotlightIfMatch?: (markerId: string) => void;
     onSwapArtistArtwork?: (
         nodeId: string,
         canonicalId: string,
@@ -1217,7 +1220,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
-    isEditingZine = false, zineSpotlightMarkerId = null, hiddenZineMarkerIds, onSwapArtistArtwork
+    isEditingZine = false, zineSpotlightMarkerId = null, zinePinnedSpotlightMarkerId = null, onZineHoverSpotlight, onZineTogglePinSpotlight, onZineClearSpotlightIfMatch, onSwapArtistArtwork
 }) => {
     const [hoveredSpotlightMarkerId, setHoveredSpotlightMarkerId] = useState<string | null>(null);
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
@@ -1460,9 +1463,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         setHoveredSpotlightMarkerId(null);
     }, [node.id]);
 
-    // Clear pinned spotlight when tapping/clicking outside or pressing Escape.
+    // Clear pinned spotlight when tapping/clicking outside or pressing Escape (Deep Cuts single-card mode only; Zine uses one lifted document listener).
     useEffect(() => {
-        if (!pinnedSpotlightMarkerId) return;
+        if (isFullScreenMode || !pinnedSpotlightMarkerId) return;
 
         const handleClickOutside = (event: PointerEvent | MouseEvent | TouchEvent) => {
             if (
@@ -1487,7 +1490,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             document.removeEventListener('pointerdown', handleClickOutside, true);
             document.removeEventListener('keydown', handleEscape);
         };
-    }, [pinnedSpotlightMarkerId]);
+    }, [isFullScreenMode, pinnedSpotlightMarkerId]);
 
     const { qaChipPlan, connectionDropdownGroups } = useMemo(() => {
         if (!isConnectionsOpen || isGuest || isStaticMockup) {
@@ -1923,18 +1926,13 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
 
 
-    const visibleActiveTasteProfilesData = useMemo(() => {
-        if (!isFullScreenMode || !hiddenZineMarkerIds || hiddenZineMarkerIds.size === 0) {
-            return activeTasteProfilesData;
-        }
-        return activeTasteProfilesData.filter((d) => !hiddenZineMarkerIds.has(d.profile.id));
-    }, [activeTasteProfilesData, isFullScreenMode, hiddenZineMarkerIds]);
+    const activeSpotlightId = isFullScreenMode
+        ? (zineSpotlightMarkerId ?? null)
+        : (hoveredSpotlightMarkerId ?? pinnedSpotlightMarkerId);
 
-    const activeCardSpotlightId = hoveredSpotlightMarkerId ?? pinnedSpotlightMarkerId;
-
-    const effectiveSpotlightMarkerId = isFullScreenMode
-        ? (zineSpotlightMarkerId ?? activeCardSpotlightId)
-        : activeCardSpotlightId;
+    const pinnedRowMarkerIdOnThisCard = isFullScreenMode
+        ? (zinePinnedSpotlightMarkerId ?? null)
+        : pinnedSpotlightMarkerId;
 
     const metadataFieldMarkers = useMemo(() => {
         const result: Record<'label' | 'genre' | 'style' | 'origin' | 'founded', MarkerAnnotationLayer[]> = {
@@ -1944,7 +1942,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             origin: [],
             founded: [],
         };
-        for (const data of visibleActiveTasteProfilesData) {
+        for (const data of activeTasteProfilesData) {
             const token = resolveMarkerInkToken(data.profile.color);
             const layer: MarkerAnnotationLayer = {
                 id: data.profile.id,
@@ -1960,11 +1958,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             }
         }
         return result;
-    }, [visibleActiveTasteProfilesData]);
+    }, [activeTasteProfilesData]);
 
     const visibleProfilesList = useMemo(
-        () => visibleActiveTasteProfilesData.map((d) => d.profile),
-        [visibleActiveTasteProfilesData]
+        () => activeTasteProfilesData.map((d) => d.profile),
+        [activeTasteProfilesData]
     );
 
     const visibleProfilesById = useMemo(() => {
@@ -2960,9 +2958,21 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     });
                                 };
 
+                                const renderMarkerScope = (children: React.ReactNode) =>
+                                    isFullScreenMode ? (
+                                        <div className="space-y-4 overflow-visible">{children}</div>
+                                    ) : (
+                                        <MarkerAnnotationSurface
+                                            spotlightMarkerId={activeSpotlightId}
+                                            className="space-y-4 overflow-visible"
+                                        >
+                                            {children}
+                                        </MarkerAnnotationSurface>
+                                    );
+
                                 if (isArtistNode) {
-                                    return (
-                                <MarkerAnnotationSurface spotlightMarkerId={effectiveSpotlightMarkerId} className="space-y-4 overflow-visible">
+                                    return renderMarkerScope(
+                                <>
                                 <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
@@ -3023,21 +3033,22 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 </div>
 
                             {/* Markers Meter (Hidden for Labels; directly below metadata grid and above Bio) */}
-                            {visibleActiveTasteProfilesData.length > 0 && (
+                            {activeTasteProfilesData.length > 0 && (
                                 <div
                                     ref={styleBarContainerRef}
                                     data-testid="markers-meter-section"
+                                    data-marker-meter-container="true"
                                     className="flex flex-col gap-2 w-full pb-4 border-b border-zinc-800/50 zine-print-keep"
                                 >
                                     <h4 className="font-semibold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Markers</h4>
                                     <div className={`flex flex-col ${isSmallScreen ? 'gap-2' : 'gap-1.5'}`}>
-                                        {visibleActiveTasteProfilesData.map((data) => {
+                                        {activeTasteProfilesData.map((data) => {
                                             const inkToken = resolveMarkerInkToken(data.profile.color);
-                                            const isRowPinned = pinnedSpotlightMarkerId === data.profile.id;
+                                            const isRowPinned = pinnedRowMarkerIdOnThisCard === data.profile.id;
                                             const isRowDimmed = Boolean(
-                                                activeCardSpotlightId &&
-                                                activeCardSpotlightId !== data.profile.id &&
-                                                visibleActiveTasteProfilesData.length >= 2
+                                                activeSpotlightId &&
+                                                activeSpotlightId !== data.profile.id &&
+                                                activeTasteProfilesData.length >= 2
                                             );
                                             return (
                                                 <ProfileRow
@@ -3049,16 +3060,30 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                     isPinned={isRowPinned}
                                                     isRowDimmed={isRowDimmed}
                                                     onTogglePin={() => {
+                                                        if (isFullScreenMode && onZineTogglePinSpotlight) {
+                                                            onZineTogglePinSpotlight(data.profile.id, node.id);
+                                                            return;
+                                                        }
                                                         setPinnedSpotlightMarkerId((prev) => {
-                                                            const next = prev === data.profile.id ? null : data.profile.id;
-                                                            if (next === null) {
+                                                            if (prev === data.profile.id) {
                                                                 setHoveredSpotlightMarkerId(null);
+                                                                return null;
                                                             }
-                                                            return next;
+                                                            return data.profile.id;
                                                         });
                                                     }}
-                                                    onHoverSpotlightChange={setHoveredSpotlightMarkerId}
+                                                    onHoverSpotlightChange={(id) => {
+                                                        if (isFullScreenMode && onZineHoverSpotlight) {
+                                                            onZineHoverSpotlight(id);
+                                                            return;
+                                                        }
+                                                        setHoveredSpotlightMarkerId(id);
+                                                    }}
                                                     onClearPinIfMatch={(id) => {
+                                                        if (isFullScreenMode && onZineClearSpotlightIfMatch) {
+                                                            onZineClearSpotlightIfMatch(id);
+                                                            return;
+                                                        }
                                                         setPinnedSpotlightMarkerId((prev) => (prev === id ? null : prev));
                                                         setHoveredSpotlightMarkerId((prev) => (prev === id ? null : prev));
                                                     }}
@@ -3086,12 +3111,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     {renderBioMarkdown(details.summary)}
                                 </div>
                             </div>
-                                </MarkerAnnotationSurface>
+                                </>
                                     );
                                 }
 
-                                return (
-                                <MarkerAnnotationSurface spotlightMarkerId={effectiveSpotlightMarkerId} className="space-y-4 overflow-visible">
+                                return renderMarkerScope(
+                                <>
                                 <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked, no 5-bar meter) */}
                                     <div className="min-w-0 overflow-visible">
@@ -3132,7 +3157,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     {renderBioMarkdown(recoverFlattenedLabelBio(details.summary))}
                                 </div>
                             </div>
-                                </MarkerAnnotationSurface>
+                                </>
                                 );
                             })()}
 
@@ -6197,8 +6222,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [autoSeededSlotKeys, setAutoSeededSlotKeys] = useState<Set<string>>(() => new Set());
     const inFlightAutoSeedKeyRef = useRef<string | null>(null);
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
-    const [hiddenZineMarkerIds, setHiddenZineMarkerIds] = useState<Set<string>>(() => new Set());
-    const [zineSpotlightMarkerId, setZineSpotlightMarkerId] = useState<string | null>(null);
+    const [zineHoveredSpotlightMarkerId, setZineHoveredSpotlightMarkerId] = useState<string | null>(null);
+    const [zinePinnedSpotlight, setZinePinnedSpotlight] = useState<{ markerId: string; sourceNodeId: string } | null>(null);
     const zineViewportTier = useZineViewportTier(isSmallScreen);
 
     const activeUserMarkers = useMemo(
@@ -6206,43 +6231,72 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         [userTaste]
     );
 
+    const effectiveZineSpotlightMarkerId =
+        zineHoveredSpotlightMarkerId ?? zinePinnedSpotlight?.markerId ?? null;
+
+    useEffect(() => {
+        if (!isMagazineViewOpen) {
+            setZineHoveredSpotlightMarkerId(null);
+            setZinePinnedSpotlight(null);
+        }
+    }, [isMagazineViewOpen]);
+
     useEffect(() => {
         const activeIds = new Set(activeUserMarkers.map((p) => p.id));
-        setHiddenZineMarkerIds((prev) => {
-            let changed = false;
-            const next = new Set<string>();
-            prev.forEach((id) => {
-                if (activeIds.has(id)) {
-                    next.add(id);
-                } else {
-                    changed = true;
-                }
-            });
-            return changed ? next : prev;
-        });
-        setZineSpotlightMarkerId((prev) => (prev && activeIds.has(prev) ? prev : null));
+        setZineHoveredSpotlightMarkerId((prev) => (prev && activeIds.has(prev) ? prev : null));
+        setZinePinnedSpotlight((prev) => (prev && activeIds.has(prev.markerId) ? prev : null));
     }, [activeUserMarkers]);
 
-    const visibleZineMarkers = useMemo(
-        () => activeUserMarkers.filter((p) => !hiddenZineMarkerIds.has(p.id)),
-        [activeUserMarkers, hiddenZineMarkerIds]
-    );
+    useEffect(() => {
+        if (!isMagazineViewOpen || !zinePinnedSpotlight) return;
+
+        const handlePointerDownOutside = (event: PointerEvent | MouseEvent | TouchEvent) => {
+            const target = event.target as Element | null;
+            if (target && typeof target.closest === 'function' && target.closest('[data-marker-meter-container="true"]')) {
+                return;
+            }
+            setZinePinnedSpotlight(null);
+            setZineHoveredSpotlightMarkerId(null);
+        };
+
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setZinePinnedSpotlight(null);
+                setZineHoveredSpotlightMarkerId(null);
+            }
+        };
+
+        document.addEventListener('pointerdown', handlePointerDownOutside, true);
+        document.addEventListener('keydown', handleEscape);
+        return () => {
+            document.removeEventListener('pointerdown', handlePointerDownOutside, true);
+            document.removeEventListener('keydown', handleEscape);
+        };
+    }, [isMagazineViewOpen, zinePinnedSpotlight]);
 
     const zineMarkerProseRules = useMemo(
-        () => buildMarkerProseRules(visibleZineMarkers),
-        [visibleZineMarkers]
+        () => buildMarkerProseRules(activeUserMarkers),
+        [activeUserMarkers]
     );
 
-    const handleToggleZineMarkerLayer = useCallback((markerId: string) => {
-        setHiddenZineMarkerIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(markerId)) {
-                next.delete(markerId);
-            } else {
-                next.add(markerId);
+    const handleZineHoverSpotlight = useCallback((markerId: string | null) => {
+        setZineHoveredSpotlightMarkerId(markerId);
+    }, []);
+
+    const handleZineTogglePinSpotlight = useCallback((markerId: string, sourceNodeId: string) => {
+        setZinePinnedSpotlight((prev) => {
+            const isUnpinning = prev?.markerId === markerId && prev?.sourceNodeId === sourceNodeId;
+            if (isUnpinning) {
+                setZineHoveredSpotlightMarkerId(null);
+                return null;
             }
-            return next;
+            return { markerId, sourceNodeId };
         });
+    }, []);
+
+    const handleZineClearSpotlightIfMatch = useCallback((markerId: string) => {
+        setZinePinnedSpotlight((prev) => (prev?.markerId === markerId ? null : prev));
+        setZineHoveredSpotlightMarkerId((prev) => (prev === markerId ? null : prev));
     }, []);
 
     const effectiveGravityRootOverrides = onSelectGravityRootOverride
@@ -9051,13 +9105,13 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 </span>
                             </div>
                         )}
-                        {isMagazineViewOpen && visibleZineMarkers.length > 0 && (
+                        {isMagazineViewOpen && activeUserMarkers.length > 0 && (
                             <div
                                 data-testid="zine-print-marker-legend"
                                 className="hidden print:flex flex-wrap items-center gap-x-4 gap-y-1 text-[9pt] font-mono text-zinc-700 pb-3 mb-4 border-b border-zinc-300"
                             >
                                 <span className="uppercase tracking-[0.18em] text-zinc-500 font-semibold">Markers</span>
-                                {visibleZineMarkers.map((profile) => {
+                                {activeUserMarkers.map((profile) => {
                                     const token = resolveMarkerInkToken(profile.color);
                                     return (
                                         <span key={profile.id} className="inline-flex items-center gap-1.5">
@@ -9077,54 +9131,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 })}
                             </div>
                         )}
-                        {isMagazineViewOpen && activeUserMarkers.length > 0 && (
-                            <div
-                                data-testid="zine-marker-layer-bar"
-                                className={`${LayoutSizes.zineEditorialMax} flex flex-wrap items-center gap-2 pt-4 pb-1 print:hidden`}
-                            >
-                                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500 mr-1 select-none">
-                                    <span className="material-symbols-outlined !text-[14px] text-primary">stylus_highlighter</span>
-                                    <span>Markers</span>
-                                </span>
-                                {activeUserMarkers.map((profile) => {
-                                    const isVisible = !hiddenZineMarkerIds.has(profile.id);
-                                    const token = resolveMarkerInkToken(profile.color);
-                                    return (
-                                        <button
-                                            key={profile.id}
-                                            type="button"
-                                            data-testid={`zine-marker-toggle-${profile.id}`}
-                                            aria-pressed={isVisible}
-                                            onClick={() => handleToggleZineMarkerLayer(profile.id)}
-                                            onMouseEnter={() => setZineSpotlightMarkerId(profile.id)}
-                                            onMouseLeave={() => setZineSpotlightMarkerId(null)}
-                                            onFocus={() => setZineSpotlightMarkerId(profile.id)}
-                                            onBlur={() => setZineSpotlightMarkerId(null)}
-                                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
-                                                isVisible
-                                                    ? 'bg-zinc-800/90 border-zinc-600 text-zinc-100'
-                                                    : 'bg-zinc-950/60 border-zinc-800 text-zinc-500 hover:text-zinc-300'
-                                            }`}
-                                            title={isVisible ? `Hide ${profile.name} marker layer` : `Show ${profile.name} marker layer`}
-                                        >
-                                            <span
-                                                className={`w-2 h-2 rounded-full shrink-0 zcene-marker-chip-dot ${isVisible ? 'opacity-100' : 'opacity-30'}`}
-                                                style={
-                                                    {
-                                                        backgroundColor: token.darkInkHex,
-                                                        '--marker-ink-dark': token.darkInkHex,
-                                                        '--marker-ink-print': token.printInkHex,
-                                                    } as React.CSSProperties
-                                                }
-                                            />
-                                            <span className="max-w-[160px] truncate">{profile.name}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
                         <MarkerAnnotationSurface
-                            spotlightMarkerId={isMagazineViewOpen ? zineSpotlightMarkerId : null}
+                            spotlightMarkerId={isMagazineViewOpen ? effectiveZineSpotlightMarkerId : null}
                             testId={isMagazineViewOpen ? 'zine-marker-surface' : undefined}
                             className={isMagazineViewOpen ? undefined : 'h-full'}
                         >
@@ -9771,8 +9779,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     dimmedDuplicateNodeIds={dimmedDuplicateNodeIds}
                                                     activeFilters={activeFilters}
                                                     isEditingZine={isMagazineViewOpen ? isEditingZine : false}
-                                                    zineSpotlightMarkerId={isMagazineViewOpen ? zineSpotlightMarkerId : null}
-                                                    hiddenZineMarkerIds={isMagazineViewOpen ? hiddenZineMarkerIds : undefined}
+                                                    zineSpotlightMarkerId={isMagazineViewOpen ? effectiveZineSpotlightMarkerId : null}
+                                                    zinePinnedSpotlightMarkerId={isMagazineViewOpen && zinePinnedSpotlight?.sourceNodeId === node.id ? zinePinnedSpotlight.markerId : null}
+                                                    onZineHoverSpotlight={isMagazineViewOpen ? handleZineHoverSpotlight : undefined}
+                                                    onZineTogglePinSpotlight={isMagazineViewOpen ? handleZineTogglePinSpotlight : undefined}
+                                                    onZineClearSpotlightIfMatch={isMagazineViewOpen ? handleZineClearSpotlightIfMatch : undefined}
                                                     onSwapArtistArtwork={onSwapArtistArtwork}
                                                 />
                                             </div>

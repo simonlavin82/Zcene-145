@@ -265,7 +265,16 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     fireEvent.mouseLeave(emoRow);
     expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
 
+    // Immediate desktop unpin: clicking pinned bar clears transient hover too even while mouse stays over
+    fireEvent.mouseEnter(dcRow);
+    fireEvent.click(dcHitArea);
+    expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+    expect(emoRow).not.toHaveAttribute('data-marker-row-dimmed');
+
     // Pressing Escape clears pinned spotlight
+    fireEvent.click(dcHitArea);
+    expect(dcHitArea).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
     expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
@@ -431,12 +440,16 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     ]);
   });
 
-  it('renders ephemeral Zine Marker toggle strip, hover spotlight, PDF legend, and triggers 0 Firestore updates', () => {
-    const artistNode = makeArtistNode('fugazi-us', 'Fugazi', 'scene-1', true);
+  it('removes top Zine Marker strip, lifts spotlighting across all cards/essays with card-local pills, and prevents nested surface shadowing', () => {
+    const fugaziNode = makeArtistNode('fugazi-us', 'Fugazi', 'scene-1', true);
+    const jawboxNode = makeArtistNode('jawbox-us', 'Jawbox', 'scene-1', false);
     const labelNode = makeLabelNode('dischord-records', 'Dischord Records', 'scene-1');
     const graphData: GraphData = {
-      nodes: [artistNode, labelNode],
-      links: [{ source: artistNode.id, target: labelNode.id, value: 0.7, weight: 0.7 }],
+      nodes: [fugaziNode, jawboxNode, labelNode],
+      links: [
+        { source: fugaziNode.id, target: labelNode.id, value: 0.7, weight: 0.7 },
+        { source: jawboxNode.id, target: labelNode.id, value: 0.7, weight: 0.7 },
+      ],
     };
     const scene: ProjectScene = {
       sceneId: 'scene-1',
@@ -458,15 +471,53 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
       graphData,
     };
     const detailsCache = new Map<string, NodeDetails>([
-      [artistNode.id, makeArtistDetails()],
+      [fugaziNode.id, makeArtistDetails()],
       ['fugazi-us', makeArtistDetails()],
+      [jawboxNode.id, makeArtistDetails({
+        summary: 'Jawbox emerged in 1989 with angular Post-Hardcore songs on Dischord Records.',
+        details: {
+          artist: 'Jawbox',
+          genre: 'Post-Hardcore',
+          style: 'Angular',
+          origin: 'Washington, D.C., United States',
+          founded: '1989',
+          notableArtists: ['Fugazi'],
+        },
+      })],
+      ['jawbox-us', makeArtistDetails({
+        summary: 'Jawbox emerged in 1989 with angular Post-Hardcore songs on Dischord Records.',
+        details: {
+          artist: 'Jawbox',
+          genre: 'Post-Hardcore',
+          style: 'Angular',
+          origin: 'Washington, D.C., United States',
+          founded: '1989',
+          notableArtists: ['Fugazi'],
+        },
+      })],
+      [labelNode.id, {
+        summary: 'Dischord Records launched in 1980 for Post-Hardcore.',
+        imageUrl: null,
+        details: {
+          artist: 'Dischord Records',
+          genre: 'Post-Hardcore',
+          origin: 'Washington, D.C., United States',
+          founded: '1980',
+          notableArtists: ['Fugazi'],
+        },
+        members: [],
+        discography: [],
+        links: [],
+        recommendationReason: 'Essential label.',
+        youtubeSearchQuery: 'Dischord',
+      }],
     ]);
     const onUpdateTasteProfile = vi.fn();
 
     const { container } = render(
       <DetailsPanel
-        selectedNode={artistNode}
-        activeNodes={[artistNode, labelNode]}
+        selectedNode={fugaziNode}
+        activeNodes={[fugaziNode, jawboxNode, labelNode]}
         detailsCache={detailsCache}
         loadingNodeIds={new Set()}
         onTogglePinNode={vi.fn()}
@@ -498,14 +549,19 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
       />
     );
 
-    const toggleBar = screen.getByTestId('zine-marker-layer-bar');
-    expect(toggleBar.className).toContain('print:hidden');
+    // Top Zine toggle strip removed; MyTasteDialog is single source of truth
+    expect(screen.queryByTestId('zine-marker-layer-bar')).toBeNull();
 
+    // Automatic hidden print:flex PDF legend remains present for active Markers
     const legend = screen.getByTestId('zine-print-marker-legend');
     expect(legend.className).toContain('hidden');
     expect(legend.className).toContain('print:flex');
     expect(legend.textContent).toContain('DC Post-Hardcore');
     expect(legend.textContent).toContain('Midwest Emo');
+
+    // No nested [data-marker-surface] wrappers inside Zine cards (zero shadowing)
+    const zineSurface = screen.getByTestId('zine-marker-surface');
+    expect(zineSurface.querySelectorAll('[data-marker-surface]')).toHaveLength(0);
 
     // First-occurrence cap in Zine single-scene essay: Dischord Records appears twice, only first underlined
     const essaySection = container.querySelector('[data-zine-section-body="scene-1"]') as HTMLElement;
@@ -515,23 +571,40 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(dischordUnderlines).toHaveLength(1);
     expect(dischordUnderlines[0]).toHaveAttribute('data-visible-strokes', '2');
 
-    // Hover spotlighting works on the Zine surface
-    const zineSurface = screen.getByTestId('zine-marker-surface');
-    const emoToggle = screen.getByTestId('zine-marker-toggle-m-emo');
-    fireEvent.mouseEnter(emoToggle);
-    expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-emo');
-    fireEvent.mouseLeave(emoToggle);
+    // Pinning m-dc on Card 1 (Fugazi) spotlights the ENTIRE Zine, dims m-emo rows on BOTH cards,
+    // and anchors aria-pressed="true" strictly to Card 1 (Card 2 stays false)
+    const fugaziCard = container.querySelector(`[data-node-id="${fugaziNode.id}"]`) as HTMLElement;
+    const jawboxCard = container.querySelector(`[data-node-id="${jawboxNode.id}"]`) as HTMLElement;
+    const fugaziDcHit = within(fugaziCard).getByTestId('marker-bar-hit-area-m-dc');
+    const jawboxDcHit = within(jawboxCard).getByTestId('marker-bar-hit-area-m-dc');
+    const fugaziEmoRow = within(fugaziCard).getByText('Midwest Emo').closest('.zcene-marker-row') as HTMLElement;
+    const jawboxEmoRow = within(jawboxCard).getByText('Midwest Emo').closest('.zcene-marker-row') as HTMLElement;
+    const fugaziDcRow = within(fugaziCard).getByText('DC Post-Hardcore').closest('.zcene-marker-row') as HTMLElement;
+
+    fireEvent.click(fugaziDcHit);
+    expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    expect(fugaziDcHit).toHaveAttribute('aria-pressed', 'true');
+    expect(jawboxDcHit).toHaveAttribute('aria-pressed', 'false');
+    expect(fugaziEmoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
+    expect(jawboxEmoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
+
+    // Clicking the pinned bar again immediately clears spotlight even while pointer hovers
+    fireEvent.mouseEnter(fugaziDcRow);
+    fireEvent.click(fugaziDcHit);
+    expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
+    expect(fugaziDcHit).toHaveAttribute('aria-pressed', 'false');
+    expect(jawboxEmoRow).not.toHaveAttribute('data-marker-row-dimmed');
+
+    // Re-pin then verify document-level Escape and outside pointerdown clear cleanly
+    fireEvent.click(fugaziDcHit);
+    expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
 
-    // Ephemeral click toggle hides m-emo without calling onUpdateTasteProfile (0 Firestore writes)
-    fireEvent.click(emoToggle);
-    expect(emoToggle).toHaveAttribute('aria-pressed', 'false');
-    const updatedDischordUnderlines = Array.from(
-      essaySection.querySelectorAll('[data-marker-annotation="underline"]')
-    ).filter((el) => el.textContent === 'Dischord Records');
-    expect(updatedDischordUnderlines).toHaveLength(1);
-    expect(updatedDischordUnderlines[0]).toHaveAttribute('data-visible-strokes', '1');
-    expect(screen.getByTestId('zine-print-marker-legend').textContent).not.toContain('Midwest Emo');
+    fireEvent.click(fugaziDcHit);
+    expect(zineSurface).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    fireEvent.pointerDown(document.body);
+    expect(zineSurface).not.toHaveAttribute('data-marker-spotlight');
     expect(onUpdateTasteProfile).not.toHaveBeenCalled();
   });
 
