@@ -259,6 +259,46 @@
 }
 
 /* ============================================================================
+   V50.2 Phase 1: Governed Tactile Marker Ink Annotation Layer
+   Default dark canvas reads --marker-ink-dark; .marker-surface-paper and
+   @media print swap cleanly to --marker-ink-print for white-paper legibility.
+   ============================================================================ */
+.zcene-marker-svg {
+  overflow: visible;
+}
+
+.zcene-marker-stroke {
+  stroke: var(--marker-ink-dark);
+  transition: opacity 150ms ease, stroke-width 150ms ease;
+}
+
+.zcene-marker-chip-dot {
+  background-color: var(--marker-ink-dark);
+}
+
+.marker-surface-paper .zcene-marker-stroke {
+  stroke: var(--marker-ink-print);
+}
+
+.marker-surface-paper .zcene-marker-chip-dot {
+  background-color: var(--marker-ink-print);
+}
+
+[data-marker-spotlight] .zcene-marker-stroke[data-marker-dimmed="true"] {
+  opacity: 0.16 !important;
+}
+
+[data-marker-spotlight] .zcene-marker-stroke[data-marker-highlighted="true"] {
+  opacity: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zcene-marker-stroke {
+    transition: none !important;
+  }
+}
+
+/* ============================================================================
    Phase 3 (v47.0): Zine Editorial Print Stylesheet (@media print)
    Unlocks viewport/scroll containers, suppresses interactive chrome, and renders
    a crisp ink-friendly light editorial layout across multiple PDF pages.
@@ -519,6 +559,18 @@
     .zine-print-marker-bar {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
+    }
+
+    /* Switch hand-drawn Marker SVG strokes to white-paper print ink inside Zine PDF export */
+    .zine-print-root .zcene-marker-svg,
+    .zine-print-root .zcene-marker-stroke {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .zine-print-root .zcene-marker-stroke {
+      stroke: var(--marker-ink-print) !important;
+      opacity: 1 !important;
     }
 
     /* Preserve Gravity 5-dot meters in Zine PDF export despite root economy setting */
@@ -799,6 +851,18 @@
     .zcene-print-root .zine-print-gravity-dot-empty:not(.print-preserve-surface, .print-preserve-surface *) {
       background-color: transparent !important;
       border-color: #a1a1aa !important;
+    }
+
+    /* Switch hand-drawn Marker SVG strokes to print ink outside preserved dark specimens */
+    .zcene-print-root .zcene-marker-svg,
+    .zcene-print-root .zcene-marker-stroke {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .zcene-print-root .zcene-marker-stroke:not(.print-preserve-surface, .print-preserve-surface *) {
+      stroke: var(--marker-ink-print) !important;
+      opacity: 1 !important;
     }
 
     /* Dark specimen protection for /design swatches, buttons, modals, and /help UI mockups */

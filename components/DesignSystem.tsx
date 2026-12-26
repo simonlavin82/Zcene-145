@@ -76,6 +76,16 @@ import {
   type PillSize,
   BackButton,
   Select,
+  MarkerAnnotationSurface,
+  MarkerLoop,
+  MarkerUnderline,
+  MARKER_LOOP_PATHS,
+  MARKER_UNDERLINE_PATHS,
+  MAX_VISIBLE_MARKER_STROKES,
+  type MarkerAnnotationLayer,
+  type MarkerAnnotationSurfaceProps,
+  type MarkerLoopProps,
+  type MarkerUnderlineProps,
   type ZineSortBy,
   type ZineTypeFilter,
   type ZineTypeCounts,
@@ -134,7 +144,23 @@ export {
   BackButton,
   type SelectProps,
   Select,
+  MarkerAnnotationSurface,
+  MarkerLoop,
+  MarkerUnderline,
+  MARKER_LOOP_PATHS,
+  MARKER_UNDERLINE_PATHS,
+  MAX_VISIBLE_MARKER_STROKES,
+  type MarkerAnnotationLayer,
+  type MarkerAnnotationSurfaceProps,
+  type MarkerLoopProps,
+  type MarkerUnderlineProps,
 } from './ui/Primitives';
+import {
+  MARKER_INK_TOKEN_LIST,
+  type MarkerColorKey,
+  computeHexContrastRatio,
+  resolveMarkerInkToken,
+} from '../shared/markerInkTokens';
 import { ArrowLeft, MoreVertical, Pin } from 'lucide-react';
 import { GravityDots, SnippetGravityStrip } from './GravityReadout';
 import { TelemetryOverviewCards, DiscoveryLedgerTable, UserTelemetry } from './UsageAnalyticsPage';
@@ -182,6 +208,419 @@ const IconDisplay: React.FC<{
         </div>
     </div>
 );
+
+const INK_LAB_BASE_LAYERS: readonly MarkerAnnotationLayer[] = [
+  { id: 'dc-post-hardcore', name: 'DC Post-Hardcore', color: 'teal' },
+  { id: 'midwest-emo', name: 'Midwest Emo', color: 'purple' },
+  { id: 'dischord-90s', name: '90s Dischord & Touch & Go', color: 'orange' },
+];
+
+export const MarkerInkLabDemo: React.FC = () => {
+  const [surfaceMode, setSurfaceMode] = useState<'dark' | 'paper'>('dark');
+  const [primaryColor, setPrimaryColor] = useState<MarkerColorKey>('teal');
+  const [activeLayerIds, setActiveLayerIds] = useState<Record<string, boolean>>({
+    'dc-post-hardcore': true,
+    'midwest-emo': true,
+    'dischord-90s': true,
+  });
+  const [spotlightMarkerId, setSpotlightMarkerId] = useState<string | null>(null);
+
+  const layers = useMemo<MarkerAnnotationLayer[]>(
+    () =>
+      INK_LAB_BASE_LAYERS.map((layer) =>
+        layer.id === 'dc-post-hardcore' ? { ...layer, color: primaryColor } : layer
+      ),
+    [primaryColor]
+  );
+
+  const activeFor = (ids: readonly string[]): MarkerAnnotationLayer[] =>
+    layers.filter((layer) => ids.includes(layer.id) && activeLayerIds[layer.id]);
+
+  const toggleLayer = (id: string) => {
+    setActiveLayerIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const isPaper = surfaceMode === 'paper';
+
+  return (
+    <div className="space-y-6" data-testid="marker-ink-lab">
+      <div className="flex flex-col gap-2">
+        <h3 className="text-xl font-medium text-zinc-200">
+          Tactile Editorial Annotations (Ink Lab)
+        </h3>
+        <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
+          Phase 1 design-system primitives (<code className="text-xs font-mono text-zinc-300">&lt;MarkerLoop /&gt;</code> and{' '}
+          <code className="text-xs font-mono text-zinc-300">&lt;MarkerUnderline /&gt;</code>) driven by paired dark-mode and white-paper PDF ink tokens from{' '}
+          <code className="text-xs font-mono text-zinc-300">shared/markerInkTokens.ts</code>. Deterministic FNV-1a seeding keeps every pen stroke identical between screen and PDF export with zero layout shift and neutral underlying text.
+        </p>
+      </div>
+
+      {/* 6-Theme Paired Ink Matrix */}
+      <div
+        data-testid="marker-ink-matrix"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+      >
+        {MARKER_INK_TOKEN_LIST.map((token) => {
+          const darkContrast = computeHexContrastRatio(token.darkInkHex, '#111113');
+          const paperContrast = computeHexContrastRatio(token.printInkHex, '#ffffff');
+          return (
+            <div
+              key={token.key}
+              data-testid={`marker-ink-matrix-${token.key}`}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 space-y-3 zcene-print-keep"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white">{token.label}</span>
+                <span className="text-[10px] font-mono text-zinc-500">{token.key}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-lg bg-[#111113] border border-zinc-800 p-2.5 space-y-1.5 print-preserve-surface">
+                  <span className="block text-[9px] font-mono uppercase tracking-wider text-zinc-400">
+                    Dark UI
+                  </span>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 100 10"
+                    className="w-full h-3 overflow-visible"
+                    preserveAspectRatio="none"
+                  >
+                    <path
+                      d={MARKER_UNDERLINE_PATHS[0]}
+                      fill="none"
+                      stroke={token.darkInkHex}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-zinc-200">{token.darkInkHex}</span>
+                    <span className="text-zinc-400">{darkContrast.toFixed(1)}:1</span>
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border border-zinc-300 p-2.5 space-y-1.5 print-preserve-surface">
+                  <span className="block text-[9px] font-mono uppercase tracking-wider text-zinc-600">
+                    PDF Paper
+                  </span>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 100 10"
+                    className="w-full h-3 overflow-visible"
+                    preserveAspectRatio="none"
+                  >
+                    <path
+                      d={MARKER_UNDERLINE_PATHS[1]}
+                      fill="none"
+                      stroke={token.printInkHex}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-zinc-900">{token.printInkHex}</span>
+                    <span className="text-zinc-600">{paperContrast.toFixed(1)}:1</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Interactive Controls Bar */}
+      <div
+        data-testid="marker-ink-lab-controls"
+        className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 flex flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500 mr-1">
+              Layers
+            </span>
+            {layers.map((layer) => {
+              const isActive = Boolean(activeLayerIds[layer.id]);
+              const token = resolveMarkerInkToken(layer.color);
+              const chipDotHex = isPaper ? token.printInkHex : token.darkInkHex;
+              return (
+                <button
+                  key={layer.id}
+                  type="button"
+                  data-testid={`marker-ink-lab-toggle-${layer.id}`}
+                  aria-pressed={isActive}
+                  onClick={() => toggleLayer(layer.id)}
+                  onMouseEnter={() => setSpotlightMarkerId(layer.id)}
+                  onMouseLeave={() => setSpotlightMarkerId(null)}
+                  onFocus={() => setSpotlightMarkerId(layer.id)}
+                  onBlur={() => setSpotlightMarkerId(null)}
+                  className={`inline-flex items-center gap-2 h-8 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-zinc-800 border-zinc-600 text-white'
+                      : 'bg-zinc-950/60 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'opacity-100' : 'opacity-35'}`}
+                    style={{ backgroundColor: chipDotHex }}
+                  />
+                  <span>{layer.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Preview surface"
+            className="inline-flex items-center rounded-xl border border-zinc-700 bg-zinc-950 p-1 gap-1"
+          >
+            <button
+              type="button"
+              data-testid="marker-ink-lab-surface-dark"
+              aria-pressed={!isPaper}
+              onClick={() => setSurfaceMode('dark')}
+              className={`h-7 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                !isPaper
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Dark UI
+            </button>
+            <button
+              type="button"
+              data-testid="marker-ink-lab-surface-paper"
+              aria-pressed={isPaper}
+              onClick={() => setSurfaceMode('paper')}
+              className={`h-7 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                isPaper
+                  ? 'bg-white text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              White-Paper PDF Preview
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-800/70">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-zinc-500 mr-1">
+            DC Layer Ink
+          </span>
+          {MARKER_INK_TOKEN_LIST.map((token) => {
+            const selected = primaryColor === token.key;
+            return (
+              <button
+                key={token.key}
+                type="button"
+                data-testid={`marker-ink-lab-color-${token.key}`}
+                aria-label={`Set DC Post-Hardcore color to ${token.label}`}
+                aria-pressed={selected}
+                onClick={() => setPrimaryColor(token.key)}
+                className={`w-6 h-6 rounded-full flex items-center justify-center border transition-transform cursor-pointer ${
+                  selected
+                    ? 'border-white scale-110'
+                    : 'border-zinc-700 hover:border-zinc-500'
+                }`}
+                title={`${token.label} (Dark ${token.darkInkHex} / Paper ${token.printInkHex})`}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full"
+                  style={{
+                    backgroundColor: isPaper ? token.printInkHex : token.darkInkHex,
+                  }}
+                />
+              </button>
+            );
+          })}
+          <span className="text-[11px] text-zinc-500 ml-1">
+            Hover any layer chip to spotlight its loops and underlines across the specimen.
+          </span>
+        </div>
+      </div>
+
+      {/* Live Realistic Music Zine Specimen */}
+      <MarkerAnnotationSurface
+        surface={surfaceMode}
+        spotlightMarkerId={spotlightMarkerId}
+        testId="marker-ink-lab-surface"
+        className={`rounded-xl border p-5 sm:p-6 space-y-6 overflow-visible transition-colors ${
+          isPaper
+            ? 'bg-white border-zinc-300 text-zinc-900'
+            : 'bg-zinc-950 border-zinc-800 text-zinc-200 print-preserve-surface'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span
+            className={`text-[10px] font-semibold uppercase tracking-[0.2em] ${
+              isPaper ? 'text-zinc-600' : 'text-zinc-500'
+            }`}
+          >
+            Zine Specimen · Fugazi (Phase 1 Lab)
+          </span>
+          <span
+            className={`text-[10px] font-mono ${
+              isPaper ? 'text-zinc-600' : 'text-zinc-500'
+            }`}
+          >
+            {isPaper ? 'Print Ink Mode (--marker-ink-print)' : 'Dark UI Ink Mode (--marker-ink-dark)'}
+          </span>
+        </div>
+
+        {/* 5-Field Metadata Grid (generous padding prevents left-edge -8px loop clipping) */}
+        <div
+          data-testid="marker-ink-lab-metadata"
+          className={`grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-5 py-4 border-y overflow-visible ${
+            isPaper ? 'border-zinc-200' : 'border-zinc-800/70'
+          }`}
+        >
+          <div className="min-w-0 overflow-visible">
+            <h4
+              className={`font-semibold mb-2 text-[10px] uppercase tracking-[0.2em] ${
+                isPaper ? 'text-zinc-500' : 'text-zinc-500'
+              }`}
+            >
+              Label
+            </h4>
+            <p className={`text-sm font-normal break-words leading-snug ${isPaper ? 'text-zinc-900' : 'text-zinc-200'}`}>
+              <MarkerLoop
+                testId="ink-lab-loop-label"
+                seedText="Dischord Records"
+                markers={activeFor(['dc-post-hardcore', 'dischord-90s'])}
+              >
+                Dischord Records
+              </MarkerLoop>
+            </p>
+          </div>
+          <div className="min-w-0 overflow-visible">
+            <h4 className="font-semibold mb-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+              Genre
+            </h4>
+            <p className={`text-sm font-normal break-words leading-snug ${isPaper ? 'text-zinc-900' : 'text-zinc-200'}`}>
+              <MarkerLoop
+                testId="ink-lab-loop-genre"
+                seedText="Post-Hardcore"
+                markers={activeFor(['dc-post-hardcore'])}
+              >
+                Post-Hardcore
+              </MarkerLoop>
+            </p>
+          </div>
+          <div className="min-w-0 overflow-visible">
+            <h4 className="font-semibold mb-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+              Style
+            </h4>
+            <p className={`text-sm font-normal break-words leading-snug ${isPaper ? 'text-zinc-900' : 'text-zinc-200'}`}>
+              <MarkerLoop
+                testId="ink-lab-loop-style"
+                seedText="Angular, Melodic"
+                markers={activeFor(['midwest-emo'])}
+              >
+                Angular, Melodic
+              </MarkerLoop>
+            </p>
+          </div>
+          <div className="min-w-0 overflow-visible">
+            <h4 className="font-semibold mb-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+              Origin
+            </h4>
+            <p className={`text-sm font-normal break-words leading-snug ${isPaper ? 'text-zinc-900' : 'text-zinc-200'}`}>
+              <MarkerLoop
+                testId="ink-lab-loop-origin"
+                seedText="Washington, D.C., United States"
+                markers={activeFor(['dc-post-hardcore'])}
+              >
+                Washington, D.C., United States
+              </MarkerLoop>
+            </p>
+          </div>
+          <div className="min-w-0 overflow-visible">
+            <h4 className="font-semibold mb-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+              Founded
+            </h4>
+            <p className={`text-sm font-normal break-words leading-snug ${isPaper ? 'text-zinc-900' : 'text-zinc-200'}`}>
+              <MarkerLoop
+                testId="ink-lab-loop-founded"
+                seedText="1987"
+                markers={activeFor(['dc-post-hardcore', 'dischord-90s'])}
+              >
+                1987
+              </MarkerLoop>
+            </p>
+          </div>
+          <div className="hidden sm:block min-w-0" aria-hidden="true" />
+        </div>
+
+        {/* Running Zine Prose Specimen */}
+        <div
+          data-testid="marker-ink-lab-prose"
+          className={`max-w-2xl space-y-4 text-sm sm:text-base leading-relaxed font-sans ${
+            isPaper ? 'text-zinc-800' : 'text-zinc-300'
+          }`}
+        >
+          <p>
+            Emerging in{' '}
+            <MarkerUnderline
+              testId="ink-lab-ul-1987"
+              seedText="1987"
+              markers={activeFor(['dc-post-hardcore'])}
+            >
+              1987
+            </MarkerUnderline>
+            , Fugazi rewired the{' '}
+            <MarkerUnderline
+              testId="ink-lab-ul-underground"
+              seedText="Washington, D.C. underground"
+              markers={activeFor(['dc-post-hardcore'])}
+            >
+              Washington, D.C. underground
+            </MarkerUnderline>{' '}
+            by keeping pressing costs low through{' '}
+            <MarkerUnderline
+              testId="ink-lab-ul-dischord"
+              seedText="Dischord Records"
+              markers={activeFor(['dc-post-hardcore', 'dischord-90s'])}
+            >
+              Dischord Records
+            </MarkerUnderline>
+            . Their{' '}
+            <MarkerUnderline
+              testId="ink-lab-ul-angular"
+              seedText="angular"
+              markers={activeFor(['midwest-emo'])}
+            >
+              angular
+            </MarkerUnderline>{' '}
+            guitars and dub-inflected bass lines shaped{' '}
+            <MarkerUnderline
+              testId="ink-lab-ul-post-hardcore"
+              seedText="Post-Hardcore"
+              markers={activeFor(['dc-post-hardcore'])}
+            >
+              Post-Hardcore
+            </MarkerUnderline>{' '}
+            playing well beyond local geography.
+          </p>
+          <p>
+            Decades later, the legacy of Dischord Records still echoes through{' '}
+            <MarkerUnderline
+              testId="ink-lab-ul-midwest-emo"
+              seedText="Midwest Emo"
+              markers={activeFor(['midwest-emo'])}
+            >
+              Midwest Emo
+            </MarkerUnderline>{' '}
+            and ringing basement venues across the country. Repeated mentions of Dischord Records and Post-Hardcore stay clean to demonstrate the first-occurrence-per-section prose cap.
+          </p>
+        </div>
+
+        <p className={`text-[11px] font-mono ${isPaper ? 'text-zinc-600' : 'text-zinc-500'}`}>
+          Overlap cap: max 2 strokes per phrase. Hovering descender letters (g, j, p, q, y) clears underlines without expanding line height.
+        </p>
+      </MarkerAnnotationSurface>
+    </div>
+  );
+};
 
 const InteractiveFilterableSelectDemo: React.FC = () => {
   const [selectedCountry, setSelectedCountry] = useState('United States');
@@ -7585,6 +8024,9 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Part C: Tactile Editorial Annotations (Interactive Ink Lab) */}
+                            <MarkerInkLabDemo />
                         </div>
                     </section>
 

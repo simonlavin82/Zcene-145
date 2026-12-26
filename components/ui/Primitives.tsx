@@ -17,6 +17,20 @@ export type {
 } from './ZineViewMenu';
 export { PinSlotPopover } from './PinSlotPopover';
 export type { PinSlotPopoverProps } from './PinSlotPopover';
+export {
+  MarkerAnnotationSurface,
+  MarkerLoop,
+  MarkerUnderline,
+  MARKER_LOOP_PATHS,
+  MARKER_UNDERLINE_PATHS,
+  MAX_VISIBLE_MARKER_STROKES,
+} from './MarkerAnnotation';
+export type {
+  MarkerAnnotationLayer,
+  MarkerAnnotationSurfaceProps,
+  MarkerLoopProps,
+  MarkerUnderlineProps,
+} from './MarkerAnnotation';
 
 // --- Layout Primitives & Sizings ---
 
