@@ -1206,16 +1206,22 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       expect(metadataGrid.compareDocumentPosition(markersSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(markersSection.compareDocumentPosition(bioHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-      // Zero tinting on metadata values (pure text-zinc-200, zero inline color style)
+      // Zero text tinting on metadata values (pure text-zinc-200 on enclosing <p>, zero inline color style)
+      // Matched metadata fields render tactile <MarkerLoop /> SVG overlays around neutral text
       for (const valueEl of [
         metadataGridQueries.getByText('Post-Hardcore'),
         metadataStyleValue,
         metadataOriginValue,
         metadataGridQueries.getByText('2003'),
       ]) {
-        expect(valueEl.className).toContain('text-zinc-200');
+        const pEl = valueEl.closest('p') as HTMLElement;
+        expect(pEl).not.toBeNull();
+        expect(pEl.className).toContain('text-zinc-200');
+        expect(pEl.getAttribute('style')).toBeNull();
         expect(valueEl.getAttribute('style')).toBeNull();
       }
+      expect(metadataGridQueries.getByTestId('metadata-loop-style')).toHaveAttribute('data-marker-annotation', 'loop');
+      expect(metadataGridQueries.getByTestId('metadata-loop-origin')).toHaveAttribute('data-marker-annotation', 'loop');
 
       // Uppercase MARKERS section heading renders as first child of markers-meter-section
       const markersHeading = within(markersSection).getByRole('heading', { name: 'Markers' });

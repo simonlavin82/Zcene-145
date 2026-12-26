@@ -882,7 +882,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Markers, Pin &amp; One-Tap Copy
                                         </h5>
                                         <p className="text-sm text-zinc-400 leading-relaxed">
-                                            Seated right below the metadata grid, your active <strong>Markers</strong> highlight <strong>Hits</strong> across Label, Genre, Style, Origin, and Era without tinting artist metadata. Click the highlighter icon to save an artist&apos;s attributes as a Marker, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
+                                            Seated right below the metadata grid, your active <strong>Markers</strong> score <strong>Hits</strong> across Label, Genre, Style, Origin, and Era while keeping artist metadata text neutral, framing matches with subtle hand-drawn pen loops (hover any Marker row to spotlight its marks). Click the highlighter icon to save an artist&apos;s attributes as a Marker, use <strong>Pin</strong> to keep a card anchored while browsing, or tap any artist title, band member, or album row to copy it straight to your clipboard.
                                         </p>
                                     </div>
                                     <div className="p-5 bg-zinc-900/50 rounded-xl border border-zinc-800">
@@ -999,7 +999,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                             Save as PDF (Desktop &amp; Mobile)
                                         </h5>
                                         <p className="text-sm text-zinc-300 leading-relaxed">
-                                            Click <strong>Save as PDF</strong> in the Zine toolbar (available to both owners and shared link viewers) to print or export an ink-friendly, multi-page editorial PDF containing your full Zine essays and Deep Cuts artist &amp; label profiles, complete with static Gravity comparisons and print-safe Markers bars.
+                                            Click <strong>Save as PDF</strong> in the Zine toolbar (available to both owners and shared link viewers) to print or export an ink-friendly, multi-page editorial PDF containing your full Zine essays and Deep Cuts artist &amp; label profiles, complete with static Gravity comparisons, white-paper Marker ink loops and underlines, and a compact 1-line Marker legend key.
                                         </p>
                                     </div>
                                 </div>
@@ -1023,7 +1023,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 <ul className="space-y-5">
                                     <li className="flex items-start gap-4">
                                         <span className="material-symbols-outlined text-primary !text-[20px] flex-shrink-0 mt-0.5">stylus_highlighter</span>
-                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), and Era (seeded to a centered ±5 year window when added from an artist). Active Markers score every artist in Deep Cuts with instant 5-bar compatibility hits.</p>
+                                        <p className="text-sm text-zinc-400 leading-relaxed"><strong className="text-zinc-200">Markers (up to 5):</strong> Open <strong>Markers</strong> in the header (or the mobile overflow menu) to create up to 5 color-coded profiles covering favorite Label, Genre, Style, Origin (with smart country-level alias matching), and Era (seeded to a centered ±5 year window when added from an artist). Active Markers score every artist in Deep Cuts with 5-bar compatibility hits, circle matching metadata fields with hand-drawn pen loops, and add understated first-occurrence fineliner underlines inside bios and Zine essays. In Zine View, quick inline layer chips let you toggle or spotlight individual Markers without saving changes.</p>
                                     </li>
                                     <li className="flex items-start gap-4">
                                         <StackIcon className="!text-[20px] text-primary flex-shrink-0 mt-0.5" />

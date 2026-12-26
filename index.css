@@ -561,6 +561,21 @@
       print-color-adjust: exact !important;
     }
 
+    .zine-print-root .zine-print-marker-bar[data-matched="true"] {
+      background-color: var(--marker-ink-print) !important;
+      border-color: var(--marker-ink-print) !important;
+    }
+
+    .zine-print-root .zine-print-marker-hit-count {
+      color: var(--marker-ink-print) !important;
+    }
+
+    .zine-print-root .zcene-marker-chip-dot {
+      background-color: var(--marker-ink-print) !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
     /* Switch hand-drawn Marker SVG strokes to white-paper print ink inside Zine PDF export */
     .zine-print-root .zcene-marker-svg,
     .zine-print-root .zcene-marker-stroke {

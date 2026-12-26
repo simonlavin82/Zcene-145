@@ -158,15 +158,22 @@ export const MyStackDialog: React.FC<{
 };
 
 import { AnimatePresence, motion } from 'framer-motion';
+import { type MarkerColorKey, MARKER_INK_TOKEN_LIST } from '../shared/markerInkTokens';
 
+const MARKER_SWATCH_BG_CLASS: Record<MarkerColorKey, string> = {
+  purple: 'bg-[#a855f7]',
+  teal: 'bg-[#2dd4bf]',
+  sky: 'bg-[#38bdf8]',
+  indigo: 'bg-[#6366f1]',
+  pink: 'bg-[#ec4899]',
+  orange: 'bg-[#f97316]',
+};
 
 export const PROFILE_COLORS = [
-  { name: 'purple', class: 'bg-[#a855f7]' },
-  { name: 'teal', class: 'bg-[#2dd4bf]' },
-  { name: 'sky', class: 'bg-[#38bdf8]' },
-  { name: 'indigo', class: 'bg-[#6366f1]' },
-  { name: 'pink', class: 'bg-[#ec4899]' },
-  { name: 'orange', class: 'bg-[#f97316]' },
+  ...MARKER_INK_TOKEN_LIST.map((token) => ({
+    name: token.key,
+    class: MARKER_SWATCH_BG_CLASS[token.key],
+  })),
   { name: 'black', class: 'bg-[#18181b] border border-zinc-700' },
   { name: 'white', class: 'bg-[#f4f4f5]' }
 ];

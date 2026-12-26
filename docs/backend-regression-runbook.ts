@@ -1,12 +1,12 @@
 export const BACKEND_REGRESSION_RUNBOOK = `
 # V49.0 Regression Suite (Full-Stack)
 
-This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 51 test suites (1285 unit/integration tests; backend subset: 14 suites, 331 tests).
+This suite locks down the Zcene generation engine locally without incurring Gemini API costs or requiring the heavy Java Firebase Emulator across 52 test suites (1292 unit/integration tests; backend subset: 14 suites, 331 tests).
 
 ## Execution Commands
 
 \`\`\`bash
-# Run entire full-stack regression test suite (51 test files, 1285 offline deterministic tests)
+# Run entire full-stack regression test suite (52 test files, 1292 offline deterministic tests)
 npm test
 
 # Run Cloud Functions backend regression suite (14 test files, 331 offline tests)
@@ -161,6 +161,9 @@ npx vitest run tests/v50_1-tier1-ontology-and-balancing.test.tsx
 # Run V50.2 Phase 1 Marker Ink Primitives & /design Ink Lab tests
 npx vitest run tests/v50_2-marker-ink-primitives.test.tsx
 
+# Run V50.2 Phase 2 Tactile Markers Live Wiring & Full Doc Sync tests
+npx vitest run tests/v50_2-tactile-markers-wiring.test.tsx
+
 # Or run with UI for visual tracing:
 npx vitest --ui
 \`\`\`
@@ -263,6 +266,8 @@ npx vitest --ui
 22. **Fluid Record-Shop Crates, Deterministic Genre-Hash Fallback Colors & \`/crates\` Route (\`v49.11\`, \`tests/v49_11-fluid-crates-and-route.test.tsx\`):**
     *   *Assertion (Horizontal Shelf Packing, Sort Invariants & Deterministic Genre Colors):* Validates \`utils/cratePacking.ts\` (\`getCrateOuterWidthPx\` exact widths \`302px / 594px / 886px\` across \`md\` / \`xl\`, \`packCratesForRecentGrid\` Option A horizontal shelf packing strictly on \`Recent\` Grid View with \`1440px\`, \`1280px\` no-overflow, \`1024px\`, \`768px\`, and mobile \`< 768px\` no-op, top-left recency anchor, trailing \`CreateProjectCard\`, strictly chronological \`Recent\` List, strictly alphabetical \`A-Z\` in both views, and search filtering) plus FNV-1a genre-hash fallback colors (\`getDefaultCrateColorForBucket\`) invariant across \`Recent\` <-> \`A-Z\`, Grid <-> List, and resizes.
     *   *Assertion (\`/crates\` Route Rename, Copy & Zero Em-Dashes):* Validates zero \`/dashboard\` route strings in \`App.tsx\`, \`services/analyticsEvents.ts\` (\`page_path: '/crates'\`, \`page_title: 'Zcene - Crates'\`), and \`components/DesignSystem.tsx\`, \`Back to Crates\` in \`Header.tsx\` and \`SharedModals.tsx\`, \`your Zcenes\` save/fork copy in \`GraphPage.tsx\` and \`App.tsx\`, US English \`Re-initialize\` and \`Crates\` in \`ErrorBoundary.tsx\`, synced \`HelpPage.tsx\`, \`EnginePage.tsx\`, and \`architecture_truth.md\`, and \`NEW_EM_DASHES=0\`.
+23. **Tactile Editorial Markers (\`v50.2\`, \`tests/v50_2-marker-ink-primitives.test.tsx\` & \`tests/v50_2-tactile-markers-wiring.test.tsx\`):**
+    *   *Assertion (Governed Ink Tokens, SVG Primitives, Strict Matching & Ephemeral Zine Toggle Strip):* Validates paired WCAG AA dark-mode and white-paper \`--marker-ink-print\` tokens in \`shared/markerInkTokens.ts\` (aligned with \`SharedModals.tsx\` \`PROFILE_COLORS\` and \`DetailsPanel.tsx\`), deterministic FNV-1a 3-variant \`<MarkerLoop />\` and \`<MarkerUnderline />\` SVG primitives (\`vectorEffect="non-scaling-stroke"\`, 2-stroke overlap cap, per-word wrapping on phrases \`> 18\` chars), \`shared/markerAnnotation.ts\` strict Unicode whole-word boundaries (\`Emo\`, \`Raw\`, \`Pop\` false-match guards; punctuated \`Post-Hardcore\`, \`Washington, D.C.\`, \`4AD\`), 4-digit Era matching (\`1965..currentYear\`), pre-column reading-order first-occurrence-per-section budgets, Deep Cuts neutral-text metadata loops + \`ProfileRow\` hover spotlighting + \`BIO\` search precedence, Zine View ephemeral \`print:hidden\` inline toggle chips (\`0\` Firestore writes) + 1-line \`hidden print:flex\` PDF legend key, lockstep docs, and \`NEW_EM_DASHES=0\`.
 
 ## Database Purge Runbook Protocol (V49.0 Multi-Scene Architecture)
 

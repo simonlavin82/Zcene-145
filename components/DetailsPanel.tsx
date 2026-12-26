@@ -21,7 +21,17 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, type MarkerAnnotationLayer } from './ui/Primitives';
+import { resolveMarkerInkToken } from '../shared/markerInkTokens';
+import {
+    evaluateOriginMarkerMatch,
+    escapeMarkerRegex,
+    buildMarkerProseRules,
+    annotateTextWithMarkers,
+    computeSectionBlockMarkerBudgets,
+    type MarkerProseRule,
+} from '../shared/markerAnnotation';
+export { evaluateOriginMarkerMatch };
 import { HairlineDivider, HairlineRow } from './ui/HairlineRow';
 import { buildVisibleNavigableDeck } from './MusicGraph';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
@@ -660,7 +670,7 @@ const SafeYoutubePlayer: React.FC<SafeYoutubePlayerProps> = ({ videoId, artistDi
 export const HighlightedText: React.FC<{ text: string; query?: string }> = ({ text, query }) => {
     if (!query || !query.trim()) return <>{text}</>;
 
-    const parts = text.split(new RegExp(`(${query})`, 'gi'));
+    const parts = text.split(new RegExp(`(${escapeMarkerRegex(query)})`, 'gi'));
     return (
         <>
             {parts.map((part, index) =>
@@ -682,6 +692,96 @@ export const renderWithHighlights = (children: React.ReactNode, query?: string):
     return React.Children.map(children, child => {
         if (typeof child === 'string') {
             return <HighlightedText text={child} query={query} />;
+        }
+        return child;
+    });
+};
+
+const renderAnnotatedTextString = (
+    text: string,
+    query: string | undefined,
+    rules: readonly MarkerProseRule[],
+    seenKeys: Set<string>,
+    allowedKeys: ReadonlySet<string> | undefined,
+    keyPrefix: string
+): React.ReactNode => {
+    if (!text) return text;
+
+    if (query && query.trim()) {
+        const qLower = query.toLowerCase();
+        const parts = text.split(new RegExp(`(${escapeMarkerRegex(query)})`, 'gi'));
+        return parts.map((part, partIdx) => {
+            if (!part) return null;
+            if (part.toLowerCase() === qLower) {
+                return (
+                    <span key={`${keyPrefix}-q-${partIdx}`} className="bg-primary text-brand-black font-bold px-0.5 rounded-sm">
+                        {part}
+                    </span>
+                );
+            }
+            if (rules.length === 0) {
+                return <React.Fragment key={`${keyPrefix}-t-${partIdx}`}>{part}</React.Fragment>;
+            }
+            const segs = annotateTextWithMarkers(part, rules, seenKeys, { allowedKeys });
+            return (
+                <React.Fragment key={`${keyPrefix}-t-${partIdx}`}>
+                    {segs.map((seg, segIdx) =>
+                        seg.markers.length > 0 ? (
+                            <MarkerUnderline
+                                key={`${keyPrefix}-m-${partIdx}-${segIdx}`}
+                                seedText={seg.text}
+                                markers={seg.markers}
+                            >
+                                {seg.text}
+                            </MarkerUnderline>
+                        ) : (
+                            <React.Fragment key={`${keyPrefix}-p-${partIdx}-${segIdx}`}>
+                                {seg.text}
+                            </React.Fragment>
+                        )
+                    )}
+                </React.Fragment>
+            );
+        });
+    }
+
+    if (rules.length === 0) return text;
+    const segs = annotateTextWithMarkers(text, rules, seenKeys, { allowedKeys });
+    return segs.map((seg, segIdx) =>
+        seg.markers.length > 0 ? (
+            <MarkerUnderline
+                key={`${keyPrefix}-m-${segIdx}`}
+                seedText={seg.text}
+                markers={seg.markers}
+            >
+                {seg.text}
+            </MarkerUnderline>
+        ) : (
+            <React.Fragment key={`${keyPrefix}-p-${segIdx}`}>
+                {seg.text}
+            </React.Fragment>
+        )
+    );
+};
+
+const renderAnnotatedProseChildren = (
+    children: React.ReactNode,
+    query: string | undefined,
+    rules: readonly MarkerProseRule[],
+    seenKeys: Set<string>,
+    allowedKeys?: ReadonlySet<string>
+): React.ReactNode => {
+    if ((!query || !query.trim()) && rules.length === 0) return children;
+    return React.Children.map(children, (child, childIdx) => {
+        if (typeof child === 'string') {
+            return renderAnnotatedTextString(
+                child,
+                query,
+                rules,
+                seenKeys,
+                allowedKeys,
+                `c-${childIdx}`
+            );
         }
         return child;
     });
@@ -754,6 +854,8 @@ interface NodeDetailsCardProps {
     gravityRootOverrides?: Record<string, string>;
     onSelectGravityRootOverride?: (artistCanonicalId: string, rootCanonicalId: string | null) => void;
     isEditingZine?: boolean;
+    zineSpotlightMarkerId?: string | null;
+    hiddenZineMarkerIds?: ReadonlySet<string>;
     onSwapArtistArtwork?: (
         nodeId: string,
         canonicalId: string,
@@ -802,60 +904,6 @@ const isTourCacheStale = (tourCachedAtString: string | undefined): boolean => {
     return (Date.now() - cachedDate.getTime()) >= sevenDaysMs;
 };
 
-const PURE_COUNTRY_ORIGIN_SET: Set<string> = (() => {
-    const set = new Set<string>(
-        Object.values(ISO_TO_COUNTRY_NAME).map((name) => name.toLowerCase().trim())
-    );
-    [
-        'usa',
-        'us',
-        'u.s.',
-        'u.s.a.',
-        'united states of america',
-        'uk',
-        'u.k.',
-        'great britain',
-        'britain',
-    ].forEach((alias) => set.add(alias));
-    return set;
-})();
-
-/**
- * Evaluates Origin hits for Markers:
- * 1. Runs the case-insensitive bidirectional substring check first.
- * 2. Strictly only when false AND the Marker value has no comma AND matches a pure
- *    country-only identifier, compares canonical ISO country slugs (preserving city
- *    and constituent-nation specificity such as "New York City, New York" or "Scotland").
- */
-export const evaluateOriginMarkerMatch = (
-    favOriginRaw?: string | null,
-    nodeOriginRaw?: string | null
-): boolean => {
-    const favOrigin = (favOriginRaw || '').toLowerCase().trim();
-    const origin = (nodeOriginRaw || '').toLowerCase().trim();
-    if (!favOrigin || !origin) return false;
-
-    if (origin.includes(favOrigin) || favOrigin.includes(origin)) {
-        return true;
-    }
-
-    if (!favOrigin.includes(',') && PURE_COUNTRY_ORIGIN_SET.has(favOrigin)) {
-        const favIso = extractCountrySlug(favOrigin);
-        let nodeIso = extractCountrySlug(origin);
-        if (nodeIso === 'global') {
-            const trailingToken = origin.split(',').pop()?.trim().toLowerCase() || '';
-            if (trailingToken === 'us' || trailingToken === 'u.s.' || trailingToken === 'u.s.a.') {
-                nodeIso = 'us';
-            } else if (trailingToken === 'uk' || trailingToken === 'u.k.') {
-                nodeIso = 'gb';
-            }
-        }
-        return favIso !== 'global' && favIso === nodeIso;
-    }
-
-    return false;
-};
-
 // ---------------------------------------------------------------------------
 // ProfileRow: per-marker row in the Markers meter.
 // Fully controlled: isExpanded and onToggle are driven by the parent list
@@ -870,23 +918,34 @@ interface ProfileRowProps {
         lineageHits?: MarkerLineageReceipt[];
     };
     colorHex: string;
+    printInkHex: string;
     isSmallScreen: boolean;
     isExpanded: boolean;
     onToggle: () => void;
+    onSpotlightChange?: (markerId: string | null) => void;
     userTaste: UserTaste | null | undefined;
     onUpdateTasteProfile?: (taste: UserTaste) => void;
     onShowToast?: (message: string) => void;
 }
 
-const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, isExpanded, onToggle, userTaste, onUpdateTasteProfile, onShowToast }) => {
+const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, isSmallScreen, isExpanded, onToggle, onSpotlightChange, userTaste, onUpdateTasteProfile, onShowToast }) => {
 
     return (
-        <div className="flex flex-col gap-1 group">
+        <div
+            className="flex flex-col gap-1 group"
+            onMouseEnter={() => onSpotlightChange?.(data.profile.id)}
+            onMouseLeave={() => onSpotlightChange?.(null)}
+            onFocus={() => onSpotlightChange?.(data.profile.id)}
+            onBlur={() => onSpotlightChange?.(null)}
+        >
             {/* Header: profile name | hits count | remove button */}
             <div className="flex justify-between items-center gap-2 min-w-0 text-[10px]">
                 <span className="text-zinc-300 font-medium truncate min-w-0" title={data.profile.name}>{data.profile.name}</span>
                 <div className="flex items-center shrink-0 relative z-[60]">
-                    <span className="font-mono font-bold whitespace-nowrap" style={{ color: colorHex }}>
+                    <span
+                        className="font-mono font-bold whitespace-nowrap zine-print-marker-hit-count"
+                        style={{ color: colorHex, '--marker-ink-print': printInkHex } as React.CSSProperties}
+                    >
                         {data.matches}/{data.totalActive} Hits
                     </span>
                     {/* Remove button: hover-gated on desktop, visible when expanded on mobile */}
@@ -947,8 +1006,15 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                     return (
                         <div
                             key={c.id}
+                            data-matched={isActive && isMatched ? 'true' : undefined}
                             className="h-1.5 border transition-all duration-300 relative zine-print-marker-bar"
-                            style={{ ...bgStyle, ...borderStyle }}
+                            style={{
+                                ...bgStyle,
+                                ...borderStyle,
+                                ...(isActive && isMatched
+                                    ? { '--marker-ink-dark': colorHex, '--marker-ink-print': printInkHex }
+                                    : {}),
+                            } as React.CSSProperties}
                         >
                             {isActive && c.value && (
                                 isSmallScreen ? (
@@ -976,8 +1042,12 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                     title={data.lineageHits.map((h) => h.label).join(' · ')}
                 >
                     <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: colorHex }}
+                        className="w-1.5 h-1.5 rounded-full shrink-0 zine-print-marker-dot zcene-marker-chip-dot"
+                        style={{
+                            backgroundColor: colorHex,
+                            '--marker-ink-dark': colorHex,
+                            '--marker-ink-print': printInkHex,
+                        } as React.CSSProperties}
                     />
                     <span className="truncate">
                         {data.lineageHits[0].label}
@@ -1100,8 +1170,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     selectedGravityRootId, onSelectGravityRootByArtist,
     nodeByIdMap, libraryArtistSet: sharedLibraryArtistSet, artistGraphNodes, gravityTargetRootsCache,
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
-    isEditingZine = false, onSwapArtistArtwork
+    isEditingZine = false, zineSpotlightMarkerId = null, hiddenZineMarkerIds, onSwapArtistArtwork
 }) => {
+    const [cardSpotlightMarkerId, setCardSpotlightMarkerId] = useState<string | null>(null);
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
             onAuthRequest?.();
@@ -1792,6 +1863,55 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
 
 
+    const visibleActiveTasteProfilesData = useMemo(() => {
+        if (!isFullScreenMode || !hiddenZineMarkerIds || hiddenZineMarkerIds.size === 0) {
+            return activeTasteProfilesData;
+        }
+        return activeTasteProfilesData.filter((d) => !hiddenZineMarkerIds.has(d.profile.id));
+    }, [activeTasteProfilesData, isFullScreenMode, hiddenZineMarkerIds]);
+
+    const effectiveSpotlightMarkerId = isFullScreenMode
+        ? (zineSpotlightMarkerId || cardSpotlightMarkerId)
+        : cardSpotlightMarkerId;
+
+    const metadataFieldMarkers = useMemo(() => {
+        const result: Record<'label' | 'genre' | 'style' | 'origin' | 'founded', MarkerAnnotationLayer[]> = {
+            label: [],
+            genre: [],
+            style: [],
+            origin: [],
+            founded: [],
+        };
+        if (isLabelNode) return result;
+        for (const data of visibleActiveTasteProfilesData) {
+            const token = resolveMarkerInkToken(data.profile.color);
+            const layer: MarkerAnnotationLayer = {
+                id: data.profile.id,
+                name: data.profile.name,
+                color: token.key,
+            };
+            for (const c of data.criteria) {
+                if (c.active && c.matched && c.id in result) {
+                    result[c.id as keyof typeof result].push(layer);
+                }
+            }
+        }
+        return result;
+    }, [isLabelNode, visibleActiveTasteProfilesData]);
+
+    const bioMarkerRules = useMemo(
+        () =>
+            isLabelNode
+                ? []
+                : buildMarkerProseRules(visibleActiveTasteProfilesData.map((d) => d.profile)),
+        [isLabelNode, visibleActiveTasteProfilesData]
+    );
+
+    const bioMarkerBudget = useMemo(() => {
+        if (isLabelNode || bioMarkerRules.length === 0 || !details?.summary) return undefined;
+        return computeSectionBlockMarkerBudgets([details.summary], bioMarkerRules)[0];
+    }, [isLabelNode, bioMarkerRules, details?.summary]);
+
     const [imageErrorRetryCount, setImageErrorRetryCount] = useState(0);
 
     useEffect(() => {
@@ -2218,14 +2338,30 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         }
     }, [details, isPreRecordingClassical]);
 
-    const bioMarkdownComponents = useMemo(() => {
-        if (!searchQuery) return BASE_BIO_MARKDOWN_COMPONENTS;
-        return {
-            p: ({ node, children, ...props }: any) => <p className="mb-4" {...props}>{renderWithHighlights(children, searchQuery)}</p>,
-            strong: ({ node, children, ...props }: any) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, searchQuery)}</strong>,
-            li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, searchQuery)}</li>,
+    const renderBioMarkdown = (bioText: string) => {
+        if (!searchQuery && (isLabelNode || bioMarkerRules.length === 0)) {
+            return <Markdown components={BASE_BIO_MARKDOWN_COMPONENTS}>{bioText}</Markdown>;
+        }
+        const bioSeen = new Set<string>();
+        const components = {
+            p: ({ node, children, ...props }: any) => (
+                <p className="mb-4" {...props}>
+                    {renderAnnotatedProseChildren(children, searchQuery, bioMarkerRules, bioSeen, bioMarkerBudget)}
+                </p>
+            ),
+            strong: ({ node, children, ...props }: any) => (
+                <strong className="font-semibold text-white" {...props}>
+                    {renderAnnotatedProseChildren(children, searchQuery, bioMarkerRules, bioSeen, bioMarkerBudget)}
+                </strong>
+            ),
+            li: ({ node, children, ...props }: any) => (
+                <li className="marker:text-primary" {...props}>
+                    {renderAnnotatedProseChildren(children, searchQuery, bioMarkerRules, bioSeen, bioMarkerBudget)}
+                </li>
+            ),
         };
-    }, [searchQuery]);
+        return <Markdown components={components}>{bioText}</Markdown>;
+    };
 
     const gravityBlock = details && !isLabelNode ? (
         <GravityReadout
@@ -2684,68 +2820,86 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
 
                             {isArtistNode ? (
-                                <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 border-b border-zinc-800/50 zine-print-keep">
+                                <MarkerAnnotationSurface spotlightMarkerId={effectiveSpotlightMarkerId} className="space-y-4 overflow-visible">
+                                <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Label</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {associatedLabels || 'Unknown'}
+                                            {associatedLabels ? (
+                                                <MarkerLoop
+                                                    testId="metadata-loop-label"
+                                                    seedText={associatedLabels}
+                                                    markers={metadataFieldMarkers.label}
+                                                >
+                                                    {associatedLabels}
+                                                </MarkerLoop>
+                                            ) : 'Unknown'}
                                         </p>
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Genre</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.genre || 'Unknown'}
+                                            {details.details?.genre ? (
+                                                <MarkerLoop
+                                                    testId="metadata-loop-genre"
+                                                    seedText={details.details.genre}
+                                                    markers={metadataFieldMarkers.genre}
+                                                >
+                                                    {details.details.genre}
+                                                </MarkerLoop>
+                                            ) : 'Unknown'}
                                         </p>
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Style</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.style || (details as any)?.style || 'Unknown'}
+                                            {(details.details?.style || (details as any)?.style) ? (
+                                                <MarkerLoop
+                                                    testId="metadata-loop-style"
+                                                    seedText={details.details?.style || (details as any)?.style}
+                                                    markers={metadataFieldMarkers.style}
+                                                >
+                                                    {details.details?.style || (details as any)?.style}
+                                                </MarkerLoop>
+                                            ) : 'Unknown'}
                                         </p>
                                     </div>
 
                                     {/* Row 2: Origin | Founded | (Empty <div>) */}
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Origin</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.origin || 'Unknown'}
+                                            {details.details?.origin ? (
+                                                <MarkerLoop
+                                                    testId="metadata-loop-origin"
+                                                    seedText={details.details.origin}
+                                                    markers={metadataFieldMarkers.origin}
+                                                >
+                                                    {details.details.origin}
+                                                </MarkerLoop>
+                                            ) : 'Unknown'}
                                         </p>
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Founded</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.founded || 'Unknown'}
+                                            {details.details?.founded ? (
+                                                <MarkerLoop
+                                                    testId="metadata-loop-founded"
+                                                    seedText={details.details.founded}
+                                                    markers={metadataFieldMarkers.founded}
+                                                >
+                                                    {details.details.founded}
+                                                </MarkerLoop>
+                                            ) : 'Unknown'}
                                         </p>
                                     </div>
                                     <div className="min-w-0" aria-hidden="true" />
                                 </div>
-                            ) : (
-                                <div className="grid grid-cols-3 gap-x-4 py-4 border-b border-zinc-800/50 zine-print-keep">
-                                    {/* Row 1: Genre | Origin | Founded */}
-                                    <div className="min-w-0">
-                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Genre</h4>
-                                        <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.genre || 'Unknown'}
-                                        </p>
-                                    </div>
-                                    <div className="min-w-0">
-                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Origin</h4>
-                                        <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.origin || 'Unknown'}
-                                        </p>
-                                    </div>
-                                    <div className="min-w-0">
-                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Founded</h4>
-                                        <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.founded || 'Unknown'}
-                                        </p>
-                                    </div>
-                                </div>
-                            )}
 
                             {/* Markers Meter (Hidden for Labels; directly below metadata grid and above Bio) */}
-                            {!isLabelNode && activeTasteProfilesData.length > 0 && (
+                            {visibleActiveTasteProfilesData.length > 0 && (
                                 <div
                                     ref={styleBarContainerRef}
                                     data-testid="markers-meter-section"
@@ -2753,26 +2907,20 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 >
                                     <h4 className="font-semibold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Markers</h4>
                                     <div className={`flex flex-col ${isSmallScreen ? 'gap-2' : 'gap-1.5'}`}>
-                                        {activeTasteProfilesData.map((data) => {
-                                            const hexMap: Record<string, string> = {
-                                                purple: '#a855f7',
-                                                teal: '#2dd4bf',
-                                                sky: '#38bdf8',
-                                                indigo: '#6366f1',
-                                                pink: '#ec4899',
-                                                orange: '#f97316'
-                                            };
-                                            const colorHex = hexMap[data.profile.color] || '#a855f7';
+                                        {visibleActiveTasteProfilesData.map((data) => {
+                                            const inkToken = resolveMarkerInkToken(data.profile.color);
                                             return (
                                                 <ProfileRow
                                                     key={data.profile.id}
                                                     data={data}
-                                                    colorHex={colorHex}
+                                                    colorHex={inkToken.swatchHex}
+                                                    printInkHex={inkToken.printInkHex}
                                                     isSmallScreen={isSmallScreen}
                                                     isExpanded={expandedProfileId === data.profile.id}
                                                     onToggle={() => setExpandedProfileId(prev =>
                                                         prev === data.profile.id ? null : data.profile.id
                                                     )}
+                                                    onSpotlightChange={setCardSpotlightMarkerId}
                                                     userTaste={userTaste}
                                                     onUpdateTasteProfile={onUpdateTasteProfile}
                                                     onShowToast={onShowToast}
@@ -2794,9 +2942,42 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                             <div className="space-y-4">
                                 <h4 className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Bio</h4>
                                 <div className={`leading-relaxed text-zinc-300 markdown-bio ${isFullScreenMode ? 'text-base font-normal' : 'text-sm'} ${isHero ? 'column-count-1 md:column-count-2 md:gap-12' : ''}`}>
-                                    <Markdown components={bioMarkdownComponents}>{isLabelNode ? recoverFlattenedLabelBio(details.summary) : details.summary}</Markdown>
+                                    {renderBioMarkdown(details.summary)}
                                 </div>
                             </div>
+                                </MarkerAnnotationSurface>
+                            ) : (
+                                <>
+                                <div className="grid grid-cols-3 gap-x-4 py-4 border-b border-zinc-800/50 zine-print-keep">
+                                    {/* Row 1: Genre | Origin | Founded */}
+                                    <div className="min-w-0">
+                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Genre</h4>
+                                        <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
+                                            {details.details?.genre || 'Unknown'}
+                                        </p>
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Origin</h4>
+                                        <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
+                                            {details.details?.origin || 'Unknown'}
+                                        </p>
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Founded</h4>
+                                        <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
+                                            {details.details?.founded || 'Unknown'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                            <div className="space-y-4">
+                                <h4 className="font-bold text-zinc-500 text-[10px] uppercase tracking-[0.2em]">Bio</h4>
+                                <div className={`leading-relaxed text-zinc-300 markdown-bio ${isFullScreenMode ? 'text-base font-normal' : 'text-sm'} ${isHero ? 'column-count-1 md:column-count-2 md:gap-12' : ''}`}>
+                                    {renderBioMarkdown(recoverFlattenedLabelBio(details.summary))}
+                                </div>
+                            </div>
+                                </>
+                            )}
 
                             {!isLabelNode && details.members && details.members.length > 0 && (
                                 <div>
@@ -5506,7 +5687,8 @@ interface ZineEditorialColumnsProps {
     onSwapSlots?: (indexA: number, indexB: number) => void;
     onSaveSectionSlot?: (sectionKey: string, slotIndex: number, entry: ZineEditorialImageEntry) => void;
     onSwapSectionSlots?: (sectionKey: string, indexA: number, indexB: number) => void;
-    renderMarkdown: (content: string) => React.ReactNode;
+    markerProseRules?: readonly MarkerProseRule[];
+    renderMarkdown: (content: string, allowedKeys?: ReadonlySet<string>) => React.ReactNode;
 }
 
 const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
@@ -5526,6 +5708,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
     onSwapSlots,
     onSaveSectionSlot,
     onSwapSectionSlots,
+    markerProseRules,
     renderMarkdown,
 }) => {
     const editorialRootRef = useRef<HTMLDivElement | null>(null);
@@ -5591,7 +5774,15 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
             setRecentlyMovedSlot({ slotIndex: idxB, token: moveTokenRef.current });
         };
     }, [onSwapSectionSlots, onSwapSlots, sectionKey]);
-    const blocks = splitMarkdownIntoEditorialBlocks(markdown);
+    const blocks = useMemo(() => splitMarkdownIntoEditorialBlocks(markdown), [markdown]);
+    const blockMarkerBudgets = useMemo(
+        () => computeSectionBlockMarkerBudgets(blocks, markerProseRules || []),
+        [blocks, markerProseRules]
+    );
+    const singleFlowMarkerBudget = useMemo(
+        () => computeSectionBlockMarkerBudgets([markdown], markerProseRules || [])[0],
+        [markdown, markerProseRules]
+    );
     const blockCount = Math.min(blocks.length, MAX_ZINE_IMAGE_SLOTS);
     const normalizedImages = normalizeZineImages(images);
     const resolvedSlots: (ZineImageSlot | null)[] = Array.from(
@@ -5606,7 +5797,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
                 data-zine-section-body={sectionKey}
                 className="markdown-bio text-base leading-relaxed text-zinc-300 columns-1 md:columns-2 lg:columns-3 gap-12 font-sans"
             >
-                {renderMarkdown(markdown)}
+                {renderMarkdown(markdown, singleFlowMarkerBudget)}
             </div>
         );
     }
@@ -5648,7 +5839,7 @@ const ZineEditorialColumns: React.FC<ZineEditorialColumnsProps> = React.memo(({
                         onSwapSlots={handleSwapForSection}
                     />
                 )}
-                {blockMarkdown && renderMarkdown(blockMarkdown)}
+                {blockMarkdown && renderMarkdown(blockMarkdown, blockMarkerBudgets[blockIdx])}
             </div>
         );
     };
@@ -5849,7 +6040,53 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
     const [autoSeededSlotKeys, setAutoSeededSlotKeys] = useState<Set<string>>(() => new Set());
     const inFlightAutoSeedKeyRef = useRef<string | null>(null);
     const [localGravityRootOverrides, setLocalGravityRootOverrides] = useState<Record<string, string>>({});
+    const [hiddenZineMarkerIds, setHiddenZineMarkerIds] = useState<Set<string>>(() => new Set());
+    const [zineSpotlightMarkerId, setZineSpotlightMarkerId] = useState<string | null>(null);
     const zineViewportTier = useZineViewportTier(isSmallScreen);
+
+    const activeUserMarkers = useMemo(
+        () => (userTaste || []).filter((p) => p && p.isActive),
+        [userTaste]
+    );
+
+    useEffect(() => {
+        const activeIds = new Set(activeUserMarkers.map((p) => p.id));
+        setHiddenZineMarkerIds((prev) => {
+            let changed = false;
+            const next = new Set<string>();
+            prev.forEach((id) => {
+                if (activeIds.has(id)) {
+                    next.add(id);
+                } else {
+                    changed = true;
+                }
+            });
+            return changed ? next : prev;
+        });
+        setZineSpotlightMarkerId((prev) => (prev && activeIds.has(prev) ? prev : null));
+    }, [activeUserMarkers]);
+
+    const visibleZineMarkers = useMemo(
+        () => activeUserMarkers.filter((p) => !hiddenZineMarkerIds.has(p.id)),
+        [activeUserMarkers, hiddenZineMarkerIds]
+    );
+
+    const zineMarkerProseRules = useMemo(
+        () => buildMarkerProseRules(visibleZineMarkers),
+        [visibleZineMarkers]
+    );
+
+    const handleToggleZineMarkerLayer = useCallback((markerId: string) => {
+        setHiddenZineMarkerIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(markerId)) {
+                next.delete(markerId);
+            } else {
+                next.add(markerId);
+            }
+            return next;
+        });
+    }, []);
 
     const effectiveGravityRootOverrides = onSelectGravityRootOverride
         ? (gravityRootOverrides || EMPTY_GRAVITY_OVERRIDES)
@@ -7893,21 +8130,39 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
         [graphData?.nodes]
     );
 
-    const zineMarkdownComponents = useMemo(() => {
-        if (!magazineSearchQuery) return BASE_ZINE_MARKDOWN_COMPONENTS;
-        return {
-            p: ({ node, children, ...props }: any) => <p className="mb-6" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</p>,
-            strong: ({ node, children, ...props }: any) => <strong className="font-semibold text-white" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</strong>,
+    const renderZineMarkdown = useCallback((markdownContent: string, allowedKeys?: ReadonlySet<string>) => {
+        if (!magazineSearchQuery && zineMarkerProseRules.length === 0) {
+            return (
+                <Markdown components={BASE_ZINE_MARKDOWN_COMPONENTS}>
+                    {markdownContent}
+                </Markdown>
+            );
+        }
+        const blockSeen = new Set<string>();
+        const components = {
+            p: ({ node, children, ...props }: any) => (
+                <p className="mb-6" {...props}>
+                    {renderAnnotatedProseChildren(children, magazineSearchQuery, zineMarkerProseRules, blockSeen, allowedKeys)}
+                </p>
+            ),
+            strong: ({ node, children, ...props }: any) => (
+                <strong className="font-semibold text-white" {...props}>
+                    {renderAnnotatedProseChildren(children, magazineSearchQuery, zineMarkerProseRules, blockSeen, allowedKeys)}
+                </strong>
+            ),
             ul: ({ node, ...props }: any) => <ul className="list-disc pl-5 mb-6 space-y-2" {...props} />,
-            li: ({ node, children, ...props }: any) => <li className="marker:text-primary" {...props}>{renderWithHighlights(children, magazineSearchQuery)}</li>,
+            li: ({ node, children, ...props }: any) => (
+                <li className="marker:text-primary" {...props}>
+                    {renderAnnotatedProseChildren(children, magazineSearchQuery, zineMarkerProseRules, blockSeen, allowedKeys)}
+                </li>
+            ),
         };
-    }, [magazineSearchQuery]);
-
-    const renderZineMarkdown = useCallback((markdownContent: string) => (
-        <Markdown components={zineMarkdownComponents}>
-            {markdownContent}
-        </Markdown>
-    ), [zineMarkdownComponents]);
+        return (
+            <Markdown components={components}>
+                {markdownContent}
+            </Markdown>
+        );
+    }, [magazineSearchQuery, zineMarkerProseRules]);
 
     const canPrintZine = !isGlobalLoading && (
         Boolean(sanitizedRationaleText) ||
@@ -8639,6 +8894,83 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 </span>
                             </div>
                         )}
+                        {isMagazineViewOpen && visibleZineMarkers.length > 0 && (
+                            <div
+                                data-testid="zine-print-marker-legend"
+                                className="hidden print:flex flex-wrap items-center gap-x-4 gap-y-1 text-[9pt] font-mono text-zinc-700 pb-3 mb-4 border-b border-zinc-300"
+                            >
+                                <span className="uppercase tracking-[0.18em] text-zinc-500 font-semibold">Markers</span>
+                                {visibleZineMarkers.map((profile) => {
+                                    const token = resolveMarkerInkToken(profile.color);
+                                    return (
+                                        <span key={profile.id} className="inline-flex items-center gap-1.5">
+                                            <span
+                                                className="w-2 h-2 rounded-full shrink-0 zcene-marker-chip-dot"
+                                                style={
+                                                    {
+                                                        backgroundColor: token.darkInkHex,
+                                                        '--marker-ink-dark': token.darkInkHex,
+                                                        '--marker-ink-print': token.printInkHex,
+                                                    } as React.CSSProperties
+                                                }
+                                            />
+                                            <span>{profile.name}</span>
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        {isMagazineViewOpen && activeUserMarkers.length > 0 && (
+                            <div
+                                data-testid="zine-marker-layer-bar"
+                                className={`${LayoutSizes.zineEditorialMax} flex flex-wrap items-center gap-2 pt-4 pb-1 print:hidden`}
+                            >
+                                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500 mr-1 select-none">
+                                    <span className="material-symbols-outlined !text-[14px] text-primary">stylus_highlighter</span>
+                                    <span>Markers</span>
+                                </span>
+                                {activeUserMarkers.map((profile) => {
+                                    const isVisible = !hiddenZineMarkerIds.has(profile.id);
+                                    const token = resolveMarkerInkToken(profile.color);
+                                    return (
+                                        <button
+                                            key={profile.id}
+                                            type="button"
+                                            data-testid={`zine-marker-toggle-${profile.id}`}
+                                            aria-pressed={isVisible}
+                                            onClick={() => handleToggleZineMarkerLayer(profile.id)}
+                                            onMouseEnter={() => setZineSpotlightMarkerId(profile.id)}
+                                            onMouseLeave={() => setZineSpotlightMarkerId(null)}
+                                            onFocus={() => setZineSpotlightMarkerId(profile.id)}
+                                            onBlur={() => setZineSpotlightMarkerId(null)}
+                                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                                                isVisible
+                                                    ? 'bg-zinc-800/90 border-zinc-600 text-zinc-100'
+                                                    : 'bg-zinc-950/60 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                                            }`}
+                                            title={isVisible ? `Hide ${profile.name} marker layer` : `Show ${profile.name} marker layer`}
+                                        >
+                                            <span
+                                                className={`w-2 h-2 rounded-full shrink-0 zcene-marker-chip-dot ${isVisible ? 'opacity-100' : 'opacity-30'}`}
+                                                style={
+                                                    {
+                                                        backgroundColor: token.darkInkHex,
+                                                        '--marker-ink-dark': token.darkInkHex,
+                                                        '--marker-ink-print': token.printInkHex,
+                                                    } as React.CSSProperties
+                                                }
+                                            />
+                                            <span className="max-w-[160px] truncate">{profile.name}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        <MarkerAnnotationSurface
+                            spotlightMarkerId={isMagazineViewOpen ? zineSpotlightMarkerId : null}
+                            testId={isMagazineViewOpen ? 'zine-marker-surface' : undefined}
+                            className={isMagazineViewOpen ? undefined : 'h-full'}
+                        >
                         {isMagazineViewOpen && scenes.length >= 2 && (() => {
                             const showOverarchingEditorial = !activeSceneFilterEntry && !activeOverlapFilterEntry;
                             const showSceneEditorialsStack = !isAllBridgesFilterActive;
@@ -8745,6 +9077,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             onMarkFailed={handleMarkZineImageFailed}
                                             onSaveSectionSlot={handleSaveZineImageSlot}
                                             onSwapSectionSlots={onSwapZineImages}
+                                            markerProseRules={zineMarkerProseRules}
                                             renderMarkdown={renderZineMarkdown}
                                         />
                                     ) : (
@@ -8903,6 +9236,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                         onMarkFailed={handleMarkZineImageFailed}
                                                         onSaveSectionSlot={handleSaveZineImageSlot}
                                                         onSwapSectionSlots={onSwapZineImages}
+                                                        markerProseRules={zineMarkerProseRules}
                                                         renderMarkdown={renderZineMarkdown}
                                                     />
                                                 )}
@@ -9044,6 +9378,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     onMarkFailed={handleMarkZineImageFailed}
                                     onSaveSectionSlot={handleSaveZineImageSlot}
                                     onSwapSectionSlots={onSwapZineImages}
+                                    markerProseRules={zineMarkerProseRules}
                                     renderMarkdown={renderZineMarkdown}
                                 />
                             </div>
@@ -9279,6 +9614,8 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     dimmedDuplicateNodeIds={dimmedDuplicateNodeIds}
                                                     activeFilters={activeFilters}
                                                     isEditingZine={isMagazineViewOpen ? isEditingZine : false}
+                                                    zineSpotlightMarkerId={isMagazineViewOpen ? zineSpotlightMarkerId : null}
+                                                    hiddenZineMarkerIds={isMagazineViewOpen ? hiddenZineMarkerIds : undefined}
                                                     onSwapArtistArtwork={onSwapArtistArtwork}
                                                 />
                                             </div>
@@ -9287,6 +9624,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 })()
                             )}
                         </div>
+                        </MarkerAnnotationSurface>
                         {!isMagazineViewOpen && error && activeNodes.length === 0 && (
                             <div className="absolute inset-0 flex items-center justify-center p-8 text-center bg-zinc-900/50 backdrop-blur-sm z-50">
                                 <p className="text-red-400 text-sm">{error}</p>

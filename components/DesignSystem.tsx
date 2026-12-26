@@ -249,8 +249,8 @@ export const MarkerInkLabDemo: React.FC = () => {
           Tactile Editorial Annotations (Ink Lab)
         </h3>
         <p className="text-sm text-zinc-400 leading-relaxed max-w-3xl">
-          Phase 1 design-system primitives (<code className="text-xs font-mono text-zinc-300">&lt;MarkerLoop /&gt;</code> and{' '}
-          <code className="text-xs font-mono text-zinc-300">&lt;MarkerUnderline /&gt;</code>) driven by paired dark-mode and white-paper PDF ink tokens from{' '}
+          Live editorial annotation primitives (<code className="text-xs font-mono text-zinc-300">&lt;MarkerLoop /&gt;</code> and{' '}
+          <code className="text-xs font-mono text-zinc-300">&lt;MarkerUnderline /&gt;</code>) consumed across Deep Cuts, Zine View, and PDF exports via paired dark-mode and white-paper PDF ink tokens from{' '}
           <code className="text-xs font-mono text-zinc-300">shared/markerInkTokens.ts</code>. Deterministic FNV-1a seeding keeps every pen stroke identical between screen and PDF export with zero layout shift and neutral underlying text.
         </p>
       </div>
@@ -1616,7 +1616,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                 <div className="mb-6">
                                     <h3 className="text-xl font-medium text-zinc-200">Zcene Categorical Palette</h3>
                                     <p className="text-sm text-zinc-400 mt-2 leading-relaxed max-w-2xl">
-                                        These vibrant "Markers" colors are the universal source of truth for all sequential UI mappings. They are used to dynamically color Crates (to create physical-record visual rhythm) and to assign visual distinction to nodes in the D3 Connections graph.
+                                        These vibrant "Markers" colors are the universal source of truth for all sequential UI mappings. Paired dark-mode and white-paper print ink tokens live in <code className="text-xs bg-zinc-950 text-zinc-300 px-1 py-0.5 font-mono">shared/markerInkTokens.ts</code> so hand-drawn editorial annotations, Crates, and D3 Connections nodes stay legible on both dark screens and white PDF exports.
                                     </p>
                                 </div>
                                 <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
@@ -7923,8 +7923,8 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <h4 className="text-xs font-semibold text-primary uppercase tracking-widest">Markers Meter Architecture (5-Bar)</h4>
                                     <ul className="space-y-4 text-sm text-zinc-400">
                                         <li>
-                                            <span className="text-white font-semibold block">Relocated Below Metadata &amp; Zero Tinting</span>
-                                            Renders directly beneath the 5-field metadata grid and above <code>BIO</code> (triggered by the <code>stylus_highlighter</code> icon). Metadata values stay pure neutral <code>text-zinc-200</code> with zero Markers color bleed. Backwards-compatible with <code>users/&#123;uid&#125;.taste</code> and <code>localStorage[&apos;zcene_user_taste&apos;]</code>.
+                                            <span className="text-white font-semibold block">Relocated Below Metadata, Neutral Text &amp; Tactile Ink Layer (v50.2)</span>
+                                            Renders directly beneath the 5-field metadata grid and above <code>BIO</code> (triggered by the <code>stylus_highlighter</code> icon). Metadata values stay pure neutral <code>text-zinc-200</code> with zero text color bleed, framed by governed hand-drawn <code>&lt;MarkerLoop /&gt;</code> SVG strokes on matched fields (Labels remain unannotated). Hovering or focusing a Marker row spotlights its loops and <code>BIO</code>/Zine underlines via <code>data-marker-spotlight</code>. In running artist bios and Zine essays, <code>shared/markerAnnotation.ts</code> applies strict whole-word boundary matching, 4-digit Era year matching, and a first-occurrence-per-section prose cap with <code>&lt;MarkerUnderline /&gt;</code> (max 2 overlapping strokes per phrase). Zine View adds an ephemeral <code>print:hidden</code> inline Marker layer toggle strip (0 Firestore writes) and a quiet 1-line <code>hidden print:flex</code> PDF legend key. Backwards-compatible with <code>users/&#123;uid&#125;.taste</code> and <code>localStorage[&apos;zcene_user_taste&apos;]</code>.
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">5-Slot Anchored Taxonomy Labels</span>
@@ -7940,7 +7940,7 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Inline Marker Dismissal &amp; Print Safeguard</span>
-                                            Hovering (desktop) or expanding (mobile) a row reveals a subtle <span className="material-symbols-outlined !text-[12px]">close</span> button (<code>Remove Marker</code>) beside the hit count. Hitting the 5-marker cap dispatches <code className="text-xs font-mono text-purple-400">open-taste-modal</code> to open the Markers modal. Zine print preserves solid bar fills via <code>.zine-print-marker-bar</code>.
+                                            Hovering (desktop) or expanding (mobile) a row reveals a subtle <span className="material-symbols-outlined !text-[12px]">close</span> button (<code>Remove Marker</code>) beside the hit count. Hitting the 5-marker cap dispatches <code className="text-xs font-mono text-purple-400">open-taste-modal</code> to open the Markers modal. Zine print preserves solid bar fills via <code>.zine-print-marker-bar</code> and switches matched bars, loops, underlines, and legend dots to white-paper ink (<code>--marker-ink-print</code>).
                                         </li>
                                     </ul>
                                 </div>
