@@ -548,6 +548,55 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
         expect(pillSpinner?.className).toContain('h-4');
         expect(pillSpinner?.className).toContain('border-t-primary');
         expect(pillSpinner?.className).not.toContain('w-8');
+        expect(screen.getByTestId('floating-audio-secondary-label')).toHaveTextContent('Preparing audio...');
+        const progressFill = screen.getByTestId('floating-audio-progress-fill');
+        expect(progressFill).toHaveStyle({ width: '0%' });
+        expect(progressFill.className).not.toContain('w-2/5');
+        expect(progressFill.className).not.toContain('animate-pulse');
+        expect(screen.getByTestId('floating-audio-progress-slider')).toHaveAttribute('aria-valuenow', '0');
+      });
+
+      // Verify no stale progress leaks when switching from a mid-playback chapter to a loading chapter
+      mockGetDownloadURL
+        .mockResolvedValueOnce('https://storage.example.com/ch-mid.mp3')
+        .mockImplementationOnce(() => new Promise(() => {}));
+      await act(async () => {
+        await audioController.playNarrationQueue({
+          projectId: 'proj-switch',
+          zceneTitle: 'Madball',
+          chapters: [
+            {
+              id: 'scene-1',
+              sectionKey: 'scene-1',
+              chapterLabel: 'Scene 1 · NYHC Crossover',
+              rawMarkdown: 'First chapter editorial essay for mid-playback chapter switch reset test.',
+            },
+            {
+              id: 'scene-2',
+              sectionKey: 'scene-2',
+              chapterLabel: 'Scene 2 · Second Wave',
+              rawMarkdown: 'Second chapter editorial essay that remains pending during load test.',
+            },
+          ],
+          isAuthenticated: true,
+        });
+      });
+
+      const activeAudio = createdAudioInstances[createdAudioInstances.length - 1];
+      Object.defineProperty(activeAudio, 'duration', { value: 60, configurable: true, writable: true });
+      Object.defineProperty(activeAudio, 'currentTime', { value: 30, configurable: true, writable: true });
+      act(() => {
+        activeAudio.dispatchEvent(new Event('timeupdate'));
+      });
+      expect(screen.getByTestId('floating-audio-progress-fill')).toHaveStyle({ width: '50%' });
+
+      act(() => {
+        void audioController.nextChapter();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('floating-audio-secondary-label')).toHaveTextContent('Preparing audio...');
+        expect(screen.getByTestId('floating-audio-progress-fill')).toHaveStyle({ width: '0%' });
+        expect(screen.getByTestId('floating-audio-progress-slider')).toHaveAttribute('aria-valuenow', '0');
       });
     });
 

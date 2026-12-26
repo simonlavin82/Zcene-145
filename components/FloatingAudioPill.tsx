@@ -65,10 +65,19 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
   const canSeek = !state.isLoading && Number.isFinite(state.duration) && state.duration > 0;
 
   const progressPct =
-    state.duration > 0 ? Math.min(100, Math.max(0, (state.currentTime / state.duration) * 100)) : 0;
-  const displayedPct = scrubRatio !== null ? Math.min(100, Math.max(0, scrubRatio * 100)) : progressPct;
-  const displayedTime =
-    scrubRatio !== null && canSeek ? scrubRatio * state.duration : state.currentTime;
+    !state.isLoading && state.duration > 0
+      ? Math.min(100, Math.max(0, (state.currentTime / state.duration) * 100))
+      : 0;
+  const displayedPct = state.isLoading
+    ? 0
+    : scrubRatio !== null
+      ? Math.min(100, Math.max(0, scrubRatio * 100))
+      : progressPct;
+  const displayedTime = state.isLoading
+    ? 0
+    : scrubRatio !== null && canSeek
+      ? scrubRatio * state.duration
+      : state.currentTime;
 
   const computeRatioFromClientX = (clientX: number): number => {
     const rect = sliderRef.current?.getBoundingClientRect();
@@ -238,13 +247,11 @@ export const FloatingAudioPill: React.FC<FloatingAudioPillProps> = ({
               <div
                 data-testid="floating-audio-progress-fill"
                 className={`h-full bg-primary ${
-                  state.isLoading
-                    ? 'w-2/5 animate-pulse'
-                    : scrubRatio !== null
-                      ? ''
-                      : 'transition-[width] duration-150 ease-linear'
+                  state.isLoading || scrubRatio !== null
+                    ? ''
+                    : 'transition-[width] duration-150 ease-linear'
                 }`}
-                style={state.isLoading ? undefined : { width: `${displayedPct}%` }}
+                style={{ width: `${displayedPct}%` }}
               />
             </div>
           </div>
