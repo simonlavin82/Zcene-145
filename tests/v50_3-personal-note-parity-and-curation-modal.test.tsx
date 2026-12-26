@@ -396,14 +396,20 @@ describe('V50.3 Personal Note Parity, Zine Edit Button Cleanup & Curation Person
       expect(appSrc).toContain(
         "const preservedProjectIntro = normalizeZineIntro(overarchingZineIntroRef.current) || '';"
       );
-      // First-time-only eligibility predicate latched on Pass 1 (excludes shares, regenerations, updates, add-scene, forks, existing notes)
-      expect(appSrc).toContain('curationNoteEligibleForRunRef.current =');
-      expect(appSrc).toContain('!isViewingShare &&');
-      expect(appSrc).toContain('!isRegeneration &&');
-      expect(appSrc).toContain('!graphToEnhance &&');
-      expect(appSrc).toContain('!pendingForkOriginIdRef.current &&');
-      expect(appSrc).toContain('!hasAnyMappedSceneOnBoard &&');
+      // First-time-only eligibility predicate latched on Pass 1 (excludes shares, updates, add-scene, forks, existing notes)
+      // Must NOT gate on `!isRegeneration` because handleGraphRegenerate passes true for brand-new Create Zcene builds.
+      const predicateStart = appSrc.indexOf('curationNoteEligibleForRunRef.current =\n');
+      expect(predicateStart).toBeGreaterThan(0);
+      const predicateBlock = appSrc.slice(predicateStart, appSrc.indexOf(';', predicateStart) + 1);
+      expect(predicateBlock).toContain('!isViewingShare &&');
+      expect(predicateBlock).not.toContain('!isRegeneration');
+      expect(predicateBlock).toContain('!graphToEnhance &&');
+      expect(predicateBlock).toContain('!pendingForkOriginIdRef.current &&');
+      expect(predicateBlock).toContain('!hasAnyMappedSceneOnBoard &&');
+      expect(predicateBlock).toContain('!normalizeZineIntro(overarchingZineIntroRef.current)');
       expect(appSrc).toContain('if (!curationNoteEligibleForRunRef.current) return;');
+      // handleGenerateGraph deps include isViewingShare and curation note callbacks (no stale closures)
+      expect(appSrc).toContain('    isViewingShare,\n    openCurationPersonalNoteForJob,\n    handleCurationFinishedForPersonalNote,\n    discardCurationPersonalNote');
       // Opens on Direct Cache Hit path AND transitions cleanly to ready when no background job runs
       expect(appSrc).toContain('openCurationPersonalNoteForJob(directHitProjectId);');
       expect(appSrc).toContain('handleCurationFinishedForPersonalNote(resolvedDirectHitProjectId);');

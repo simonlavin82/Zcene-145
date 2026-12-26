@@ -6976,9 +6976,10 @@ const App: React.FC = () => {
       const hasAnyMappedSceneOnBoard =
         (scenesRef.current || []).some((s) => (s.graphData?.nodes?.length ?? 0) > 0) ||
         Boolean(graphDataRef.current?.nodes && graphDataRef.current.nodes.length > 0);
+      // Note: Do NOT gate on `!isRegeneration` because GraphPage's handleGraphRegenerate always passes true
+      // for brand-new workspace `Create Zcene` builds; `hasAnyMappedSceneOnBoard` and `graphToEnhance` catch updates/re-runs.
       curationNoteEligibleForRunRef.current =
         !isViewingShare &&
-        !isRegeneration &&
         !graphToEnhance &&
         !pendingForkOriginIdRef.current &&
         !hasAnyMappedSceneOnBoard &&
@@ -10124,7 +10125,11 @@ const App: React.FC = () => {
     authorizeDirectHitAndMintProject,
     detailsCache,
     currentProjectId,
-    projectName
+    projectName,
+    isViewingShare,
+    openCurationPersonalNoteForJob,
+    handleCurationFinishedForPersonalNote,
+    discardCurationPersonalNote
   ]);
 
 
