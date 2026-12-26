@@ -5788,14 +5788,19 @@ export const processCurationJob = onDocumentCreated({
     );
     const { costUsd: sunkCostUsd } = computeApiUsageCostUsd(totalSunkApiUsage);
     let refundOutcome = { refundedTokens: 0, isFullRefund: !hasCompletedScenes };
+    let uncompletedScenesRefundCost: number | undefined = undefined;
 
     if (jobData?.userId && jobData?.inputPayload?.curationSessionId) {
       // Sum costs across ALL remaining uncurated scenes (target + any queued scenes that won't run)
-      const uncompletedScenesRefundCost = computeUncompletedScenesRefundCost({
+      uncompletedScenesRefundCost = computeUncompletedScenesRefundCost({
         scenes: existingProjectScenes,
         targetSceneId,
         fallbackArtists: artistList,
         fallbackFilters: jobData?.inputPayload?.filters,
+        batchHasPaidNonBridgeScene:
+          typeof jobData?.inputPayload?.batchHasPaidNonBridgeScene === "boolean"
+            ? jobData.inputPayload.batchHasPaidNonBridgeScene
+            : undefined,
       });
 
       refundOutcome = await refundProjectSettlementOnError({
@@ -5877,6 +5882,12 @@ export const processCurationJob = onDocumentCreated({
           status: "completed",
           activeJobId: null,
           partialError: translatedError.userFriendlyMessage,
+          partialErrorRefundedTokens:
+            uncompletedScenesRefundCost === 0
+              ? 0
+              : refundOutcome.refundedTokens > 0
+                ? refundOutcome.refundedTokens
+                : null,
           ...(recomputedTitle ? { name: recomputedTitle } : {}),
         });
       } else {

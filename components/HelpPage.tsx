@@ -1144,7 +1144,7 @@ const HelpPage: React.FC<HelpPageProps> = ({
                                 </div>
                                 <h4 className="text-base font-medium text-white">10–50 Tokens (~£1.00–£5.00)</h4>
                                 <p className="text-sm text-zinc-400 leading-relaxed">
-                                    Connect 2–5 scenes: 5T per root or auto-bridge scene; 10T for custom multi-root/filtered scenes; cross-scene links &amp; Overarching Zine included at 0T extra. Removing a scene into an unseen 2+ scene mix costs 5T.
+                                    Connect 2–5 scenes: 5T per root scene; 10T for custom multi-root/filtered scenes; bundled auto-bridge scenes, cross-scene links &amp; Overarching Zine included at 0T (5T if adding a standalone bridge scene later). Removing a scene into an unseen 2+ scene mix costs 5T.
                                 </p>
                             </div>
 

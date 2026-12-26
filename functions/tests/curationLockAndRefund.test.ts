@@ -396,7 +396,7 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
     });
     expect(fullFailCost).toBeUndefined();
 
-    // Uncompleted Auto-Bridge scene refunds 5T while custom/filtered multi-root refunds 10T
+    // Uncompleted bundled Auto-Bridge (0T) + uncompleted Root (5T) refunds 5T while custom/filtered multi-root (10T) + Root (5T) refunds 15T
     const bridgeFailCost = computeUncompletedScenesRefundCost({
       scenes: [
         {
@@ -426,7 +426,7 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
       ],
       targetSceneId: 'scene-2',
     });
-    expect(bridgeFailCost).toBe(10);
+    expect(bridgeFailCost).toBe(5);
 
     const filteredBridgeFailCost = computeUncompletedScenesRefundCost({
       scenes: [
@@ -456,6 +456,98 @@ describe('Phase 1 Backend Atomic 1-at-a-Time Curation Lock, Stale-Job Safety Val
       targetSceneId: 'scene-2',
     });
     expect(filteredBridgeFailCost).toBe(15);
+  });
+
+  it('refunds 0T when only a bundled 0T Auto-Bridge fails and 5T/4T when a standalone 5T Auto-Bridge fails', async () => {
+    const twoRootsDoneBridgeFailed = [
+      {
+        sceneId: 'scene-1',
+        seedArtists: 'Turnstile',
+        seedIds: ['turnstile-us'],
+        discoveryFilters: {},
+        graphData: { nodes: [{ id: 'turnstile-us' }], links: [] },
+      },
+      {
+        sceneId: 'scene-2',
+        customName: 'Bridge Scene',
+        title: 'Bridge Scene',
+        name: 'Bridge Scene',
+        seedArtists: 'Turnstile::Fugazi',
+        seedIds: ['turnstile-us', 'fugazi-us'],
+        discoveryFilters: {},
+        graphData: { nodes: [], links: [] },
+      },
+      {
+        sceneId: 'scene-3',
+        seedArtists: 'Fugazi',
+        seedIds: ['fugazi-us'],
+        discoveryFilters: {},
+        graphData: { nodes: [{ id: 'fugazi-us' }], links: [] },
+      },
+    ];
+
+    // Bundled 0T bridge failure must return 0 (NOT undefined!) and refund 0T (NOT full 9T settlement!)
+    const bundledBridgeRefund = computeUncompletedScenesRefundCost({
+      scenes: twoRootsDoneBridgeFailed,
+      targetSceneId: 'scene-2',
+      batchHasPaidNonBridgeScene: true,
+    });
+    expect(bundledBridgeRefund).toBe(0);
+
+    store.set('users/user-bundled-bridge', { email: 'bb@test.com', tokenBalance: 40, lifetimeTokensSpent: 10 });
+    store.set('users/user-bundled-bridge/projects/proj-bb', { name: 'Turnstile + Fugazi', tokensSpent: 10 });
+    store.set('curationSessions/sess-bb', {
+      sessionId: 'sess-bb',
+      uid: 'user-bundled-bridge',
+      status: 'settled',
+      preFlightTokensDeducted: 1,
+      settlementTokensDeducted: 9,
+      batchHasPaidNonBridgeScene: true,
+      projectId: 'proj-bb',
+    });
+
+    const bbOutcome = await refundProjectSettlementOnError({
+      uid: 'user-bundled-bridge',
+      projectId: 'proj-bb',
+      curationSessionId: 'sess-bb',
+      refundAmountOverride: bundledBridgeRefund,
+      reason: 'Bundled bridge failure',
+    });
+    expect(bbOutcome).toEqual({ refundedTokens: 0, isFullRefund: false });
+    expect(store.get('users/user-bundled-bridge')?.tokenBalance).toBe(40);
+    expect(store.get('users/user-bundled-bridge/projects/proj-bb')?.tokensSpent).toBe(10);
+    expect(store.get('curationSessions/sess-bb')?.status).toBe('settled');
+
+    // Standalone 5T bridge failure returns 5 and refunds exact settlementTokensDeducted (4T after 1T pre-flight)
+    const standaloneBridgeRefund = computeUncompletedScenesRefundCost({
+      scenes: twoRootsDoneBridgeFailed,
+      targetSceneId: 'scene-2',
+      batchHasPaidNonBridgeScene: false,
+    });
+    expect(standaloneBridgeRefund).toBe(5);
+
+    store.set('users/user-solo-bridge', { email: 'sb@test.com', tokenBalance: 45, lifetimeTokensSpent: 15 });
+    store.set('users/user-solo-bridge/projects/proj-sb', { name: 'Turnstile + Fugazi', tokensSpent: 15 });
+    store.set('curationSessions/sess-sb', {
+      sessionId: 'sess-sb',
+      uid: 'user-solo-bridge',
+      status: 'settled',
+      preFlightTokensDeducted: 1,
+      settlementTokensDeducted: 4,
+      batchHasPaidNonBridgeScene: false,
+      projectId: 'proj-sb',
+    });
+
+    const sbOutcome = await refundProjectSettlementOnError({
+      uid: 'user-solo-bridge',
+      projectId: 'proj-sb',
+      curationSessionId: 'sess-sb',
+      refundAmountOverride: standaloneBridgeRefund,
+      reason: 'Standalone bridge failure',
+    });
+    expect(sbOutcome).toEqual({ refundedTokens: 4, isFullRefund: true });
+    expect(store.get('users/user-solo-bridge')?.tokenBalance).toBe(49);
+    expect(store.get('users/user-solo-bridge/projects/proj-sb')?.tokensSpent).toBe(11);
   });
 
   it('preserves prior scenes project.tokensSpent when refunding Scene 2 on an existing multi-scene project', async () => {

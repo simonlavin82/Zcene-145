@@ -23,7 +23,7 @@ import { ShareModal } from '../components/ShareModal';
 import { MODAL_RECEIPT_CARD_CLASS } from '../components/ui/Dialog';
 import { UsageAnalyticsPage, calculateTelemetryForUser } from '../components/UsageAnalyticsPage';
 import HelpPage from '../components/HelpPage';
-import { isAutoBridgeSceneForPricing, createEmptyProjectScene } from '../shared/multiSceneUtils';
+import { computeBatchScenesTokenCost, isAutoBridgeSceneForPricing, createEmptyProjectScene } from '../shared/multiSceneUtils';
 import { BACKEND_REGRESSION_RUNBOOK } from '../docs/backend-regression-runbook';
 import { computeProjectHydrationFingerprint } from '../utils/projectHydrationFingerprint';
 import { sanitizeLabelProfile } from '../services/artistCacheService';
@@ -67,6 +67,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
 
     expect(TOKEN_PRICING).toMatchObject({
       SINGLE_SEED: 5,
+      BUNDLED_BRIDGE_SCENE: 0,
       BRIDGE_SCENE: 5,
       COMPLEX_QUERY: 10,
       PREFLIGHT_FLASH_FEE: 1,
@@ -78,8 +79,9 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(computeBaseProjectTokenCost(1, false)).toBe(5);
     expect(computeBaseProjectTokenCost(2, false)).toBe(10);
     expect(computeBaseProjectTokenCost(1, true)).toBe(10);
-    expect(computeBaseProjectTokenCost(2, false, true)).toBe(5);
-    expect(computeBaseProjectTokenCost(2, true, true)).toBe(10);
+    expect(computeBaseProjectTokenCost(2, false, true, false)).toBe(5);
+    expect(computeBaseProjectTokenCost(2, false, true, true)).toBe(0);
+    expect(computeBaseProjectTokenCost(2, true, true, true)).toBe(10);
 
     // Pure cached Direct Hit (0T pre-flight -> 5T settlement)
     expect(computeRemainingSettlementTokens(5, 0)).toEqual({
@@ -385,7 +387,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     );
 
     expect(await screen.findByTestId('token-economics-key-strip')).toBeInTheDocument();
-    expect(screen.getByTestId('token-economics-key-strip')).toHaveTextContent('Auto-Bridge (5T) = £0.50 / ~$0.65');
+    expect(screen.getByTestId('token-economics-key-strip')).toHaveTextContent('Auto-Bridge (0T bundled / 5T solo)');
     expect(screen.getByText('Token Revenue (Earned)')).toBeInTheDocument();
     expect(screen.getByText('Actual AI API Cost')).toBeInTheDocument();
     expect(screen.getByText('Net Gross Profit & Margin')).toBeInTheDocument();
@@ -941,7 +943,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(multiRow).toHaveTextContent('Scenes:');
     expect(multiRow).toHaveTextContent('3 Scenes (2 Root · 1 Bridge)');
     expect(screen.getByTestId('token-gate-bridge-pricing-hint')).toHaveTextContent(
-      '5T per root or auto-bridge scene · Overarching Zine & cross-scene links included'
+      'Auto-bridge scenes, Overarching Zine & cross-scene links included at 0T'
     );
 
     rerender(
@@ -976,6 +978,26 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     const updateRow = screen.getByTestId('token-gate-scene-breakdown');
     expect(updateRow).toHaveTextContent('New Scenes:');
     expect(updateRow).toHaveTextContent('2 Scenes (1 Root · 1 Bridge)');
+
+    rerender(
+      <TokenConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        type="live_synthesis"
+        cachedArtists={[]}
+        missingArtists={['Radiohead', 'Madball']}
+        tokenCost={5}
+        tokenBalance={50}
+        sceneBreakdown={{ totalScenes: 1, rootScenes: 0, bridgeScenes: 1, isUpdate: true }}
+      />
+    );
+    const standaloneRow = screen.getByTestId('token-gate-scene-breakdown');
+    expect(standaloneRow).toHaveTextContent('New Scenes:');
+    expect(standaloneRow).toHaveTextContent('1 Bridge Scene');
+    expect(screen.getByTestId('token-gate-bridge-pricing-hint')).toHaveTextContent(
+      '5T per standalone bridge scene · Overarching Zine & cross-scene links included'
+    );
   });
 
   it('enforces V39 security fix in server.js and client label imageUrl: null sanitization', () => {
@@ -1024,7 +1046,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     unmount();
   });
 
-  it('prices unfiltered Auto-Bridge scenes at 5T (15T for 2R+1B, 25T for 3R+2B) while keeping custom multi-root, filtered, and spoofed scenes at 10T and renders HelpPage copy', () => {
+  it('prices bundled Auto-Bridge scenes at 0T (10T for 2R+1B, 15T for 3R+2B, 5T for + Add Scene) and standalone Auto-Bridge at 5T while keeping custom multi-root, filtered, and spoofed scenes at 10T and renders HelpPage copy', () => {
     const s1 = { ...createEmptyProjectScene(0, 'Radiohead'), seedIds: ['radiohead-gb'] };
     const b1 = {
       ...createEmptyProjectScene(1, 'Radiohead::Madball'),
@@ -1043,21 +1065,59 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     };
     const s3 = { ...createEmptyProjectScene(4, 'Mogwai'), seedIds: ['mogwai-gb'] };
 
-    // 2 Roots + 1 Auto-Bridge = 15T
-    const twoPlusOne = [s1, { ...b1, customName: 'Bridge Scene' }, s2];
-    const total2R1B = twoPlusOne.reduce(
-      (sum, sc) => sum + computeBaseProjectTokenCost(sc.seedIds.length, false, isAutoBridgeSceneForPricing(sc, twoPlusOne)),
-      0
-    );
-    expect(total2R1B).toBe(15);
+    // 2 Roots + 1 bundled Auto-Bridge = 10T
+    const twoPlusOne = [s1, { ...b1, customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene' }, s2];
+    const pricing2R1B = computeBatchScenesTokenCost({
+      batchScenes: twoPlusOne,
+      allBoardScenes: twoPlusOne,
+    });
+    expect(pricing2R1B).toMatchObject({
+      totalCost: 10,
+      hasPaidNonBridgeScene: true,
+      bundledAutoBridgeCount: 1,
+      standaloneAutoBridgeCount: 0,
+      paidSceneCount: 2,
+    });
 
-    // 3 Roots + 2 Auto-Bridges = 25T
+    // 3 Roots + 2 bundled Auto-Bridges = 15T
     const threePlusTwo = [s1, b1, s2, b2, s3];
-    const total3R2B = threePlusTwo.reduce(
-      (sum, sc) => sum + computeBaseProjectTokenCost(sc.seedIds.length, false, isAutoBridgeSceneForPricing(sc, threePlusTwo)),
-      0
-    );
-    expect(total3R2B).toBe(25);
+    const pricing3R2B = computeBatchScenesTokenCost({
+      batchScenes: threePlusTwo,
+      allBoardScenes: threePlusTwo,
+    });
+    expect(pricing3R2B).toMatchObject({
+      totalCost: 15,
+      hasPaidNonBridgeScene: true,
+      bundledAutoBridgeCount: 2,
+      standaloneAutoBridgeCount: 0,
+      paidSceneCount: 3,
+    });
+
+    // + Add Scene appending 1 Root + 1 Auto-Bridge = 5T
+    const appendPricing = computeBatchScenesTokenCost({
+      batchScenes: [b2, s3],
+      allBoardScenes: threePlusTwo,
+    });
+    expect(appendPricing).toMatchObject({
+      totalCost: 5,
+      hasPaidNonBridgeScene: true,
+      bundledAutoBridgeCount: 1,
+      standaloneAutoBridgeCount: 0,
+      paidSceneCount: 1,
+    });
+
+    // Standalone Auto-Bridge added alone (0 paid non-bridge scenes) = 5T (anti-abuse guard)
+    const standalonePricing = computeBatchScenesTokenCost({
+      batchScenes: [twoPlusOne[1]],
+      allBoardScenes: twoPlusOne,
+    });
+    expect(standalonePricing).toMatchObject({
+      totalCost: 5,
+      hasPaidNonBridgeScene: false,
+      bundledAutoBridgeCount: 0,
+      standaloneAutoBridgeCount: 1,
+      paidSceneCount: 0,
+    });
 
     // Filtered bridge scene stays 10T
     const filteredBridge = { ...b1, discoveryFilters: { includeGenres: ['Post-Rock'] } };
@@ -1081,7 +1141,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     // HelpPage Multi-Scene card copy clarity
     const { unmount } = render(<HelpPage onNavigate={vi.fn()} user={null} />);
     expect(
-      screen.getByText(/5T per root or auto-bridge scene; 10T for custom multi-root\/filtered scenes; cross-scene links & Overarching Zine included at 0T extra/i)
+      screen.getByText(/5T per root scene; 10T for custom multi-root\/filtered scenes; bundled auto-bridge scenes, cross-scene links & Overarching Zine included at 0T \(5T if adding a standalone bridge scene later\)/i)
     ).toBeInTheDocument();
     unmount();
   });
@@ -1124,7 +1184,7 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
     expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('10 Tokens');
     multiRootRender.unmount();
 
-    // 3. Multi-scene bridge batch (15T) omits boilerplate while retaining concise bridge hint inside box
+    // 3. Multi-scene bridge batch (10T) omits boilerplate while retaining concise bridge hint inside box
     const bridgeBatchRender = render(
       <TokenConfirmationDialog
         isOpen={true}
@@ -1133,14 +1193,14 @@ describe('Architecture V38 — Token Economy & Split-Debit Contract', () => {
         type="live_synthesis"
         cachedArtists={['Madball', 'Radiohead']}
         missingArtists={[]}
-        tokenCost={15}
+        tokenCost={10}
         tokenBalance={40}
         sceneBreakdown={{ totalScenes: 3, rootScenes: 2, bridgeScenes: 1 }}
       />
     );
     expect(screen.queryByText(/Curate this multi-artist or custom-anchored Zcene/i)).toBeNull();
     expect(screen.getByTestId('token-gate-bridge-pricing-hint')).toBeInTheDocument();
-    expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('15 Tokens');
+    expect(screen.getByTestId('token-gate-cost')).toHaveTextContent('10 Tokens');
     bridgeBatchRender.unmount();
 
     // 4. Deep Web Q&A retains crisp 3-question pass intro text

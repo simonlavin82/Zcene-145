@@ -3546,13 +3546,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                 <span className="text-zinc-200 text-right">3 Scenes (2 Root · 1 Bridge)</span>
                                                             </div>
                                                             <p className="text-[11px] text-zinc-500 leading-relaxed">
-                                                                5T per root or auto-bridge scene · Overarching Zine &amp; cross-scene links included
+                                                                Auto-bridge scenes, Overarching Zine &amp; cross-scene links included at 0T
                                                             </p>
                                                         </div>
                                                         <ModalReceiptRow
                                                             divided
                                                             label="Token Cost:"
-                                                            value="15 Tokens"
+                                                            value="10 Tokens"
                                                             valueClassName="text-primary font-bold text-sm"
                                                         />
                                                         <ModalReceiptRow
@@ -3565,13 +3565,13 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                                     <strong className="text-emerald-400 text-right">Admin Bypass · 0T Charged</strong>
                                                                 ) : demoTokenGateMode === 'low' ? (
                                                                     <>
-                                                                        10T <span className="text-zinc-500">·</span>{' '}
+                                                                        5T <span className="text-zinc-500">·</span>{' '}
                                                                         <strong className="text-amber-400 font-semibold">Need +5T more</strong>
                                                                     </>
                                                                 ) : (
                                                                     <>
                                                                         40T <span className="text-zinc-500">&rarr;</span>{' '}
-                                                                        <strong className="text-primary">25 Tokens</strong>
+                                                                        <strong className="text-primary">30 Tokens</strong>
                                                                     </>
                                                                 )
                                                             }

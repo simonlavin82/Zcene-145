@@ -1313,9 +1313,11 @@ export const TokenConfirmationDialog: React.FC<{
                     {sceneBreakdown.isUpdate ? 'New Scenes:' : 'Scenes:'}
                   </span>
                   <span className="text-zinc-200 text-right">
-                    {sceneBreakdown.bridgeScenes > 0
+                    {sceneBreakdown.bridgeScenes > 0 && sceneBreakdown.rootScenes > 0
                       ? `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'} (${sceneBreakdown.rootScenes} Root · ${sceneBreakdown.bridgeScenes} Bridge)`
-                      : `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'}`}
+                      : sceneBreakdown.bridgeScenes > 0
+                        ? `${sceneBreakdown.bridgeScenes} ${sceneBreakdown.bridgeScenes === 1 ? 'Bridge Scene' : 'Bridge Scenes'}`
+                        : `${sceneBreakdown.totalScenes} ${sceneBreakdown.totalScenes === 1 ? 'Scene' : 'Scenes'}`}
                   </span>
                 </div>
                 {sceneBreakdown.bridgeScenes > 0 && (
@@ -1323,7 +1325,9 @@ export const TokenConfirmationDialog: React.FC<{
                     data-testid="token-gate-bridge-pricing-hint"
                     className="text-[11px] text-zinc-500 leading-relaxed"
                   >
-                    5T per root or auto-bridge scene · Overarching Zine &amp; cross-scene links included
+                    {sceneBreakdown.rootScenes > 0
+                      ? 'Auto-bridge scenes, Overarching Zine & cross-scene links included at 0T'
+                      : '5T per standalone bridge scene · Overarching Zine & cross-scene links included'}
                   </p>
                 )}
               </div>
@@ -3697,6 +3701,7 @@ export interface CurationFailureModalProps {
   inline?: boolean;
   isPartial?: boolean;
   message?: string | null;
+  refundedTokens?: number | null;
   onDismiss: () => void;
   onBackToDashboard?: () => void;
 }
@@ -3706,6 +3711,7 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
   inline = false,
   isPartial = false,
   message,
+  refundedTokens = null,
   onDismiss,
   onBackToDashboard,
 }) => {
@@ -3715,17 +3721,23 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
     ? message.trim()
     : 'Something unexpected interrupted this Zcene before it could finish. Our team has been alerted so we can look into it.';
 
+  const isZeroCostPartialOnly = Boolean(isPartial && refundedTokens === 0);
+
   const titleText = isPartial
     ? 'Some Scenes Could Not Complete'
     : 'Curation Could Not Complete';
 
-  const refundHeading = isPartial
-    ? 'Uncompleted scenes refunded'
-    : 'Tokens refunded';
+  const refundHeading = isZeroCostPartialOnly
+    ? 'No extra tokens charged'
+    : isPartial
+      ? 'Uncompleted scenes refunded'
+      : 'Tokens refunded';
 
-  const refundDetail = isPartial
-    ? 'Your completed scenes were saved cleanly, and tokens for the remaining scenes have been returned to your balance.'
-    : 'Your tokens have been returned to your balance and no incomplete scene was saved.';
+  const refundDetail = isZeroCostPartialOnly
+    ? 'Your completed scenes were saved cleanly, and the bundled Bridge Scene was included at 0T.'
+    : isPartial
+      ? 'Your completed scenes were saved cleanly, and tokens for the remaining scenes have been returned to your balance.'
+      : 'Your tokens have been returned to your balance and no incomplete scene was saved.';
 
   const modalContent = (
     <ModalContainer inline={inline} data-testid="curation-failure-modal">

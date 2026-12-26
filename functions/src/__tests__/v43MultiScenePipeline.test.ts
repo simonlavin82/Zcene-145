@@ -2514,7 +2514,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(bridgeCtx?.crossoverLabels).toEqual(['Ninja Tune']);
     });
 
-    it('settles 5T per Auto-Bridge scene (15T for 2R+1B, 25T for 3R+2B, 5T post-curation add) while keeping custom multi-root and filtered scenes at 10T', () => {
+    it('settles 0T per bundled Auto-Bridge scene (10T for 2R+1B, 15T for 3R+2B, 5T for + Add Scene) and 5T for standalone post-curation bridge while keeping custom multi-root and filtered scenes at 10T', () => {
       const mkDraft = (idx: number, seeds: string, seedIds: string[], customName?: string, discoveryFilters: any = {}) => ({
         ...createEmptyProjectScene(idx, seeds),
         seedIds,
@@ -2529,51 +2529,71 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       const b2 = mkDraft(3, 'Madball::Mogwai', ['madball-us', 'mogwai-gb'], 'Bridge Scene 2');
       const s3 = mkDraft(4, 'Mogwai', ['mogwai-gb']);
 
-      // 2 Roots + 1 Auto-Bridge = 15T
+      // 2 Roots + 1 bundled Auto-Bridge = 10T
       const batch2R1B = [s1, { ...b1, customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene' }, s2];
-      expect(
-        computePipelineSettlementPlan({
-          updatedScenes: batch2R1B,
-          uncuratedScenesInBatch: batch2R1B,
-          isUpfrontBatch: true,
-          targetSceneId: 'scene-1',
-          effectiveArtistList: ['Radiohead'],
-          effectiveHasActiveFilters: false,
-          seedNamesMap: {},
-        }).totalProjectCost
-      ).toBe(15);
+      const plan2R1B = computePipelineSettlementPlan({
+        updatedScenes: batch2R1B,
+        uncuratedScenesInBatch: batch2R1B,
+        isUpfrontBatch: true,
+        targetSceneId: 'scene-1',
+        effectiveArtistList: ['Radiohead'],
+        effectiveHasActiveFilters: false,
+        seedNamesMap: {},
+      });
+      expect(plan2R1B.totalProjectCost).toBe(10);
+      expect(plan2R1B.hasPaidNonBridgeScene).toBe(true);
 
-      // 3 Roots + 2 Auto-Bridges = 25T
+      // 3 Roots + 2 bundled Auto-Bridges = 15T
       const batch3R2B = [s1, b1, s2, b2, s3];
-      expect(
-        computePipelineSettlementPlan({
-          updatedScenes: batch3R2B,
-          uncuratedScenesInBatch: batch3R2B,
-          isUpfrontBatch: true,
-          targetSceneId: 'scene-1',
-          effectiveArtistList: ['Radiohead'],
-          effectiveHasActiveFilters: false,
-          seedNamesMap: {},
-        }).totalProjectCost
-      ).toBe(25);
+      const plan3R2B = computePipelineSettlementPlan({
+        updatedScenes: batch3R2B,
+        uncuratedScenesInBatch: batch3R2B,
+        isUpfrontBatch: true,
+        targetSceneId: 'scene-1',
+        effectiveArtistList: ['Radiohead'],
+        effectiveHasActiveFilters: false,
+        seedNamesMap: {},
+      });
+      expect(plan3R2B.totalProjectCost).toBe(15);
+      expect(plan3R2B.hasPaidNonBridgeScene).toBe(true);
 
-      // Post-curation single Auto-Bridge add = 5T
+      // + Add Scene appending 1 Root + 1 bundled Auto-Bridge = 5T
+      const appendBoard = [
+        buildCompletedScene(0, 'Radiohead', 'Oxford Art Rock', ['radiohead-gb'], []),
+        buildCompletedScene(1, 'Bridge Scene 1', 'Bridge Scene 1', ['radiohead-gb', 'madball-us'], []),
+        buildCompletedScene(2, 'Madball', 'NYHC', ['madball-us'], []),
+        b2,
+        s3,
+      ] as ProjectScene[];
+      const appendPlan = computePipelineSettlementPlan({
+        updatedScenes: appendBoard,
+        uncuratedScenesInBatch: [b2, s3],
+        isUpfrontBatch: true,
+        targetSceneId: 'scene-5',
+        effectiveArtistList: ['Mogwai'],
+        effectiveHasActiveFilters: false,
+        seedNamesMap: {},
+      });
+      expect(appendPlan.totalProjectCost).toBe(5);
+      expect(appendPlan.hasPaidNonBridgeScene).toBe(true);
+
+      // Post-curation standalone Auto-Bridge add = 5T (anti-abuse guard)
       const curatedBoard = [
         buildCompletedScene(0, 'Radiohead', 'Oxford Art Rock', ['radiohead-gb'], []),
         { ...b1, customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene' },
         buildCompletedScene(2, 'Madball', 'NYHC', ['madball-us'], []),
       ] as ProjectScene[];
-      expect(
-        computePipelineSettlementPlan({
-          updatedScenes: curatedBoard,
-          uncuratedScenesInBatch: [curatedBoard[1]],
-          isUpfrontBatch: false,
-          targetSceneId: 'scene-2',
-          effectiveArtistList: ['Radiohead', 'Madball'],
-          effectiveHasActiveFilters: false,
-          seedNamesMap: {},
-        }).totalProjectCost
-      ).toBe(5);
+      const standalonePlan = computePipelineSettlementPlan({
+        updatedScenes: curatedBoard,
+        uncuratedScenesInBatch: [curatedBoard[1]],
+        isUpfrontBatch: false,
+        targetSceneId: 'scene-2',
+        effectiveArtistList: ['Radiohead', 'Madball'],
+        effectiveHasActiveFilters: false,
+        seedNamesMap: {},
+      });
+      expect(standalonePlan.totalProjectCost).toBe(5);
+      expect(standalonePlan.hasPaidNonBridgeScene).toBe(false);
 
       // Filtered bridge scene stays 10T
       const filteredBridge = mkDraft(1, 'Radiohead::Madball', ['radiohead-gb', 'madball-us'], 'Bridge Scene', {
@@ -2669,7 +2689,7 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(multiCuratedDirectHit.shouldSpawnCurationJob).toBe(true);
       expect(multiCuratedDirectHit.jobMode).toBe('overarching_only');
 
-      // Exact settlement math for mixed 3-scene draft: 5T + 5T + 5T = 15T
+      // Exact settlement math for mixed 3-scene draft: 5T + 0T bundled bridge + 5T = 10T
       const settlement = computePipelineSettlementPlan({
         updatedScenes: [s1Draft, s2Bridge, s3Cold],
         uncuratedScenesInBatch: [s1Draft, s2Bridge, s3Cold],
@@ -2684,8 +2704,32 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
           'Against Me!': 'Against Me!',
         },
       });
-      expect(settlement.totalProjectCost).toBe(15);
+      expect(settlement.totalProjectCost).toBe(10);
+      expect(settlement.hasPaidNonBridgeScene).toBe(true);
       expect(settlement.batchDisplaySeeds).toBe('Rufio + Against Me!');
+
+      // 2 cached Direct Hit roots + 1 cold auto-bridge routes to worker in 'standard' mode and settles at 10T
+      const s3Cached = mkCurated(2, 'Against Me!', ['against-me-us']);
+      const directHitPlusColdBridgeRouting = resolvePipelineWorkerRouting({
+        updatedScenes: [s1Cached, s2Bridge, s3Cached],
+        targetSceneId: 'scene-2',
+        isUpfrontBatch: true,
+        determinedGenerationType: 'Direct Hit',
+      });
+      expect(directHitPlusColdBridgeRouting.shouldDeferToWorker).toBe(true);
+      expect(directHitPlusColdBridgeRouting.shouldSpawnCurationJob).toBe(true);
+      expect(directHitPlusColdBridgeRouting.jobMode).toBe('standard');
+      const directHitPlusBridgeSettlement = computePipelineSettlementPlan({
+        updatedScenes: [s1Draft, s2Bridge, s3Cold],
+        uncuratedScenesInBatch: [s1Draft, s2Bridge, s3Cold],
+        isUpfrontBatch: true,
+        targetSceneId: 'scene-1',
+        effectiveArtistList: ['rufio-us'],
+        effectiveHasActiveFilters: false,
+        seedNamesMap: { 'rufio-us': 'Rufio', 'against-me-us': 'Against Me!' },
+      });
+      expect(directHitPlusBridgeSettlement.totalProjectCost).toBe(10);
+      expect(directHitPlusBridgeSettlement.hasPaidNonBridgeScene).toBe(true);
     });
   });
 

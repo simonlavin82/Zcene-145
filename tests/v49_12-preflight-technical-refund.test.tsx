@@ -155,7 +155,7 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       expect(res.survivingSeeds.map((s) => s.id)).toEqual(['afraid-to-die']);
     });
 
-    it('prunes orphaned auto-Bridge in 3-scene board (15T -> 5T single-scene Zcene)', () => {
+    it('prunes orphaned auto-Bridge in 3-scene board (10T -> 5T single-scene Zcene)', () => {
       const scenes = [
         makeDraftScene(0, ['Afraid To Die']),
         makeDraftScene(1, ['Afraid To Die', 'Banjax Brigade'], { customName: 'Bridge Scene' }),
@@ -181,7 +181,7 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       expect(res.survivingSeeds[0].sceneId).toBe('scene-1');
     });
 
-    it('prunes flanking auto-Bridges in 5-scene board (25T -> 10T, no surprise Bridge insertion)', () => {
+    it('prunes flanking auto-Bridges in 5-scene board (15T -> 10T, no surprise Bridge insertion)', () => {
       const scenes = [
         makeDraftScene(0, ['Radiohead']),
         makeDraftScene(1, ['Radiohead', 'Banjax Brigade'], { customName: 'Bridge Scene 1' }),
@@ -227,6 +227,60 @@ describe('V49.12 Pre-Flight Technical-Error Auto-Refund, Multi-Root Recovery & /
       expect(res.scenes).toHaveLength(1);
       expect(res.scenes[0].graphData?.nodes).toHaveLength(1);
       expect(res.uncuratedScenes).toHaveLength(0);
+    });
+
+    it('prices no-op 2R+1B at 10T and 3R+2B at 15T, and re-prices a lone surviving uncurated Bridge between curated scenes to 5T', () => {
+      const batch2R1B = [
+        makeDraftScene(0, ['Radiohead']),
+        makeDraftScene(1, ['Radiohead', 'Madball'], { customName: 'Bridge Scene' }),
+        makeDraftScene(2, ['Madball']),
+      ];
+      expect(
+        recomputePreFlightDraftAfterSeedRemoval({
+          allTargetScenes: batch2R1B,
+          uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3'],
+          removedSeedKeys: [],
+          autoManagedBridgeIds: ['scene-2'],
+          preFlightSeeds: [],
+        }).totalTokenCost
+      ).toBe(10);
+
+      const batch3R2B = [
+        makeDraftScene(0, ['Radiohead']),
+        makeDraftScene(1, ['Radiohead', 'Madball'], { customName: 'Bridge Scene 1' }),
+        makeDraftScene(2, ['Madball']),
+        makeDraftScene(3, ['Madball', 'Mogwai'], { customName: 'Bridge Scene 2' }),
+        makeDraftScene(4, ['Mogwai']),
+      ];
+      expect(
+        recomputePreFlightDraftAfterSeedRemoval({
+          allTargetScenes: batch3R2B,
+          uncuratedSceneIds: ['scene-1', 'scene-2', 'scene-3', 'scene-4', 'scene-5'],
+          removedSeedKeys: [],
+          autoManagedBridgeIds: ['scene-2', 'scene-4'],
+          preFlightSeeds: [],
+        }).totalTokenCost
+      ).toBe(15);
+
+      // Removing the only uncurated paid root leaves an uncurated Bridge standalone between 2 curated scenes -> bills 5T (not 0T)
+      const loneBridgeBoard = [
+        makeDraftScene(0, ['Radiohead'], { isCurated: true }),
+        makeDraftScene(1, ['Radiohead', 'Madball'], { customName: 'Bridge Scene' }),
+        makeDraftScene(2, ['Madball'], { isCurated: true }),
+        makeDraftScene(3, ['Banjax Brigade']),
+      ];
+      const loneBridgeRes = recomputePreFlightDraftAfterSeedRemoval({
+        allTargetScenes: loneBridgeBoard,
+        uncuratedSceneIds: ['scene-2', 'scene-4'],
+        removedSeedKeys: ['banjax-brigade'],
+        preFlightSeeds: [
+          { id: 'radiohead', query: 'Radiohead', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Bridge Scene', predictedOrigin: 'UK', isKnownCacheHit: false },
+          { id: 'madball', query: 'Madball', sceneId: 'scene-2', sceneLabel: 'Scene 2 • Bridge Scene', predictedOrigin: 'USA', isKnownCacheHit: false },
+          { id: 'banjax-brigade', query: 'Banjax Brigade', sceneId: 'scene-4', sceneLabel: 'Scene 4', predictedOrigin: '', isKnownCacheHit: false, verificationError: 'Not found' },
+        ],
+      });
+      expect(loneBridgeRes.uncuratedScenes).toHaveLength(1);
+      expect(loneBridgeRes.totalTokenCost).toBe(5);
     });
   });
 

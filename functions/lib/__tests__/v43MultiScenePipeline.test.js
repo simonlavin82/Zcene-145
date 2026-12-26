@@ -2140,7 +2140,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(bridgeCtx?.crossoverArtists).toEqual(['Bicep', 'Aphex Twin']);
             (0, vitest_1.expect)(bridgeCtx?.crossoverLabels).toEqual(['Ninja Tune']);
         });
-        (0, vitest_1.it)('settles 5T per Auto-Bridge scene (15T for 2R+1B, 25T for 3R+2B, 5T post-curation add) while keeping custom multi-root and filtered scenes at 10T', () => {
+        (0, vitest_1.it)('settles 0T per bundled Auto-Bridge scene (10T for 2R+1B, 15T for 3R+2B, 5T for + Add Scene) and 5T for standalone post-curation bridge while keeping custom multi-root and filtered scenes at 10T', () => {
             const mkDraft = (idx, seeds, seedIds, customName, discoveryFilters = {}) => ({
                 ...(0, multiSceneUtils_1.createEmptyProjectScene)(idx, seeds),
                 seedIds,
@@ -2153,9 +2153,9 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             const s2 = mkDraft(2, 'Madball', ['madball-us']);
             const b2 = mkDraft(3, 'Madball::Mogwai', ['madball-us', 'mogwai-gb'], 'Bridge Scene 2');
             const s3 = mkDraft(4, 'Mogwai', ['mogwai-gb']);
-            // 2 Roots + 1 Auto-Bridge = 15T
+            // 2 Roots + 1 bundled Auto-Bridge = 10T
             const batch2R1B = [s1, { ...b1, customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene' }, s2];
-            (0, vitest_1.expect)((0, executeCurationPipeline_1.computePipelineSettlementPlan)({
+            const plan2R1B = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
                 updatedScenes: batch2R1B,
                 uncuratedScenesInBatch: batch2R1B,
                 isUpfrontBatch: true,
@@ -2163,10 +2163,12 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 effectiveArtistList: ['Radiohead'],
                 effectiveHasActiveFilters: false,
                 seedNamesMap: {},
-            }).totalProjectCost).toBe(15);
-            // 3 Roots + 2 Auto-Bridges = 25T
+            });
+            (0, vitest_1.expect)(plan2R1B.totalProjectCost).toBe(10);
+            (0, vitest_1.expect)(plan2R1B.hasPaidNonBridgeScene).toBe(true);
+            // 3 Roots + 2 bundled Auto-Bridges = 15T
             const batch3R2B = [s1, b1, s2, b2, s3];
-            (0, vitest_1.expect)((0, executeCurationPipeline_1.computePipelineSettlementPlan)({
+            const plan3R2B = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
                 updatedScenes: batch3R2B,
                 uncuratedScenesInBatch: batch3R2B,
                 isUpfrontBatch: true,
@@ -2174,14 +2176,35 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 effectiveArtistList: ['Radiohead'],
                 effectiveHasActiveFilters: false,
                 seedNamesMap: {},
-            }).totalProjectCost).toBe(25);
-            // Post-curation single Auto-Bridge add = 5T
+            });
+            (0, vitest_1.expect)(plan3R2B.totalProjectCost).toBe(15);
+            (0, vitest_1.expect)(plan3R2B.hasPaidNonBridgeScene).toBe(true);
+            // + Add Scene appending 1 Root + 1 bundled Auto-Bridge = 5T
+            const appendBoard = [
+                buildCompletedScene(0, 'Radiohead', 'Oxford Art Rock', ['radiohead-gb'], []),
+                buildCompletedScene(1, 'Bridge Scene 1', 'Bridge Scene 1', ['radiohead-gb', 'madball-us'], []),
+                buildCompletedScene(2, 'Madball', 'NYHC', ['madball-us'], []),
+                b2,
+                s3,
+            ];
+            const appendPlan = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
+                updatedScenes: appendBoard,
+                uncuratedScenesInBatch: [b2, s3],
+                isUpfrontBatch: true,
+                targetSceneId: 'scene-5',
+                effectiveArtistList: ['Mogwai'],
+                effectiveHasActiveFilters: false,
+                seedNamesMap: {},
+            });
+            (0, vitest_1.expect)(appendPlan.totalProjectCost).toBe(5);
+            (0, vitest_1.expect)(appendPlan.hasPaidNonBridgeScene).toBe(true);
+            // Post-curation standalone Auto-Bridge add = 5T (anti-abuse guard)
             const curatedBoard = [
                 buildCompletedScene(0, 'Radiohead', 'Oxford Art Rock', ['radiohead-gb'], []),
                 { ...b1, customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene' },
                 buildCompletedScene(2, 'Madball', 'NYHC', ['madball-us'], []),
             ];
-            (0, vitest_1.expect)((0, executeCurationPipeline_1.computePipelineSettlementPlan)({
+            const standalonePlan = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
                 updatedScenes: curatedBoard,
                 uncuratedScenesInBatch: [curatedBoard[1]],
                 isUpfrontBatch: false,
@@ -2189,7 +2212,9 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                 effectiveArtistList: ['Radiohead', 'Madball'],
                 effectiveHasActiveFilters: false,
                 seedNamesMap: {},
-            }).totalProjectCost).toBe(5);
+            });
+            (0, vitest_1.expect)(standalonePlan.totalProjectCost).toBe(5);
+            (0, vitest_1.expect)(standalonePlan.hasPaidNonBridgeScene).toBe(false);
             // Filtered bridge scene stays 10T
             const filteredBridge = mkDraft(1, 'Radiohead::Madball', ['radiohead-gb', 'madball-us'], 'Bridge Scene', {
                 includeGenres: ['Hardcore'],
@@ -2273,7 +2298,7 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(multiCuratedDirectHit.shouldDeferToWorker).toBe(false);
             (0, vitest_1.expect)(multiCuratedDirectHit.shouldSpawnCurationJob).toBe(true);
             (0, vitest_1.expect)(multiCuratedDirectHit.jobMode).toBe('overarching_only');
-            // Exact settlement math for mixed 3-scene draft: 5T + 5T + 5T = 15T
+            // Exact settlement math for mixed 3-scene draft: 5T + 0T bundled bridge + 5T = 10T
             const settlement = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
                 updatedScenes: [s1Draft, s2Bridge, s3Cold],
                 uncuratedScenesInBatch: [s1Draft, s2Bridge, s3Cold],
@@ -2288,8 +2313,31 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
                     'Against Me!': 'Against Me!',
                 },
             });
-            (0, vitest_1.expect)(settlement.totalProjectCost).toBe(15);
+            (0, vitest_1.expect)(settlement.totalProjectCost).toBe(10);
+            (0, vitest_1.expect)(settlement.hasPaidNonBridgeScene).toBe(true);
             (0, vitest_1.expect)(settlement.batchDisplaySeeds).toBe('Rufio + Against Me!');
+            // 2 cached Direct Hit roots + 1 cold auto-bridge routes to worker in 'standard' mode and settles at 10T
+            const s3Cached = mkCurated(2, 'Against Me!', ['against-me-us']);
+            const directHitPlusColdBridgeRouting = (0, executeCurationPipeline_1.resolvePipelineWorkerRouting)({
+                updatedScenes: [s1Cached, s2Bridge, s3Cached],
+                targetSceneId: 'scene-2',
+                isUpfrontBatch: true,
+                determinedGenerationType: 'Direct Hit',
+            });
+            (0, vitest_1.expect)(directHitPlusColdBridgeRouting.shouldDeferToWorker).toBe(true);
+            (0, vitest_1.expect)(directHitPlusColdBridgeRouting.shouldSpawnCurationJob).toBe(true);
+            (0, vitest_1.expect)(directHitPlusColdBridgeRouting.jobMode).toBe('standard');
+            const directHitPlusBridgeSettlement = (0, executeCurationPipeline_1.computePipelineSettlementPlan)({
+                updatedScenes: [s1Draft, s2Bridge, s3Cold],
+                uncuratedScenesInBatch: [s1Draft, s2Bridge, s3Cold],
+                isUpfrontBatch: true,
+                targetSceneId: 'scene-1',
+                effectiveArtistList: ['rufio-us'],
+                effectiveHasActiveFilters: false,
+                seedNamesMap: { 'rufio-us': 'Rufio', 'against-me-us': 'Against Me!' },
+            });
+            (0, vitest_1.expect)(directHitPlusBridgeSettlement.totalProjectCost).toBe(10);
+            (0, vitest_1.expect)(directHitPlusBridgeSettlement.hasPaidNonBridgeScene).toBe(true);
         });
     });
     (0, vitest_1.describe)('V49.7 Tier 1 Artwork Customization Write-Back Immunity', () => {

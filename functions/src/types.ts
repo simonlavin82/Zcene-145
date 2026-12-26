@@ -340,6 +340,7 @@ export interface Project {
   activeJobId?: string | null;
   errorMessage?: string | null;
   partialError?: string | null;
+  partialErrorRefundedTokens?: number | null;
   coverImage?: string;
   seedImageUrl?: string;
   seedImageUrls?: (string | null)[];

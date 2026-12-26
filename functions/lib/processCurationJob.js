@@ -5076,13 +5076,17 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
         const totalSunkApiUsage = (0, tokenWallet_1.mergeApiUsageMaps)(jobData?.inputPayload?.foregroundApiUsage, collectedTokens);
         const { costUsd: sunkCostUsd } = (0, tokenWallet_1.computeApiUsageCostUsd)(totalSunkApiUsage);
         let refundOutcome = { refundedTokens: 0, isFullRefund: !hasCompletedScenes };
+        let uncompletedScenesRefundCost = undefined;
         if (jobData?.userId && jobData?.inputPayload?.curationSessionId) {
             // Sum costs across ALL remaining uncurated scenes (target + any queued scenes that won't run)
-            const uncompletedScenesRefundCost = (0, tokenWallet_1.computeUncompletedScenesRefundCost)({
+            uncompletedScenesRefundCost = (0, tokenWallet_1.computeUncompletedScenesRefundCost)({
                 scenes: existingProjectScenes,
                 targetSceneId,
                 fallbackArtists: artistList,
                 fallbackFilters: jobData?.inputPayload?.filters,
+                batchHasPaidNonBridgeScene: typeof jobData?.inputPayload?.batchHasPaidNonBridgeScene === "boolean"
+                    ? jobData.inputPayload.batchHasPaidNonBridgeScene
+                    : undefined,
             });
             refundOutcome = await (0, tokenWallet_1.refundProjectSettlementOnError)({
                 uid: jobData.userId,
@@ -5159,6 +5163,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     status: "completed",
                     activeJobId: null,
                     partialError: translatedError.userFriendlyMessage,
+                    partialErrorRefundedTokens: uncompletedScenesRefundCost === 0
+                        ? 0
+                        : refundOutcome.refundedTokens > 0
+                            ? refundOutcome.refundedTokens
+                            : null,
                     ...(recomputedTitle ? { name: recomputedTitle } : {}),
                 });
             }

@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('50 test suites (1255 unit/integration tests');
+      expect(runbookContent).toContain('50 test suites (1258 unit/integration tests');
+      expect(runbookContent).not.toContain('50 test suites (1255 unit/integration tests');
+      expect(runbookContent).not.toContain('1255 unit/integration tests');
       expect(runbookContent).not.toContain('48 test suites (1241 unit/integration tests');
       expect(runbookContent).not.toContain('1241 unit/integration tests');
       expect(runbookContent).not.toContain('48 test suites (1240 unit/integration tests');
@@ -895,7 +897,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('14 suites, 327 tests');
+      expect(runbookContent).toContain('14 suites, 328 tests');
+      expect(runbookContent).not.toContain('14 suites, 327 tests');
       expect(runbookContent).not.toContain('13 suites, 323 tests');
       expect(runbookContent).not.toContain('12 suites, 312 tests');
       expect(runbookContent).not.toContain('12 suites, 311 tests');
@@ -1561,6 +1564,48 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(singleSceneSubtitle).toBeInTheDocument();
       expect(singleSceneSubtitle.textContent).toContain('vs 5T (~$0.65)');
       unmount();
+    });
+
+    it('prices bundled auto-bridge boards at 10T expectedTokenPrice while preserving coldSceneCount and historical 15T receipts', () => {
+      const autoBridgeBoardDoc = {
+        id: 'proj-3scene-bridge',
+        data: () => ({
+          name: 'Radiohead + Madball',
+          seedArtists: 'Radiohead::Madball',
+          status: 'completed',
+          generationType: 'Root Generation',
+          tokensSpent: 15,
+          scenes: JSON.stringify([
+            { sceneId: 'scene-1', seedArtists: 'Radiohead', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-1::radiohead-gb' }], links: [] } },
+            { sceneId: 'scene-2', customName: 'Bridge Scene', title: 'Bridge Scene', name: 'Bridge Scene', seedArtists: 'Radiohead::Madball', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-2::radiohead-gb' }], links: [] } },
+            { sceneId: 'scene-3', seedArtists: 'Madball', discoveryFilters: {}, graphData: { nodes: [{ id: 'scene-3::madball-us' }], links: [] } },
+          ]),
+          apiUsage: {
+            'gemini-3.1-pro-preview': { prompt: 100000, candidates: 96514, total: 196514 },
+          },
+          createdAt: { toMillis: () => 1762300000000 },
+        }),
+      };
+
+      const memberTelemetry = calculateTelemetryForUser(
+        'member@zcene.online',
+        {},
+        [autoBridgeBoardDoc],
+        0,
+        { tokenBalance: 35, lifetimeTokensPurchased: 50, lifetimeTokensSpent: 15 },
+        'member-uid',
+        []
+      );
+
+      expect(memberTelemetry.projects).toHaveLength(1);
+      expect(memberTelemetry.projects[0].sceneCount).toBe(3);
+      expect(memberTelemetry.projects[0].expectedTokenPrice).toBe(10);
+      expect(memberTelemetry.projects[0].tokensSpent).toBe(15);
+
+      const bridgeMetrics = computeAggregateMetrics([memberTelemetry]);
+      expect(bridgeMetrics.customerTokensSpent).toBe(15);
+      expect(bridgeMetrics.coldSceneCount).toBe(3);
+      expect(bridgeMetrics.avgColdExpectedTokens).toBe(10);
     });
 
     it('deduplicates legacy multi-scene receipt labels (active and archived) while preserving band names with & or ,', () => {

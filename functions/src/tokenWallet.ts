@@ -13,13 +13,11 @@ import {
   ADMIN_GRANT_MAX_TOKENS,
   formatGbpFromTokens,
   computeRemainingSettlementTokens,
-  computeBaseProjectTokenCost,
 } from "./shared/tokenEconomy";
 import {
   compactDetailsCacheToCanonical,
+  computeBatchScenesTokenCost,
   parseProjectScenes,
-  toSeedArtistsArray,
-  isAutoBridgeSceneForPricing,
 } from "./shared/multiSceneUtils";
 import {
   hasActiveDiscoveryFilters,
@@ -66,6 +64,7 @@ export function computeUncompletedScenesRefundCost(params: {
   targetSceneId?: string;
   fallbackArtists?: string[];
   fallbackFilters?: any;
+  batchHasPaidNonBridgeScene?: boolean;
 }): number | undefined {
   const scenes = Array.isArray(params.scenes) ? params.scenes : [];
   const hasCompletedScenes = scenes.some(
@@ -83,33 +82,30 @@ export function computeUncompletedScenesRefundCost(params: {
     !params.targetSceneId ||
     uncompletedScenes.some((s: any) => (s.sceneId || s.id) === params.targetSceneId);
 
-  let totalCost = 0;
-  for (const sc of uncompletedScenes) {
-    const scSeeds = toSeedArtistsArray(sc?.seedArtists);
-    const scFilters = sanitizeDiscoveryFilters(sc?.discoveryFilters);
-    const scIsAutoBridge = isAutoBridgeSceneForPricing(sc, scenes);
-    totalCost += computeBaseProjectTokenCost(
-      scSeeds.length || 1,
-      hasActiveDiscoveryFilters(scFilters),
-      scIsAutoBridge
-    );
-  }
-
+  const targetUncompletedScenes = [...uncompletedScenes];
   if (!targetIncluded) {
     const targetSc = params.targetSceneId
       ? scenes.find((s: any) => (s.sceneId || s.id) === params.targetSceneId)
       : undefined;
-    const fallbackCount = (params.fallbackArtists || []).filter(Boolean).length || 1;
-    const fallbackFilters = sanitizeDiscoveryFilters(params.fallbackFilters);
-    const fallbackIsAutoBridge = targetSc ? isAutoBridgeSceneForPricing(targetSc, scenes) : false;
-    totalCost += computeBaseProjectTokenCost(
-      fallbackCount,
-      hasActiveDiscoveryFilters(fallbackFilters),
-      fallbackIsAutoBridge
-    );
+    if (targetSc) {
+      targetUncompletedScenes.push(targetSc);
+    } else {
+      targetUncompletedScenes.push({
+        sceneId: params.targetSceneId || "fallback",
+        seedArtists: (params.fallbackArtists || []).filter(Boolean).join("::"),
+        discoveryFilters: sanitizeDiscoveryFilters(params.fallbackFilters),
+      });
+    }
   }
 
-  return totalCost > 0 ? totalCost : undefined;
+  const pricing = computeBatchScenesTokenCost({
+    batchScenes: targetUncompletedScenes,
+    allBoardScenes: scenes,
+    forceBundledBridgePricing: params.batchHasPaidNonBridgeScene === true,
+    hasActiveFilters: (sc) => hasActiveDiscoveryFilters(sanitizeDiscoveryFilters(sc?.discoveryFilters)),
+  });
+
+  return pricing.totalCost;
 }
 
 if (getApps().length === 0) {
@@ -1249,6 +1245,7 @@ export async function recoverStaleCurationLock(
     let recoveredSceneId: string | null = null;
     let recoveredProjectName: string | null = null;
     let recoveredSeedArtists: string | null = null;
+    let batchHasPaidNonBridgeScene: boolean | undefined = undefined;
 
     if (jobId) {
       const jobRef = db.collection("curationJobs").doc(jobId);
@@ -1260,6 +1257,9 @@ export async function recoverStaleCurationLock(
           jData.partialApiUsage
         );
         recoveredSceneId = jData.inputPayload?.targetSceneId || jData.inputPayload?.activeSceneId || null;
+        if (typeof jData.inputPayload?.batchHasPaidNonBridgeScene === "boolean") {
+          batchHasPaidNonBridgeScene = jData.inputPayload.batchHasPaidNonBridgeScene;
+        }
         recoveredSeedArtists =
           typeof jData.inputPayload?.artists === "string" && jData.inputPayload.artists.trim()
             ? jData.inputPayload.artists.trim()
@@ -1284,9 +1284,24 @@ export async function recoverStaleCurationLock(
     if (!jobAlreadyCompleted) {
       let hasCompletedScenes = false;
       let refundAmountOverride: number | undefined = undefined;
+      let projectRef: ReturnType<ReturnType<typeof db.collection>["doc"]> | null = null;
+
+      if (batchHasPaidNonBridgeScene === undefined && curationSessionId) {
+        try {
+          const sessSnap = await db.collection("curationSessions").doc(curationSessionId).get();
+          if (sessSnap.exists) {
+            const sData = sessSnap.data() || {};
+            if (typeof sData.batchHasPaidNonBridgeScene === "boolean") {
+              batchHasPaidNonBridgeScene = sData.batchHasPaidNonBridgeScene;
+            }
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
 
       if (projectId) {
-        const projectRef = db.collection("users").doc(uid).collection("projects").doc(projectId);
+        projectRef = db.collection("users").doc(uid).collection("projects").doc(projectId);
         const projSnap = await projectRef.get();
         if (projSnap.exists) {
           const pData = projSnap.data() || {};
@@ -1303,24 +1318,8 @@ export async function recoverStaleCurationLock(
           refundAmountOverride = computeUncompletedScenesRefundCost({
             scenes,
             targetSceneId: pData.activeSceneId,
+            batchHasPaidNonBridgeScene,
           });
-
-          await projectRef.set(
-            hasCompletedScenes
-              ? {
-                  status: "completed",
-                  activeJobId: null,
-                  partialError: timeoutMessage,
-                  updatedAt: FieldValue.serverTimestamp(),
-                }
-              : {
-                  status: "failed",
-                  activeJobId: null,
-                  errorMessage: timeoutMessage,
-                  updatedAt: FieldValue.serverTimestamp(),
-                },
-            { merge: true }
-          );
         }
       }
 
@@ -1338,6 +1337,31 @@ export async function recoverStaleCurationLock(
           sunkApiUsage: recoveredSunkApiUsage,
         });
         refunded = true;
+      }
+
+      if (projectRef) {
+        await projectRef.set(
+          hasCompletedScenes
+            ? {
+                status: "completed",
+                activeJobId: null,
+                partialError: timeoutMessage,
+                partialErrorRefundedTokens:
+                  refundAmountOverride === 0
+                    ? 0
+                    : refundOutcome.refundedTokens > 0
+                      ? refundOutcome.refundedTokens
+                      : null,
+                updatedAt: FieldValue.serverTimestamp(),
+              }
+            : {
+                status: "failed",
+                activeJobId: null,
+                errorMessage: timeoutMessage,
+                updatedAt: FieldValue.serverTimestamp(),
+              },
+          { merge: true }
+        );
       }
 
       await recordCurationFailureAudit({
@@ -1388,6 +1412,7 @@ export async function settleCurationProjectTokens(params: {
   apiUsage?: Record<string, any>;
   anchorResolution?: Record<string, any>;
   acquireLock?: boolean;
+  batchHasPaidNonBridgeScene?: boolean;
 }): Promise<{
   tokensSpent: number;
   projectTokensSpent: number;
@@ -1570,6 +1595,9 @@ export async function settleCurationProjectTokens(params: {
         creditablePreFlightTokens: creditablePreFlight,
         settlementTokensDeducted: remainingSettlement,
         status: "settled",
+        ...(typeof params.batchHasPaidNonBridgeScene === "boolean"
+          ? { batchHasPaidNonBridgeScene: params.batchHasPaidNonBridgeScene }
+          : {}),
         ...(projectId ? { projectId } : {}),
         ...(!sessionSnap?.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
         updatedAt: FieldValue.serverTimestamp(),
@@ -1674,9 +1702,12 @@ export async function refundProjectSettlementOnError(params: {
       const alreadyRefunded = Math.max(0, Math.floor(Number(sData.settlementTokensRefunded) || 0));
       const remainingRefundable = Math.max(0, fullSettlementAmount - alreadyRefunded);
 
-      const refundAmount = typeof refundAmountOverride === "number" && refundAmountOverride > 0
-        ? Math.min(remainingRefundable, refundAmountOverride)
-        : remainingRefundable;
+      const refundAmount =
+        typeof refundAmountOverride === "number" &&
+        Number.isFinite(refundAmountOverride) &&
+        refundAmountOverride >= 0
+          ? Math.min(remainingRefundable, Math.floor(refundAmountOverride))
+          : remainingRefundable;
 
       if (refundAmount <= 0) return;
 

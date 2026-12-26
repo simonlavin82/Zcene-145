@@ -33,6 +33,7 @@ export function isProtectedAdminIdentity(uid?: string | null, email?: string | n
 
 export const TOKEN_PRICING = {
   SINGLE_SEED: 5,
+  BUNDLED_BRIDGE_SCENE: 0,
   BRIDGE_SCENE: 5,
   COMPLEX_QUERY: 10,
   PREFLIGHT_FLASH_FEE: 1,
@@ -121,10 +122,13 @@ export function usdToGbp(usd: number): number {
 export function computeBaseProjectTokenCost(
   seedCount: number,
   hasActiveFilters: boolean,
-  isBridgeScene: boolean = false
-): 5 | 10 {
+  isBridgeScene: boolean = false,
+  isBundledBridge: boolean = false
+): 0 | 5 | 10 {
   if (hasActiveFilters) return TOKEN_PRICING.COMPLEX_QUERY;
-  if (isBridgeScene) return TOKEN_PRICING.BRIDGE_SCENE;
+  if (isBridgeScene) {
+    return isBundledBridge ? TOKEN_PRICING.BUNDLED_BRIDGE_SCENE : TOKEN_PRICING.BRIDGE_SCENE;
+  }
   return seedCount > 1 ? TOKEN_PRICING.COMPLEX_QUERY : TOKEN_PRICING.SINGLE_SEED;
 }
 

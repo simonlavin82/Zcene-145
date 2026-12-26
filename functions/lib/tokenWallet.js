@@ -65,23 +65,29 @@ function computeUncompletedScenesRefundCost(params) {
     const uncompletedScenes = scenes.filter((s) => !(s?.graphData && Array.isArray(s.graphData.nodes) && s.graphData.nodes.length > 0));
     const targetIncluded = !params.targetSceneId ||
         uncompletedScenes.some((s) => (s.sceneId || s.id) === params.targetSceneId);
-    let totalCost = 0;
-    for (const sc of uncompletedScenes) {
-        const scSeeds = (0, multiSceneUtils_1.toSeedArtistsArray)(sc?.seedArtists);
-        const scFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(sc?.discoveryFilters);
-        const scIsAutoBridge = (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(sc, scenes);
-        totalCost += (0, tokenEconomy_1.computeBaseProjectTokenCost)(scSeeds.length || 1, (0, cacheQualification_1.hasActiveDiscoveryFilters)(scFilters), scIsAutoBridge);
-    }
+    const targetUncompletedScenes = [...uncompletedScenes];
     if (!targetIncluded) {
         const targetSc = params.targetSceneId
             ? scenes.find((s) => (s.sceneId || s.id) === params.targetSceneId)
             : undefined;
-        const fallbackCount = (params.fallbackArtists || []).filter(Boolean).length || 1;
-        const fallbackFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(params.fallbackFilters);
-        const fallbackIsAutoBridge = targetSc ? (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(targetSc, scenes) : false;
-        totalCost += (0, tokenEconomy_1.computeBaseProjectTokenCost)(fallbackCount, (0, cacheQualification_1.hasActiveDiscoveryFilters)(fallbackFilters), fallbackIsAutoBridge);
+        if (targetSc) {
+            targetUncompletedScenes.push(targetSc);
+        }
+        else {
+            targetUncompletedScenes.push({
+                sceneId: params.targetSceneId || "fallback",
+                seedArtists: (params.fallbackArtists || []).filter(Boolean).join("::"),
+                discoveryFilters: (0, cacheQualification_1.sanitizeDiscoveryFilters)(params.fallbackFilters),
+            });
+        }
     }
-    return totalCost > 0 ? totalCost : undefined;
+    const pricing = (0, multiSceneUtils_1.computeBatchScenesTokenCost)({
+        batchScenes: targetUncompletedScenes,
+        allBoardScenes: scenes,
+        forceBundledBridgePricing: params.batchHasPaidNonBridgeScene === true,
+        hasActiveFilters: (sc) => (0, cacheQualification_1.hasActiveDiscoveryFilters)((0, cacheQualification_1.sanitizeDiscoveryFilters)(sc?.discoveryFilters)),
+    });
+    return pricing.totalCost;
 }
 if ((0, app_1.getApps)().length === 0) {
     (0, app_1.initializeApp)();
@@ -933,6 +939,7 @@ async function recoverStaleCurationLock(lockData, options) {
         let recoveredSceneId = null;
         let recoveredProjectName = null;
         let recoveredSeedArtists = null;
+        let batchHasPaidNonBridgeScene = undefined;
         if (jobId) {
             const jobRef = db.collection("curationJobs").doc(jobId);
             const jobSnap = await jobRef.get();
@@ -940,6 +947,9 @@ async function recoverStaleCurationLock(lockData, options) {
                 const jData = jobSnap.data() || {};
                 recoveredSunkApiUsage = mergeApiUsageMaps(jData.inputPayload?.foregroundApiUsage, jData.partialApiUsage);
                 recoveredSceneId = jData.inputPayload?.targetSceneId || jData.inputPayload?.activeSceneId || null;
+                if (typeof jData.inputPayload?.batchHasPaidNonBridgeScene === "boolean") {
+                    batchHasPaidNonBridgeScene = jData.inputPayload.batchHasPaidNonBridgeScene;
+                }
                 recoveredSeedArtists =
                     typeof jData.inputPayload?.artists === "string" && jData.inputPayload.artists.trim()
                         ? jData.inputPayload.artists.trim()
@@ -963,8 +973,23 @@ async function recoverStaleCurationLock(lockData, options) {
         if (!jobAlreadyCompleted) {
             let hasCompletedScenes = false;
             let refundAmountOverride = undefined;
+            let projectRef = null;
+            if (batchHasPaidNonBridgeScene === undefined && curationSessionId) {
+                try {
+                    const sessSnap = await db.collection("curationSessions").doc(curationSessionId).get();
+                    if (sessSnap.exists) {
+                        const sData = sessSnap.data() || {};
+                        if (typeof sData.batchHasPaidNonBridgeScene === "boolean") {
+                            batchHasPaidNonBridgeScene = sData.batchHasPaidNonBridgeScene;
+                        }
+                    }
+                }
+                catch {
+                    // Non-fatal fallback
+                }
+            }
             if (projectId) {
-                const projectRef = db.collection("users").doc(uid).collection("projects").doc(projectId);
+                projectRef = db.collection("users").doc(uid).collection("projects").doc(projectId);
                 const projSnap = await projectRef.get();
                 if (projSnap.exists) {
                     const pData = projSnap.data() || {};
@@ -979,20 +1004,8 @@ async function recoverStaleCurationLock(lockData, options) {
                     refundAmountOverride = computeUncompletedScenesRefundCost({
                         scenes,
                         targetSceneId: pData.activeSceneId,
+                        batchHasPaidNonBridgeScene,
                     });
-                    await projectRef.set(hasCompletedScenes
-                        ? {
-                            status: "completed",
-                            activeJobId: null,
-                            partialError: timeoutMessage,
-                            updatedAt: firestore_1.FieldValue.serverTimestamp(),
-                        }
-                        : {
-                            status: "failed",
-                            activeJobId: null,
-                            errorMessage: timeoutMessage,
-                            updatedAt: firestore_1.FieldValue.serverTimestamp(),
-                        }, { merge: true });
                 }
             }
             const { costUsd: recoveredSunkCostUsd } = computeApiUsageCostUsd(recoveredSunkApiUsage);
@@ -1008,6 +1021,26 @@ async function recoverStaleCurationLock(lockData, options) {
                     sunkApiUsage: recoveredSunkApiUsage,
                 });
                 refunded = true;
+            }
+            if (projectRef) {
+                await projectRef.set(hasCompletedScenes
+                    ? {
+                        status: "completed",
+                        activeJobId: null,
+                        partialError: timeoutMessage,
+                        partialErrorRefundedTokens: refundAmountOverride === 0
+                            ? 0
+                            : refundOutcome.refundedTokens > 0
+                                ? refundOutcome.refundedTokens
+                                : null,
+                        updatedAt: firestore_1.FieldValue.serverTimestamp(),
+                    }
+                    : {
+                        status: "failed",
+                        activeJobId: null,
+                        errorMessage: timeoutMessage,
+                        updatedAt: firestore_1.FieldValue.serverTimestamp(),
+                    }, { merge: true });
             }
             await recordCurationFailureAudit({
                 source: "stale_reaper",
@@ -1174,6 +1207,9 @@ async function settleCurationProjectTokens(params) {
             creditablePreFlightTokens: creditablePreFlight,
             settlementTokensDeducted: remainingSettlement,
             status: "settled",
+            ...(typeof params.batchHasPaidNonBridgeScene === "boolean"
+                ? { batchHasPaidNonBridgeScene: params.batchHasPaidNonBridgeScene }
+                : {}),
             ...(projectId ? { projectId } : {}),
             ...(!sessionSnap?.exists ? { createdAt: firestore_1.FieldValue.serverTimestamp() } : {}),
             updatedAt: firestore_1.FieldValue.serverTimestamp(),
@@ -1253,8 +1289,10 @@ async function refundProjectSettlementOnError(params) {
             const fullSettlementAmount = Math.max(0, Math.floor(Number(sData.settlementTokensDeducted) || 0));
             const alreadyRefunded = Math.max(0, Math.floor(Number(sData.settlementTokensRefunded) || 0));
             const remainingRefundable = Math.max(0, fullSettlementAmount - alreadyRefunded);
-            const refundAmount = typeof refundAmountOverride === "number" && refundAmountOverride > 0
-                ? Math.min(remainingRefundable, refundAmountOverride)
+            const refundAmount = typeof refundAmountOverride === "number" &&
+                Number.isFinite(refundAmountOverride) &&
+                refundAmountOverride >= 0
+                ? Math.min(remainingRefundable, Math.floor(refundAmountOverride))
                 : remainingRefundable;
             if (refundAmount <= 0)
                 return;

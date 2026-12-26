@@ -998,20 +998,24 @@ function mergeTargetSceneForPipeline(params) {
 function computePipelineSettlementPlan(params) {
     const { updatedScenes, uncuratedScenesInBatch, isUpfrontBatch, targetSceneId, effectiveArtistList, effectiveHasActiveFilters, seedNamesMap, } = params;
     const targetSceneObj = updatedScenes.find((sc) => (sc.sceneId || sc.id) === targetSceneId);
-    const targetIsAutoBridge = targetSceneObj ? (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(targetSceneObj, updatedScenes) : false;
-    let totalProjectCost = (0, tokenEconomy_1.computeBaseProjectTokenCost)(effectiveArtistList.length, effectiveHasActiveFilters, targetIsAutoBridge);
+    const targetIsAutoBridge = targetSceneObj
+        ? (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(targetSceneObj, updatedScenes) && !effectiveHasActiveFilters
+        : false;
+    let totalProjectCost = (0, tokenEconomy_1.computeBaseProjectTokenCost)(effectiveArtistList.length, effectiveHasActiveFilters, targetIsAutoBridge, false);
+    let hasPaidNonBridgeScene = !targetIsAutoBridge;
     const targetSceneDisplaySeeds = formatDeduplicatedReceiptSeeds([effectiveArtistList], seedNamesMap);
     let batchDisplaySeeds = targetSceneDisplaySeeds;
     if (isUpfrontBatch) {
-        totalProjectCost = uncuratedScenesInBatch.reduce((sum, sc) => {
-            const scSeeds = (0, multiSceneUtils_1.toSeedArtistsArray)(sc.seedArtists);
-            const scFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(sc.discoveryFilters);
-            const scIsAutoBridge = (0, multiSceneUtils_1.isAutoBridgeSceneForPricing)(sc, updatedScenes);
-            return sum + (0, tokenEconomy_1.computeBaseProjectTokenCost)(scSeeds.length, (0, cacheQualification_1.hasActiveDiscoveryFilters)(scFilters), scIsAutoBridge);
-        }, 0);
+        const batchPricing = (0, multiSceneUtils_1.computeBatchScenesTokenCost)({
+            batchScenes: uncuratedScenesInBatch,
+            allBoardScenes: updatedScenes,
+            hasActiveFilters: (sc) => (0, cacheQualification_1.hasActiveDiscoveryFilters)((0, cacheQualification_1.sanitizeDiscoveryFilters)(sc.discoveryFilters)),
+        });
+        totalProjectCost = batchPricing.totalCost;
+        hasPaidNonBridgeScene = batchPricing.hasPaidNonBridgeScene;
         batchDisplaySeeds = formatDeduplicatedReceiptSeeds(uncuratedScenesInBatch.map(sc => (0, multiSceneUtils_1.toSeedArtistsArray)(sc.seedArtists)), seedNamesMap);
     }
-    return { totalProjectCost, batchDisplaySeeds, targetSceneDisplaySeeds };
+    return { totalProjectCost, batchDisplaySeeds, targetSceneDisplaySeeds, hasPaidNonBridgeScene };
 }
 function resolvePipelineWorkerRouting(params) {
     const { updatedScenes, targetSceneId, isUpfrontBatch, deferPhase1ToWorker, determinedGenerationType = "Root Generation", requestedMode, } = params;
@@ -1075,8 +1079,8 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
     if (targetSceneIndex >= multiSceneUtils_1.MAX_SCENES_PER_PROJECT) {
         throw new https_1.HttpsError("invalid-argument", "Maximum of 5 scenes per project reached.");
     }
-    // Rule 18 & 43: Settle remaining project token balance (supports multi-scene batch aggregate & 5T Auto-Bridge pricing)
-    const { totalProjectCost, batchDisplaySeeds, targetSceneDisplaySeeds } = computePipelineSettlementPlan({
+    // Rule 18 & 43: Settle remaining project token balance (multi-scene batch aggregate; 0T bundled / 5T standalone Auto-Bridge pricing)
+    const { totalProjectCost, batchDisplaySeeds, targetSceneDisplaySeeds, hasPaidNonBridgeScene } = computePipelineSettlementPlan({
         updatedScenes,
         uncuratedScenesInBatch,
         isUpfrontBatch,
@@ -1100,6 +1104,7 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
         description: `Zcene Synthesis: ${batchDisplaySeeds}`,
         generationTypeToStamp: effectiveHasActiveFilters ? "Filtered Live Synthesis" : "Root Generation",
         seedArtist: batchDisplaySeeds,
+        batchHasPaidNonBridgeScene: hasPaidNonBridgeScene,
     });
     let collectedTokens = {};
     try {
@@ -1299,6 +1304,7 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
                             sceneIndex: targetSceneIndex,
                             scenes: updatedScenes,
                             curationSessionId: settlement.curationSessionId,
+                            batchHasPaidNonBridgeScene: hasPaidNonBridgeScene,
                             tokensSpent: settlement.tokensSpent,
                             artists: resolvedSeedArray.length > 0 ? resolvedSeedArray.map(s => s.id).join('::') : effectiveJobArtists,
                             filters: effectiveFilters,

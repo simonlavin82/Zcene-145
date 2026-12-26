@@ -564,6 +564,24 @@ describe('V49.1: Permission-Free "Your Zcene is Ready" Signals & Phase 0 Doc Syn
     );
     expect(screen.queryByTestId('curation-failure-dashboard-btn')).not.toBeInTheDocument();
     expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
+
+    rerender(
+      <CurationFailureModal
+        isOpen={true}
+        isPartial={true}
+        refundedTokens={0}
+        message={partialMsg}
+        onDismiss={onDismiss}
+      />
+    );
+
+    expect(screen.getByTestId('curation-failure-title')).toHaveTextContent('Some Scenes Could Not Complete');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent('No extra tokens charged');
+    expect(screen.getByTestId('curation-failure-refund-card')).toHaveTextContent(
+      'Your completed scenes were saved cleanly, and the bundled Bridge Scene was included at 0T.'
+    );
+    expect(screen.getByTestId('curation-failure-refund-card').textContent).not.toMatch(/refunded/i);
+    expect(screen.getByTestId('curation-failure-modal').textContent).not.toContain('\u2014');
     unmount();
 
     const inlineRender = render(

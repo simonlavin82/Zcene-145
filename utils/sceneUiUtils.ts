@@ -1,14 +1,13 @@
 import { DiscoveryFilters, ERA_MAX_BOUND, ERA_MIN_BOUND, GraphData, Node, ProjectScene } from '../types';
 import { hasActiveDiscoveryFilters } from '../services/cacheQualification';
-import { computeBaseProjectTokenCost } from '../shared/tokenEconomy';
 import {
   MAX_SCENES_PER_PROJECT,
   ProjectCardMetrics,
   canonicalizeProjectScenes,
+  computeBatchScenesTokenCost,
   createEmptyProjectScene,
   getAllProjectSeedArtistsList,
   getSceneCenterOffset,
-  isAutoBridgeSceneForPricing,
   isCanonicalSeedMatch,
   isCrossoverSceneOnBoard,
   normalizeCanonicalEntityId,
@@ -1683,17 +1682,11 @@ export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightR
       const sid = (sc?.sceneId || sc?.id || `scene-${idx + 1}`).trim();
       return uncuratedIdSet.has(sid);
     });
-    const totalTokenCost = uncuratedScenes.reduce((sum, sc) => {
-      const scSeeds = toSeedArtistsArray(sc?.seedArtists);
-      return (
-        sum +
-        computeBaseProjectTokenCost(
-          scSeeds.length,
-          hasActiveDiscoveryFilters(sc?.discoveryFilters),
-          isAutoBridgeSceneForPricing(sc, safeScenes)
-        )
-      );
-    }, 0);
+    const totalTokenCost = computeBatchScenesTokenCost({
+      batchScenes: uncuratedScenes,
+      allBoardScenes: safeScenes,
+      hasActiveFilters: (sc) => hasActiveDiscoveryFilters(sc?.discoveryFilters),
+    }).totalCost;
     return {
       scenes: safeScenes,
       uncuratedScenes,
@@ -1906,17 +1899,11 @@ export function recomputePreFlightDraftAfterSeedRemoval<TSeed extends PreFlightR
     }
   }
 
-  const totalTokenCost = uncuratedScenes.reduce((sum, sc) => {
-    const scSeeds = toSeedArtistsArray(sc?.seedArtists);
-    return (
-      sum +
-      computeBaseProjectTokenCost(
-        scSeeds.length,
-        hasActiveDiscoveryFilters(sc?.discoveryFilters),
-        isAutoBridgeSceneForPricing(sc, finalScenes)
-      )
-    );
-  }, 0);
+  const totalTokenCost = computeBatchScenesTokenCost({
+    batchScenes: uncuratedScenes,
+    allBoardScenes: finalScenes,
+    hasActiveFilters: (sc) => hasActiveDiscoveryFilters(sc?.discoveryFilters),
+  }).totalCost;
 
   const uncachedScenesCount = computeUncachedScenesCount(uncuratedScenes, survivingSeeds);
   const droppedSceneCount = Math.max(0, initialUncuratedSceneCount - uncuratedScenes.length);

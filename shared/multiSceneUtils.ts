@@ -16,6 +16,7 @@ import {
   CANONICAL_LABEL_SLUG_ALIASES,
   normalizeCanonicalLabelId,
 } from './labelNormalization';
+import { computeBaseProjectTokenCost } from './tokenEconomy';
 export { CANONICAL_LABEL_SLUG_ALIASES, normalizeCanonicalLabelId };
 
 export const SCENE_BASE_CENTER_X = 1000;
@@ -4448,7 +4449,8 @@ function resolvePricingSceneSeeds(scene: ProjectScene): string[] {
 }
 
 /**
- * Authoritative 5T Auto-Bridge Scene pricing classifier shared by frontend and Cloud Functions:
+ * Authoritative Auto-Bridge Scene pricing classifier shared by frontend and Cloud Functions
+ * (bundled auto-bridges bill 0T when paired with a paid non-bridge scene; standalone auto-bridges bill 5T):
  * 1. Zero active Discovery Anchors (filtered scenes always stay 10T).
  * 2. Default bridge/crossover label (custom-authored multi-root scenes stay 10T).
  * 3. Board has >= 2 scenes and this scene has >= 2 unique roots touching >= 2 distinct siblings
@@ -4502,6 +4504,79 @@ export function isAutoBridgeSceneForPricing(
     matchedSiblingCount >= 2 &&
     targetSeeds.every((seed) => isCanonicalSeedMatch(seed, allSiblingSeeds))
   );
+}
+
+export interface BatchScenePricingResult {
+  totalCost: number;
+  hasPaidNonBridgeScene: boolean;
+  bundledAutoBridgeCount: number;
+  standaloneAutoBridgeCount: number;
+  paidSceneCount: number;
+}
+
+/**
+ * Single source of truth batch pricer shared by frontend, Box 4 remove recovery,
+ * executeCurationPipeline, computeUncompletedScenesRefundCost, and Discovery Ledger:
+ * - Bundled unfiltered auto-injected Bridge Scenes bill 0T when at least one paid non-bridge scene
+ *   is in the batch (or when forceBundledBridgePricing is true for refund evaluation).
+ * - Standalone unfiltered auto-injected Bridge Scenes bill 5T (anti-abuse guard).
+ * - Custom multi-root, spoofed, or filtered scenes bill 10T.
+ * - Unfiltered single-root scenes bill 5T.
+ */
+export function computeBatchScenesTokenCost(params: {
+  batchScenes: ProjectScene[];
+  allBoardScenes: ProjectScene[];
+  forceBundledBridgePricing?: boolean;
+  hasActiveFilters?: (scene: ProjectScene) => boolean;
+}): BatchScenePricingResult {
+  const batchScenes = Array.isArray(params.batchScenes) ? params.batchScenes : [];
+  const allBoardScenes = Array.isArray(params.allBoardScenes) ? params.allBoardScenes : [];
+  const classified = batchScenes.map((sc) => {
+    const scSeeds = toSeedArtistsArray(sc?.seedArtists);
+    const scHasFilters = params.hasActiveFilters
+      ? params.hasActiveFilters(sc)
+      : hasAnyActiveSceneFiltersForPricing(sc?.discoveryFilters);
+    const scIsAutoBridge = !scHasFilters && isAutoBridgeSceneForPricing(sc, allBoardScenes);
+    return {
+      seedCount: Math.max(1, scSeeds.length),
+      scHasFilters,
+      scIsAutoBridge,
+    };
+  });
+
+  const hasPaidNonBridgeScene =
+    Boolean(params.forceBundledBridgePricing) || classified.some((c) => !c.scIsAutoBridge);
+
+  let totalCost = 0;
+  let bundledAutoBridgeCount = 0;
+  let standaloneAutoBridgeCount = 0;
+  let paidSceneCount = 0;
+
+  for (const c of classified) {
+    totalCost += computeBaseProjectTokenCost(
+      c.seedCount,
+      c.scHasFilters,
+      c.scIsAutoBridge,
+      hasPaidNonBridgeScene
+    );
+    if (c.scIsAutoBridge) {
+      if (hasPaidNonBridgeScene) {
+        bundledAutoBridgeCount += 1;
+      } else {
+        standaloneAutoBridgeCount += 1;
+      }
+    } else {
+      paidSceneCount += 1;
+    }
+  }
+
+  return {
+    totalCost,
+    hasPaidNonBridgeScene,
+    bundledAutoBridgeCount,
+    standaloneAutoBridgeCount,
+    paidSceneCount,
+  };
 }
 
 /**
