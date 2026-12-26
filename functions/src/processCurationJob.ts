@@ -58,6 +58,11 @@ import {
   stripLeadingTheFromSlug,
 } from "./shared/isoCountries";
 import {
+  sanitizeLabelOntology,
+  computeProjectOntologyReceipts,
+  formatOntologyReceiptsForPrompt,
+} from "./shared/ontology";
+import {
   normalizeGenreId,
   formatGenreDisplayLabel,
   sanitizeGenreDescription,
@@ -869,6 +874,17 @@ export function validateArtistDetailsSchema(artistId: string, details: any, expe
     throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.sonicDna is missing or invalid (6 integer axes 1..10 required) for artist: ${artistId}`);
   }
 
+  // Verify Tier 1 ontology fields (v50.1: honest [] accepted, missing/non-array rejected)
+  if (!Array.isArray(details.memberSlugs)) {
+    throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.memberSlugs is missing or not an array for artist: ${artistId}`);
+  }
+  if (!Array.isArray(details.producers)) {
+    throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.producers is missing or not an array for artist: ${artistId}`);
+  }
+  if (!Array.isArray(details.producerSlugs)) {
+    throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.producerSlugs is missing or not an array for artist: ${artistId}`);
+  }
+
   if (!isFullyQualifiedEntityProfile(details, false, lockIso, { requireVerifiedCatalog: true })) {
     throw new Error(`[Schema Sanity Check / Rule 40] detailsCache failed V33 isFullyQualifiedEntityProfile / catalog verification check for artist: ${artistId}`);
   }
@@ -929,6 +945,14 @@ export function normalizeDetailsForWrite(details: any): any {
   if (!details || typeof details !== 'object' || Array.isArray(details)) return details;
   const { _isReadOnly, ...rest } = details;
   delete (rest as any).essentialAlbums;
+  delete (rest as any).founders;
+  delete (rest as any).founderSlugs;
+  if (rest.details && typeof rest.details === 'object') {
+    const cleanInner = { ...rest.details };
+    delete cleanInner.parentLabel;
+    delete cleanInner.parentLabelSlug;
+    rest.details = cleanInner;
+  }
   return {
     ...rest,
     imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
@@ -1347,16 +1371,22 @@ function sanitizeLabelProfile(details: any): any {
   if (!details) return null;
   let parsed = typeof details === 'string' ? JSON.parse(details) : details;
   if (!parsed || typeof parsed !== 'object') return null;
+  const labelIdHint = normalizeLabelId(parsed.details?.artist || parsed.artist || parsed.name || '');
+  const labelOntology = sanitizeLabelOntology(parsed.details?.parentLabel, parsed.founders, labelIdHint);
   const cleanDetails = {
     genre: parsed.details?.genre || null,
     origin: parsed.details?.origin || null,
     founded: parsed.details?.founded || null,
+    parentLabel: labelOntology.parentLabel,
+    parentLabelSlug: labelOntology.parentLabelSlug,
     notableArtists: sanitizeNotableArtists(parsed.details?.notableArtists),
   };
   return {
     summary: stripEmDashes(parsed.summary || parsed.bio || parsed.description || ""),
     imageUrl: null,
     details: cleanDetails,
+    founders: labelOntology.founders,
+    founderSlugs: labelOntology.founderSlugs,
     discography: Array.isArray(parsed.discography)
       ? parsed.discography.map((album: any) => ({
           albumName: sanitizeAlbumName(album?.albumName, cleanDetails.notableArtists),
@@ -3572,6 +3602,13 @@ export const processCurationJob = onDocumentCreated({
             existingProjectScenes,
           });
 
+          const sceneOntologyReceipts = computeProjectOntologyReceipts({
+            nodes: Array.isArray(finalGraph.nodes) ? finalGraph.nodes : [],
+            detailsCache: detailsCacheEntries,
+            maxReceipts: 8,
+          });
+          const verifiedOntologyLines = formatOntologyReceiptsForPrompt(sceneOntologyReceipts, 8);
+
           const rootBreakdownPayload = await generateRootsBreakdownBackend(
             inputPayload.artists,
             detailsCacheEntries,
@@ -3579,7 +3616,8 @@ export const processCurationJob = onDocumentCreated({
             inputPayload.filters,
             labelRosterLines,
             existingBoardSceneNames,
-            bridgeEditorialContext
+            bridgeEditorialContext,
+            verifiedOntologyLines
           );
 
           if (rootBreakdownPayload) {

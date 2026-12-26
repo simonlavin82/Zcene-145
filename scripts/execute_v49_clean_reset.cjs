@@ -8,13 +8,17 @@
  *   - Requires BOTH `--execute` AND `--confirm-project=zcene-production` to mutate Firestore.
  *   - Hard-asserts `serviceAccount.project_id === 'zcene-production'` before any action.
  *   - Never touches unexpected non-owner /users docs (reports them read-only only).
+ *   - Defaults strictly to preserving owner wallets (tokenBalance, lifetimeTokensPurchased,
+ *     lifetimeTokensSpent, lastTopUpAt) and users/{uid}/tokenTransactions. Pass `--reset-wallets`
+ *     explicitly only when a full Discovery Ledger zero-out is desired.
  *   - Uses explicit field-selective `userRef.update(...)` on owner docs so preserved fields
  *     (email, displayName, photoURL, createdAt, taste, libraryArtists, libraryBaseGraph,
- *     onboardingProgress, pageAuth, crateColors) are never overwritten.
+ *     onboardingProgress, pageAuth, crateColors, and wallet fields by default) are never overwritten.
  *
  * USAGE:
  *   node scripts/execute_v49_clean_reset.cjs --dry-run
  *   node scripts/execute_v49_clean_reset.cjs --execute --confirm-project=zcene-production
+ *   node scripts/execute_v49_clean_reset.cjs --execute --confirm-project=zcene-production --reset-wallets
  */
 
 const path = require('path');
@@ -27,12 +31,15 @@ const OWNER_EMAILS = new Set([
   'simon.lavin1@gmail.com',
 ]);
 
-const OWNER_SUBCOLLECTION_TARGETS = [
+const BASE_OWNER_SUBCOLLECTION_TARGETS = [
   'stack',
   'projects',
-  'tokenTransactions',
   'deepWebQueries',
   'userSession',
+];
+
+const WALLET_SUBCOLLECTION_TARGETS = [
+  'tokenTransactions',
 ];
 
 const TOP_LEVEL_PURGE_TARGETS = [
@@ -46,6 +53,7 @@ const TOP_LEVEL_PURGE_TARGETS = [
   'curationSessions',
   'deepWebSessions',
   'curationLocks',
+  'ttsDailyUsage',
 ];
 
 const ADMIN_LEDGER_SUBCOLLECTION_TARGETS = [
@@ -54,17 +62,20 @@ const ADMIN_LEDGER_SUBCOLLECTION_TARGETS = [
   'deletedAccountTelemetry',
 ];
 
-const OWNER_RESET_FIELD_SPEC = [
-  { key: 'tokenBalance', target: 0 },
-  { key: 'lifetimeTokensPurchased', target: 0 },
-  { key: 'lifetimeTokensSpent', target: 0 },
-  { key: 'lastTopUpAt', target: null },
+const BASE_OWNER_RESET_FIELD_SPEC = [
   { key: 'deepCutsOpened', target: 0 },
   { key: 'preflightApiUsage', target: null },
   { key: 'deepWebApiUsage', target: null },
 ];
 
-const OWNER_PRESERVED_KEYS = [
+const WALLET_RESET_FIELD_SPEC = [
+  { key: 'tokenBalance', target: 0 },
+  { key: 'lifetimeTokensPurchased', target: 0 },
+  { key: 'lifetimeTokensSpent', target: 0 },
+  { key: 'lastTopUpAt', target: null },
+];
+
+const BASE_OWNER_PRESERVED_KEYS = [
   'email',
   'displayName',
   'photoURL',
@@ -86,6 +97,7 @@ function parseCliArgs(argv) {
   const args = argv.slice(2);
   const hasExecute = args.includes('--execute');
   const hasDryRun = args.includes('--dry-run');
+  const resetWallets = args.includes('--reset-wallets');
   const confirmArg = args.find((a) => a.startsWith('--confirm-project='));
   const confirmProject = confirmArg ? confirmArg.slice('--confirm-project='.length) : null;
 
@@ -103,11 +115,24 @@ function parseCliArgs(argv) {
 
   return {
     isExecute: hasExecute && !hasDryRun && confirmProject === EXPECTED_PROJECT_ID,
+    resetWallets,
     mode: hasExecute ? 'EXECUTE' : 'DRY-RUN (READ-ONLY)',
   };
 }
 
 const cli = parseCliArgs(process.argv);
+
+const OWNER_SUBCOLLECTION_TARGETS = cli.resetWallets
+  ? [...BASE_OWNER_SUBCOLLECTION_TARGETS, ...WALLET_SUBCOLLECTION_TARGETS]
+  : [...BASE_OWNER_SUBCOLLECTION_TARGETS];
+
+const OWNER_RESET_FIELD_SPEC = cli.resetWallets
+  ? [...WALLET_RESET_FIELD_SPEC, ...BASE_OWNER_RESET_FIELD_SPEC]
+  : [...BASE_OWNER_RESET_FIELD_SPEC];
+
+const OWNER_PRESERVED_KEYS = cli.resetWallets
+  ? [...BASE_OWNER_PRESERVED_KEYS]
+  : [...BASE_OWNER_PRESERVED_KEYS, ...WALLET_RESET_FIELD_SPEC.map((s) => s.key)];
 
 const serviceAccountPath = path.resolve(__dirname, '../firebase-service-account.json');
 const serviceAccount = require(serviceAccountPath);
@@ -436,7 +461,21 @@ function printOwnerAudit(owner, labelPrefix) {
   console.log(`      onboardingProgress: ${formatScalarValue(d.onboardingProgress)}`);
   console.log(`      pageAuth:           ${d.pageAuth !== undefined ? (d.pageAuth ? 'present' : 'null/false') : '<absent>'}`);
 
-  console.log('    [7 Reset Fields (current -> target)]');
+  if (!cli.resetWallets) {
+    console.log(
+      `      tokenBalance:       ${formatScalarValue(d.tokenBalance)} (preserved)`
+    );
+    console.log(
+      `      lifetimePurchased:  ${formatScalarValue(d.lifetimeTokensPurchased)} (preserved)`
+    );
+    console.log(
+      `      lifetimeSpent:      ${formatScalarValue(d.lifetimeTokensSpent)} (preserved)`
+    );
+    console.log(
+      `      lastTopUpAt:        ${formatScalarValue(d.lastTopUpAt)} (preserved)`
+    );
+  }
+  console.log(`    [${OWNER_RESET_FIELD_SPEC.length} Reset Fields (current -> target)]`);
   for (const spec of OWNER_RESET_FIELD_SPEC) {
     console.log(
       `      ${spec.key.padEnd(25)} ${formatScalarValue(d[spec.key])}  ->  ${formatScalarValue(spec.target)}`
@@ -448,8 +487,9 @@ function printOwnerAudit(owner, labelPrefix) {
 
 async function main() {
   console.log('======================================================================');
-  console.log('  Zcene V49 Hard sonicDna Clean-Slate & Discovery Ledger Reset');
+  console.log('  Zcene V49/V50.1 Clean-Slate Reset');
   console.log(`  Mode:       ${cli.mode}`);
+  console.log(`  Wallets:    ${cli.resetWallets ? 'RESET (--reset-wallets)' : 'PRESERVED (default)'}`);
   console.log(`  Project ID: ${serviceAccount.project_id} (verified === "${EXPECTED_PROJECT_ID}")`);
   console.log(`  Started at: ${new Date().toISOString()}`);
   console.log('======================================================================');
@@ -576,7 +616,7 @@ async function main() {
   }
 
   // 4. Per-Owner Audit
-  console.log('\n[2/4] Per-Owner Account Audit (Preserved vs. 7 Reset Fields)...');
+  console.log(`\n[2/4] Per-Owner Account Audit (Preserved vs. ${OWNER_RESET_FIELD_SPEC.length} Reset Fields)...`);
   for (const owner of owners) {
     printOwnerAudit(owner, '');
   }
@@ -615,7 +655,7 @@ async function main() {
     `    current fields:   ${formatScalarValue(sysInfo.adminLedgerSystem.data)}`
   );
   console.log(
-    '    execute action:   retain doc, set { jitEnabled: true }, FieldValue.delete() disabledReason / trippedAt / lastTripCount'
+    '    execute action:   retain doc, set { jitEnabled: true }, FieldValue.delete() disabledReason / trippedAt / lastTripCount / ttsEnabled'
   );
 
   // Check if dry-run ends here
@@ -643,17 +683,21 @@ async function main() {
   // Field-selective reset on verified owner docs ONLY
   for (const owner of owners) {
     const updatePayload = {
-      tokenBalance: 0,
-      lifetimeTokensPurchased: 0,
-      lifetimeTokensSpent: 0,
-      lastTopUpAt: null,
       deepCutsOpened: 0,
       preflightApiUsage: null,
       deepWebApiUsage: null,
+      ...(cli.resetWallets
+        ? {
+            tokenBalance: 0,
+            lifetimeTokensPurchased: 0,
+            lifetimeTokensSpent: 0,
+            lastTopUpAt: null,
+          }
+        : {}),
       updatedAt: FieldValue.serverTimestamp(),
     };
     await owner.ref.update(updatePayload);
-    console.log(`  [RESET]  users/${owner.uid} (${owner.email}) -> updated strictly 7 reset fields + updatedAt`);
+    console.log(`  [RESET]  users/${owner.uid} (${owner.email}) -> updated strictly ${OWNER_RESET_FIELD_SPEC.length} reset fields + updatedAt`);
   }
 
   // Reset adminLedger/system flags without deleting doc or touching unrelated fields
@@ -663,10 +707,11 @@ async function main() {
       disabledReason: FieldValue.delete(),
       trippedAt: FieldValue.delete(),
       lastTripCount: FieldValue.delete(),
+      ttsEnabled: FieldValue.delete(),
     },
     { merge: true }
   );
-  console.log('  [RESET]  adminLedger/system -> jitEnabled: true; cleared disabledReason, trippedAt, lastTripCount');
+  console.log('  [RESET]  adminLedger/system -> jitEnabled: true; cleared disabledReason, trippedAt, lastTripCount, ttsEnabled');
 
   // ─── POST-EXECUTION VERIFICATION PASS ───────────────────────────────────────
   console.log('\n======================================================================');
@@ -714,7 +759,8 @@ async function main() {
     postSys.adminLedgerSystem.data?.jitEnabled !== true ||
     'disabledReason' in (postSys.adminLedgerSystem.data || {}) ||
     'trippedAt' in (postSys.adminLedgerSystem.data || {}) ||
-    'lastTripCount' in (postSys.adminLedgerSystem.data || {})
+    'lastTripCount' in (postSys.adminLedgerSystem.data || {}) ||
+    'ttsEnabled' in (postSys.adminLedgerSystem.data || {})
   ) {
     console.error('  [VERIFY FAIL] adminLedger/system did not match expected post-reset flags.');
     verificationFailures++;

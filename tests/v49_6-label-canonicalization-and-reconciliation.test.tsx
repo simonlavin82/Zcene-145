@@ -513,6 +513,9 @@ describe('V49.6 Label Canonicalization & Multi-Label Edge Reconciliation', () =>
       const legacyProfileWithoutLabels = {
         summary: 'Legendary Manchester post-punk band whose atmospheric sound shaped alternative rock across decades.',
         members: ['Ian Curtis (Vocals)', 'Bernard Sumner (Guitar)', 'Peter Hook (Bass)', 'Stephen Morris (Drums)'],
+        memberSlugs: ['ian-curtis', 'bernard-sumner', 'peter-hook', 'stephen-morris'],
+        producers: ['Martin Hannett'],
+        producerSlugs: ['martin-hannett'],
         details: {
           artist: 'Joy Division',
           genre: 'Post-Punk',

@@ -42,6 +42,14 @@ import {
 import { ISO_TO_COUNTRY_NAME, extractCountrySlug, stripCountrySlug } from '../shared/isoCountries';
 import { stripEmDashes } from '../shared/genreNormalization';
 import {
+  OntologyReceipt,
+  computeProjectOntologyReceipts,
+  filterReceiptsForEntity,
+  findReceiptsBetweenEntities,
+  formatOntologyReceiptsForPrompt,
+  evaluateMarkerOntologyMatch,
+} from '../shared/ontology';
+import {
   normalizeArtistId,
   normalizeLabelId,
   cleanArtistDisplayName,
@@ -139,6 +147,8 @@ export interface QaMarkerMatchSummary {
   matches: number;
   totalActive: number;
   matchedCriteria: string[];
+  labelFamilyTooltip?: string;
+  lineageHits: Array<{ label: string; viaName: string; type: string }>;
 }
 
 export interface QaChipPlan {
@@ -180,6 +190,8 @@ export interface QaEntityContext {
   sonicDnaSummary: string;
   rootGravity: QaRootGravitySummary[];
   markerMatches: QaMarkerMatchSummary[];
+  projectOntologyReceipts: OntologyReceipt[];
+  entityOntologyReceipts: OntologyReceipt[];
   genre: string;
   style: string;
   origin: string;
@@ -1176,19 +1188,14 @@ export function evaluateEntityMarkers(
   node: Node,
   details: NodeDetails | null,
   connectedLabelNames: string[],
-  userTaste?: UserTaste
+  userTaste?: UserTaste,
+  detailsCache?: Map<string, NodeDetails>,
+  graphData?: GraphData
 ): QaMarkerMatchSummary[] {
   if (!userTaste || !Array.isArray(userTaste) || !details || node.type === 'label') return [];
   const activeProfiles = userTaste.filter((p) => p && p.isActive);
   if (activeProfiles.length === 0) return [];
 
-  const labelStr = (
-    connectedLabelNames.join(', ') ||
-    (details?.details as any)?.label ||
-    ''
-  )
-    .toLowerCase()
-    .trim();
   const genreStr = (details?.details?.genre || '').toLowerCase().trim();
   const nodeStyle = (
     details?.details?.style ||
@@ -1199,16 +1206,30 @@ export function evaluateEntityMarkers(
     .toLowerCase()
     .trim();
   const foundedStr = details?.details?.founded || '';
+  const currentCanonId = stripSceneNamespace(node.canonicalId || node.id);
+  const currentDisplayName = node.label || details?.details?.artist || currentCanonId;
 
   return activeProfiles.map((profile) => {
     const matchedCriteria: string[] = [];
     let totalActive = 0;
 
+    const ontologyMatch = evaluateMarkerOntologyMatch({
+      profile,
+      currentNodeId: currentCanonId,
+      currentNodeName: currentDisplayName,
+      currentDetails: details,
+      connectedLabelNames,
+      detailsCache: detailsCache || null,
+      graphNodes: graphData?.nodes || [],
+    });
+
     if (profile.favoriteLabel?.trim()) {
       totalActive += 1;
-      const fav = profile.favoriteLabel.toLowerCase().trim();
-      if (labelStr && (labelStr.includes(fav) || fav.includes(labelStr))) {
-        matchedCriteria.push(`Label (${profile.favoriteLabel.trim()})`);
+      if (ontologyMatch.labelMatch.matched) {
+        const lblDesc = ontologyMatch.labelMatch.isFamilyMatch && ontologyMatch.labelMatch.tooltip
+          ? ontologyMatch.labelMatch.tooltip
+          : profile.favoriteLabel.trim();
+        matchedCriteria.push(`Label (${lblDesc})`);
       }
     }
 
@@ -1271,6 +1292,12 @@ export function evaluateEntityMarkers(
       matches: matchedCriteria.length,
       totalActive,
       matchedCriteria,
+      labelFamilyTooltip: ontologyMatch.labelMatch.isFamilyMatch ? ontologyMatch.labelMatch.tooltip : undefined,
+      lineageHits: ontologyMatch.lineageHits.map((h) => ({
+        label: h.label,
+        viaName: h.viaName,
+        type: h.type,
+      })),
     };
   });
 }
@@ -1379,8 +1406,18 @@ export function buildQaEntityContext(
     currentNode,
     details,
     edgeBundle.connectedLabels.map((l) => l.name),
-    qaContext?.userTaste
+    qaContext?.userTaste,
+    detailsCache,
+    graphData
   );
+
+  const projectOntologyReceipts = computeProjectOntologyReceipts({
+    nodes: graphData?.nodes || [],
+    detailsCache,
+    scenes: populatedScenes,
+    prioritizeCrossScene: populatedScenes.length >= 2,
+  });
+  const entityOntologyReceipts = filterReceiptsForEntity(projectOntologyReceipts, canonId, 6);
 
   const genre = stripEmDashes(details?.details?.genre || (currentNode as any).genre || '').trim();
   const style = stripEmDashes(details?.details?.style || (details as any)?.style || (currentNode as any).style || '').trim();
@@ -1420,6 +1457,8 @@ export function buildQaEntityContext(
     sonicDnaSummary,
     rootGravity,
     markerMatches,
+    projectOntologyReceipts,
+    entityOntologyReceipts,
     genre,
     style,
     origin,
@@ -1489,7 +1528,9 @@ export function buildQaChipPlan(
       node,
       details,
       edgeBundle.connectedLabels.map((l) => l.name),
-      qaContext?.userTaste
+      qaContext?.userTaste,
+      detailsCache,
+      graphData
     );
     if (markerMatches.length > 0) {
       eligibleChips.push('How do they match my Markers?');
@@ -1681,6 +1722,21 @@ export function buildDeepWebProjectBrief(ctx: QaEntityContext): string {
   if (!ctx.isLabel && Array.isArray(ctx.details?.members) && ctx.details!.members!.length > 0) {
     subjectLines.push(`Members: ${ctx.details!.members!.slice(0, 6).join(', ')}`);
   }
+  if (!ctx.isLabel && Array.isArray(ctx.details?.producers) && ctx.details!.producers!.length > 0) {
+    subjectLines.push(`Producers: ${ctx.details!.producers!.slice(0, 4).join(', ')}`);
+  }
+  if (ctx.isLabel) {
+    const labelOntParts: string[] = [];
+    if (Array.isArray(ctx.details?.founders) && ctx.details!.founders!.length > 0) {
+      labelOntParts.push(`Founders: ${ctx.details!.founders!.slice(0, 3).join(', ')}`);
+    }
+    if (typeof ctx.details?.details?.parentLabel === 'string' && ctx.details.details.parentLabel.trim()) {
+      labelOntParts.push(`Parent Label: ${ctx.details.details.parentLabel.trim()}`);
+    }
+    if (labelOntParts.length > 0) {
+      subjectLines.push(labelOntParts.join(' | '));
+    }
+  }
   if (Array.isArray(ctx.details?.discography) && ctx.details!.discography!.length > 0) {
     const discogList = ctx.details!.discography!;
     const showEssentialTag = !ctx.isLabel && discogList.length >= 4;
@@ -1799,15 +1855,25 @@ export function buildDeepWebProjectBrief(ctx: QaEntityContext): string {
     lines.push(`[PROJECT CONSTELLATION]\n${constLines.join('\n')}`.slice(0, 1500));
   }
 
-  // 5. [USER MARKERS] (omitted when none, <= 250 chars)
+  // 5. [VERIFIED ONTOLOGY RECEIPTS] (omitted when none, <= 450 chars)
+  if (Array.isArray(ctx.entityOntologyReceipts) && ctx.entityOntologyReceipts.length > 0) {
+    const receiptLines = formatOntologyReceiptsForPrompt(ctx.entityOntologyReceipts, 5);
+    lines.push(`[VERIFIED ONTOLOGY RECEIPTS]\n${receiptLines.join('\n')}`.slice(0, 450));
+  }
+
+  // 6. [USER MARKERS] (omitted when none, <= 250 chars)
   if (ctx.markerMatches.length > 0) {
     const markerLines = ctx.markerMatches
       .slice(0, 3)
-      .map(
-        (m) =>
+      .map((m) => {
+        const lineageNote = m.lineageHits && m.lineageHits.length > 0
+          ? `; ${m.lineageHits.slice(0, 2).map((h) => h.label).join(', ')}`
+          : '';
+        return (
           `- ${m.profileName}: ${m.matches}/${m.totalActive} hits` +
-          (m.matchedCriteria.length > 0 ? ` (${m.matchedCriteria.join(', ')})` : '')
-      );
+          (m.matchedCriteria.length > 0 ? ` (${m.matchedCriteria.join(', ')}${lineageNote})` : (lineageNote ? ` (${lineageNote.slice(2)})` : ''))
+        );
+      });
     lines.push(`[USER MARKERS]\n${markerLines.join('\n')}`.slice(0, 250));
   }
 

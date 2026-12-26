@@ -7483,6 +7483,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                             Hovering segments on desktop reveals a minimal tooltip (<code className="text-xs font-mono text-zinc-300">bg-zinc-800 rounded</code>) displaying the raw criteria value. On touch viewports (<code className="text-xs font-mono text-purple-400">isSmallScreen</code>), tapping a row expands criterion values (single-row accordion via <code className="text-xs font-mono text-purple-400">expandedProfileId</code>) with zero layout shift.
                                         </li>
                                         <li>
+                                            <span className="text-white font-semibold block">Label-Family Matching &amp; Lineage Micro-Receipt (v50.1)</span>
+                                            Slot #1 (<code>LABEL</code>) checks canonical slug equality first and falls back to verified parent/sub-imprint or non-conglomerate sibling label families (showing e.g. <code>Fueled By Ramen (via Atlantic)</code> in the existing tooltip). When a Marker shares a verified human link (shared member, shared producer, studio production link, or artist-founded label), one quiet governed <code>text-[10px] font-mono</code> micro-receipt line with a <code>6px</code> accent dot renders directly below that Marker row (zero added height when absent).
+                                        </li>
+                                        <li>
                                             <span className="text-white font-semibold block">Inline Marker Dismissal &amp; Print Safeguard</span>
                                             Hovering (desktop) or expanding (mobile) a row reveals a subtle <span className="material-symbols-outlined !text-[12px]">close</span> button (<code>Remove Marker</code>) beside the hit count. Hitting the 5-marker cap dispatches <code className="text-xs font-mono text-purple-400">open-taste-modal</code> to open the Markers modal. Zine print preserves solid bar fills via <code>.zine-print-marker-bar</code>.
                                         </li>
@@ -7535,6 +7539,10 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                                         <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
                                                         <div className="h-1.5 bg-transparent border border-[#52525b] border-solid" />
                                                         <div className="h-1.5 bg-[#a855f7] border border-[#a855f7]" />
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 leading-tight pt-0.5 truncate">
+                                                        <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[#a855f7]" />
+                                                        <span className="truncate">Shared member: Mike Kinsella</span>
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-col gap-1">

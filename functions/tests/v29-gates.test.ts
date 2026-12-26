@@ -22,6 +22,9 @@ describe('Architecture V29: Read/Write Gates & Border-Town Slug Resolution', () 
         origin: 'La Calamine, Belgium / Kelmis, Germany'
       },
       imageUrl: 'https://example.com/nasty.jpg',
+      memberSlugs: [],
+      producers: [],
+      producerSlugs: [],
       sonicDna: {
         aggression: 10,
         atmosphere: 2,
@@ -104,6 +107,9 @@ describe('Architecture V29: Read/Write Gates & Border-Town Slug Resolution', () 
           summary: 'Nasum was an influential grindcore band from Örebro, Sweden.',
           details: { genre: 'Grindcore', style: 'Blast Beat' },
           imageUrl: 'https://example.com/nasum.jpg',
+          memberSlugs: [],
+          producers: [],
+          producerSlugs: [],
           sonicDna: {
             aggression: 10,
             atmosphere: 2,
@@ -131,6 +137,9 @@ describe('Architecture V29: Read/Write Gates & Border-Town Slug Resolution', () 
           summary: 'Thin bio',
           details: { genre: 'Hardcore', style: 'Heavy' },
           imageUrl: 'https://example.com/nasty.jpg',
+          memberSlugs: [],
+          producers: [],
+          producerSlugs: [],
           sonicDna: {
             aggression: 10,
             atmosphere: 2,

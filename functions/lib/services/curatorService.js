@@ -13,6 +13,7 @@ const genreNormalization_1 = require("../shared/genreNormalization");
 const labelNormalization_1 = require("../shared/labelNormalization");
 const multiSceneUtils_1 = require("../shared/multiSceneUtils");
 const gravity_1 = require("../shared/gravity");
+const ontology_1 = require("../shared/ontology");
 const cacheQualification_1 = require("./cacheQualification");
 const originGeoVerifier_1 = require("./originGeoVerifier");
 exports.GEMINI_FLASH_MODEL = process.env.GEMINI_FLASH_MODEL || "gemini-3.6-flash";
@@ -980,7 +981,7 @@ CRITICAL RULES (non-negotiable):
     }
 };
 exports.validateSeedOriginBackend = validateSeedOriginBackend;
-const generateRootsBreakdownBackend = async (artists, detailsCacheEntries, usageCollector, filters, labelRosterLines, existingSceneNames, bridgeEditorialContext) => {
+const generateRootsBreakdownBackend = async (artists, detailsCacheEntries, usageCollector, filters, labelRosterLines, existingSceneNames, bridgeEditorialContext, verifiedOntologyReceipts) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
         throw new Error("GEMINI_API_KEY is not defined in environment secrets.");
@@ -1049,10 +1050,42 @@ NEGATIVE CONSTRAINT: NEVER use em-dashes or long hyphens for dramatic effect or 
             return `\n\nBRIDGE SCENE EDITORIAL FOCUS (THIS CHAPTER IS A CROSSOVER SCENE ON A MULTI-SCENE BOARD):\n${siblingLine}\n- KEEP THE EXACT SAME 2 AM CURATOR VOICE, RHYTHM, AND PROSE FLOW as a standalone Roots Breakdown (short punchy paragraphs, **bold** on first mention, bulleted cross-referencing where natural, zero em-dashes). Do NOT write a clipped or robotic summary.\n- SKIP THE MACRO PREAMBLE: Do NOT open with a "two separate worlds" introduction, and do NOT recap the standalone careers, home scenes, or core circles of already-covered acts${dupClause}. Let this chapter be naturally tighter and more focused purely because it stays in the overlap.\n- STAY LASER-FOCUSED ON THE CROSSOVER MIDDLE GROUND: Open directly inside the hybrid territory where these worlds collide. Center your narrative on the net-new crossover artists${crossoverArtistsClause} and crossover or shared labels${crossoverLabelsClause}, tracing how their riffs, production, tempo, atmosphere, personnel, or label/touring circuits physically fuse the two aesthetics.\n- FULL TOOLTIP COVERAGE STILL MANDATORY: Keep your artistSnippets array complete for EVERY seed artist, EVERY satellite artist (including duplicated acts), and EVERY record label in this scene so map tooltips remain whole whenever a listener reveals duplicates.`;
         })()
         : '';
-    const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}${existingSceneNamesConstraint}${bridgeEditorialDirective}
+    const stripMachineOntologySlugs = (entry) => {
+        if (!entry || typeof entry !== 'object')
+            return entry;
+        if (Array.isArray(entry) && entry.length >= 2 && entry[1] && typeof entry[1] === 'object') {
+            const clonedProfile = { ...entry[1] };
+            delete clonedProfile.memberSlugs;
+            delete clonedProfile.producerSlugs;
+            delete clonedProfile.founderSlugs;
+            if (clonedProfile.details && typeof clonedProfile.details === 'object') {
+                const clonedDetails = { ...clonedProfile.details };
+                delete clonedDetails.parentLabelSlug;
+                clonedProfile.details = clonedDetails;
+            }
+            return [entry[0], clonedProfile, ...entry.slice(2)];
+        }
+        const cloned = { ...entry };
+        delete cloned.memberSlugs;
+        delete cloned.producerSlugs;
+        delete cloned.founderSlugs;
+        if (cloned.details && typeof cloned.details === 'object') {
+            const clonedDetails = { ...cloned.details };
+            delete clonedDetails.parentLabelSlug;
+            cloned.details = clonedDetails;
+        }
+        return cloned;
+    };
+    const promptDetailsEntries = Array.isArray(detailsCacheEntries)
+        ? detailsCacheEntries.map(stripMachineOntologySlugs)
+        : detailsCacheEntries;
+    const ontologyReceiptsSection = Array.isArray(verifiedOntologyReceipts) && verifiedOntologyReceipts.length > 0
+        ? `\n\nVERIFIED SCENE LINEAGE RECEIPTS (Confirmed human, studio, and label-family facts; weave naturally into editorialMarkdown and artistSnippets where relevant without listing them mechanically; NEVER invent unverified personnel or label ties):\n${verifiedOntologyReceipts.slice(0, 8).join('\n')}`
+        : '';
+    const prompt = `Write the Roots Breakdown for these seed artists: ${artists.replace(/::/g, ', ')}.${coAnchorMandate}${labelRosterSection}${existingSceneNamesConstraint}${bridgeEditorialDirective}${ontologyReceiptsSection}
 
 Here is the fully enriched context of all nodes (seeds, deep cuts, and record labels) in their generated ecosystem:
-${JSON.stringify(detailsCacheEntries, null, 2)}`;
+${JSON.stringify(promptDetailsEntries, null, 2)}`;
     const responseSchema = {
         type: genai_1.Type.OBJECT,
         properties: {
@@ -1441,6 +1474,18 @@ FORMATTING & EDITORIAL RULES (Rule 24 & Rule 44 — non-negotiable):
 - NEGATIVE CONSTRAINT: NEVER use em-dashes (—) or long hyphens for dramatic effect or clause separation. Use standard editorial punctuation (commas, colons, or semicolons).
 - CROSS-SCENE BRIDGES (STRICT GENUINE LINEAGE ONLY — ZERO CONTRAST BRIDGES): Deterministic 'identity' bridges (exact same artist/label appearing in both scenes) are ALREADY computed automatically and listed below. Do NOT repeat those identity pairs. Return up to 5 NEW 'sonic_lineage' bridges where 'sourceCanonicalId' !== 'targetCanonicalId' and 'sourceSceneId' !== 'targetSceneId', referencing exact IDs from the provided rosters. Every 'sonic_lineage' bridge MUST reflect genuine musical, touring, record label, shared-personnel, regional-scene, or direct sonic-influence lineage. STRICTLY FORBIDDEN: NEVER create contrast, opposite, foil, counterweight, antithesis, juxtaposition, or polarity bridges (e.g., never connect unrelated artists just because one is aggressive and the other is atmospheric or pop). Thematic contrast belongs ONLY in the Overarching Zine editorial prose, NEVER as graph edges. On 3+ scene boards, bridge ONLY the scene pairs that genuinely connect (e.g., bridging a crossover scene to each movement it touches while leaving two unrelated outer scenes unbridged), and returning [] or fewer bridges is strictly better than forcing a weak or contrived link.
 - Each bridge's 'forwardContext' and 'inverseContext' MUST be a concise 3-to-8 word directional verb/prepositional predicate phrase OMITTING both endpoint names (Rule 26) that describes real lineage (e.g., "passed the melodic post-hardcore torch to" / "inherited the melodic post-hardcore blueprint from", "released formative early records on" / "championed the early catalog of", "shared underground touring bills with"). Never output generic "is connected to" and NEVER output contrast, opposite, foil, counterweight, or polarity predicates.`;
+    const allSceneNodes = scenes.flatMap((s) => (Array.isArray(s?.graphData?.nodes) ? s.graphData.nodes : []));
+    const projectOntologyReceipts = (0, ontology_1.computeProjectOntologyReceipts)({
+        nodes: allSceneNodes,
+        detailsCache: detailsCache || {},
+        scenes,
+        maxReceipts: 10,
+        prioritizeCrossScene: true,
+    });
+    const ontologyReceiptLines = (0, ontology_1.formatOntologyReceiptsForPrompt)(projectOntologyReceipts, 10);
+    const ontologyReceiptsBlock = ontologyReceiptLines.length > 0
+        ? `\n\nVERIFIED CROSS-SCENE & PROJECT LINEAGE RECEIPTS (Confirmed human, studio, and label-family facts; use to ground overarchingRationale and genuine sonic_lineage crossSceneBridges; NEVER fabricate links):\n${ontologyReceiptLines.join("\n")}`
+        : "";
     const prompt = `Synthesize the Overarching Zine Editorial and Cross-Scene Bridges across these ${scenes.length} Scenes:
 
 ${JSON.stringify(sceneSummaries, null, 2)}
@@ -1453,7 +1498,7 @@ ${JSON.stringify(deterministicBridges.map((b) => ({
         targetCanonicalId: b.targetCanonicalId,
         bridgeType: b.bridgeType,
         forwardContext: b.forwardContext,
-    })), null, 2)}`;
+    })), null, 2)}${ontologyReceiptsBlock}`;
     const executeOverarchingSynthesis = async (model, thinkingLevel, timeoutMs, promptContents = prompt) => {
         const ai = new genai_1.GoogleGenAI({
             apiKey,
@@ -2458,6 +2503,11 @@ exports.ARTIST_NODE_DETAILS_SCHEMA = {
             items: { type: genai_1.Type.STRING },
             description: "MANDATORY list of authentic current or historical members with instruments/roles in parentheses: 'Name (Instrument/Role)' e.g. 'Billie Joe Armstrong (Lead Vocals, Guitar)'. For solo artists, list the artist's full name and their roles: 'Name (Lead Vocals, Primary Instruments/Roles)' e.g. 'Jeff Buckley (Lead Vocals, Guitar)', 'PJ Harvey (Vocals, Guitar, Autoharp)'. Obscure underground acts with zero verifiable lineup history may return an honest []."
         },
+        producers: {
+            type: genai_1.Type.ARRAY,
+            items: { type: genai_1.Type.STRING },
+            description: "Array of 0 to 4 defining studio producers or recording engineers who shaped the artist's landmark studio records (plain names only, no roles or years, e.g. ['Steve Albini', 'Kurt Ballou']). Return an honest [] when unknown or purely self-produced. NEVER include the artist's own name or placeholder strings like 'Self-produced', 'Various', or 'Unknown'."
+        },
         details: {
             type: genai_1.Type.OBJECT,
             properties: {
@@ -2573,7 +2623,7 @@ exports.ARTIST_NODE_DETAILS_SCHEMA = {
             required: ["aggression", "atmosphere", "melody", "experimentation", "electronic", "drive"]
         }
     },
-    required: ["summary", "details", "discography", "essentialAlbums", "members", "recommendationReason", "youtubeSearchQuery", "sonicDna"]
+    required: ["summary", "details", "discography", "essentialAlbums", "members", "producers", "recommendationReason", "youtubeSearchQuery", "sonicDna"]
 };
 exports.LABEL_NODE_DETAILS_SCHEMA = {
     type: genai_1.Type.OBJECT,
@@ -2586,6 +2636,11 @@ exports.LABEL_NODE_DETAILS_SCHEMA = {
             type: genai_1.Type.ARRAY,
             items: { type: genai_1.Type.STRING },
             description: "Key founders, executives, or notable personnel of this label. Grounding guard: Only include verified personnel. If uncertain, return []."
+        },
+        founders: {
+            type: genai_1.Type.ARRAY,
+            items: { type: genai_1.Type.STRING },
+            description: "Array of 0 to 3 verified founders of this record label (plain names only, no roles or years, e.g. ['Ian MacKaye', 'Jeff Nelson']). Return an honest [] if unknown."
         },
         details: {
             type: genai_1.Type.OBJECT,
@@ -2600,13 +2655,18 @@ exports.LABEL_NODE_DETAILS_SCHEMA = {
                     description: "Origin in 'City, Country' format when a well-established hometown city is known (e.g. 'Baltimore, USA'), or 'Country' alone (e.g. 'France') when no specific hometown city is established. NEVER guess a city or substitute a founder's or member's name."
                 },
                 founded: { type: genai_1.Type.STRING },
+                parentLabel: {
+                    type: genai_1.Type.STRING,
+                    nullable: true,
+                    description: "Canonical parent label or imprint group (e.g. 'Warner Music Group', 'Beggars Group', 'Sub Pop'), or null if independent or unknown. NEVER output 'Independent', 'None', 'Unknown', or the label itself."
+                },
                 notableArtists: {
                     type: genai_1.Type.ARRAY,
                     items: { type: genai_1.Type.STRING },
                     description: "Array of 2 to 6 authentic artist names signed to or released by this label. NEVER output sentences or phrases. If uncertain, return []."
                 }
             },
-            required: ["genre", "origin", "founded", "notableArtists"]
+            required: ["genre", "origin", "founded", "parentLabel", "notableArtists"]
         },
         links: {
             type: genai_1.Type.ARRAY,
@@ -2649,7 +2709,7 @@ exports.LABEL_NODE_DETAILS_SCHEMA = {
             description: "A guaranteed-non-null search query string."
         }
     },
-    required: ["summary", "details", "discography", "recommendationReason", "youtubeSearchQuery"]
+    required: ["summary", "details", "discography", "founders", "recommendationReason", "youtubeSearchQuery"]
 };
 const getNodeDetailsSchema = (nodeType) => {
     const isLabel = String(nodeType || '').toLowerCase() === 'label';
@@ -3294,6 +3354,15 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
     if (isLabelNode) {
         delete hydratedDetails.sonicDna;
         delete hydratedDetails.essentialAlbums;
+        delete hydratedDetails.memberSlugs;
+        delete hydratedDetails.producers;
+        delete hydratedDetails.producerSlugs;
+        const labelCanonicalForOntology = (0, exports.normalizeLabelId)(hydratedDetails.details.artist || searchArtistName || node.id);
+        const labelOntology = (0, ontology_1.sanitizeLabelOntology)(hydratedDetails.details.parentLabel, details.founders, labelCanonicalForOntology);
+        hydratedDetails.details.parentLabel = labelOntology.parentLabel;
+        hydratedDetails.details.parentLabelSlug = labelOntology.parentLabelSlug;
+        hydratedDetails.founders = labelOntology.founders;
+        hydratedDetails.founderSlugs = labelOntology.founderSlugs;
     }
     else {
         const cleanedSonicDna = (0, gravity_1.sanitizeSonicDna)(details.sonicDna);
@@ -3303,6 +3372,15 @@ const fetchNodeDetailsBackend = async (node, graphData, seedArtists, originHint,
         else {
             delete hydratedDetails.sonicDna;
         }
+        const artistDisplayForOntology = sanitizeString(hydratedDetails.details.artist || searchArtistName);
+        hydratedDetails.memberSlugs = (0, ontology_1.derivePersonSlugs)(rawMembers, artistDisplayForOntology);
+        const producerOntology = (0, ontology_1.sanitizeProducersList)(details.producers, artistDisplayForOntology);
+        hydratedDetails.producers = producerOntology.producers;
+        hydratedDetails.producerSlugs = producerOntology.producerSlugs;
+        delete hydratedDetails.founders;
+        delete hydratedDetails.founderSlugs;
+        delete hydratedDetails.details.parentLabel;
+        delete hydratedDetails.details.parentLabelSlug;
     }
     const groundingChunks = lastResponse?.candidates?.[0]?.groundingMetadata?.groundingChunks;
     if (groundingChunks && Array.isArray(groundingChunks)) {

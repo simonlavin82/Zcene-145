@@ -168,6 +168,34 @@ const isCatalogVerifiedArtist = (profile) => {
     return (0, genreNormalization_1.isPreRecordingClassicalComposer)(genreStr, foundedStr);
 };
 exports.isCatalogVerifiedArtist = isCatalogVerifiedArtist;
+const isNonEmptyStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim().length > 0);
+const hasValidParentLabelField = (detailsObj) => {
+    if (!detailsObj || typeof detailsObj !== 'object')
+        return false;
+    if (!Object.prototype.hasOwnProperty.call(detailsObj, 'parentLabel'))
+        return false;
+    const parent = detailsObj.parentLabel;
+    if (parent !== null && (typeof parent !== 'string' || parent.trim().length === 0)) {
+        return false;
+    }
+    const slug = detailsObj.parentLabelSlug;
+    if (slug !== undefined && slug !== null && (typeof slug !== 'string' || slug.trim().length === 0)) {
+        return false;
+    }
+    return true;
+};
+const hasValidOntologyFields = (profile, isLabel) => {
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile))
+        return false;
+    if (isLabel) {
+        return (isNonEmptyStringArray(profile.founders) &&
+            isNonEmptyStringArray(profile.founderSlugs) &&
+            hasValidParentLabelField(profile.details));
+    }
+    return (isNonEmptyStringArray(profile.memberSlugs) &&
+        isNonEmptyStringArray(profile.producers) &&
+        isNonEmptyStringArray(profile.producerSlugs));
+};
 const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEntityId, options) => {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile))
         return false;
@@ -217,6 +245,9 @@ const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEn
             return false;
         }
         if (!(0, gravity_1.sanitizeSonicDna)(profile.sonicDna)) {
+            return false;
+        }
+        if (!hasValidOntologyFields(profile, false)) {
             return false;
         }
         const imageUrl = typeof profile.imageUrl === 'string'
@@ -276,6 +307,9 @@ const isFullyQualifiedEntityProfile = (profile, isLabel = false, expectedIsoOrEn
         }
     }
     else {
+        if (!hasValidOntologyFields(profile, true)) {
+            return false;
+        }
         // Labels require non-empty notableArtists if requireMembersAndPeers is enabled
         if (options?.requireMembersAndPeers) {
             const notableArtists = profile.details?.notableArtists ?? profile.notableArtists;
@@ -340,6 +374,7 @@ const qualifyCacheEntry = (data, seedId) => {
         (trimmedImageUrl.length > 0 && !(0, exports.isDisallowedArtistImageHost)(trimmedImageUrl)) ||
         hasTerminalScrapeMissImage(profile);
     const hasSonicDna = isLabel || Boolean((0, gravity_1.sanitizeSonicDna)(profile?.sonicDna));
+    const hasOntology = hasValidOntologyFields(profile, isLabel);
     if (!hasBio)
         missing.push('bio');
     if (!hasGenre)
@@ -350,6 +385,8 @@ const qualifyCacheEntry = (data, seedId) => {
         missing.push('imageUrl');
     if (!hasSonicDna)
         missing.push('sonicDna');
+    if (!hasOntology)
+        missing.push('ontology');
     if (isProseFallback)
         missing.push('recommendationReason');
     if (hasInvalidDiscography)
@@ -369,19 +406,20 @@ const qualifyCacheEntry = (data, seedId) => {
         hasStyle &&
         hasImage &&
         hasSonicDna &&
+        hasOntology &&
         !isProseFallback &&
         !hasInvalidDiscography &&
         !hasOriginMismatch;
     let verdict;
     if (isFullyQualified)
         verdict = 'TOPOLOGY_HIT';
-    else if (!isDegradedDoc && isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch)
+    else if (!isDegradedDoc && isStructurallyUsable && hasSonicDna && hasOntology && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch)
         verdict = 'USABLE_STALE';
     else
         verdict = 'STUB';
     return {
         verdict,
-        isStructurallyUsable: !isDegradedDoc && isStructurallyUsable && hasSonicDna && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
+        isStructurallyUsable: !isDegradedDoc && isStructurallyUsable && hasSonicDna && hasOntology && !isProseFallback && !hasInvalidDiscography && !hasOriginMismatch,
         isFullyQualified,
         missing,
     };

@@ -224,6 +224,9 @@ describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
         youtubeSearchQuery: 'Hey Mercedes Indie Rock official music video',
         recommendationReason: 'Essential Midwest emo crossover bridge sharing Polyvinyl lineage.',
         members: ['Bob Nanna (Lead Vocals, Guitar)', 'Todd Bell (Bass)', 'Damon Atkinson (Drums)'],
+        memberSlugs: ['bob-nanna', 'todd-bell', 'damon-atkinson'],
+        producers: ['J. Robbins'],
+        producerSlugs: ['j-robbins'],
         discography: [{ albumName: 'Everynight Fire Works', releaseYear: '2001', itunesCollectionId: 123456 }],
         details: {
           artist: 'Hey Mercedes',
@@ -263,6 +266,9 @@ describe('Column 3 Idempotent Claim Lock & Dynamic Cooldown', () => {
         youtubeSearchQuery: 'Mouthpiece Hardcore Punk official music video',
         recommendationReason: 'Definitive early-90s New Jersey youth crew revival catalyst.',
         members: ['Tim McMahon (Lead Vocals)', 'Petealy (Guitar)'],
+        memberSlugs: ['tim-mcmahon', 'petealy'],
+        producers: [],
+        producerSlugs: [],
         discography: [{ albumName: 'What Was Said', releaseYear: '1995' }],
         details: {
           artist: 'Mouthpiece',

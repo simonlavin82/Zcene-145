@@ -784,6 +784,9 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
           notableArtists: ['Trapped Under Ice', 'Angel Du$t', 'Fiddlehead'],
         },
         members: ['Brendan Yates (Vocals)', 'Franz Lyons (Bass)'],
+        memberSlugs: ['brendan-yates', 'franz-lyons'],
+        producers: ['Mike Elizondo'],
+        producerSlugs: ['mike-elizondo'],
         discography: [{ albumName: 'Glow On', releaseYear: '2021' }],
         links: [{ site: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Turnstile_(band)' }],
         recommendationReason:
@@ -860,8 +863,12 @@ describe('V49.0 Phase 1: Gravity Data Layer (sonicDna + Shared Gravity Math)', (
           genre: 'Hardcore / Metal',
           origin: 'New York, United States',
           founded: '1980',
+          parentLabel: null,
+          parentLabelSlug: null,
           notableArtists: ['Turnstile', 'Slipknot', 'Type O Negative'],
         },
+        founders: [],
+        founderSlugs: [],
         discography: [],
         recommendationReason: 'Key crossover label that bridged underground heavy scenes with global reach.',
       };

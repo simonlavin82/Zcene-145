@@ -26,6 +26,7 @@ const errorTranslationLayer_1 = require("./services/errorTranslationLayer");
 const curatorService_1 = require("./services/curatorService");
 const cacheQualification_1 = require("./services/cacheQualification");
 const isoCountries_1 = require("./shared/isoCountries");
+const ontology_1 = require("./shared/ontology");
 const genreNormalization_1 = require("./shared/genreNormalization");
 const executeCurationPipeline_1 = require("./executeCurationPipeline");
 const routerStubService_1 = require("./services/routerStubService");
@@ -685,6 +686,16 @@ function validateArtistDetailsSchema(artistId, details, expectedIso) {
     if (!(0, gravity_1.sanitizeSonicDna)(details.sonicDna)) {
         throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.sonicDna is missing or invalid (6 integer axes 1..10 required) for artist: ${artistId}`);
     }
+    // Verify Tier 1 ontology fields (v50.1: honest [] accepted, missing/non-array rejected)
+    if (!Array.isArray(details.memberSlugs)) {
+        throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.memberSlugs is missing or not an array for artist: ${artistId}`);
+    }
+    if (!Array.isArray(details.producers)) {
+        throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.producers is missing or not an array for artist: ${artistId}`);
+    }
+    if (!Array.isArray(details.producerSlugs)) {
+        throw new Error(`[Schema Sanity Check / Rule 40] detailsCache.producerSlugs is missing or not an array for artist: ${artistId}`);
+    }
     if (!(0, cacheQualification_1.isFullyQualifiedEntityProfile)(details, false, lockIso, { requireVerifiedCatalog: true })) {
         throw new Error(`[Schema Sanity Check / Rule 40] detailsCache failed V33 isFullyQualifiedEntityProfile / catalog verification check for artist: ${artistId}`);
     }
@@ -748,6 +759,14 @@ function normalizeDetailsForWrite(details) {
         return details;
     const { _isReadOnly, ...rest } = details;
     delete rest.essentialAlbums;
+    delete rest.founders;
+    delete rest.founderSlugs;
+    if (rest.details && typeof rest.details === 'object') {
+        const cleanInner = { ...rest.details };
+        delete cleanInner.parentLabel;
+        delete cleanInner.parentLabelSlug;
+        rest.details = cleanInner;
+    }
     return {
         ...rest,
         imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
@@ -1093,16 +1112,22 @@ function sanitizeLabelProfile(details) {
     let parsed = typeof details === 'string' ? JSON.parse(details) : details;
     if (!parsed || typeof parsed !== 'object')
         return null;
+    const labelIdHint = (0, curatorService_1.normalizeLabelId)(parsed.details?.artist || parsed.artist || parsed.name || '');
+    const labelOntology = (0, ontology_1.sanitizeLabelOntology)(parsed.details?.parentLabel, parsed.founders, labelIdHint);
     const cleanDetails = {
         genre: parsed.details?.genre || null,
         origin: parsed.details?.origin || null,
         founded: parsed.details?.founded || null,
+        parentLabel: labelOntology.parentLabel,
+        parentLabelSlug: labelOntology.parentLabelSlug,
         notableArtists: (0, curatorService_1.sanitizeNotableArtists)(parsed.details?.notableArtists),
     };
     return {
         summary: (0, genreNormalization_1.stripEmDashes)(parsed.summary || parsed.bio || parsed.description || ""),
         imageUrl: null,
         details: cleanDetails,
+        founders: labelOntology.founders,
+        founderSlugs: labelOntology.founderSlugs,
         discography: Array.isArray(parsed.discography)
             ? parsed.discography.map((album) => ({
                 albumName: (0, curatorService_1.sanitizeAlbumName)(album?.albumName, cleanDetails.notableArtists),
@@ -3098,7 +3123,13 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         finalGraph,
                         existingProjectScenes,
                     });
-                    const rootBreakdownPayload = await (0, curatorService_1.generateRootsBreakdownBackend)(inputPayload.artists, detailsCacheEntries, usageCollector, inputPayload.filters, labelRosterLines, existingBoardSceneNames, bridgeEditorialContext);
+                    const sceneOntologyReceipts = (0, ontology_1.computeProjectOntologyReceipts)({
+                        nodes: Array.isArray(finalGraph.nodes) ? finalGraph.nodes : [],
+                        detailsCache: detailsCacheEntries,
+                        maxReceipts: 8,
+                    });
+                    const verifiedOntologyLines = (0, ontology_1.formatOntologyReceiptsForPrompt)(sceneOntologyReceipts, 8);
+                    const rootBreakdownPayload = await (0, curatorService_1.generateRootsBreakdownBackend)(inputPayload.artists, detailsCacheEntries, usageCollector, inputPayload.filters, labelRosterLines, existingBoardSceneNames, bridgeEditorialContext, verifiedOntologyLines);
                     if (rootBreakdownPayload) {
                         rootBreakdownStr = rootBreakdownPayload.editorialMarkdown;
                         finalGraph.synthesisRationale = rootBreakdownStr;

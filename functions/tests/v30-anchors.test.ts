@@ -250,6 +250,9 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
         { albumName: 'Drives Out East', releaseYear: '2021' }
       ],
       members: [{ name: 'Joey Chiaramonte', role: 'Vocals' }],
+      memberSlugs: ['joey-chiaramonte'],
+      producers: [],
+      producerSlugs: [],
       recommendationReason: 'Carries the Long Island melodic hardcore and Pure Noise Records lineage into the 2020s.',
       imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/koyo.jpg',
       sonicDna: {
@@ -337,8 +340,12 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
           genre: 'Punk / Hardcore / Emo',
           origin: 'Berkeley, California, United States',
           founded: '2009',
+          parentLabel: null,
+          parentLabelSlug: null,
           notableArtists: ['Knuckle Puck', 'The Story So Far', 'Koyo', 'Drain']
         },
+        founders: ['Jake Round'],
+        founderSlugs: ['jake-round'],
         discography: [],
         imageUrl: null,
         recommendationReason: 'Anchored the modern West Coast pop-punk and melodic hardcore revival with an influential roster.'
@@ -374,6 +381,9 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
           'Mike Dirnt (Bass, Backing Vocals)',
           'Tré Cool (Drums, Percussion)'
         ],
+        memberSlugs: ['billie-joe-armstrong', 'mike-dirnt', 'tre-cool'],
+        producers: ['Rob Cavallo'],
+        producerSlugs: ['rob-cavallo'],
         recommendationReason: 'Pioneered pop-punk mainstream renaissance in 1994.',
         imageUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Music/greenday.jpg',
         sonicDna: {
@@ -421,6 +431,9 @@ describe('Architecture V35: 3-Tier Anchor System & Deep Cut Anti-Pollution Gates
           },
           discography: [],
           members: [],
+          memberSlugs: [],
+          producers: [],
+          producerSlugs: [],
           recommendationReason: 'Crucial underground Richmond DIY hardcore contributor.',
           imageUrl: 'not-found',
           sonicDna: {

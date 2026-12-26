@@ -418,7 +418,10 @@ describe('Architecture V40: Instant 30-Second iTunes Audio Previews', () => {
         experimentation: 5,
         electronic: 2,
         drive: 9
-      }
+      },
+      memberSlugs: [],
+      producers: [],
+      producerSlugs: [],
     };
 
     it('qualifies artist profile with itunesArtistId and previewUrl present', () => {

@@ -13,6 +13,7 @@ const cacheQualification_1 = require("./services/cacheQualification");
 const originGeoVerifier_1 = require("./services/originGeoVerifier");
 const routerStubService_1 = require("./services/routerStubService");
 const artistSearchTokens_1 = require("./shared/artistSearchTokens");
+const ontology_1 = require("./shared/ontology");
 const tokenWallet_1 = require("./tokenWallet");
 function isFirestoreSentinel(obj) {
     if (!obj || typeof obj !== 'object')
@@ -52,6 +53,14 @@ function normalizeDetailsForWrite(details) {
         return details;
     const { _isReadOnly, ...rest } = details;
     delete rest.essentialAlbums;
+    delete rest.founders;
+    delete rest.founderSlugs;
+    if (rest.details && typeof rest.details === 'object') {
+        const cleanInner = { ...rest.details };
+        delete cleanInner.parentLabel;
+        delete cleanInner.parentLabelSlug;
+        rest.details = cleanInner;
+    }
     return {
         ...rest,
         imageUrl: (typeof details.imageUrl === 'string') ? details.imageUrl : ""
@@ -64,16 +73,22 @@ function sanitizeLabelProfile(details) {
     if (!parsed || typeof parsed !== 'object')
         return null;
     const stripEmDashes = (text) => typeof text === 'string' ? text.replace(/\u2014/g, ', ').replace(/\s+,/g, ',') : '';
+    const labelIdHint = (0, curatorService_1.normalizeLabelId)(parsed.details?.artist || parsed.artist || parsed.name || '');
+    const labelOntology = (0, ontology_1.sanitizeLabelOntology)(parsed.details?.parentLabel, parsed.founders, labelIdHint);
     const cleanDetails = {
         genre: parsed.details?.genre || null,
         origin: parsed.details?.origin || null,
         founded: parsed.details?.founded || null,
+        parentLabel: labelOntology.parentLabel,
+        parentLabelSlug: labelOntology.parentLabelSlug,
         notableArtists: (0, curatorService_1.sanitizeNotableArtists)(parsed.details?.notableArtists),
     };
     return {
         summary: stripEmDashes(parsed.summary || parsed.bio || parsed.description || ""),
         imageUrl: null,
         details: cleanDetails,
+        founders: labelOntology.founders,
+        founderSlugs: labelOntology.founderSlugs,
         discography: Array.isArray(parsed.discography)
             ? parsed.discography.map((album) => ({
                 albumName: (0, curatorService_1.sanitizeAlbumName)(album?.albumName, cleanDetails.notableArtists),
@@ -254,6 +269,9 @@ exports.healOrphanedAsset = (0, https_1.onCall)({
             delete synthesizedDetails.details.style;
             delete synthesizedDetails.details.labels;
             delete synthesizedDetails.sonicDna;
+            delete synthesizedDetails.memberSlugs;
+            delete synthesizedDetails.producers;
+            delete synthesizedDetails.producerSlugs;
             const synthesizedLabelId = (0, curatorService_1.normalizeLabelId)(cleanTitle);
             if (synthesizedLabelId && (canonicalId === 'century' || synthesizedLabelId === 'century-media' || synthesizedLabelId.startsWith(canonicalId + '-'))) {
                 canonicalId = synthesizedLabelId;

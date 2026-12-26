@@ -77,8 +77,15 @@ export interface NodeDetails {
     founded?: string;
     labels?: string[];
     notableArtists?: string[];
+    parentLabel?: string | null;
+    parentLabelSlug?: string | null;
   };
   members?: string[];
+  memberSlugs?: string[];
+  producers?: string[];
+  producerSlugs?: string[];
+  founders?: string[];
+  founderSlugs?: string[];
   links: Array<{
     site: string;
     url: string | null;
@@ -557,6 +564,9 @@ export interface TasteProfile {
   favoriteOrigin: string;
   eraMin: number | null;
   eraMax: number | null;
+  seedArtistId?: string;
+  lineageMembers?: Array<{ slug: string; name: string }>;
+  lineageProducers?: Array<{ slug: string; name: string }>;
 }
 
 export type UserTaste = TasteProfile[];

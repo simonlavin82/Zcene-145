@@ -364,6 +364,9 @@ Key stylistic traits include:
           notableArtists: ['Peer One', 'Peer Two'],
         },
         members: ['Alex (Vocals)'],
+        memberSlugs: ['alex'],
+        producers: [],
+        producerSlugs: [],
         discography: [
           { albumName: 'One', releaseYear: '1996' },
           { albumName: 'Two', releaseYear: '1998' },
@@ -576,6 +579,9 @@ Key stylistic traits include:
         itunesScrapeVersion: 4,
         discography: [{ albumName: 'Savage Sinusoid', releaseYear: '2017' }],
         members: ['Gautier Serre (Programming)'],
+        memberSlugs: ['gautier-serre'],
+        producers: [],
+        producerSlugs: [],
         notableArtists: ['Ruby My Dear', 'Venetian Snares'],
         sonicDna: { aggression: 8, atmosphere: 7, melody: 5, experimentation: 10, electronic: 9, drive: 8 },
         details: {

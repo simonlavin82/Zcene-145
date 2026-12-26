@@ -44,6 +44,13 @@ import {
 } from '../services/itunesPreviewService';
 import { GravityReadout, resolveDisplayedCardGravity, type DisplayedCardGravity } from './GravityReadout';
 import { normalizeGravityEntityId, type RankedGravityTargetRoot } from '../shared/gravity';
+import {
+    evaluateMarkerOntologyMatch,
+    extractPersonDisplayName,
+    normalizePersonSlug,
+    isCrossEntityMatchablePersonSlug,
+    type MarkerLineageReceipt,
+} from '../shared/ontology';
 const EMPTY_GRAVITY_OVERRIDES: Record<string, string> = Object.freeze({});
 const SENTINEL_INSIGHT = 'No insight provided.';
 const DISCOGRAPHY_INITIAL_CAP = 5;
@@ -860,6 +867,7 @@ interface ProfileRowProps {
         matches: number;
         totalActive: number;
         criteria: Array<{ id: string; name: string; active: boolean; matched: boolean; value: string }>;
+        lineageHits?: MarkerLineageReceipt[];
     };
     colorHex: string;
     isSmallScreen: boolean;
@@ -961,6 +969,22 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, isSmallScreen, 
                     );
                 })}
             </div>
+            {Array.isArray(data.lineageHits) && data.lineageHits.length > 0 && (
+                <div
+                    data-testid={`marker-lineage-receipt-${data.profile.id}`}
+                    className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 leading-tight pt-0.5 truncate"
+                    title={data.lineageHits.map((h) => h.label).join(' · ')}
+                >
+                    <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: colorHex }}
+                    />
+                    <span className="truncate">
+                        {data.lineageHits[0].label}
+                        {data.lineageHits.length > 1 ? ` +${data.lineageHits.length - 1}` : ''}
+                    </span>
+                </div>
+            )}
         </div>
     );
 };
@@ -1124,6 +1148,32 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         const parsedYear = foundedMatch ? parseInt(foundedMatch[0], 10) : null;
         const { eraMin, eraMax } = computeDefaultMarkerEraWindow(parsedYear);
 
+        const seedCanonicalId = normalizeArtistId(node.canonicalId || node.id);
+        const lineageMembers: Array<{ slug: string; name: string }> = [];
+        const seenMemberSlugs = new Set<string>();
+        if (Array.isArray(details?.members)) {
+            for (const m of details.members) {
+                const name = extractPersonDisplayName(typeof m === 'string' ? m : '');
+                const slug = normalizePersonSlug(name);
+                if (!name || !slug || !isCrossEntityMatchablePersonSlug(slug) || seenMemberSlugs.has(slug)) continue;
+                seenMemberSlugs.add(slug);
+                lineageMembers.push({ slug, name });
+                if (lineageMembers.length >= 8) break;
+            }
+        }
+        const lineageProducers: Array<{ slug: string; name: string }> = [];
+        const seenProducerSlugs = new Set<string>();
+        if (Array.isArray(details?.producers)) {
+            for (const p of details.producers) {
+                const name = extractPersonDisplayName(typeof p === 'string' ? p : '');
+                const slug = normalizePersonSlug(name);
+                if (!name || !slug || !isCrossEntityMatchablePersonSlug(slug) || seenProducerSlugs.has(slug)) continue;
+                seenProducerSlugs.add(slug);
+                lineageProducers.push({ slug, name });
+                if (lineageProducers.length >= 4) break;
+            }
+        }
+
         const newProfile: TasteProfile = {
             id: crypto.randomUUID(),
             name: profileName || `Marker ${currentTaste.length + 1}`,
@@ -1134,7 +1184,10 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             style: style,
             favoriteOrigin: origin,
             eraMin,
-            eraMax
+            eraMax,
+            ...(seedCanonicalId ? { seedArtistId: seedCanonicalId } : {}),
+            ...(lineageMembers.length > 0 ? { lineageMembers } : {}),
+            ...(lineageProducers.length > 0 ? { lineageProducers } : {}),
         };
 
         const updatedTaste = [...currentTaste, newProfile];
@@ -1615,11 +1668,23 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             let favOriginMatched = false;
             let eraMatched = false;
 
-            // 1. Match Favorite Label
+            const connectedLabelsList = (associatedLabels || (details?.details as any)?.label || '')
+                .split(',')
+                .map((s: string) => s.trim())
+                .filter(Boolean);
+            const ontologyMatch = evaluateMarkerOntologyMatch({
+                profile,
+                currentNodeId: node.canonicalId || node.id,
+                currentNodeName: getArtistDisplayName(details, node),
+                currentDetails: details,
+                connectedLabelNames: connectedLabelsList,
+                detailsCache: detailsCache || null,
+                graphNodes: graphData?.nodes || [],
+            });
+
+            // 1. Match Favorite Label (direct canonical match OR label-family match)
             if (favLabelActive) {
-                const favLabel = profile.favoriteLabel.toLowerCase().trim();
-                const labelString = (associatedLabels || (details?.details as any)?.label || '').toLowerCase().trim();
-                favLabelMatched = !!labelString && (labelString.includes(favLabel) || favLabel.includes(labelString));
+                favLabelMatched = ontologyMatch.labelMatch.matched;
             }
 
             // 2. Match Favorite Genre
@@ -1699,12 +1764,16 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 }
             }
 
+            const labelTooltipValue = ontologyMatch.labelMatch.isFamilyMatch && ontologyMatch.labelMatch.tooltip
+                ? ontologyMatch.labelMatch.tooltip
+                : (profile.favoriteLabel || '');
+
             const criteria = [
-                { id: 'label', name: 'Label', active: favLabelActive, matched: favLabelMatched, value: profile.favoriteLabel || '' },
+                { id: 'label', name: 'Label', active: favLabelActive, matched: favLabelMatched, value: labelTooltipValue },
                 { id: 'genre', name: 'Genre', active: favGenreActive, matched: favGenreMatched, value: profile.favoriteGenre || '' },
                 { id: 'style', name: 'Style', active: styleActive, matched: styleMatched, value: profile.style || '' },
                 { id: 'origin', name: 'Origin', active: favOriginActive, matched: favOriginMatched, value: profile.favoriteOrigin || '' },
-                { id: 'era', name: 'Era', active: eraActive, matched: eraMatched, value: (profile.eraMin !== null && profile.eraMax !== null) ? `${profile.eraMin} – ${profile.eraMax}` : (profile.eraMin !== null ? `${profile.eraMin}+` : (profile.eraMax !== null ? `Until ${profile.eraMax}` : '')) }
+                { id: 'era', name: 'Era', active: eraActive, matched: eraMatched, value: (profile.eraMin !== null && profile.eraMax !== null) ? `${profile.eraMin} - ${profile.eraMax}` : (profile.eraMin !== null ? `${profile.eraMin}+` : (profile.eraMax !== null ? `Until ${profile.eraMax}` : '')) }
             ];
 
             const totalActive = (favLabelActive ? 1 : 0) + (favGenreActive ? 1 : 0) + (styleActive ? 1 : 0) + (favOriginActive ? 1 : 0) + (eraActive ? 1 : 0);
@@ -1715,10 +1784,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 hasTasteData,
                 totalActive,
                 matches,
-                criteria
+                criteria,
+                lineageHits: ontologyMatch.lineageHits,
             };
         });
-    }, [userTaste, details, node.id, node.label, associatedLabels]);
+    }, [userTaste, details, node.id, node.canonicalId, node.label, associatedLabels, detailsCache, graphData?.nodes]);
 
 
 
@@ -3971,7 +4041,7 @@ export const partitionBlockIndicesIntoThreeColumns = (
     const bestH3 = total - prefix[bestJ];
     const bestMaxH = Math.max(bestH1, bestH2, bestH3);
 
-    if (bestJ === n - 1 && bestH3 < 0.35 * bestMaxH) {
+    if (n >= 5 && bestJ === n - 1 && bestH3 < 0.35 * bestMaxH) {
         let rescueI = bestI;
         let rescueJ = bestJ;
         let bestRescueScore = Infinity;
@@ -3985,6 +4055,9 @@ export const partitionBlockIndicesIntoThreeColumns = (
                 const minH = Math.min(h1, h2, h3);
 
                 if (minH < 0.40 * maxH || maxH > bestMaxH * 1.05) {
+                    continue;
+                }
+                if (h3 > h1 * 1.40) {
                     continue;
                 }
 

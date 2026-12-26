@@ -1421,6 +1421,96 @@ describe('V49.10 Artwork Overscan, Personal Note, Separate CC Credit, Wikidata P
       expect(bh(balancedCut[0])).toBeGreaterThanOrEqual(bh(balancedCut[1]));
       expect(bh(balancedCut[1])).toBeGreaterThanOrEqual(bh(balancedCut[2]));
     });
+
+    it('matches all four /engine Diagnostic #3 fixtures (HW, TK, AF, 4-Blk) without turning 4-block spreads into a Col 3 tower', () => {
+      const harmsWayBlocks = [
+        "Harm's Way chicago powerviolence...",
+        'Nails full of hell aggression...',
+        'Jesus piece xibalba beatdown...',
+        'Code orange vein.fm mathcore...',
+        'Knocked loose incendiary groove...',
+        'Closed Casket Activities label list\n- Item 1\n- Item 2\n- Item 3\n- Item 4',
+        'Closing summary text paragraph.',
+      ];
+      const harmsWayImages = [
+        { url: 'https://example.com/1.jpg' },
+        { url: 'https://example.com/2.jpg' },
+        { url: 'https://example.com/3.jpg' },
+        { url: 'https://example.com/4.jpg' },
+        { url: 'https://example.com/5.jpg' },
+        { url: 'https://example.com/6.jpg' },
+        null,
+      ];
+      expect(partitionBlockIndicesIntoThreeColumns(harmsWayBlocks, harmsWayImages)).toEqual([
+        [0, 1, 2],
+        [3, 4],
+        [5, 6],
+      ]);
+
+      const toKillBlocks = [
+        "To Kill emerged from Rome's blistering straight edge hardcore lineage in the early 2000s, weaponizing heavy metallic breakdowns, fast European thrash tempo, and uncompromising ethical vegan straight edge lyricism. Their relentless tour ethic placed them at the crossroads of European and American hardcore.",
+        'To map their sonic coordinates, look directly to Converge and Integrity. The chaotic dissonance of Salem, Massachusetts and the dark apocalyptic metallic terror of Cleveland provided the bedrock for modern metallic hardcore velocity and explosive live ferocity across continental Europe.',
+        "Meanwhile, melodic hardcore counterweights like Shai Hulud expanded the vocabulary of emotive, intricate guitar counterpoints that influenced Rome's songwriting dynamics.",
+        "European counterparts created a vibrant transatlantic touring network that amplified To Kill's international reach:\n\n- Arkangel defined the Belgian H8000 edge-metal fury that swept across mainland Europe.\n- Maroon brought punishing German metalcore grooves to shared festival stages.\n- Purified in Blood synthesized Norwegian metal velocity with unrelenting hardcore ethics.\n- Sunrise and Born From Pain solidified the Eastern European and Dutch connections.\n- Gather established deep DIY solidarity across underground activist communities.",
+        'Century Media and GSR Music recognized the explosive power of this European movement, signing flagship heavy artists and cementing the distribution pipeline between underground European venues and global festival stages.',
+        'Decades later, the legacy of Rome straight edge endures as proof that urgent hardcore conviction and metallic weight can transcend regional scenes to inspire a global movement.',
+      ];
+      const toKillImages = [
+        { url: 'https://example.com/tk.jpg' },
+        { url: 'https://example.com/cv.jpg' },
+        null,
+        null,
+        { url: 'https://example.com/cm.jpg' },
+        null,
+      ];
+      expect(partitionBlockIndicesIntoThreeColumns(toKillBlocks, toKillImages)).toEqual([
+        [0, 1],
+        [2, 3],
+        [4, 5],
+      ]);
+
+      const americanFootballBlocks = [
+        'Emo was not born in a vacuum; it was a beautiful accident of hardcore kids discovering open tunings and slowing down their heart rates.',
+        'Map the early shift away from aggressive youth crew punk. Revelation Records laid the foundation for heavy music, but bands like Sunny Day Real Estate and Texas Is the Reason pulled apart that aggression to uncover soaring, vulnerable post-hardcore.',
+        "Trace this evolution to Chicago, where Cap'n Jazz created the frantic big bang of Midwest Emo. Their eventual collapse birthed a sprawling family tree of experimental indie rock. Tim Kinsella dismantled song structures entirely with the avant-garde Joan of Arc and deconstructed rhythm alongside his old bandmates in Owls.",
+        'Meanwhile, his brother Mike Kinsella pivoted toward meticulous restraint. He formed American Football, blending Math Rock time signatures with quiet, melancholic lyricism. Their defining masterpiece was perfectly preserved by Polyvinyl Record Co., establishing a new sonic blueprint for intricate guitar music.',
+        'The surrounding Midwest ecosystem was boiling over with kindred spirits challenging punk velocity. Braid engineered sharp, jagged math-rock guitar angles across Champaign, while The Promise Ring brought bright power-pop hooks and melodic heart to Milwaukee.',
+        "Regional labels acted as vital cultural anchors for this sensitive revolution:\n\n- Jade Tree documented the emotional dissonance of Promise Ring and Cap'n Jazz.\n- Polyvinyl Record Co. captured the subtle technical intimacy of American Football.\n- Deep Elm Records packaged the movement for suburban youth through their seminal The Emo Diaries compilations.\n- Crank! A Record Company bridged West Coast indie sensibility with Midwestern vulnerability.",
+        'Pull the scene apart, and you realize that Midwest emo is not just a localized genre. It is a sprawling, interconnected network of punk veterans, avant-garde experimenters, and poetic kids who collectively decided that emotional vulnerability was heavier than distortion.',
+      ];
+      const americanFootballImages = [
+        { url: 'https://example.com/af.jpg' },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ];
+      expect(partitionBlockIndicesIntoThreeColumns(americanFootballBlocks, americanFootballImages)).toEqual([
+        [0, 1],
+        [2, 3, 4],
+        [5, 6],
+      ]);
+
+      const emoBlocks = [
+        'The story of modern alternative music is a tale of hardcore kids learning how to whisper...',
+        'Meanwhile, a parallel mutation was gestating in the humid basements of South Florida...',
+        'This regional incubator ultimately produced the massive commercial explosion of the early 2000s...',
+        'The secret architecture of this evolution relies on a few critical crossover points:\n- The Get Up Kids\n- Rainer Maria\n- Vagrant and Drive-Thru',
+      ];
+      const emoImages = [
+        { url: 'https://example.com/af.jpg' },
+        { url: 'https://example.com/rhw.jpg' },
+        { url: 'https://example.com/dc.jpg' },
+        null,
+      ];
+      expect(partitionBlockIndicesIntoThreeColumns(emoBlocks, emoImages)).toEqual([
+        [0, 1],
+        [2],
+        [3],
+      ]);
+    });
   });
 
   describe('7. Phase 2 Docs Sync & Hygiene Locks', () => {

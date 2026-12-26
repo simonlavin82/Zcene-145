@@ -7,6 +7,7 @@ import { computeSoundSimilarity } from '../shared/gravity';
 import { stripSceneNamespace } from '../shared/multiSceneUtils';
 import { stripEmDashes } from '../shared/genreNormalization';
 import { sanitizeEntityOrigin, extractTrailingCountryIso } from '../shared/isoCountries';
+import { findReceiptsBetweenEntities, filterReceiptsForEntity } from '../shared/ontology';
 import {
   QaChatContextInput,
   QaChatMessage,
@@ -291,6 +292,11 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
       items: { type: Type.STRING },
       description: "MANDATORY list of authentic current or historical members with instruments/roles in parentheses: 'Name (Instrument/Role)' e.g. 'Billie Joe Armstrong (Lead Vocals, Guitar)'. For solo artists, list the artist's full name and their roles: 'Name (Lead Vocals, Primary Instruments/Roles)' e.g. 'Jeff Buckley (Lead Vocals, Guitar)', 'PJ Harvey (Vocals, Guitar, Autoharp)'. Obscure underground acts with zero verifiable lineup history may return an honest []."
     },
+    producers: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: "Array of 0 to 4 defining studio producers or recording engineers who shaped the artist's landmark studio records (plain names only, no roles or years, e.g. ['Steve Albini', 'Kurt Ballou']). Return an honest [] when unknown or purely self-produced. NEVER include the artist's own name or placeholder strings like 'Self-produced', 'Various', or 'Unknown'."
+    },
     details: {
       type: Type.OBJECT,
       properties: {
@@ -343,7 +349,7 @@ export const ARTIST_NODE_DETAILS_SCHEMA = {
       description: "A guaranteed-non-null YouTube search query string to use as a fallback when youtubeVideoId cannot be confirmed. Format: '[Artist Name] [genre] [live OR official video]'. Example: 'Turnstile hardcore punk official music video'. Always populate this field. Append semantic terms such as 'full set', 'live performance', or 'official music video' before resolving."
     }
   },
-  required: ["summary", "details", "discography", "members", "recommendationReason", "youtubeSearchQuery"]
+  required: ["summary", "details", "discography", "members", "producers", "recommendationReason", "youtubeSearchQuery"]
 };
 
 export const LABEL_NODE_DETAILS_SCHEMA = {
@@ -358,18 +364,28 @@ export const LABEL_NODE_DETAILS_SCHEMA = {
       items: { type: Type.STRING },
       description: "Key founders, executives, or notable personnel."
     },
+    founders: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: "Array of 0 to 3 verified founders of this record label (plain names only, no roles or years, e.g. ['Ian MacKaye', 'Jeff Nelson']). Return an honest [] if unknown."
+    },
     details: {
       type: Type.OBJECT,
       properties: {
         genre: { type: Type.STRING },
         origin: { type: Type.STRING },
         founded: { type: Type.STRING },
+        parentLabel: {
+          type: Type.STRING,
+          nullable: true,
+          description: "Canonical parent label or imprint group (e.g. 'Warner Music Group', 'Beggars Group', 'Sub Pop'), or null if independent or unknown. NEVER output 'Independent', 'None', 'Unknown', or the label itself."
+        },
         notableArtists: {
           type: Type.ARRAY,
           items: { type: Type.STRING }
         }
       },
-      required: ["genre", "origin", "founded", "notableArtists"]
+      required: ["genre", "origin", "founded", "parentLabel", "notableArtists"]
     },
 
     discography: {
@@ -397,7 +413,7 @@ export const LABEL_NODE_DETAILS_SCHEMA = {
       description: "A guaranteed-non-null search query string."
     }
   },
-  required: ["summary", "details", "discography", "recommendationReason", "youtubeSearchQuery"]
+  required: ["summary", "details", "discography", "founders", "recommendationReason", "youtubeSearchQuery"]
 };
 
 export const getNodeDetailsSchema = (nodeType?: string) => {
@@ -2185,7 +2201,28 @@ export const streamLocalHeuristicChat = async (
             populatedScenes
         );
         const soundSim = computeSoundSimilarity(sonicDna, peerDetails?.sonicDna);
+        const pairReceipts = findReceiptsBetweenEntities(
+            ctx.projectOntologyReceipts,
+            ctx.canonicalId,
+            peerCanonId
+        );
         const parts: string[] = [];
+
+        if (pairReceipts.length > 0) {
+            for (const r of pairReceipts.slice(0, 2)) {
+                if (r.type === 'shared_member') {
+                    parts.push(`Both acts share ${r.viaLabel} in their lineups.`);
+                } else if (r.type === 'shared_producer') {
+                    parts.push(`${r.viaLabel} produced studio records for both acts.`);
+                } else if (r.type === 'member_produced_artist') {
+                    parts.push(`${r.viaLabel} of ${r.entityAName} produced studio work for ${r.entityBName}.`);
+                } else if (r.type === 'artist_founded_label') {
+                    parts.push(`${r.viaLabel} of ${r.entityAName} founded ${r.entityBName}.`);
+                } else if (r.type === 'label_family') {
+                    parts.push(ensureSentence(r.summary));
+                }
+            }
+        }
 
         if (directEdge) {
             const fwdClause = formatSubjectPredicate(nodeName, directEdge.forwardPredicate, peerName);
@@ -2372,6 +2409,10 @@ export const streamLocalHeuristicChat = async (
             if (firstSentence) parts.push(ensureSentence(firstSentence));
         }
 
+        if (!isLabel && Array.isArray(details?.producers) && details!.producers!.length > 0) {
+            parts.push(`Key studio records were shaped by ${formatNaturalList(details!.producers!.slice(0, 2))}.`);
+        }
+
         fullText = parts.join(' ').trim() || `${nodeName} brings a distinct ${cleanGenre || 'curated'} sound to this Zcene.`;
     }
     else if (msg === "their role here?" || msg === "recent history?") {
@@ -2437,6 +2478,16 @@ export const streamLocalHeuristicChat = async (
                     break;
                 }
             }
+            const labelReceipts = filterReceiptsForEntity(ctx.entityOntologyReceipts, ctx.canonicalId)
+                .filter((r) => r.type === 'artist_founded_label' || r.type === 'label_family')
+                .slice(0, 1);
+            for (const r of labelReceipts) {
+                if (r.type === 'artist_founded_label') {
+                    parts.push(`${r.viaLabel} of ${r.entityAName} founded ${r.entityBName}.`);
+                } else {
+                    parts.push(ensureSentence(r.summary));
+                }
+            }
             fullText = parts.join(' ');
         }
     }
@@ -2469,7 +2520,11 @@ export const streamLocalHeuristicChat = async (
             const ordered = [...markerMatches].sort((a, b) => b.matches - a.matches);
             const hits = ordered.filter((m) => m.matches > 0);
             if (hits.length === 0) {
-                if (ordered.length === 1) {
+                const lineageOnly = ordered.find((m) => m.lineageHits && m.lineageHits.length > 0);
+                if (lineageOnly) {
+                    const hitText = formatNaturalList(lineageOnly.lineageHits.slice(0, 2).map((h) => h.label));
+                    fullText = `${nodeName} misses the core filter bars in your ${lineageOnly.profileName} Marker, but connects directly through ${hitText}.`;
+                } else if (ordered.length === 1) {
                     const m = ordered[0];
                     fullText = `${nodeName} doesn't match any of the ${m.totalActive} criteria in your ${m.profileName} Marker.`;
                 } else {
@@ -2482,6 +2537,9 @@ export const streamLocalHeuristicChat = async (
                 const sentences = [
                     `${nodeName} matches ${top.matches} of ${top.totalActive} criteria in your ${top.profileName} Marker, lining up on ${formatNaturalList(criteriaNames)}.`,
                 ];
+                if (top.lineageHits && top.lineageHits.length > 0) {
+                    sentences.push(`Verified lineage links include ${formatNaturalList(top.lineageHits.slice(0, 2).map((h) => h.label))}.`);
+                }
                 if (hits.length > 1) {
                     const others = hits
                         .slice(1, 3)
@@ -2547,6 +2605,12 @@ export const streamLocalHeuristicChat = async (
             parts.push(`${nodeName} was founded in ${founded}.`);
         } else if (origin) {
             parts.push(`${nodeName} is based in ${origin}.`);
+        }
+        if (isLabel && Array.isArray(details?.founders) && details!.founders!.length > 0) {
+            parts.push(`It was founded by ${formatNaturalList(details!.founders!.slice(0, 3))}.`);
+        }
+        if (isLabel && typeof details?.details?.parentLabel === 'string' && details.details.parentLabel.trim()) {
+            parts.push(`The imprint operates under ${details.details.parentLabel.trim()}.`);
         }
         const eraSpan = extractRosterEraSpan(currentNode, graphData, detailsCache);
         if (scenePresences.length > 0) {
@@ -2658,7 +2722,7 @@ ZCENE PROJECT BRIEF (Authoritative curated context for "${qaCtx.displayName}"):
 ${projectBrief}
 
 GROUNDING DIRECTIVE:
-Anchor your answer in the Zcene Project Brief above (referencing specific scenes, Bridge Scene links, Gravity Lineage/Sound, Sonic DNA, real connected labels, and User Markers whenever relevant), and use Google Search grounding to bring live historical details, producers, split releases, touring lore, or developments beyond what is printed on the card.
+Anchor your answer in the Zcene Project Brief above (referencing specific scenes, Bridge Scene links, Gravity Lineage/Sound, Sonic DNA, real connected labels, and User Markers whenever relevant), treat [VERIFIED ONTOLOGY RECEIPTS] as confirmed factual links, and use Google Search grounding to bring live historical details, producers, split releases, touring lore, or developments beyond what is printed on the card.
 
 STRICT CHAT OUTPUT RULES:
 1. WORD LIMIT: 70 to 110 words per response across 1 to 2 tight paragraphs.

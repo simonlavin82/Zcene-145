@@ -1337,6 +1337,35 @@ export const normalizeHealedAssetPayload = (
     ? Number(payload.previewCollectionId)
     : undefined;
 
+  const labels = !isLabel && Array.isArray(payload?.details?.labels)
+    ? payload.details.labels
+    : undefined;
+  const memberSlugs = !isLabel && Array.isArray(payload?.memberSlugs)
+    ? payload.memberSlugs
+    : (!isLabel ? [] : undefined);
+  const producers = !isLabel && Array.isArray(payload?.producers)
+    ? payload.producers
+    : (!isLabel ? [] : undefined);
+  const producerSlugs = !isLabel && Array.isArray(payload?.producerSlugs)
+    ? payload.producerSlugs
+    : (!isLabel ? [] : undefined);
+  const parentLabel = isLabel
+    ? (typeof payload?.details?.parentLabel === 'string' && payload.details.parentLabel.trim()
+        ? payload.details.parentLabel.trim()
+        : null)
+    : undefined;
+  const parentLabelSlug = isLabel
+    ? (typeof payload?.details?.parentLabelSlug === 'string' && payload.details.parentLabelSlug.trim()
+        ? payload.details.parentLabelSlug.trim()
+        : null)
+    : undefined;
+  const founders = isLabel
+    ? (Array.isArray(payload?.founders) ? payload.founders : [])
+    : undefined;
+  const founderSlugs = isLabel
+    ? (Array.isArray(payload?.founderSlugs) ? payload.founderSlugs : [])
+    : undefined;
+
   return {
     summary: bio,
     imageUrl,
@@ -1344,11 +1373,16 @@ export const normalizeHealedAssetPayload = (
       artist: artistName,
       genre,
       ...(isLabel ? {} : { style }),
+      ...(labels && labels.length > 0 ? { labels } : {}),
+      ...(isLabel ? { parentLabel, parentLabelSlug } : {}),
       origin,
       founded,
       notableArtists: payload?.details?.notableArtists || []
     },
     members: payload?.members || [],
+    ...(isLabel
+      ? { founders, founderSlugs }
+      : { memberSlugs, producers, producerSlugs }),
     links: payload?.links || [],
     discography: payload?.discography || [],
     tourInfo: payload?.tourInfo || "",
