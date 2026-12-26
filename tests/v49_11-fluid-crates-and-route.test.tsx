@@ -266,6 +266,15 @@ describe('V49.11: Fluid Record-Shop Crates, Deterministic Genre-Hash Colors & /c
       expect(cratesHeading.className).toContain('tracking-tight');
       expect(cratesHeading.className).not.toContain('uppercase');
 
+      // Enforces 2:1 vertical proximity rhythm above/below Your Zcenes while keeping Grid View pt-6
+      const headingGroup = cratesHeading.parentElement!.parentElement!;
+      expect(headingGroup.className).toContain('gap-8');
+      expect(headingGroup.className).toContain('sm:gap-10');
+      const outerWrapper = headingGroup.parentElement!;
+      expect(outerWrapper.className).toContain('space-y-4');
+      expect(outerWrapper.className).toContain('sm:space-y-5');
+      expect(outerWrapper.children[1].className).toContain('pt-6');
+
       // Recent Grid packs IDM (302px) beside POST HARDCORE (886px)
       expect(getRenderedTabOrder(container)).toEqual([
         'POST HARDCORE',

@@ -8656,11 +8656,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     data-zine-anchor="section:overarching"
                                 >
                                     <div className="zine-print-section-header">
-                                    <div className="flex items-start justify-between gap-3 mb-5">
+                                    <div className="flex items-start md:items-center justify-between gap-4 mb-5">
                                     <HairlineRow
                                         wrap
                                         dividerClassName="border-zinc-700"
-                                        className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700 min-w-0 flex-1"
+                                        className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700 min-w-0 flex-1 pt-1.5 md:pt-0 print:pt-0"
                                         items={[
                                             <span key="overarching" className="text-zinc-200 font-semibold whitespace-nowrap">
                                                 OVERARCHING ZINE
@@ -8807,11 +8807,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
                                                 <div className="zine-print-section-header">
-                                                <div className={`flex items-start justify-between gap-3 ${sceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}>
+                                                <div className={`flex items-start md:items-center justify-between gap-4 ${sceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}>
                                                 <HairlineRow
                                                     wrap
                                                     dividerClassName="border-zinc-700"
-                                                    className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 min-w-0 flex-1"
+                                                    className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 min-w-0 flex-1 pt-1.5 md:pt-0 print:pt-0"
                                                     items={[
                                                         <span key="scene-badge" className="text-zinc-200 font-semibold whitespace-nowrap">
                                                             {formatZineSceneBadgeLabel(scene, idx)}
@@ -8939,11 +8939,11 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                 className={`${LayoutSizes.zineEditorialMax} pt-12 md:pt-16 pb-12 mb-8 border-b border-zinc-800/50 transition-opacity duration-500 ease-in-out opacity-100 px-0`}
                             >
                                 <div className="zine-print-section-header">
-                                <div className="flex items-start justify-between gap-3 mb-5">
+                                <div className="flex items-start md:items-center justify-between gap-4 mb-5">
                                 <HairlineRow
                                     wrap
                                     dividerClassName="border-zinc-700"
-                                    className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700 min-w-0 flex-1"
+                                    className="zine-print-masthead-dateline text-[10px] md:text-[11px] font-mono tracking-[0.16em] uppercase text-zinc-400 animate-in fade-in slide-in-from-bottom-2 duration-700 min-w-0 flex-1 pt-1.5 md:pt-0 print:pt-0"
                                     items={[
                                         <span key="roots" className="whitespace-nowrap">
                                             <span className="text-zinc-200 font-semibold tabular-nums">{seedCount}</span>{' '}

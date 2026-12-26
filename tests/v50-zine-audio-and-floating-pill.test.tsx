@@ -444,6 +444,12 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(detailsSrc).toContain('zine-chapter-listen-');
       expect(detailsSrc).not.toContain('zine-listen-btn');
       expect(detailsSrc).not.toContain('zine-listen-btn-mobile');
+      expect(
+        detailsSrc.match(/flex items-start md:items-center justify-between gap-4/g) || []
+      ).toHaveLength(3);
+      expect(
+        detailsSrc.match(/min-w-0 flex-1 pt-1\.5 md:pt-0 print:pt-0/g) || []
+      ).toHaveLength(3);
     });
 
     it('documents #audio, #magazine-view, and preserved Floating Audio Pill specimens in /design with zero em-dashes', () => {

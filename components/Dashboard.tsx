@@ -604,8 +604,8 @@ const Dashboard: React.FC<DashboardProps> = ({
       
       <div className="flex-grow w-full overflow-y-auto relative">
         <main className={`w-full ${LayoutSizes.shellRailX} pt-4 sm:pt-6 pb-24 sm:pb-32`}>
-          <div className="w-full space-y-8">
-          <div className="flex flex-col gap-6 w-full">
+          <div className="w-full space-y-4 sm:space-y-5">
+          <div className="flex flex-col gap-8 sm:gap-10 w-full">
             <div className="relative flex flex-row items-center justify-between w-full gap-2 md:gap-4 h-9">
               <div className="flex flex-row items-center gap-2 flex-1 min-w-0">
                 <div
