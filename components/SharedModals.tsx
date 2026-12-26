@@ -12,8 +12,9 @@ import {
   MODAL_TITLE_CLASS,
   MODAL_RECEIPT_CARD_CLASS,
 } from './ui/Dialog';
-import { Input, Button, Checkbox, Pill, Callout } from './ui/Primitives';
+import { Input, Button, Checkbox, Pill, Callout, PersonalNoteComposer, type PersonalNoteComposerHandle } from './ui/Primitives';
 import { HairlineRow } from './ui/HairlineRow';
+import { normalizeZineIntro } from '../shared/multiSceneUtils';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { COUNTRY_ISO_MAP, ISO_TO_COUNTRY_NAME } from '../shared/isoCountries';
@@ -23,7 +24,7 @@ import {
   CANONICAL_COUNTRIES_22, CANONICAL_GENRE_TAXONOMY, CANONICAL_GENRES_FLAT,
   CANONICAL_STYLE_TAXONOMY, CANONICAL_STYLES_FLAT 
 } from '../types';
-import { StackIcon, VisibilityIcon, VisibilityOffIcon, TokenIcon } from './Icons';
+import { StackIcon, VisibilityIcon, VisibilityOffIcon, TokenIcon, Spinner } from './Icons';
 import Markdown from 'react-markdown';
 import { isNodeInSeedList, cleanArtistDisplayName, cleanLabelDisplayName, normalizeLabelId } from '../services/artistCacheService';
 import { sanitizeAnchorLabelInput, ExpectedCurationSpeed } from '../services/cacheQualification';
@@ -3806,6 +3807,199 @@ export const CurationFailureModal: React.FC<CurationFailureModalProps> = ({
 
   return (
     <ModalBackdrop className="z-[1200]" onClick={onDismiss}>
+      {modalContent}
+    </ModalBackdrop>
+  );
+};
+
+export interface CurationPersonalNoteModalProps {
+  isOpen: boolean;
+  inline?: boolean;
+  phase: 'curating' | 'ready';
+  expectedSpeed?: ExpectedCurationSpeed;
+  initialDraft?: string;
+  onDraftActivityChange?: (activity: { hasText: boolean; isDictating: boolean; draftText: string }) => void;
+  onSaveNote: (normalizedNote: string) => void;
+  onSkip: () => void;
+}
+
+export const CurationPersonalNoteModal: React.FC<CurationPersonalNoteModalProps> = ({
+  isOpen,
+  inline = false,
+  phase,
+  expectedSpeed,
+  initialDraft = '',
+  onDraftActivityChange,
+  onSaveNote,
+  onSkip,
+}) => {
+  const [draft, setDraft] = useState(initialDraft);
+  const [displayedDraft, setDisplayedDraft] = useState(initialDraft);
+  const [isListening, setIsListening] = useState(false);
+  const composerRef = useRef<PersonalNoteComposerHandle | null>(null);
+  const onDraftActivityChangeRef = useRef(onDraftActivityChange);
+  onDraftActivityChangeRef.current = onDraftActivityChange;
+
+  useEffect(() => {
+    if (!isOpen) {
+      composerRef.current?.stopDiscard();
+      setDraft(initialDraft);
+      setDisplayedDraft(initialDraft);
+      setIsListening(false);
+    }
+  }, [isOpen, initialDraft]);
+
+  useEffect(() => {
+    onDraftActivityChangeRef.current?.({
+      hasText: displayedDraft.trim().length > 0,
+      isDictating: isListening,
+      draftText: displayedDraft,
+    });
+  }, [displayedDraft, isListening]);
+
+  const hasActiveDraft = displayedDraft.trim().length > 0 || isListening;
+
+  const handleExplicitSkip = () => {
+    composerRef.current?.stopDiscard();
+    onSkip();
+  };
+
+  useEffect(() => {
+    if (inline || !isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !hasActiveDraft) {
+        composerRef.current?.stopDiscard();
+        onSkip();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [inline, isOpen, hasActiveDraft, onSkip]);
+
+  if (!isOpen) return null;
+
+  const isReady = phase === 'ready';
+  const etaCopy =
+    expectedSpeed === 'partial'
+      ? 'Usually ready in 1 to 2 minutes. Write an optional note while you wait.'
+      : 'Usually takes 3 to 5 minutes. Write an optional note while you wait.';
+
+  const handleSave = () => {
+    const finalText = composerRef.current?.flushAndStop() ?? displayedDraft;
+    const normalized = normalizeZineIntro(finalText) || '';
+    if (!normalized) return;
+    onSaveNote(normalized);
+  };
+
+  const modalContent = (
+    <ModalContainer
+      inline={inline}
+      data-testid="curation-personal-note-modal"
+      className="max-h-[85vh] flex flex-col overflow-hidden"
+    >
+      <ModalHeader className="shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="material-symbols-outlined text-primary !text-[18px] shrink-0">
+            edit
+          </span>
+          <h3 className={MODAL_TITLE_CLASS} data-testid="curation-personal-note-title">
+            Personal Note
+          </h3>
+        </div>
+        <ModalCloseButton
+          onClick={handleExplicitSkip}
+          ariaLabel={isReady ? 'Skip and open Zcene' : 'Skip personal note'}
+        />
+      </ModalHeader>
+
+      <ModalBody className="p-4 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar text-sm text-zinc-300">
+        {isReady ? (
+          <div
+            data-testid="curation-note-ready-status"
+            className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl py-3 px-3.5 flex items-center gap-2.5"
+          >
+            <span className="material-symbols-outlined text-emerald-400 !text-[18px] shrink-0">
+              check_circle
+            </span>
+            <span className="text-xs sm:text-sm font-medium text-emerald-200">
+              Your Zcene is ready
+            </span>
+          </div>
+        ) : (
+          <div
+            data-testid="curation-note-progress-status"
+            className={`${MODAL_RECEIPT_CARD_CLASS} !py-3 !px-3.5 !space-y-0 flex items-start gap-2.5`}
+          >
+            <Spinner size="xs" tone="primary" className="mt-0.5 shrink-0" />
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs sm:text-sm font-medium text-zinc-200 leading-snug">
+                Curating your Zcene in the background...
+              </p>
+              <p className="text-[11px] text-zinc-400 leading-snug">
+                {etaCopy}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <p className="text-xs text-zinc-400 leading-relaxed">
+          Optional. Appears directly below your project title in Zine View and PDF exports.
+        </p>
+
+        <PersonalNoteComposer
+          ref={composerRef}
+          value={draft}
+          onChange={setDraft}
+          onDisplayedValueChange={setDisplayedDraft}
+          onListeningChange={setIsListening}
+          maxLength={INPUT_LIMITS.ZINE_INTRO}
+          label="Personal Note"
+          placeholder="Add a personal note below the title..."
+          autoFocus={!inline}
+          textareaTestId="curation-personal-note-input"
+          clearAriaLabel="Clear note"
+        />
+      </ModalBody>
+
+      <ModalFooter className="shrink-0">
+        <Button
+          type="button"
+          variant="ghost"
+          size="md"
+          data-testid="curation-note-skip-btn"
+          onClick={handleExplicitSkip}
+          className="!px-4 whitespace-nowrap"
+        >
+          {isReady ? 'Skip & Open' : 'Skip'}
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          data-testid="curation-note-save-btn"
+          disabled={!displayedDraft.trim()}
+          onClick={handleSave}
+          className="whitespace-nowrap"
+        >
+          {isReady ? 'Save & Open Zcene' : 'Save Note'}
+        </Button>
+      </ModalFooter>
+    </ModalContainer>
+  );
+
+  if (inline) {
+    return modalContent;
+  }
+
+  return (
+    <ModalBackdrop
+      className="z-[1150]"
+      onClick={() => {
+        if (!hasActiveDraft) {
+          handleExplicitSkip();
+        }
+      }}
+    >
       {modalContent}
     </ModalBackdrop>
   );

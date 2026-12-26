@@ -21,7 +21,7 @@ import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
 import { buildQaArtistLinkIndex, tokenizeQaMessageWithArtistLinks } from '../utils/qaArtistLinks';
-import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, type MarkerAnnotationLayer } from './ui/Primitives';
+import { Pill, Input, InputSizes, LayoutSizes, Button, ContextualIndicator, ToolbarSearch, RailGhostButtonStyles, RailTooltip, PinSlotPopover, PersonalNoteComposer, type PersonalNoteComposerHandle, MarkerAnnotationSurface, MarkerLoop, MarkerUnderline, type MarkerAnnotationLayer } from './ui/Primitives';
 import { resolveMarkerInkToken } from '../shared/markerInkTokens';
 import {
     evaluateOriginMarkerMatch,
@@ -39,7 +39,7 @@ export { evaluateOriginMarkerMatch };
 import { HairlineDivider, HairlineRow } from './ui/HairlineRow';
 import { buildVisibleNavigableDeck } from './MusicGraph';
 import { ZineViewMenu, ZineSortBy, ZineTypeFilter, ZineTypeCounts, ZineSceneOption, ZineOverlapOption } from './ui/ZineViewMenu';
-import { Pin } from 'lucide-react';
+import { Pin, Plus } from 'lucide-react';
 import { useDominantColor } from '../hooks/useDominantColor';
 import { useContinuousDictation, combineDictationText } from '../hooks/useContinuousDictation';
 import { AudioPreviewPlayer, AlbumAudioPreviewButton, stopGlobalAudio, audioController, isMatchingHeroTrackId, normalizeHeroAudioTrackId, type PreviewDeckArtistCandidate, type UnifiedGlobalAudioState, type ZineNarrationChapterItem } from './AudioPreviewPlayer';
@@ -4898,36 +4898,18 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
     const cleanIntro = normalizeZineIntro(intro) || '';
     const [isEditorOpen, setIsEditorOpen] = useState(false);
     const [draftIntro, setDraftIntro] = useState(cleanIntro);
-    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-    const handleNoteFinalTranscript = useCallback((chunk: string) => {
-        setDraftIntro((prev) => combineDictationText(prev, chunk, INPUT_LIMITS.ZINE_INTRO));
-    }, []);
-
-    const noteDictation = useContinuousDictation({
-        onFinalTranscript: handleNoteFinalTranscript,
-    });
-
-    const displayedIntro = combineDictationText(draftIntro, noteDictation.interimTranscript, INPUT_LIMITS.ZINE_INTRO);
+    const composerRef = useRef<PersonalNoteComposerHandle | null>(null);
 
     useEffect(() => {
         if (!isEditingZine) {
-            noteDictation.stop({ flushInterim: false });
+            composerRef.current?.stopDiscard();
             setIsEditorOpen(false);
         }
-    }, [isEditingZine, noteDictation.stop]);
+    }, [isEditingZine]);
 
     useEffect(() => {
         setDraftIntro(cleanIntro);
     }, [cleanIntro]);
-
-    useEffect(() => {
-        const el = textareaRef.current;
-        if (!el || !isEditorOpen) return;
-        el.style.height = 'auto';
-        const nextHeight = Math.min(280, Math.max(112, el.scrollHeight));
-        el.style.height = `${nextHeight}px`;
-    }, [displayedIntro, isEditorOpen]);
 
     if (!isEditingZine || !onSaveIntro) {
         if (!cleanIntro) return null;
@@ -4945,8 +4927,7 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        const flushed = noteDictation.stop({ flushInterim: false });
-        const finalText = combineDictationText(draftIntro, flushed, INPUT_LIMITS.ZINE_INTRO);
+        const finalText = composerRef.current?.flushAndStop() ?? draftIntro;
         const normalized = normalizeZineIntro(finalText) || null;
         setDraftIntro(normalized || '');
         setIsEditorOpen(false);
@@ -4958,122 +4939,63 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
             <form
                 onSubmit={handleSubmit}
                 data-testid={`zine-intro-form-${sectionKey}`}
-                className="mb-8 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 max-w-2xl space-y-3"
+                className="mb-8 rounded-xl border border-zinc-700/80 bg-zinc-900/90 p-4 max-w-2xl"
             >
-                <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
-                        Personal Note
-                    </span>
-                    <span className="text-[10px] font-mono text-zinc-500">
-                        {displayedIntro.length}/{INPUT_LIMITS.ZINE_INTRO}
-                    </span>
-                </div>
-                <div className="relative">
-                    <textarea
-                        ref={textareaRef}
-                        autoFocus
-                        rows={4}
-                        maxLength={INPUT_LIMITS.ZINE_INTRO}
-                        data-testid={`zine-intro-input-${sectionKey}`}
-                        placeholder="Add a personal note below the title..."
-                        value={displayedIntro}
-                        onChange={(e) => {
-                            if (noteDictation.interimTranscript) {
-                                noteDictation.clearInterim();
-                            }
-                            setDraftIntro(e.target.value.slice(0, INPUT_LIMITS.ZINE_INTRO));
-                        }}
-                        className="w-full min-h-[112px] rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed pt-3 pb-11 pl-3.5 pr-11 placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none resize-y transition-colors"
-                    />
-                    {displayedIntro && (
-                        <button
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                                noteDictation.stop({ flushInterim: false });
-                                setDraftIntro('');
-                            }}
-                            className="absolute right-2 top-2 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                            title="Clear note"
-                            aria-label="Clear note"
-                        >
-                            <span className="material-symbols-outlined !text-[18px]">close</span>
-                        </button>
-                    )}
-                    {noteDictation.isSupported && (
-                        <div className="absolute right-2 bottom-2 flex items-center gap-1">
-                            <button
+                <PersonalNoteComposer
+                    ref={composerRef}
+                    value={draftIntro}
+                    onChange={setDraftIntro}
+                    maxLength={INPUT_LIMITS.ZINE_INTRO}
+                    label="Personal Note"
+                    placeholder="Add a personal note below the title..."
+                    autoFocus
+                    textareaTestId={`zine-intro-input-${sectionKey}`}
+                    clearAriaLabel="Clear note"
+                    footerRight={
+                        <>
+                            <Button
                                 type="button"
-                                onClick={noteDictation.toggle}
-                                className={`w-8 h-8 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
-                                    noteDictation.isListening
-                                        ? 'bg-red-500/15 border border-red-500/50 text-red-400 hover:bg-red-500/25'
-                                        : 'text-zinc-400 hover:text-white hover:bg-zinc-800/80'
-                                }`}
-                                title={noteDictation.isListening ? 'Stop voice input' : 'Voice input'}
-                                aria-label={noteDictation.isListening ? 'Stop dictation' : 'Start dictation'}
+                                variant="ghost"
+                                size="sm"
+                                data-testid={`zine-intro-cancel-${sectionKey}`}
+                                aria-label={`Cancel editing ${sectionKey} personal note`}
+                                onClick={() => {
+                                    composerRef.current?.stopDiscard();
+                                    setIsEditorOpen(false);
+                                    setDraftIntro(cleanIntro);
+                                }}
                             >
-                                {noteDictation.isListening ? (
-                                    <span className="material-symbols-outlined !text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>stop</span>
-                                ) : (
-                                    <span className="material-symbols-outlined !text-[20px]">mic</span>
-                                )}
-                            </button>
-                        </div>
-                    )}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                    <div className="min-h-[16px] flex items-center">
-                        {noteDictation.isListening && (
-                            <span className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span>
-                                Listening...
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        data-testid={`zine-intro-cancel-${sectionKey}`}
-                        aria-label={`Cancel editing ${sectionKey} personal note`}
-                        onClick={() => {
-                            noteDictation.stop({ flushInterim: false });
-                            setIsEditorOpen(false);
-                            setDraftIntro(cleanIntro);
-                        }}
-                    >
-                        Cancel
-                    </Button>
-                    {cleanIntro && (
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            data-testid={`zine-intro-remove-${sectionKey}`}
-                            onClick={() => {
-                                noteDictation.stop({ flushInterim: false });
-                                setIsEditorOpen(false);
-                                setDraftIntro('');
-                                onSaveIntro(null);
-                            }}
-                            className="!text-red-300 hover:!border-red-500/60"
-                        >
-                            Remove
-                        </Button>
-                    )}
-                    <Button
-                        type="submit"
-                        variant="primary"
-                        size="sm"
-                        data-testid={`zine-intro-save-${sectionKey}`}
-                        aria-label={`Save ${sectionKey} personal note`}
-                    >
-                        Save
-                    </Button>
-                    </div>
-                </div>
+                                Cancel
+                            </Button>
+                            {cleanIntro && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    data-testid={`zine-intro-remove-${sectionKey}`}
+                                    onClick={() => {
+                                        composerRef.current?.stopDiscard();
+                                        setIsEditorOpen(false);
+                                        setDraftIntro('');
+                                        onSaveIntro(null);
+                                    }}
+                                    className="!text-red-300 hover:!border-red-500/60"
+                                >
+                                    Remove
+                                </Button>
+                            )}
+                            <Button
+                                type="submit"
+                                variant="primary"
+                                size="sm"
+                                data-testid={`zine-intro-save-${sectionKey}`}
+                                aria-label={`Save ${sectionKey} personal note`}
+                            >
+                                Save
+                            </Button>
+                        </>
+                    }
+                />
             </form>
         );
     }
@@ -5093,13 +5015,15 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                             type="button"
                             variant="secondary"
                             size="sm"
+                            iconPosition="left"
                             data-testid={`zine-intro-edit-${sectionKey}`}
                             onClick={() => {
                                 setDraftIntro(cleanIntro);
                                 setIsEditorOpen(true);
                             }}
                         >
-                            Edit Note
+                            <span className="material-symbols-outlined !text-[14px]">edit</span>
+                            <span>Edit Note</span>
                         </Button>
                         <Button
                             type="button"
@@ -5128,8 +5052,8 @@ export const ZineIntroNote: React.FC<ZineIntroNoteProps> = ({
                 }}
                 className="h-8 rounded-xl border border-dashed border-zinc-700/80 bg-zinc-900/40 hover:border-primary/60 hover:bg-zinc-900/70 transition-colors px-3.5 text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-                <span className="material-symbols-outlined !text-[16px]">edit_note</span>
-                <span>+ Add Note</span>
+                <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+                <span>Add Note</span>
             </button>
         </div>
     );
@@ -9490,6 +9414,12 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                     onSaveTitle={onUpdateZineTitle ? (nextTitle) => onUpdateZineTitle('overarching', nextTitle) : undefined}
                                 />
                                 </div>
+                                <ZineIntroNote
+                                    sectionKey="overarching"
+                                    intro={overarchingZineIntro}
+                                    isEditingZine={isEditingZine}
+                                    onSaveIntro={onUpdateZineIntro ? (nextIntro) => onUpdateZineIntro('overarching', nextIntro) : undefined}
+                                />
                                 <div className="zine-print-section-header">
                                 {hasSingleSceneName && (
                                     <>

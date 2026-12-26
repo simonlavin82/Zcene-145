@@ -68,7 +68,7 @@ import GraphPage from './components/GraphPage';
 import HomePage from './components/HomePage';
 import Dashboard from './components/Dashboard';
 import SplashScreen from './components/SplashScreen';
-import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal } from './components/SharedModals';
+import { MyStackDialog, TokenConfirmationDialog, TokenConfirmationSceneBreakdown, SimulatedStripeModal, DisambiguationCandidate, FilterGuidanceModal, ConsolidatedValidationModal, PreFlightSeed, CurationFailureModal, CurationPersonalNoteModal } from './components/SharedModals';
 import { TOKEN_PRICING, TokenTopUpTierId, computeBaseProjectTokenCost, isProtectedAdminIdentity } from './shared/tokenEconomy';
 import { ModalBackdrop, ModalContainer, ModalHeader, ModalFooter, ModalBody, ModalCloseButton, MODAL_TITLE_CLASS } from './components/ui/Dialog';
 import { Button, Checkbox, Callout } from './components/ui/Primitives';
@@ -1968,6 +1968,18 @@ const App: React.FC = () => {
   const [expectedCurationSpeed, setExpectedCurationSpeed] = useState<ExpectedCurationSpeed | undefined>(undefined);
   const expectedCurationSpeedRef = useRef<ExpectedCurationSpeed | undefined>(undefined);
   useEffect(() => { expectedCurationSpeedRef.current = expectedCurationSpeed; }, [expectedCurationSpeed]);
+  interface CurationPersonalNoteState {
+    sessionId: number;
+    projectId: string | null;
+    isOpen: boolean;
+    phase: 'curating' | 'ready';
+    savedPendingNote: string | null;
+  }
+  const [curationNoteState, setCurationNoteState] = useState<CurationPersonalNoteState | null>(null);
+  const curationNoteStateRef = useRef<CurationPersonalNoteState | null>(null);
+  const curationNoteSessionCounterRef = useRef<number>(0);
+  const curationNoteActivityRef = useRef<{ hasText: boolean; isDictating: boolean }>({ hasText: false, isDictating: false });
+  useEffect(() => { curationNoteStateRef.current = curationNoteState; }, [curationNoteState]);
   const [pendingAuthAction, setPendingAuthAction] = useState<{ type: string; payload: any } | null>(null);
   const [tokenConfirmation, setTokenConfirmation] = useState<{
     isOpen: boolean;
@@ -4049,8 +4061,9 @@ const App: React.FC = () => {
     setOverarchingZineImages([]);
     zineAutoImagesSeededRef.current = false;
     setZineAutoImagesSeeded(false);
-    overarchingZineIntroRef.current = '';
-    setOverarchingZineIntro('');
+    const preservedProjectIntro = normalizeZineIntro(overarchingZineIntroRef.current) || '';
+    overarchingZineIntroRef.current = preservedProjectIntro;
+    setOverarchingZineIntro(preservedProjectIntro);
     crossSceneLinksRef.current = [];
     setCrossSceneLinks([]);
 
@@ -4114,7 +4127,7 @@ const App: React.FC = () => {
           sceneCount: remainingScenes.length,
           overarchingRationale: '',
           overarchingZineTitle: '',
-          overarchingZineIntro: '',
+          overarchingZineIntro: preservedProjectIntro,
           overarchingZineImages: [],
           crossSceneLinks: '[]',
           overarchingHistory: JSON.stringify(overarchingHistoryRef.current),
@@ -4143,7 +4156,7 @@ const App: React.FC = () => {
           sceneCount: remainingScenes.length,
           overarchingRationale: '',
           overarchingZineTitle: '',
-          overarchingZineIntro: '',
+          overarchingZineIntro: preservedProjectIntro,
           overarchingZineImages: [],
           crossSceneLinks: '[]',
           overarchingHistory: JSON.stringify(overarchingHistoryRef.current),
@@ -4374,6 +4387,82 @@ const App: React.FC = () => {
       zineIntro: normalizedIntro || undefined,
     }));
   }, [applySceneZineTransform, syncOverarchingHistoryCustomizations]);
+
+  const discardCurationPersonalNote = useCallback(() => {
+    curationNoteActivityRef.current = { hasText: false, isDictating: false };
+    curationNoteStateRef.current = null;
+    setCurationNoteState(null);
+  }, []);
+
+  const openCurationPersonalNoteForJob = useCallback((targetProjectId: string | null) => {
+    // Safeguard 1: Skip if project already has a saved Project Personal Note
+    if (normalizeZineIntro(overarchingZineIntroRef.current)) return;
+    const existing = curationNoteStateRef.current;
+    if (existing && existing.isOpen && existing.projectId === targetProjectId) return;
+    curationNoteActivityRef.current = { hasText: false, isDictating: false };
+    const nextState: CurationPersonalNoteState = {
+      sessionId: ++curationNoteSessionCounterRef.current,
+      projectId: targetProjectId,
+      isOpen: true,
+      phase: 'curating',
+      savedPendingNote: null,
+    };
+    curationNoteStateRef.current = nextState;
+    setCurationNoteState(nextState);
+  }, []);
+
+  const attachCompletedCurationPersonalNote = useCallback((projectId: string | null, rawNote: string) => {
+    const normalized = normalizeZineIntro(rawNote) || '';
+    if (!normalized) return;
+    overarchingZineIntroRef.current = normalized;
+    setOverarchingZineIntro(normalized);
+    syncOverarchingHistoryCustomizations({ intro: normalized });
+    if (user && !isGuest && projectId) {
+      updateDoc(doc(db, 'users', user.uid, 'projects', projectId), {
+        overarchingZineIntro: normalized,
+        updatedAt: serverTimestamp(),
+      }).catch((err) => {
+        console.warn('[CurationPersonalNote] Non-fatal attach write error:', err);
+      });
+    }
+  }, [user, isGuest, syncOverarchingHistoryCustomizations]);
+
+  const handleCurationFinishedForPersonalNote = useCallback((completedProjectId: string | null) => {
+    const state = curationNoteStateRef.current;
+    if (!state) return;
+    if (state.projectId && completedProjectId && state.projectId !== completedProjectId) return;
+
+    // Early save while still loading: attach locally saved draft now that curation succeeded
+    if (!state.isOpen && state.savedPendingNote) {
+      attachCompletedCurationPersonalNote(completedProjectId || state.projectId, state.savedPendingNote);
+      discardCurationPersonalNote();
+      return;
+    }
+
+    // Active drafting path: hold modal open so user is never cut off mid-sentence
+    const { hasText, isDictating } = curationNoteActivityRef.current;
+    if (state.isOpen && (hasText || isDictating)) {
+      const readyState: CurationPersonalNoteState = { ...state, phase: 'ready' };
+      curationNoteStateRef.current = readyState;
+      setCurationNoteState(readyState);
+      return;
+    }
+
+    // Untouched path: auto-close cleanly and reveal the completed Zcene
+    discardCurationPersonalNote();
+  }, [attachCompletedCurationPersonalNote, discardCurationPersonalNote]);
+
+  useEffect(() => {
+    const activeNote = curationNoteStateRef.current;
+    if (!activeNote) return;
+    if (!user || currentView !== View.Graph) {
+      discardCurationPersonalNote();
+      return;
+    }
+    if (activeNote.projectId && currentProjectId && activeNote.projectId !== currentProjectId) {
+      discardCurationPersonalNote();
+    }
+  }, [user, currentView, currentProjectId, discardCurationPersonalNote]);
 
   const handleUpdateZineTitle = useCallback((
     target: 'overarching' | string,
@@ -7004,6 +7093,7 @@ const App: React.FC = () => {
     const prevSelectedNode = selectedNode;
 
     const resetAbortedPreFlightState = () => {
+      discardCurationPersonalNote();
       setIsPreFlightChecking(false);
       validationRunIdRef.current++;
       sessionTokenApprovedRef.current = false;
@@ -8127,6 +8217,10 @@ const App: React.FC = () => {
             return;
           }
           await applyLocalTopologyHit(artistList[0], singleCacheDocData, artistList, artists, explicitProjectId, lockedTargetSceneId);
+          // Multi-scene Direct Hit with queued overarching_only cloud job: open Personal Note modal
+          if (activeJobIdRef.current) {
+            openCurationPersonalNoteForJob(explicitProjectId || currentProjectIdRef.current || currentProjectId || null);
+          }
           isHydratingSessionRef.current = false;
           isProjectLoadingRef.current = false;
           if (!activeJobIdRef.current) {
@@ -9508,6 +9602,10 @@ const App: React.FC = () => {
         scenesRef.current = synchronizedScenesForJob;
         setScenes(synchronizedScenesForJob);
 
+        // Safeguards 3 & 4: Open optional Project Personal Note modal strictly after Box 4 and Pass 2 disambiguation settle,
+        // right as the background cloud curation job begins (never on sub-second single-scene Direct Cache Hits).
+        openCurationPersonalNoteForJob(activeProjId || explicitProjectId || currentProjectIdRef.current || currentProjectId || null);
+
         graphPromise = generateGraphDataViaCloudJob(
           artists, // Raw display names or resolved canonical seed IDs paired with activeSeedNames
           activeDiscoveryFilters,
@@ -9920,6 +10018,7 @@ const App: React.FC = () => {
       curationSessionIdRef.current = null;
       sessionTokenApprovedRef.current = false;
     } catch (err: any) {
+      discardCurationPersonalNote();
       sessionTokenApprovedRef.current = false;
       curationSessionIdRef.current = null;
       const errProjId = explicitProjectId || currentProjectIdRef.current || currentProjectId;
@@ -10943,6 +11042,7 @@ const App: React.FC = () => {
         });
         if (nextFailureModal) {
           if (incomingStatus === 'failed') {
+            discardCurationPersonalNote();
             isLoadingRef.current = false;
             setIsLoading(false);
           }
@@ -11063,6 +11163,10 @@ const App: React.FC = () => {
       } else if (!(graphDataRef.current?.nodes && graphDataRef.current.nodes.length > 0)) {
         overarchingZineIntroRef.current = '';
         setOverarchingZineIntro((prev) => (prev === '' ? prev : ''));
+      }
+      // Run completion Personal Note handling AFTER incoming overarchingZineIntro sync so an early-saved draft is never transiently cleared
+      if (didLiveCurationCompleteInSnapshot) {
+        handleCurationFinishedForPersonalNote(currentProjectId);
       }
       if (data.crossSceneLinks !== undefined) {
         try {
@@ -11884,6 +11988,7 @@ const App: React.FC = () => {
           hasPartialError: false,
           expectedSpeed: expectedCurationSpeedRef.current,
         });
+        handleCurationFinishedForPersonalNote(currentProjectId);
 
         const targetLandingSceneId =
           scenesRef.current[0]?.sceneId || scenesRef.current[0]?.id || 'scene-1';
@@ -12019,6 +12124,7 @@ const App: React.FC = () => {
           }
         }
       } else if (job.status === 'failed') {
+        discardCurationPersonalNote();
         isLoadingRef.current = false;
         setIsLoading(false);
         if (job.errorMessage && job.errorMessage.includes("discover any relational bridges")) {
@@ -14106,7 +14212,7 @@ const App: React.FC = () => {
                       .map((nd: any) => ({ nodeId: nd.id, x: nd.x, y: nd.y, fx: nd.fx, fy: nd.fy }));
                     const forkOverarching = settledForkScenes.length >= 2 ? (overarchingRationaleRef.current || '') : '';
                     const forkOverarchingTitle = settledForkScenes.length >= 2 ? (normalizeZineTitle(overarchingZineTitleRef.current) || '') : '';
-                    const forkOverarchingIntro = settledForkScenes.length >= 2 ? (normalizeZineIntro(overarchingZineIntroRef.current) || '') : '';
+                    const forkOverarchingIntro = settledForkScenes.length >= 1 ? (normalizeZineIntro(overarchingZineIntroRef.current) || '') : '';
                     const forkOverarchingImages = settledForkScenes.length >= 2 ? (normalizeZineImages(overarchingZineImagesRef.current) || []) : [];
                     const forkGravityOverrides = pruneGravityRootOverrides(gravityRootOverridesRef.current, {
                       nodes: forkComposite.nodes,
@@ -14843,11 +14949,44 @@ const App: React.FC = () => {
         onCancel={() => consolidatedValidationDialog?.onCancel()}
       />
 
+      <CurationPersonalNoteModal
+        isOpen={
+          currentView === View.Graph &&
+          Boolean(curationNoteState?.isOpen) &&
+          !consolidatedValidationDialog?.isOpen
+        }
+        phase={curationNoteState?.phase || 'curating'}
+        expectedSpeed={expectedCurationSpeed}
+        onDraftActivityChange={({ hasText, isDictating }) => {
+          curationNoteActivityRef.current = { hasText, isDictating };
+        }}
+        onSaveNote={(note) => {
+          const active = curationNoteStateRef.current;
+          if (!active) return;
+          if (active.phase === 'ready') {
+            attachCompletedCurationPersonalNote(active.projectId || currentProjectIdRef.current || null, note);
+            discardCurationPersonalNote();
+          } else {
+            // Early save while still loading: store strictly in local state until curation completes
+            const savedState: CurationPersonalNoteState = {
+              ...active,
+              isOpen: false,
+              savedPendingNote: note,
+            };
+            curationNoteStateRef.current = savedState;
+            setCurationNoteState(savedState);
+            showToast('Personal note saved. It will attach once your Zcene is ready.');
+          }
+        }}
+        onSkip={discardCurationPersonalNote}
+      />
+
       <CurationFailureModal
         isOpen={
           currentView === View.Graph &&
           Boolean(projectFailureModal) &&
-          projectFailureModal?.projectId === currentProjectId
+          projectFailureModal?.projectId === currentProjectId &&
+          !curationNoteState?.isOpen
         }
         isPartial={Boolean(projectFailureModal?.isPartial)}
         message={projectFailureModal?.message}

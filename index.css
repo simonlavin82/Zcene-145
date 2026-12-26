@@ -377,6 +377,7 @@
     [data-testid^="zine-intro-edit-"],
     [data-testid^="zine-intro-remove-"],
     [data-testid^="zine-intro-add-"],
+    [data-testid^="zine-intro-form-"],
     [data-testid^="zine-slot-add-"],
     [data-testid^="zine-slot-form-"],
     [data-testid^="zine-slot-change-"],

@@ -4181,7 +4181,7 @@ describe('DetailsPanel', () => {
                 }
             });
 
-            it('ZineIntroNote renders clean Personal Note / + Add Note copy, 4-row expanded textarea, and clears both committed and interim text on Clear (×) (V47.20 / V49.10)', () => {
+            it('ZineIntroNote renders clean Personal Note / Plus Add Note copy, 4-row expanded textarea, and clears both committed and interim text on Clear (×) (V47.20 / V49.10 / V50.3)', () => {
                 const instances: any[] = [];
                 class CopyMockSpeechRecognition {
                     continuous = false;
@@ -4202,7 +4202,10 @@ describe('DetailsPanel', () => {
                     render(<ZineIntroNote sectionKey="scene-1" isEditingZine={true} onSaveIntro={vi.fn()} />);
 
                     const addBtn = screen.getByTestId('zine-intro-add-scene-1');
-                    expect(addBtn).toHaveTextContent('+ Add Note');
+                    expect(addBtn).toHaveTextContent('Add Note');
+                    expect(addBtn.textContent).not.toContain('+ Add Note');
+                    expect(addBtn.textContent).not.toContain('edit_note');
+                    expect(addBtn.querySelector('svg')).not.toBeNull();
                     expect(addBtn.textContent).not.toMatch(/Dedication|Intro/i);
 
                     fireEvent.click(addBtn);

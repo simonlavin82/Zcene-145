@@ -1,0 +1,221 @@
+import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import { useContinuousDictation, combineDictationText } from '../../hooks/useContinuousDictation';
+import { INPUT_LIMITS } from '../../shared/inputLimits';
+
+export interface PersonalNoteComposerHandle {
+  /** Stops active dictation, combines any pending interim transcript, and returns the final text. */
+  flushAndStop: () => string;
+  /** Stops active dictation and discards any pending interim transcript. */
+  stopDiscard: () => void;
+  /** Focuses the underlying textarea. */
+  focus: () => void;
+}
+
+export interface PersonalNoteComposerProps {
+  value: string;
+  onChange: (nextValue: string) => void;
+  onDisplayedValueChange?: (displayedValue: string) => void;
+  onListeningChange?: (isListening: boolean) => void;
+  maxLength?: number;
+  label?: string;
+  showHeader?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
+  disabled?: boolean;
+  textareaTestId?: string;
+  clearAriaLabel?: string;
+  footerRight?: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * Governed Personal Note composer shared by Zine Edit (inline) and
+ * CurationPersonalNoteModal (post-Confirm & Generate).
+ * Encapsulates the auto-growing 4-row textarea, character counter,
+ * inline clear button, and continuous voice dictation controls.
+ */
+export const PersonalNoteComposer = React.forwardRef<
+  PersonalNoteComposerHandle,
+  PersonalNoteComposerProps
+>(
+  (
+    {
+      value,
+      onChange,
+      onDisplayedValueChange,
+      onListeningChange,
+      maxLength = INPUT_LIMITS.ZINE_INTRO,
+      label = 'Personal Note',
+      showHeader = true,
+      placeholder = 'Add a personal note below the title...',
+      autoFocus = false,
+      disabled = false,
+      textareaTestId,
+      clearAriaLabel = 'Clear note',
+      footerRight,
+      className = '',
+    },
+    ref
+  ) => {
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const valueRef = useRef(value);
+    valueRef.current = value;
+
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+    const onDisplayedValueChangeRef = useRef(onDisplayedValueChange);
+    onDisplayedValueChangeRef.current = onDisplayedValueChange;
+    const onListeningChangeRef = useRef(onListeningChange);
+    onListeningChangeRef.current = onListeningChange;
+
+    const handleFinalTranscript = useCallback(
+      (chunk: string) => {
+        const next = combineDictationText(valueRef.current, chunk, maxLength);
+        valueRef.current = next;
+        onChangeRef.current(next);
+      },
+      [maxLength]
+    );
+
+    const noteDictation = useContinuousDictation({
+      onFinalTranscript: handleFinalTranscript,
+    });
+
+    const displayedValue = combineDictationText(
+      value,
+      noteDictation.interimTranscript,
+      maxLength
+    );
+
+    useEffect(() => {
+      onDisplayedValueChangeRef.current?.(displayedValue);
+    }, [displayedValue]);
+
+    useEffect(() => {
+      onListeningChangeRef.current?.(noteDictation.isListening);
+    }, [noteDictation.isListening]);
+
+    useEffect(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      const nextHeight = Math.min(280, Math.max(112, el.scrollHeight));
+      el.style.height = `${nextHeight}px`;
+    }, [displayedValue]);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        flushAndStop: () => {
+          const flushed = noteDictation.stop({ flushInterim: false });
+          const next = combineDictationText(valueRef.current, flushed, maxLength);
+          valueRef.current = next;
+          return next;
+        },
+        stopDiscard: () => {
+          noteDictation.stop({ flushInterim: false });
+        },
+        focus: () => {
+          textareaRef.current?.focus();
+        },
+      }),
+      [noteDictation.stop, maxLength]
+    );
+
+    const handleClear = () => {
+      noteDictation.stop({ flushInterim: false });
+      valueRef.current = '';
+      onChangeRef.current('');
+    };
+
+    const showFooterRow = Boolean(footerRight) || noteDictation.isListening;
+
+    return (
+      <div className={`space-y-3${className ? ` ${className}` : ''}`}>
+        {showHeader && (
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-400">
+              {label}
+            </span>
+            <span className="text-[10px] font-mono text-zinc-500 tabular-nums">
+              {displayedValue.length}/{maxLength}
+            </span>
+          </div>
+        )}
+        <div className="relative">
+          <textarea
+            ref={textareaRef}
+            autoFocus={autoFocus}
+            disabled={disabled}
+            rows={4}
+            maxLength={maxLength}
+            data-testid={textareaTestId}
+            placeholder={placeholder}
+            value={displayedValue}
+            onChange={(e) => {
+              if (noteDictation.interimTranscript) {
+                noteDictation.clearInterim();
+              }
+              const next = e.target.value.slice(0, maxLength);
+              valueRef.current = next;
+              onChangeRef.current(next);
+            }}
+            className="w-full min-h-[112px] rounded-xl border border-zinc-700 bg-zinc-950 text-white text-sm leading-relaxed pt-3 pb-11 pl-3.5 pr-11 placeholder:text-zinc-500 focus:ring-1 focus:ring-primary focus:outline-none resize-y transition-colors disabled:opacity-50"
+          />
+          {displayedValue && !disabled && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleClear}
+              className="absolute right-2 top-2 w-7 h-7 flex items-center justify-center rounded-lg text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              title={clearAriaLabel}
+              aria-label={clearAriaLabel}
+            >
+              <span className="material-symbols-outlined !text-[18px]">close</span>
+            </button>
+          )}
+          {noteDictation.isSupported && !disabled && (
+            <div className="absolute right-2 bottom-2 flex items-center gap-1">
+              <button
+                type="button"
+                onClick={noteDictation.toggle}
+                className={`w-8 h-8 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
+                  noteDictation.isListening
+                    ? 'bg-red-500/15 border border-red-500/50 text-red-400 hover:bg-red-500/25'
+                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800/80'
+                }`}
+                title={noteDictation.isListening ? 'Stop voice input' : 'Voice input'}
+                aria-label={noteDictation.isListening ? 'Stop dictation' : 'Start dictation'}
+              >
+                {noteDictation.isListening ? (
+                  <span
+                    className="material-symbols-outlined !text-[18px]"
+                    style={{ fontVariationSettings: "'FILL' 1" }}
+                  >
+                    stop
+                  </span>
+                ) : (
+                  <span className="material-symbols-outlined !text-[20px]">mic</span>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+        {showFooterRow && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-h-[16px] flex items-center">
+              {noteDictation.isListening && (
+                <span className="text-[10px] text-red-400 font-mono tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                  Listening...
+                </span>
+              )}
+            </div>
+            {footerRight && <div className="flex items-center gap-2">{footerRight}</div>}
+          </div>
+        )}
+      </div>
+    );
+  }
+);
+PersonalNoteComposer.displayName = 'PersonalNoteComposer';

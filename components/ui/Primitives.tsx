@@ -17,6 +17,11 @@ export type {
 } from './ZineViewMenu';
 export { PinSlotPopover } from './PinSlotPopover';
 export type { PinSlotPopoverProps } from './PinSlotPopover';
+export { PersonalNoteComposer } from './PersonalNoteComposer';
+export type {
+  PersonalNoteComposerProps,
+  PersonalNoteComposerHandle,
+} from './PersonalNoteComposer';
 export {
   MarkerAnnotationSurface,
   MarkerLoop,
