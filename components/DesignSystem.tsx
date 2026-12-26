@@ -434,7 +434,7 @@ export const MarkerInkLabDemo: React.FC = () => {
             );
           })}
           <span className="text-[11px] text-zinc-500 ml-1">
-            Hover any layer chip to spotlight its loops and underlines across the specimen.
+          Hover any layer chip to preview spotlighting across the specimen. In live Deep Cuts and Zine cards, clicking or tapping a Marker bar locks spotlight mode until dismissed.
           </span>
         </div>
       </div>
@@ -483,6 +483,7 @@ export const MarkerInkLabDemo: React.FC = () => {
               Label
             </h4>
             <p className={`text-sm font-normal break-words leading-snug ${isPaper ? 'text-zinc-900' : 'text-zinc-200'}`}>
+              <span>Victory, </span>
               <MarkerLoop
                 testId="ink-lab-loop-label"
                 seedText="Dischord Records"
@@ -7924,15 +7925,15 @@ export const StyleGuidePage: React.FC<StyleGuidePageProps> = ({
                                     <ul className="space-y-4 text-sm text-zinc-400">
                                         <li>
                                             <span className="text-white font-semibold block">Relocated Below Metadata, Neutral Text &amp; Tactile Ink Layer (v50.2)</span>
-                                            Renders directly beneath the 5-field metadata grid and above <code>BIO</code> (triggered by the <code>stylus_highlighter</code> icon). Metadata values stay pure neutral <code>text-zinc-200</code> with zero text color bleed, framed by governed hand-drawn <code>&lt;MarkerLoop /&gt;</code> SVG strokes on matched fields (Labels remain unannotated). Hovering or focusing a Marker row spotlights its loops and <code>BIO</code>/Zine underlines via <code>data-marker-spotlight</code>. In running artist bios and Zine essays, <code>shared/markerAnnotation.ts</code> applies strict whole-word boundary matching, 4-digit Era year matching, and a first-occurrence-per-section prose cap with <code>&lt;MarkerUnderline /&gt;</code> (max 2 overlapping strokes per phrase). Zine View adds an ephemeral <code>print:hidden</code> inline Marker layer toggle strip (0 Firestore writes) and a quiet 1-line <code>hidden print:flex</code> PDF legend key. Backwards-compatible with <code>users/&#123;uid&#125;.taste</code> and <code>localStorage[&apos;zcene_user_taste&apos;]</code>.
+                                            Renders directly beneath the 5-field metadata grid and above <code>BIO</code> (triggered by the <code>stylus_highlighter</code> icon). Metadata values stay pure neutral <code>text-zinc-200</code> with zero text color bleed, framed by governed hand-drawn <code>&lt;MarkerLoop /&gt;</code> SVG strokes on matched fields (including <code>FOUNDED</code> mapped from <code>ERA</code> hits, per-token comma-separated <code>LABEL</code> and <code>GENRE</code> looping, trailing country-only <code>ORIGIN</code> targeting, multi-line <code>&lt;MarkerUnderline /&gt;</code> wrap degradation, and <code>-mx-2.5 px-2.5</code> zero-clip bleed). Label cards mark matched metadata (<code>GENRE</code>, <code>ORIGIN</code>, <code>FOUNDED</code>) and <code>BIO</code> while leaving the 30px Label display title unmarked with no 5-bar meter. Hovering (mouse pointers) temporarily previews spotlighting; clicking or tapping a Marker row (or pressing <code>Enter</code>/<code>Space</code>) locks the spotlight with persistent criteria pills and softens non-spotlighted rows to <code>opacity: 0.4</code> (click again, click outside, or press <code>Escape</code> to unpin; <code>&times;</code> remains strictly <code>Remove Marker</code>). In running artist and label bios plus Zine essays, <code>shared/markerAnnotation.ts</code> applies strict whole-word boundary matching, 4-digit Era year matching, and a first-occurrence-per-section prose cap with <code>&lt;MarkerUnderline /&gt;</code> (max 2 overlapping strokes per phrase). Zine View adds an ephemeral <code>print:hidden</code> inline Marker layer toggle strip (0 Firestore writes) and a quiet 1-line <code>hidden print:flex</code> PDF legend key. Backwards-compatible with <code>users/&#123;uid&#125;.taste</code> and <code>localStorage[&apos;zcene_user_taste&apos;]</code>.
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">5-Slot Anchored Taxonomy Labels</span>
                                             Each active Marker row contains exactly 5 segment blocks mapped left-to-right to <strong className="text-white">LABEL | GENRE | STYLE | ORIGIN | ERA</strong>. Adding a Marker from an artist seeds <code>ERA</code> to a centered ±5 year window clamped to 1965 through the current year (left unconfigured for pre-1965 artists). Slot #3 (<code>STYLE</code>) matches strictly against canonical <code>nodeStyle</code> metadata, and Origin supports country-only alias matching via <code>evaluateOriginMarkerMatch</code> (e.g. UK matching London, England).
                                         </li>
                                         <li>
-                                            <span className="text-white font-semibold block">Hover Tooltips &amp; Mobile Tap-to-Expand</span>
-                                            Hovering segments on desktop reveals a minimal tooltip (<code className="text-xs font-mono text-zinc-300">bg-zinc-800 rounded</code>) displaying the raw criteria value. On touch viewports (<code className="text-xs font-mono text-purple-400">isSmallScreen</code>), tapping a row expands criterion values (single-row accordion via <code className="text-xs font-mono text-purple-400">expandedProfileId</code>) with zero layout shift.
+                                            <span className="text-white font-semibold block">Hover Preview, Click/Tap Spotlight Lock &amp; Keyboard Parity</span>
+                                            Hovering a Marker row on mouse pointers previews its spotlight; clicking or tapping a row (or pressing <code>Enter</code>/<code>Space</code>) locks the spotlight in sync with criteria tooltips while softening non-spotlighted rows to <code>opacity: 0.4</code>. Click/tap the row again, click/tap outside, or press <code>Escape</code> to unpin. Synthetic touch hover is guarded via pointer type and media-query checks.
                                         </li>
                                         <li>
                                             <span className="text-white font-semibold block">Label-Family Matching &amp; Lineage Micro-Receipt (v50.1)</span>

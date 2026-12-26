@@ -292,8 +292,17 @@
   opacity: 1 !important;
 }
 
+.zcene-marker-row {
+  transition: opacity 150ms ease;
+}
+
+.zcene-marker-row[data-marker-row-dimmed="true"] {
+  opacity: 0.4;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .zcene-marker-stroke {
+  .zcene-marker-stroke,
+  .zcene-marker-row {
     transition: none !important;
   }
 }
@@ -574,6 +583,10 @@
       background-color: var(--marker-ink-print) !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
+    }
+
+    .zine-print-root .zcene-marker-row {
+      opacity: 1 !important;
     }
 
     /* Switch hand-drawn Marker SVG strokes to white-paper print ink inside Zine PDF export */

@@ -9,6 +9,9 @@ import {
   createMarkerSectionSeenSet,
   annotateTextWithMarkers,
   computeSectionBlockMarkerBudgets,
+  matchCommaSeparatedLabelTokens,
+  matchCommaSeparatedGenreTokens,
+  splitOriginCountrySegment,
 } from '../shared/markerAnnotation';
 import { NodeDetailsCard, DetailsPanel } from '../components/DetailsPanel';
 import { PROFILE_COLORS, MODAL_PROFILE_COLORS } from '../components/SharedModals';
@@ -230,14 +233,53 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(labelLoop.closest('p')?.className).toContain('text-zinc-200');
     expect(labelLoop.closest('p')?.getAttribute('style')).toBeNull();
 
-    // Hovering a Marker row activates data-marker-spotlight on the annotation surface
+    // FOUNDED ('era' slot) renders <MarkerLoop /> cleanly (m-dc hits 1982..1995 for 1987)
+    const foundedLoop = screen.getByTestId('metadata-loop-founded');
+    expect(foundedLoop).toHaveAttribute('data-marker-annotation', 'loop');
+    expect(foundedLoop).toHaveAttribute('data-visible-strokes', '1');
+    expect(foundedLoop.textContent).toBe('1987');
+
+    // Hovering a Marker row previews data-marker-spotlight and softens non-spotlighted rows
     const meterSection = screen.getByTestId('markers-meter-section');
     const surfaceEl = meterSection.closest('[data-marker-surface]') as HTMLElement;
     expect(surfaceEl).not.toBeNull();
-    const dcRow = within(meterSection).getByText('DC Post-Hardcore').closest('.group') as HTMLElement;
+    const dcRow = within(meterSection).getByText('DC Post-Hardcore').closest('.zcene-marker-row') as HTMLElement;
+    const emoRow = within(meterSection).getByText('Midwest Emo').closest('.zcene-marker-row') as HTMLElement;
     fireEvent.mouseEnter(dcRow);
     expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    expect(emoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
+    expect(dcRow).not.toHaveAttribute('data-marker-row-dimmed');
     fireEvent.mouseLeave(dcRow);
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+    expect(emoRow).not.toHaveAttribute('data-marker-row-dimmed');
+
+    // Clicking a Marker bar pins/locks spotlight; hovering another previews and returns on leave
+    const dcHitArea = screen.getByTestId('marker-bar-hit-area-m-dc');
+    fireEvent.click(dcHitArea);
+    expect(dcHitArea).toHaveAttribute('aria-pressed', 'true');
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+    expect(emoRow).toHaveAttribute('data-marker-row-dimmed', 'true');
+
+    fireEvent.mouseEnter(emoRow);
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-emo');
+    fireEvent.mouseLeave(emoRow);
+    expect(surfaceEl).toHaveAttribute('data-marker-spotlight', 'm-dc');
+
+    // Pressing Escape clears pinned spotlight
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+
+    // Keyboard Enter toggles pin and pointerDown outside clears pin
+    fireEvent.keyDown(dcHitArea, { key: 'Enter' });
+    expect(dcHitArea).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.pointerDown(document.body);
+    expect(dcHitArea).toHaveAttribute('aria-pressed', 'false');
+    expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
+
+    // Synthetic touch hover is ignored after a touch pointerDown
+    fireEvent.pointerDown(dcRow, { pointerType: 'touch' });
+    fireEvent.mouseEnter(dcRow);
     expect(surfaceEl).not.toHaveAttribute('data-marker-spotlight');
 
     // BIO composes searchQuery highlight with MarkerUnderline (search match takes visual precedence)
@@ -252,24 +294,50 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(dischordUnderline).toHaveAttribute('data-visible-strokes', '2');
   });
 
-  it('keeps Label cards free of MarkerLoop and Marker meter', () => {
-    const labelNode = makeLabelNode('dischord-records', 'Dischord Records', 'scene-1');
+  it('annotates Label card metadata (GENRE per-token, ORIGIN, FOUNDED) and BIO while keeping title unmarked and meter omitted', () => {
+    const labelNode = makeLabelNode('equal-vision', 'Equal Vision', 'scene-1');
     const labelDetails: NodeDetails = {
-      summary: 'Dischord Records is an independent record label founded in 1980.',
+      summary: 'Equal Vision Records is an independent record label founded in 1990 for hardcore punk.',
       imageUrl: null,
       details: {
-        artist: 'Dischord Records',
-        genre: 'Post-Hardcore',
-        origin: 'Washington, D.C., United States',
-        founded: '1980',
-        notableArtists: ['Fugazi'],
+        artist: 'Equal Vision',
+        genre: 'Hardcore Punk, Post-Hardcore, Metalcore',
+        origin: 'Albany, USA',
+        founded: '1990',
+        notableArtists: ['Bane'],
       },
       members: [],
       discography: [],
       links: [],
       recommendationReason: 'Essential independent label.',
-      youtubeSearchQuery: 'Dischord',
+      youtubeSearchQuery: 'Equal Vision',
     };
+    const labelTaste: UserTaste = [
+      {
+        id: 'm-biohazard',
+        name: 'Biohazard',
+        color: 'purple',
+        isActive: true,
+        favoriteLabel: 'Roadrunner',
+        favoriteGenre: 'Crossover Thrash',
+        style: 'Aggressive',
+        favoriteOrigin: 'Brooklyn, USA',
+        eraMin: 1982,
+        eraMax: 1992,
+      },
+      {
+        id: 'm-h2o',
+        name: 'H2O',
+        color: 'teal',
+        isActive: true,
+        favoriteLabel: 'Bridge Nine',
+        favoriteGenre: 'Hardcore Punk',
+        style: 'Melodic',
+        favoriteOrigin: 'USA',
+        eraMin: 1989,
+        eraMax: 1999,
+      },
+    ];
     const { container } = render(
       <NodeDetailsCard
         node={labelNode}
@@ -289,12 +357,78 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
         chatMode="instant"
         liveMessageCount={0}
         onAddToStack={vi.fn()}
-        userTaste={SAMPLE_TASTE}
+        userTaste={labelTaste}
       />
     );
 
+    // No 5-bar meter on Label cards
     expect(screen.queryByTestId('markers-meter-section')).toBeNull();
-    expect(container.querySelector('[data-marker-annotation]')).toBeNull();
+
+    // 30px Label display title remains unmarked
+    const heading = screen.getByRole('heading', { name: 'Equal Vision' });
+    expect(heading.querySelector('[data-marker-annotation]')).toBeNull();
+
+    // Per-token GENRE loops only 'Hardcore Punk'
+    const genreLoop = screen.getByTestId('metadata-loop-genre');
+    expect(genreLoop.textContent).toBe('Hardcore Punk');
+    expect(genreLoop).toHaveAttribute('data-marker-annotation', 'loop');
+
+    // Country-only ORIGIN targets 'USA' only
+    const originLoop = screen.getByTestId('metadata-loop-origin');
+    expect(originLoop.textContent).toBe('USA');
+
+    // FOUNDED gets 2-color overlap loop (1990 matches both 1982..1992 and 1989..1999)
+    const foundedLoop = screen.getByTestId('metadata-loop-founded');
+    expect(foundedLoop.textContent).toBe('1990');
+    expect(foundedLoop).toHaveAttribute('data-visible-strokes', '2');
+
+    // BIO gets fineliner underlines
+    const bioContainer = container.querySelector('.markdown-bio') as HTMLElement;
+    expect(bioContainer.querySelectorAll('[data-marker-annotation="underline"]').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('loops only individual matched tokens for comma-separated LABEL, GENRE, and country-only ORIGIN lists', () => {
+    const labelSegs = matchCommaSeparatedLabelTokens(
+      'Victory, Roadrunner, Century Media',
+      (tok) => (tok === 'Roadrunner' ? [{ id: 'm1', name: 'Biohazard', color: 'purple' }] : [])
+    );
+    expect(labelSegs.filter((s) => s.markers.length > 0).map((s) => s.text)).toEqual(['Roadrunner']);
+    expect(labelSegs.map((s) => s.text).join('')).toBe('Victory, Roadrunner, Century Media');
+
+    const genreSegs = matchCommaSeparatedGenreTokens('Hardcore Punk, Post-Hardcore, Metalcore', [
+      {
+        id: 'm2',
+        name: 'H2O',
+        color: 'teal',
+        favoriteGenre: 'Hardcore Punk',
+        eraMin: null,
+        eraMax: null,
+      },
+    ]);
+    expect(genreSegs.filter((s) => s.markers.length > 0).map((s) => s.text)).toEqual(['Hardcore Punk']);
+
+    const profilesById = new Map([
+      [
+        'm2',
+        {
+          id: 'm2',
+          name: 'H2O',
+          color: 'teal',
+          favoriteOrigin: 'USA',
+          eraMin: null,
+          eraMax: null,
+        },
+      ],
+    ]);
+    const originSegs = splitOriginCountrySegment(
+      'Thousand Oaks, USA',
+      [{ id: 'm2', name: 'H2O', color: 'teal' }],
+      profilesById
+    );
+    expect(originSegs).toEqual([
+      { text: 'Thousand Oaks, ', markers: [] },
+      { text: 'USA', markers: [{ id: 'm2', name: 'H2O', color: 'teal' }] },
+    ]);
   });
 
   it('renders ephemeral Zine Marker toggle strip, hover spotlight, PDF legend, and triggers 0 Firestore updates', () => {
@@ -406,6 +540,11 @@ describe('V50.2 Phase 2: Tactile Markers Live Wiring & Full Doc Sync', () => {
     expect(cssSrc).toContain('.zine-print-root .zine-print-marker-bar[data-matched="true"]');
     expect(cssSrc).toContain('.zine-print-root .zcene-marker-chip-dot');
     expect(cssSrc).toContain('.zine-print-root .zine-print-marker-hit-count');
+    expect(cssSrc).toContain('.zcene-marker-row[data-marker-row-dimmed="true"]');
+    expect(cssSrc).toContain('.zine-print-root .zcene-marker-row');
+
+    const detailsSrc = readRepoFile('components/DetailsPanel.tsx');
+    expect(detailsSrc).toContain('-mx-2.5 px-2.5 pt-6 pb-6 overflow-x-clip');
 
     const truthSrc = readRepoFile('architecture_truth.md');
     const engineSrc = readRepoFile('components/EnginePage.tsx');

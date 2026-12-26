@@ -252,4 +252,39 @@ describe('V50.2 Phase 1: Governed Marker Ink Tokens & Annotation Primitives', ()
     expect(primitiveSrc).not.toContain('\u2014');
     expect(labSrc).not.toContain('\u2014');
   });
+
+  it('degrades MarkerLoop to MarkerUnderline when text wraps across multiple lines and keeps Victory plain in Ink Lab', () => {
+    const originalGetClientRects = HTMLElement.prototype.getClientRects;
+    HTMLElement.prototype.getClientRects = function () {
+      if (this.textContent === 'Bridge Nine Records') {
+        return [
+          { top: 10, left: 0, width: 80, height: 18, bottom: 28, right: 80, x: 0, y: 10, toJSON: () => ({}) },
+          { top: 34, left: 0, width: 60, height: 18, bottom: 52, right: 60, x: 0, y: 34, toJSON: () => ({}) },
+        ] as unknown as DOMRectList;
+      }
+      return originalGetClientRects.call(this);
+    };
+
+    try {
+      render(
+        <MarkerLoop
+          testId="wrapped-loop"
+          seedText="Bridge Nine Records"
+          markers={[{ id: 'm1', name: 'H2O', color: 'teal' }]}
+        >
+          Bridge Nine Records
+        </MarkerLoop>
+      );
+      const degraded = screen.getByTestId('wrapped-loop');
+      expect(degraded).toHaveAttribute('data-marker-annotation', 'underline');
+      expect(degraded).toHaveAttribute('data-marker-wrapped', 'per-word');
+    } finally {
+      HTMLElement.prototype.getClientRects = originalGetClientRects;
+    }
+
+    render(<MarkerInkLabDemo />);
+    const labelCell = screen.getByTestId('ink-lab-loop-label').closest('p') as HTMLElement;
+    expect(labelCell.textContent).toBe('Victory, Dischord Records');
+    expect(screen.getByTestId('ink-lab-loop-label').textContent).toBe('Dischord Records');
+  });
 });

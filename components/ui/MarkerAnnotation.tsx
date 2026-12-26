@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import {
   type MarkerColorKey,
   resolveMarkerInkToken,
@@ -96,10 +96,26 @@ export interface MarkerLoopProps {
   testId?: string;
 }
 
+function countDistinctTextLines(el: HTMLElement): number {
+  if (typeof el.getClientRects !== 'function') return 1;
+  const rects = Array.from(el.getClientRects()).filter(
+    (r) => r && r.width > 0 && r.height > 0
+  );
+  if (rects.length <= 1) return rects.length;
+  const lineTops: number[] = [];
+  for (const rect of rects) {
+    if (!lineTops.some((top) => Math.abs(top - rect.top) <= 4)) {
+      lineTops.push(rect.top);
+    }
+  }
+  return lineTops.length;
+}
+
 /**
  * Hand-drawn organic pen loop for short isolated metadata values
  * (`Label`, `Genre`, `Style`, `Origin`, `Founded`).
  * Adds zero layout shift and leaves underlying text color strictly neutral.
+ * Automatically degrades to per-word `<MarkerUnderline />` if the text wraps onto 2+ lines.
  */
 export const MarkerLoop: React.FC<MarkerLoopProps> = ({
   children,
@@ -109,9 +125,51 @@ export const MarkerLoop: React.FC<MarkerLoopProps> = ({
   testId,
 }) => {
   const spotlightMarkerId = useContext(MarkerSpotlightContext);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const [isMultiLine, setIsMultiLine] = useState(false);
+
   const uniqueMarkers = deduplicateMarkers(markers);
-  if (uniqueMarkers.length === 0) {
+  const hasMarkers = uniqueMarkers.length > 0;
+
+  useLayoutEffect(() => {
+    if (!hasMarkers) {
+      setIsMultiLine(false);
+      return;
+    }
+    const el = textRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const lines = countDistinctTextLines(el);
+      setIsMultiLine((prev) => {
+        const next = lines > 1;
+        return prev === next ? prev : next;
+      });
+    };
+
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMarkers, children, seedText]);
+
+  if (!hasMarkers) {
     return <>{children}</>;
+  }
+
+  if (isMultiLine) {
+    return (
+      <MarkerUnderline
+        testId={testId}
+        seedText={seedText}
+        markers={uniqueMarkers}
+        className={className}
+      >
+        {children}
+      </MarkerUnderline>
+    );
   }
 
   const visibleMarkers = uniqueMarkers.slice(0, MAX_VISIBLE_MARKER_STROKES);
@@ -128,7 +186,7 @@ export const MarkerLoop: React.FC<MarkerLoopProps> = ({
       title={buildMarkerTitle(uniqueMarkers)}
       className={`relative inline-block max-w-full align-baseline${className ? ` ${className}` : ''}`}
     >
-      <span className="relative z-[1]">{children}</span>
+      <span ref={textRef} className="relative z-[1]">{children}</span>
       <svg
         aria-hidden="true"
         focusable="false"

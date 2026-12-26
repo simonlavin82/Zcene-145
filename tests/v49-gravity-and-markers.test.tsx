@@ -1196,7 +1196,7 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       const metadataGrid = metadataLabelHeading.closest('.grid') as HTMLElement;
       expect(metadataGrid).not.toBeNull();
       const metadataGridQueries = within(metadataGrid);
-      const metadataOriginValue = metadataGridQueries.getByText('Syracuse, USA');
+      const metadataOriginValue = metadataGridQueries.getByText('USA');
       const metadataStyleValue = metadataGridQueries.getByText('Melodic');
       const markersSection = screen.getByTestId('markers-meter-section');
       const bioHeading = screen.getByText('Bio');
@@ -1222,6 +1222,8 @@ describe('V49.0 Phase 2: Markers Rename, Iconography, Relocation & Country-Only 
       }
       expect(metadataGridQueries.getByTestId('metadata-loop-style')).toHaveAttribute('data-marker-annotation', 'loop');
       expect(metadataGridQueries.getByTestId('metadata-loop-origin')).toHaveAttribute('data-marker-annotation', 'loop');
+      expect(metadataGridQueries.getByTestId('metadata-loop-origin').textContent).toBe('USA');
+      expect(metadataGridQueries.getByTestId('metadata-loop-founded')).toHaveAttribute('data-marker-annotation', 'loop');
 
       // Uppercase MARKERS section heading renders as first child of markers-meter-section
       const markersHeading = within(markersSection).getByRole('heading', { name: 'Markers' });

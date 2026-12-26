@@ -502,3 +502,128 @@ export function computeSectionBlockMarkerBudgets(
     return claimed;
   });
 }
+
+export interface MetadataTokenSegment {
+  text: string;
+  markers: MarkerAnnotationLayerRef[];
+}
+
+function splitPreservingCommas(raw: string): Array<{ text: string; isSeparator: boolean }> {
+  const parts = String(raw || '').split(/(,\s*)/);
+  const out: Array<{ text: string; isSeparator: boolean }> = [];
+  for (const part of parts) {
+    if (!part) continue;
+    out.push({ text: part, isSeparator: /^,\s*$/.test(part) });
+  }
+  return out;
+}
+
+/**
+ * Splits a comma-separated LABEL list (e.g. "Victory, Roadrunner, Century Media")
+ * and evaluates each label token independently so only matched label(s) get looped.
+ */
+export function matchCommaSeparatedLabelTokens(
+  labelText: string,
+  evaluateToken: (token: string) => MarkerAnnotationLayerRef[]
+): MetadataTokenSegment[] {
+  if (!labelText || !labelText.trim()) return [];
+  const parts = splitPreservingCommas(labelText);
+  return parts.map((part) => {
+    if (part.isSeparator) {
+      return { text: part.text, markers: [] };
+    }
+    const trimmed = part.text.trim();
+    if (!trimmed) {
+      return { text: part.text, markers: [] };
+    }
+    return {
+      text: part.text,
+      markers: evaluateToken(trimmed),
+    };
+  });
+}
+
+/**
+ * Splits a comma-separated GENRE list (e.g. "Hardcore Punk, Post-Hardcore, Metalcore")
+ * and matches each individual genre token against active Markers so only matched
+ * genre(s) receive a loop.
+ */
+export function matchCommaSeparatedGenreTokens(
+  genreText: string,
+  profiles: readonly MarkerProfileInput[]
+): MetadataTokenSegment[] {
+  if (!genreText || !genreText.trim()) return [];
+  const parts = splitPreservingCommas(genreText);
+  return parts.map((part) => {
+    if (part.isSeparator) {
+      return { text: part.text, markers: [] };
+    }
+    const tokenLower = part.text.trim().toLowerCase();
+    if (!tokenLower) {
+      return { text: part.text, markers: [] };
+    }
+    const matched: MarkerAnnotationLayerRef[] = [];
+    for (const profile of profiles) {
+      if (!profile || !profile.id) continue;
+      const rawFav = (profile.favoriteGenre || '').trim().toLowerCase();
+      if (!rawFav) continue;
+      const favTokens = rawFav.includes(',')
+        ? rawFav.split(',').map((t) => t.trim()).filter(Boolean)
+        : [rawFav];
+      const isHit = favTokens.some(
+        (fav) => tokenLower.includes(fav) || fav.includes(tokenLower)
+      );
+      if (isHit) {
+        const ink = resolveMarkerInkToken(profile.color);
+        matched.push({
+          id: profile.id,
+          name: profile.name || 'Marker',
+          color: ink.key,
+        });
+      }
+    }
+    return {
+      text: part.text,
+      markers: matched,
+    };
+  });
+}
+
+/**
+ * For "City, Country" Origin strings (e.g. "Thousand Oaks, USA"), if every matching
+ * Marker uses a pure country-only `favoriteOrigin`, targets only the trailing country
+ * segment so wrapped 2-line origins never draw a tall diagonal oval.
+ */
+export function splitOriginCountrySegment(
+  originText: string,
+  markers: readonly MarkerAnnotationLayerRef[],
+  profilesById: ReadonlyMap<string, MarkerProfileInput>
+): MetadataTokenSegment[] {
+  if (!originText || markers.length === 0) {
+    return originText ? [{ text: originText, markers: [] }] : [];
+  }
+  const commaIdx = originText.lastIndexOf(',');
+  if (commaIdx === -1) {
+    return [{ text: originText, markers: [...markers] }];
+  }
+  const allCountryOnly = markers.every((m) => {
+    const profile = profilesById.get(m.id);
+    const fav = (profile?.favoriteOrigin || '').trim().toLowerCase();
+    return Boolean(fav) && !fav.includes(',') && PURE_COUNTRY_ORIGIN_SET.has(fav);
+  });
+  if (!allCountryOnly) {
+    return [{ text: originText, markers: [...markers] }];
+  }
+  const prefix = originText.slice(0, commaIdx + 1);
+  const country = originText.slice(commaIdx + 1);
+  const leadingSpaceMatch = country.match(/^(\s*)(.*)$/);
+  const ws = leadingSpaceMatch ? leadingSpaceMatch[1] : '';
+  const countryText = leadingSpaceMatch ? leadingSpaceMatch[2] : country;
+  if (!countryText.trim()) {
+    return [{ text: originText, markers: [...markers] }];
+  }
+  return [
+    { text: `${prefix}${ws}`, markers: [] },
+    { text: countryText, markers: [...markers] },
+  ];
+}

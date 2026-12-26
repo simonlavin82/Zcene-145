@@ -29,6 +29,10 @@ import {
     buildMarkerProseRules,
     annotateTextWithMarkers,
     computeSectionBlockMarkerBudgets,
+    matchCommaSeparatedLabelTokens,
+    matchCommaSeparatedGenreTokens,
+    splitOriginCountrySegment,
+    type MarkerAnnotationLayerRef,
     type MarkerProseRule,
 } from '../shared/markerAnnotation';
 export { evaluateOriginMarkerMatch };
@@ -920,23 +924,54 @@ interface ProfileRowProps {
     colorHex: string;
     printInkHex: string;
     isSmallScreen: boolean;
-    isExpanded: boolean;
-    onToggle: () => void;
-    onSpotlightChange?: (markerId: string | null) => void;
+    isPinned: boolean;
+    isRowDimmed: boolean;
+    onTogglePin: () => void;
+    onHoverSpotlightChange?: (markerId: string | null) => void;
+    onClearPinIfMatch?: (markerId: string) => void;
     userTaste: UserTaste | null | undefined;
     onUpdateTasteProfile?: (taste: UserTaste) => void;
     onShowToast?: (message: string) => void;
 }
 
-const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, isSmallScreen, isExpanded, onToggle, onSpotlightChange, userTaste, onUpdateTasteProfile, onShowToast }) => {
+const isHoverCapablePointerEvent = (e?: React.PointerEvent): boolean => {
+    if (e) return e.pointerType === 'mouse';
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return !window.matchMedia('(hover: none)').matches;
+};
+
+const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, isSmallScreen, isPinned, isRowDimmed, onTogglePin, onHoverSpotlightChange, onClearPinIfMatch, userTaste, onUpdateTasteProfile, onShowToast }) => {
+    const lastPointerTypeRef = useRef<string>('mouse');
 
     return (
         <div
-            className="flex flex-col gap-1 group"
-            onMouseEnter={() => onSpotlightChange?.(data.profile.id)}
-            onMouseLeave={() => onSpotlightChange?.(null)}
-            onFocus={() => onSpotlightChange?.(data.profile.id)}
-            onBlur={() => onSpotlightChange?.(null)}
+            className="flex flex-col gap-1 group zcene-marker-row"
+            data-marker-row-dimmed={isRowDimmed ? 'true' : undefined}
+            data-marker-row-pinned={isPinned ? 'true' : undefined}
+            onPointerDown={(e) => {
+                lastPointerTypeRef.current = e.pointerType || 'mouse';
+            }}
+            onPointerEnter={(e) => {
+                lastPointerTypeRef.current = e.pointerType || 'mouse';
+                if (isHoverCapablePointerEvent(e)) {
+                    onHoverSpotlightChange?.(data.profile.id);
+                }
+            }}
+            onPointerLeave={(e) => {
+                if (isHoverCapablePointerEvent(e)) {
+                    onHoverSpotlightChange?.(null);
+                }
+            }}
+            onMouseEnter={() => {
+                if (lastPointerTypeRef.current === 'touch') return;
+                if (isHoverCapablePointerEvent()) {
+                    onHoverSpotlightChange?.(data.profile.id);
+                }
+            }}
+            onMouseLeave={() => {
+                if (lastPointerTypeRef.current === 'touch') return;
+                onHoverSpotlightChange?.(null);
+            }}
         >
             {/* Header: profile name | hits count | remove button */}
             <div className="flex justify-between items-center gap-2 min-w-0 text-[10px]">
@@ -948,18 +983,19 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, is
                     >
                         {data.matches}/{data.totalActive} Hits
                     </span>
-                    {/* Remove button: hover-gated on desktop, visible when expanded on mobile */}
+                    {/* Remove button: strictly removes Marker (and clears spotlight pin if matched) */}
                     <button
                         onClick={(e) => {
                             e.stopPropagation();
                             if (!userTaste) return;
+                            onClearPinIfMatch?.(data.profile.id);
                             const newTaste = userTaste.filter(p => p.id !== data.profile.id);
                             onUpdateTasteProfile?.(newTaste);
                             onShowToast?.(`Marker removed for ${data.profile.name}`);
                         }}
                         className={`flex flex-shrink-0 items-center justify-center transition-all text-zinc-500 hover:text-white rounded-full hover:bg-zinc-800 relative z-[60] ${isSmallScreen
-                            ? (isExpanded ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 pointer-events-none overflow-hidden')
-                            : 'w-0 h-4 ml-0 opacity-0 group-hover:w-4 group-hover:h-4 group-hover:ml-1.5 group-hover:opacity-100 overflow-hidden'
+                            ? (isPinned ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 pointer-events-none overflow-hidden')
+                            : (isPinned ? 'w-4 h-4 ml-1.5 opacity-100' : 'w-0 h-4 ml-0 opacity-0 group-hover:w-4 group-hover:h-4 group-hover:ml-1.5 group-hover:opacity-100 overflow-hidden')
                             }`}
                         title="Remove Marker"
                     >
@@ -967,15 +1003,26 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, is
                     </button>
                 </div>
             </div>
-            {/* Bar grid: slimline 6px visual bars with invisible vertical hit-area padding */}
+            {/* Bar grid: slimline 6px visual bars with click/tap/keyboard spotlight lock */}
             <div
                 data-testid={`marker-bar-hit-area-${data.profile.id}`}
-                className={`grid grid-cols-5 gap-1.5 w-full relative print:py-0 print:my-0 ${isSmallScreen ? 'cursor-pointer py-1.5 -my-1.5' : 'group py-1 -my-1'
+                className={`grid grid-cols-5 gap-1.5 w-full relative cursor-pointer print:py-0 print:my-0 rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 ${isSmallScreen ? 'py-1.5 -my-1.5' : 'group py-1 -my-1'
                     }`}
-                onClick={isSmallScreen ? onToggle : undefined}
-                role={isSmallScreen ? 'button' : undefined}
-                aria-expanded={isSmallScreen ? isExpanded : undefined}
-                aria-label={isSmallScreen ? `${data.profile.name} marker breakdown` : undefined}
+                onClick={onTogglePin}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onTogglePin();
+                    } else if (e.key === 'Escape' && isPinned) {
+                        e.preventDefault();
+                        onClearPinIfMatch?.(data.profile.id);
+                    }
+                }}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isPinned}
+                aria-expanded={isPinned}
+                aria-label={`${data.profile.name} marker breakdown`}
             >
                 {data.criteria.map((c, idx) => {
                     const isActive = c.active;
@@ -1018,15 +1065,15 @@ const ProfileRow: React.FC<ProfileRowProps> = ({ data, colorHex, printInkHex, is
                         >
                             {isActive && c.value && (
                                 isSmallScreen ? (
-                                    // Mobile: persistent inline label — visible only when row is expanded
-                                    isExpanded ? (
+                                    // Mobile: persistent inline label, visible only when row is pinned
+                                    isPinned ? (
                                         <div className={`absolute bottom-full mb-1 ${positionClass} max-w-[80px] sm:max-w-[100px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-[70] truncate`}>
                                             {c.value}
                                         </div>
                                     ) : null
                                 ) : (
-                                    // Desktop: hover tooltip
-                                    <div className={`opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full mb-1 ${positionClass} max-w-[80px] sm:max-w-[100px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-[70] truncate`}>
+                                    // Desktop: visible on hover OR persistently when pinned
+                                    <div className={`${isPinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity absolute bottom-full mb-1 ${positionClass} max-w-[80px] sm:max-w-[100px] bg-zinc-800 text-white text-[10px] px-2 py-1 rounded pointer-events-none z-[70] truncate`}>
                                         {c.value}
                                     </div>
                                 )
@@ -1172,7 +1219,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     dimmedSceneIds, dimmedDuplicateNodeIds, activeFilters,
     isEditingZine = false, zineSpotlightMarkerId = null, hiddenZineMarkerIds, onSwapArtistArtwork
 }) => {
-    const [cardSpotlightMarkerId, setCardSpotlightMarkerId] = useState<string | null>(null);
+    const [hoveredSpotlightMarkerId, setHoveredSpotlightMarkerId] = useState<string | null>(null);
     const handleAddToTaste = async (node: Node, details: NodeDetails) => {
         if (!user) {
             onAuthRequest?.();
@@ -1403,31 +1450,44 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             setIsDiscographyExpanded(false);
         }
     }, [isActive, isFullScreenMode]);
-    // Tracks which profile row is expanded on mobile — only one at a time.
-    const [expandedProfileId, setExpandedProfileId] = useState<string | null>(null);
+    // Tracks which Marker row is pinned/locked for spotlight + breakdown (desktop click & mobile tap).
+    const [pinnedSpotlightMarkerId, setPinnedSpotlightMarkerId] = useState<string | null>(null);
     const styleBarContainerRef = useRef<HTMLDivElement>(null);
 
-    // Reset expanded row when navigating to a different artist card.
-    useEffect(() => { setExpandedProfileId(null); }, [node.id]);
-
-    // Close expanded style breakdown when tapping or clicking outside
+    // Reset pinned and hovered spotlight states when navigating to a different card.
     useEffect(() => {
-        if (!expandedProfileId) return;
+        setPinnedSpotlightMarkerId(null);
+        setHoveredSpotlightMarkerId(null);
+    }, [node.id]);
+
+    // Clear pinned spotlight when tapping/clicking outside or pressing Escape.
+    useEffect(() => {
+        if (!pinnedSpotlightMarkerId) return;
 
         const handleClickOutside = (event: PointerEvent | MouseEvent | TouchEvent) => {
             if (
                 styleBarContainerRef.current &&
                 !styleBarContainerRef.current.contains(event.target as globalThis.Node)
             ) {
-                setExpandedProfileId(null);
+                setPinnedSpotlightMarkerId(null);
+                setHoveredSpotlightMarkerId(null);
+            }
+        };
+
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setPinnedSpotlightMarkerId(null);
+                setHoveredSpotlightMarkerId(null);
             }
         };
 
         document.addEventListener('pointerdown', handleClickOutside, true);
+        document.addEventListener('keydown', handleEscape);
         return () => {
             document.removeEventListener('pointerdown', handleClickOutside, true);
+            document.removeEventListener('keydown', handleEscape);
         };
-    }, [expandedProfileId]);
+    }, [pinnedSpotlightMarkerId]);
 
     const { qaChipPlan, connectionDropdownGroups } = useMemo(() => {
         if (!isConnectionsOpen || isGuest || isStaticMockup) {
@@ -1870,9 +1930,11 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         return activeTasteProfilesData.filter((d) => !hiddenZineMarkerIds.has(d.profile.id));
     }, [activeTasteProfilesData, isFullScreenMode, hiddenZineMarkerIds]);
 
+    const activeCardSpotlightId = hoveredSpotlightMarkerId ?? pinnedSpotlightMarkerId;
+
     const effectiveSpotlightMarkerId = isFullScreenMode
-        ? (zineSpotlightMarkerId || cardSpotlightMarkerId)
-        : cardSpotlightMarkerId;
+        ? (zineSpotlightMarkerId ?? activeCardSpotlightId)
+        : activeCardSpotlightId;
 
     const metadataFieldMarkers = useMemo(() => {
         const result: Record<'label' | 'genre' | 'style' | 'origin' | 'founded', MarkerAnnotationLayer[]> = {
@@ -1882,7 +1944,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
             origin: [],
             founded: [],
         };
-        if (isLabelNode) return result;
         for (const data of visibleActiveTasteProfilesData) {
             const token = resolveMarkerInkToken(data.profile.color);
             const layer: MarkerAnnotationLayer = {
@@ -1891,26 +1952,79 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                 color: token.key,
             };
             for (const c of data.criteria) {
-                if (c.active && c.matched && c.id in result) {
-                    result[c.id as keyof typeof result].push(layer);
+                // Map slot #5 criterion id ('era') onto metadata field key 'founded'
+                const fieldKey = c.id === 'era' ? 'founded' : c.id;
+                if (c.active && c.matched && fieldKey in result) {
+                    result[fieldKey as keyof typeof result].push(layer);
                 }
             }
         }
         return result;
-    }, [isLabelNode, visibleActiveTasteProfilesData]);
+    }, [visibleActiveTasteProfilesData]);
 
-    const bioMarkerRules = useMemo(
-        () =>
-            isLabelNode
-                ? []
-                : buildMarkerProseRules(visibleActiveTasteProfilesData.map((d) => d.profile)),
-        [isLabelNode, visibleActiveTasteProfilesData]
+    const visibleProfilesList = useMemo(
+        () => visibleActiveTasteProfilesData.map((d) => d.profile),
+        [visibleActiveTasteProfilesData]
     );
 
+    const visibleProfilesById = useMemo(() => {
+        const map = new Map<string, TasteProfile>();
+        for (const profile of visibleProfilesList) {
+            map.set(profile.id, profile);
+        }
+        return map;
+    }, [visibleProfilesList]);
+
+    const labelTokenSegments = useMemo(() => {
+        if (isLabelNode || !associatedLabels || visibleProfilesList.length === 0) return [];
+        return matchCommaSeparatedLabelTokens(associatedLabels, (singleLabel) => {
+            const matched: MarkerAnnotationLayerRef[] = [];
+            for (const profile of visibleProfilesList) {
+                if (!profile.favoriteLabel?.trim()) continue;
+                const res = evaluateMarkerOntologyMatch({
+                    profile,
+                    currentNodeId: node.canonicalId || node.id,
+                    currentNodeName: getArtistDisplayName(details, node),
+                    currentDetails: details,
+                    connectedLabelNames: [singleLabel],
+                    detailsCache: detailsCache || null,
+                    graphNodes: graphData?.nodes || [],
+                });
+                if (res.labelMatch.matched) {
+                    const ink = resolveMarkerInkToken(profile.color);
+                    matched.push({ id: profile.id, name: profile.name, color: ink.key });
+                }
+            }
+            return matched;
+        });
+    }, [isLabelNode, associatedLabels, visibleProfilesList, node.canonicalId, node.id, node.label, details, detailsCache, graphData?.nodes]);
+
+    const genreTokenSegments = useMemo(() => {
+        const rawGenre = details?.details?.genre || '';
+        if (!rawGenre || visibleProfilesList.length === 0) return [];
+        return matchCommaSeparatedGenreTokens(rawGenre, visibleProfilesList);
+    }, [details?.details?.genre, visibleProfilesList]);
+
+    const originTokenSegments = useMemo(() => {
+        const rawOrigin = details?.details?.origin || '';
+        if (!rawOrigin || metadataFieldMarkers.origin.length === 0) return [];
+        return splitOriginCountrySegment(rawOrigin, metadataFieldMarkers.origin, visibleProfilesById);
+    }, [details?.details?.origin, metadataFieldMarkers.origin, visibleProfilesById]);
+
+    const bioMarkerRules = useMemo(
+        () => buildMarkerProseRules(visibleProfilesList),
+        [visibleProfilesList]
+    );
+
+    const effectiveBioSourceText = useMemo(() => {
+        if (!details?.summary) return '';
+        return isLabelNode ? recoverFlattenedLabelBio(details.summary) : details.summary;
+    }, [isLabelNode, details?.summary]);
+
     const bioMarkerBudget = useMemo(() => {
-        if (isLabelNode || bioMarkerRules.length === 0 || !details?.summary) return undefined;
-        return computeSectionBlockMarkerBudgets([details.summary], bioMarkerRules)[0];
-    }, [isLabelNode, bioMarkerRules, details?.summary]);
+        if (bioMarkerRules.length === 0 || !effectiveBioSourceText) return undefined;
+        return computeSectionBlockMarkerBudgets([effectiveBioSourceText], bioMarkerRules)[0];
+    }, [bioMarkerRules, effectiveBioSourceText]);
 
     const [imageErrorRetryCount, setImageErrorRetryCount] = useState(0);
 
@@ -2339,7 +2453,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
     }, [details, isPreRecordingClassical]);
 
     const renderBioMarkdown = (bioText: string) => {
-        if (!searchQuery && (isLabelNode || bioMarkerRules.length === 0)) {
+        if (!searchQuery && bioMarkerRules.length === 0) {
             return <Markdown components={BASE_BIO_MARKDOWN_COMPONENTS}>{bioText}</Markdown>;
         }
         const bioSeen = new Set<string>();
@@ -2712,7 +2826,7 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                     </>
                 )}
 
-                <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? 'px-0 pt-6 pb-6 overflow-x-clip' : 'px-4 pt-5 pb-8'}`}>
+                <div className={`flex-grow min-h-0 relative ${isFullScreenMode ? '-mx-2.5 px-2.5 pt-6 pb-6 overflow-x-clip' : 'px-4 pt-5 pb-8'}`}>
                     {isLoading && !isLocked && details && (
                         <div className={`absolute inset-0 z-30 flex flex-col items-center justify-center text-center space-y-8 h-full ${isFullScreenMode ? 'bg-zinc-900/50 backdrop-blur-sm' : 'bg-zinc-900/90 backdrop-blur-sm bg-zinc-900'}`}>
                             <LoadingSpinner
@@ -2819,36 +2933,52 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 
 
 
-                            {isArtistNode ? (
+                            {(() => {
+                                const renderMetadataSegments = (
+                                    segments: ReturnType<typeof matchCommaSeparatedGenreTokens>,
+                                    fallbackText: string,
+                                    firstLoopTestId: string
+                                ) => {
+                                    if (segments.length === 0) return fallbackText;
+                                    let assignedFirstTestId = false;
+                                    return segments.map((seg, idx) => {
+                                        if (seg.markers.length === 0) {
+                                            return <React.Fragment key={`meta-p-${idx}`}>{seg.text}</React.Fragment>;
+                                        }
+                                        const testId = assignedFirstTestId ? undefined : firstLoopTestId;
+                                        assignedFirstTestId = true;
+                                        return (
+                                            <MarkerLoop
+                                                key={`meta-m-${idx}`}
+                                                testId={testId}
+                                                seedText={seg.text.trim() || seg.text}
+                                                markers={seg.markers}
+                                            >
+                                                {seg.text}
+                                            </MarkerLoop>
+                                        );
+                                    });
+                                };
+
+                                if (isArtistNode) {
+                                    return (
                                 <MarkerAnnotationSurface spotlightMarkerId={effectiveSpotlightMarkerId} className="space-y-4 overflow-visible">
-                                <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 border-b border-zinc-800/50 zine-print-keep overflow-visible">
+                                <div className="grid grid-cols-3 gap-x-4 gap-y-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
                                     {/* Row 1: Label | Genre | Style */}
                                     <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Label</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {associatedLabels ? (
-                                                <MarkerLoop
-                                                    testId="metadata-loop-label"
-                                                    seedText={associatedLabels}
-                                                    markers={metadataFieldMarkers.label}
-                                                >
-                                                    {associatedLabels}
-                                                </MarkerLoop>
-                                            ) : 'Unknown'}
+                                            {associatedLabels
+                                                ? renderMetadataSegments(labelTokenSegments, associatedLabels, 'metadata-loop-label')
+                                                : 'Unknown'}
                                         </p>
                                     </div>
                                     <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Genre</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.genre ? (
-                                                <MarkerLoop
-                                                    testId="metadata-loop-genre"
-                                                    seedText={details.details.genre}
-                                                    markers={metadataFieldMarkers.genre}
-                                                >
-                                                    {details.details.genre}
-                                                </MarkerLoop>
-                                            ) : 'Unknown'}
+                                            {details.details?.genre
+                                                ? renderMetadataSegments(genreTokenSegments, details.details.genre, 'metadata-loop-genre')
+                                                : 'Unknown'}
                                         </p>
                                     </div>
                                     <div className="min-w-0 overflow-visible">
@@ -2870,15 +3000,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Origin</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.origin ? (
-                                                <MarkerLoop
-                                                    testId="metadata-loop-origin"
-                                                    seedText={details.details.origin}
-                                                    markers={metadataFieldMarkers.origin}
-                                                >
-                                                    {details.details.origin}
-                                                </MarkerLoop>
-                                            ) : 'Unknown'}
+                                            {details.details?.origin
+                                                ? renderMetadataSegments(originTokenSegments, details.details.origin, 'metadata-loop-origin')
+                                                : 'Unknown'}
                                         </p>
                                     </div>
                                     <div className="min-w-0 overflow-visible">
@@ -2909,6 +3033,12 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     <div className={`flex flex-col ${isSmallScreen ? 'gap-2' : 'gap-1.5'}`}>
                                         {visibleActiveTasteProfilesData.map((data) => {
                                             const inkToken = resolveMarkerInkToken(data.profile.color);
+                                            const isRowPinned = pinnedSpotlightMarkerId === data.profile.id;
+                                            const isRowDimmed = Boolean(
+                                                activeCardSpotlightId &&
+                                                activeCardSpotlightId !== data.profile.id &&
+                                                visibleActiveTasteProfilesData.length >= 2
+                                            );
                                             return (
                                                 <ProfileRow
                                                     key={data.profile.id}
@@ -2916,11 +3046,22 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                                     colorHex={inkToken.swatchHex}
                                                     printInkHex={inkToken.printInkHex}
                                                     isSmallScreen={isSmallScreen}
-                                                    isExpanded={expandedProfileId === data.profile.id}
-                                                    onToggle={() => setExpandedProfileId(prev =>
-                                                        prev === data.profile.id ? null : data.profile.id
-                                                    )}
-                                                    onSpotlightChange={setCardSpotlightMarkerId}
+                                                    isPinned={isRowPinned}
+                                                    isRowDimmed={isRowDimmed}
+                                                    onTogglePin={() => {
+                                                        setPinnedSpotlightMarkerId((prev) => {
+                                                            const next = prev === data.profile.id ? null : data.profile.id;
+                                                            if (next === null) {
+                                                                setHoveredSpotlightMarkerId(null);
+                                                            }
+                                                            return next;
+                                                        });
+                                                    }}
+                                                    onHoverSpotlightChange={setHoveredSpotlightMarkerId}
+                                                    onClearPinIfMatch={(id) => {
+                                                        setPinnedSpotlightMarkerId((prev) => (prev === id ? null : prev));
+                                                        setHoveredSpotlightMarkerId((prev) => (prev === id ? null : prev));
+                                                    }}
                                                     userTaste={userTaste}
                                                     onUpdateTasteProfile={onUpdateTasteProfile}
                                                     onShowToast={onShowToast}
@@ -2946,26 +3087,41 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                 </div>
                             </div>
                                 </MarkerAnnotationSurface>
-                            ) : (
-                                <>
-                                <div className="grid grid-cols-3 gap-x-4 py-4 border-b border-zinc-800/50 zine-print-keep">
-                                    {/* Row 1: Genre | Origin | Founded */}
-                                    <div className="min-w-0">
+                                    );
+                                }
+
+                                return (
+                                <MarkerAnnotationSurface spotlightMarkerId={effectiveSpotlightMarkerId} className="space-y-4 overflow-visible">
+                                <div className="grid grid-cols-3 gap-x-4 py-4 -mx-2.5 px-2.5 border-b border-zinc-800/50 zine-print-keep overflow-visible">
+                                    {/* Row 1: Genre | Origin | Founded (Label card: metadata + BIO only, title unmarked, no 5-bar meter) */}
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Genre</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.genre || 'Unknown'}
+                                            {details.details?.genre
+                                                ? renderMetadataSegments(genreTokenSegments, details.details.genre, 'metadata-loop-genre')
+                                                : 'Unknown'}
                                         </p>
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Origin</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.origin || 'Unknown'}
+                                            {details.details?.origin
+                                                ? renderMetadataSegments(originTokenSegments, details.details.origin, 'metadata-loop-origin')
+                                                : 'Unknown'}
                                         </p>
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 overflow-visible">
                                         <h4 className="font-semibold text-zinc-500 mb-2 text-[10px] uppercase tracking-[0.2em]">Founded</h4>
                                         <p className="text-sm font-normal text-zinc-200 break-words leading-snug">
-                                            {details.details?.founded || 'Unknown'}
+                                            {details.details?.founded ? (
+                                                <MarkerLoop
+                                                    testId="metadata-loop-founded"
+                                                    seedText={details.details.founded}
+                                                    markers={metadataFieldMarkers.founded}
+                                                >
+                                                    {details.details.founded}
+                                                </MarkerLoop>
+                                            ) : 'Unknown'}
                                         </p>
                                     </div>
                                 </div>
@@ -2976,8 +3132,9 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
                                     {renderBioMarkdown(recoverFlattenedLabelBio(details.summary))}
                                 </div>
                             </div>
-                                </>
-                            )}
+                                </MarkerAnnotationSurface>
+                                );
+                            })()}
 
                             {!isLabelNode && details.members && details.members.length > 0 && (
                                 <div>
