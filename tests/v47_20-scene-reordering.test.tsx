@@ -1965,7 +1965,7 @@ describe('V47.20: 0-Token Curated Scene Reordering (Move Left / Move Right)', ()
     fireEvent.click(screen.getByTestId('move-scene-right-scene-1'));
     expect(screen.getByTestId('scene-pill-scene-1').textContent).toContain('Radiohead');
     expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridge Scene');
-    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Radiohead');
+    expect(screen.getByTestId('scene-pill-scene-2').textContent).toContain('Bridges Scene 1 & Scene 3');
     expect(screen.getByTestId('scene-pill-scene-3').textContent).toContain('Madball');
     expect(screen.getByTestId('scene-pill-scene-3').getAttribute('aria-selected')).toBe('true');
 

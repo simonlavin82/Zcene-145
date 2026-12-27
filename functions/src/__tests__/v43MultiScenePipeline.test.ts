@@ -2142,6 +2142,38 @@ describe('V43 Backend Multi-Scene Pipeline & Overarching Zine Synthesis ([Rule 2
       expect(bridgePrompt).toContain('FULL TOOLTIP COVERAGE STILL MANDATORY');
       expect(bridgePrompt).not.toContain('\u2014');
 
+      // Step 3 injects DIRECT CONNECTION EDITORIAL FOCUS for honest 0-node Bridge chapters (zero em-dashes)
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify({
+          sceneName: 'Direct Link',
+          editorialMarkdown: 'Oxford electronics and New York hardcore already interlock directly through shared live billing energy and DIY production circuits.',
+          artistSnippets: [],
+        }),
+      });
+      await generateRootsBreakdownBackend(
+        'Radiohead::Madball',
+        [],
+        { push: vi.fn() },
+        {},
+        [],
+        ['Oxford Art Rock', 'NYHC'],
+        {
+          siblingSceneDescriptions: ['Oxford Art Rock (Radiohead)', 'NYHC (Madball)'],
+          crossoverArtists: [],
+          crossoverLabels: [],
+          duplicatedArtists: [],
+          isDirectConnection: true,
+          directConnectionReason: 'Shared late-90s crossover circuits connect both scenes directly.',
+          sharedFlankingEntities: ['Maverick'],
+          isZeroDuplicateBridge: true,
+        }
+      );
+      const directPrompt = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].contents as string;
+      expect(directPrompt).toContain('DIRECT CONNECTION EDITORIAL FOCUS');
+      expect(directPrompt).toContain('Maverick');
+      expect(directPrompt).not.toContain('CRITICAL CO-ANCHOR MANDATE');
+      expect(directPrompt).not.toContain('\u2014');
+
       // Standalone Step 3 call omits Bridge Scene directive
       mockGenerateContent.mockResolvedValueOnce({
         text: JSON.stringify({

@@ -3609,11 +3609,14 @@ const GraphPage: React.FC<GraphPageProps> = ({
             const emptyDraftPlaceholder = isOptionalEmptyDraftScene
               ? (stopNumber === 2 ? 'Add 2nd artist (optional)' : 'Add artist (optional)')
               : 'Add root artist';
-            const collapsedRootsSubtitle = seedCount > 0
-              ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
-              : isOptionalEmptyDraftScene
-                ? emptyDraftPlaceholder
-                : 'Add a root artist';
+            const collapsedRootsSubtitle =
+              isLockedBridgeConnector && prevEntry && nextEntry
+                ? `Bridges ${getSceneDisplayName(prevEntry.scene, prevEntry.stopNumber - 1)} & ${getSceneDisplayName(nextEntry.scene, nextEntry.stopNumber - 1)}`
+                : seedCount > 0
+                  ? sceneSeeds.map(s => cleanArtistDisplayName(s, data?.nodes)).join(' · ')
+                  : isOptionalEmptyDraftScene
+                    ? emptyDraftPlaceholder
+                    : 'Add a root artist';
 
             const handleSceneCardToggle = () => {
               suppressNextAutoExpandRef.current = false;
@@ -4536,9 +4539,36 @@ const GraphPage: React.FC<GraphPageProps> = ({
               })()}
 
               {/* Remove Action (shown when scenes.length > 1 and not guest) */}
-              {!isGuest && scenes.length > 1 && onRemoveScene && (
+              {!isGuest && scenes.length > 1 && onRemoveScene && (() => {
+                const divCtx = activeSceneMenuContext;
+                const canExpandAbove = !isGuest && !divCtx.isLockedBridgeConnector;
+                const canRenameAbove = !divCtx.isLockedBridgeConnector || divCtx.isBridgeCompleted;
+                const canDimAbove = divCtx.isCurrentMapped && divCtx.curatedScenesCount >= 2;
+                const idxAbove = divCtx.canonicalIdx;
+                const isUntouchedDraftBridgeAbove = !divCtx.isCurrentMapped && isDraftUntouchedBridgeAtIndex(scenes, idxAbove);
+                const reorderableDraftCountAbove = scenes.filter(
+                  (s, scIdx) => (s.graphData?.nodes?.length ?? 0) === 0 && !isDraftUntouchedBridgeAtIndex(scenes, scIdx)
+                ).length;
+                const canReorderAbove =
+                  !isGuest &&
+                  Boolean(onReorderScene) &&
+                  ((divCtx.isCurrentMapped && divCtx.curatedScenesCount >= 2) ||
+                    (!divCtx.isCurrentMapped &&
+                      !isUntouchedDraftBridgeAbove &&
+                      reorderableDraftCountAbove >= 2 &&
+                      !pendingMiddleInsert &&
+                      (findDraftReorderTargetIndex(scenes, idxAbove, 'left') !== -1 ||
+                        findDraftReorderTargetIndex(scenes, idxAbove, 'right') !== -1)));
+                const hasMenuItemsAboveRemove =
+                  canExpandAbove || canRenameAbove || canDimAbove || canReorderAbove;
+                return (
                 <>
-                  <div className="my-2 border-t border-zinc-800/80" />
+                  {hasMenuItemsAboveRemove && (
+                    <div
+                      data-testid="scene-menu-remove-divider"
+                      className="my-2 border-t border-zinc-800/80"
+                    />
+                  )}
                   <button
                     type="button"
                     data-testid={`remove-scene-${activeSceneMenuContext.sceneKey}`}
@@ -4583,7 +4613,8 @@ const GraphPage: React.FC<GraphPageProps> = ({
                     Remove
                   </button>
                 </>
-              )}
+                );
+              })()}
             </div>
           </>,
           document.body

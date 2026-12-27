@@ -2,7 +2,10 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { 
-  generateGraphDataBackend, 
+  generateGraphDataBackend,
+  generateElasticBridgeGraphBackend,
+  sanitizeElasticBridgeTopology,
+  FlankingBridgeRosterContext,
   validateSeedOriginBackend,
   verifySeedInItunesCatalogBackend,
   normalizeArtistId,
@@ -35,7 +38,7 @@ import {
   stripLeadingTheFromSlug,
 } from "./shared/isoCountries";
 import { computeBaseProjectTokenCost } from "./shared/tokenEconomy";
-import { ProjectScene } from "./types";
+import { CrossSceneLink, ProjectScene } from "./types";
 import {
   getSceneCenterOffset,
   parseProjectScenes,
@@ -98,6 +101,7 @@ export interface ResolveSceneTopologyParams {
   baseGraph?: any;
   intent?: string;
   isBridgeScene?: boolean;
+  elasticBridgeContext?: FlankingBridgeRosterContext;
   usageCollector?: { push: (model: string, usage: any) => void };
 }
 
@@ -108,6 +112,9 @@ export interface ResolveSceneTopologyResult {
   detailsCacheEntries: [string, any][];
   determinedGenerationType: "Direct Hit" | "Root Generation" | "Partial Generation" | "Complex Generation";
   collectedTokens: Record<string, { prompt: number; candidates: number; total: number }>;
+  bridgeCrossSceneLinks?: CrossSceneLink[];
+  isDirectConnection?: boolean;
+  directConnectionReason?: string;
 }
 
 export async function resolveSceneTopologyBackend(
@@ -125,12 +132,48 @@ export async function resolveSceneTopologyBackend(
     baseGraph,
     intent,
     isBridgeScene = false,
+    elasticBridgeContext,
   } = params;
 
   const sanitizedFilters = sanitizeDiscoveryFilters(filters);
   const hasActiveFilters = hasActiveDiscoveryFilters(sanitizedFilters);
   const detailsCacheEntries: [string, any][] = [];
   const collectedTokens: Record<string, { prompt: number, candidates: number, total: number }> = {};
+
+  const localUsageCollector = {
+    push: (model: string, usage: any) => {
+      if (!collectedTokens[model]) collectedTokens[model] = { prompt: 0, candidates: 0, total: 0 };
+      collectedTokens[model].prompt += usage.promptTokenCount || 0;
+      collectedTokens[model].candidates += usage.candidatesTokenCount || 0;
+      collectedTokens[model].total += usage.totalTokenCount || 0;
+      if (params.usageCollector) params.usageCollector.push(model, usage);
+    }
+  };
+
+  if (elasticBridgeContext) {
+    const rawElastic = await generateElasticBridgeGraphBackend(
+      elasticBridgeContext,
+      localUsageCollector
+    );
+    const sanitized = sanitizeElasticBridgeTopology({
+      rawGraph: rawElastic.graphData,
+      rawCrossSceneAnchors: rawElastic.crossSceneAnchors,
+      directConnection: rawElastic.directConnection,
+      bridgeContext: elasticBridgeContext,
+      targetSceneId: elasticBridgeContext.targetSceneId,
+    });
+    return {
+      finalGraph: sanitized.graphData,
+      resolvedSeedArray: [],
+      seedStubs: {},
+      detailsCacheEntries: [],
+      determinedGenerationType: "Complex Generation",
+      collectedTokens,
+      bridgeCrossSceneLinks: sanitized.bridgeCrossSceneLinks,
+      isDirectConnection: sanitized.isDirectConnection,
+      directConnectionReason: rawElastic.directConnectionReason,
+    };
+  }
   const usageCollector = params.usageCollector || {
     push: (model: string, usage: any) => {
       if (!collectedTokens[model]) collectedTokens[model] = { prompt: 0, candidates: 0, total: 0 };

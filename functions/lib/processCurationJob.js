@@ -6,6 +6,9 @@ exports.pickNextUncuratedScene = pickNextUncuratedScene;
 exports.shouldDegradeBundledBridgeFailure = shouldDegradeBundledBridgeFailure;
 exports.buildDegradedBridgeScene = buildDegradedBridgeScene;
 exports.resolveBundledBridgeDegradationPlan = resolveBundledBridgeDegradationPlan;
+exports.stripHeavyScenePayloadsForChainedJob = stripHeavyScenePayloadsForChainedJob;
+exports.buildFlankingBridgeRosterContext = buildFlankingBridgeRosterContext;
+exports.remapAndPruneBridgeAfterStep2 = remapAndPruneBridgeAfterStep2;
 exports.buildBridgeEditorialContext = buildBridgeEditorialContext;
 exports.resolveCompletedActiveSceneId = resolveCompletedActiveSceneId;
 exports.resolveChainedSceneSeedArtistsPayload = resolveChainedSceneSeedArtistsPayload;
@@ -199,6 +202,348 @@ function resolveBundledBridgeDegradationPlan(params) {
         updatedScenes,
         remainingUncuratedScenes,
         nextScene,
+    };
+}
+/**
+ * Strips heavy graphData, synthesisRationale, and artistSnippets blobs before persisting
+ * `inputPayload.scenes` on chained `curationJobs/{nextJobId}` docs so job documents stay
+ * far below Firestore's 1 MiB ceiling. Column 3 and `recoverStaleCurationLock` always read
+ * authoritative full scenes from `users/{uid}/projects/{projectId}.scenes`.
+ */
+function stripHeavyScenePayloadsForChainedJob(scenes) {
+    if (!Array.isArray(scenes))
+        return [];
+    return scenes.map((s, idx) => ({
+        id: s.sceneId || s.id || `scene-${idx + 1}`,
+        sceneId: s.sceneId || s.id || `scene-${idx + 1}`,
+        sceneIndex: typeof s.sceneIndex === "number" ? s.sceneIndex : idx,
+        title: s.title || s.name || `Scene ${idx + 1}`,
+        name: s.name || s.title || `Scene ${idx + 1}`,
+        ...(s.customName ? { customName: s.customName } : {}),
+        ...(s.curatedSceneName ? { curatedSceneName: s.curatedSceneName } : {}),
+        seedArtists: s.seedArtists || "",
+        ...(s.curatedSeedArtists ? { curatedSeedArtists: s.curatedSeedArtists } : {}),
+        seedIds: Array.isArray(s.seedIds) ? s.seedIds : [],
+        seedArtistIds: Array.isArray(s.seedArtistIds) ? s.seedArtistIds : (Array.isArray(s.seedIds) ? s.seedIds : []),
+        discoveryFilters: s.discoveryFilters || {},
+        ...(s.curatedDiscoveryFilters ? { curatedDiscoveryFilters: s.curatedDiscoveryFilters } : {}),
+        graphData: { nodes: [], links: [] },
+        synthesisRationale: "",
+        artistSnippets: {},
+        centerOffset: s.centerOffset || (0, multiSceneUtils_1.getSceneCenterOffset)(typeof s.sceneIndex === "number" ? s.sceneIndex : idx),
+        status: s.status || "idle",
+        ...(s.isAutoBridge === true ? { isAutoBridge: true } : {}),
+        ...(Array.isArray(s.bridgeSourceSceneIds) && s.bridgeSourceSceneIds.length === 2
+            ? { bridgeSourceSceneIds: [s.bridgeSourceSceneIds[0], s.bridgeSourceSceneIds[1]] }
+            : {}),
+        ...(s.bridgeOutcome ? { bridgeOutcome: s.bridgeOutcome } : {}),
+        updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : Date.now(),
+    }));
+}
+/**
+ * Builds the flanking-scene roster context for context-aware elastic Bridge curation.
+ * Uses `bridgeSourceSceneIds` (falling back to adjacent indices for legacy boards),
+ * collects all already-mapped artists & labels into `excludedCanonicalIds`, and on
+ * 5-scene boards (S1-B1-S3-B2-S5) also excludes any other completed Bridge Scene's
+ * net-new entities so B1 and B2 never duplicate each other.
+ */
+function buildFlankingBridgeRosterContext(targetSceneId, allScenes, detailsMap) {
+    if (!targetSceneId || !Array.isArray(allScenes) || allScenes.length < 3)
+        return undefined;
+    const targetIdx = allScenes.findIndex((s) => (s.sceneId || s.id) === targetSceneId);
+    if (targetIdx === -1)
+        return undefined;
+    const targetScene = allScenes[targetIdx];
+    let leftScene;
+    let rightScene;
+    if (Array.isArray(targetScene.bridgeSourceSceneIds) &&
+        targetScene.bridgeSourceSceneIds.length === 2) {
+        const [leftId, rightId] = targetScene.bridgeSourceSceneIds;
+        leftScene = allScenes.find((s) => (s.sceneId || s.id) === leftId);
+        rightScene = allScenes.find((s) => (s.sceneId || s.id) === rightId);
+    }
+    if (!leftScene && targetIdx > 0)
+        leftScene = allScenes[targetIdx - 1];
+    if (!rightScene && targetIdx < allScenes.length - 1)
+        rightScene = allScenes[targetIdx + 1];
+    if (!leftScene || !rightScene || leftScene === rightScene)
+        return undefined;
+    if ((leftScene.graphData?.nodes?.length ?? 0) === 0 || (rightScene.graphData?.nodes?.length ?? 0) === 0) {
+        return undefined;
+    }
+    const buildSummary = (scene, fallbackIdx) => {
+        const sid = scene.sceneId || scene.id || `scene-${fallbackIdx + 1}`;
+        const nodes = Array.isArray(scene.graphData?.nodes) ? scene.graphData.nodes : [];
+        const artists = [];
+        const labels = [];
+        const genreSet = new Set();
+        const years = [];
+        const validNodeIdMap = {};
+        for (const n of nodes) {
+            if (!n || !n.id)
+                continue;
+            const canonId = (0, multiSceneUtils_1.stripSceneNamespace)(n.canonicalId || n.id);
+            if (!canonId)
+                continue;
+            if (n.type === "genre") {
+                const gLabel = String(n.label || canonId).trim();
+                if (gLabel)
+                    genreSet.add(gLabel);
+                continue;
+            }
+            if (n.type === "founded") {
+                const yr = parseInt(String(n.label || canonId), 10);
+                if (Number.isFinite(yr) && yr >= 1900 && yr <= 2030)
+                    years.push(yr);
+                continue;
+            }
+            if (n.type === "artist" || n.type === "label") {
+                const isLabel = n.type === "label";
+                const labelStr = String(n.label || (0, curatorService_1.titleCaseArtistId)((0, isoCountries_1.stripCountrySlug)(canonId))).trim();
+                const normId = isLabel ? (0, curatorService_1.normalizeLabelId)(canonId) : (0, curatorService_1.normalizeArtistId)(canonId);
+                const bareId = isLabel ? normId : (0, isoCountries_1.stripCountrySlug)(normId);
+                const cached = detailsMap?.get(canonId) ||
+                    detailsMap?.get(normId) ||
+                    (bareId ? detailsMap?.get(bareId) : undefined);
+                const entity = {
+                    canonicalId: canonId,
+                    label: labelStr,
+                    ...(n.origin || cached?.details?.origin ? { origin: String(n.origin || cached.details.origin) } : {}),
+                    ...(!isLabel && cached?.details?.genre ? { genre: String(cached.details.genre) } : {}),
+                    ...(cached?.details?.founded ? { founded: String(cached.details.founded) } : {}),
+                };
+                if (isLabel)
+                    labels.push(entity);
+                else
+                    artists.push(entity);
+                const lookupEntry = { canonicalId: canonId, label: labelStr, type: (isLabel ? "label" : "artist") };
+                validNodeIdMap[canonId] = lookupEntry;
+                validNodeIdMap[canonId.toLowerCase()] = lookupEntry;
+                if (normId)
+                    validNodeIdMap[normId] = lookupEntry;
+                if (bareId && !validNodeIdMap[bareId])
+                    validNodeIdMap[bareId] = lookupEntry;
+            }
+        }
+        const minYear = years.length > 0 ? Math.min(...years) : undefined;
+        const maxYear = years.length > 0 ? Math.max(...years) : undefined;
+        return {
+            sceneId: sid,
+            displayName: (0, multiSceneUtils_1.getSceneDisplayName)(scene, scene.sceneIndex ?? fallbackIdx),
+            roots: (0, multiSceneUtils_1.toSeedArtistsArray)(scene.curatedSeedArtists || scene.seedArtists),
+            artists,
+            labels,
+            genres: Array.from(genreSet),
+            eraRange: minYear && maxYear ? `${minYear}-${maxYear}` : undefined,
+            validNodeIdMap,
+        };
+    };
+    const leftIdx = allScenes.indexOf(leftScene);
+    const rightIdx = allScenes.indexOf(rightScene);
+    const leftSummary = buildSummary(leftScene, leftIdx);
+    const rightSummary = buildSummary(rightScene, rightIdx);
+    const excludedIdsSet = new Set();
+    const excludedNamesSet = new Set();
+    const registerExcluded = (rawId, label, isLabel) => {
+        const norm = isLabel ? (0, curatorService_1.normalizeLabelId)(rawId) : (0, curatorService_1.normalizeArtistId)(rawId);
+        const bare = isLabel ? norm : (0, isoCountries_1.stripCountrySlug)(norm);
+        if (norm)
+            excludedIdsSet.add(norm);
+        if (bare)
+            excludedIdsSet.add(bare);
+        if (label && label.trim())
+            excludedNamesSet.add(label.trim());
+    };
+    for (const summary of [leftSummary, rightSummary]) {
+        summary.artists.forEach((a) => registerExcluded(a.canonicalId, a.label, false));
+        summary.labels.forEach((l) => registerExcluded(l.canonicalId, l.label, true));
+        summary.roots.forEach((r) => registerExcluded(r, r, false));
+    }
+    // 5-scene board safeguard: exclude net-new entities from any OTHER completed Bridge Scene (e.g. B1 when curating B2)
+    for (const other of allScenes) {
+        const otherId = other.sceneId || other.id || "";
+        if (!otherId || otherId === targetSceneId || otherId === leftSummary.sceneId || otherId === rightSummary.sceneId) {
+            continue;
+        }
+        const isOtherBridge = other.isAutoBridge === true || isStructuralBridgeSceneOnBoard(other, allScenes);
+        if (!isOtherBridge || (other.graphData?.nodes?.length ?? 0) === 0)
+            continue;
+        for (const n of other.graphData?.nodes || []) {
+            if (!n || (n.type !== "artist" && n.type !== "label"))
+                continue;
+            const canon = (0, multiSceneUtils_1.stripSceneNamespace)(n.canonicalId || n.id || "");
+            registerExcluded(canon, String(n.label || canon), n.type === "label");
+        }
+    }
+    const leftEntityNorms = new Map();
+    for (const a of leftSummary.artists)
+        leftEntityNorms.set((0, isoCountries_1.stripCountrySlug)((0, curatorService_1.normalizeArtistId)(a.canonicalId)), a.label);
+    for (const l of leftSummary.labels)
+        leftEntityNorms.set(`lbl:${(0, curatorService_1.normalizeLabelId)(l.canonicalId)}`, l.label);
+    const existingSharedEntities = [];
+    for (const a of rightSummary.artists) {
+        const key = (0, isoCountries_1.stripCountrySlug)((0, curatorService_1.normalizeArtistId)(a.canonicalId));
+        if (key && leftEntityNorms.has(key) && !existingSharedEntities.includes(a.label)) {
+            existingSharedEntities.push(a.label);
+        }
+    }
+    for (const l of rightSummary.labels) {
+        const key = `lbl:${(0, curatorService_1.normalizeLabelId)(l.canonicalId)}`;
+        if (leftEntityNorms.has(key) && !existingSharedEntities.includes(l.label)) {
+            existingSharedEntities.push(l.label);
+        }
+    }
+    return {
+        targetSceneId,
+        leftScene: leftSummary,
+        rightScene: rightSummary,
+        excludedCanonicalIds: Array.from(excludedIdsSet),
+        excludedDisplayNames: Array.from(excludedNamesSet),
+        existingSharedEntities,
+    };
+}
+/**
+ * Post-Step-2 canonical ID remapping and duplicate alias re-check for elastic Bridge Scenes.
+ * 1. Re-checks post-Step-2 canonicalized artist/label node IDs against excludedCanonicalIds,
+ *    stripping any alias that resolved to an already-mapped flanking or prior-bridge entity.
+ * 2. Remaps every bridgeCrossSceneLinks endpoint through artistIdRewriteMap / labelIdRewriteMap.
+ * 3. Prunes any orphaned bridgeCrossSceneLinks whose bridge entity did not survive.
+ */
+function remapAndPruneBridgeAfterStep2(params) {
+    const { finalGraph, bridgeCrossSceneLinks, artistIdRewriteMap, labelIdRewriteMap, excludedCanonicalIds, targetSceneId, } = params;
+    const excludedSet = new Set((excludedCanonicalIds || []).map((id) => (0, curatorService_1.normalizeArtistId)(id)).filter(Boolean));
+    const excludedBareSet = new Set(Array.from(excludedSet).map((id) => (0, isoCountries_1.stripCountrySlug)(id)).filter(Boolean));
+    const isExcludedAfterRewrite = (nodeId, isLabel) => {
+        const norm = isLabel ? (0, curatorService_1.normalizeLabelId)(nodeId) : (0, curatorService_1.normalizeArtistId)(nodeId);
+        const bare = isLabel ? norm : (0, isoCountries_1.stripCountrySlug)(norm);
+        if (norm && excludedSet.has(norm))
+            return true;
+        if (bare && excludedBareSet.has(bare)) {
+            const candIso = isLabel ? null : (0, isoCountries_1.extractTrailingCountryIso)(norm);
+            if (!candIso)
+                return true;
+            for (const ex of excludedSet) {
+                if ((0, isoCountries_1.stripCountrySlug)(ex) === bare) {
+                    const exIso = (0, isoCountries_1.extractTrailingCountryIso)(ex);
+                    if (!exIso || (0, isoCountries_1.areCountryIsosCompatible)(candIso, exIso))
+                        return true;
+                }
+            }
+        }
+        return false;
+    };
+    const nodes = Array.isArray(finalGraph?.nodes) ? finalGraph.nodes : [];
+    const links = Array.isArray(finalGraph?.links) ? finalGraph.links : [];
+    const strippedPostStep2Ids = [];
+    const strippedSet = new Set();
+    const survivingEntities = nodes.filter((n) => {
+        if (!n || (n.type !== "artist" && n.type !== "label"))
+            return true;
+        const isLabel = n.type === "label";
+        if (isExcludedAfterRewrite(String(n.id), isLabel)) {
+            strippedPostStep2Ids.push(String(n.id));
+            strippedSet.add(String(n.id));
+            return false;
+        }
+        return true;
+    });
+    const remainingArtists = survivingEntities.filter((n) => (n.type || "artist") === "artist");
+    if (remainingArtists.length === 0) {
+        return {
+            finalGraph: { nodes: [], links: [] },
+            bridgeCrossSceneLinks: [],
+            strippedPostStep2Ids,
+            remainingArtistCount: 0,
+        };
+    }
+    const survivingEntityIds = new Set(survivingEntities
+        .filter((n) => n.type === "artist" || n.type === "label")
+        .map((n) => String(n.id)));
+    const keptLinks = links.filter((l) => {
+        const s = typeof l.source === "string" ? l.source : String(l.source?.id || "");
+        const t = typeof l.target === "string" ? l.target : String(l.target?.id || "");
+        return !strippedSet.has(s) && !strippedSet.has(t);
+    });
+    const linkedNodeIds = new Set();
+    for (const l of keptLinks) {
+        const s = typeof l.source === "string" ? l.source : String(l.source?.id || "");
+        const t = typeof l.target === "string" ? l.target : String(l.target?.id || "");
+        if (survivingEntityIds.has(s))
+            linkedNodeIds.add(t);
+        if (survivingEntityIds.has(t))
+            linkedNodeIds.add(s);
+    }
+    const finalNodes = survivingEntities.filter((n) => {
+        if (n.type === "artist" || n.type === "label") {
+            if (n.type === "label")
+                return linkedNodeIds.has(String(n.id));
+            return true;
+        }
+        return linkedNodeIds.has(String(n.id));
+    });
+    const finalNodeIds = new Set(finalNodes.map((n) => String(n.id)));
+    const finalLinks = keptLinks.filter((l) => {
+        const s = typeof l.source === "string" ? l.source : String(l.source?.id || "");
+        const t = typeof l.target === "string" ? l.target : String(l.target?.id || "");
+        return finalNodeIds.has(s) && finalNodeIds.has(t);
+    });
+    const remapId = (rawId) => {
+        const clean = (0, multiSceneUtils_1.stripSceneNamespace)(rawId);
+        const normA = (0, curatorService_1.normalizeArtistId)(clean);
+        const bareA = (0, isoCountries_1.stripCountrySlug)(normA);
+        const normL = (0, curatorService_1.normalizeLabelId)(clean);
+        if (artistIdRewriteMap.has(normA))
+            return artistIdRewriteMap.get(normA);
+        if (labelIdRewriteMap.has(normL))
+            return labelIdRewriteMap.get(normL);
+        if (bareA && artistIdRewriteMap.has(bareA)) {
+            const cand = artistIdRewriteMap.get(bareA);
+            const srcIso = (0, isoCountries_1.extractTrailingCountryIso)(normA);
+            if (!srcIso || (0, isoCountries_1.areCountryIsosCompatible)(srcIso, (0, isoCountries_1.extractTrailingCountryIso)(cand))) {
+                return cand;
+            }
+        }
+        return clean;
+    };
+    const remappedLinks = [];
+    const seenKeys = new Set();
+    for (const link of bridgeCrossSceneLinks || []) {
+        if (!link)
+            continue;
+        const isSourceBridge = link.sourceSceneId === targetSceneId;
+        const isTargetBridge = link.targetSceneId === targetSceneId;
+        const nextSrcCanon = isSourceBridge ? remapId(link.sourceCanonicalId) : link.sourceCanonicalId;
+        const nextTgtCanon = isTargetBridge ? remapId(link.targetCanonicalId) : link.targetCanonicalId;
+        if (isSourceBridge && !finalNodeIds.has(nextSrcCanon))
+            continue;
+        if (isTargetBridge && !finalNodeIds.has(nextTgtCanon))
+            continue;
+        const nextSrcNodeId = (0, multiSceneUtils_1.namespaceSceneNodeId)(link.sourceSceneId, nextSrcCanon);
+        const nextTgtNodeId = (0, multiSceneUtils_1.namespaceSceneNodeId)(link.targetSceneId, nextTgtCanon);
+        const dedupeKey = [nextSrcNodeId.toLowerCase(), nextTgtNodeId.toLowerCase()].sort().join("--");
+        if (seenKeys.has(dedupeKey))
+            continue;
+        seenKeys.add(dedupeKey);
+        const normalized = (0, multiSceneUtils_1.normalizeCrossSceneLink)({
+            ...link,
+            id: `${nextSrcNodeId}--${nextTgtNodeId}`,
+            source: nextSrcNodeId,
+            target: nextTgtNodeId,
+            sourceNodeId: nextSrcNodeId,
+            targetNodeId: nextTgtNodeId,
+            sourceCanonicalId: nextSrcCanon,
+            targetCanonicalId: nextTgtCanon,
+            fromNodeId: nextSrcCanon,
+            toNodeId: nextTgtCanon,
+        });
+        if (normalized)
+            remappedLinks.push(normalized);
+    }
+    return {
+        finalGraph: { nodes: finalNodes, links: finalLinks },
+        bridgeCrossSceneLinks: remappedLinks,
+        strippedPostStep2Ids,
+        remainingArtistCount: remainingArtists.length,
     };
 }
 /**
@@ -1566,8 +1911,11 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 if (projSnap && projSnap.exists) {
                     const projData = projSnap.data();
                     initialProjectDocData = projData;
-                    if (existingProjectScenes.length === 0 && projData?.scenes) {
-                        existingProjectScenes = (0, multiSceneUtils_1.parseProjectScenes)(projData.scenes);
+                    if (projData?.scenes) {
+                        const authoritativeProjScenes = (0, multiSceneUtils_1.parseProjectScenes)(projData.scenes);
+                        if (authoritativeProjScenes.length > 0) {
+                            existingProjectScenes = authoritativeProjScenes;
+                        }
                     }
                     if (!existingProjectCanvasLayout && projData?.canvasLayout) {
                         try {
@@ -2159,13 +2507,20 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 // Self-Contained Phase 1: If inputPayload.baseGraph is empty (chained hop or deferred worker mode),
                 // generate Phase 1 topology right here inside the worker.
                 let finalGraph = inputPayload.baseGraph;
+                const currentTargetForTopo = existingProjectScenes.find((s) => (s.sceneId || s.id) === targetSceneId);
+                const isTargetBridgeForTopo = Boolean(currentTargetForTopo &&
+                    (currentTargetForTopo.isAutoBridge === true ||
+                        isStructuralBridgeSceneOnBoard(currentTargetForTopo, existingProjectScenes)));
+                const flankingBridgeContext = isTargetBridgeForTopo
+                    ? buildFlankingBridgeRosterContext(targetSceneId, existingProjectScenes, existingProjectDetailsMap)
+                    : undefined;
+                const isContextAwareBridge = Boolean(flankingBridgeContext);
+                let pendingBridgeCrossSceneLinks = [];
+                let isDirectConnectionBridge = false;
+                let directConnectionReason = undefined;
                 if (!finalGraph || !Array.isArray(finalGraph.nodes) || finalGraph.nodes.length === 0) {
                     didRunSelfContainedPhase1 = true;
                     console.log(`[Curation Backend] [Phase 1 Self-Contained] Generating Phase 1 topology inside worker for scene ${targetSceneId}...`);
-                    const currentTargetForTopo = existingProjectScenes.find((s) => (s.sceneId || s.id) === targetSceneId);
-                    const isTargetBridgeForTopo = Boolean(currentTargetForTopo &&
-                        (currentTargetForTopo.isAutoBridge === true ||
-                            isStructuralBridgeSceneOnBoard(currentTargetForTopo, existingProjectScenes)));
                     const topoResult = await (0, executeCurationPipeline_1.resolveSceneTopologyBackend)({
                         db,
                         artistList,
@@ -2174,9 +2529,19 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         disambiguationHints: disambigHintsMap,
                         disambiguationGenres: disambigGenresMap,
                         isBridgeScene: isTargetBridgeForTopo,
+                        elasticBridgeContext: flankingBridgeContext,
                         usageCollector,
                     });
                     finalGraph = topoResult.finalGraph;
+                    if (Array.isArray(topoResult.bridgeCrossSceneLinks)) {
+                        pendingBridgeCrossSceneLinks = topoResult.bridgeCrossSceneLinks;
+                    }
+                    if (topoResult.isDirectConnection) {
+                        isDirectConnectionBridge = true;
+                    }
+                    if (topoResult.directConnectionReason) {
+                        directConnectionReason = topoResult.directConnectionReason;
+                    }
                     if (topoResult.detailsCacheEntries.length > 0) {
                         for (const [k, v] of topoResult.detailsCacheEntries) {
                             existingProjectDetailsMap.set(k, v);
@@ -2184,10 +2549,15 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     }
                     await checkpointPartialApiUsage();
                 }
-                // Structural Integrity Guard: Verify that we have a valid, rich graph
+                // Structural Integrity Guard: Verify that we have a valid, rich graph (relaxed to 0 for context-aware elastic Bridges)
                 const artistNodesCount = finalGraph?.nodes?.filter((n) => n.type === 'artist' || !n.type).length || 0;
-                const minimumRequiredArtists = 2; // Seed artist + at least 1 recommendation
-                if (!finalGraph || !finalGraph.nodes || finalGraph.nodes.length === 0 || artistNodesCount < minimumRequiredArtists) {
+                const minimumRequiredArtists = isContextAwareBridge ? 0 : 2;
+                if (isContextAwareBridge && (isDirectConnectionBridge || artistNodesCount === 0)) {
+                    isDirectConnectionBridge = true;
+                    finalGraph = { nodes: [], links: [] };
+                    pendingBridgeCrossSceneLinks = [];
+                }
+                else if (!finalGraph || !finalGraph.nodes || finalGraph.nodes.length === 0 || artistNodesCount < minimumRequiredArtists) {
                     throw new Error(`Generated graph failed structural integrity check. Artist nodes count: ${artistNodesCount} (minimum required: ${minimumRequiredArtists}). Curation aborted.`);
                 }
                 // Infer missing `origin` on artist/label nodes from `artist/label <-> country` edges BEFORE hydration
@@ -2352,26 +2722,27 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     recommendedEntities.length = 0;
                     recommendedEntities.push(...dedupedRecommendedEntities);
                 }
-                // CRITICAL FIX: Ensure all seed artists are explicitly placed into the hydration queue.
-                // The architectural design dictates that seeds must go through the gap-filling phase just like deep cuts,
-                // even if the LLM omitted them or modified their IDs in the graph output.
-                for (const seed of artistList) {
-                    const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
-                    const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
-                    const cleanName = seedNamesMap[canonicalSeedId] || seedNamesMap[seedNorm] || (0, isoCountries_1.stripCountrySlug)(seed);
-                    const missingSeedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
-                    const exists = recommendedEntities.some((e) => e.type !== 'label' && ((0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name)));
-                    if (!exists) {
-                        recommendedEntities.unshift({
-                            id: canonicalSeedId,
-                            originalNodeId: canonicalSeedId,
-                            name: cleanName,
-                            type: 'artist',
-                            origin: missingSeedLock?.origin || null,
-                            genre: missingSeedLock?.genre || null,
-                            group: 1
-                        });
-                        console.log(`[Curation Backend] Explicitly pushing missing seed artist into gap-filling queue: ${seed} (${cleanName})`);
+                // CRITICAL FIX: Ensure all seed artists are explicitly placed into the hydration queue
+                // for intentional scenes (skipped strictly for context-aware zero-duplicate Bridge Scenes).
+                if (!isContextAwareBridge) {
+                    for (const seed of artistList) {
+                        const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
+                        const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
+                        const cleanName = seedNamesMap[canonicalSeedId] || seedNamesMap[seedNorm] || (0, isoCountries_1.stripCountrySlug)(seed);
+                        const missingSeedLock = getSeedLock(canonicalSeedId) || getSeedLock(seed);
+                        const exists = recommendedEntities.some((e) => e.type !== 'label' && ((0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.id) || (0, isoCountries_1.isEntitySeedMatch)(seedNorm, e.name)));
+                        if (!exists) {
+                            recommendedEntities.unshift({
+                                id: canonicalSeedId,
+                                originalNodeId: canonicalSeedId,
+                                name: cleanName,
+                                type: 'artist',
+                                origin: missingSeedLock?.origin || null,
+                                genre: missingSeedLock?.genre || null,
+                                group: 1
+                            });
+                            console.log(`[Curation Backend] Explicitly pushing missing seed artist into gap-filling queue: ${seed} (${cleanName})`);
+                        }
                     }
                 }
                 // Hoist primary seed artists to Batch 1 so non-transient seed failures abort early
@@ -2892,12 +3263,14 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             detailsCacheEntries.push(res.pair);
                         }
                     }
-                    const failedBatchSeed = findFailedPrimarySeedInBatch({
-                        chunk,
-                        nonNullChunkResults,
-                        artistList,
-                        resolvedSeedNormMap,
-                    });
+                    const failedBatchSeed = isContextAwareBridge
+                        ? null
+                        : findFailedPrimarySeedInBatch({
+                            chunk,
+                            nonNullChunkResults,
+                            artistList,
+                            resolvedSeedNormMap,
+                        });
                     if (failedBatchSeed) {
                         throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${failedBatchSeed.canonicalSeedId}" failed digital catalog verification in Batch ${Math.floor(i / batchSize) + 1} (imageUrl=${failedBatchSeed.seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${failedBatchSeed.seedDetails?.itunesArtistId ?? 'null'}). Aborting curation early and refunding tokens.`);
                     }
@@ -2955,19 +3328,19 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                 else {
                     console.log(`[Curation Backend] All ${recommendedEntities.length} entities hydrated successfully: zero-miss compliance confirmed.`);
                 }
-                // Defense-in-Depth Primary-Seed Fail-Closed Abort (runs BEFORE Step 2B, Step 3 Pro Zine, Step 5, or Step 6):
-                // If any newly hydrated primary seed lacks verified catalog backing (iTunes artistId + verified artwork,
-                // or <1920 classical artwork), abort cleanly so the catch block refunds tokens and writes 0 Tier 1 docs.
-                for (const seed of artistList) {
-                    const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
-                    const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
-                    const stagedSeed = stagedEntries.find((staged) => !staged.isLabel &&
-                        (staged.pair[0] === canonicalSeedId ||
-                            staged.pair[0] === seedNorm ||
-                            (0, isoCountries_1.isEntitySeedMatch)(seedNorm, staged.pair[0])));
-                    const seedDetails = stagedSeed?.pair?.[1];
-                    if (!seedDetails || (!seedDetails._isReadOnly && !(0, cacheQualification_1.isCatalogVerifiedArtist)(seedDetails))) {
-                        throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${canonicalSeedId}" failed digital catalog verification (imageUrl=${seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${seedDetails?.itunesArtistId ?? 'null'}). Aborting curation and refunding tokens.`);
+                // Defense-in-Depth Primary-Seed Fail-Closed Abort (skipped strictly for context-aware zero-duplicate Bridges):
+                if (!isContextAwareBridge) {
+                    for (const seed of artistList) {
+                        const seedNorm = (0, curatorService_1.normalizeArtistId)(seed);
+                        const canonicalSeedId = resolvedSeedNormMap.get(seedNorm) ?? seedNorm;
+                        const stagedSeed = stagedEntries.find((staged) => !staged.isLabel &&
+                            (staged.pair[0] === canonicalSeedId ||
+                                staged.pair[0] === seedNorm ||
+                                (0, isoCountries_1.isEntitySeedMatch)(seedNorm, staged.pair[0])));
+                        const seedDetails = stagedSeed?.pair?.[1];
+                        if (!seedDetails || (!seedDetails._isReadOnly && !(0, cacheQualification_1.isCatalogVerifiedArtist)(seedDetails))) {
+                            throw new Error(`UNVERIFIED_SEED_ENTITY: Primary seed "${canonicalSeedId}" failed digital catalog verification (imageUrl=${seedDetails?.imageUrl ?? 'none'}, itunesArtistId=${seedDetails?.itunesArtistId ?? 'null'}). Aborting curation and refunding tokens.`);
+                        }
                     }
                 }
                 // QUALITY BASELINE: Surgical Graph Pruning
@@ -3052,13 +3425,23 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         console.warn(`[Quality Baseline] [High Peer Prune Alert] Pruned ${p2Result.prunedPeerIds.length}/${initialPeerCount} Phase 1 peer artist(s) (${pruneRatioPct}%, surviving=${survivingPeers}; perArtistCap=[${capPrunedIds.join(', ') || 'none'}]; cleanMiss=[${cleanMissPrunedIds.join(', ') || 'none'}]).`);
                     }
                 }
-                const failClosedDecision = evaluatePostHydrationFailClosedGate({
-                    finalGraph,
-                    stagedEntries,
-                    detailsCacheEntries,
-                    pruneResult: p2Result,
-                    minVerifiedArtists: Math.max(2, artistList.length),
-                });
+                const failClosedDecision = isContextAwareBridge
+                    ? { shouldAbort: false, errorCode: undefined, reason: '' }
+                    : evaluatePostHydrationFailClosedGate({
+                        finalGraph,
+                        stagedEntries,
+                        detailsCacheEntries,
+                        pruneResult: p2Result,
+                        minVerifiedArtists: Math.max(2, artistList.length),
+                    });
+                if (isContextAwareBridge) {
+                    const postHydrationBridgeArtists = (finalGraph.nodes || []).filter((n) => (n?.type || 'artist').toLowerCase() === 'artist').length;
+                    if (postHydrationBridgeArtists === 0) {
+                        isDirectConnectionBridge = true;
+                        finalGraph = { nodes: [], links: [] };
+                        pendingBridgeCrossSceneLinks = [];
+                    }
+                }
                 if (failClosedDecision.shouldAbort && failClosedDecision.errorCode) {
                     console.error(`[Fail-Closed Gate] Aborting scene cleanly (${failClosedDecision.errorCode}): ${failClosedDecision.reason}`);
                     throw new Error(`${failClosedDecision.errorCode}: ${failClosedDecision.reason}`);
@@ -3207,12 +3590,41 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         .filter((s) => (s.sceneId || s.id) !== targetSceneId)
                         .map((s) => (typeof s.customName === 'string' && s.customName.trim() ? s.customName.trim() : s.curatedSceneName?.trim() || ''))
                         .filter((n) => Boolean(n) && !/^scene\s+\d+$/i.test(n) && !/^bridge\s+scene(?:\s+\d+)?$/i.test(n));
-                    const bridgeEditorialContext = buildBridgeEditorialContext({
-                        targetSceneId,
-                        artistList,
-                        finalGraph,
-                        existingProjectScenes,
-                    });
+                    const bridgeEditorialContext = isContextAwareBridge && flankingBridgeContext
+                        ? isDirectConnectionBridge
+                            ? {
+                                siblingSceneDescriptions: [
+                                    `${flankingBridgeContext.leftScene.displayName} (${flankingBridgeContext.leftScene.roots.join(', ')})`,
+                                    `${flankingBridgeContext.rightScene.displayName} (${flankingBridgeContext.rightScene.roots.join(', ')})`,
+                                ],
+                                crossoverArtists: [],
+                                crossoverLabels: [],
+                                duplicatedArtists: [],
+                                isDirectConnection: true,
+                                directConnectionReason,
+                                sharedFlankingEntities: flankingBridgeContext.existingSharedEntities,
+                                isZeroDuplicateBridge: true,
+                            }
+                            : {
+                                siblingSceneDescriptions: [
+                                    `${flankingBridgeContext.leftScene.displayName} (${flankingBridgeContext.leftScene.roots.join(', ')})`,
+                                    `${flankingBridgeContext.rightScene.displayName} (${flankingBridgeContext.rightScene.roots.join(', ')})`,
+                                ],
+                                crossoverArtists: (finalGraph.nodes || [])
+                                    .filter((n) => n?.type === 'artist')
+                                    .map((n) => String(n.label || n.id)),
+                                crossoverLabels: (finalGraph.nodes || [])
+                                    .filter((n) => n?.type === 'label')
+                                    .map((n) => String(n.label || n.id)),
+                                duplicatedArtists: [],
+                                isZeroDuplicateBridge: true,
+                            }
+                        : buildBridgeEditorialContext({
+                            targetSceneId,
+                            artistList,
+                            finalGraph,
+                            existingProjectScenes,
+                        });
                     const sceneOntologyReceipts = (0, ontology_1.computeProjectOntologyReceipts)({
                         nodes: Array.isArray(finalGraph.nodes) ? finalGraph.nodes : [],
                         detailsCache: detailsCacheEntries,
@@ -3543,6 +3955,29 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                             }
                         });
                         finalGraph.links = Array.from(uniqueLinksMap.values());
+                    }
+                    // Safeguard #2: Post-Step-2 canonical ID remapping & excluded-ID alias re-check for context-aware Bridges
+                    if (isContextAwareBridge && flankingBridgeContext) {
+                        const bridgePostStep2 = remapAndPruneBridgeAfterStep2({
+                            finalGraph,
+                            bridgeCrossSceneLinks: pendingBridgeCrossSceneLinks,
+                            artistIdRewriteMap,
+                            labelIdRewriteMap,
+                            excludedCanonicalIds: flankingBridgeContext.excludedCanonicalIds,
+                            targetSceneId,
+                        });
+                        finalGraph.nodes = bridgePostStep2.finalGraph.nodes;
+                        finalGraph.links = bridgePostStep2.finalGraph.links;
+                        pendingBridgeCrossSceneLinks = bridgePostStep2.bridgeCrossSceneLinks;
+                        if (bridgePostStep2.strippedPostStep2Ids.length > 0) {
+                            console.log(`[Curation Backend] [Bridge Post-Step-2 Recheck] Stripped ${bridgePostStep2.strippedPostStep2Ids.length} alias duplicate(s): ${bridgePostStep2.strippedPostStep2Ids.join(', ')}`);
+                        }
+                        if (bridgePostStep2.remainingArtistCount === 0) {
+                            isDirectConnectionBridge = true;
+                            finalGraph.nodes = [];
+                            finalGraph.links = [];
+                            pendingBridgeCrossSceneLinks = [];
+                        }
                     }
                     // --- Step 4B: Deterministic Graph Enrichment & Pod Genre Affinity [Rule 39] ---
                     if (finalGraph.nodes && finalGraph.links) {
@@ -4066,8 +4501,25 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         // 1. Ensure 100% of artist nodes are reachable from a scene seed over artist<->artist links
                         //    so sub-islands (e.g. static-x -- disturbed -- drowning-pool) never float detached.
                         const artistNodesList = finalGraph.nodes.filter((n) => (n.type || 'artist') === 'artist');
-                        const seedArtistNodes = artistNodesList.filter((n) => canonicalSeedIdsForBox5.includes(n.id) ||
+                        const seedArtistNodesRaw = artistNodesList.filter((n) => canonicalSeedIdsForBox5.includes(n.id) ||
                             seedNorms.some((s) => (0, isoCountries_1.isEntitySeedMatch)(s, n.id)));
+                        const seedArtistNodes = seedArtistNodesRaw.length > 0
+                            ? seedArtistNodesRaw
+                            : isContextAwareBridge && artistNodesList.length > 0
+                                ? (() => {
+                                    const deg = new Map();
+                                    finalGraph.links.forEach((l) => {
+                                        const sId = typeof l.source === 'string' ? l.source : l.source?.id;
+                                        const tId = typeof l.target === 'string' ? l.target : l.target?.id;
+                                        if (sId)
+                                            deg.set(sId, (deg.get(sId) || 0) + 1);
+                                        if (tId)
+                                            deg.set(tId, (deg.get(tId) || 0) + 1);
+                                    });
+                                    const best = [...artistNodesList].sort((a, b) => (deg.get(b.id) || 0) - (deg.get(a.id) || 0))[0];
+                                    return best ? [best] : [];
+                                })()
+                                : [];
                         if (seedArtistNodes.length > 0 && artistNodesList.length > seedArtistNodes.length) {
                             const aaAdj = new Map();
                             artistNodesList.forEach((n) => aaAdj.set(n.id, new Set()));
@@ -4785,18 +5237,24 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                     ...(prevTargetScene?.zineImages ? { zineImages: prevTargetScene.zineImages } : {}),
                     artistSnippets: sceneArtistSnippetsMap,
                     centerOffset: (0, multiSceneUtils_1.getSceneCenterOffset)(targetSceneIndex),
-                    status: "ready",
+                    status: isDirectConnectionBridge ? "completed" : "ready",
                     pathway: isComplexGeneration ? "complex_generation" : "root_generation",
                     ...(prevTargetScene?.isAutoBridge === true ? { isAutoBridge: true } : {}),
                     ...(prevTargetScene?.bridgeSourceSceneIds
                         ? { bridgeSourceSceneIds: prevTargetScene.bridgeSourceSceneIds }
                         : {}),
-                    ...(prevTargetScene?.bridgeCrossSceneLinks
-                        ? { bridgeCrossSceneLinks: prevTargetScene.bridgeCrossSceneLinks }
-                        : {}),
+                    ...(isContextAwareBridge
+                        ? pendingBridgeCrossSceneLinks.length > 0
+                            ? { bridgeCrossSceneLinks: pendingBridgeCrossSceneLinks }
+                            : {}
+                        : prevTargetScene?.bridgeCrossSceneLinks
+                            ? { bridgeCrossSceneLinks: prevTargetScene.bridgeCrossSceneLinks }
+                            : {}),
                     ...(isCurrentTargetBridge
                         ? {
-                            bridgeOutcome: Array.isArray(finalGraph?.nodes) && finalGraph.nodes.length > 0
+                            bridgeOutcome: !isDirectConnectionBridge &&
+                                Array.isArray(finalGraph?.nodes) &&
+                                finalGraph.nodes.length > 0
                                 ? "populated"
                                 : "direct_connection",
                         }
@@ -5061,14 +5519,13 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         ...cleanInputPayload,
                         targetSceneId: nextChainedTargetSceneId,
                         sceneIndex: nextScene.sceneIndex,
-                        scenes: finalProjectScenes,
+                        scenes: stripHeavyScenePayloadsForChainedJob(finalProjectScenes),
                         artists: resolveChainedSceneSeedArtistsPayload(nextScene),
                         filters: nextScene.discoveryFilters || {},
                         isChainedHop: true,
                         tokensSpent: 0,
                         seedStubs: {},
                         baseGraph: { nodes: [], links: [] },
-                        detailsCache: result.detailsCache,
                     }
                 });
                 await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, nextChainedJobId);
@@ -5239,16 +5696,13 @@ exports.processCurationJob = (0, firestore_1.onDocumentCreated)({
                         ...cleanInputPayload,
                         targetSceneId: nextTargetSceneIdFromDegrade,
                         sceneIndex: nextScene.sceneIndex,
-                        scenes: degradedScenes,
+                        scenes: stripHeavyScenePayloadsForChainedJob(degradedScenes),
                         artists: resolveChainedSceneSeedArtistsPayload(nextScene),
                         filters: nextScene.discoveryFilters || {},
                         isChainedHop: true,
                         tokensSpent: 0,
                         seedStubs: {},
                         baseGraph: { nodes: [], links: [] },
-                        detailsCache: existingProjectDetailsMap.size > 0
-                            ? JSON.stringify(Array.from(existingProjectDetailsMap.entries()))
-                            : undefined,
                     },
                 });
                 await (0, tokenWallet_1.refreshCurationLock)(jobData.userId, inputPayload?.curationSessionId, chainedJobIdFromDegrade);

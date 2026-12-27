@@ -1611,7 +1611,7 @@ describe('V44 Blended Library + Global /artists Autocomplete & Deduplication', (
       expect(snapshots.length).toBeGreaterThanOrEqual(3);
       for (const snap of snapshots) {
         expect(snap.s1Text).toBe('Miles Davis');
-        expect(snap.s2Text).toBe('Miles Davis · Willie Nelson');
+        expect(snap.s2Text).toBe('Bridges Scene 1 & Scene 3');
         expect(snap.s3Text).toBe('Willie Nelson');
         expect(snap.bridgeUntouched).toBe('true');
         expect(snap.bridgeClass).toContain('bg-zinc-800/60');

@@ -1861,6 +1861,29 @@ const tokenEconomy_1 = require("../shared/tokenEconomy");
             (0, vitest_1.expect)(bridgePrompt).toContain('Radiohead, Madball, Portishead');
             (0, vitest_1.expect)(bridgePrompt).toContain('FULL TOOLTIP COVERAGE STILL MANDATORY');
             (0, vitest_1.expect)(bridgePrompt).not.toContain('\u2014');
+            // Step 3 injects DIRECT CONNECTION EDITORIAL FOCUS for honest 0-node Bridge chapters (zero em-dashes)
+            mockGenerateContent.mockResolvedValueOnce({
+                text: JSON.stringify({
+                    sceneName: 'Direct Link',
+                    editorialMarkdown: 'Oxford electronics and New York hardcore already interlock directly through shared live billing energy and DIY production circuits.',
+                    artistSnippets: [],
+                }),
+            });
+            await (0, curatorService_1.generateRootsBreakdownBackend)('Radiohead::Madball', [], { push: vitest_1.vi.fn() }, {}, [], ['Oxford Art Rock', 'NYHC'], {
+                siblingSceneDescriptions: ['Oxford Art Rock (Radiohead)', 'NYHC (Madball)'],
+                crossoverArtists: [],
+                crossoverLabels: [],
+                duplicatedArtists: [],
+                isDirectConnection: true,
+                directConnectionReason: 'Shared late-90s crossover circuits connect both scenes directly.',
+                sharedFlankingEntities: ['Maverick'],
+                isZeroDuplicateBridge: true,
+            });
+            const directPrompt = mockGenerateContent.mock.calls[mockGenerateContent.mock.calls.length - 1][0].contents;
+            (0, vitest_1.expect)(directPrompt).toContain('DIRECT CONNECTION EDITORIAL FOCUS');
+            (0, vitest_1.expect)(directPrompt).toContain('Maverick');
+            (0, vitest_1.expect)(directPrompt).not.toContain('CRITICAL CO-ANCHOR MANDATE');
+            (0, vitest_1.expect)(directPrompt).not.toContain('\u2014');
             // Standalone Step 3 call omits Bridge Scene directive
             mockGenerateContent.mockResolvedValueOnce({
                 text: JSON.stringify({

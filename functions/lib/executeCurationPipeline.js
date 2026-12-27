@@ -36,11 +36,43 @@ catch (e) {
 }
 exports.stripCountrySlug = isoCountries_1.stripCountrySlug;
 async function resolveSceneTopologyBackend(params) {
-    const { db, artistList, filters = {}, seedNamesMap = {}, disambiguationHints = {}, disambiguationGenres = {}, originalQueries = {}, cachedSubgraphsContext, baseGraph, intent, isBridgeScene = false, } = params;
+    const { db, artistList, filters = {}, seedNamesMap = {}, disambiguationHints = {}, disambiguationGenres = {}, originalQueries = {}, cachedSubgraphsContext, baseGraph, intent, isBridgeScene = false, elasticBridgeContext, } = params;
     const sanitizedFilters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(filters);
     const hasActiveFilters = (0, cacheQualification_1.hasActiveDiscoveryFilters)(sanitizedFilters);
     const detailsCacheEntries = [];
     const collectedTokens = {};
+    const localUsageCollector = {
+        push: (model, usage) => {
+            if (!collectedTokens[model])
+                collectedTokens[model] = { prompt: 0, candidates: 0, total: 0 };
+            collectedTokens[model].prompt += usage.promptTokenCount || 0;
+            collectedTokens[model].candidates += usage.candidatesTokenCount || 0;
+            collectedTokens[model].total += usage.totalTokenCount || 0;
+            if (params.usageCollector)
+                params.usageCollector.push(model, usage);
+        }
+    };
+    if (elasticBridgeContext) {
+        const rawElastic = await (0, curatorService_1.generateElasticBridgeGraphBackend)(elasticBridgeContext, localUsageCollector);
+        const sanitized = (0, curatorService_1.sanitizeElasticBridgeTopology)({
+            rawGraph: rawElastic.graphData,
+            rawCrossSceneAnchors: rawElastic.crossSceneAnchors,
+            directConnection: rawElastic.directConnection,
+            bridgeContext: elasticBridgeContext,
+            targetSceneId: elasticBridgeContext.targetSceneId,
+        });
+        return {
+            finalGraph: sanitized.graphData,
+            resolvedSeedArray: [],
+            seedStubs: {},
+            detailsCacheEntries: [],
+            determinedGenerationType: "Complex Generation",
+            collectedTokens,
+            bridgeCrossSceneLinks: sanitized.bridgeCrossSceneLinks,
+            isDirectConnection: sanitized.isDirectConnection,
+            directConnectionReason: rawElastic.directConnectionReason,
+        };
+    }
     const usageCollector = params.usageCollector || {
         push: (model, usage) => {
             if (!collectedTokens[model])
