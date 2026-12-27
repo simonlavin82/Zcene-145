@@ -7,6 +7,7 @@ import {
   ZCENE_INSTAGRAM_URL
 } from '../shared/tokenEconomy';
 import { analyticsService } from '../services/analyticsService';
+import { OPEN_COOKIE_SETTINGS_EVENT } from './CookieConsent';
 
 export interface GlobalFooterProps {
   onNavigate: (view: View) => void;
@@ -116,6 +117,14 @@ export const GlobalFooter: React.FC<GlobalFooterProps> = ({
                 className="hover:text-primary transition-colors cursor-pointer"
               >
                 Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent(OPEN_COOKIE_SETTINGS_EVENT))}
+                data-testid="footer-cookie-settings-btn"
+                className="hover:text-primary transition-colors cursor-pointer"
+              >
+                Cookie Settings
               </button>
               {isAdmin && (
                 <>

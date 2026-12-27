@@ -119,7 +119,7 @@ function requireAuthenticatedCaller(request) {
     return {
         uid,
         email,
-        isAdmin: (0, tokenEconomy_1.isAdminUser)(uid, email),
+        isAdmin: request.auth.token?.email_verified === true && (0, tokenEconomy_1.isAdminUser)(uid, email),
     };
 }
 function getSessionExpiry() {

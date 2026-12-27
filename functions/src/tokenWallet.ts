@@ -150,7 +150,7 @@ export function requireAuthenticatedCaller(request: CallableRequest<any>): Calle
   return {
     uid,
     email,
-    isAdmin: isAdminUser(uid, email),
+    isAdmin: request.auth.token?.email_verified === true && isAdminUser(uid, email),
   };
 }
 

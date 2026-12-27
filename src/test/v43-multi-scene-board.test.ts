@@ -5852,7 +5852,8 @@ describe('V43 Multi-Scene Infinite Board & Layered Zine Architecture ([Rule 44])
       expect(depsList).not.toContain('chatHistories');
 
       // Share and Clone paths keep default includeDetailsCache enabled
-      expect(appSrc).toContain('const sharePayload = buildBaseProjectPayload();');
+      expect(appSrc).toContain('const rawSharePayload = buildBaseProjectPayload();');
+      expect(appSrc).toContain('buildPublicSharedZcenePayload(rawSharePayload, user.uid)');
       expect(appSrc).toContain('const docPayload = buildBaseProjectPayload();');
     });
 

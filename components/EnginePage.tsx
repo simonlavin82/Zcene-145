@@ -1,12 +1,14 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { View, Node, NodeDetails } from '../types';
+import { db } from '../services/firebase';
 import { ZceneLogo } from './Icons';
 import Header from './Header';
 import Markdown from 'react-markdown';
 import { Terminal, ChevronDown, ChevronRight } from 'lucide-react';
 import { BACKEND_REGRESSION_RUNBOOK } from '../docs/backend-regression-runbook';
 import { DocsPageShell, useSectionScrollSpy } from './ui/DocsSidebarNav';
-import { Pill } from './ui/Primitives';
+import { Pill, Checkbox, Button, Callout } from './ui/Primitives';
 import { SaveAsPdfButton, PrintMasthead, usePrintDocument } from './ui/PrintSystem';
 import { extractBlockArtistChips, buildGoogleImagesSearchUrl, partitionBlockIndicesIntoThreeColumns, estimateEditorialBlockHeight } from './DetailsPanel';
 import { normalizeZineTitle } from '../shared/multiSceneUtils';
@@ -256,7 +258,7 @@ export const ARCHITECTURE_RULES = [
     { 
         id: 43, 
         title: "Prepaid Token Economy, 2-Stage Trash & Immutable Discovery Ledger", 
-        desc: "Zcene enforces a server-authoritative prepaid Token Economy on users/{uid} (tokenBalance, tokenTransactions; 1T = £0.10 / ~$0.13 USD), write-locked against client mutation in firestore.rules. Standard users top up via <SimulatedStripeModal> (£5=50T, £10=100T, £15=150T, or flexible custom whole-token quantities from 50T to 1,000T gated by ALLOW_SIMULATED_TOPUP === 'true' and mandatory UK/EU immediate digital delivery waiver) while Admins issue support credits via server-verified adminGrantTokens (logging immutable admin_grant receipts without inflating lifetimeTokensPurchased). Users spend value-based tokens strictly per Scene: 5T Single-Root Scene, 0T bundled Auto-Injected Bridge Scene (TOKEN_PRICING.BUNDLED_BRIDGE_SCENE via computeBatchScenesTokenCost when at least one paid non-bridge scene is in the batch), 5T standalone Auto-Injected Bridge Scene (TOKEN_PRICING.BRIDGE_SCENE anti-abuse guard, verified via isAutoBridgeSceneForPricing), 10T custom Multi-Root / Anchored Scene, 3T Deep Web Q&A (account-wide {uid}_global_deepweb_pass, no TTL). Upfront multi-scene curations charge a dynamic aggregate batch total (10T–50T for 2–5 scenes: 5T per Single-Root scene, 0T per bundled Auto-Bridge scene, 10T per custom Multi-Root / Anchored scene, e.g. 2 Roots + 1 Bridge = 10T, 3 Roots + 2 Bridges = 15T, and + Add Scene root + bridge = 5T; standalone + Add Bridge Scene = 5T) with a single bundled 1T pre-flight fee (bundledSeedsLabel) credited against final settlement (0 extra user tokens for Overarching Zine synthesis on Scene >= 2 Direct Hits). V49.12 auto-refunds the 1T pre-flight debit strictly on technical errors (refundPreFlightLookupOnTechnicalError, type: 'refund_pipeline_error', conditional refund copy only when charged > 0) while clean not-found bouncer rejections retain 1T, and Box 4 multi-artist Remove recovery (recomputePreFlightDraftAfterSeedRemoval) dynamically settles reduced scene costs on the same curationSessionId while preserving the 1T credit. Partial-hop refunds persist batchHasPaidNonBridgeScene on curationSessions and curationJobs.inputPayload so a failed 0T bundled Bridge Scene refunds 0T (CurationFailureModal displays 'No extra tokens charged' with partialErrorRefundedTokens === 0) while a failed 5T standalone Bridge Scene refunds 5T (or 4T remainder after 1T pre-flight). Cloud Functions settlement dual-writes exact apiUsage and costUsd strictly to settlement transactions (['spend_live_synthesis', 'spend_direct_hit']), protecting pre-flight rows, and formats deduplicated multi-scene receipt labels via formatDeduplicatedReceiptSeeds (joined with ' + ', e.g. 'Radiohead + Madball'), paired with cleanReceiptSeedLabel on read to normalize legacy duplicated active/archived receipts while preserving band names containing '&' or ','. Workspace deletions follow a 2-Stage 30-Day Trash lifecycle: Stage 1 preserves 100% of graphData/scenes/canvasLayout for 0T user restoration; Stage 2 compacts heavy blobs to null upon permanent purge while preserving telemetry headers. On load, The Discovery Ledger automatically reconciles tokenTransactions against projects, reconstituting historical deleted runs as [ARCHIVED], tracks per-scene cold unit economics (avgColdSceneCostUsd, coldSceneCount, avgColdExpectedTokens) for KPI 3 (Avg Cold Scene vs dynamic token list price) and KPI 4 (Avoided @ ~$X.XX / cold scene), and retains 100% lifetime accounting accuracy." 
+        desc: "Zcene enforces a server-authoritative prepaid Token Economy on users/{uid} (tokenBalance, tokenTransactions; 1T = £0.10 / ~$0.13 USD), write-locked against client mutation in firestore.rules alongside server-write-only global caches (/artists, /labels, /genres). Standard users top up via <SimulatedStripeModal> (£5=50T, £10=100T, £15=150T, or flexible custom whole-token quantities from 50T to 1,000T gated by ALLOW_SIMULATED_TOPUP === 'true' [disabled in production via ALLOW_SIMULATED_TOPUP=false] and mandatory UK/EU immediate digital delivery waiver) while Admins issue support credits via server-verified adminGrantTokens (logging immutable admin_grant receipts without inflating lifetimeTokensPurchased). Users spend value-based tokens strictly per Scene: 5T Single-Root Scene, 0T bundled Auto-Injected Bridge Scene (TOKEN_PRICING.BUNDLED_BRIDGE_SCENE via computeBatchScenesTokenCost when at least one paid non-bridge scene is in the batch), 5T standalone Auto-Injected Bridge Scene (TOKEN_PRICING.BRIDGE_SCENE anti-abuse guard, verified via isAutoBridgeSceneForPricing), 10T custom Multi-Root / Anchored Scene, 3T Deep Web Q&A (account-wide {uid}_global_deepweb_pass, no TTL). Upfront multi-scene curations charge a dynamic aggregate batch total (10T–50T for 2–5 scenes: 5T per Single-Root scene, 0T per bundled Auto-Bridge scene, 10T per custom Multi-Root / Anchored scene, e.g. 2 Roots + 1 Bridge = 10T, 3 Roots + 2 Bridges = 15T, and + Add Scene root + bridge = 5T; standalone + Add Bridge Scene = 5T) with a single bundled 1T pre-flight fee (bundledSeedsLabel) credited against final settlement (0 extra user tokens for Overarching Zine synthesis on Scene >= 2 Direct Hits). V49.12 auto-refunds the 1T pre-flight debit strictly on technical errors (refundPreFlightLookupOnTechnicalError, type: 'refund_pipeline_error', conditional refund copy only when charged > 0) while clean not-found bouncer rejections retain 1T, and Box 4 multi-artist Remove recovery (recomputePreFlightDraftAfterSeedRemoval) dynamically settles reduced scene costs on the same curationSessionId while preserving the 1T credit. Partial-hop refunds persist batchHasPaidNonBridgeScene on curationSessions and curationJobs.inputPayload so a failed 0T bundled Bridge Scene refunds 0T (CurationFailureModal displays 'No extra tokens charged' with partialErrorRefundedTokens === 0) while a failed 5T standalone Bridge Scene refunds 5T (or 4T remainder after 1T pre-flight). Cloud Functions settlement dual-writes exact apiUsage and costUsd strictly to settlement transactions (['spend_live_synthesis', 'spend_direct_hit']), protecting pre-flight rows, and formats deduplicated multi-scene receipt labels via formatDeduplicatedReceiptSeeds (joined with ' + ', e.g. 'Radiohead + Madball'), paired with cleanReceiptSeedLabel on read to normalize legacy duplicated active/archived receipts while preserving band names containing '&' or ','. Workspace deletions follow a 2-Stage 30-Day Trash lifecycle: Stage 1 preserves 100% of graphData/scenes/canvasLayout for 0T user restoration; Stage 2 compacts heavy blobs to null upon permanent purge while preserving telemetry headers. On load, The Discovery Ledger automatically reconciles tokenTransactions against projects, reconstituting historical deleted runs as [ARCHIVED], tracks per-scene cold unit economics (avgColdSceneCostUsd, coldSceneCount, avgColdExpectedTokens) for KPI 3 (Avg Cold Scene vs dynamic token list price) and KPI 4 (Avoided @ ~$X.XX / cold scene), and retains 100% lifetime accounting accuracy." 
     },
     { 
         id: 44, 
@@ -1109,6 +1111,247 @@ const RunbookAccordion: React.FC = () => {
     );
 };
 
+export interface ChecklistGateItem {
+    id: string;
+    label: string;
+    suite: string;
+    detail: string;
+    status: string;
+}
+
+interface ChecklistOpsItem {
+    id: string;
+    label: string;
+    owner?: string;
+    description?: string;
+    checked: boolean;
+    note?: string;
+    checkedAt?: string | null;
+    checkedBy?: string | null;
+}
+
+interface GoLiveChecklistDoc {
+    automatedGates?: ChecklistGateItem[];
+    opsSignoffs?: ChecklistOpsItem[];
+    updatedAt?: any;
+}
+
+const GoLiveSecurityChecklist: React.FC<{ isAdmin: boolean; user: any }> = ({ isAdmin, user }) => {
+    const [data, setData] = useState<GoLiveChecklistDoc | null>(null);
+    const [loading, setLoading] = useState<boolean>(true);
+    const [savingId, setSavingId] = useState<string | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+
+    useEffect(() => {
+        if (!isAdmin) return;
+        let cancelled = false;
+        setLoading(true);
+        setErrorMsg(null);
+        const ref = doc(db, 'adminLedger', 'goLiveChecklist');
+        getDoc(ref)
+            .then((snap) => {
+                if (cancelled) return;
+                if (snap.exists()) {
+                    const docData = snap.data() as GoLiveChecklistDoc;
+                    setData(docData);
+                    const notes: Record<string, string> = {};
+                    for (const item of docData.opsSignoffs || []) {
+                        notes[item.id] = typeof item.note === 'string' ? item.note : '';
+                    }
+                    setDraftNotes(notes);
+                } else {
+                    setData(null);
+                }
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                setErrorMsg(err instanceof Error ? err.message : 'Unable to load checklist.');
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [isAdmin]);
+
+    const persistOpsSignoffs = async (nextItems: ChecklistOpsItem[], targetId: string) => {
+        setSavingId(targetId);
+        setErrorMsg(null);
+        try {
+            const ref = doc(db, 'adminLedger', 'goLiveChecklist');
+            await updateDoc(ref, {
+                opsSignoffs: nextItems,
+                updatedAt: serverTimestamp(),
+            });
+            setData((prev) => ({ ...(prev || {}), opsSignoffs: nextItems }));
+        } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : 'Unable to save checklist update.');
+        } finally {
+            setSavingId(null);
+        }
+    };
+
+    const handleToggleOps = async (itemId: string) => {
+        const current = data?.opsSignoffs || [];
+        const actor = user?.email || user?.uid || 'admin';
+        const nowIso = new Date().toISOString();
+        const next = current.map((item) => {
+            if (item.id !== itemId) return item;
+            const nextChecked = !item.checked;
+            return {
+                ...item,
+                checked: nextChecked,
+                note: draftNotes[itemId] ?? item.note ?? '',
+                checkedAt: nextChecked ? nowIso : null,
+                checkedBy: nextChecked ? actor : null,
+            };
+        });
+        await persistOpsSignoffs(next, itemId);
+    };
+
+    const handleSaveNote = async (itemId: string) => {
+        const current = data?.opsSignoffs || [];
+        const next = current.map((item) =>
+            item.id === itemId ? { ...item, note: draftNotes[itemId] ?? '' } : item
+        );
+        await persistOpsSignoffs(next, itemId);
+    };
+
+    if (loading) {
+        return (
+            <div className="p-5 rounded-xl border border-zinc-800 bg-zinc-900/40 text-xs text-zinc-400">
+                Loading checklist from Firestore...
+            </div>
+        );
+    }
+
+    if (errorMsg) {
+        return (
+            <Callout tone="error" title="Checklist unavailable" data-testid="golive-checklist-error">
+                {errorMsg}
+            </Callout>
+        );
+    }
+
+    if (!data) {
+        return (
+            <Callout tone="info" title="Checklist document not found" data-testid="golive-checklist-empty">
+                No checklist record is currently loaded in Firestore.
+            </Callout>
+        );
+    }
+
+    const gates = Array.isArray(data.automatedGates) ? data.automatedGates : [];
+    const ops = Array.isArray(data.opsSignoffs) ? data.opsSignoffs : [];
+    const checkedCount = ops.filter((item) => item.checked).length;
+
+    return (
+        <div className="space-y-6" data-testid="golive-checklist-panel">
+            <div className="p-5 rounded-xl border border-zinc-700/60 bg-zinc-900/50 space-y-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div>
+                        <h3 className="text-sm font-medium text-white">Automated Code Gates</h3>
+                        <p className="text-xs text-zinc-400 mt-0.5">
+                            Runtime snapshot loaded from Firestore.
+                        </p>
+                    </div>
+                    <Pill tone="success" variant="outlined" size="sm" mono>
+                        {gates.length} Suites
+                    </Pill>
+                </div>
+                <div className="divide-y divide-zinc-800/80">
+                    {gates.map((gate) => (
+                        <div key={gate.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="text-xs font-medium text-zinc-200">{gate.label}</div>
+                                <div className="text-[11px] text-zinc-400 mt-0.5">{gate.detail}</div>
+                                <div className="text-[10px] font-mono text-zinc-500 mt-1">{gate.suite}</div>
+                            </div>
+                            <Pill tone={gate.status === 'verified' ? 'success' : 'warning'} size="xs" mono>
+                                {gate.status}
+                            </Pill>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            <div className="p-5 rounded-xl border border-zinc-700/60 bg-zinc-900/50 space-y-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div>
+                        <h3 className="text-sm font-medium text-white">Interactive Ops &amp; Legal Sign-Off</h3>
+                        <p className="text-xs text-zinc-400 mt-0.5">
+                            Manual launch sign-offs persisted with timestamp and owner notes.
+                        </p>
+                    </div>
+                    <Pill tone={checkedCount === ops.length && ops.length > 0 ? 'success' : 'warning'} variant="outlined" size="sm" mono>
+                        {checkedCount}/{ops.length} Signed Off
+                    </Pill>
+                </div>
+                <div className="space-y-3">
+                    {ops.map((item) => (
+                        <div
+                            key={item.id}
+                            className="p-3.5 rounded-xl border border-zinc-800 bg-zinc-950/60 space-y-2.5"
+                            data-testid={`golive-ops-${item.id}`}
+                        >
+                            <div className="flex items-start justify-between gap-3">
+                                <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
+                                    <Checkbox
+                                        checked={item.checked}
+                                        disabled={savingId === item.id}
+                                        onChange={() => handleToggleOps(item.id)}
+                                        aria-label={item.label}
+                                    />
+                                    <div className="min-w-0">
+                                        <div className={`text-xs font-medium ${item.checked ? 'text-emerald-300' : 'text-zinc-200'}`}>
+                                            {item.label}
+                                        </div>
+                                        {item.description && (
+                                            <div className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                                                {item.description}
+                                            </div>
+                                        )}
+                                        {item.checkedAt && (
+                                            <div className="text-[10px] font-mono text-zinc-500 mt-1">
+                                                Verified {item.checkedAt}{item.checkedBy ? ` by ${item.checkedBy}` : ''}
+                                            </div>
+                                        )}
+                                    </div>
+                                </label>
+                                {item.owner && (
+                                    <Pill tone="neutral" variant="outlined" size="xs" mono>
+                                        {item.owner}
+                                    </Pill>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2 pl-7">
+                                <input
+                                    type="text"
+                                    value={draftNotes[item.id] ?? ''}
+                                    onChange={(e) => setDraftNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                                    placeholder="Add verification note..."
+                                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-primary"
+                                />
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={savingId === item.id}
+                                    onClick={() => handleSaveNote(item.id)}
+                                >
+                                    {savingId === item.id ? 'Saving...' : 'Save Note'}
+                                </Button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};
+
 export const EnginePage: React.FC<SourcePageProps> = ({ 
     onNavigate, 
     isActive, 
@@ -1158,7 +1401,8 @@ export const EnginePage: React.FC<SourcePageProps> = ({
         { id: 'architecture', title: '1. Architecture & Pipeline' },
         { id: 'data-lifecycle', title: '2. Data Lifecycle & Storage' },
         { id: 'runbooks', title: '3. Runbooks & Automation' },
-        { id: 'runtime-physics', title: '4. Runtime Systems & Physics' }
+        { id: 'runtime-physics', title: '4. Runtime Systems & Physics' },
+        { id: 'go-live-security', title: '5. Go-Live Security & Compliance' }
     ], []);
 
     const navGroups = useMemo(() => [{ items: sections }], [sections]);
@@ -1170,6 +1414,8 @@ export const EnginePage: React.FC<SourcePageProps> = ({
         isActive,
         syncHash: true,
     });
+
+    if (!isAdmin) return null;
 
     return (
         <DocsPageShell
@@ -1308,13 +1554,14 @@ LOCKED SEMANTIC TOPOLOGY & ZERO READ-ONLY WRITES (Rule 21):
 - Desktop Node Snippets (MusicGraph.tsx): DESKTOP_TOOLTIP_NODE_GAP = 36 (71px center clearance), resolveDesktopTooltipBounds canvas-aware clamping (CONNECTIONS header, wide +68px / compact +16px top Legend bar, bottom edge, ROOTS left edge, left-flip before DEEP CUTS), computeDesktopTooltipPosition non-occluding vertical fallback when clamped horizontal placement would overlap the node, intent-based lock persistence across < / > stepping with resize re-anchoring, cross-scene focus sync across Bridge Scene IDs, frozenPinnedTooltipPosRef screen-position freeze across pan/zoom/tick with one-shot height re-clamp and zoomViewportCacheRef rect caching; mobile top-drop banner untouched.
 - Zine Print & Overlay Isolation (GraphPage.tsx, MusicGraph.tsx, OnboardingTooltip.tsx): Portaled desktop graph tooltips (musicgraph-desktop-hover-tooltip), mobile top-drop banners (musicgraph-mobile-banner), and OnboardingTooltip overlays carry print:hidden so graph overlays never bleed into Zine Save as PDF output. Both mobile and desktop <MusicGraph> mounts receive isMagazineViewOpen, gating floating snippet renders on !isMagazineViewOpen and running an entry cleanup effect on Zine open to dismiss pinned/hovered snippets and cancel active mobile sheet gestures. Shared PrintSystem.tsx (SaveAsPdfButton, PrintMasthead, usePrintDocument, .zcene-print-unlock, .zcene-print-root, .print-preserve-surface) extends this light-editorial PDF export architecture across /engine, /design, /terms, /help, and /analytics with dark specimen protection, single-column /engine portrait reflow, collapsed RunbookAccordion print expansion, and unpaginated /analytics statements cleared strictly on afterprint or matchMedia('print') exit.
 - Desktop Legend-Aware Auto-Panning (MusicGraph.tsx): computeDesktopSafeCameraBand + live legendRef height measurement feed topObstructionHeight into computeCameraFraming (Option A vertical safety cap + downward ty shift clearing collapsed and expanded Legend bars), startTracking, resolveNodeTargetCanvasPos, handleSnippetEntityNavigate, and Smart Camera Follow Scenario C (topPanThreshold with 72px neighbor headroom), leaving mobile/compact and manual pan/zoom untouched.
-- Unified Floating Audio Pill, 30s Previews & Chirp 3: HD Zine Audio Narration (AudioPreviewPlayer.tsx, FloatingAudioPill.tsx, zineAudioService.ts, synthesizeZineAudio.ts, storage.rules, errorTranslationLayer.ts, Header.tsx): Singleton GlobalAudioController enforces strict mutual exclusion between 30s iTunes previews and per-chapter Zine narration (starting a preview pauses narration with a resume bookmark; starting narration stops any preview; outbound YouTube/Bandcamp links, pagehide, Save as PDF / beforeprint stop playback) and drives the globally portaled FloatingAudioPill (z-[1060], print:hidden, rounded-2xl p-2 concentric shell, governed text-xs/text-[10px] scale, --zcene-audio-pill-offset mobile clearance, Spinner xs/sm primary tone). Progress hairline provides interactive tap/drag/keyboard seeking (GlobalAudioController.seek, role="slider", release-commit drag scrubbing, invisible vertical touch halo, h-[2px] -> h-[3px] hover emphasis). 30s previews never auto-advance at clip end; manual Next Artist Preview skip (setPreviewDeckContext + nextPreviewArtist) walks the active Ordering A + pinned-first artist deck (skipping Labels, bounded lookahead <= 3 uncached iTunes probes, forceActionState=true spotlight sync preserving Zine View and active mobile CONNECTIONS/ROOTS tabs without firing Deep Cuts Opened, iOS NotAllowedError retry state, hidden outside active projects, at end of deck, or on Selected Works album tracks). On-demand narration uses Google Cloud Text-to-Speech Chirp 3: HD (en-US-Chirp3-HD-Charon) with pure shared/zineAudioText.ts sanitization (curated body only, Personal Notes excluded, <= 4,500-byte UTF-8 chunks), SHA-256 content-hashed Storage caching (storage.rules allow get only on /zine-audio/{voiceId}/{sha256}.mp3, firebaseStorageDownloadTokens UUID backfill on cache hits), server-only ttsDailyUsage/{uid} 25/day cap (Admin exempt, rollback on TTS error, GDPR deleteUserAccount sweep), non-blocking zero-PII cold-synthesis receipts in adminLedger/system/ttsSyntheses/{eventId} ($30.00/1M Unicode code points, Admin-read/server-write-only in firestore.rules, purged in execute_v49_clean_reset.cjs, rolled into Admin-only Discovery Ledger P&L Card 2 kpi-tts-audio-line), /z/:id guest cache-only streaming, calm "Scene N · Title" chapter labels, and audio-specific error toasts via translateAudioNarrationError. Toggling Header Ready Chime from Off to On immediately previews the two-note chime without interrupting active audio.`} 
+- Unified Floating Audio Pill, 30s Previews & Chirp 3: HD Zine Audio Narration (AudioPreviewPlayer.tsx, FloatingAudioPill.tsx, zineAudioService.ts, synthesizeZineAudio.ts, storage.rules, errorTranslationLayer.ts, Header.tsx): Singleton GlobalAudioController enforces strict mutual exclusion between 30s iTunes previews and per-chapter Zine narration (starting a preview pauses narration with a resume bookmark; starting narration stops any preview; outbound YouTube/Bandcamp links, pagehide, Save as PDF / beforeprint stop playback) and drives the globally portaled FloatingAudioPill (z-[1060], print:hidden, rounded-2xl p-2 concentric shell, governed text-xs/text-[10px] scale, --zcene-audio-pill-offset mobile clearance, Spinner xs/sm primary tone). Progress hairline provides interactive tap/drag/keyboard seeking (GlobalAudioController.seek, role="slider", release-commit drag scrubbing, invisible vertical touch halo, h-[2px] -> h-[3px] hover emphasis). 30s previews never auto-advance at clip end; manual Next Artist Preview skip (setPreviewDeckContext + nextPreviewArtist) walks the active Ordering A + pinned-first artist deck (skipping Labels, bounded lookahead <= 3 uncached iTunes probes, forceActionState=true spotlight sync preserving Zine View and active mobile CONNECTIONS/ROOTS tabs without firing Deep Cuts Opened, iOS NotAllowedError retry state, hidden outside active projects, at end of deck, or on Selected Works album tracks). On-demand narration uses Google Cloud Text-to-Speech Chirp 3: HD (en-US-Chirp3-HD-Charon) with pure shared/zineAudioText.ts sanitization (curated body only, Personal Notes excluded, <= 4,500-byte UTF-8 chunks), SHA-256 content-hashed Storage caching (storage.rules allow get only on /zine-audio/{voiceId}/{sha256}.mp3, firebaseStorageDownloadTokens UUID backfill on cache hits), server-only ttsDailyUsage/{uid} 15/day cap with paid-account eligibility and server-side curated Zine text verification after Step 1 cache hit (Admin exempt, rollback on TTS error, GDPR deleteUserAccount sweep), non-blocking zero-PII cold-synthesis receipts in adminLedger/system/ttsSyntheses/{eventId} ($30.00/1M Unicode code points, Admin-read/server-write-only in firestore.rules, purged in execute_v49_clean_reset.cjs, rolled into Admin-only Discovery Ledger P&L Card 2 kpi-tts-audio-line), /z/:id guest cache-only streaming, calm "Scene N · Title" chapter labels, and audio-specific error toasts via translateAudioNarrationError. Toggling Header Ready Chime from Off to On immediately previews the two-note chime without interrupting active audio.`} 
                         />
 
                         <CodeBlock 
                             title="JIT Asset Telemetry & Circuit Breaker Contract (Rule 37)" 
                             content={`EMERGENCY PARACHUTE SPECIFICATION (healOrphanedAsset.ts):
 - Trigger: Inspected node suffering a true 404 miss during live canvas exploration or eager hydration.
+- Anti-Rinsing & Per-User Cap: Paid-account eligibility check, entityId length cap, and atomic server-only jitDailyUsage/{uid} 5/day cap (Admin exempt, rollback on error, swept on deleteUserAccount).
 - Direct Delegation Parity: healOrphanedAsset delegates directly to fetchNodeDetailsBackend (curatorService.ts) paired with bounded jitItunesPacer (ItunesPacer: minIntervalMs 1000, cooldownMs 12000, deadlineMs +30s; omitting itunesScrapeVersion: 4 on rateLimited || deadlineReached for $0.00 self-heal), guaranteeing 100% prompt, schema, Wikimedia host rejection, bio scannability, anti-clumping, and zero-hallucination sanitizer parity with Column 3 batch hydration while recording granular token usage (including thoughtsTokenCount) and Rule 34 $1.50/$7.50 Flash pricing via usageCollector.
 - Stub Safety, Write Gate & Client Merge Parity: Follows single-pointer redirectTo router stubs up to 1 hop instead of overwriting bare stubs, derives missing -iso suffixes from synthesized details.origin (refusing bare non-ISO Tier 1 artist writes), enforces isOriginCityVerifiedForCountry alongside isFullyQualifiedEntityProfile on Read and Write gates, applies normalizeDetailsForWrite (artists) / sanitizeLabelProfile (labels), preserves createdAt while clearing stale stub fields, maintains upsertBareRouterStub strictly post-verification, and preserves sonicDna + V40 audio fields via App.tsx handleAssetHealed (normalizeHealedAssetPayload).
 - Anti-Sweep Law: Automated background cron sweeps, scheduled cloud tasks, or janitorial scanners are strictly prohibited. Stale data (>365d) never triggers JIT healing.
@@ -1322,6 +1569,14 @@ LOCKED SEMANTIC TOPOLOGY & ZERO READ-ONLY WRITES (Rule 21):
 - Circuit Breaker: Hard kill switch trips if > 100 heals occur within a rolling 24-hour window.
 - Telemetry Audit: Granular token usage (promptTokens, candidatesTokens, thoughtsTokens) and Rule 34 list-price USD receipts committed to adminLedger/system/jitHeals.`} 
                         />
+                    </section>
+
+                    {/* ── PILLAR 5: GO-LIVE SECURITY & COMPLIANCE ── */}
+                    <section id="go-live-security" className="scroll-mt-6 mb-12">
+                        <h2 className="text-xl sm:text-2xl font-medium text-white tracking-tight border-b-2 border-primary/50 pb-2 mb-6">
+                            5. Go-Live Security &amp; Compliance
+                        </h2>
+                        <GoLiveSecurityChecklist isAdmin={Boolean(isAdmin)} user={user} />
                     </section>
         </DocsPageShell>
     );

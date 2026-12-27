@@ -8,6 +8,7 @@ import admin from 'firebase-admin';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import {
+  SECURITY_HEADERS,
   GEMINI_PROXY_MAX_BODY_BYTES,
   OG_IMAGE_MAX_BYTES,
   escapeHtmlAttr,
@@ -117,6 +118,14 @@ const ADMIN_UID = '9FBuWDALnNfUAjxV0pRe3RnKwJy1';
 const ALLOWED_FLASH_MODEL = (process.env.GEMINI_FLASH_MODEL || 'gemini-3.6-flash').trim();
 const DEFAULT_OG_IMAGE_URL = 'https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg';
 const IS_DEV_ENV = process.env.NODE_ENV === 'development';
+
+// Apply unified security headers (CSP, frame/referrer/permissions/nosniff) to all responses
+app.use((req, res, next) => {
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    res.setHeader(key, value);
+  }
+  return next();
+});
 
 // Strict Origin / CORS allowlist guard for all /api/* routes
 app.use('/api', (req, res, next) => {

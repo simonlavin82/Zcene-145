@@ -8,7 +8,6 @@ import ExampleMusicGraph from './ExampleMusicGraph';
 import HeroBackgroundGraph from './HeroBackgroundGraph';
 import CollectionIntelligenceVisual from './CollectionIntelligenceVisual';
 import ArtistFeatureVisual from './ArtistFeatureVisual';
-import AdSenseUnit from './AdSenseUnit';
 import { GlobalFooter } from './GlobalFooter';
 import { Button, Pill, LayoutSizes } from './ui/Primitives';
 import { analyticsService } from '../services/analyticsService';
@@ -533,13 +532,18 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                             }
                         }}
                     >
-                        <AdSenseUnit
-                            adClient="ca-pub-9665950244000141"
-                            adSlot="3666473373"
-                            style={{ display: 'inline-block', width: '320px', height: '50px' }}
-                            customImageUrl="https://storage.googleapis.com/zcene-prod-assets/Zcene%20App%20Mobile%20(slim).png"
-                            linkUrl="#merch"
-                        />
+                        <a
+                            href="#merch"
+                            className="inline-block overflow-hidden rounded-lg hover:opacity-95 transition-opacity"
+                            style={{ width: '320px', height: '50px' }}
+                        >
+                            <img
+                                src="https://storage.googleapis.com/zcene-prod-assets/Zcene%20App%20Mobile%20(slim).png"
+                                alt="Support Zcene"
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                            />
+                        </a>
                     </div>
                     <div 
                         className="hidden mx-auto lg:flex justify-center items-center cursor-pointer" 
@@ -553,13 +557,18 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate, hasExistingGraph = fals
                             }
                         }}
                     >
-                        <AdSenseUnit
-                            adClient="ca-pub-9665950244000141"
-                            adSlot="3666473373"
-                            style={{ display: 'inline-block', width: '728px', height: '90px' }}
-                            customImageUrl="https://storage.googleapis.com/zcene-prod-assets/Zcene%20App%20Desktop.png"
-                            linkUrl="#merch"
-                        />
+                        <a
+                            href="#merch"
+                            className="inline-block overflow-hidden rounded-lg hover:opacity-95 transition-opacity"
+                            style={{ width: '728px', height: '90px' }}
+                        >
+                            <img
+                                src="https://storage.googleapis.com/zcene-prod-assets/Zcene%20App%20Desktop.png"
+                                alt="Support Zcene"
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                            />
+                        </a>
                     </div>
                 </div>
             </div>

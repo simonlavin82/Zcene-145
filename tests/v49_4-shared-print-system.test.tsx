@@ -277,7 +277,7 @@ describe('Shared Print System (V49.4): /engine, /design, /terms, /help, /analyti
     expect(cssSrc).toContain('.zine-print-gravity-dot-lineage');
 
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf-8');
-    const routeBlocks = appSrc.match(/currentView === View\.(Help|Engine|StyleGuide|Analytics|Terms) && \(\s*<div className="absolute inset-0 zcene-print-unlock">/g) || [];
+    const routeBlocks = appSrc.match(/currentView === View\.(Help|Engine|StyleGuide|Analytics|Terms)(?: && isAdmin)? && \(\s*<div className="absolute inset-0 zcene-print-unlock">/g) || [];
     expect(routeBlocks.length).toBe(5);
     expect(appSrc).toContain('z-[10000] flex justify-center px-4 pointer-events-none print:hidden');
 

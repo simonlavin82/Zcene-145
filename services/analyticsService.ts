@@ -13,12 +13,26 @@
 // Define a type for the event payload for better type-checking.
 type EventPayload = Record<string, string | number | boolean | undefined | null>;
 
-// Inform TypeScript about the gtag function on the window object.
+// Inform TypeScript about the gtag function and idempotent loader on the window object.
 declare global {
   interface Window {
     gtag?: (...args: any[]) => void;
+    __zceneLoadGtag?: () => void;
+    __zceneGtagScriptLoaded?: boolean;
   }
 }
+
+export type AnalyticsConsentState = 'granted' | 'denied' | 'unset';
+
+const getConsentState = (): AnalyticsConsentState => {
+  try {
+    const raw = localStorage.getItem('zcene_cookie_consent');
+    if (raw === 'granted' || raw === 'denied') return raw;
+    return 'unset';
+  } catch {
+    return 'unset';
+  }
+};
 
 /**
  * Tracks a user event by sending it to Google Analytics.
@@ -58,18 +72,25 @@ const track = (eventName: string, payload?: EventPayload): void => {
 
 export const analyticsService = {
   track,
+  getConsentState,
   updateConsent: (granted: boolean): void => {
     const consentState = granted ? 'granted' : 'denied';
     localStorage.setItem('zcene_cookie_consent', consentState);
-    
+
+    if (granted && typeof window.__zceneLoadGtag === 'function') {
+      window.__zceneLoadGtag();
+    }
+
     if (typeof window.gtag === 'function') {
       window.gtag('consent', 'update', {
-        'ad_storage': consentState,
+        'ad_storage': 'denied',
+        'ad_user_data': 'denied',
+        'ad_personalization': 'denied',
         'analytics_storage': consentState
       });
-      console.info(`[Analytics] Consent mode updated: ${consentState}`);
+      console.info(`[Analytics] Consent Mode v2 updated: analytics_storage=${consentState}, ad_*=denied`);
     } else {
-      console.info(`[Analytics Fallback] Consent mode saved to localStorage: ${consentState}`);
+      console.info(`[Analytics Fallback] Consent Mode v2 saved to localStorage: ${consentState}`);
     }
   }
 };

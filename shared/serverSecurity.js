@@ -7,6 +7,30 @@ export const GEMINI_PROXY_MAX_BODY_BYTES = 128 * 1024; // 128 KB
 export const GEMINI_PROXY_MAX_OUTPUT_TOKENS = 4096;
 export const OG_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; " +
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google.com https://www.gstatic.com https://www.recaptcha.net https://apis.google.com https://*.firebaseapp.com; " +
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+  "font-src 'self' https://fonts.gstatic.com data:; " +
+  "img-src 'self' data: blob: https:; " +
+  "media-src 'self' blob: https://firebasestorage.googleapis.com https://storage.googleapis.com https://*.mzstatic.com https://audio-ssl.itunes.apple.com; " +
+  "connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.firebaseio.com wss://*.firebaseio.com https://*.run.app https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://itunes.apple.com https://*.mzstatic.com https://en.wikipedia.org https://commons.wikimedia.org https://www.wikidata.org https://www.google.com https://www.gstatic.com https://www.recaptcha.net https://api.stripe.com; " +
+  "frame-src 'self' https://zcene-production.firebaseapp.com https://zcene.online https://www.zcene.online https://accounts.google.com https://www.google.com https://www.recaptcha.net https://js.stripe.com https://checkout.stripe.com; " +
+  "worker-src 'self' blob: https://www.google.com https://www.gstatic.com https://www.recaptcha.net; " +
+  "object-src 'none'; " +
+  "base-uri 'self'; " +
+  "form-action 'self' https://checkout.stripe.com; " +
+  "frame-ancestors 'none'; " +
+  "upgrade-insecure-requests";
+
+export const SECURITY_HEADERS = Object.freeze({
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), geolocation=(), usb=(), payment=(self), microphone=(self)',
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+});
+
 export const DEFAULT_ALLOWED_API_ORIGINS = Object.freeze([
   'https://zcene.online',
   'https://www.zcene.online',

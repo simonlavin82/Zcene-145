@@ -1950,7 +1950,7 @@ const App: React.FC = () => {
   const [isStackDialogOpen, setIsStackDialogOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isAdmin = useMemo(() => {
-    if (!user || !user.email) return false;
+    if (!user || !user.email || user.emailVerified !== true) return false;
     const email = user.email.toLowerCase();
     return email === 'zcene.online@gmail.com' && user.uid === '9FBuWDALnNfUAjxV0pRe3RnKwJy1';
   }, [user]);
@@ -4834,8 +4834,9 @@ const App: React.FC = () => {
     setIsSharing(true);
     const path = 'sharedZcenes';
     try {
-      const sharePayload = buildBaseProjectPayload();
-      if (!sharePayload) throw new Error("Could not build payload");
+      const rawSharePayload = buildBaseProjectPayload();
+      if (!rawSharePayload) throw new Error("Could not build payload");
+      const sharePayload = buildPublicSharedZcenePayload(rawSharePayload, user.uid);
       sharePayload.status = 'completed';
 
       // --- Universal Serializer + Blacklist Mutation ---
@@ -4929,30 +4930,17 @@ const App: React.FC = () => {
         }
       }
 
-      const sharePayload: Record<string, any> = {
-        ...project,
-        graphData: dashboardCleanGraphData,  // Phase 1: coord-stripped
-        authorId: user.uid,
-        createdAt: serverTimestamp(),
-        expireAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30-Day Hard TTL
-      };
-      delete sharePayload.id; // Exclude the local ID
-      delete sharePayload.updatedAt; // Tier 2 Shared Zcenes are read-only, no updatedAt
-
-      // Phase 3: Append seedImageUrl & seedImageUrls if resolved
-      if (!sharePayload.seedImageUrls && dashboardSeedImageUrls.length > 0) {
-        sharePayload.seedImageUrls = dashboardSeedImageUrls;
-      }
-      if (dashboardSeedImageUrl && !sharePayload.seedImageUrl) {
-        sharePayload.seedImageUrl = dashboardSeedImageUrl;
-      }
-
-      // Strip undefined values to prevent Firebase invalid-argument errors
-      Object.keys(sharePayload).forEach(key => {
-        if (sharePayload[key] === undefined) {
-          delete sharePayload[key];
-        }
-      });
+      const sharePayload = buildPublicSharedZcenePayload(
+        {
+          ...project,
+          graphData: dashboardCleanGraphData,  // Phase 1: coord-stripped
+          seedImageUrls: project.seedImageUrls ?? (dashboardSeedImageUrls.length > 0 ? dashboardSeedImageUrls : undefined),
+          seedImageUrl: project.seedImageUrl || dashboardSeedImageUrl || undefined,
+          createdAt: serverTimestamp(),
+          expireAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30-Day Hard TTL
+        },
+        user.uid
+      );
 
       const sharedRef = await addDoc(collection(db, 'sharedZcenes'), sharePayload);
       let dashSceneCount =
@@ -12963,8 +12951,6 @@ const App: React.FC = () => {
         if (currentViewRef.current !== View.Help) setCurrentView(View.Help);
       } else if (pathname === '/terms') {
         if (currentViewRef.current !== View.Terms) setCurrentView(View.Terms);
-      } else if (pathname === '/source') {
-        if (currentViewRef.current !== View.Engine) setCurrentView(View.Engine);
       } else {
         setPreviousWorkspace(prev =>
           prev?.view === View.Home && prev.projectId === null && !prev.shareId
@@ -14635,7 +14621,7 @@ const App: React.FC = () => {
               />
             </div>
           )}
-          {currentView === View.Engine && (
+          {currentView === View.Engine && isAdmin && (
             <div className="absolute inset-0 zcene-print-unlock">
               <EnginePage
                 onNavigate={handleViewChange}
@@ -14664,7 +14650,7 @@ const App: React.FC = () => {
               />
             </div>
           )}
-          {currentView === View.StyleGuide && (
+          {currentView === View.StyleGuide && isAdmin && (
             <div className="absolute inset-0 zcene-print-unlock">
               <StyleGuidePage
                 onNavigate={handleViewChange}
@@ -15081,6 +15067,53 @@ const App: React.FC = () => {
       <CookieConsent />
     </div>
   );
+};
+
+const PUBLIC_SHARED_ZCENE_ALLOWLIST = [
+  'name',
+  'seedArtists',
+  'seedArtistIds',
+  'activeNodes',
+  'pinnedNodes',
+  'gravityRootOverrides',
+  'discoveryFilters',
+  'isMagazineViewOpen',
+  'schemaVersion',
+  'supportsLabelDeepCuts',
+  'scenes',
+  'activeSceneId',
+  'overarchingRationale',
+  'overarchingZineTitle',
+  'overarchingZineIntro',
+  'overarchingZineImages',
+  'zineAutoImagesSeeded',
+  'crossSceneLinks',
+  'overarchingHistory',
+  'sceneCount',
+  'artistIds',
+  'labelIds',
+  'canvasLayout',
+  'graphData',
+  'detailsCache',
+  'cacheKey',
+  'seedImageUrl',
+  'seedImageUrls',
+  'status',
+  'createdAt',
+  'expireAt',
+] as const;
+
+export const buildPublicSharedZcenePayload = (
+  source: Record<string, any>,
+  authorId: string
+): Record<string, any> => {
+  const payload: Record<string, any> = { authorId };
+  for (const key of PUBLIC_SHARED_ZCENE_ALLOWLIST) {
+    if (source && source[key] !== undefined) {
+      payload[key] = source[key];
+    }
+  }
+  return payload;
 };
 
 export const applyShareBlacklistMutation = (sharePayload: any) => {

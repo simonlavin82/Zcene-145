@@ -600,7 +600,7 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
         {
           auth: {
             uid: "9FBuWDALnNfUAjxV0pRe3RnKwJy1",
-            token: { email: "zcene.online@gmail.com" },
+            token: { email: "zcene.online@gmail.com", email_verified: true },
           },
           data: { text: sampleMarkdown },
         } as any,

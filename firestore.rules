@@ -32,7 +32,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && (
+      return isSignedIn() && isEmailVerified() && (
         (request.auth.token.email == 'zcene.online@gmail.com' && request.auth.uid == '9FBuWDALnNfUAjxV0pRe3RnKwJy1') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
@@ -325,6 +325,10 @@ service cloud.firestore {
     match /adminLedger/system {
       allow read: if isAdmin();
       allow write: if isAdmin();
+    }
+
+    match /adminLedger/goLiveChecklist {
+      allow read, write: if isAdmin();
     }
 
     match /adminLedger/system/jitHeals/{healId} {
