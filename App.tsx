@@ -8660,9 +8660,8 @@ const App: React.FC = () => {
             }
           });
 
-          // 1. FORCE STEP 1 - Check local database cache first
+          // 1. FORCE STEP 1 - Check local database cache first (hitCount incremented server-side in authorizeDirectHitCallable)
           console.log(`[Music Discovery] Full cache HIT for: ${artistList.map(n => normalizeArtistId(n)).join(', ')}`);
-          cached.forEach((_, name) => incrementCacheHit(normalizeArtistId(name), user?.uid));
 
           // 2. FORCE STEP 2 - Immediately update the UI state from local data
           const originalSeeds = artists.split('::').map(s => s.trim()).filter(Boolean);
@@ -8973,9 +8972,8 @@ const App: React.FC = () => {
 
         console.log("[Phase 02 Cache] Option A chosen: loading standard cached layout.");
 
-        // 1. FORCE STEP 1 - Check local database cache first
+        // 1. FORCE STEP 1 - Check local database cache first (hitCount incremented server-side in authorizeDirectHitCallable)
         console.log(`[Music Discovery] Full cache HIT for: ${artistList.map(n => normalizeArtistId(n)).join(', ')}`);
-        cached.forEach((_, name) => incrementCacheHit(normalizeArtistId(name), user?.uid));
 
         // 2. FORCE STEP 2 - Immediately update the UI state from local data
         const originalSeeds = artists.split('::').map(s => s.trim()).filter(Boolean);
@@ -13120,20 +13118,15 @@ const App: React.FC = () => {
     // 4. Trigger spinner immediately
     setLoadingNodeIds(prev => new Set(prev).add(nodeId));
 
-    // 5. Evict from global Firestore cache
-    deleteDoc(doc(db, 'artists', cacheId))
-      .then(() => console.log(`[Cache Eviction] Deleted Firestore cache for: ${cacheId}`))
-      .catch((error: any) => {
-        console.warn("[Cache Eviction] deleteDoc failed, invalidating in-place:", error.message);
-        updateDoc(doc(db, 'artists', cacheId), {
-            detailsCache: null,
-            cachedAt: serverTimestamp()
-        }).then(() => console.log(`[Cache Eviction] Fallback: Invalidated stale record in-place for: ${cacheId}`))
-          .catch((fallbackError: any) => {
-            console.error(`[Cache Eviction] Fallback updateDoc also failed for ${nodeId}:`, fallbackError);
-          });
-      });
-  }, [confirmTokenUsage]);
+    // 5. Evict from global Firestore cache (admin-only; /artists is server-write-only)
+    if (isAdmin) {
+      deleteDoc(doc(db, 'artists', cacheId))
+        .then(() => console.log(`[Cache Eviction] Deleted Firestore cache for: ${cacheId}`))
+        .catch((error: any) => {
+          console.warn("[Cache Eviction] deleteDoc failed:", error.message);
+        });
+    }
+  }, [confirmTokenUsage, isAdmin]);
 
   const handleRemoveNode = useCallback((node: Node) => {
     setGraphData(prev => {

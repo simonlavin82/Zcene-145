@@ -50,6 +50,8 @@ export interface ZineNarrationChapterItem {
 
 export interface PausedNarrationBookmark {
   projectId: string;
+  firestoreProjectId?: string | null;
+  shareId?: string | null;
   zceneTitle: string;
   queue: ZineNarrationChapterItem[];
   chapterIndex: number;
@@ -113,6 +115,8 @@ export interface UnifiedGlobalAudioState {
 
 export interface PlayNarrationQueueParams {
   projectId: string;
+  firestoreProjectId?: string | null;
+  shareId?: string | null;
   zceneTitle: string;
   chapters: ZineNarrationChapterItem[];
   startIndex?: number;
@@ -141,6 +145,8 @@ class GlobalAudioController {
 
   // Narration state
   private narrationProjectId: string | null = null;
+  private narrationFirestoreProjectId: string | null = null;
+  private narrationShareId: string | null = null;
   private narrationZceneTitle: string = '';
   private narrationQueue: ZineNarrationChapterItem[] = [];
   private narrationChapterIndex: number = 0;
@@ -403,6 +409,8 @@ class GlobalAudioController {
 
   private clearNarrationFields() {
     this.narrationProjectId = null;
+    this.narrationFirestoreProjectId = null;
+    this.narrationShareId = null;
     this.narrationZceneTitle = '';
     this.narrationQueue = [];
     this.narrationChapterIndex = 0;
@@ -423,6 +431,8 @@ class GlobalAudioController {
     ) {
       this.pausedNarrationBookmark = {
         projectId: this.narrationProjectId,
+        firestoreProjectId: this.narrationFirestoreProjectId,
+        shareId: this.narrationShareId,
         zceneTitle: this.narrationZceneTitle,
         queue: this.narrationQueue,
         chapterIndex: this.narrationChapterIndex,
@@ -719,6 +729,8 @@ class GlobalAudioController {
       rawMarkdown: nextChapter.rawMarkdown,
       isAuthenticated: this.narrationIsAuthenticated,
       probeOnly: true,
+      projectId: this.narrationFirestoreProjectId,
+      shareId: this.narrationShareId,
     }).catch(() => {
       // Best-effort silent cache warm only
     });
@@ -746,6 +758,8 @@ class GlobalAudioController {
       const result = await resolveZineChapterAudio({
         rawMarkdown: chapter.rawMarkdown,
         isAuthenticated: this.narrationIsAuthenticated,
+        projectId: this.narrationFirestoreProjectId,
+        shareId: this.narrationShareId,
       });
 
       if (requestId !== this.narrationRequestId || this.mode !== 'narration') {
@@ -847,6 +861,8 @@ class GlobalAudioController {
 
   public async playNarrationQueue({
     projectId,
+    firestoreProjectId = null,
+    shareId = null,
     zceneTitle,
     chapters,
     startIndex = 0,
@@ -890,6 +906,8 @@ class GlobalAudioController {
 
     this.mode = 'narration';
     this.narrationProjectId = projectId;
+    this.narrationFirestoreProjectId = firestoreProjectId;
+    this.narrationShareId = shareId;
     this.narrationZceneTitle = zceneTitle;
     this.narrationQueue = chapters;
     this.narrationChapterIndex = clampedIndex;
@@ -907,6 +925,8 @@ class GlobalAudioController {
     this.pausedNarrationBookmark = null;
     await this.playNarrationQueue({
       projectId: bookmark.projectId,
+      firestoreProjectId: bookmark.firestoreProjectId ?? null,
+      shareId: bookmark.shareId ?? null,
       zceneTitle: bookmark.zceneTitle,
       chapters: bookmark.queue,
       startIndex: bookmark.chapterIndex,

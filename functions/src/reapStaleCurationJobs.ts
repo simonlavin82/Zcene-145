@@ -25,6 +25,7 @@ export const reapStaleCurationJobs = onSchedule(
     schedule: "every 5 minutes",
     timeoutSeconds: 120,
     memory: "256MiB",
+    maxInstances: 1,
   },
   async () => {
     const now = Timestamp.now();

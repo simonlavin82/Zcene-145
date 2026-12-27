@@ -50,18 +50,22 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       expect(curationJobsBlock).not.toContain("incoming().status == 'cancelled'");
     });
 
-    it('fixes && vs || operator precedence in /artists and /labels update rules so unauthenticated writes are impossible', () => {
+    it('locks /artists and /labels strictly to server-write-only (allow create, update: if false) with admin-only delete', () => {
       const artistsBlock = rulesSrc.slice(
         rulesSrc.indexOf('match /artists/{cacheKey}'),
         rulesSrc.indexOf('match /labels/{cacheKey}')
       );
-      expect(artistsBlock).toMatch(/allow update:\s*if isSignedIn\(\) && \(\s*\(/);
+      expect(artistsBlock).toContain('allow read: if true;');
+      expect(artistsBlock).toContain('allow create, update: if false;');
+      expect(artistsBlock).toContain('allow delete: if isAdmin();');
 
       const labelsBlock = rulesSrc.slice(
         rulesSrc.indexOf('match /labels/{cacheKey}'),
         rulesSrc.indexOf('match /genres/{genreId}')
       );
-      expect(labelsBlock).toMatch(/allow update:\s*if isSignedIn\(\) && \(\s*\(/);
+      expect(labelsBlock).toContain('allow read: if true;');
+      expect(labelsBlock).toContain('allow create, update: if false;');
+      expect(labelsBlock).toContain('allow delete: if isAdmin();');
 
       const genresBlock = rulesSrc.slice(
         rulesSrc.indexOf('match /genres/{genreId}'),
@@ -214,7 +218,7 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       expect(healSrc).toContain('requireAuthenticatedCaller(request);');
     });
 
-    it('requires Firebase Bearer auth on POST /api/artist/scrape-video-id and enforces UID + email + email_verified admin check in server.js', () => {
+    it('requires Firebase Bearer auth AND admin identity (403) on POST /api/artist/scrape-video-id in server.js', () => {
       const serverSrc = readRepoFile('server.js');
       expect(serverSrc).toContain("const ADMIN_UID = '9FBuWDALnNfUAjxV0pRe3RnKwJy1';");
       expect(serverSrc).toContain('decodedToken.uid === ADMIN_UID &&');
@@ -222,9 +226,11 @@ describe('Phase 1 Pre-Launch Security Rules, Endpoint Gating, Concurrency UX & A
       expect(serverSrc).toContain('decodedToken.email_verified === true');
 
       const scrapeIdx = serverSrc.indexOf("app.post('/api/artist/scrape-video-id'");
-      const scrapeSlice = serverSrc.slice(scrapeIdx, scrapeIdx + 1400);
+      const scrapeSlice = serverSrc.slice(scrapeIdx, scrapeIdx + 1900);
       expect(scrapeSlice).toContain('getAuth().verifyIdToken(candidateToken)');
       expect(scrapeSlice).toContain('res.status(401)');
+      expect(scrapeSlice).toContain('res.status(403)');
+      expect(scrapeSlice).toContain('ADMIN_REQUIRED');
     });
   });
 

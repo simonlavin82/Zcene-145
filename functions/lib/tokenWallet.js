@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.unlockDeepWebSessionCallable = exports.authorizeDirectHitCallable = exports.simulateStripeTopUpCallable = exports.adminGrantTokens = exports.DAILY_FAILURE_COOLDOWN_MS = exports.DAILY_FAILURE_THRESHOLD = exports.DAILY_FAILURE_WINDOW_MS = exports.SAME_SEED_COOLDOWN_MS = exports.SAME_SEED_FAILURE_THRESHOLD = exports.SAME_SEED_FAILURE_WINDOW_MS = exports.STALE_LOCK_TTL_MS = exports.ENFORCE_APP_CHECK = void 0;
+exports.unlockDeepWebSessionCallable = exports.authorizeDirectHitCallable = exports.simulateStripeTopUpCallable = exports.adminGrantTokens = exports.DAILY_FAILURE_COOLDOWN_MS = exports.DAILY_FAILURE_THRESHOLD = exports.DAILY_FAILURE_WINDOW_MS = exports.SAME_SEED_COOLDOWN_MS = exports.SAME_SEED_FAILURE_THRESHOLD = exports.SAME_SEED_FAILURE_WINDOW_MS = exports.STALE_LOCK_TTL_MS = exports.ALLOWED_CORS_ORIGINS = exports.ENFORCE_APP_CHECK = void 0;
+exports.hasPaidAccountEligibility = hasPaidAccountEligibility;
 exports.getTimestampMillis = getTimestampMillis;
 exports.isCurationLockActive = isCurationLockActive;
 exports.computeUncompletedScenesRefundCost = computeUncompletedScenesRefundCost;
@@ -32,6 +33,16 @@ const tokenEconomy_1 = require("./shared/tokenEconomy");
 const multiSceneUtils_1 = require("./shared/multiSceneUtils");
 const cacheQualification_1 = require("./services/cacheQualification");
 exports.ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
+exports.ALLOWED_CORS_ORIGINS = process.env.FUNCTIONS_EMULATOR === "true"
+    ? ["https://zcene.online", "https://www.zcene.online", "http://localhost:3000"]
+    : ["https://zcene.online", "https://www.zcene.online"];
+function hasPaidAccountEligibility(userData) {
+    if (!userData || typeof userData !== "object")
+        return false;
+    return (Math.max(0, Number(userData.lifetimeTokensSpent) || 0) > 0 ||
+        Math.max(0, Number(userData.lifetimeTokensPurchased) || 0) > 0 ||
+        Math.max(0, Number(userData.tokenBalance) || 0) > 0);
+}
 exports.STALE_LOCK_TTL_MS = 10 * 60 * 1000; // 10 minutes (> 540s Cloud Function hard ceiling)
 exports.SAME_SEED_FAILURE_WINDOW_MS = 2 * 60 * 60 * 1000; // 2 hours
 exports.SAME_SEED_FAILURE_THRESHOLD = 2;
@@ -207,6 +218,8 @@ async function executeAdminGrantTokens(caller, data) {
 exports.adminGrantTokens = (0, https_1.onCall)({
     timeoutSeconds: 30,
     memory: "256MiB",
+    maxInstances: 5,
+    cors: exports.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: exports.ENFORCE_APP_CHECK,
 }, async (request) => {
     const caller = requireAuthenticatedCaller(request);
@@ -219,6 +232,9 @@ exports.adminGrantTokens = (0, https_1.onCall)({
 async function executeSimulatedStripeTopUp(caller, data) {
     if (process.env.ALLOW_SIMULATED_TOPUP !== "true") {
         throw new https_1.HttpsError("permission-denied", "Simulated token top-ups are disabled in this environment.");
+    }
+    if (!caller.isAdmin) {
+        throw new https_1.HttpsError("permission-denied", "Admin access required for simulated token top-ups.");
     }
     let tokensToCredit;
     let amountGbp;
@@ -305,6 +321,8 @@ async function executeSimulatedStripeTopUp(caller, data) {
 exports.simulateStripeTopUpCallable = (0, https_1.onCall)({
     timeoutSeconds: 30,
     memory: "256MiB",
+    maxInstances: 5,
+    cors: exports.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: exports.ENFORCE_APP_CHECK,
 }, async (request) => {
     const caller = requireAuthenticatedCaller(request);
@@ -1358,12 +1376,28 @@ async function refundProjectSettlementOnError(params) {
 exports.authorizeDirectHitCallable = (0, https_1.onCall)({
     timeoutSeconds: 30,
     memory: "256MiB",
+    maxInstances: 20,
+    cors: exports.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: exports.ENFORCE_APP_CHECK,
 }, async (request) => {
     const caller = requireAuthenticatedCaller(request);
     const { projectId, seedArtistId, projectName, curationSessionId, targetSceneId, scenes, detailsCache, triggerOverarchingSynthesis, overarchingHistory, } = request.data || {};
     if (!seedArtistId && !projectName) {
         throw new https_1.HttpsError("invalid-argument", "Missing Direct Hit artist identifier.");
+    }
+    if (typeof seedArtistId === "string" && seedArtistId.length > 160) {
+        throw new https_1.HttpsError("invalid-argument", "seedArtistId exceeds maximum length.");
+    }
+    if (typeof projectName === "string" && projectName.length > 160) {
+        throw new https_1.HttpsError("invalid-argument", "projectName exceeds maximum length.");
+    }
+    if (detailsCache !== undefined && detailsCache !== null) {
+        const serializedDetailsSize = typeof detailsCache === "string"
+            ? detailsCache.length
+            : JSON.stringify(detailsCache).length;
+        if (serializedDetailsSize > 2_000_000) {
+            throw new https_1.HttpsError("invalid-argument", "detailsCache exceeds maximum allowed size.");
+        }
     }
     const label = (projectName || seedArtistId || "Zcene").toString().trim();
     const cleanProjectId = typeof projectId === "string" && projectId.trim() ? projectId.trim() : undefined;
@@ -1379,6 +1413,9 @@ exports.authorizeDirectHitCallable = (0, https_1.onCall)({
                 }
             })()
             : [];
+    if (parsedScenes.length > 5) {
+        throw new https_1.HttpsError("invalid-argument", "Maximum of 5 scenes per project reached.");
+    }
     const shouldQueueOverarching = Boolean(cleanProjectId && (triggerOverarchingSynthesis || parsedScenes.length >= 2));
     const settlement = await settleCurationProjectTokens({
         caller,
@@ -1395,6 +1432,36 @@ exports.authorizeDirectHitCallable = (0, https_1.onCall)({
         anchorResolution: { cacheHits: 1, cacheMisses: 0 },
         acquireLock: shouldQueueOverarching,
     });
+    // Best-effort server-side global cache hitCount increment (replaces removed client /artists write)
+    if (typeof seedArtistId === "string" && seedArtistId.trim()) {
+        const normalizedSeedId = seedArtistId
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/['’]/g, "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 128);
+        if (normalizedSeedId) {
+            try {
+                const artistRef = db.collection("artists").doc(normalizedSeedId);
+                const artistSnap = await artistRef.get();
+                if (artistSnap.exists) {
+                    const aData = artistSnap.data() || {};
+                    const targetId = typeof aData.redirectTo === "string" && aData.redirectTo.trim()
+                        ? aData.redirectTo.trim()
+                        : normalizedSeedId;
+                    await db.collection("artists").doc(targetId).update({
+                        hitCount: firestore_1.FieldValue.increment(1),
+                    });
+                }
+            }
+            catch (hitErr) {
+                console.warn("[authorizeDirectHitCallable] Non-fatal hitCount increment warning:", hitErr);
+            }
+        }
+    }
     let activeJobId = null;
     if (shouldQueueOverarching && cleanProjectId) {
         try {
@@ -1451,12 +1518,23 @@ exports.authorizeDirectHitCallable = (0, https_1.onCall)({
 exports.unlockDeepWebSessionCallable = (0, https_1.onCall)({
     timeoutSeconds: 30,
     memory: "256MiB",
+    maxInstances: 20,
+    cors: exports.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: exports.ENFORCE_APP_CHECK,
 }, async (request) => {
     const caller = requireAuthenticatedCaller(request);
     const { projectId, nodeId, nodeName } = request.data || {};
     if (!nodeId || typeof nodeId !== "string") {
         throw new https_1.HttpsError("invalid-argument", "Missing nodeId for Deep Connections session.");
+    }
+    if (nodeId.length > 160) {
+        throw new https_1.HttpsError("invalid-argument", "nodeId exceeds maximum length.");
+    }
+    if (typeof projectId === "string" && projectId.length > 128) {
+        throw new https_1.HttpsError("invalid-argument", "projectId exceeds maximum length.");
+    }
+    if (typeof nodeName === "string" && nodeName.length > 160) {
+        throw new https_1.HttpsError("invalid-argument", "nodeName exceeds maximum length.");
     }
     const cleanProjectId = typeof projectId === "string" && projectId.trim() ? projectId.trim() : null;
     const normalizedNodeKey = nodeId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 64) || "node";

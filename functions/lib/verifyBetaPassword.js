@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.verifyBetaPassword = void 0;
 const https_1 = require("firebase-functions/v2/https");
 const crypto = __importStar(require("crypto"));
+const tokenWallet_1 = require("./tokenWallet");
 /**
  * verifyBetaPassword
  *
@@ -56,11 +57,13 @@ exports.verifyBetaPassword = (0, https_1.onCall)({
     secrets: ["BETA_WALL_PASSWORD"],
     timeoutSeconds: 30,
     memory: "512MiB",
+    maxInstances: 10,
+    cors: tokenWallet_1.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
 }, async (request) => {
     const { password } = request.data;
-    if (!password || typeof password !== "string") {
-        throw new https_1.HttpsError("invalid-argument", "Missing password in request.");
+    if (!password || typeof password !== "string" || password.length > 128) {
+        throw new https_1.HttpsError("invalid-argument", "Missing or invalid password in request.");
     }
     const expected = process.env.BETA_WALL_PASSWORD;
     // If the secret is not yet configured in this environment (e.g. local

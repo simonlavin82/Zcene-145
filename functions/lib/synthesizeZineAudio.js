@@ -18,7 +18,8 @@ const storage_1 = require("firebase-admin/storage");
 const text_to_speech_1 = require("@google-cloud/text-to-speech");
 const tokenWallet_1 = require("./tokenWallet");
 const zineAudioText_1 = require("./shared/zineAudioText");
-exports.DAILY_TTS_SYNTHESIS_CAP = 25;
+exports.DAILY_TTS_SYNTHESIS_CAP = 15;
+const VALID_DOC_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 if ((0, app_1.getApps)().length === 0) {
     (0, app_1.initializeApp)();
 }
@@ -134,6 +135,35 @@ async function executeSynthesizeZineAudio(request, deps = {}) {
     const systemSnap = await db.collection("adminLedger").doc("system").get();
     if (systemSnap.exists && systemSnap.data()?.ttsEnabled === false) {
         throw new https_1.HttpsError("unavailable", "Audio narration is temporarily unavailable.");
+    }
+    // 2b. Anti-rinsing gates for non-admin cold Chirp 3: HD synthesis
+    // (cached /z/:id Storage playback already short-circuited in Step 1 above).
+    if (!caller.isAdmin) {
+        const userSnap = await db.collection("users").doc(caller.uid).get();
+        if (!userSnap.exists || !(0, tokenWallet_1.hasPaidAccountEligibility)(userSnap.data())) {
+            throw new https_1.HttpsError("failed-precondition", "TTS_ELIGIBILITY_REQUIRED: Audio narration generation is available once you have curated a Zcene or topped up tokens.");
+        }
+        const rawProjectId = typeof request.data?.projectId === "string" ? request.data.projectId.trim() : "";
+        const rawShareId = typeof request.data?.shareId === "string" ? request.data.shareId.trim() : "";
+        let sourceSnap = null;
+        if (rawProjectId && VALID_DOC_ID_RE.test(rawProjectId)) {
+            sourceSnap = await db
+                .collection("users")
+                .doc(caller.uid)
+                .collection("projects")
+                .doc(rawProjectId)
+                .get();
+        }
+        else if (rawShareId && VALID_DOC_ID_RE.test(rawShareId)) {
+            sourceSnap = await db.collection("sharedZcenes").doc(rawShareId).get();
+        }
+        if (!sourceSnap || !sourceSnap.exists) {
+            throw new https_1.HttpsError("permission-denied", "TTS_SOURCE_NOT_VERIFIED: Could not verify curated Zine chapter for narration.");
+        }
+        const allowedTexts = (0, zineAudioText_1.extractAllowedZineNarrationTextsFromDoc)(sourceSnap.data());
+        if (!allowedTexts.has(cleanedText)) {
+            throw new https_1.HttpsError("permission-denied", "TTS_SOURCE_NOT_VERIFIED: Audio narration is restricted to curated Zine chapters.");
+        }
     }
     // 3. Atomic daily cold-synthesis quota cap (Admin exempt)
     const dateKey = getUtcDateKey(nowMs);
@@ -273,6 +303,8 @@ async function executeSynthesizeZineAudio(request, deps = {}) {
 exports.synthesizeZineAudio = (0, https_1.onCall)({
     timeoutSeconds: 60,
     memory: "512MiB",
+    maxInstances: 10,
+    cors: tokenWallet_1.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: tokenWallet_1.ENFORCE_APP_CHECK,
 }, async (request) => executeSynthesizeZineAudio(request));
 //# sourceMappingURL=synthesizeZineAudio.js.map

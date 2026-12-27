@@ -18,6 +18,11 @@ exports.chunkNarrationText = chunkNarrationText;
 exports.buildZineAudioHashInput = buildZineAudioHashInput;
 exports.buildZineAudioStoragePath = buildZineAudioStoragePath;
 exports.sha256HexBrowser = sha256HexBrowser;
+exports.normalizeMarkdownLineBreaks = normalizeMarkdownLineBreaks;
+exports.splitSentencesSafely = splitSentencesSafely;
+exports.chunkOversizedProseParagraph = chunkOversizedProseParagraph;
+exports.sanitizeZineEditorialMarkdown = sanitizeZineEditorialMarkdown;
+exports.extractAllowedZineNarrationTextsFromDoc = extractAllowedZineNarrationTextsFromDoc;
 exports.ZINE_AUDIO_VOICE_ID = 'en-US-Chirp3-HD-Charon';
 exports.ALLOWED_ZINE_AUDIO_VOICES = [exports.ZINE_AUDIO_VOICE_ID];
 exports.ZINE_AUDIO_STORAGE_PREFIX = 'zine-audio';
@@ -237,5 +242,279 @@ async function sha256HexBrowser(input) {
     return Array.from(new Uint8Array(digest))
         .map((b) => b.toString(16).padStart(2, '0'))
         .join('');
+}
+/**
+ * Normalizes HTML line breaks (<br>, <br/>, <br />, </br>) and consecutive
+ * HTML break sequences into clean markdown paragraph breaks (\n\n).
+ */
+function normalizeMarkdownLineBreaks(text) {
+    if (!text || typeof text !== 'string')
+        return '';
+    return text
+        .replace(/(?:[ \t]*<\/?br\s*\/?>[ \t]*[\r\n]*)+/gi, '\n\n')
+        .replace(/\n{3,}/g, '\n\n');
+}
+const PROTECTED_SENTENCE_ABBREVS = new Set([
+    'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'mt',
+    'bros', 'inc', 'ltd', 'co', 'corp', 'vs', 'etc', 'no', 'vol', 'pt', 'ft', 'feat',
+    'jan', 'feb', 'mar', 'apr', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+    'al', 'ed', 'eds', 'fig', 'est', 'approx',
+]);
+function findInlineMarkdownSpans(text) {
+    const spans = [];
+    const len = text.length;
+    let i = 0;
+    while (i < len) {
+        if (text[i] === '*' && text[i + 1] === '*') {
+            if (i + 2 < len && !/\s/.test(text[i + 2])) {
+                let j = i + 2;
+                let closeIdx = -1;
+                while (j < len - 1) {
+                    if (text[j] === '*' && text[j + 1] === '*' && !/\s/.test(text[j - 1])) {
+                        closeIdx = j + 2;
+                        while (closeIdx < len && text[closeIdx] === '*')
+                            closeIdx++;
+                        break;
+                    }
+                    j++;
+                }
+                if (closeIdx !== -1) {
+                    spans.push([i, closeIdx]);
+                    i = closeIdx;
+                    continue;
+                }
+            }
+            i += 2;
+            continue;
+        }
+        if (text[i] === '*' && text[i + 1] !== '*') {
+            if (i + 1 < len && !/\s/.test(text[i + 1])) {
+                let j = i + 1;
+                let closeIdx = -1;
+                while (j < len) {
+                    if (text[j] === '*' && text[j + 1] !== '*' && text[j - 1] !== '*' && !/\s/.test(text[j - 1])) {
+                        closeIdx = j + 1;
+                        break;
+                    }
+                    j++;
+                }
+                if (closeIdx !== -1) {
+                    spans.push([i, closeIdx]);
+                    i = closeIdx;
+                    continue;
+                }
+            }
+        }
+        i++;
+    }
+    return spans;
+}
+/**
+ * Abbreviation-safe & Markdown-span-safe sentence splitter shared between
+ * the Zine reader and backend TTS verification so chapter hashes match exactly.
+ */
+function splitSentencesSafely(text) {
+    const trimmed = (text || '').trim();
+    if (!trimmed)
+        return [];
+    const inlineSpans = findInlineMarkdownSpans(trimmed);
+    const sentences = [];
+    let start = 0;
+    for (let i = 0; i < trimmed.length; i++) {
+        const ch = trimmed[i];
+        if (ch !== '.' && ch !== '!' && ch !== '?')
+            continue;
+        if (ch === '.' && (trimmed[i + 1] === '.' || (i > 0 && trimmed[i - 1] === '.')))
+            continue;
+        if (ch === '.' && i > 0 && /\d/.test(trimmed[i - 1]) && /\d/.test(trimmed[i + 1] || ''))
+            continue;
+        let end = i + 1;
+        while (end < trimmed.length && /["'”’)\]*_]/.test(trimmed[end])) {
+            end++;
+        }
+        if (inlineSpans.some(([spanStart, spanEnd]) => i >= spanStart && end < spanEnd)) {
+            continue;
+        }
+        if (end >= trimmed.length)
+            break;
+        if (!/[ \t]/.test(trimmed[end]))
+            continue;
+        let nextStart = end;
+        while (nextStart < trimmed.length && /[ \t]/.test(trimmed[nextStart])) {
+            nextStart++;
+        }
+        if (nextStart >= trimmed.length)
+            break;
+        const nextCharSlice = trimmed.slice(nextStart, nextStart + 4);
+        if (!/^(?:[*_"'“‘(\[]*[A-Z0-9])/.test(nextCharSlice))
+            continue;
+        if (ch === '.') {
+            const beforeDot = trimmed.slice(start, i + 1).replace(/[*_"'“‘(\[]+/g, '');
+            if (/(?:^|[\s(\-\u2014/])(?:[A-Za-z]\.){2,}$/.test(beforeDot))
+                continue;
+            if (/(?:^|[\s(\-\u2014/])[A-Z]\.$/.test(beforeDot))
+                continue;
+            const wordMatch = beforeDot.match(/([A-Za-z]+)\.$/);
+            if (wordMatch && PROTECTED_SENTENCE_ABBREVS.has(wordMatch[1].toLowerCase()))
+                continue;
+        }
+        const chunk = trimmed.slice(start, end).trim();
+        if (chunk)
+            sentences.push(chunk);
+        start = nextStart;
+        i = nextStart - 1;
+    }
+    const tail = trimmed.slice(start).trim();
+    if (tail)
+        sentences.push(tail);
+    return sentences;
+}
+/**
+ * Threshold-gated wall-of-text chunker (> 480 chars AND >= 5 sentences).
+ */
+function chunkOversizedProseParagraph(paragraph) {
+    const trimmed = (paragraph || '').trim();
+    if (!trimmed || trimmed.length <= 480)
+        return trimmed;
+    if (/^(?:#{1,6}\s|[-*•]\s|\d+\.\s|>)/.test(trimmed))
+        return trimmed;
+    const sentences = splitSentencesSafely(trimmed);
+    if (sentences.length < 5)
+        return trimmed;
+    const chunkCount = Math.ceil(sentences.length / 3);
+    const baseSize = Math.floor(sentences.length / chunkCount);
+    const remainder = sentences.length % chunkCount;
+    const chunks = [];
+    let cursor = 0;
+    for (let idx = 0; idx < chunkCount; idx++) {
+        const size = baseSize + (idx < remainder ? 1 : 0);
+        chunks.push(sentences.slice(cursor, cursor + size).join(' '));
+        cursor += size;
+    }
+    return chunks.join('\n\n');
+}
+/**
+ * Full read-time Zine editorial markdown sanitizer & flattened-essay recovery.
+ * Shared 1:1 between DetailsPanel.tsx and synthesizeZineAudio.ts so server-side
+ * chapter verification matches frontend narration payloads byte-for-byte.
+ */
+function sanitizeZineEditorialMarkdown(rawText, nodeCount) {
+    if (!rawText)
+        return '';
+    let sanitized = normalizeMarkdownLineBreaks(rawText).replace(/\r\n/g, '\n');
+    sanitized = sanitized.replace(/^[ \t]*([•\-\*])[ \t]+/gm, '- ');
+    sanitized = sanitized.replace(/(^|\n)([ \t]*-[ \t]*)[\n]+[ \t]*/g, '$1$2');
+    const rawLines = sanitized.split('\n').filter((line) => {
+        const isFallback = (!rawText && (nodeCount === 1 || nodeCount === 2));
+        if (isFallback && line.trim().startsWith('['))
+            return false;
+        return true;
+    });
+    const isBulletLine = (l) => /^[ \t]*- /.test(l);
+    const structuredLines = [];
+    for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i];
+        const trimmed = line.trim();
+        const prev = structuredLines.length > 0 ? structuredLines[structuredLines.length - 1] : '';
+        const prevTrimmed = prev.trim();
+        if (!trimmed) {
+            if (prevTrimmed !== '')
+                structuredLines.push('');
+            continue;
+        }
+        if (isBulletLine(line)) {
+            if (prevTrimmed !== '' && !isBulletLine(prev)) {
+                structuredLines.push('');
+            }
+            const bulletBody = line.replace(/^[ \t]*- /, '').trim();
+            if (bulletBody.length > 280) {
+                const sentences = splitSentencesSafely(bulletBody);
+                if (sentences.length >= 3) {
+                    const keepCount = sentences[0].length >= 90 || sentences[0].length + sentences[1].length > 240
+                        ? 1
+                        : 2;
+                    const keptBullet = `- ${sentences.slice(0, keepCount).join(' ')}`;
+                    const poppedProse = chunkOversizedProseParagraph(sentences.slice(keepCount).join(' '));
+                    structuredLines.push(keptBullet);
+                    if (poppedProse) {
+                        structuredLines.push('');
+                        structuredLines.push(poppedProse);
+                    }
+                    continue;
+                }
+            }
+            structuredLines.push(`- ${bulletBody}`);
+        }
+        else {
+            if (prevTrimmed !== '' && isBulletLine(prev)) {
+                structuredLines.push('');
+            }
+            structuredLines.push(chunkOversizedProseParagraph(trimmed));
+        }
+    }
+    return structuredLines
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/(\*\*[^*\n]*[^.*\s]\.\*\*)\.(?!\.)/g, '$1')
+        .trim();
+}
+function parseMaybeJsonObject(raw) {
+    if (!raw)
+        return null;
+    if (typeof raw === 'string') {
+        try {
+            return JSON.parse(raw);
+        }
+        catch {
+            return null;
+        }
+    }
+    return typeof raw === 'object' ? raw : null;
+}
+/**
+ * Extracts the exact set of normalized narration chapter strings permitted for
+ * cold Chirp 3: HD synthesis from a Firestore project or sharedZcenes document.
+ * Matches DetailsPanel.tsx's buildZineAudioChapters + sanitizeZineEditorialMarkdown pipeline.
+ */
+function extractAllowedZineNarrationTextsFromDoc(docData) {
+    const allowed = new Set();
+    if (!docData || typeof docData !== 'object')
+        return allowed;
+    const addCandidate = (rawText, nodeCount) => {
+        if (typeof rawText !== 'string' || rawText.trim().length < exports.MIN_ZINE_NARRATION_CHARS)
+            return;
+        const sanitizedMd = sanitizeZineEditorialMarkdown(rawText, nodeCount);
+        if (sanitizedMd.trim().length >= exports.MIN_ZINE_NARRATION_CHARS) {
+            const preparedSanitized = prepareZineNarrationText(sanitizedMd);
+            if (preparedSanitized.length >= exports.MIN_ZINE_NARRATION_CHARS) {
+                allowed.add(preparedSanitized);
+            }
+        }
+        const preparedRaw = prepareZineNarrationText(rawText);
+        if (preparedRaw.length >= exports.MIN_ZINE_NARRATION_CHARS) {
+            allowed.add(preparedRaw);
+        }
+    };
+    const parsedGraph = parseMaybeJsonObject(docData.graphData);
+    const rootGraphNodeCount = Array.isArray(parsedGraph?.nodes) ? parsedGraph.nodes.length : undefined;
+    addCandidate(docData.overarchingRationale);
+    addCandidate(docData.synthesisRationale, rootGraphNodeCount);
+    if (parsedGraph && typeof parsedGraph === 'object') {
+        addCandidate(parsedGraph.synthesisRationale, rootGraphNodeCount);
+    }
+    const parsedScenes = parseMaybeJsonObject(docData.scenes);
+    if (Array.isArray(parsedScenes)) {
+        for (const scene of parsedScenes) {
+            if (!scene || typeof scene !== 'object')
+                continue;
+            const sceneGraph = parseMaybeJsonObject(scene.graphData);
+            const sceneNodeCount = Array.isArray(sceneGraph?.nodes) ? sceneGraph.nodes.length : undefined;
+            addCandidate(scene.synthesisRationale, sceneNodeCount);
+            if (sceneGraph && typeof sceneGraph === 'object') {
+                addCandidate(sceneGraph.synthesisRationale, sceneNodeCount);
+            }
+        }
+    }
+    return allowed;
 }
 //# sourceMappingURL=zineAudioText.js.map

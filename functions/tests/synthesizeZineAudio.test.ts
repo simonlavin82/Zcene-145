@@ -359,17 +359,20 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
     });
 
     it("synthesizes cold multi-chunk MP3, stores immutable metadata, increments daily quota, and writes one zero-PII ledger receipt", async () => {
-      const db = makeInMemoryDb();
+      const longParagraph =
+        "Regional punk scenes built lasting infrastructure through zines, basement venues, and mail-order record labels. ".repeat(
+          48
+        );
+      const db = makeInMemoryDb({
+        "users/u-cold": { email: "listener@example.com", lifetimeTokensSpent: 5 },
+        "users/u-cold/projects/proj-cold": { overarchingRationale: longParagraph },
+      });
       const bucket = makeInMemoryBucket();
       const synthesizeSpeech = vi.fn().mockResolvedValue([
         { audioContent: Buffer.from([0xff, 0xfb, 0x90, 0x64]) },
       ]);
       const ttsClient: TtsClientLike = { synthesizeSpeech };
 
-      const longParagraph =
-        "Regional punk scenes built lasting infrastructure through zines, basement venues, and mail-order record labels. ".repeat(
-          48
-        );
       const expectedChunks = chunkNarrationText(prepareZineNarrationText(longParagraph));
       const expectedChars = countTtsBilledCharacters(expectedChunks);
       const expectedCostUsd = computeChirp3HdCostUsd(expectedChars);
@@ -378,7 +381,7 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
       const res = await executeSynthesizeZineAudio(
         {
           auth: { uid: "u-cold", token: { email: "listener@example.com" } },
-          data: { text: longParagraph },
+          data: { text: longParagraph, projectId: "proj-cold" },
         } as any,
         {
           db,
@@ -428,7 +431,10 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
     });
 
     it("records zero telemetry receipts on standard cache hits, token-backfill cache hits, and TTS failures", async () => {
+      const failText = `${sampleMarkdown} Cold failure variant text.`;
       const db = makeInMemoryDb({
+        "users/u-fail": { email: "fail@example.com", lifetimeTokensSpent: 5 },
+        "users/u-fail/projects/proj-fail": { overarchingRationale: failText },
         "ttsDailyUsage/u-fail": { dateKey: "2026-12-25", count: 1 },
       });
       const bucket = makeInMemoryBucket();
@@ -476,7 +482,7 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
         executeSynthesizeZineAudio(
           {
             auth: { uid: "u-fail", token: { email: "fail@example.com" } },
-            data: { text: `${sampleMarkdown} Cold failure variant text.` },
+            data: { text: failText, projectId: "proj-fail" },
           } as any,
           {
             db,
@@ -496,7 +502,10 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
     });
 
     it("logs a warning and still returns audioUrl if writing the TTS telemetry receipt fails", async () => {
-      const baseDb = makeInMemoryDb();
+      const baseDb = makeInMemoryDb({
+        "users/u-resilient": { email: "resilient@example.com", lifetimeTokensSpent: 5 },
+        "users/u-resilient/projects/proj-res": { overarchingRationale: sampleMarkdown },
+      });
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       const dbWithFailingLedger = {
         ...baseDb,
@@ -538,7 +547,7 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
       const res = await executeSynthesizeZineAudio(
         {
           auth: { uid: "u-resilient", token: { email: "resilient@example.com" } },
-          data: { text: sampleMarkdown },
+          data: { text: sampleMarkdown, projectId: "proj-res" },
         } as any,
         {
           db: dbWithFailingLedger,
@@ -561,7 +570,12 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
     it("enforces daily cap for standard users, exempts Admin, and rolls back quota on TTS failure", async () => {
       const dateKey = "2026-12-25";
       const nowMs = Date.parse("2026-12-25T15:00:00Z");
+      const failChapterText = `${sampleMarkdown} Unique second chapter text for cold miss.`;
       const db = makeInMemoryDb({
+        "users/u-capped": { email: "capped@example.com", lifetimeTokensSpent: 10 },
+        "users/u-capped/projects/proj-cap": { overarchingRationale: sampleMarkdown },
+        "users/u-fail": { email: "fail@example.com", lifetimeTokensSpent: 10 },
+        "users/u-fail/projects/proj-fail": { overarchingRationale: failChapterText },
         "ttsDailyUsage/u-capped": { dateKey, count: DAILY_TTS_SYNTHESIS_CAP },
         "ttsDailyUsage/u-fail": { dateKey, count: 3 },
       });
@@ -575,7 +589,7 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
       // Standard user at cap -> blocked
       await expect(
         executeSynthesizeZineAudio(
-          { auth: { uid: "u-capped", token: { email: "capped@example.com" } }, data: { text: sampleMarkdown } } as any,
+          { auth: { uid: "u-capped", token: { email: "capped@example.com" } }, data: { text: sampleMarkdown, projectId: "proj-cap" } } as any,
           { db, bucket, ttsClient, nowMs }
         )
       ).rejects.toThrow(/TTS_DAILY_LIMIT_REACHED/);
@@ -603,7 +617,7 @@ describe("Zine Editorial Audio Narration (Chirp 3: HD + Content-Hashed Storage C
         executeSynthesizeZineAudio(
           {
             auth: { uid: "u-fail", token: { email: "fail@example.com" } },
-            data: { text: `${sampleMarkdown} Unique second chapter text for cold miss.` },
+            data: { text: failChapterText, projectId: "proj-fail" },
           } as any,
           { db, bucket, ttsClient: failingTts, nowMs }
         )

@@ -4,7 +4,12 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { TextToSpeechClient } from "@google-cloud/text-to-speech";
-import { ENFORCE_APP_CHECK, requireAuthenticatedCaller } from "./tokenWallet";
+import {
+  ALLOWED_CORS_ORIGINS,
+  ENFORCE_APP_CHECK,
+  hasPaidAccountEligibility,
+  requireAuthenticatedCaller,
+} from "./tokenWallet";
 import {
   ZINE_AUDIO_VOICE_ID,
   MIN_ZINE_NARRATION_CHARS,
@@ -12,6 +17,7 @@ import {
   utf8ByteLength,
   isAllowedZineVoice,
   prepareZineNarrationText,
+  extractAllowedZineNarrationTextsFromDoc,
   chunkNarrationText,
   buildZineAudioHashInput,
   buildZineAudioStoragePath,
@@ -19,7 +25,8 @@ import {
   computeChirp3HdCostUsd,
 } from "./shared/zineAudioText";
 
-export const DAILY_TTS_SYNTHESIS_CAP = 25;
+export const DAILY_TTS_SYNTHESIS_CAP = 15;
+const VALID_DOC_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 if (getApps().length === 0) {
   initializeApp();
@@ -208,6 +215,50 @@ export async function executeSynthesizeZineAudio(
     throw new HttpsError("unavailable", "Audio narration is temporarily unavailable.");
   }
 
+  // 2b. Anti-rinsing gates for non-admin cold Chirp 3: HD synthesis
+  // (cached /z/:id Storage playback already short-circuited in Step 1 above).
+  if (!caller.isAdmin) {
+    const userSnap = await db.collection("users").doc(caller.uid).get();
+    if (!userSnap.exists || !hasPaidAccountEligibility(userSnap.data())) {
+      throw new HttpsError(
+        "failed-precondition",
+        "TTS_ELIGIBILITY_REQUIRED: Audio narration generation is available once you have curated a Zcene or topped up tokens."
+      );
+    }
+
+    const rawProjectId =
+      typeof request.data?.projectId === "string" ? request.data.projectId.trim() : "";
+    const rawShareId =
+      typeof request.data?.shareId === "string" ? request.data.shareId.trim() : "";
+
+    let sourceSnap: any = null;
+    if (rawProjectId && VALID_DOC_ID_RE.test(rawProjectId)) {
+      sourceSnap = await db
+        .collection("users")
+        .doc(caller.uid)
+        .collection("projects")
+        .doc(rawProjectId)
+        .get();
+    } else if (rawShareId && VALID_DOC_ID_RE.test(rawShareId)) {
+      sourceSnap = await db.collection("sharedZcenes").doc(rawShareId).get();
+    }
+
+    if (!sourceSnap || !sourceSnap.exists) {
+      throw new HttpsError(
+        "permission-denied",
+        "TTS_SOURCE_NOT_VERIFIED: Could not verify curated Zine chapter for narration."
+      );
+    }
+
+    const allowedTexts = extractAllowedZineNarrationTextsFromDoc(sourceSnap.data());
+    if (!allowedTexts.has(cleanedText)) {
+      throw new HttpsError(
+        "permission-denied",
+        "TTS_SOURCE_NOT_VERIFIED: Audio narration is restricted to curated Zine chapters."
+      );
+    }
+  }
+
   // 3. Atomic daily cold-synthesis quota cap (Admin exempt)
   const dateKey = getUtcDateKey(nowMs);
   const usageRef = db.collection("ttsDailyUsage").doc(caller.uid);
@@ -369,6 +420,8 @@ export const synthesizeZineAudio = onCall(
   {
     timeoutSeconds: 60,
     memory: "512MiB",
+    maxInstances: 10,
+    cors: ALLOWED_CORS_ORIGINS,
     enforceAppCheck: ENFORCE_APP_CHECK,
   },
   async (request) => executeSynthesizeZineAudio(request)

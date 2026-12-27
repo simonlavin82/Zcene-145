@@ -572,12 +572,26 @@ exports.validateSeedOriginCallable = (0, https_1.onCall)({
     secrets: ["GEMINI_API_KEY"],
     timeoutSeconds: 60,
     memory: "512MiB",
+    maxInstances: 20,
+    cors: tokenWallet_1.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: tokenWallet_1.ENFORCE_APP_CHECK,
 }, async (request) => {
     const caller = (0, tokenWallet_1.requireAuthenticatedCaller)(request);
     const { seed, bundledSeedsLabel, originHint, genreHint, curationSessionId, mode, expectedProjectCost, rejectedItunesArtistIds, } = request.data || {};
-    if (!seed) {
-        throw new https_1.HttpsError("invalid-argument", "Missing seed in payload");
+    if (!seed || typeof seed !== "string" || !seed.trim() || seed.length > 160) {
+        throw new https_1.HttpsError("invalid-argument", "Missing or invalid seed in payload");
+    }
+    if (typeof bundledSeedsLabel === "string" && bundledSeedsLabel.length > 320) {
+        throw new https_1.HttpsError("invalid-argument", "bundledSeedsLabel exceeds maximum length.");
+    }
+    if (typeof originHint === "string" && originHint.length > 120) {
+        throw new https_1.HttpsError("invalid-argument", "originHint exceeds maximum length.");
+    }
+    if (typeof genreHint === "string" && genreHint.length > 120) {
+        throw new https_1.HttpsError("invalid-argument", "genreHint exceeds maximum length.");
+    }
+    if (Array.isArray(rejectedItunesArtistIds) && rejectedItunesArtistIds.length > 20) {
+        throw new https_1.HttpsError("invalid-argument", "Too many rejectedItunesArtistIds.");
     }
     const normalizedRejectedIds = Array.isArray(rejectedItunesArtistIds)
         ? Array.from(new Set(rejectedItunesArtistIds
@@ -1043,6 +1057,8 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
     secrets: ["GEMINI_API_KEY"],
     timeoutSeconds: 540,
     memory: "1GiB",
+    maxInstances: 20,
+    cors: tokenWallet_1.ALLOWED_CORS_ORIGINS,
     enforceAppCheck: tokenWallet_1.ENFORCE_APP_CHECK,
 }, async (request) => {
     const caller = (0, tokenWallet_1.requireAuthenticatedCaller)(request);
@@ -1051,8 +1067,27 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
     if (safePayload.password)
         delete safePayload.password;
     console.log(`[Curation Backend] Executing executeCurationPipeline with payload:`, safePayload);
-    if (!payload || !payload.artists) {
+    if (!payload || !payload.artists || typeof payload.artists !== "string") {
         throw new https_1.HttpsError("invalid-argument", "Missing artists in payload");
+    }
+    if (payload.artists.length > 600) {
+        throw new https_1.HttpsError("invalid-argument", "artists string exceeds maximum length.");
+    }
+    if (payload.overarchingHistory !== undefined && payload.overarchingHistory !== null) {
+        const historySize = typeof payload.overarchingHistory === "string"
+            ? payload.overarchingHistory.length
+            : JSON.stringify(payload.overarchingHistory).length;
+        if (historySize > 200_000) {
+            throw new https_1.HttpsError("invalid-argument", "overarchingHistory exceeds maximum allowed size.");
+        }
+    }
+    if (payload.canvasLayout !== undefined && payload.canvasLayout !== null) {
+        const layoutSize = typeof payload.canvasLayout === "string"
+            ? payload.canvasLayout.length
+            : JSON.stringify(payload.canvasLayout).length;
+        if (layoutSize > 500_000) {
+            throw new https_1.HttpsError("invalid-argument", "canvasLayout exceeds maximum allowed size.");
+        }
     }
     // Bind userId strictly to verified Firebase Auth identity
     payload.userId = caller.uid;
@@ -1060,9 +1095,15 @@ exports.executeCurationPipeline = (0, https_1.onCall)({
         .split('::')
         .map((a) => a.trim())
         .filter(Boolean);
+    if (requestedArtistList.length === 0 || requestedArtistList.length > 10) {
+        throw new https_1.HttpsError("invalid-argument", "Invalid number of root artists.");
+    }
     const seedNamesMap = payload.seedNames || {};
     payload.filters = (0, cacheQualification_1.sanitizeDiscoveryFilters)(payload.filters);
     let updatedScenes = (0, multiSceneUtils_1.parseProjectScenes)(payload.scenes);
+    if (updatedScenes.length > multiSceneUtils_1.MAX_SCENES_PER_PROJECT) {
+        throw new https_1.HttpsError("invalid-argument", "Maximum of 5 scenes per project reached.");
+    }
     // Catch 5A: isUpfrontBatch triggers ONLY when >1 scenes in the batch are uncurated
     const uncuratedScenesInBatch = updatedScenes.filter(s => (s.graphData?.nodes?.length ?? 0) === 0);
     const isUpfrontBatch = uncuratedScenesInBatch.length > 1;

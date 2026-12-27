@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as crypto from "crypto";
+import { ALLOWED_CORS_ORIGINS } from "./tokenWallet";
 
 /**
  * verifyBetaPassword
@@ -22,13 +23,15 @@ export const verifyBetaPassword = onCall(
     secrets: ["BETA_WALL_PASSWORD"],
     timeoutSeconds: 30,
     memory: "512MiB",
+    maxInstances: 10,
+    cors: ALLOWED_CORS_ORIGINS,
     enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true",
   },
   async (request) => {
     const { password } = request.data as { password?: string };
 
-    if (!password || typeof password !== "string") {
-      throw new HttpsError("invalid-argument", "Missing password in request.");
+    if (!password || typeof password !== "string" || password.length > 128) {
+      throw new HttpsError("invalid-argument", "Missing or invalid password in request.");
     }
 
     const expected = process.env.BETA_WALL_PASSWORD;

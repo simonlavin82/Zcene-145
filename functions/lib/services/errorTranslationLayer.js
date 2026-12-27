@@ -23,6 +23,34 @@ exports.ERROR_MAPPING_RULES = [
         targetComponent: "GLOBAL TOAST"
     },
     {
+        scenario: "TTS Audio Narration Account Eligibility Required",
+        rawPattern: "TTS_ELIGIBILITY_REQUIRED",
+        finalMessage: "Audio narration generation unlocks after you curate a Zcene or top up tokens.",
+        severity: "transient",
+        targetComponent: "GLOBAL TOAST"
+    },
+    {
+        scenario: "TTS Audio Narration Source Verification Required",
+        rawPattern: "TTS_SOURCE_NOT_VERIFIED",
+        finalMessage: "Audio narration is only available for curated Zine chapters.",
+        severity: "transient",
+        targetComponent: "GLOBAL TOAST"
+    },
+    {
+        scenario: "JIT Asset Refresh Eligibility Required",
+        rawPattern: "JIT_ELIGIBILITY_REQUIRED",
+        finalMessage: "Asset refresh is available for active Zcene accounts.",
+        severity: "transient",
+        targetComponent: "GLOBAL TOAST"
+    },
+    {
+        scenario: "JIT Asset Refresh Daily Limit Reached",
+        rawPattern: "JIT_DAILY_LIMIT_REACHED",
+        finalMessage: "Daily asset refresh limit reached. Please try again tomorrow.",
+        severity: "transient",
+        targetComponent: "GLOBAL TOAST"
+    },
+    {
         scenario: "Active Curation Concurrency Lock",
         rawPattern: "ACTIVE_CURATION_IN_PROGRESS",
         finalMessage: "Another Zcene is already curating. Please wait for it to finish before starting a new one.",
@@ -280,6 +308,12 @@ const translateAudioNarrationError = (error) => {
     const code = String(error?.code || '').toLowerCase();
     if (rawMessage.includes('TTS_DAILY_LIMIT_REACHED')) {
         return 'Daily audio narration limit reached. Already-cached chapters remain free to play.';
+    }
+    if (rawMessage.includes('TTS_ELIGIBILITY_REQUIRED')) {
+        return 'Audio narration generation unlocks after you curate a Zcene or top up tokens.';
+    }
+    if (rawMessage.includes('TTS_SOURCE_NOT_VERIFIED')) {
+        return 'Audio narration is only available for curated Zine chapters.';
     }
     if (code === 'unauthenticated' ||
         code === 'functions/unauthenticated' ||

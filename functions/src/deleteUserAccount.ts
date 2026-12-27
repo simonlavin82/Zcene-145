@@ -4,6 +4,7 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import {
+  ALLOWED_CORS_ORIGINS,
   ENFORCE_APP_CHECK,
   requireAuthenticatedCaller,
   isCurationLockActive,
@@ -129,10 +130,12 @@ export async function executeDeleteUserAccount(
   const userRef = db.collection("users").doc(uid);
   const cooldownRef = db.collection("curationCooldowns").doc(uid);
   const ttsUsageRef = db.collection("ttsDailyUsage").doc(uid);
+  const jitUsageRef = db.collection("jitDailyUsage").doc(uid);
   const [
     userSnap,
     cooldownSnap,
     ttsUsageSnap,
+    jitUsageSnap,
     projectsSnap,
     stackSnap,
     userSessionSnap,
@@ -148,6 +151,7 @@ export async function executeDeleteUserAccount(
     userRef.get(),
     cooldownRef.get(),
     ttsUsageRef.get(),
+    jitUsageRef.get(),
     userRef.collection("projects").get(),
     userRef.collection("stack").get(),
     userRef.collection("userSession").get(),
@@ -271,6 +275,9 @@ export async function executeDeleteUserAccount(
   if (ttsUsageSnap.exists) {
     refsToDelete.push(ttsUsageRef);
   }
+  if (jitUsageSnap.exists) {
+    refsToDelete.push(jitUsageRef);
+  }
   if (userSnap.exists) {
     refsToDelete.push(userRef);
   }
@@ -302,6 +309,8 @@ export async function executeDeleteUserAccount(
 export const deleteUserAccount = onCall(
   {
     enforceAppCheck: ENFORCE_APP_CHECK,
+    maxInstances: 5,
+    cors: ALLOWED_CORS_ORIGINS,
     timeoutSeconds: 120,
     memory: "256MiB",
   },

@@ -1294,20 +1294,12 @@ export const assembleGraphFromCache = (
 // ─── ANALYTICS ────────────────────────────────────────────────────────────────
 
 /**
- * Increments the hit counter on a per-artist cache entry for analytics.
- * Fire-and-forget — failures are silently ignored.
+ * Deprecated client cache hit incrementer (no-op).
+ * Global cache hitCount increments are now performed server-side via Admin SDK
+ * in authorizeDirectHitCallable to keep /artists and /labels strictly server-write-only.
  */
-export const incrementCacheHit = async (artistId: string, activeUserId?: string | null, entityType = 'artist'): Promise<void> => {
-  try {
-    const snap = await getEntityDocWithRedirect(artistId, entityType);
-    if (snap.exists()) {
-      await updateDoc(doc(db, entityType === 'label' ? 'labels' : 'artists', snap.id), {
-        hitCount: increment(1),
-      });
-    }
-  } catch (error: any) {
-    console.warn("Global write bypassed due to rule restrictions:", error.message);
-  }
+export const incrementCacheHit = async (_artistId: string, _activeUserId?: string | null, _entityType = 'artist'): Promise<void> => {
+  return;
 };
 
 // ─── LEGACY COMPATIBILITY ─────────────────────────────────────────────────────

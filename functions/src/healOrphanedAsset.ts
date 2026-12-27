@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { 
@@ -32,7 +32,23 @@ import { isOriginCityVerifiedForCountry } from "./services/originGeoVerifier";
 import { upsertBareRouterStub } from "./services/routerStubService";
 import { buildArtistSearchTokens } from "./shared/artistSearchTokens";
 import { sanitizeLabelOntology } from "./shared/ontology";
-import { requireAuthenticatedCaller, ENFORCE_APP_CHECK } from "./tokenWallet";
+import {
+  ALLOWED_CORS_ORIGINS,
+  hasPaidAccountEligibility,
+  requireAuthenticatedCaller,
+  ENFORCE_APP_CHECK,
+} from "./tokenWallet";
+
+export const DAILY_JIT_HEAL_CAP = 5;
+
+function getUtcDateKey(nowMs: number = Date.now()): string {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+export interface HealOrphanedAssetDeps {
+  db?: any;
+  nowMs?: number;
+}
 
 function isFirestoreSentinel(obj: any): boolean {
   if (!obj || typeof obj !== 'object') return false;
@@ -138,24 +154,55 @@ try {
   // Ignore if already configured
 }
 
-export const healOrphanedAsset = onCall({
-  secrets: ["GEMINI_API_KEY"],
-  timeoutSeconds: 60,
-  memory: "512MiB",
-  enforceAppCheck: ENFORCE_APP_CHECK,
-}, async (request) => {
-  requireAuthenticatedCaller(request);
+export async function executeHealOrphanedAsset(
+  request: CallableRequest<any>,
+  deps: HealOrphanedAssetDeps = {}
+) {
+  const caller = requireAuthenticatedCaller(request);
   const { entityId, entityType = 'artist', displayName, countrySlug, projectId, projectName } = request.data || {};
-  if (!entityId || typeof entityId !== 'string') {
+  if (!entityId || typeof entityId !== 'string' || !entityId.trim() || entityId.trim().length > 128) {
     throw new HttpsError("invalid-argument", "Missing or invalid entityId parameter");
   }
+  if (entityType !== 'artist' && entityType !== 'label') {
+    throw new HttpsError("invalid-argument", "Invalid entityType parameter");
+  }
+  if (displayName !== undefined && displayName !== null && (typeof displayName !== 'string' || displayName.length > 160)) {
+    throw new HttpsError("invalid-argument", "Invalid displayName parameter");
+  }
+  if (countrySlug !== undefined && countrySlug !== null && (typeof countrySlug !== 'string' || countrySlug.length > 32)) {
+    throw new HttpsError("invalid-argument", "Invalid countrySlug parameter");
+  }
+  if (projectId !== undefined && projectId !== null && (typeof projectId !== 'string' || projectId.length > 128)) {
+    throw new HttpsError("invalid-argument", "Invalid projectId parameter");
+  }
+  if (projectName !== undefined && projectName !== null && (typeof projectName !== 'string' || projectName.length > 160)) {
+    throw new HttpsError("invalid-argument", "Invalid projectName parameter");
+  }
+
+  const activeDb = deps.db || db;
+  const nowMs = typeof deps.nowMs === "number" ? deps.nowMs : Date.now();
 
   // Master Kill Switch: Read global settings from adminLedger/system
-  const systemSettingsRef = db.collection('adminLedger').doc('system');
+  const systemSettingsRef = activeDb.collection('adminLedger').doc('system');
   const systemSnap = await systemSettingsRef.get();
   if (systemSnap.exists && systemSnap.data()?.jitEnabled === false) {
     console.warn(`[JIT Healer] Blocked by master kill switch: jitEnabled is FALSE`);
     throw new HttpsError("unavailable", "JIT Healing is disabled.");
+  }
+
+  // Anti-rinsing eligibility & per-user daily cap (Admin exempt)
+  const dateKey = getUtcDateKey(nowMs);
+  const jitUsageRef = activeDb.collection('jitDailyUsage').doc(caller.uid);
+  let reservedJitQuota = false;
+
+  if (!caller.isAdmin) {
+    const userSnap = await activeDb.collection('users').doc(caller.uid).get();
+    if (!userSnap.exists || !hasPaidAccountEligibility(userSnap.data())) {
+      throw new HttpsError(
+        "failed-precondition",
+        "JIT_ELIGIBILITY_REQUIRED: Asset refresh is available for active Zcene accounts."
+      );
+    }
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -180,10 +227,35 @@ export const healOrphanedAsset = onCall({
   }
 
   const collectionName = isLabel ? 'labels' : 'artists';
-  let docRef = db.collection(collectionName).doc(canonicalId);
+  let docRef = activeDb.collection(collectionName).doc(canonicalId);
   let resolvedCountryIso = !isLabel
     ? (normalizeIsoCode(countrySlug) || extractTrailingCountryIso(canonicalId))
     : null;
+
+  const rollbackJitQuota = async () => {
+    if (!reservedJitQuota) return;
+    reservedJitQuota = false;
+    try {
+      await activeDb.runTransaction(async (tx: any) => {
+        const usageSnap = await tx.get(jitUsageRef);
+        if (!usageSnap.exists) return;
+        const data = usageSnap.data() || {};
+        if (data.dateKey !== dateKey) return;
+        const currentCount = Math.max(0, Math.floor(Number(data.count) || 0));
+        tx.set(
+          jitUsageRef,
+          {
+            dateKey,
+            count: Math.max(0, currentCount - 1),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      });
+    } catch (rollbackErr) {
+      console.warn('[JIT Healer] Failed to roll back daily quota slot:', rollbackErr);
+    }
+  };
 
   try {
     // 1. [Rule 8, 17, 37 & 40] Cache Qualification & Router-Stub Safety Gate:
@@ -207,7 +279,7 @@ export const healOrphanedAsset = onCall({
         const redirectTarget = currentData.redirectTo.trim();
         console.log(`[JIT Healer] Following bare router stub ${collectionName}/${canonicalId} -> ${collectionName}/${redirectTarget}`);
         canonicalId = redirectTarget;
-        docRef = db.collection(collectionName).doc(canonicalId);
+        docRef = activeDb.collection(collectionName).doc(canonicalId);
         resolvedCountryIso = extractTrailingCountryIso(canonicalId) || resolvedCountryIso;
         existingSnap = await docRef.get();
         currentData = existingSnap.exists ? existingSnap.data() : undefined;
@@ -235,9 +307,35 @@ export const healOrphanedAsset = onCall({
       }
     }
 
+    // 1b. Atomic per-user daily cold-heal quota cap (Admin exempt)
+    if (!caller.isAdmin) {
+      await activeDb.runTransaction(async (tx: any) => {
+        const usageSnap = await tx.get(jitUsageRef);
+        const data = usageSnap.exists ? usageSnap.data() || {} : {};
+        const sameDay = data.dateKey === dateKey;
+        const currentCount = sameDay ? Math.max(0, Math.floor(Number(data.count) || 0)) : 0;
+        if (currentCount >= DAILY_JIT_HEAL_CAP) {
+          throw new HttpsError(
+            "resource-exhausted",
+            "JIT_DAILY_LIMIT_REACHED: Daily asset refresh limit reached. Please try again tomorrow."
+          );
+        }
+        tx.set(
+          jitUsageRef,
+          {
+            dateKey,
+            count: currentCount + 1,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      });
+      reservedJitQuota = true;
+    }
+
     // 2. Global Auto-Kill Circuit Breaker: Count platform-wide receipts logged in rolling 24 hours
-    const twentyFourHoursAgoMs = Date.now() - 24 * 60 * 60 * 1000;
-    const recentHealsSnap = await db
+    const twentyFourHoursAgoMs = nowMs - 24 * 60 * 60 * 1000;
+    const recentHealsSnap = await activeDb
       .collection('adminLedger')
       .doc('system')
       .collection('jitHeals')
@@ -323,7 +421,7 @@ export const healOrphanedAsset = onCall({
       const synthesizedLabelId = normalizeLabelId(cleanTitle);
       if (synthesizedLabelId && (canonicalId === 'century' || synthesizedLabelId === 'century-media' || synthesizedLabelId.startsWith(canonicalId + '-'))) {
         canonicalId = synthesizedLabelId;
-        docRef = db.collection(collectionName).doc(canonicalId);
+        docRef = activeDb.collection(collectionName).doc(canonicalId);
       }
     } else {
       synthesizedDetails.details.style = (synthesizedDetails.details.style || '').trim();
@@ -337,7 +435,7 @@ export const healOrphanedAsset = onCall({
           if (promotedCanonical && promotedCanonical !== canonicalId) {
             canonicalId = promotedCanonical;
             resolvedCountryIso = extractTrailingCountryIso(canonicalId) || isoFromOrigin;
-            docRef = db.collection(collectionName).doc(canonicalId);
+            docRef = activeDb.collection(collectionName).doc(canonicalId);
             existingSnap = await docRef.get();
             if (existingSnap.exists) {
               const targetData = existingSnap.data();
@@ -509,7 +607,7 @@ export const healOrphanedAsset = onCall({
           !canonicalId.endsWith("-uk")
         ) {
           try {
-            await upsertBareRouterStub(db, bareArtistSlug, canonicalId, {
+            await upsertBareRouterStub(activeDb, bareArtistSlug, canonicalId, {
               name: cleanTitle,
               origin: finalDetails?.details?.origin,
               genre: finalDetails?.details?.genre,
@@ -554,7 +652,7 @@ export const healOrphanedAsset = onCall({
         healedAtMs: Date.now()
       };
 
-      await db
+      await activeDb
         .collection('adminLedger')
         .doc('system')
         .collection('jitHeals')
@@ -574,10 +672,20 @@ export const healOrphanedAsset = onCall({
     };
 
   } catch (error: any) {
+    await rollbackJitQuota();
     if (error instanceof HttpsError) {
       throw error;
     }
     console.error(`[JIT Healer] Error healing entity "${canonicalId}" (${collectionName}):`, error);
     throw new HttpsError("internal", error.message || "Failed to heal orphaned asset");
   }
-});
+}
+
+export const healOrphanedAsset = onCall({
+  secrets: ["GEMINI_API_KEY"],
+  timeoutSeconds: 60,
+  memory: "512MiB",
+  maxInstances: 10,
+  cors: ALLOWED_CORS_ORIGINS,
+  enforceAppCheck: ENFORCE_APP_CHECK,
+}, async (request) => executeHealOrphanedAsset(request));

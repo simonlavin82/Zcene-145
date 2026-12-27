@@ -34,6 +34,8 @@ export interface ResolveZineChapterAudioParams {
   isAuthenticated: boolean;
   voiceId?: string;
   probeOnly?: boolean;
+  projectId?: string | null;
+  shareId?: string | null;
 }
 
 const sessionUrlCache = new Map<string, string>();
@@ -77,6 +79,8 @@ export async function resolveZineChapterAudio({
   isAuthenticated,
   voiceId = ZINE_AUDIO_VOICE_ID,
   probeOnly = false,
+  projectId = null,
+  shareId = null,
 }: ResolveZineChapterAudioParams): Promise<ResolveZineChapterAudioResult> {
   const { cleanedText, hash, storagePath } = await computeChapterAudioKey(rawMarkdown, voiceId);
 
@@ -121,10 +125,15 @@ export async function resolveZineChapterAudio({
     // Authenticated cache miss (or transient Storage probe failure): invoke Cloud Function
     try {
       const synthesize = httpsCallable<
-        { text: string; voiceId: string },
+        { text: string; voiceId: string; projectId?: string; shareId?: string },
         { audioUrl: string; hash: string; voiceId: string; cached: boolean; byteLength: number }
       >(functions, 'synthesizeZineAudio', { timeout: 60000 });
-      const res = await synthesize({ text: cleanedText, voiceId });
+      const res = await synthesize({
+        text: cleanedText,
+        voiceId,
+        ...(projectId ? { projectId } : {}),
+        ...(shareId ? { shareId } : {}),
+      });
       const data = res?.data;
       if (!data?.audioUrl) {
         throw new Error('Audio narration response did not include a playback URL.');

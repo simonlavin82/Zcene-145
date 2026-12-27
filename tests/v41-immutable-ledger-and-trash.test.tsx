@@ -759,7 +759,9 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(engineContent).toContain('50 Laws');
       expect(engineContent).toContain('V49.0 Full-Stack Regression Runbook');
       expect(runbookContent).toContain('# V49.0 Regression Suite (Full-Stack)');
-      expect(runbookContent).toContain('53 test suites (1301 unit/integration tests');
+      expect(runbookContent).toContain('55 test suites (1315 unit/integration tests');
+      expect(runbookContent).not.toContain('53 test suites (1301 unit/integration tests');
+      expect(runbookContent).not.toContain('1301 unit/integration tests');
       expect(runbookContent).not.toContain('52 test suites (1294 unit/integration tests');
       expect(runbookContent).not.toContain('52 test suites (1292 unit/integration tests');
       expect(runbookContent).not.toContain('1292 unit/integration tests');
@@ -912,7 +914,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).not.toContain('785 unit/integration tests');
       expect(runbookContent).not.toContain('784 unit/integration tests');
       expect(runbookContent).not.toContain('779 unit/integration tests');
-      expect(runbookContent).toContain('14 suites, 331 tests');
+      expect(runbookContent).toContain('15 suites, 336 tests');
+      expect(runbookContent).not.toContain('14 suites, 331 tests');
       expect(runbookContent).not.toContain('14 suites, 328 tests');
       expect(runbookContent).not.toContain('14 suites, 327 tests');
       expect(runbookContent).not.toContain('13 suites, 323 tests');
@@ -970,6 +973,8 @@ describe('Architecture V41: 2-Stage 30-Day Trash & Immutable Discovery Ledger', 
       expect(runbookContent).toContain('npx vitest run tests/v50-zine-audio-and-floating-pill.test.tsx');
       expect(runbookContent).toContain('cd functions && npx vitest run tests/tier1Ontology.test.ts');
       expect(runbookContent).toContain('npx vitest run tests/v50_1-tier1-ontology-and-balancing.test.tsx');
+      expect(runbookContent).toContain('cd functions && npx vitest run tests/sprint1SecurityLockdown.test.ts');
+      expect(runbookContent).toContain('npx vitest run tests/v50_4-sprint1-security-lockdown.test.tsx');
       expect(runbookContent).not.toContain('707 unit/integration tests');
       expect(runbookContent).not.toContain('684 unit/integration tests');
       expect(runbookContent).not.toContain('680 unit/integration tests');

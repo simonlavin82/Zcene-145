@@ -1,7 +1,6 @@
 import { GoogleGenAI, Type, GenerateContentResponse, ThinkingLevel } from "@google/genai";
 import { GraphData, Node, NodeDetails, Link, ChatMessage, DiscoveryFilters, CANONICAL_STYLES_FLAT, UserTaste, ProjectScene, CrossSceneLink } from "../types";
 import { db, auth } from './firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { normalizeArtistId, extractArtistSubGraph, readArtistCacheMany, normalizeGraphData, stripUndefinedProperties, cleanArtistDisplayName, stripCountrySlug } from './artistCacheService';
 import { computeSoundSimilarity } from '../shared/gravity';
 import { stripSceneNamespace } from '../shared/multiSceneUtils';

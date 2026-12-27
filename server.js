@@ -7,6 +7,16 @@ import sharp from 'sharp';
 import admin from 'firebase-admin';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import {
+  GEMINI_PROXY_MAX_BODY_BYTES,
+  OG_IMAGE_MAX_BYTES,
+  escapeHtmlAttr,
+  isValidDocumentId,
+  isAllowedOgImageUrl,
+  isAllowedApiOrigin,
+  isAllowedGeminiProxyPath,
+  sanitizeGeminiProxyBody,
+} from './shared/serverSecurity.js';
 
 // Emulator bindings have been explicitly removed to ensure the proxy connects to the live production database.
 
@@ -104,10 +114,52 @@ const extractCleanJsonString = (rawText) => {
 
 const ADMIN_EMAIL = 'zcene.online@gmail.com';
 const ADMIN_UID = '9FBuWDALnNfUAjxV0pRe3RnKwJy1';
+const ALLOWED_FLASH_MODEL = (process.env.GEMINI_FLASH_MODEL || 'gemini-3.6-flash').trim();
+const DEFAULT_OG_IMAGE_URL = 'https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg';
+const IS_DEV_ENV = process.env.NODE_ENV === 'development';
+
+// Strict Origin / CORS allowlist guard for all /api/* routes
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (!isAllowedApiOrigin(origin, IS_DEV_ENV)) {
+    return res.status(403).json({
+      code: 'ORIGIN_NOT_ALLOWED',
+      error: 'Origin not allowed.',
+    });
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Zcene-Id-Token, X-Zcene-Deepweb-Session, X-Zcene-Project-Id, X-Zcene-Project-Name, X-Zcene-Node-Id, X-Zcene-Node-Name'
+    );
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  return next();
+});
 
 // Proxy all requests starting with /api/gemini/ to the Google GenAI API
 // Rule 43: Verified via Firebase Bearer ID Token + deepWebSessions lease (Admin zcene.online@gmail.com bypassed)
 app.all('/api/gemini/*wildcard', async (req, res) => {
+  if (req.method !== 'POST') {
+    return res.status(405).json({
+      code: 'METHOD_NOT_ALLOWED',
+      error: 'Only POST requests are permitted on this endpoint.',
+    });
+  }
+
+  const targetPath = req.originalUrl.replace(/^\/api\/gemini/, '');
+  if (!isAllowedGeminiProxyPath(targetPath, ALLOWED_FLASH_MODEL)) {
+    return res.status(403).json({
+      code: 'MODEL_OR_PATH_NOT_ALLOWED',
+      error: 'Requested model or API path is not allowed.',
+    });
+  }
+
   const customIdTokenRaw = (req.headers['x-zcene-id-token'] || '').toString().trim();
   const forwardedAuthHeader = (req.headers['x-forwarded-authorization'] || '').toString().trim();
   const authHeader = (req.headers['authorization'] || req.headers['Authorization'] || '').toString().trim();
@@ -172,6 +224,45 @@ app.all('/api/gemini/*wildcard', async (req, res) => {
     });
   }
 
+  // Read and validate request body BEFORE decrementing Deep Web session lease
+  let requestBodyString = '';
+  let sanitizedBody = '';
+  try {
+    requestBodyString = await new Promise((resolve, reject) => {
+      const chunks = [];
+      let totalBytes = 0;
+      let aborted = false;
+      req.on('data', (chunk) => {
+        if (aborted) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buf.length;
+        if (totalBytes > GEMINI_PROXY_MAX_BODY_BYTES) {
+          aborted = true;
+          const err = new Error('Request body exceeds 128 KB limit.');
+          err.status = 413;
+          err.code = 'PAYLOAD_TOO_LARGE';
+          reject(err);
+          req.resume();
+          return;
+        }
+        chunks.push(buf);
+      });
+      req.on('end', () => {
+        if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+      });
+      req.on('error', (err) => {
+        if (!aborted) reject(err);
+      });
+    });
+    sanitizedBody = sanitizeGeminiProxyBody(requestBodyString);
+  } catch (bodyErr) {
+    const status = bodyErr?.status || 400;
+    return res.status(status).json({
+      code: bodyErr?.code || 'INVALID_BODY',
+      error: bodyErr?.message || 'Invalid request body.',
+    });
+  }
+
   if (deepWebSessionId) {
     try {
       const sessionRef = db.collection('deepWebSessions').doc(deepWebSessionId);
@@ -232,36 +323,22 @@ app.all('/api/gemini/*wildcard', async (req, res) => {
   delete headers['host'];
   delete headers['connection'];
   delete headers['content-length'];
+  headers['content-type'] = 'application/json';
 
   if (GEMINI_API_KEY) {
     headers['x-goog-api-key'] = GEMINI_API_KEY;
   }
 
-  const targetPath = req.originalUrl.replace(/^\/api\/gemini/, '');
   const targetUrl = `https://generativelanguage.googleapis.com${targetPath}`;
-
-  // Read request body stream entirely (for mock interception and forwarding)
-  let requestBodyString = '';
-  if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
-    requestBodyString = await new Promise((resolve, reject) => {
-      let bodyData = '';
-      req.on('data', chunk => bodyData += chunk.toString());
-      req.on('end', () => resolve(bodyData));
-      req.on('error', reject);
-    });
-  }
 
   console.log(`[Gemini Proxy] Forwarding ${req.method} ${req.originalUrl} -> ${targetUrl}`);
 
   try {
     const fetchOptions = {
-      method: req.method,
-      headers: headers
+      method: 'POST',
+      headers: headers,
+      body: sanitizedBody,
     };
-
-    if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
-      fetchOptions.body = requestBodyString;
-    }
 
     const response = await fetch(targetUrl, fetchOptions);
     console.log(`[Gemini Proxy Response] Status: ${response.status} from Google for: ${targetPath}`);
@@ -782,251 +859,12 @@ async function checkVideoPlayability(videoId) {
   }
 }
 
-/**
- * Asynchronously heals a document by re-synthesizing details via Gemini
- * and updating the Firestore record with the new dataset.
- */
-async function triggerReSynthesis(artistId, originalData, collectionName = 'artists') {
-  if (!GEMINI_API_KEY) {
-    console.error(`[Re-Synthesis] Failed: GEMINI_API_KEY is not defined.`);
-    return;
-  }
-
-  // Invariant: Never re-synthesize an ambiguous routing stub
-  if (originalData && originalData._isStub && (originalData.isAmbiguous || (Array.isArray(originalData.candidates) && originalData.candidates.length > 1))) {
-    console.log(`[Re-Synthesis] Skipping ambiguous routing stub: ${artistId}`);
-    return;
-  }
-  
-  // Parse detailsCache
-  let details = null;
-  if (originalData && originalData.detailsCache) {
-    try {
-      let parsed = typeof originalData.detailsCache === 'string' ? JSON.parse(originalData.detailsCache) : originalData.detailsCache;
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        parsed = Array.isArray(parsed[0]) ? parsed[0][1] : parsed[0];
-      }
-      if (typeof parsed === 'string') {
-        try {
-          parsed = JSON.parse(parsed);
-        } catch (e) {
-          console.warn(`[Re-Synthesis] Failed to parse double-stringified detailsCache:`, e.message);
-        }
-      }
-      details = parsed;
-    } catch (e) {
-      console.warn(`[Re-Synthesis] Failed to parse detailsCache:`, e.message);
-    }
-  }
-
-  const isLabelCollection = collectionName === 'labels';
-  const artistName = details?.details?.artist || originalData.seedArtists || artistId;
-  const canonicalId = isLabelCollection
-    ? (normalizeCanonicalLabelId(originalData.cacheKey || originalData.labelId || artistName) || artistId)
-    : (originalData.cacheKey || originalData.artistId || normalizeArtistId(artistName));
-  const isAlias = canonicalId !== artistId;
-  const genre = details?.details?.genre || '';
-  const seedArtists = artistName;
-  const contextNodes = '';
-  const currentDate = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-
-  const prompt = FETCH_NODE_DETAILS_PROMPT_TEMPLATE
-    .replace('{{nodeIdentifier}}', () => artistName)
-    .replace('{{nodeType}}', 'artist')
-    .replace('{{contextNodes}}', () => contextNodes)
-    .replace(/{{currentDate}}/g, () => currentDate)
-    .replace(/{{#if originHint}}[\s\S]*?{{\/if}}/g, ''); // strip origin hint
-
-  const requestBody = {
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: prompt
-          }
-        ]
-      }
-    ],
-    generationConfig: {
-      maxOutputTokens: 4000,
-    }
-  };
-
-  const isLocal = !GEMINI_API_KEY || (process.env.NODE_ENV === 'development' && process.env.VITE_USE_MOCKS !== 'false');
-  if (isLocal) {
-    console.log(`[Re-Synthesis] Sandbox Mode: Simulating mock details healing for ${artistId}`);
-    
-    const isGaye = artistName.toLowerCase().includes('gaye');
-    const cleanArtistName = isGaye ? 'Marvin Gaye' : artistName;
-    const cleanCanonicalId = isGaye ? 'marvin-gaye' : canonicalId;
-    const cleanIsAlias = cleanCanonicalId !== artistId;
-
-    const updatedDetails = {
-      summary: `${cleanArtistName} is a legendary music artist known for pioneering contributions.`,
-      imageUrl: `https://en.wikipedia.org/wiki/Special:FilePath/${encodeURIComponent(cleanArtistName)}.jpg`,
-      members: [],
-      details: {
-        artist: cleanArtistName,
-        genre: "Soul / R&B",
-        origin: "United States",
-        founded: "1959",
-        notableArtists: []
-      },
-      discography: [],
-      recommendationReason: "Mock curator insight.",
-      youtubeSearchQuery: `Mock youtube search query for ${cleanArtistName}`,
-      youtubeVideoId: "hFi7XZw1OYk", // Marvin Gaye - What's Going On
-    };
-
-    const finalPayload = {
-      ...originalData,
-      artistId: cleanCanonicalId,
-      cacheKey: cleanCanonicalId,
-      seedArtists: cleanArtistName,
-      detailsCache: updatedDetails,
-      cachedAt: FieldValue.serverTimestamp(),
-      cacheVersion: 2
-    };
-
-    try {
-      enforceArtistCacheSchemaServer(finalPayload);
-      await db.collection(collectionName).doc(cleanCanonicalId).set(finalPayload, { merge: true });
-      console.log(`[Re-Synthesis] Mock healed profile for canonical entity (${collectionName}): ${cleanCanonicalId}`);
-
-      if (cleanIsAlias) {
-        await db.collection(collectionName).doc(artistId).set({
-          cacheKey: artistId,
-          artistId: artistId,
-          seedArtists: originalData.seedArtists || artistId,
-          cacheVersion: 2,
-          cachedAt: FieldValue.serverTimestamp(),
-          redirectTo: cleanCanonicalId
-        });
-        console.log(`[Re-Synthesis] Mock Created Alias Redirect: ${artistId} -> ${cleanCanonicalId}`);
-      }
-    } catch (dbErr) {
-      console.error(`[Re-Synthesis] Mock database set failed for document: ${cleanCanonicalId}. Error:`, dbErr.message);
-      console.error(`[Re-Synthesis] Contaminated Payload Dump:`, JSON.stringify(finalPayload, null, 2));
-    }
-    return;
-  }
-
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(requestBody)
-    });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Gemini API returned status ${response.status}: ${errText}`);
-    }
-
-    const resJson = await response.json();
-    const candidateText = resJson.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!candidateText) {
-      throw new Error("No text candidate returned from Gemini");
-    }
-
-    const cleanText = extractCleanJsonString(candidateText);
-    const synthesizedDetails = JSON.parse(cleanText);
-    
-    const sanitizeString = (str) => {
-      if (typeof str !== 'string') return "";
-      return str.replace(/\[\d+\]/g, '').replace(/\(\d+\)/g, '').trim();
-    };
-
-    if (synthesizedDetails) {
-      if (synthesizedDetails.summary) {
-        synthesizedDetails.summary = sanitizeString(synthesizedDetails.summary);
-      }
-      if (synthesizedDetails.recommendationReason) {
-        synthesizedDetails.recommendationReason = sanitizeString(synthesizedDetails.recommendationReason);
-      }
-      if (synthesizedDetails.details) {
-        const det = synthesizedDetails.details;
-        if (det.genre) det.genre = sanitizeString(det.genre);
-        if (det.origin) det.origin = sanitizeString(det.origin);
-        if (det.founded) det.founded = sanitizeString(det.founded);
-        if (det.notableArtists) {
-          det.notableArtists = det.notableArtists.map(sanitizeString);
-        }
-      }
-      if (synthesizedDetails.discography) {
-        synthesizedDetails.discography = synthesizedDetails.discography.map(album => ({
-          albumName: sanitizeString(album?.albumName),
-          releaseYear: sanitizeString(album?.releaseYear)
-        }));
-      }
-      if (synthesizedDetails.members) {
-        synthesizedDetails.members = synthesizedDetails.members.map(sanitizeString);
-      }
-      if (synthesizedDetails.youtubeSearchQuery) {
-        synthesizedDetails.youtubeSearchQuery = sanitizeString(synthesizedDetails.youtubeSearchQuery);
-      }
-    }
-    
-    // Check if new youtubeVideoId is playable
-    let isPlayable = false;
-    if (synthesizedDetails.youtubeVideoId) {
-      isPlayable = await checkVideoPlayability(synthesizedDetails.youtubeVideoId);
-    }
-    
-    // Construct database payload inside detailsCache object
-    const updatedDetails = {
-      ...details,
-      ...synthesizedDetails,
-      youtubeVideoId: isPlayable ? synthesizedDetails.youtubeVideoId : null,
-    };
-
-    const idFieldKey = isLabelCollection ? 'labelId' : 'artistId';
-    const finalPayload = {
-      ...originalData, // preserve original properties
-      [idFieldKey]: canonicalId,
-      cacheKey: canonicalId,
-      seedArtists: artistName,
-      detailsCache: updatedDetails,
-      cachedAt: FieldValue.serverTimestamp(),
-      cacheVersion: 2 // Match standard cacheVersion
-    };
-
-    // Update Firestore at canonicalId using Admin SDK
-    try {
-      enforceArtistCacheSchemaServer(finalPayload);
-      await db.collection(collectionName).doc(canonicalId).set(finalPayload, { merge: true });
-      console.log(`[Re-Synthesis] Successfully healed profile for canonical entity (${collectionName}): ${canonicalId}`);
-
-      if (isAlias) {
-        // Write alias redirect doc
-        await db.collection(collectionName).doc(artistId).set({
-          cacheKey: artistId,
-          [idFieldKey]: artistId,
-          seedArtists: originalData.seedArtists || artistId,
-          cacheVersion: 2,
-          cachedAt: FieldValue.serverTimestamp(),
-          redirectTo: canonicalId
-        });
-        console.log(`[Re-Synthesis] Created Alias Redirect: ${artistId} -> ${canonicalId}`);
-      }
-    } catch (dbErr) {
-      console.error(`[Re-Synthesis] Firestore set() failed for document: ${canonicalId}. Error:`, dbErr.message);
-      console.error(`[Re-Synthesis] Contaminated Payload Dump:`, JSON.stringify(finalPayload, null, 2));
-      throw dbErr;
-    }
-
-  } catch (error) {
-    console.error(`[Re-Synthesis] Failed for artist ${artistId}:`, error);
-  }
-}
-
 // Shared helper to retrieve entity cache from proxy with playability check
 async function handleEntityGet(req, res, collectionName = 'artists') {
   const rawEntityId = req.params.id;
+  if (!rawEntityId || typeof rawEntityId !== 'string' || rawEntityId.length > 256) {
+    return res.status(400).json({ error: 'Invalid entity identifier.' });
+  }
   const isLabelCollection = collectionName === 'labels';
   const entityId = isLabelCollection
     ? (normalizeCanonicalLabelId(rawEntityId) || rawEntityId)
@@ -1142,8 +980,8 @@ async function handleEntityGet(req, res, collectionName = 'artists') {
     if (videoId) {
       const playable = await checkVideoPlayability(videoId);
       if (!playable) {
-        console.warn(`[Edge Proxy] Unplayable YouTube Video ID: "${videoId}" for entity "${entityId}" (${collectionName}). Pruning and triggering re-synthesis...`);
-        // Prune the video ID on-the-fly from the payload returned to the client
+        console.warn(`[Edge Proxy] Unplayable YouTube Video ID: "${videoId}" for entity "${entityId}" (${collectionName}). Pruning from response only.`);
+        // Prune the video ID on-the-fly from the payload returned to the client ($0 AI cost)
         if (details) {
           details.youtubeVideoId = null;
           data.detailsCache = JSON.stringify(details);
@@ -1151,11 +989,6 @@ async function handleEntityGet(req, res, collectionName = 'artists') {
         if (data.youtubeVideoId) {
           data.youtubeVideoId = null;
         }
-        
-        // Trigger async re-synthesis task (non-blocking)
-        triggerReSynthesis(entityId, data, collectionName).catch(err => {
-          console.error(`[Edge Proxy] Background re-synthesis trigger failed:`, err);
-        });
       }
     }
     
@@ -1228,9 +1061,24 @@ app.post('/api/artist/scrape-video-id', express.json(), async (req, res) => {
     });
   }
 
-  const { artistName, artistId } = req.body;
-  if (!artistName || !artistId) {
+  const callerEmail = (decodedToken?.email || '').trim().toLowerCase();
+  const isCallerAdmin =
+    decodedToken.uid === ADMIN_UID &&
+    callerEmail === ADMIN_EMAIL &&
+    decodedToken.email_verified === true;
+  if (!isCallerAdmin) {
+    return res.status(403).json({
+      code: 'ADMIN_REQUIRED',
+      error: 'Admin access required.',
+    });
+  }
+
+  const { artistName, artistId } = req.body || {};
+  if (!artistName || !artistId || typeof artistName !== 'string' || typeof artistId !== 'string') {
     return res.status(400).json({ error: 'artistName and artistId are required' });
+  }
+  if (artistName.length > 160 || artistId.length > 128) {
+    return res.status(400).json({ error: 'artistName or artistId exceeds maximum length.' });
   }
 
   if (!GEMINI_API_KEY) {
@@ -1514,9 +1362,27 @@ async function composeSplitOgImage(url1, url2) {
   const height = 630;
 
   const fetchBuffer = async (url) => {
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (!isAllowedOgImageUrl(url)) {
+      throw new Error(`Disallowed OG image URL: ${url}`);
+    }
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(6000),
+      redirect: 'error',
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
-    return Buffer.from(await res.arrayBuffer());
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      throw new Error(`Unexpected content-type for OG image: ${contentType}`);
+    }
+    const declaredLength = Number(res.headers.get('content-length') || 0);
+    if (declaredLength > OG_IMAGE_MAX_BYTES) {
+      throw new Error(`OG image exceeds ${OG_IMAGE_MAX_BYTES} byte limit`);
+    }
+    const arrayBuf = await res.arrayBuffer();
+    if (arrayBuf.byteLength > OG_IMAGE_MAX_BYTES) {
+      throw new Error(`OG image exceeds ${OG_IMAGE_MAX_BYTES} byte limit`);
+    }
+    return Buffer.from(arrayBuf);
   };
 
   const [buf1, buf2] = await Promise.all([
@@ -1578,19 +1444,28 @@ async function composeSplitOgImage(url1, url2) {
 // Dedicated endpoint serving 2-artist split composite images for multi-seed OG tags
 app.get('/api/og/card/:id', async (req, res) => {
   const projectId = req.params.id;
+  if (!isValidDocumentId(projectId)) {
+    return res.redirect(302, DEFAULT_OG_IMAGE_URL);
+  }
   try {
     let projectSnap = await db.collection('sharedZcenes').doc(projectId).get();
     if (!projectSnap.exists) {
-      projectSnap = await db.collection('projects').doc(projectId).get();
+      const legacySnap = await db.collection('projects').doc(projectId).get();
+      if (legacySnap.exists && legacySnap.data()?.isPublic === true) {
+        projectSnap = legacySnap;
+      }
     }
     if (!projectSnap.exists) {
-      return res.redirect(302, "https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg");
+      return res.redirect(302, DEFAULT_OG_IMAGE_URL);
     }
 
     const projectData = projectSnap.data();
-    const validSeedImages = (projectData.seedImageUrls && Array.isArray(projectData.seedImageUrls))
-      ? projectData.seedImageUrls.filter(url => url && typeof url === 'string' && url.trim().length > 0 && url !== 'not-found')
-      : (projectData.seedImageUrl && projectData.seedImageUrl !== 'not-found' ? [projectData.seedImageUrl] : []);
+    const rawSeedImages = (projectData.seedImageUrls && Array.isArray(projectData.seedImageUrls))
+      ? projectData.seedImageUrls
+      : (projectData.seedImageUrl ? [projectData.seedImageUrl] : []);
+    const validSeedImages = rawSeedImages.filter(
+      (url) => url && typeof url === 'string' && url.trim().length > 0 && url !== 'not-found' && isAllowedOgImageUrl(url)
+    );
 
     if (validSeedImages.length >= 2) {
       try {
@@ -1602,16 +1477,18 @@ app.get('/api/og/card/:id', async (req, res) => {
         return res.send(compositeJpeg);
       } catch (composeErr) {
         console.error(`[OG Composer] Failed to compose split image for ${projectId}:`, composeErr);
-        return res.redirect(302, validSeedImages[0]);
+        const safeFallback = isAllowedOgImageUrl(validSeedImages[0]) ? validSeedImages[0] : DEFAULT_OG_IMAGE_URL;
+        return res.redirect(302, safeFallback);
       }
     } else if (validSeedImages.length === 1) {
-      return res.redirect(302, validSeedImages[0]);
+      const safeSingle = isAllowedOgImageUrl(validSeedImages[0]) ? validSeedImages[0] : DEFAULT_OG_IMAGE_URL;
+      return res.redirect(302, safeSingle);
     } else {
-      return res.redirect(302, "https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg");
+      return res.redirect(302, DEFAULT_OG_IMAGE_URL);
     }
   } catch (err) {
     console.error(`[OG Composer Error]`, err);
-    return res.redirect(302, "https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg");
+    return res.redirect(302, DEFAULT_OG_IMAGE_URL);
   }
 });
 
@@ -1646,10 +1523,13 @@ app.use(async (req, res) => {
       projectId = req.query.shareId;
     }
     
-    if (projectId) {
+    if (projectId && isValidDocumentId(projectId)) {
         let projectSnap = await db.collection('sharedZcenes').doc(projectId).get();
         if (!projectSnap.exists) {
-          projectSnap = await db.collection('projects').doc(projectId).get();
+          const legacySnap = await db.collection('projects').doc(projectId).get();
+          if (legacySnap.exists && legacySnap.data()?.isPublic === true) {
+            projectSnap = legacySnap;
+          }
         }
         
         if (projectSnap.exists) {
@@ -1662,7 +1542,7 @@ app.use(async (req, res) => {
             title = projectData.name;
           }
           
-          let imageUrl = "https://storage.googleapis.com/zcene-prod-assets/Zcene%20general%20background.jpeg";
+          let imageUrl = DEFAULT_OG_IMAGE_URL;
           let imageWidth = 1200;
           let imageHeight = 630;
           let description = cleanSeeds.length > 0 
@@ -1670,9 +1550,12 @@ app.use(async (req, res) => {
             : `Explore customized music maps and discover underground artists on Zcene.`;
 
           // ARCHITECTURE: Deterministic Open Graph Routing (Multi-Seed Aware)
-          const validSeedImages = (projectData.seedImageUrls && Array.isArray(projectData.seedImageUrls))
-            ? projectData.seedImageUrls.filter(url => url && typeof url === 'string' && url.trim().length > 0 && url !== 'not-found')
-            : (projectData.seedImageUrl && projectData.seedImageUrl !== 'not-found' ? [projectData.seedImageUrl] : []);
+          const rawSeedImages = (projectData.seedImageUrls && Array.isArray(projectData.seedImageUrls))
+            ? projectData.seedImageUrls
+            : (projectData.seedImageUrl ? [projectData.seedImageUrl] : []);
+          const validSeedImages = rawSeedImages.filter(
+            (url) => url && typeof url === 'string' && url.trim().length > 0 && url !== 'not-found' && isAllowedOgImageUrl(url)
+          );
 
           if (validSeedImages.length >= 2) {
             // Multi-seed split composer route (mirrors DashboardProjectCard 2-artist split)
@@ -1694,7 +1577,7 @@ app.use(async (req, res) => {
                 const artistData = artistSnap.data();
                 if (artistData.detailsCache) {
                   const parsedDetails = typeof artistData.detailsCache === 'string' ? JSON.parse(artistData.detailsCache) : artistData.detailsCache;
-                  if (parsedDetails.imageUrl) {
+                  if (parsedDetails.imageUrl && isAllowedOgImageUrl(parsedDetails.imageUrl)) {
                     imageUrl = parsedDetails.imageUrl;
                     imageWidth = 600;
                     imageHeight = 600;
@@ -1707,18 +1590,26 @@ app.use(async (req, res) => {
             }
           }
 
+          if (!isAllowedOgImageUrl(imageUrl)) {
+            imageUrl = DEFAULT_OG_IMAGE_URL;
+          }
+
+          const safeTitle = escapeHtmlAttr(title);
+          const safeDescription = escapeHtmlAttr(description);
+          const safeImageUrl = escapeHtmlAttr(imageUrl);
+
           const ogTags = `
     <!-- Dynamic Open Graph Tags -->
-    <meta property="og:title" content="${title.replace(/"/g, '&quot;')}" />
-    <meta property="og:description" content="${description.replace(/"/g, '&quot;')}" />
-    <meta property="og:image" content="${imageUrl}" />
+    <meta property="og:title" content="${safeTitle}" />
+    <meta property="og:description" content="${safeDescription}" />
+    <meta property="og:image" content="${safeImageUrl}" />
     <meta property="og:image:width" content="${imageWidth}" />
     <meta property="og:image:height" content="${imageHeight}" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}" />
-    <meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}" />
-    <meta name="twitter:image" content="${imageUrl}" />
+    <meta name="twitter:title" content="${safeTitle}" />
+    <meta name="twitter:description" content="${safeDescription}" />
+    <meta name="twitter:image" content="${safeImageUrl}" />
   `;
           html = html.replace('</head>', () => `${ogTags}</head>`);
         }

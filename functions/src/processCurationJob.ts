@@ -1544,6 +1544,7 @@ export const processCurationJob = onDocumentCreated({
   secrets: ["GEMINI_API_KEY"],
   timeoutSeconds: 540, // Firebase Functions v2 SDK enforces a hard 540s cap for Firestore event triggers
   memory: "2GiB",
+  maxInstances: 20,
 }, async (event) => {
   const snapshot = event.data;
   if (!snapshot) {

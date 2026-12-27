@@ -92,10 +92,12 @@ async function executeDeleteUserAccount(request, deps = {}) {
     const userRef = db.collection("users").doc(uid);
     const cooldownRef = db.collection("curationCooldowns").doc(uid);
     const ttsUsageRef = db.collection("ttsDailyUsage").doc(uid);
-    const [userSnap, cooldownSnap, ttsUsageSnap, projectsSnap, stackSnap, userSessionSnap, tokenTxSnap, deepWebQueriesSnap, topLevelProjectsSnap, sharedZcenesSnap, curationSessionsSnap, curationJobsSnap, deepWebSessionsSnap, curationFailuresSnap,] = await Promise.all([
+    const jitUsageRef = db.collection("jitDailyUsage").doc(uid);
+    const [userSnap, cooldownSnap, ttsUsageSnap, jitUsageSnap, projectsSnap, stackSnap, userSessionSnap, tokenTxSnap, deepWebQueriesSnap, topLevelProjectsSnap, sharedZcenesSnap, curationSessionsSnap, curationJobsSnap, deepWebSessionsSnap, curationFailuresSnap,] = await Promise.all([
         userRef.get(),
         cooldownRef.get(),
         ttsUsageRef.get(),
+        jitUsageRef.get(),
         userRef.collection("projects").get(),
         userRef.collection("stack").get(),
         userRef.collection("userSession").get(),
@@ -214,6 +216,9 @@ async function executeDeleteUserAccount(request, deps = {}) {
     if (ttsUsageSnap.exists) {
         refsToDelete.push(ttsUsageRef);
     }
+    if (jitUsageSnap.exists) {
+        refsToDelete.push(jitUsageRef);
+    }
     if (userSnap.exists) {
         refsToDelete.push(userRef);
     }
@@ -238,6 +243,8 @@ async function executeDeleteUserAccount(request, deps = {}) {
 }
 exports.deleteUserAccount = (0, https_1.onCall)({
     enforceAppCheck: tokenWallet_1.ENFORCE_APP_CHECK,
+    maxInstances: 5,
+    cors: tokenWallet_1.ALLOWED_CORS_ORIGINS,
     timeoutSeconds: 120,
     memory: "256MiB",
 }, async (request) => executeDeleteUserAccount(request));

@@ -15,8 +15,19 @@ import { Spinner, HelpIcon, MicIcon, LoadingSpinner, DETAIL_THINKING_STEPS, Stac
 import { TokenConfirmationDialog, PROFILE_COLORS, MODAL_PROFILE_COLORS, computeDefaultMarkerEraWindow } from './SharedModals';
 import { SegmentedTextToggle } from './ui/SegmentedTextToggle';
 import { db, auth, functions } from '../services/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
+import {
+    normalizeMarkdownLineBreaks,
+    splitSentencesSafely,
+    chunkOversizedProseParagraph,
+    sanitizeZineEditorialMarkdown,
+} from '../shared/zineAudioText';
+export {
+    normalizeMarkdownLineBreaks,
+    splitSentencesSafely,
+    chunkOversizedProseParagraph,
+    sanitizeZineEditorialMarkdown,
+};
 import { TOKEN_PRICING } from '../shared/tokenEconomy';
 import { formatSystemTimestamp, extractInitials } from '../utils/formatters';
 import { resolveZineChapterCustomTitle, resolveZineChapterDefaultTitle } from '../utils/sceneUiUtils';
@@ -2169,10 +2180,20 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
         const bandcampSearchUrl = `https://bandcamp.com/search?q=${encodeURIComponent(artistDisplay)}`;
         const officialSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(artistDisplay)}+official+website`;
 
-        // Null-filter AI-supplied links (strips empty strings, non-http, legacy cache junk).
-        // AI is instructed not to include Official Website or Bandcamp, so aiLinks should
-        // only contain Wikipedia and other grounded reference links.
-        const aiLinks = (details?.links || []).filter(l => !!l.url);
+        // Strictly allow HTTPS URLs with non-empty hostnames for AI-supplied reference links.
+        // Blocks javascript:, data:, http:, and malformed URLs before rendering <a href>.
+        const isSafeHttpsUrl = (raw?: string | null): boolean => {
+            if (typeof raw !== 'string') return false;
+            const trimmed = raw.trim();
+            if (!trimmed) return false;
+            try {
+                const parsed = new URL(trimmed);
+                return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+            } catch {
+                return false;
+            }
+        };
+        const aiLinks = (details?.links || []).filter(l => isSafeHttpsUrl(l.url));
 
         // Honour an AI-verified Bandcamp URL if present; otherwise use the search fallback.
         const hasBandcampFromAi = aiLinks.some(l => /bandcamp/i.test(l.site));
@@ -3989,250 +4010,6 @@ const NodeDetailsCardInner: React.FC<NodeDetailsCardProps> = ({
 export const NodeDetailsCard = React.memo(NodeDetailsCardInner);
 
 // --- EDIT ZINE MODE: ADAPTIVE 3-COLUMN EDITORIAL IMAGES ---
-
-/**
- * Normalizes all HTML line breaks (<br>, <br/>, <br />, </br>) and consecutive
- * HTML break sequences into clean markdown paragraph breaks (\n\n).
- * Prevents LLM-generated <br> tags from leaking as raw text strings into the
- * Zine editorial and prevents multi-column layouts from collapsing into a single column.
- */
-export function normalizeMarkdownLineBreaks(text?: string): string {
-    if (!text || typeof text !== 'string') return '';
-    return text
-        .replace(/(?:[ \t]*<\/?br\s*\/?>[ \t]*[\r\n]*)+/gi, '\n\n')
-        .replace(/\n{3,}/g, '\n\n');
-}
-
-const PROTECTED_SENTENCE_ABBREVS = new Set([
-    'mr', 'mrs', 'ms', 'dr', 'prof', 'sr', 'jr', 'st', 'mt',
-    'bros', 'inc', 'ltd', 'co', 'corp', 'vs', 'etc', 'no', 'vol', 'pt', 'ft', 'feat',
-    'jan', 'feb', 'mar', 'apr', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
-    'al', 'ed', 'eds', 'fig', 'est', 'approx',
-]);
-
-/**
- * Locates paired inline Markdown emphasis spans (**...** and *...*) so sentence
- * chunking never splits on `.`, `!`, or `?` inside bolded/italicized entities
- * such as **Go! Beat**, **Panic! at the Disco**, **Godspeed You! Black Emperor**,
- * **R.E.M.**, or **Warner Bros.**. Unpaired stray asterisks are ignored.
- */
-function findInlineMarkdownSpans(text: string): Array<[number, number]> {
-    const spans: Array<[number, number]> = [];
-    const len = text.length;
-    let i = 0;
-
-    while (i < len) {
-        if (text[i] === '*' && text[i + 1] === '*') {
-            if (i + 2 < len && !/\s/.test(text[i + 2])) {
-                let j = i + 2;
-                let closeIdx = -1;
-                while (j < len - 1) {
-                    if (text[j] === '*' && text[j + 1] === '*' && !/\s/.test(text[j - 1])) {
-                        closeIdx = j + 2;
-                        while (closeIdx < len && text[closeIdx] === '*') closeIdx++;
-                        break;
-                    }
-                    j++;
-                }
-                if (closeIdx !== -1) {
-                    spans.push([i, closeIdx]);
-                    i = closeIdx;
-                    continue;
-                }
-            }
-            i += 2;
-            continue;
-        }
-
-        if (text[i] === '*' && text[i + 1] !== '*') {
-            if (i + 1 < len && !/\s/.test(text[i + 1])) {
-                let j = i + 1;
-                let closeIdx = -1;
-                while (j < len) {
-                    if (text[j] === '*' && text[j + 1] !== '*' && text[j - 1] !== '*' && !/\s/.test(text[j - 1])) {
-                        closeIdx = j + 1;
-                        break;
-                    }
-                    j++;
-                }
-                if (closeIdx !== -1) {
-                    spans.push([i, closeIdx]);
-                    i = closeIdx;
-                    continue;
-                }
-            }
-        }
-        i++;
-    }
-
-    return spans;
-}
-
-/**
- * Abbreviation-safe & Markdown-span-safe sentence splitter protecting multi-initial
- * band/place acronyms (R.E.M., U.S., U.K., N.Y.C.), single initials (J. Mascis),
- * common abbreviations (St., Mr., Dr., Bros., Inc., Ltd., vs., etc.), and paired
- * inline **...** / *...* Markdown spans (**Go! Beat**, **Panic! at the Disco**,
- * **Godspeed You! Black Emperor**) so read-time chunking never splits mid-name.
- */
-export function splitSentencesSafely(text: string): string[] {
-    const trimmed = (text || '').trim();
-    if (!trimmed) return [];
-
-    const inlineSpans = findInlineMarkdownSpans(trimmed);
-    const sentences: string[] = [];
-    let start = 0;
-
-    for (let i = 0; i < trimmed.length; i++) {
-        const ch = trimmed[i];
-        if (ch !== '.' && ch !== '!' && ch !== '?') continue;
-
-        if (ch === '.' && (trimmed[i + 1] === '.' || (i > 0 && trimmed[i - 1] === '.'))) continue;
-        if (ch === '.' && i > 0 && /\d/.test(trimmed[i - 1]) && /\d/.test(trimmed[i + 1] || '')) continue;
-
-        let end = i + 1;
-        while (end < trimmed.length && /["'”’)\]*_]/.test(trimmed[end])) {
-            end++;
-        }
-
-        // Never split mid-span while an enclosing paired **...** or *...* span is still open
-        if (inlineSpans.some(([spanStart, spanEnd]) => i >= spanStart && end < spanEnd)) {
-            continue;
-        }
-
-        if (end >= trimmed.length) break;
-        if (!/[ \t]/.test(trimmed[end])) continue;
-
-        let nextStart = end;
-        while (nextStart < trimmed.length && /[ \t]/.test(trimmed[nextStart])) {
-            nextStart++;
-        }
-        if (nextStart >= trimmed.length) break;
-
-        const nextCharSlice = trimmed.slice(nextStart, nextStart + 4);
-        if (!/^(?:[*_"'“‘(\[]*[A-Z0-9])/.test(nextCharSlice)) continue;
-
-        if (ch === '.') {
-            const beforeDot = trimmed.slice(start, i + 1).replace(/[*_"'“‘(\[]+/g, '');
-            if (/(?:^|[\s(\-—/])(?:[A-Za-z]\.){2,}$/.test(beforeDot)) continue;
-            if (/(?:^|[\s(\-—/])[A-Z]\.$/.test(beforeDot)) continue;
-            const wordMatch = beforeDot.match(/([A-Za-z]+)\.$/);
-            if (wordMatch && PROTECTED_SENTENCE_ABBREVS.has(wordMatch[1].toLowerCase())) continue;
-        }
-
-        const chunk = trimmed.slice(start, end).trim();
-        if (chunk) sentences.push(chunk);
-        start = nextStart;
-        i = nextStart - 1;
-    }
-
-    const tail = trimmed.slice(start).trim();
-    if (tail) sentences.push(tail);
-    return sentences;
-}
-
-/**
- * Threshold-gated wall-of-text chunker: leaves healthy prose paragraphs untouched and
- * splits only oversized walls of text (> 480 chars AND >= 5 sentences) into balanced
- * 2–3 sentence paragraphs separated by blank lines.
- */
-export function chunkOversizedProseParagraph(paragraph: string): string {
-    const trimmed = (paragraph || '').trim();
-    if (!trimmed || trimmed.length <= 480) return trimmed;
-    if (/^(?:#{1,6}\s|[-*•]\s|\d+\.\s|>)/.test(trimmed)) return trimmed;
-
-    const sentences = splitSentencesSafely(trimmed);
-    if (sentences.length < 5) return trimmed;
-
-    const chunkCount = Math.ceil(sentences.length / 3);
-    const baseSize = Math.floor(sentences.length / chunkCount);
-    const remainder = sentences.length % chunkCount;
-
-    const chunks: string[] = [];
-    let cursor = 0;
-    for (let idx = 0; idx < chunkCount; idx++) {
-        const size = baseSize + (idx < remainder ? 1 : 0);
-        chunks.push(sentences.slice(cursor, cursor + size).join(' '));
-        cursor += size;
-    }
-    return chunks.join('\n\n');
-}
-
-/**
- * Full read-time Zine editorial markdown sanitizer & flattened-essay recovery:
- * 1. Normalizes <br> tags and bullet markers while keeping consecutive bullets tight.
- * 2. Inserts blank lines before a list start AND after a list ends (preventing CommonMark
- *    lazy continuation from swallowing prose into the final <li>).
- * 3. Threshold-gated recovery for already-saved V48.0 flattened essays:
- *    - Swallowed-bullet split (> 280 chars & >= 3 sentences) pops trailing prose out of <li>.
- *    - Oversized prose chunker (> 480 chars & >= 5 sentences) splits walls of text into 2–3 sentence blocks.
- */
-export function sanitizeZineEditorialMarkdown(rawText?: string, nodeCount?: number): string {
-    if (!rawText) return '';
-    let sanitized = normalizeMarkdownLineBreaks(rawText).replace(/\r\n/g, '\n');
-    sanitized = sanitized.replace(/^[ \t]*([•\-\*])[ \t]+/gm, '- ');
-    sanitized = sanitized.replace(/(^|\n)([ \t]*-[ \t]*)[\n]+[ \t]*/g, '$1$2');
-
-    const rawLines = sanitized.split('\n').filter(line => {
-        const isFallback = (!rawText && (nodeCount === 1 || nodeCount === 2));
-        if (isFallback && line.trim().startsWith('[')) return false;
-        return true;
-    });
-
-    const isBulletLine = (l: string) => /^[ \t]*- /.test(l);
-    const structuredLines: string[] = [];
-
-    for (let i = 0; i < rawLines.length; i++) {
-        const line = rawLines[i];
-        const trimmed = line.trim();
-        const prev = structuredLines.length > 0 ? structuredLines[structuredLines.length - 1] : '';
-        const prevTrimmed = prev.trim();
-
-        if (!trimmed) {
-            if (prevTrimmed !== '') structuredLines.push('');
-            continue;
-        }
-
-        if (isBulletLine(line)) {
-            // Blank line before a list start if preceded by non-bullet prose; keep consecutive bullets tight
-            if (prevTrimmed !== '' && !isBulletLine(prev)) {
-                structuredLines.push('');
-            }
-            const bulletBody = line.replace(/^[ \t]*- /, '').trim();
-            if (bulletBody.length > 280) {
-                const sentences = splitSentencesSafely(bulletBody);
-                if (sentences.length >= 3) {
-                    const keepCount =
-                        sentences[0].length >= 90 || sentences[0].length + sentences[1].length > 240
-                            ? 1
-                            : 2;
-                    const keptBullet = `- ${sentences.slice(0, keepCount).join(' ')}`;
-                    const poppedProse = chunkOversizedProseParagraph(sentences.slice(keepCount).join(' '));
-                    structuredLines.push(keptBullet);
-                    if (poppedProse) {
-                        structuredLines.push('');
-                        structuredLines.push(poppedProse);
-                    }
-                    continue;
-                }
-            }
-            structuredLines.push(`- ${bulletBody}`);
-        } else {
-            // Bullet-termination guard: insert blank line when non-bullet prose immediately follows a bullet
-            if (prevTrimmed !== '' && isBulletLine(prev)) {
-                structuredLines.push('');
-            }
-            structuredLines.push(chunkOversizedProseParagraph(trimmed));
-        }
-    }
-
-    return structuredLines
-        .join('\n')
-        .replace(/\n{3,}/g, '\n\n')
-        // Collapse trailing single period after bolded abbreviations ending in a period (e.g. **Warner Bros.**. -> **Warner Bros.**) while preserving ellipses (...)
-        .replace(/(\*\*[^*\n]*[^.*\s]\.\*\*)\.(?!\.)/g, '$1')
-        .trim();
-}
 
 /**
  * Strictly threshold-gated read-time recovery for already-saved V48.0 Record Label bios
@@ -8422,9 +8199,18 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                 ? Math.max(0, visibleZineAudioChapters.findIndex((c) => c.id === chapterId))
                 : 0;
 
+            const resolvedShareId =
+                !projectId &&
+                typeof window !== 'undefined' &&
+                window.location.pathname.startsWith('/z/')
+                    ? window.location.pathname.slice(3).split('?')[0].split('/')[0] || null
+                    : null;
+
             audioController
                 .playNarrationQueue({
                     projectId: effectiveZineProjectKey,
+                    firestoreProjectId: projectId || null,
+                    shareId: resolvedShareId,
                     zceneTitle: effectiveZineDisplayTitle,
                     chapters: visibleZineAudioChapters,
                     startIndex,
@@ -8442,6 +8228,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
             unifiedAudioState.pausedNarrationBookmark,
             hasCurrentZineBookmark,
             effectiveZineProjectKey,
+            projectId,
             effectiveZineDisplayTitle,
             isZineAudioAuthenticated,
             handleNarrationGuestUncached,

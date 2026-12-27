@@ -7590,7 +7590,7 @@ describe('International Taxonomy: Worldwide Catch-All, Shibuya-kei/Art Pop & Lea
       expect(geminiSrc).toContain(".replace(/{{artists}}/g, () => artists)");
       expect(geminiSrc).toContain(".replace('{{existingNodeIds}}', () => existingNodeIds)");
 
-      expect(serverSrc).toContain(".replace('{{nodeIdentifier}}', () => artistName)");
+      expect(serverSrc).not.toContain("triggerReSynthesis");
       expect(serverSrc).toContain("html.replace('</head>', () => `${ogTags}</head>`)");
     });
 

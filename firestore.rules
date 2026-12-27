@@ -136,6 +136,9 @@ service cloud.firestore {
              data.graphData is string &&
              data.seedArtists is string &&
              data.activeNodes is list &&
+             (!('name' in data) || (data.name == null || (data.name is string && data.name.size() <= 200))) &&
+             (!('seedImageUrl' in data) || (data.seedImageUrl == null || (data.seedImageUrl is string && (data.seedImageUrl == '' || data.seedImageUrl.matches('^https://.*')) && data.seedImageUrl.size() <= 2048))) &&
+             (!('seedImageUrls' in data) || (data.seedImageUrls == null || (data.seedImageUrls is list && data.seedImageUrls.size() <= 10))) &&
              // NEW lightweight reference fields (optional)
              (!('cacheKey' in data) || (data.cacheKey is string && data.cacheKey.size() <= 512)) &&
              (!('canvasLayout' in data) || (data.canvasLayout is string)) &&
@@ -263,135 +266,19 @@ service cloud.firestore {
 
     // --- Global Artist Cache ---
     // Top-level collection storing computed graph structures and Deep Cut metadata.
-    // Keyed by a normalized artist+filter string for O(1) lookup before Gemini is called.
+    // Server-write-only (Admin SDK Cloud Functions); admins may delete for invalidation.
     match /artists/{cacheKey} {
       // Anyone (even guests) can read and query the global cache for instant hydration.
       allow read: if true;
-
-      // Any authenticated user may CREATE a new entry on a cache miss.
-      // The rule checks that the document does not already exist, preventing poisoning.
-      // (Firestore enforces this via the `create` operation — not `update`.)
-      allow create: if isSignedIn() &&
-                       (
-                         // Standard creation
-                         (
-                           incoming().keys().hasAll(['cacheKey', 'graphData', 'seedArtists', 'filters', 'cacheVersion']) &&
-                           incoming().cacheKey == cacheKey &&
-                           incoming().graphData is string &&
-                           incoming().graphData.size() <= 2097152 &&
-                           incoming().seedArtists is string &&
-                           incoming().hitCount == 0
-                         ) ||
-                         // Evolved routing stub creation (unambiguous redirect or ambiguous candidate list)
-                         (
-                           incoming().cacheKey == cacheKey &&
-                           (
-                             (
-                               incoming().keys().hasAll(['cacheKey', 'artistId', 'redirectTo', 'cacheVersion']) &&
-                               incoming().redirectTo is string &&
-                               incoming().redirectTo != ""
-                             ) ||
-                             (
-                               ('_isStub' in incoming() && incoming()._isStub == true) &&
-                               (
-                                 ('redirectTo' in incoming() && incoming().redirectTo is string) ||
-                                 ('candidates' in incoming() && incoming().candidates is list)
-                               )
-                             )
-                           )
-                         )
-                       );
-
-      // Authenticated users may update detailsCache (Phase 03 write-back) and hitCount (analytics).
-      // They may also upgrade legacy cache entries (cacheVersion < 2) to version 2 by writing graphData and filters.
-      // General modifications to graphData for version 2+ remain blocked to prevent graph poisoning.
-      allow update: if isSignedIn() && (
-                       (
-                         // Case A: Standard metadata and telemetry updates on qualified cache docs
-                         request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['detailsCache', 'hitCount', 'cachedAt', 'candidates', '_isStub', 'isAmbiguous', 'redirectTo'])
-                       ) || (
-                          // Case B: Upgrade a sparse/legacy cache doc (< 2 version or skeleton layout)
-                          (
-                            (!('cacheVersion' in existing()) || existing().cacheVersion < 2) ||
-                            (!('isDeep' in existing()) || existing().isDeep != true)
-                          ) &&
-                          incoming().cacheVersion == 2 &&
-                          request.resource.data.diff(resource.data).affectedKeys()
-                            .hasOnly(['detailsCache', 'hitCount', 'graphData', 'cacheVersion', 'filters', 'cacheKey', 'artistId', 'seedArtists', 'cachedAt', 'isDeep'])
-                       ) || (
-                          // Case C: Convert a legacy/duplicate document to an evolved routing stub
-                          (
-                            (
-                              'redirectTo' in incoming() &&
-                              incoming().redirectTo is string &&
-                              incoming().redirectTo != ""
-                            ) ||
-                            (
-                              '_isStub' in incoming() &&
-                              incoming()._isStub == true &&
-                              'candidates' in incoming() &&
-                              incoming().candidates is list
-                            )
-                          )
-                       )
-                     );
-
-      // Only admins may delete cache entries (manual invalidation).
+      allow create, update: if false;
       allow delete: if isAdmin();
     }
 
     // --- Global Label Cache ---
-    // Dedicated collection storing Deep Cut biographies and discographies for record labels.
-    // Keyed by canonical normalized slug for O(1) global lookup across all Zcene projects.
+    // Server-write-only dedicated collection storing Deep Cut biographies and discographies for record labels.
     match /labels/{cacheKey} {
       allow read: if true;
-
-      allow create: if isSignedIn() &&
-                       (
-                         (
-                           incoming().keys().hasAll(['cacheKey', 'labelId', 'hitCount']) &&
-                           incoming().cacheKey == cacheKey &&
-                           incoming().hitCount == 0
-                         ) ||
-                         (
-                           incoming().cacheKey == cacheKey &&
-                           (
-                             (
-                               incoming().keys().hasAll(['cacheKey', 'redirectTo']) &&
-                               incoming().redirectTo is string &&
-                               incoming().redirectTo != ""
-                             ) ||
-                             (
-                               ('_isStub' in incoming() && incoming()._isStub == true) &&
-                               (
-                                 ('redirectTo' in incoming() && incoming().redirectTo is string) ||
-                                 ('candidates' in incoming() && incoming().candidates is list)
-                               )
-                             )
-                           )
-                         )
-                       );
-
-      allow update: if isSignedIn() && (
-                       (
-                         request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['detailsCache', 'hitCount', 'cachedAt', 'cacheVersion', 'labelId', 'cacheKey', 'isDeep', 'graphData', 'synthesisRationale', 'filters', 'seedArtists', 'redirectTo', 'candidates', '_isStub', 'isAmbiguous'])
-                       ) || (
-                         (
-                           'redirectTo' in incoming() &&
-                           incoming().redirectTo is string &&
-                           incoming().redirectTo != ""
-                         ) ||
-                         (
-                           '_isStub' in incoming() &&
-                           incoming()._isStub == true &&
-                           'candidates' in incoming() &&
-                           incoming().candidates is list
-                         )
-                       )
-                     );
-
+      allow create, update: if false;
       allow delete: if isAdmin();
     }
 
@@ -427,6 +314,10 @@ service cloud.firestore {
     }
 
     match /ttsDailyUsage/{userId} {
+      allow read, write: if false; // Exclusively managed by Cloud Functions via Firebase Admin SDK
+    }
+
+    match /jitDailyUsage/{userId} {
       allow read, write: if false; // Exclusively managed by Cloud Functions via Firebase Admin SDK
     }
 

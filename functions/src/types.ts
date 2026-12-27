@@ -1,5 +1,6 @@
 import type { SonicDna, SonicDnaAxis } from './shared/gravity';
-export type { SonicDna, SonicDnaAxis };
+import type { OnboardingProgress } from './utils/onboardingStatus';
+export type { SonicDna, SonicDnaAxis, OnboardingProgress };
 
 export enum View {
   Home = 'home',
@@ -360,7 +361,7 @@ export interface UserProfile {
   role?: 'user' | 'admin';
   libraryArtists?: string;
   libraryBaseGraph?: string | null;
-  onboardingProgress?: Record<string, boolean>;
+  onboardingProgress?: OnboardingProgress;
   deepCutsOpened?: number;
   pageAuth?: Record<string, any>;
   tokenBalance?: number;

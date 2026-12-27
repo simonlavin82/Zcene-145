@@ -251,7 +251,7 @@ describe('Phase 2 Backend: adminGrantTokens & Flexible Simulated Top-Up', () => 
   });
 
   describe('simulateStripeTopUpCallable (executeSimulatedStripeTopUp)', () => {
-    it('blocks all callers when ALLOW_SIMULATED_TOPUP !== "true" and allows authenticated beta users when enabled', async () => {
+    it('blocks all callers when ALLOW_SIMULATED_TOPUP !== "true" and blocks non-admins even when enabled', async () => {
       delete process.env.ALLOW_SIMULATED_TOPUP;
       await expect(
         executeSimulatedStripeTopUp(standardCaller, { quantity: 100, waiverAccepted: true })
@@ -269,12 +269,27 @@ describe('Phase 2 Backend: adminGrantTokens & Flexible Simulated Top-Up', () => 
         lifetimeTokensSpent: 0,
       });
 
-      const betaRes = await executeSimulatedStripeTopUp(standardCaller, {
+      await expect(
+        executeSimulatedStripeTopUp(standardCaller, {
+          quantity: 50,
+          waiverAccepted: true,
+        })
+      ).rejects.toMatchObject({ code: 'permission-denied' });
+
+      expect(store.get(`users/${standardCaller.uid}`)?.tokenBalance).toBe(5);
+      expect(store.get(`users/${standardCaller.uid}`)?.lifetimeTokensPurchased).toBe(0);
+
+      store.set(`users/${ADMIN_UID}`, {
+        email: ADMIN_EMAIL,
+        tokenBalance: 5,
+        lifetimeTokensPurchased: 0,
+        lifetimeTokensSpent: 0,
+      });
+      const adminRes = await executeSimulatedStripeTopUp(adminCaller, {
         quantity: 50,
         waiverAccepted: true,
       });
-
-      expect(betaRes).toMatchObject({
+      expect(adminRes).toMatchObject({
         success: true,
         mode: 'simulated',
         currency: 'GBP',
@@ -283,8 +298,6 @@ describe('Phase 2 Backend: adminGrantTokens & Flexible Simulated Top-Up', () => 
         quantity: 50,
         amountGbp: 5,
       });
-      expect(store.get(`users/${standardCaller.uid}`)?.tokenBalance).toBe(55);
-      expect(store.get(`users/${standardCaller.uid}`)?.lifetimeTokensPurchased).toBe(50);
     });
 
     it('enforces min 50 integer quantity and required waiverAccepted === true for flexible top-ups', async () => {

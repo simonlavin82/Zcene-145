@@ -351,7 +351,7 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       expect(mockHttpsCallable).not.toHaveBeenCalled();
     });
 
-    it('invokes synthesizeZineAudio for signed-in user on cache miss', async () => {
+    it('invokes synthesizeZineAudio for signed-in user on cache miss and forwards projectId/shareId', async () => {
       const sampleText =
         'Authenticated cold synthesis editorial essay covering early nineties shoegaze studios.';
       mockGetDownloadURL.mockRejectedValueOnce({ code: 'storage/object-not-found' });
@@ -369,6 +369,7 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
       const res = await resolveZineChapterAudio({
         rawMarkdown: sampleText,
         isAuthenticated: true,
+        projectId: 'proj-123',
       });
       expect(res.status).toBe('ready');
       if (res.status === 'ready') {
@@ -376,6 +377,12 @@ describe('V50: Zine Editorial Audio Narration & Unified Floating Audio Pill', ()
         expect(res.cached).toBe(false);
       }
       expect(mockHttpsCallable).toHaveBeenCalledTimes(1);
+      expect(callableFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          voiceId: 'en-US-Chirp3-HD-Charon',
+          projectId: 'proj-123',
+        })
+      );
     });
   });
 

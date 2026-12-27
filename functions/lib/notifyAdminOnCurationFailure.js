@@ -117,6 +117,7 @@ exports.notifyAdminOnCurationFailure = (0, firestore_1.onDocumentCreated)({
     document: "adminLedger/system/curationFailures/{eventId}",
     secrets: ["RESEND_API_KEY"],
     memory: "256MiB",
+    maxInstances: 5,
     timeoutSeconds: 30,
     retry: false,
 }, async (event) => {

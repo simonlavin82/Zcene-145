@@ -25,6 +25,7 @@ exports.reapStaleCurationJobs = (0, scheduler_1.onSchedule)({
     schedule: "every 5 minutes",
     timeoutSeconds: 120,
     memory: "256MiB",
+    maxInstances: 1,
 }, async () => {
     const now = firestore_1.Timestamp.now();
     const expiredSnap = await db
