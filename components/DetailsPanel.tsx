@@ -8869,6 +8869,24 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                             }
                                         }
                                         const sceneLabelsCount = seenSceneLabels.size;
+                                        let bridgeFlankingLabel: string | null = null;
+                                        if (scene.isAutoBridge === true) {
+                                            const [leftSourceId, rightSourceId] = Array.isArray(scene.bridgeSourceSceneIds) ? scene.bridgeSourceSceneIds : [];
+                                            const leftIdx = leftSourceId
+                                                ? scenes.findIndex((s, sIdx) => (s.sceneId || s.id || `scene-${sIdx + 1}`) === leftSourceId)
+                                                : idx - 1;
+                                            const rightIdx = rightSourceId
+                                                ? scenes.findIndex((s, sIdx) => (s.sceneId || s.id || `scene-${sIdx + 1}`) === rightSourceId)
+                                                : idx + 1;
+                                            const resolvedLeftIdx = leftIdx >= 0 ? leftIdx : (idx > 0 ? idx - 1 : -1);
+                                            const resolvedRightIdx = rightIdx >= 0 ? rightIdx : (idx < scenes.length - 1 ? idx + 1 : -1);
+                                            const leftScene = resolvedLeftIdx >= 0 ? scenes[resolvedLeftIdx] : null;
+                                            const rightScene = resolvedRightIdx >= 0 ? scenes[resolvedRightIdx] : null;
+                                            if (leftScene && rightScene) {
+                                                bridgeFlankingLabel = `${getSceneDisplayName(leftScene, resolvedLeftIdx)} & ${getSceneDisplayName(rightScene, resolvedRightIdx)}`;
+                                            }
+                                        }
+                                        const hasChapterSubheader = Boolean(bridgeFlankingLabel || sceneSeeds.length > 0);
                                         return (
                                             <div
                                                 key={sceneKey}
@@ -8877,7 +8895,7 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                 className={isSingleChapterView ? 'pb-2' : 'pb-10 last:pb-2 border-b last:border-b-0 border-zinc-800/50'}
                                             >
                                                 <div className="zine-print-section-header">
-                                                <div className={`flex items-start md:items-center justify-between gap-4 ${sceneSeeds.length > 0 ? 'mb-2' : 'mb-4'}`}>
+                                                <div className={`flex items-start md:items-center justify-between gap-4 ${hasChapterSubheader ? 'mb-2' : 'mb-4'}`}>
                                                 <HairlineRow
                                                     wrap
                                                     dividerClassName="border-zinc-700"
@@ -8944,12 +8962,20 @@ const DetailsPanelInner: React.FC<DetailsPanelProps> = ({
                                                     );
                                                 })()}
                                                 </div>
-                                                {sceneSeeds.length > 0 && (
+                                                {bridgeFlankingLabel ? (
+                                                    <p
+                                                        data-testid={`zine-scene-bridges-subheader-${sceneKey}`}
+                                                        className="text-[11px] font-mono tracking-wide text-zinc-400 mb-4 leading-relaxed"
+                                                    >
+                                                        <span className="uppercase tracking-[0.16em] text-zinc-500 mr-2">BRIDGES</span>
+                                                        <span className="text-zinc-300">{bridgeFlankingLabel}</span>
+                                                    </p>
+                                                ) : sceneSeeds.length > 0 ? (
                                                     <p className="text-[11px] font-mono tracking-wide text-zinc-400 mb-4 leading-relaxed">
                                                         <span className="uppercase tracking-[0.16em] text-zinc-500 mr-2">ROOTS</span>
                                                         <span className="text-zinc-300">{sceneSeeds.join(', ')}</span>
                                                     </p>
-                                                )}
+                                                ) : null}
                                                 <ZineEditorialHeading
                                                     level={isSingleChapterView ? 'h1' : 'h2'}
                                                     sectionKey={sceneKey}

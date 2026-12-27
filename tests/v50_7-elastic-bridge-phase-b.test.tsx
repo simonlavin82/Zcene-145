@@ -1,10 +1,11 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
 import GraphPage from '../components/GraphPage';
+import { DetailsPanel } from '../components/DetailsPanel';
 import {
   buildCompositeCanvasGraph,
   createEmptyProjectScene,
@@ -88,7 +89,7 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     libraryArtists: [],
     detailsCache: new Map(),
     loadingNodeIds: new Set(),
-    pinnedNodes: [],
+    pinnedNodes: new Set(),
     projectName: 'Radiohead + Madball',
     projectId: 'proj-phase-b',
     overarchingRationale: '',
@@ -294,5 +295,154 @@ describe('V50.7 Elastic Bridge Phase B: Gravity/Q&A Traversal, Menu Divider, Sub
     const rootTypes = fs.readFileSync(path.resolve(__dirname, '../types.ts'), 'utf8');
     const fnTypes = fs.readFileSync(path.resolve(__dirname, '../functions/src/types.ts'), 'utf8');
     expect(rootTypes).toBe(fnTypes);
+  });
+
+  it('hides Dim Duplicate Artists on zero-duplicate curated Bridges, hides Move Up/Down on curated Bridges, and renders BRIDGES subheader in Zine View', () => {
+    const curS1 = makeCuratedScene(0, 'Radiohead', 'radiohead-gb', {
+      curatedSceneName: 'Oxford Art Rock',
+      synthesisRationale: 'Scene 1 editorial.',
+    });
+    const curS3 = makeCuratedScene(2, 'Madball', 'madball-us', {
+      curatedSceneName: '90s NYHC',
+      synthesisRationale: 'Scene 3 editorial.',
+    });
+    const zeroDupBridge = makeCuratedScene(1, 'Radiohead::Madball', 'quicksand-us', {
+      customName: 'Bridge Scene',
+      isAutoBridge: true,
+      bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+      bridgeOutcome: 'populated',
+      synthesisRationale: 'Connective bridge editorial.',
+      graphData: {
+        nodes: [
+          {
+            id: 'scene-2::quicksand-us',
+            canonicalId: 'quicksand-us',
+            label: 'Quicksand',
+            type: 'artist',
+            group: 1,
+            x: 2050,
+            y: 1000,
+          },
+        ],
+        links: [],
+      },
+    });
+    const onReorderScene = vi.fn(() => true);
+
+    const zeroDupComposite = buildCompositeCanvasGraph([curS1, zeroDupBridge, curS3], [], []);
+    const { rerender, unmount } = render(
+      <GraphPage
+        {...baseGraphProps}
+        scenes={[curS1, zeroDupBridge, curS3]}
+        activeSceneId="scene-1"
+        data={zeroDupComposite}
+        onReorderScene={onReorderScene}
+      />
+    );
+
+    const expandRootsBtn = screen.queryByRole('button', { name: 'Expand Roots' });
+    if (expandRootsBtn) {
+      fireEvent.click(expandRootsBtn);
+    }
+
+    // 1. Populated zero-duplicate curated Bridge: Rename, Dim Scene, divider, Remove only
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
+    expect(screen.getByText('Rename')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-dim-scene-scene-2')).toBeInTheDocument();
+    expect(screen.getByTestId('scene-menu-remove-divider')).toBeInTheDocument();
+    expect(screen.getByTestId('remove-scene-scene-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('toggle-dim-duplicates-scene-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('move-scene-left-scene-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('move-scene-right-scene-2')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
+
+    // 3. Curated intentional Scene 1 still shows Move Up / Move Down and Dim Duplicate Artists
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+    expect(screen.getByTestId('move-scene-left-scene-1')).toBeInTheDocument();
+    expect(screen.getByTestId('move-scene-right-scene-1')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-dim-duplicates-scene-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-1'));
+
+    // 2. Legacy curated Bridge with an actual duplicate artist keeps Dim Duplicate Artists, hides Move Up / Down
+    const legacyDupBridge = makeCuratedScene(1, 'Radiohead::Madball', 'radiohead-gb', {
+      customName: 'Bridge Scene',
+      isAutoBridge: true,
+      bridgeSourceSceneIds: ['scene-1', 'scene-3'],
+      bridgeOutcome: 'populated',
+      graphData: {
+        nodes: [
+          {
+            id: 'scene-2::radiohead-gb',
+            canonicalId: 'radiohead-gb',
+            label: 'Radiohead',
+            type: 'artist',
+            group: 1,
+            x: 2050,
+            y: 1000,
+          },
+        ],
+        links: [],
+      },
+    });
+    const legacyDupComposite = buildCompositeCanvasGraph([curS1, legacyDupBridge, curS3], [], []);
+    rerender(
+      <GraphPage
+        {...baseGraphProps}
+        scenes={[curS1, legacyDupBridge, curS3]}
+        activeSceneId="scene-1"
+        data={legacyDupComposite}
+        onReorderScene={onReorderScene}
+      />
+    );
+    fireEvent.click(screen.getByTestId('scene-menu-trigger-scene-2'));
+    expect(screen.getByTestId('toggle-dim-duplicates-scene-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('move-scene-left-scene-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('move-scene-right-scene-2')).not.toBeInTheDocument();
+    unmount();
+
+    // 4. Zine View & Print/PDF Bridge chapter renders BRIDGES flanking labels instead of ROOTS
+    render(
+      <DetailsPanel
+        projectId="proj-phase-b"
+        projectName="Radiohead + Madball"
+        selectedNode={null}
+        activeNodes={curS1.graphData.nodes}
+        detailsCache={new Map()}
+        onUpdateDetailsCache={vi.fn()}
+        loadingNodeIds={new Set()}
+        onTogglePinNode={vi.fn()}
+        pinnedNodes={new Set()}
+        error={null}
+        graphData={curS1.graphData}
+        libraryArtists={[]}
+        seedArtists={['Radiohead']}
+        onAddArtist={vi.fn()}
+        isCollapsed={false}
+        onToggleCollapse={vi.fn()}
+        isSmallScreen={false}
+        onNodeClick={vi.fn()}
+        isGlobalLoading={false}
+        unreadCount={0}
+        isMagazineViewOpen={true}
+        onMagazineViewToggle={vi.fn()}
+        chatHistories={new Map()}
+        onUpdateChatHistories={vi.fn()}
+        onAddToStack={vi.fn()}
+        isGuest={false}
+        user={{ uid: 'owner-1', email: 'owner@zcene.online' } as any}
+        scenes={[curS1, zeroDupBridge, curS3]}
+        activeSceneId="scene-1"
+      />
+    );
+
+    const bridgeSection = screen.getByTestId('zine-scene-section-scene-2');
+    const bridgeSubheader = within(bridgeSection).getByTestId('zine-scene-bridges-subheader-scene-2');
+    expect(bridgeSubheader).toHaveTextContent('BRIDGES');
+    expect(bridgeSubheader).toHaveTextContent('Oxford Art Rock & 90s NYHC');
+    expect(within(bridgeSection).queryByText('ROOTS')).not.toBeInTheDocument();
+
+    const scene1Section = screen.getByTestId('zine-scene-section-scene-1');
+    expect(within(scene1Section).getByText('ROOTS')).toBeInTheDocument();
+    expect(within(scene1Section).getByText('Radiohead')).toBeInTheDocument();
   });
 });

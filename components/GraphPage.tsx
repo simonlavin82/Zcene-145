@@ -4401,8 +4401,10 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 );
               })()}
 
-              {/* Ephemeral Per-Scene Duplicate Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests) */}
-              {activeSceneMenuContext.isCurrentMapped && activeSceneMenuContext.curatedScenesCount >= 2 && (() => {
+              {/* Ephemeral Per-Scene Duplicate Dimming on Canvas (curated scenes only, >= 2 curated scenes, owners & guests; hidden on zero-duplicate Bridge Scenes) */}
+              {activeSceneMenuContext.isCurrentMapped &&
+                activeSceneMenuContext.curatedScenesCount >= 2 &&
+                !(activeSceneMenuContext.isLockedBridgeConnector && activeSceneMenuContext.rawDuplicateCount === 0) && (() => {
                 const isSceneAlreadyDimmed = activeSceneMenuContext.isSceneDimmed;
                 const isActive = activeSceneMenuContext.isDuplicatesDimmed;
                 const hasRawDuplicates = activeSceneMenuContext.rawDuplicateCount > 0;
@@ -4456,7 +4458,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                   !isCurrentUntouchedDraftBridge &&
                   reorderableDraftCount >= 2 &&
                   !pendingMiddleInsert;
-                if (isGuest || !onReorderScene || (!canReorderCurated && !canReorderDraft)) {
+                if (isGuest || !onReorderScene || ctx.isLockedBridgeConnector || (!canReorderCurated && !canReorderDraft)) {
                   return null;
                 }
                 const isReorderLocked = Boolean(isLoading || isHydrating || isPreFlightChecking || projectStatus === 'curating');
@@ -4551,6 +4553,7 @@ const GraphPage: React.FC<GraphPageProps> = ({
                 ).length;
                 const canReorderAbove =
                   !isGuest &&
+                  !divCtx.isLockedBridgeConnector &&
                   Boolean(onReorderScene) &&
                   ((divCtx.isCurrentMapped && divCtx.curatedScenesCount >= 2) ||
                     (!divCtx.isCurrentMapped &&
